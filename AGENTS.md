@@ -1,0 +1,37 @@
+# Working on the trip app
+
+- **Intent lives in [`spec/`](spec/README.md).** Read the relevant feature doc before changing
+  behavior. When the spec and the code disagree, the spec is the intent.
+- **How to build is in [`spec/implementation-guidelines.md`](spec/implementation-guidelines.md).**
+- **A change is done when `npm run verify` passes.** It runs the type check, lint, module
+  boundaries, unused-code check, tests and build. Run it before reporting completion.
+- **Every correction becomes a check.** When something was wrong, the fix includes a type, a lint
+  rule or a test that would have caught it. Do not add a sentence here instead.
+- **Never suppress a check.** No `eslint-disable`, no `@ts-ignore`, no `@ts-expect-error`. If a
+  rule is wrong, change the rule in its configuration and say why.
+
+## Areas
+
+`src/` is divided into areas with enforced boundaries (`.dependency-cruiser.mjs`,
+`eslint.config.js`). Create an area's directory when its first code lands.
+
+| Area | Holds | May import |
+|---|---|---|
+| `src/domain` | Pure rules: trips, logs, places, photos, time, import placement, sync merge | nothing |
+| `src/storage` | The device's local copy | `domain` |
+| `src/providers` | Map, Drive and photo sources, each an interface with a real and a fake implementation | `domain` |
+| `src/platform` | What the current environment can do | nothing |
+| `src/ui` | Screens | each area's `index.ts` |
+| `src/main.tsx` | Composition root: picks implementations and wires the areas | each area's `index.ts` |
+
+## Commands
+
+| Command | Does |
+|---|---|
+| `npm run dev` | Start the app locally |
+| `npm run verify` | Run every check |
+| `npm run test` | Unit, property and fixture tests only |
+| `npm run fixtures` | Regenerate `tests/fixtures/photos` after editing `scripts/make-photo-fixtures.mjs` |
+
+`exif-test.html` is a standalone page for checking by hand whether a device keeps photo location;
+see `spec/platform.md`.

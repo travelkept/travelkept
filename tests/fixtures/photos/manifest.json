@@ -1,0 +1,39 @@
+[
+  {
+    "file": "gps-and-zone.jpg",
+    "coords": "present",
+    "captureTime": true,
+    "zoneOffset": true
+  },
+  {
+    "file": "gps-no-zone.jpg",
+    "coords": "present",
+    "captureTime": true,
+    "zoneOffset": false
+  },
+  {
+    "file": "no-gps.jpg",
+    "coords": "absent",
+    "captureTime": true,
+    "zoneOffset": true
+  },
+  {
+    "file": "gps-zeroed.jpg",
+    "coords": "stripped",
+    "captureTime": true,
+    "zoneOffset": true
+  },
+  {
+    "file": "no-metadata.jpg",
+    "coords": "absent",
+    "captureTime": false,
+    "zoneOffset": false
+  },
+  {
+    "file": "duplicate-of-gps-and-zone.jpg",
+    "coords": "present",
+    "captureTime": true,
+    "zoneOffset": true,
+    "duplicateOf": "gps-and-zone.jpg"
+  }
+]
