@@ -1,0 +1,106 @@
+# Principles
+
+This doc explains why the trip app exists and the principles that guide its design. Feature
+decisions, implementation decisions and code reviews should be settled against these principles.
+
+## Motivation
+
+Existing travel apps each cover part of what a personal travel log needs, and none covers all of
+it:
+
+- Route trackers (Polarsteps) record a trip automatically and present it as a timeline, but keep
+  the data on their own servers and do not use the user's map of choice.
+- Trip planners (Wanderlog) have excellent place search on Google Maps, but no photo diary and no
+  bulk import from a photo library.
+- Diary apps (Journi) build a trip from photos and can back up to Google Drive, but are not
+  map-centric and offer little control over individual places.
+- Self-hosted trackers (AdventureLog) are feature-rich, but require running a server, and treat
+  the timeline as planning rather than as a story to look back on.
+
+The gap is a log that is **map-centric**, **timeline-first**, built from **the user's own photos**,
+and stored **only in places the user controls**, with no server for the project to run.
+
+## Goals
+
+- **A personal record of a trip.** One workspace per trip, places on a map, a day-by-day timeline
+  of logs and photos, editable after the fact.
+- **The user's own data, in the user's own storage.** Everything lives on the user's devices and
+  in their Google Drive. The project hosts nothing but the app itself.
+- **Works on an Android phone and a Mac**, with the same data on both. iOS support is welcome but
+  optional.
+- **Zero cost to run.** Free static hosting for the app, free-tier APIs, no server.
+- **Open source and forkable.** Anyone can host their own copy with their own keys.
+
+## Non-goals
+
+These are out of scope. Proposals that need them should be declined or reshaped.
+
+- **Collaboration.** One user edits their own trips. No shared editing, no comments, no social
+  features. A trip can be shared read-only through the user's own Drive
+  ([sync.md](features/sync.md), "Read-only sharing"); that is the whole extent of sharing.
+- **Trip planning.** No itineraries, bookings, checklists or budgets. The app records what
+  happened, not what will.
+- **Navigation.** Lines between places show the order of a journey, not a route to drive.
+- **Automatic tracking.** The app never records location in the background. Places come from the
+  user's actions and from photo metadata.
+- **Hosting user data.** The project never stores, proxies or sees a user's trips or photos. A
+  shared trip is served by the user's Drive, not by the project.
+
+## Guiding principles
+
+### Own your data
+
+Data exists in exactly two places: the user's device and the user's Google Drive. The project runs
+no backend and never sees user data. Any feature that needs a server the project would run is out
+of scope, however convenient it would be.
+
+Example: sync conflict resolution is decided on the device with simple rules ([sync.md](features/sync.md)),
+not by a coordinating service.
+
+### Offline first
+
+Every action completes locally, immediately. Sync is a background activity that reconciles devices
+when a connection exists. The app must be fully usable on a flight or in a place with no signal,
+which is where trips happen.
+
+Example: a log written offline appears in the timeline at once and reaches Drive later. The user is
+never asked to wait for the network to see their own data.
+
+### Never trust metadata
+
+Photo metadata may be missing, wrong, or deliberately stripped by the operating system
+([photo-import.md](features/photo-import.md)). Every value the app infers from it (a place, a time,
+a day) must be visible to the user and editable by hand. Automation is a head start, never a
+decision.
+
+Example: a photo with no coordinates is not dropped and not silently placed. It goes to a review
+list, with a suggested place based on its time, and the user confirms or corrects it.
+
+### Web first, native optional
+
+The app is a web app, installed to the home screen. Native shells exist only to reach capabilities
+a browser cannot (today, reading photo location on Android). A native shell wraps the same app and
+adds nothing else; a feature that works only in the shell is a bug. See [platform.md](platform.md).
+
+Example: bulk photo import works in any browser. On Android the browser cannot see photo
+coordinates, so the primary import path is a desktop browser, and a native shell is a later
+upgrade for phone-side import, not a prerequisite.
+
+### Keys belong to the user
+
+Access to Google Maps and Google Drive needs API keys and OAuth credentials. These are the user's,
+entered in settings, never bundled with the app. This keeps the project free of billing risk and
+lets anyone host a copy. The map layer stays replaceable so a key-free map can be offered later.
+
+### The timeline is the product
+
+Map, places and photos all exist to serve one experience: looking back over a trip day by day and
+seeing where each moment happened. When two designs are otherwise equal, choose the one that makes
+the timeline clearer. A feature that does not improve the timeline needs a strong reason to exist.
+
+### Simple rules over clever ones
+
+Prefer a rule the user can predict over a smarter one they cannot. "Last edit wins" beats merge
+heuristics. "A photo belongs to the day it was taken" beats trip-aware clustering. Clever behavior
+can be added later where a simple rule proves wrong in practice, with the evidence recorded in
+[open-questions.md](open-questions.md).

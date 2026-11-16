@@ -1,0 +1,87 @@
+# Concepts
+
+The domain model: the four things the app is about and how they relate. This doc defines meaning
+and invariants, not storage format.
+
+## Overview
+
+```
+Trip
+ ├── Place *        a named point on the map
+ └── Log *          a moment in time, in order
+      ├── place?    where it happened (optional)
+      └── Photo *   what it looked like
+```
+
+A **Trip** is a workspace. It contains **Places** (where) and **Logs** (when). A Log may point at a
+Place. A **Photo** belongs to a Log. The **timeline** is the Trip's Logs sorted by time; the
+**map** is the Trip's Places, with lines through them in Log order.
+
+## Trip
+
+A trip is one journey and the workspace that holds it.
+
+- Has a name, an optional date range, and a home time zone.
+- Owns its places, logs and photos. Nothing is shared between trips.
+- Is the unit of sync: each trip travels between devices as a whole
+  ([sync.md](features/sync.md)).
+- Deleting a trip deletes everything in it.
+
+The time zone is the default for interpreting times that carry none (see "Time" below).
+
+## Place
+
+A place is a point on the map with a name.
+
+- Has coordinates and a display name.
+- Comes from one of three sources: a name search ([map.md](features/map.md)), a tap on the map, or
+  a photo's coordinates ([photo-import.md](features/photo-import.md)). The source is remembered so
+  the user can tell a confirmed place from a guessed one.
+- Has no time of its own. A place is "where", not "when".
+- May be referenced by many logs (a hotel visited every evening) or by none (a landmark pinned but
+  never written about).
+- Editing a place's coordinates or name updates every log that points at it.
+
+## Log
+
+A log is one moment of the trip: what happened, when, and optionally where.
+
+- Always has a time. This is the invariant the timeline depends on.
+- Optionally points at one place. A log without a place still appears in the timeline; it just
+  does not appear on the map.
+- Has an optional description and zero or more photos.
+- Its day in the timeline is derived from its time and the trip's time zone, never stored
+  separately.
+
+Logs are the thing the user writes and reads. Everything else supports them.
+
+## Photo
+
+A photo is an image attached to a log.
+
+- Belongs to exactly one log.
+- Has a capture time and optional coordinates, both read from metadata at import and both
+  editable afterwards ([principles.md](principles.md), "Never trust metadata").
+- When a photo is imported on its own, the app creates a log for it, with the photo's time as the
+  log's time and, if coordinates exist, a place from them.
+- Stored as a reduced-size copy suitable for the timeline. The original stays wherever the user
+  keeps it; the app is a log, not a photo archive.
+
+## Time
+
+Times are the backbone of the timeline, and the messiest input the app receives.
+
+- A log's time is an instant plus the zone it was experienced in, so "9 am in Tokyo" stays 9 am
+  when viewed from home.
+- Photo metadata usually carries local wall-clock time without a zone. When the zone is missing,
+  the app uses, in order: a zone offset in the metadata, the zone implied by the photo's
+  coordinates, the trip's home zone. The user can override the result.
+- Two logs at the same instant are ordered by creation, so the timeline is stable.
+
+## Invariants
+
+- Every log has a time. Every place has coordinates.
+- A log points at zero or one place; a photo belongs to exactly one log.
+- A place or log belongs to exactly one trip.
+- Any value the app inferred (place from coordinates, time zone, day) can be changed by the user
+  and, once changed, is never re-inferred.

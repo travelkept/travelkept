@@ -1,0 +1,128 @@
+# Implementation guidelines
+
+Principles for implementing the trip app, to apply when writing code and when reviewing it. Most
+of the code will be written by agents, so these guidelines are about making their output
+trustworthy without reading every line.
+
+This doc explains the rules and why they exist. The rules themselves live in the repository's
+configuration (boundary checks, lint rules, types, tests), which is the single source of truth.
+When this doc and the configuration disagree about a detail, fix whichever is wrong; do not
+restate configuration here.
+
+## Where to invest
+
+In order. Reach for a later item only when an earlier one cannot do the job.
+
+1. **Structure that makes the wrong thing impossible to write.** Module boundaries and interfaces.
+2. **Static checks that reject the wrong thing.** Types, lint rules, boundary checks.
+3. **Running the app and looking.** Tests against fixtures and fakes, with evidence kept.
+4. **Properties checked over generated inputs.** For the few places where examples are not enough.
+5. **Prose.** This doc and the agent instructions, for what needs judgment.
+
+The codebase is the largest input to every agent that works on it. A workaround or a bypassed
+check left in the code is copied by the next change, so it is removed, not tolerated.
+
+**Every correction becomes a check.** When a change gets something wrong, the fix includes a type,
+a lint rule or a test that would have caught it. A sentence added to a doc is not a fix.
+
+## Structure
+
+The code is divided into areas with one responsibility each, and imports between them are
+restricted and enforced mechanically.
+
+| Area | Responsibility | May depend on |
+|---|---|---|
+| **domain** | Trips, logs, places, photos; time rules; placing imported photos; merging for sync | nothing |
+| **storage** | The device's local copy | domain |
+| **providers** | Map, Drive and photo sources, each an interface with implementations | domain |
+| **platform** | What the current environment can do | nothing |
+| **ui** | Screens | the public interface of the others |
+
+A single composition point at startup chooses implementations and wires the areas together. It is
+the only place that may depend on everything.
+
+- **The domain is pure.** No network, no storage, no clock, no browser globals. Time and
+  identifiers are passed in. This is what makes the rules in [concepts.md](concepts.md) and
+  [sync.md](features/sync.md) testable exhaustively and fast.
+- **Each area exposes one public interface.** Nothing outside an area reaches into its internals,
+  so an area can be rewritten without touching its callers.
+- **Third-party services appear only inside provider implementations.** The rest of the app sees
+  the interface. This is what keeps the map replaceable ([map.md](features/map.md), "Map
+  provider") and keeps keys out of everything else.
+- **Provider interfaces are named for what they do, not who does it.** Remote storage is "keep
+  and fetch a trip's record and photos, make a trip public and return its link", not a mirror of
+  Drive's API. Drive is one implementation; the in-memory fake is another; a different service
+  must be able to be a third without changing the interface.
+- **Code asks about capabilities, never about platforms.** "Can this environment read photo
+  coordinates?" is answered in one place. No other code checks which device or browser it is on.
+  Adding the native shell ([platform.md](platform.md)) then changes one answer, not many branches.
+- **Fakes are first-class.** Every provider interface has an in-memory implementation kept beside
+  it, and the same contract tests run against the fake and the real one so the fake cannot drift.
+
+## Static checks
+
+- **Types carry the spec's invariants.** A log cannot be constructed without a time. A place
+  records whether it was searched, hand-placed or inferred. A photo's coordinates are present,
+  absent, or stripped by the device, as three distinct cases
+  ([photo-import.md](features/photo-import.md)). Adding a case must fail compilation everywhere
+  it is not handled.
+- **Identifiers and times have their own types.** A trip's identifier is not interchangeable with
+  a log's; a time is an instant with a zone, not a bare timestamp.
+- **Data crossing a trust boundary is validated.** Anything read back from Drive, anything parsed
+  from a photo, and above all a trip opened from someone else's share link
+  ([sync.md](features/sync.md), "Read-only sharing") is checked against a schema before the
+  domain sees it. Inside the boundary, types are trusted and not re-checked.
+- **Checks explain the fix.** A boundary or lint failure says what to do instead, in terms an
+  agent can act on, so the response is to fix the cause and not to route around the check.
+- **Checks are not suppressed.** Disabling a rule inline or silencing the type checker is itself
+  a failure. If a rule is wrong, change the rule.
+- **Unused code is removed.** Dead files and exports are detected and deleted, because they read
+  as examples.
+- **Comments explain why.** Intent, trade-offs and non-obvious constraints. A comment never
+  justifies skipping a rule.
+
+## Verification by running
+
+- **One command verifies everything**, locally and in continuous integration: static checks,
+  unit tests, property tests, end-to-end tests. A change is not done until it passes.
+- **Unit tests cover the domain** directly. Because it is pure they need no browser and run in
+  seconds, so they can be thorough.
+- **A photo fixture set is the reference for import.** One photo per case the spec distinguishes:
+  coordinates and zone present; coordinates without a zone; no coordinates; coordinates zeroed by
+  the device; a format the browser cannot display; no metadata at all; a duplicate. Each has its
+  expected outcome recorded beside it. Fixtures are synthetic, generated by a script, and contain
+  no one's real photos or locations.
+- **End-to-end tests drive the built app** with fake providers, so they need no keys and no
+  network. They cover importing the fixture set, the timeline and map moving together, offline
+  use, and both phone and desktop sizes.
+- **Runs leave evidence.** Screenshots and recordings from end-to-end runs are kept. Review
+  looks at this evidence and at the checks' results first, and at the code where those raise a
+  question.
+- **What cannot be automated is listed and short.** Real map and Drive credentials, and a real
+  Android device, are checked by hand from a written checklist. The page used to establish the
+  Android limit stays in the repository as a tool for re-testing it.
+
+## Properties
+
+Some rules are about every possible sequence, not a few examples. These are checked by generating
+inputs.
+
+- **Sync merge** ([sync.md](features/sync.md), "Conflicts"): merging is idempotent and
+  order-independent; a delete beats earlier edits and loses to later ones; any sequence of edits,
+  deletes and syncs across several devices, some offline, ends with every device in the same
+  state once all have synced.
+- **Import** ([photo-import.md](features/photo-import.md)): importing the same photos twice
+  changes nothing; the result does not depend on the order photos were selected in.
+- **Timeline** ([timeline.md](features/timeline.md)): ordering is stable; every log appears under
+  the day its own time and zone put it in.
+
+Model checking of the sync protocol is deferred. It becomes worthwhile if recovery from a sync
+interrupted partway (a trip's record written, its photos not yet) grows beyond a simple retry.
+
+## Prose
+
+- This spec states intent. Configuration states rules. Neither repeats the other.
+- The agent instructions at the repository root are short: where the spec is, how to run
+  verification, and that every correction becomes a check.
+- A change is submitted with its evidence: the verification result and the screenshots that show
+  the behavior.
