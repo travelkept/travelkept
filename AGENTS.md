@@ -10,6 +10,11 @@
 - **Never suppress a check.** No `eslint-disable`, no `@ts-ignore`, no `@ts-expect-error`. If a
   rule is wrong, change the rule in its configuration and say why.
 
+- **Commit messages are one line, at most 60 characters,** starting with a type such as `feat:`,
+  `fix:`, `doc:` or `chore:`. No body and no trailers; detail goes in the pull request. The only
+  exception is the `Signed-off-by` line ([DCO](https://developercertificate.org)), which a hook
+  adds for you; do not write it yourself. The hooks in `.githooks/` enforce all of this.
+
 ## Areas
 
 `src/` is divided into areas with enforced boundaries (`.dependency-cruiser.mjs`,

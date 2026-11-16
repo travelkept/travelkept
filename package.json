@@ -11,7 +11,8 @@
     "unused": "knip",
     "test": "vitest run",
     "fixtures": "node scripts/make-photo-fixtures.mjs",
-    "verify": "npm run typecheck && npm run lint && npm run boundaries && npm run unused && npm run test && npm run build"
+    "verify": "npm run typecheck && npm run lint && npm run boundaries && npm run unused && npm run test && npm run build",
+    "prepare": "git config core.hooksPath .githooks"
   },
   "dependencies": {
     "react": "^19.3.1",

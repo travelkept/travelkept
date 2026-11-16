@@ -1,0 +1,5 @@
+#!/bin/sh
+# Adds the Developer Certificate of Origin sign-off (https://developercertificate.org) to every
+# commit, using the committer's own git identity. Does nothing if the line is already there.
+signoff="Signed-off-by: $(git config user.name) <$(git config user.email)>"
+git interpret-trailers --in-place --if-exists doNothing --trailer "$signoff" "$1"

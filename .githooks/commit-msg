@@ -1,0 +1,20 @@
+#!/bin/sh
+# Commit messages are a single line of at most 60 characters (AGENTS.md), followed only by the
+# sign-off that prepare-commit-msg adds. Enabled by `npm install`, which points git at this
+# directory.
+
+# Drop git's comment lines, the diff shown by `git commit -v`, blank lines, and the sign-off.
+msg=$(sed -e '/^# -* >8 -*$/,$d' -e '/^#/d' -e '/^[[:space:]]*$/d' -e '/^Signed-off-by: /d' "$1")
+
+# ponytail: git's own merge messages pass unchecked; history is linear, so they should not occur.
+case "$msg" in "Merge "*) exit 0 ;; esac
+
+lines=$(printf '%s\n' "$msg" | wc -l | tr -d ' ')
+if [ "$lines" -ne 1 ]; then
+  echo "commit message must be one line, got $lines. Put the detail in the pull request, not the commit." >&2
+  exit 1
+fi
+if [ "${#msg}" -gt 60 ]; then
+  echo "commit message is ${#msg} characters, the limit is 60. Shorten it: \"$msg\"" >&2
+  exit 1
+fi
