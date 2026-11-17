@@ -17,6 +17,9 @@ path ([principles.md](../principles.md), "Own your data").
 
 - One record per trip holding the trip, its places, logs and photo references.
 - The reduced-size photo copies, stored once each and referenced from the record.
+- The originals, only when the user has chosen a mode that keeps them
+  ([photo-import.md](photo-import.md), "Keeping originals"). They upload in the background after
+  the reduced copies, so a trip is usable on other devices before its originals arrive.
 - Nothing else: no account data, no app settings, no keys. Settings are per device.
 
 The data lives in a space Drive sets aside for the app, invisible in the user's normal Drive
@@ -91,4 +94,5 @@ a different app: a viewer sees exactly what the owner sees, minus editing.
   interface that names no provider ([implementation-guidelines.md](../implementation-guidelines.md),
   "Structure"), so another can be added later without touching the rest. A backend run by the
   project is deferred, not ruled out; see [open-questions.md](../open-questions.md).
-- Syncing original photos. Only the reduced copies the app uses.
+- Sharing originals. A shared trip carries only the reduced copies, whatever mode the owner
+  keeps originals in.

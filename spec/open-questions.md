@@ -24,6 +24,11 @@ When an item is settled, remove it from here and record the outcome in that spec
   can be read from the app with a Drive API key alone, with no sign-in, and that Drive's
   download limits are not hit by a handful of viewers ([sync.md](features/sync.md), "Read-only
   sharing"). Verify before the share feature is built.
+- [ ] **Exact original in Safari.** The exact original mode
+  ([photo-import.md](features/photo-import.md), "Keeping originals") was measured in Chrome on a
+  Mac with `tools/compress-bench.html` (November 2026): 0.4 s per photo including the reduced
+  copy, single-threaded in a background worker, rebuilt byte for byte, about 3 minutes for 500
+  photos. Run the same page in Safari on the Mac.
 - [ ] **Last-edit-wins in practice.** Whether one person with two devices ever hits the conflict
   case in [sync.md](features/sync.md). Record any lost edit here before building anything smarter.
 
@@ -47,6 +52,22 @@ When an item is settled, remove it from here and record the outcome in that spec
   with no per-trip preview, and public reads that are rate-limited
   ([sync.md](features/sync.md), "Read-only sharing"). Revisit only if those prove painful in
   use, and as an additional storage implementation, not a replacement.
+- [ ] **A smaller lossy original mode.** Deferred. A mode that keeps the original at full
+  resolution with a small loss, for users who want originals but not their size. Evidence so far,
+  from three 12-megapixel Galaxy S25+ photos (November 2026), scored with SSIMULACRA2:
+  - Best candidate: AVIF at quality 75, 45% of the original, score 85, no visible difference at
+    normal viewing. Ruled out: WebP was larger than a good JPEG encoder at the same score; mozjpeg
+    and jpegli tied; plain archives (zip, xz, zstd) save under 1%.
+  - Cost: about 8 s per photo in a browser, single-threaded, six times slower than native. 500
+    photos take about an hour in one worker, 23 minutes in four. It would need a resumable
+    background queue, and multi-threaded encoding needs hosting that can send cross-origin
+    isolation headers.
+
+  For comparison, the exact original mode is lossless JPEG XL recompression at 83% of the
+  original, and the reduced copy is 2048 pixels on the long edge at about 19%.
+- [ ] **Scope of the original-keeping mode.** One setting for all trips, or one per trip
+  ([photo-import.md](features/photo-import.md), "Keeping originals"). Either way a change
+  applies to new imports only.
 - [ ] **Native shell trigger.** What has to be true before building the shell in
   [platform.md](platform.md): a verified desktop route being too inconvenient, or user demand for
   phone-side import. Decide so the shell is not built out of habit.

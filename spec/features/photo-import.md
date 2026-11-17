@@ -62,6 +62,35 @@ Import ends with a review step, not a silent result.
 Importing the same photo twice creates one log, not two. A photo is the same if its content
 matches a photo already in the trip, so re-running an import after adding a few photos is safe.
 
+## Keeping originals
+
+Every imported photo is kept as a reduced copy sized for viewing on a screen. Whether the original
+is kept as well is the user's choice, from two modes:
+
+| Mode | What is kept | Guarantee | Space per photo, typical |
+|---|---|---|---|
+| **Reduced copy only** (default) | The reduced copy | None for the original; it stays wherever the user keeps it | about a fifth of the original |
+| **Exact original** | The reduced copy, and the original compressed without loss | The original file can be recovered byte for byte | about four fifths of the original, on top of the copy |
+
+- **Order of work.** Reduced copy only comes first and is the default. Exact original follows.
+  A third mode that trades a small loss for much less space is deferred
+  ([open-questions.md](../open-questions.md), "A smaller lossy original mode").
+- **Where originals live.** In remote storage only (Drive, or a local folder the user chose), never
+  in the browser's own storage, which is too small and too easily cleared. With no remote storage
+  set up, the exact original mode is unavailable and the app says why.
+- **Changing the mode affects new imports only.** Photos already imported keep exactly what was
+  stored for them; nothing is converted, deleted or uploaded again. Each photo records which
+  mode it was kept in, so a trip can hold photos kept different ways. Importing a photo again
+  does not add an original to it; the duplicate rule still applies.
+- **Compressed once.** An original is compressed a single time, from the file the user imported.
+  It is never recompressed from an already compressed copy, since every lossy pass loses more.
+- **Formats the exact mode cannot shrink.** When the original is not in a format that can be
+  recompressed without loss, the exact mode keeps the file unchanged.
+- **The space cost is shown before it is spent.** Choosing a mode shows an estimate for the trip's
+  photos against the space left in the user's storage.
+- **Getting the original back.** A photo kept in the exact mode can be downloaded as the
+  recovered original, in the format it was imported in.
+
 ## Platform limits
 
 - **Android browsers never receive photo coordinates.** The operating system zeroes them for any
@@ -78,6 +107,4 @@ matches a photo already in the trip, so re-running an import after adding a few 
 ## Not in scope
 
 - Reading the device's photo library automatically. The user selects what to import.
-- Keeping full-resolution originals. The app stores a reduced copy; the original stays with the
-  user.
 - Editing photos beyond rotation to match their orientation metadata.

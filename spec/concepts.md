@@ -64,8 +64,9 @@ A photo is an image attached to a log.
   editable afterwards ([principles.md](principles.md), "Never trust metadata").
 - When a photo is imported on its own, the app creates a log for it, with the photo's time as the
   log's time and, if coordinates exist, a place from them.
-- Stored as a reduced-size copy suitable for the timeline. The original stays wherever the user
-  keeps it; the app is a log, not a photo archive.
+- Always stored as a reduced-size copy suitable for the timeline. The original is kept too only
+  if the user chooses to ([photo-import.md](features/photo-import.md), "Keeping originals");
+  by default it stays wherever the user keeps it, since the app is a log first.
 
 ## Time
 
