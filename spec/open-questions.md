@@ -68,6 +68,10 @@ When an item is settled, remove it from here and record the outcome in that spec
 - [ ] **Scope of the original-keeping mode.** One setting for all trips, or one per trip
   ([photo-import.md](features/photo-import.md), "Keeping originals"). Either way a change
   applies to new imports only.
+- [ ] **Jumping through a long trip.** Deferred. On a phone the timeline is a row of cards scrolled
+  sideways ([timeline.md](features/timeline.md), "Layout"), which gets slow on a trip of weeks. A
+  thin progress line above the cards, dragged to jump to a day, was tried in mockups and removed
+  as unneeded for trips of a week or two. Revisit when long trips feel slow to move through.
 - [ ] **Native shell trigger.** What has to be true before building the shell in
   [platform.md](platform.md): a verified desktop route being too inconvenient, or user demand for
   phone-side import. Decide so the shell is not built out of habit.
