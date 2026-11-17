@@ -14,9 +14,17 @@ place. It is the primary view of a trip and the reason the other features exist
 
 ## Days
 
-- A day heading shows the date and, when the trip has places, the day's first place or a summary
-  of its places.
-- Days with no logs are not shown. A gap in dates is visible from the headings alone.
+- A day heading shows the day number, the date and, when the trip has places, the day's first
+  place or a summary of its places.
+- Logs always stay in time order. A new day starts when the local date moves forward, that is
+  after a local midnight. Each log's date is read in its own zone.
+- Days are numbered from Day 1, the date of the trip's first log, and the number counts calendar
+  days lived since: Day 4 is the trip's fourth day. Numbers only move forward and never repeat.
+- Days with no logs are not shown, but they are counted, so a gap is visible from the numbers.
+- Crossing the date line eastward moves the local date back without passing midnight. The log
+  stays in the current day and shows its own date marked "-1", as flight itineraries mark an
+  arrival the day before departure. Crossing westward skips a date, so the day number jumps by
+  two when the skipped date is where the next day would have started.
 - The trip's date range, if set, is only a default for the trip's overall view. Logs outside it
   are still shown; the range is informational, not a filter.
 
