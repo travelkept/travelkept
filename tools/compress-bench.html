@@ -1,0 +1,237 @@
+<!doctype html>
+<!--
+  Measures how long the photo-keeping modes take in this browser (spec/features/photo-import.md,
+  "Keeping originals"; spec/open-questions.md, "Compressing originals in the browser").
+  Not part of the app. Encoders load from a CDN, single-threaded, in a background worker, as the
+  app would run them on free static hosting. Photos never leave the browser.
+
+  Pick photos, or serve this folder and pass ?samples=a.jpg,b.jpg to load them from ./samples/.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Compression Bench</title>
+<style>
+  :root { --bg: #fff; --fg: #111; --muted: #666; --ok: #15803d; --bad: #b91c1c; --card: #f4f4f5; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --bg: #111; --fg: #eee; --muted: #999; --ok: #4ade80; --bad: #f87171; --card: #222; }
+  }
+  :root[data-theme="dark"] { --bg: #111; --fg: #eee; --muted: #999; --ok: #4ade80; --bad: #f87171; --card: #222; }
+  body { margin: 0; padding: 16px; background: var(--bg); color: var(--fg); font: 15px/1.5 system-ui, sans-serif; }
+  h1 { font-size: 20px; margin: 0 0 8px; }
+  p, small { color: var(--muted); }
+  button, label.pick { display: inline-block; padding: 10px 14px; margin: 4px 8px 4px 0; background: var(--card); border: 0; border-radius: 8px; color: var(--fg); font: inherit; cursor: pointer; }
+  input[type=file] { display: none; }
+  .wrap { overflow-x: auto; }
+  table { border-collapse: collapse; margin: 12px 0; font-variant-numeric: tabular-nums; }
+  th, td { text-align: right; padding: 4px 10px; border-bottom: 1px solid var(--card); white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; }
+  .ok { color: var(--ok); } .bad { color: var(--bad); }
+  pre { background: var(--card); padding: 12px; border-radius: 8px; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<h1>Photo compression bench</h1>
+<p>Times the three photo-keeping modes on your photos in this browser.</p>
+<label class="pick">Pick photos<input id="pick" type="file" multiple accept="image/jpeg"></label>
+<button id="run" disabled>Run</button>
+<div id="status"><small>No photos yet.</small></div>
+<div class="wrap" id="out"></div>
+<pre id="summary" hidden></pre>
+
+<script type="module">
+const CDN = {
+  avif: "https://cdn.jsdelivr.net/npm/@jsquash/avif@2.1.1/codec/enc/avif_enc.js",
+  jxlEnc: "https://cdn.jsdelivr.net/npm/@cornerstonejs/codec-libjxl@1.2.0/dist/jpegxlwasm_encode.js",
+  jxlDec: "https://cdn.jsdelivr.net/npm/@cornerstonejs/codec-libjxl@1.2.0/dist/jpegxlwasm_decode.js",
+};
+
+// Runs in a background worker. Kept inline so the tool stays one file.
+const workerSource = `
+const CDN = ${JSON.stringify(CDN)};
+const AVIF_OPTIONS = { quality: 75, qualityAlpha: -1, denoiseLevel: 0, tileColsLog2: 0, tileRowsLog2: 0,
+  speed: 6, subsample: 1, chromaDeltaQ: false, sharpness: 0, tune: 0, enableSharpYUV: false, bitDepth: 8, lossless: false };
+const now = () => performance.now();
+let codecs;
+
+async function init() {
+  const t = now();
+  const [avif, enc, dec] = await Promise.all(Object.values(CDN).map(u => import(u).then(m => m.default())));
+  codecs = { avif, enc, dec };
+  return now() - t;
+}
+
+async function sha256(bytes) {
+  return [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+
+async function run(bytes) {
+  const r = {};
+  let t = now();
+  const full = await createImageBitmap(new Blob([bytes], { type: "image/jpeg" }));
+  r.decodeMs = now() - t;
+  r.width = full.width; r.height = full.height;
+
+  // Mode 1, always: reduced copy, 2048 px on the long edge, browser's own JPEG encoder.
+  t = now();
+  const scale = 2048 / Math.max(full.width, full.height);
+  const small = await createImageBitmap(full, { resizeWidth: Math.round(full.width * scale), resizeHeight: Math.round(full.height * scale), resizeQuality: "high" });
+  const c1 = new OffscreenCanvas(small.width, small.height);
+  c1.getContext("2d").drawImage(small, 0, 0);
+  const reduced = await c1.convertToBlob({ type: "image/jpeg", quality: 0.85 });
+  r.reducedMs = now() - t; r.reducedBytes = reduced.size;
+
+  // Mode 2: exact original, JPEG recompressed losslessly to JPEG XL, then rebuilt to check.
+  t = now();
+  const enc = new codecs.enc.JpegXLEncoder();
+  enc.getJpegBuffer(bytes.byteLength).set(new Uint8Array(bytes));
+  enc.encodeJpeg();
+  const jxl = enc.getEncodedBuffer().slice();
+  enc.delete();
+  r.exactMs = now() - t; r.exactBytes = jxl.byteLength;
+  t = now();
+  const dec = new codecs.dec.JpegXLDecoder();
+  dec.getEncodedBuffer(jxl.length).set(jxl);
+  dec.decodeToJpeg();
+  const rebuilt = dec.getJpegBuffer().slice();
+  dec.delete();
+  r.rebuildMs = now() - t;
+  r.exactMatches = (await sha256(rebuilt)) === (await sha256(bytes));
+
+  // Mode 3: smallest original, full-resolution pixels encoded to AVIF.
+  t = now();
+  const c3 = new OffscreenCanvas(full.width, full.height);
+  const g3 = c3.getContext("2d");
+  g3.drawImage(full, 0, 0);
+  const pixels = g3.getImageData(0, 0, full.width, full.height);
+  r.pixelsMs = now() - t;
+  t = now();
+  const avif = codecs.avif.encode(pixels.data.buffer, full.width, full.height, AVIF_OPTIONS);
+  r.smallestMs = now() - t; r.smallestBytes = avif.byteLength;
+  return r;
+}
+
+self.onmessage = async ({ data }) => {
+  try {
+    if (data.type === "init") return self.postMessage({ type: "ready", ms: await init() });
+    self.postMessage({ type: "result", name: data.name, size: data.bytes.byteLength, ...(await run(data.bytes)) });
+  } catch (e) {
+    self.postMessage({ type: "error", name: data.name, error: String(e && e.stack || e) });
+  }
+};
+`;
+const workerUrl = URL.createObjectURL(new Blob([workerSource], { type: "text/javascript" }));
+
+const $ = id => document.getElementById(id);
+let photos = [];
+const mb = n => (n / 1e6).toFixed(2);
+const s = ms => (ms / 1000).toFixed(2);
+const pct = (a, b) => `${Math.round((a / b) * 100)}%`;
+
+function setPhotos(list) {
+  photos = list;
+  $("run").disabled = !photos.length;
+  $("status").innerHTML = `<small>${photos.length} photos ready: ${photos.map(p => p.name).join(", ")}</small>`;
+}
+
+$("pick").onchange = async e => setPhotos(await Promise.all([...e.target.files].map(async f => ({ name: f.name, bytes: await f.arrayBuffer() }))));
+
+const samples = new URLSearchParams(location.search).get("samples");
+if (samples) {
+  setPhotos(await Promise.all(samples.split(",").map(async name => ({ name, bytes: await (await fetch(`samples/${name}`)).arrayBuffer() }))));
+}
+
+function startWorker() {
+  const w = new Worker(workerUrl, { type: "module" });
+  const call = msg => new Promise((resolve, reject) => {
+    w.onmessage = ({ data }) => (data.type === "error" ? reject(new Error(`${data.name}: ${data.error}`)) : resolve(data));
+    w.onerror = e => reject(new Error(e.message));
+    w.postMessage(msg, msg.bytes ? [msg.bytes] : []);
+  });
+  return { call, stop: () => w.terminate() };
+}
+
+async function runSequential() {
+  const w = startWorker();
+  const ready = await w.call({ type: "init" });
+  const rows = [];
+  for (const p of photos) {
+    $("status").innerHTML = `<small>Sequential: ${p.name}…</small>`;
+    rows.push(await w.call({ type: "run", name: p.name, bytes: p.bytes.slice(0) }));
+  }
+  w.stop();
+  return { initMs: ready.ms, rows };
+}
+
+async function runParallel(n) {
+  const workers = Array.from({ length: n }, startWorker);
+  await Promise.all(workers.map(w => w.call({ type: "init" })));
+  const queue = [...photos, ...photos, ...photos]; // enough work to keep every worker busy
+  const t = performance.now();
+  await Promise.all(workers.map(async w => {
+    for (let p; (p = queue.shift()); ) await w.call({ type: "run", name: p.name, bytes: p.bytes.slice(0) });
+  }));
+  const ms = performance.now() - t;
+  workers.forEach(w => w.stop());
+  return { workers: n, photos: photos.length * 3, ms };
+}
+
+$("run").onclick = async () => {
+  $("run").disabled = true;
+  try {
+    const seq = await runSequential();
+    const n = Math.max(2, Math.min(4, Math.floor((navigator.hardwareConcurrency || 4) / 2)));
+    $("status").innerHTML = `<small>Parallel with ${n} workers…</small>`;
+    const par = await runParallel(n);
+    render(seq, par);
+    window.__bench = { seq, par, env: env() };
+    $("status").innerHTML = `<small class="ok">Done.</small>`;
+  } catch (e) {
+    $("status").innerHTML = `<small class="bad">${e.message}</small>`;
+    window.__bench = { error: e.message };
+  }
+  $("run").disabled = false;
+};
+
+function env() {
+  return { userAgent: navigator.userAgent, cores: navigator.hardwareConcurrency, crossOriginIsolated };
+}
+
+function render(seq, par) {
+  const r = seq.rows;
+  $("out").innerHTML = `<table>
+    <tr><th>photo</th><th>original</th><th>decode</th><th>reduced copy</th><th>exact (JPEG XL)</th><th>rebuild</th><th>pixels</th><th>smallest (AVIF)</th></tr>
+    ${r.map(x => `<tr><td>${x.name}</td><td>${mb(x.size)} MB</td><td>${s(x.decodeMs)} s</td>
+      <td>${s(x.reducedMs)} s · ${mb(x.reducedBytes)} MB · ${pct(x.reducedBytes, x.size)}</td>
+      <td>${s(x.exactMs)} s · ${mb(x.exactBytes)} MB · ${pct(x.exactBytes, x.size)} <span class="${x.exactMatches ? "ok" : "bad"}">${x.exactMatches ? "✓ exact" : "✗ differs"}</span></td>
+      <td>${s(x.rebuildMs)} s</td><td>${s(x.pixelsMs)} s</td>
+      <td>${s(x.smallestMs)} s · ${mb(x.smallestBytes)} MB · ${pct(x.smallestBytes, x.size)}</td></tr>`).join("")}
+  </table>`;
+  const avg = k => r.reduce((a, x) => a + x[k], 0) / r.length;
+  const mode1 = avg("decodeMs") + avg("reducedMs");
+  const mode2 = mode1 + avg("exactMs");
+  const mode3 = mode1 + avg("pixelsMs") + avg("smallestMs");
+  const perPhotoPar = par.ms / par.photos; // all three modes, n workers
+  const all = mode1 + avg("exactMs") + avg("pixelsMs") + avg("smallestMs");
+  const speedup = all / perPhotoPar;
+  const t500 = ms => `${(ms * 500 / 60000).toFixed(1)} min`;
+  $("summary").hidden = false;
+  $("summary").textContent = [
+    `Codec download and start: ${s(seq.initMs)} s (once per session)`,
+    ``,
+    `Average per photo, one worker:`,
+    `  Reduced copy only     ${s(mode1)} s   500 photos ≈ ${t500(mode1)}`,
+    `  + exact original      ${s(mode2)} s   500 photos ≈ ${t500(mode2)}`,
+    `  + smallest original   ${s(mode3)} s   500 photos ≈ ${t500(mode3)}`,
+    ``,
+    `${par.workers} workers in parallel: ${speedup.toFixed(1)}× the one-worker rate`,
+    `  500 photos ≈ ${t500(mode2 / speedup)} (exact), ${t500(mode3 / speedup)} (smallest)`,
+    ``,
+    `${env().userAgent}`,
+    `${env().cores} cores · crossOriginIsolated: ${env().crossOriginIsolated}`,
+  ].join("\n");
+}
+</script>
+</body>
+</html>
