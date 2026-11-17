@@ -113,8 +113,8 @@ inputs.
   state once all have synced.
 - **Import** ([photo-import.md](features/photo-import.md)): importing the same photos twice
   changes nothing; the result does not depend on the order photos were selected in.
-- **Timeline** ([timeline.md](features/timeline.md)): ordering is stable; every log appears under
-  the day its own time and zone put it in.
+- **Timeline** ([timeline.md](features/timeline.md)): ordering is stable; day numbers only move
+  forward; a new day starts exactly when a log's local date, read in its own zone, moves forward.
 
 Model checking of the sync protocol is deferred. It becomes worthwhile if recovery from a sync
 interrupted partway (a trip's record written, its photos not yet) grows beyond a simple retry.

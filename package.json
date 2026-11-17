@@ -1,5 +1,5 @@
 {
-  "name": "trip-app",
+  "name": "trip-recorder",
   "private": true,
   "type": "module",
   "scripts": {

@@ -50,8 +50,9 @@ A log is one moment of the trip: what happened, when, and optionally where.
 - Optionally points at one place. A log without a place still appears in the timeline; it just
   does not appear on the map.
 - Has an optional description and zero or more photos.
-- Its day in the timeline is derived from its time and the trip's time zone, never stored
-  separately.
+- Its day in the timeline is derived from its time read in its own zone, never stored
+  separately. The trip's home zone only fills in a zone the log's time does not carry (see
+  "Time").
 
 Logs are the thing the user writes and reads. Everything else supports them.
 
