@@ -1,5 +1,10 @@
 <!doctype html>
-<html lang="zh-Hant">
+<!--
+  Standalone page for checking by hand whether a device hands photo location to a web page
+  (spec/platform.md, "The Android photo-location limit"). Not part of the app: open it on the
+  device under test, pick photos both ways, and compare. Nothing is uploaded.
+-->
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -23,11 +28,11 @@
 </style>
 </head>
 <body>
-<h1>照片 GPS 讀取測試</h1>
-<p>兩種選取方式都試一次，比較 GPS 是否被移除。照片不會上傳到任何地方，全部在瀏覽器本機處理。</p>
+<h1>Photo GPS test</h1>
+<p>Try both ways of picking and compare whether location survives. Photos are read in this browser and never uploaded.</p>
 
-<label>📷 從相簿選（accept=image/*）<input type="file" multiple accept="image/*" data-src="相簿"></label>
-<label>📁 從檔案選（無 accept）<input type="file" multiple data-src="檔案"></label>
+<label>📷 Pick from gallery (accept=image/*)<input type="file" multiple accept="image/*" data-src="gallery"></label>
+<label>📁 Pick from files (no accept)<input type="file" multiple data-src="files"></label>
 
 <div id="summary"></div>
 <div id="list"></div>
@@ -45,30 +50,30 @@ document.querySelectorAll('input[type=file]').forEach(input => {
     for (const f of files) {
       let exif = null, err = '';
       try {
-        // ponytail: no `pick` — it filters out the raw GPS tags exifr needs to compute latitude/longitude
+        // No `pick` option: it filters out the raw GPS tags exifr needs to compute latitude/longitude.
         exif = await exifr.parse(f);
       } catch (e) { err = String(e); }
       const lat = exif?.latitude, lng = exif?.longitude;
       const hasGps = Number.isFinite(lat) && Number.isFinite(lng);
-      const raw = exif?.GPSLatitude ? `原始 GPSLatitude=[${exif.GPSLatitude}] ${exif.GPSLatitudeRef || ''} GPSLongitude=[${exif.GPSLongitude}] ${exif.GPSLongitudeRef || ''}` : '';
+      const raw = exif?.GPSLatitude ? `raw GPSLatitude=[${exif.GPSLatitude}] ${exif.GPSLatitudeRef || ''} GPSLongitude=[${exif.GPSLongitude}] ${exif.GPSLongitudeRef || ''}` : '';
       if (hasGps) withGps++;
 
       const div = document.createElement('div');
       div.className = 'item';
       div.innerHTML = `
         <img alt="">
-        <div><b>${f.name}</b> <small>${f.type || '(no type)'} · ${(f.size / 1024 / 1024).toFixed(2)} MB · 來源：${input.dataset.src}</small></div>
-        <div class="${hasGps ? 'ok' : 'bad'}">GPS：${hasGps ? `${lat.toFixed(6)}, ${lng.toFixed(6)}` : (raw ? '欄位存在但數值被清空（系統遮蔽）' : '無')}</div>
+        <div><b>${f.name}</b> <small>${f.type || '(no type)'} · ${(f.size / 1024 / 1024).toFixed(2)} MB · picked from ${input.dataset.src}</small></div>
+        <div class="${hasGps ? 'ok' : 'bad'}">GPS: ${hasGps ? `${lat.toFixed(6)}, ${lng.toFixed(6)}` : (raw ? 'fields present but zeroed (stripped by the device)' : 'none')}</div>
         ${raw ? `<div><small>${raw}</small></div>` : ''}
-        <div>拍攝時間：${exif?.DateTimeOriginal ? new Date(exif.DateTimeOriginal).toLocaleString() : '無'} ${exif?.OffsetTimeOriginal ? `(時區 ${exif.OffsetTimeOriginal})` : '(無時區欄位)'}</div>
-        <div><small>${[exif?.Make, exif?.Model].filter(Boolean).join(' ') || '無相機資訊'} · EXIF 欄位數 ${exif ? Object.keys(exif).length : 0} · 檔案修改時間 ${new Date(f.lastModified).toLocaleString()}</small></div>
-        ${err ? `<div class="bad">解析錯誤：${err}</div>` : ''}`;
+        <div>Taken: ${exif?.DateTimeOriginal ? new Date(exif.DateTimeOriginal).toLocaleString() : 'none'} ${exif?.OffsetTimeOriginal ? `(zone ${exif.OffsetTimeOriginal})` : '(no zone field)'}</div>
+        <div><small>${[exif?.Make, exif?.Model].filter(Boolean).join(' ') || 'no camera info'} · ${exif ? Object.keys(exif).length : 0} EXIF fields · file modified ${new Date(f.lastModified).toLocaleString()}</small></div>
+        ${err ? `<div class="bad">parse error: ${err}</div>` : ''}`;
       const img = div.querySelector('img');
       img.src = URL.createObjectURL(f);
-      img.onerror = () => { img.replaceWith(Object.assign(document.createElement('small'), { textContent: '瀏覽器無法顯示此格式（HEIC？）' })); };
+      img.onerror = () => { img.replaceWith(Object.assign(document.createElement('small'), { textContent: 'This browser cannot display the format (HEIC?)' })); };
       list.appendChild(div);
     }
-    summary.textContent = `${files.length} 張，${withGps} 張有 GPS，${files.length - withGps} 張沒有`;
+    summary.textContent = `${files.length} photos, ${withGps} with GPS, ${files.length - withGps} without`;
   });
 });
 </script>

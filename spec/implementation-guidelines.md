@@ -100,7 +100,7 @@ the only place that may depend on everything.
   question.
 - **What cannot be automated is listed and short.** Real map and Drive credentials, and a real
   Android device, are checked by hand from a written checklist. The page used to establish the
-  Android limit stays in the repository as a tool for re-testing it.
+  Android limit stays in the repository, under `tools/`, for re-testing it.
 
 ## Properties
 

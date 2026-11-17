@@ -38,5 +38,5 @@
 | `npm run test` | Unit, property and fixture tests only |
 | `npm run fixtures` | Regenerate `tests/fixtures/photos` after editing `scripts/make-photo-fixtures.mjs` |
 
-`exif-test.html` is a standalone page for checking by hand whether a device keeps photo location;
+`tools/exif-test.html` is a standalone page for checking by hand whether a device keeps photo location;
 see `spec/platform.md`.
