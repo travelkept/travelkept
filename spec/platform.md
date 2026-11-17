@@ -39,8 +39,8 @@ available to them.
 | Bulk photo import with coordinates | **no** (see below) | yes |
 | Sync | yes | yes |
 
-The expected workflow is: log and pin on the phone during the trip; import the trip's photos on the
-Mac afterwards; review the result on either.
+The expected workflow is: log and pin on the phone during the trip; afterwards send the trip's
+photos to the Mac with Quick Share and import them there; review the result on either.
 
 ## The Android photo-location limit
 
@@ -55,8 +55,15 @@ Consequences:
 - Bulk import on an Android browser can read capture time but never coordinates. The app must say
   so plainly rather than report "no location" as if the photo had none.
 - The primary import path is a desktop browser, from photos that reached the desktop without
-  passing through an unprivileged Android app (cable transfer, or download from a photo service
-  that keeps location).
+  passing through an unprivileged Android app. Verified route: Quick Share from the phone's
+  gallery to the Mac keeps coordinates, capture time and zone intact (Galaxy S25+, November
+  2026). Other routes that hand the file over from a system app (cable transfer, a photo
+  service's web download) are expected to work but are untested; a file uploaded by the Google
+  Drive app does not.
+- Android's photo picker gained an option in August 2026 to include location with the user's
+  consent, but only for apps that adopt it. Chrome had not as of November 2026: no prompt
+  appears and coordinates are still zeroed. If Chrome adopts it, phone-side import works in the
+  browser and this limit goes away; re-test with `tools/exif-test.html`.
 - Phone-side bulk import with coordinates requires the native shell below.
 
 ## Upgrade path: a native shell

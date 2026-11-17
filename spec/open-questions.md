@@ -5,12 +5,10 @@ When an item is settled, remove it from here and record the outcome in that spec
 
 ## To verify
 
-- [ ] **Which phone-to-desktop routes keep photo coordinates.** The desktop import path
-  ([photo-import.md](features/photo-import.md)) assumes at least one route from an Android phone
-  preserves location. Verified so far: the Android photo picker, the file manager, and the Google
-  Drive app all strip it. Still to test, in order of convenience: download from Google Photos on
-  the web, cable transfer, Samsung Quick Share with "remove location data" off. The first that
-  works becomes the documented workflow in [platform.md](platform.md).
+- [ ] **Chrome adopting Android's photo-picker location option.** Re-test now and then with
+  `tools/exif-test.html`. If a consent prompt appears and coordinates survive, phone-side import
+  works in the browser and [platform.md](platform.md), "The Android photo-location limit", is
+  rewritten. Last checked November 2026: no prompt, coordinates zeroed.
 - [ ] **iOS Safari photo behavior.** Whether HEIC photos arrive as HEIC or converted to JPEG, and
   whether coordinates survive either way. Affects [photo-import.md](features/photo-import.md),
   "Reading metadata".

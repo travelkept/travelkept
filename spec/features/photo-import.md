@@ -71,8 +71,9 @@ matches a photo already in the trip, so re-running an import after adding a few 
   [platform.md](../platform.md).
 - **Photos that passed through messaging apps or screenshots** usually have no metadata at all.
   They import as time-only logs at best.
-- **Desktop import keeps everything** the photo originally had. Which routes from phone to desktop
-  preserve coordinates is tracked in [open-questions.md](../open-questions.md).
+- **Desktop import keeps everything** the photo originally had, provided the photo reached the
+  desktop by a route that preserves it. The verified route is in [platform.md](../platform.md),
+  "The Android photo-location limit".
 
 ## Not in scope
 
