@@ -11,8 +11,9 @@
     "unused": "knip",
     "test": "vitest run",
     "fixtures": "node scripts/make-photo-fixtures.mjs",
-    "verify": "npm run typecheck && npm run lint && npm run boundaries && npm run unused && npm run test && npm run build",
-    "prepare": "git config core.hooksPath .githooks"
+    "verify": "npm run typecheck && npm run lint && npm run boundaries && npm run unused && npm run test && npm run build && npm run e2e",
+    "prepare": "git config core.hooksPath .githooks",
+    "e2e": "playwright test"
   },
   "dependencies": {
     "react": "^19.3.1",
@@ -21,6 +22,7 @@
   "devDependencies": {
     "@eslint-community/eslint-plugin-eslint-comments": "^4.8.1",
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.65.1",
     "@types/node": "^26.6.6",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",

@@ -7,11 +7,13 @@ places and the spatial half of the timeline ([timeline.md](timeline.md)).
 
 - One map per trip, showing that trip's places as markers.
 - A marker is a round pin showing a photo from a log at that place, so the map reads as the trip's
-  pictures laid out where they were taken. A place whose logs have no photos is a small dot in the
-  color of its first log's day.
+  pictures laid out where they were taken. A place whose logs have no photos gets the same round
+  pin, blank inside, so every place reads as the same kind of marker and can still be selected.
+- Every marker is ringed in the color of its first log's day, so the days of a trip can be told
+  apart on the map at a glance.
 - Lines connect places in the order of the logs that reference them, drawn dotted.
-- The marker of the current log is enlarged and ringed in its day's color
-  ([timeline.md](timeline.md), "Following the map").
+- The marker of the current log gets a halo outside its ring ([timeline.md](timeline.md),
+  "Following the map").
 - The user adds a place by searching for a name or by tapping the map.
 - Selecting a marker shows the place and the logs at it; the timeline scrolls to match.
 

@@ -1,0 +1,70 @@
+/* Layout D on a phone (spec/features/timeline.md, "Layout"). Visual details live here, not in the spec. */
+:root {
+  --ink: #1c1c1a;
+  --muted: #5c5c57;
+  --line: #d6d6d0;
+  --surface: #ffffff;
+  --map: #dce6ec;
+  --route: #3f4a52;
+  --shift-ink: #9a3412;
+  --shift-bg: #ffedd5;
+  --current: #0d9488;
+  font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  color: var(--ink);
+}
+html, body, #root { height: 100%; margin: 0; }
+button { font: inherit; color: inherit; }
+button:focus-visible { outline: 2px solid #1d4ed8; outline-offset: 2px; }
+h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; }
+
+.empty { display: grid; place-content: center; gap: 8px; height: 100%; padding: 16px; text-align: center; color: var(--muted); }
+
+.trip { position: relative; height: 100%; overflow: hidden; background: var(--map); }
+
+.trip-bar { position: absolute; z-index: 2; top: 12px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; padding: 6px 16px; border-radius: 16px; background: rgba(255, 255, 255, 0.92); white-space: nowrap; }
+.trip-bar h1 { font-size: 17px; }
+.trip-bar span { font-size: 12px; color: var(--muted); }
+
+.map { position: absolute; inset: 0 0 auto; height: calc(100% - 290px); color: var(--route); transition: height 0.25s; }
+.map.compact { height: 32%; }
+.map > .route { position: absolute; inset: 0; width: 100%; height: 100%; }
+.map-note { position: absolute; right: 12px; top: 72px; font-size: 11px; color: var(--route); background: rgba(255, 255, 255, 0.85); padding: 2px 8px; border-radius: 10px; }
+.pin { position: absolute; width: 36px; height: 36px; padding: 0; transform: translate(-50%, -50%); border: 3px solid #fff; border-radius: 50%; background-size: cover; background-position: center; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3); cursor: pointer; transition: box-shadow 0.2s; }
+/* A pin is its photo, or blank, inside one ring in its day's color (set inline). The current pin adds a halo. */
+.pin.no-photo { background-color: #ffffff; }
+.pin.current { z-index: 1; }
+
+.strip { position: absolute; left: 0; right: 0; bottom: 16px; display: flex; align-items: flex-start; gap: 14px; padding: 0 16px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; }
+.day { flex: 0 0 auto; display: flex; flex-direction: column; gap: 8px; padding-left: 10px; border-left: 1px solid #9aa7ae; }
+.day-head { display: flex; align-items: center; gap: 6px; white-space: nowrap; font-size: 12px; color: #45453f; }
+.day-head h2 { font-size: 14px; color: var(--ink); }
+.day-dot { width: 8px; height: 8px; border-radius: 4px; }
+.cards { display: flex; gap: 8px; }
+
+.card { position: relative; flex: 0 0 220px; height: 210px; padding: 0; scroll-snap-align: center; border: 3px solid #fff; border-radius: 14px; overflow: hidden; background: #e8e8e4 center / cover; text-align: left; cursor: pointer; }
+.card.current { border-color: var(--current); }
+.card-text { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; background: rgba(20, 24, 22, 0.62); color: #fff; }
+.card.plain .card-text { background: transparent; color: var(--ink); }
+.card-title { font-size: 15px; font-weight: 600; }
+.card-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12px; }
+.shift { font-size: 11px; font-weight: 600; color: var(--shift-ink); background: var(--shift-bg); border-radius: 6px; padding: 1px 6px; }
+
+.sheet { position: absolute; z-index: 3; left: 0; right: 0; bottom: 0; top: calc(32% - 20px); display: flex; flex-direction: column; background: var(--surface); border-radius: 20px 20px 0 0; box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.12); }
+.sheet-handle { align-self: center; width: 40px; height: 5px; margin: 8px 0 10px; border-radius: 3px; background: var(--line); }
+.sheet-body { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 0 16px 20px; }
+.cover { position: relative; flex-shrink: 0; height: 220px; border-radius: 14px; background: center / cover; }
+.day-tag, .count { position: absolute; bottom: 10px; font-size: 12px; font-weight: 600; color: #fff; padding: 4px 10px; border-radius: 12px; }
+.day-tag { left: 10px; }
+.count { right: 10px; background: rgba(0, 0, 0, 0.55); }
+.sheet-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.sheet-head h2 { font-size: 22px; }
+.when { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 0; font-size: 14px; color: #45453f; }
+.close { min-height: 40px; padding: 0 14px; border: 1px solid var(--line); border-radius: 20px; background: var(--surface); cursor: pointer; }
+.note { margin: 0; font-size: 15px; line-height: 1.55; color: #35352f; }
+.thumbs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.thumb { height: 72px; padding: 0; border: 3px solid #fff; border-radius: 8px; background: center / cover; cursor: pointer; }
+.thumb.on { border-color: var(--current); }
+
+@media (prefers-reduced-motion: reduce) {
+  .map, .pin { transition: none; }
+}

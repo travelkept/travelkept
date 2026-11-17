@@ -1,0 +1,70 @@
+// A made-up trip for developing and testing the screens: Nara, Kyoto, Tokyo, then a flight east
+// across the date line to Honolulu, a day with no logs, and the North Shore. It exercises day
+// numbering, the "-1" date shift, a log without photos, and a gap in days (spec/features/timeline.md).
+import type { Log, LogId, Place, PlaceId, TripId, Zone } from "../src/domain";
+import type { TripView } from "../src/ui";
+
+const trip = "demo-trip" as TripId;
+const tokyo: Zone = { kind: "iana", name: "Asia/Tokyo" };
+const honolulu: Zone = { kind: "iana", name: "Pacific/Honolulu" };
+
+function place(id: string, name: string, lat: number, lng: number): Place {
+  return { id: id as PlaceId, tripId: trip, name, lat, lng, source: "search" };
+}
+
+const places = [
+  place("nara-park", "Nara Park", 34.685, 135.843),
+  place("kasuga", "Kasuga-taisha", 34.681, 135.848),
+  place("uji", "Uji", 34.889, 135.807),
+  place("tsukiji", "Tsukiji Outer Market", 35.665, 139.77),
+  place("haneda", "Haneda Airport", 35.549, 139.78),
+  place("hnl", "Honolulu Airport", 21.325, -157.925),
+  place("waikiki", "Waikiki Beach", 21.276, -157.827),
+  place("waimea", "Waimea Bay", 21.642, -158.066),
+];
+
+// Times are written in UTC; each comment gives the local time the log was experienced at.
+function log(id: string, utc: number, zone: Zone, placeId: string, description = ""): Log {
+  return {
+    id: id as LogId,
+    tripId: trip,
+    time: { instant: utc, zone, zoneSource: "metadata" },
+    createdAt: utc,
+    placeId: placeId as PlaceId,
+    ...(description ? { description } : {}),
+  };
+}
+
+const logs = [
+  log("nara", Date.UTC(2026, 9, 20, 0, 40), tokyo, "nara-park", "Deer everywhere. Bought shika senbei."), // Tue 20 Oct 09:40
+  log("kasuga", Date.UTC(2026, 9, 20, 4, 21), tokyo, "kasuga", "Stone lanterns all along the path."), // 13:21
+  log("uji", Date.UTC(2026, 9, 21, 2, 24), tokyo, "uji", "Old wooden house above the river."), // Wed 21 Oct 11:24
+  log("tsukiji", Date.UTC(2026, 9, 21, 23, 30), tokyo, "tsukiji", "Tamagoyaki for breakfast."), // Thu 22 Oct 08:30
+  log("haneda", Date.UTC(2026, 9, 22, 1, 0), tokyo, "haneda"), // Thu 22 Oct 10:00
+  log("arrive", Date.UTC(2026, 9, 22, 9, 0), honolulu, "hnl", "Landed the evening before we left Tokyo."), // Wed 21 Oct 23:00, -1
+  log("waikiki", Date.UTC(2026, 9, 22, 20, 0), honolulu, "waikiki", "Jet lag, but worth it."), // Thu 22 Oct 10:00
+  log("waimea", Date.UTC(2026, 9, 25, 3, 40), honolulu, "waimea"), // Sat 24 Oct 17:40
+];
+
+/** A plain colored image standing in for a photo; no real photos live in the repository. */
+function swatch(color: string): string {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><rect width="400" height="300" fill="${color}"/></svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
+const tones = ["#c9d3cc", "#d8cfc4", "#c7cfd9", "#d6d0dc"].map(swatch);
+const shots = (n: number, offset = 0) => Array.from({ length: n }, (_, i) => tones[(i + offset) % tones.length] ?? "");
+
+export const demoTrip: TripView = {
+  name: "Japan & Hawaii",
+  places,
+  logs,
+  photos: {
+    ["nara" as LogId]: shots(2),
+    ["kasuga" as LogId]: shots(3, 1),
+    ["uji" as LogId]: shots(1, 2),
+    ["tsukiji" as LogId]: shots(2, 3),
+    ["arrive" as LogId]: shots(4, 2),
+    ["waikiki" as LogId]: shots(2),
+    ["waimea" as LogId]: shots(3, 1),
+  },
+};
