@@ -6,11 +6,37 @@ place. It is the primary view of a trip and the reason the other features exist
 
 ## Overview
 
-- A vertical, scrollable list of the trip's logs sorted by time, oldest first.
-- Logs are grouped under day headings. The day comes from the log's time and zone
+- The trip's logs sorted by time, oldest first, arranged for the screen it is on (see "Layout").
+- Logs are grouped by day. The day comes from the log's time and zone
   ([concepts.md](../concepts.md), "Time").
 - Each log shows its time, its place name if any, its description, and its photos.
 - The map follows the timeline, and the timeline follows the map ([map.md](map.md)).
+
+## Layout
+
+The same timeline is arranged for the screen it is on. In both arrangements the map and the
+timeline are on screen together, including while a log is open.
+
+On a phone:
+
+- The map fills the upper part of the screen. The timeline is a row of cards along the bottom,
+  scrolled sideways, oldest on the left.
+- Each log is a card: its cover photo fills the card, with the title, time, date shift and photo
+  count over it. A log without photos is a plain card with the same text.
+- Each day starts with a divider in the row: a thin line and a heading with the day number, date
+  and place. The divider does the job a day heading does in a list.
+- Opening a log raises a sheet from the bottom. A strip of map stays above it, showing the log's
+  place. The sheet holds the cover photo large, every photo of the log, the time with its date
+  shift, the place, the description, and the control to edit. Dragging the sheet up gives more
+  room to read; dragging it down returns to the cards.
+
+On a desktop:
+
+- The timeline is a list on the left, scrolled up and down, under day headings that stay in view
+  while their day is scrolled. The map fills the rest of the window.
+- Opening a log narrows the list and shows the log right beside it, still on the left, so the eye
+  does not jump across the screen. The map moves over and keeps the log's place in view. Closing
+  the log restores the list to its full width.
 
 ## Days
 
@@ -35,18 +61,22 @@ place. It is the primary view of a trip and the reason the other features exist
 - A log without a description shows its photos alone.
 - Consecutive logs at the same place are shown as separate logs, not merged. The user may delete
   or edit them.
-- Tapping a log opens it for editing: time, place, description, photos.
+- Tapping a log opens it (see "Layout"), and from there the user can edit its time, place,
+  description and photos.
 
 ## Following the map
 
 Scrolling the timeline makes the map show where the current log happened:
 
-- The current log is the one nearest the top of the viewport.
+- The current log is the card nearest the middle of the row on a phone, and the entry nearest the
+  top of the list on a desktop.
 - When the current log has a place, the map pans to it and highlights its marker and the line
   segment leading to it. Other markers dim.
 - When the current log has no place, the map keeps its previous position. The user is never left
   looking at nothing.
 - Selecting a marker on the map scrolls the timeline to the first log at that place.
+- The timeline has no separate control for jumping across a long trip; the open question is in
+  [open-questions.md](../open-questions.md), "Jumping through a long trip".
 
 The two views should feel like one. Scrolling the story moves the pin; tapping the pin jumps to
 that part of the story.
