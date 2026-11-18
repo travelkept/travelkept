@@ -10,8 +10,9 @@ map when it can, and puts everything it could not decide in front of the user.
 2. For each photo the app reads capture time, time zone offset if present, and coordinates if
    present. Nothing is uploaded anywhere during this step; reading happens on the device.
 3. Each photo becomes a log at its capture time, in the trip being imported into.
-4. A photo with coordinates gets a place: an existing place of the trip if one is close enough,
-   otherwise a new place from reverse geocoding, marked as inferred.
+4. Photos taken close together in time and place form a visit. A visit with coordinates gets a
+   place: an existing place of the trip if one is close enough, otherwise a new place matched
+   against nearby points of interest, marked as inferred.
 5. A photo without coordinates becomes a log without a place and is listed for review.
 6. The app shows a summary: how many photos, how many placed, how many need review.
 
@@ -35,25 +36,44 @@ metadata"). The app reads what it can and shows the user what it found.
 
 ## Placing photos
 
-- **Near an existing place:** if a photo's coordinates are within a short walking distance of a
-  place already in the trip, the log points at that place. This keeps a day at one landmark from
-  producing twenty markers.
-- **Otherwise a new place**, named by reverse geocoding when available, marked as inferred so the
-  user can tell it from a place they chose.
+A place is meant to be what the user would call it: a temple, a restaurant, a station. A bare
+point with an address is the fallback, not the goal.
+
+- **Visits.** Photos are taken in time order. Consecutive photos close in both place and time
+  belong to one visit, so walking around one temple for an hour gives one visit, and coming back
+  to the hotel in the evening gives another. Grouping chains from photo to photo, so a visit can
+  cover a large site. All photos of a visit share one place, and the review asks about the visit
+  once, not about each photo.
+- **Near an existing place:** if any photo of a visit is within a short walking distance of a
+  place already in the trip, the visit's logs point at that place. Two visits to the same hotel
+  share its place.
+- **Otherwise a new place**, marked as inferred so the user can tell it from a place they chose.
+  The map provider is asked for points of interest near the visit, such as sights, restaurants and
+  shops ([map.md](map.md), "Map provider"):
+  - When exactly one candidate is close and clearly the likely one, the place takes its name.
+  - Otherwise the place stays unnamed and the review offers the nearest few candidates, nearest
+    first, with their kind and distance. Photo coordinates are often tens of meters off, and a
+    busy street has many candidates within that, so the app does not guess between them.
+  - With no provider available, the place stays unnamed and shows its coordinates until the user
+    names it or matches it later.
+  - The place keeps the visit's own coordinates, not the candidate's. They came from the user's
+    photos, so they are the user's data.
 - **No coordinates:** the log gets no place. The review list suggests a place from the logs
   immediately before and after it in time, when both exist and share a place. The user confirms,
   picks another place, or leaves it unplaced.
 
 The user can change any of this afterwards: move a log to a different place, rename or move an
-inferred place, or split logs the app grouped.
+inferred place, or split a visit the app grouped into two.
 
 ## Review
 
 Import ends with a review step, not a silent result.
 
 - A summary line: total photos, placed, time-only, no usable metadata.
-- A list of logs needing attention: no place, uncertain time, or inferred place the user may want
-  to confirm. Each row shows the photo, what the app decided, and why.
+- A list of what needs attention: visits with an inferred place to name or confirm, logs with no
+  place, and logs with an uncertain time. Each row shows the photos, what the app decided, and
+  why. A visit's row offers its candidates, a search for another name, leaving the place unnamed,
+  and splitting the visit. The layout of this list is decided when it is built.
 - Nothing is lost by skipping review. Unreviewed logs stay marked in the timeline
   ([timeline.md](timeline.md), "Reviewing imported logs") and can be dealt with later.
 

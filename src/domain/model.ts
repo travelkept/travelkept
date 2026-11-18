@@ -1,8 +1,6 @@
-/**
- * The domain model (spec/concepts.md). Only what current code uses is defined here; trips and
- * photos get their types with the features that create them.
- */
-import type { LocalTime } from "./time";
+/** The domain model (spec/concepts.md). */
+import type { PhotoCoords } from "./photo-coords";
+import type { LocalTime, Zone } from "./time";
 
 declare const brand: unique symbol;
 /** An identifier that cannot be mixed up with another kind's identifier. */
@@ -11,6 +9,15 @@ type Id<Kind extends string> = string & { readonly [brand]: Kind };
 export type TripId = Id<"Trip">;
 export type PlaceId = Id<"Place">;
 export type LogId = Id<"Log">;
+export type PhotoId = Id<"Photo">;
+
+/** One journey and the workspace that holds it. */
+export interface Trip {
+  id: TripId;
+  name: string;
+  /** Fills in the zone of a time that carries none (spec/concepts.md, "Time"). */
+  homeZone: Zone;
+}
 
 /** Where a place came from, so a confirmed place can be told from a guessed one (spec/concepts.md). */
 export type PlaceSource = "search" | "manual" | "inferred";
@@ -35,4 +42,17 @@ export interface Log {
   createdAt: number;
   placeId?: PlaceId;
   description?: string;
+}
+
+/** An image attached to a log. Time and coordinates are what its metadata said at import. */
+export interface Photo {
+  id: PhotoId;
+  tripId: TripId;
+  logId: LogId;
+  /** Identifies the content, so the same photo imported twice is recognised. */
+  contentHash: string;
+  time: LocalTime;
+  /** "file" when the photo had no capture time and the file's modification time stood in. */
+  timeSource: "metadata" | "file";
+  coords: PhotoCoords;
 }

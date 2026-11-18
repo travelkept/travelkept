@@ -28,8 +28,8 @@ suggestions. The chosen result becomes a place with its coordinates and display 
   current view) so a common name resolves to the right branch.
 - The place is created only when the user confirms a suggestion. A search with no result creates
   nothing.
-- The app keeps only what it needs to show the place: coordinates and name. It does not cache
-  provider data beyond that, which keeps it inside the provider's terms of use.
+- The app keeps only what it needs to show the place: coordinates, name and the provider's
+  identifier for it. What the provider's terms allow to be kept is in "Map provider".
 
 ## Adding a place by tapping
 
@@ -71,11 +71,24 @@ The map and the timeline are two views of the same ordered logs:
 
 ## Map provider
 
-The map, place search and reverse geocoding come from a provider behind one small interface. The
+The map, place search, nearby points of interest ([photo-import.md](photo-import.md), "Placing
+photos") and reverse geocoding come from a provider behind one small interface. The
 default is Google Maps, because that is where users copy place names from. The interface exists so
 a key-free provider can be offered without touching the rest of the app
-([platform.md](../platform.md), "Keys and hosting"). A trip never depends on which provider drew it;
-places store coordinates and names only.
+([platform.md](../platform.md), "Keys and hosting"). A trip never depends on which provider drew it.
+
+What a place keeps from a provider is limited by the provider's terms. Google's Places policies
+(checked November 2026) allow its place identifiers to be kept indefinitely, allow its
+coordinates to be cached for 30 days only, and forbid saving business names and addresses. So:
+
+- A place's coordinates are always the user's own: from their photos, their tap, or the point
+  they confirmed. Coordinates read from a search result are kept only as the place's position
+  the user chose, which is still to be verified ([open-questions.md](../open-questions.md),
+  "Google Maps terms of use").
+- A place may keep the provider's identifier, to look its details up again when online.
+- Whether a name taken from a provider's result may be kept once the user confirms it is not
+  settled ([open-questions.md](../open-questions.md), "Google Maps terms of use"). A name the
+  user typed is theirs.
 
 ## Not in scope
 
