@@ -56,11 +56,17 @@ export interface ImportResult {
   };
 }
 
-/** Photos closer than this to a place belong to it: a short walk keeps one landmark one marker. */
-const NEARBY_METERS = 200;
+// ponytail: first guesses, to tune on a real trip (spec/open-questions.md, "Close enough").
+/** Consecutive photos this close in place and time are one visit. */
+const VISIT_STEP_METERS = 50;
+const VISIT_GAP_MS = 30 * 60_000;
+/** A visit with a photo this close to an existing place is at that place. */
+const NEARBY_METERS = 100;
 
 /**
- * Creates a log per new photo and places it. `now` becomes each new log's creation time.
+ * Creates a log per new photo and places it, a visit at a time. `now` becomes each new log's
+ * creation time. New places are unnamed; matching them to points of interest is the map
+ * provider's part (spec/features/photo-import.md, "Placing photos").
  *
  * Identifiers come from the photo's content, and photos are handled in time order whatever order
  * they were selected in, so the same selection always gives the same result.
@@ -76,31 +82,33 @@ export function importPhotos(contents: TripContents, readings: PhotoReading[], n
     .sort((a, b) => a.time.instant - b.time.instant || compare(a.reading.contentHash, b.reading.contentHash));
 
   const places: Place[] = [];
+  const allPlaces = [...contents.places];
+  const placeOf = new Map<string, Place>();
+  for (const visit of visits(timed)) {
+    const first = visit[0];
+    if (!first) continue;
+    let place = nearestToAny(allPlaces, visit);
+    if (!place) {
+      place = { id: `place-${first.hash}` as PlaceId, tripId: trip.id, lat: first.lat, lng: first.lng, source: "inferred" };
+      places.push(place);
+      allPlaces.push(place);
+    }
+    for (const p of visit) placeOf.set(p.hash, place);
+  }
+
   const logs: Log[] = [];
   const photos: Photo[] = [];
   const reasons = new Map<LogId, ReviewReason[]>();
-  const allPlaces = [...contents.places];
-
   for (const { reading, time } of timed) {
     const hash = reading.contentHash;
     const logId = `log-${hash}` as LogId;
     const why: ReviewReason[] = [];
-    let placeId: PlaceId | undefined;
+    const placeId = placeOf.get(hash)?.id;
 
     switch (reading.coords.kind) {
-      case "present": {
-        const { lat, lng } = reading.coords;
-        let place = nearest(allPlaces, lat, lng);
-        if (!place) {
-          // Named later by reverse geocoding, which is a provider's job.
-          place = { id: `place-${hash}` as PlaceId, tripId: trip.id, lat, lng, source: "inferred" };
-          places.push(place);
-          allPlaces.push(place);
-        }
-        placeId = place.id;
-        if (place.source === "inferred") why.push("inferred-place");
+      case "present":
+        if (placeOf.get(hash)?.source === "inferred") why.push("inferred-place");
         break;
-      }
       case "absent":
         why.push("no-coordinates");
         break;
@@ -156,10 +164,36 @@ function timeOf(r: PhotoReading, homeZone: Zone): LocalTime {
   return { instant, zone, zoneSource };
 }
 
-function nearest(places: Place[], lat: number, lng: number): Place | undefined {
+interface Located {
+  hash: string;
+  instant: number;
+  lat: number;
+  lng: number;
+}
+
+/** Splits time-ordered photos with coordinates into visits, chaining from each photo to the next. */
+function visits(timed: { reading: PhotoReading; time: LocalTime }[]): Located[][] {
+  const result: Located[][] = [];
+  let current: Located[] = [];
+  for (const { reading, time } of timed) {
+    if (reading.coords.kind !== "present") continue;
+    const p = { hash: reading.contentHash, instant: time.instant, lat: reading.coords.lat, lng: reading.coords.lng };
+    const last = current.at(-1);
+    if (last && (p.instant - last.instant > VISIT_GAP_MS || distanceMeters(last.lat, last.lng, p.lat, p.lng) > VISIT_STEP_METERS)) {
+      result.push(current);
+      current = [];
+    }
+    current.push(p);
+  }
+  if (current.length > 0) result.push(current);
+  return result;
+}
+
+/** The existing place nearest to any photo of the visit, if within a short walk. */
+function nearestToAny(places: Place[], visit: Located[]): Place | undefined {
   let best: { place: Place; meters: number } | undefined;
   for (const place of places) {
-    const meters = distanceMeters(lat, lng, place.lat, place.lng);
+    const meters = Math.min(...visit.map((p) => distanceMeters(p.lat, p.lng, place.lat, place.lng)));
     if (meters > NEARBY_METERS) continue;
     if (!best || meters < best.meters || (meters === best.meters && place.id < best.place.id)) best = { place, meters };
   }

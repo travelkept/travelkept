@@ -15,9 +15,12 @@ const empty: TripContents = {
 };
 const NOW = 1_000;
 
-// Nara Park, a spot about 100 m away, and Todai-ji's Great Buddha Hall about 1 km away.
+// Nara Park, a spot about 33 m away, and Todai-ji's Great Buddha Hall about 1 km away.
 const nara = { kind: "present", lat: 34.685, lng: 135.843 } as const;
-const naraNearby = { kind: "present", lat: 34.6859, lng: 135.843 } as const;
+const naraNearby = { kind: "present", lat: 34.6853, lng: 135.843 } as const;
+/** About `meters` north of Nara Park. */
+const north = (meters: number) => ({ kind: "present", lat: 34.685 + meters / 111_195, lng: 135.843 }) as const;
+const at = (hour: number, minute = 0) => ({ year: 2026, month: 10, day: 1, hour, minute, second: 0 });
 const todaiji = { kind: "present", lat: 34.689, lng: 135.8398 } as const;
 
 function photo(hash: string, overrides: Partial<PhotoReading> = {}): PhotoReading {
@@ -69,13 +72,21 @@ describe("importPhotos", () => {
     expect(result.review[0]?.reasons).toContain("time-from-file");
   });
 
-  it("groups photos within a short walk into one inferred place, and starts another farther off", () => {
-    const result = importPhotos(empty, [photo("a"), photo("b", { coords: naraNearby }), photo("c", { coords: todaiji })], NOW);
-    expect(result.places.map((p) => [p.id, p.source])).toEqual([
-      ["place-a", "inferred"],
-      ["place-c", "inferred"],
-    ]);
-    expect(result.logs.map((l) => l.placeId)).toEqual(["place-a", "place-a", "place-c"]);
+  it("keeps a walk across a large site one visit and one inferred place", () => {
+    const walk = [0, 40, 80, 120, 160].map((m, i) => photo(`p${String(i)}`, { capturedAt: at(12, i * 5), coords: north(m) }));
+    const result = importPhotos(empty, walk, NOW);
+    expect(result.places.map((p) => [p.id, p.source])).toEqual([["place-p0", "inferred"]]);
+    expect(new Set(result.logs.map((l) => l.placeId))).toEqual(new Set(["place-p0"]));
+  });
+
+  it("starts a new place for a visit farther off", () => {
+    const result = importPhotos(empty, [photo("a", { capturedAt: at(10) }), photo("b", { capturedAt: at(10, 5), coords: todaiji })], NOW);
+    expect(result.logs.map((l) => l.placeId)).toEqual(["place-a", "place-b"]);
+  });
+
+  it("puts a later visit to the same spot at the same place", () => {
+    const result = importPhotos(empty, [photo("a", { capturedAt: at(9) }), photo("b", { capturedAt: at(12), coords: todaiji }), photo("c", { capturedAt: at(20), coords: naraNearby })], NOW);
+    expect(result.logs.map((l) => l.placeId)).toEqual(["place-a", "place-b", "place-a"]);
   });
 
   it("reuses a place the user chose and does not ask to confirm it", () => {
@@ -96,7 +107,6 @@ describe("importPhotos", () => {
   });
 
   it("suggests the place shared by the logs just before and after an unplaced one", () => {
-    const at = (hour: number) => ({ year: 2026, month: 10, day: 1, hour, minute: 0, second: 0 });
     const result = importPhotos(
       empty,
       [photo("a", { capturedAt: at(10) }), photo("b", { capturedAt: at(11), coords: { kind: "absent" } }), photo("c", { capturedAt: at(12), coords: naraNearby })],
@@ -106,7 +116,6 @@ describe("importPhotos", () => {
   });
 
   it("suggests nothing when the neighbors are at different places", () => {
-    const at = (hour: number) => ({ year: 2026, month: 10, day: 1, hour, minute: 0, second: 0 });
     const result = importPhotos(
       empty,
       [photo("a", { capturedAt: at(10) }), photo("b", { capturedAt: at(11), coords: { kind: "absent" } }), photo("c", { capturedAt: at(12), coords: todaiji })],

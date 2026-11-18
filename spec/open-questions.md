@@ -18,8 +18,12 @@ When an item is settled, remove it from here and record the outcome in that spec
 - [ ] **Place search bias.** Whether biasing search to the trip's area resolves pasted names as
   well as Google Maps does ([map.md](features/map.md), "Adding a place by name"). Needs trying
   with real names copied during a trip.
-- [ ] **"Close enough" for grouping photos at an existing place.** The walking-distance threshold
-  in [photo-import.md](features/photo-import.md) is a guess. Tune it on a real trip's photos.
+- [ ] **"Close enough" for grouping photos.** The distance and time gap that make photos one visit,
+  and the distance to an existing place, in [photo-import.md](features/photo-import.md),
+  "Placing photos", are guesses. Tune them on a real trip's photos.
+- [ ] **When one nearby candidate is "clearly the likely one".** The rule for naming an inferred
+  place without asking ([photo-import.md](features/photo-import.md), "Placing photos"). Tune it
+  on a real trip's photos against Google's nearby search.
 - [ ] **Public Drive reads from the browser.** That a publicly shared folder's record and photos
   can be read from the app with a Drive API key alone, with no sign-in, and that Drive's
   download limits are not hit by a handful of viewers ([sync.md](features/sync.md), "Read-only
@@ -43,9 +47,13 @@ When an item is settled, remove it from here and record the outcome in that spec
 - [ ] **Hosted copy.** Whether the project hosts a public copy at all, or only documents how to
   fork and host one ([platform.md](platform.md), "Keys and hosting"). A hosted copy with
   user-supplied keys has no billing risk, so this is about maintenance, not cost.
-- [ ] **Google Maps terms of use.** Confirm against the current terms that storing a place's
-  coordinates and name, and nothing else, is permitted indefinitely
-  ([map.md](features/map.md), "Adding a place by name"). Do this before a public release.
+- [ ] **Google Maps terms of use.** The Places policies page
+  (developers.google.com/maps/documentation/places/web-service/policies, read November 2026)
+  allows place identifiers indefinitely, coordinates for 30 days, and forbids saving business
+  names and addresses. Still to read: the Service Specific Terms' Places section, on whether a
+  name or point the user picked from a result and confirmed may be kept, and on showing results
+  on a map that is not Google's ([map.md](features/map.md), "Map provider"). Settle before the
+  Google map provider is built.
 - [ ] **A backend run by the project.** Deferred. Keeping data in the user's own storage comes
   first ([principles.md](principles.md), "Own your data"). A hosted backend would fix three
   known costs of Drive: sign-in that expires about hourly in a browser-only app, share links
