@@ -1,0 +1,45 @@
+/**
+ * Places points on a map area the way a real web map does: Web Mercator, one scale in both
+ * directions, zoomed so every point fits inside the area. When the area changes size the points
+ * are refitted, never stretched (spec/features/map.md).
+ */
+
+export interface Box {
+  width: number;
+  height: number;
+  /** Space kept clear inside each edge, in pixels. */
+  inset: { top: number; right: number; bottom: number; left: number };
+}
+
+export interface Point {
+  x: number;
+  y: number;
+}
+
+const RAD = Math.PI / 180;
+
+/** Longitude taken east of 0 to 360, so a trip across the date line stays in one piece. */
+const east = (lng: number) => ((lng % 360) + 360) % 360;
+
+function mercator(lat: number, lng: number): Point {
+  return { x: east(lng) * RAD, y: -Math.log(Math.tan(Math.PI / 4 + (lat * RAD) / 2)) };
+}
+
+/** Pixel positions for each coordinate, in the same order. */
+export function fitToBox(coords: readonly { lat: number; lng: number }[], box: Box): Point[] {
+  if (coords.length === 0) return [];
+  const projected = coords.map((c) => mercator(c.lat, c.lng));
+  const xs = projected.map((p) => p.x), ys = projected.map((p) => p.y);
+  const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+
+  const { top, right, bottom, left } = box.inset;
+  const room = { width: Math.max(1, box.width - left - right), height: Math.max(1, box.height - top - bottom) };
+  const spanX = maxX - minX, spanY = maxY - minY;
+  // One scale for both directions: the tighter of the two fits.
+  const scale = spanX === 0 && spanY === 0 ? 1 : Math.min(spanX ? room.width / spanX : Infinity, spanY ? room.height / spanY : Infinity);
+
+  // Center the points in the room left over by the tighter direction.
+  const offsetX = left + (room.width - spanX * scale) / 2;
+  const offsetY = top + (room.height - spanY * scale) / 2;
+  return projected.map((p) => ({ x: offsetX + (p.x - minX) * scale, y: offsetY + (p.y - minY) * scale }));
+}

@@ -51,6 +51,8 @@ test("rings every place in its day's color and haloes the current one", async ({
   // Nara Park is the current log when the trip opens; only it has the halo.
   await expect(pin("Nara Park")).toHaveCSS("box-shadow", /rgba\(37, 99, 235, 0\.35\)/);
   await expect(pin("Waimea Bay")).not.toHaveCSS("box-shadow", /rgba\(202, 138, 4/);
+  // The current card is outlined in the same day color as its pin.
+  await expect(page.locator('[data-log-id="nara"]')).toHaveCSS("border-top-color", "rgb(37, 99, 235)");
 });
 
 test("selecting a place on the map moves the timeline to it", async ({ page }) => {
