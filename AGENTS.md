@@ -14,6 +14,10 @@
   `fix:`, `doc:` or `chore:`. No body and no trailers; detail goes in the pull request. The only
   exception is the `Signed-off-by` line ([DCO](https://developercertificate.org)), which a hook
   adds for you; do not write it yourself. The hooks in `.githooks/` enforce all of this.
+- **Pull requests are squash-merged** with the PR title as the commit subject and the PR description
+  as its body, so the detail lands in `main`'s history. The title follows the same one-line rule.
+  The [DCO GitHub App](https://github.com/apps/dco) checks that every commit in a pull request is
+  signed off by its author.
 
 ## Areas
 
