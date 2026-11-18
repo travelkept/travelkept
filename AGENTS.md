@@ -36,7 +36,7 @@
 | `npm run dev` | Start the app locally, showing the demo trip until storage exists |
 | `npm run verify` | Run every check |
 | `npm run test` | Unit, property and fixture tests only |
-| `npm run e2e` | End-to-end tests in a phone-sized browser against the demo trip (`tests/demo-trip.ts`); screenshots go to `test-results/`. First run `npx playwright install chromium` |
+| `npm run e2e` | End-to-end tests at phone and desktop sizes against the demo trip (`tests/demo-trip.ts`); screenshots go to `test-results/`. First run `npx playwright install chromium` |
 | `npm run fixtures` | Regenerate `tests/fixtures/photos` after editing `scripts/make-photo-fixtures.mjs` |
 
 `tools/exif-test.html` is a standalone page for checking by hand whether a device keeps photo location;

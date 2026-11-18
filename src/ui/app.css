@@ -25,7 +25,9 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 .trip-bar h1 { font-size: 17px; }
 .trip-bar span { font-size: 12px; color: var(--muted); }
 
-.map { position: absolute; inset: 0 0 auto; height: calc(100% - 290px); color: var(--route); transition: height 0.25s; }
+.map { position: absolute; inset: 0 0 auto; height: calc(100% - 290px); color: var(--route); transition: height 0.25s;
+  /* Space the map keeps clear when fitting places: below the trip name, and inside the edges for pins. */
+  --fit-top: 96px; --fit-side: 40px; --fit-bottom: 36px; }
 .map.compact { height: 32%; }
 .map > .route { position: absolute; inset: 0; width: 100%; height: 100%; }
 .map-note { position: absolute; right: 12px; top: 72px; font-size: 11px; color: var(--route); background: rgba(255, 255, 255, 0.85); padding: 2px 8px; border-radius: 10px; }
@@ -42,7 +44,6 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 .cards { display: flex; gap: 8px; }
 
 .card { position: relative; flex: 0 0 220px; height: 210px; padding: 0; scroll-snap-align: center; border: 3px solid #fff; border-radius: 14px; overflow: hidden; background: #e8e8e4 center / cover; text-align: left; cursor: pointer; }
-.card.current { border-color: var(--current); }
 .card-text { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; background: rgba(20, 24, 22, 0.62); color: #fff; }
 .card.plain .card-text { background: transparent; color: var(--ink); }
 .card-title { font-size: 15px; font-weight: 600; }
@@ -64,6 +65,41 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 .thumbs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
 .thumb { height: 72px; padding: 0; border: 3px solid #fff; border-radius: 8px; background: center / cover; cursor: pointer; }
 .thumb.on { border-color: var(--current); }
+
+/* Layout D on a desktop: a list on the left, the map on the right; an opened log narrows the list
+   and sits beside it, still on the left (spec/features/timeline.md, "Layout"). */
+@media (min-width: 900px) {
+  .trip { display: grid; grid-template-columns: 380px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); grid-template-areas: "bar map" "strip map"; }
+  .trip.open { grid-template-columns: 290px 460px minmax(0, 1fr); grid-template-areas: "bar sheet map" "strip sheet map"; }
+
+  .trip-bar { grid-area: bar; position: static; transform: none; align-items: flex-start; padding: 18px 16px 12px; border-radius: 0; background: var(--surface); border-bottom: 1px solid #e4e4e0; white-space: normal; }
+  .trip-bar h1 { font-size: 20px; }
+
+  .map { grid-area: map; position: relative; inset: auto; height: auto; --fit-top: 48px; --fit-bottom: 48px; }
+  .map.compact { height: auto; }
+  .map-note { top: auto; bottom: 14px; }
+
+  .strip { grid-area: strip; position: static; flex-direction: column; align-items: stretch; gap: 0; padding: 0 10px 16px; overflow-x: hidden; overflow-y: auto; scroll-snap-type: none; background: var(--surface); border-right: 1px solid #e4e4e0; }
+  .day { gap: 6px; padding-left: 0; border-left: 0; }
+  .day-head { position: sticky; top: 0; z-index: 1; height: 40px; box-sizing: border-box; padding: 0 6px; background: var(--surface); white-space: normal; }
+  .cards { flex-direction: column; gap: 6px; padding-bottom: 8px; }
+
+  /* Each log is a row: its cover as a thumbnail, the text beside it. */
+  .card { flex: none; width: 100%; height: auto; min-height: 88px; padding: 8px 8px 8px 92px; border: 2px solid #e4e4e0; border-radius: 12px; background-color: var(--surface); background-size: 72px 72px; background-position: 8px center; background-repeat: no-repeat; }
+  .card.plain { background-color: var(--surface); }
+  .card-text, .card.plain .card-text { position: static; padding: 0; background: transparent; color: var(--ink); }
+  .card-meta { color: #45453f; }
+  .card.plain { padding-left: 12px; }
+
+  .trip.open .card { min-height: 60px; padding-left: 64px; background-size: 44px 44px; }
+  .trip.open .card.plain { padding-left: 12px; }
+  .trip.open .photo-count { display: none; }
+
+  .sheet { grid-area: sheet; position: static; border-radius: 0; box-shadow: 4px 0 14px rgba(0, 0, 0, 0.08); border-right: 1px solid #e4e4e0; }
+  .sheet-handle { display: none; }
+  .sheet-body { padding-top: 16px; }
+  .cover { height: 290px; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .map, .pin { transition: none; }

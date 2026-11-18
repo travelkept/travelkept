@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { timeline, type Day, type Entry, type Log, type LogId, type Place, type PlaceId } from "../domain";
 import { dayColor, formatDate, formatTime, withAlpha } from "./format";
+import { fitToBox, type Box } from "./map-fit";
 
 /** What the trip screen shows. Photos are image URLs per log, cover first. */
 export interface TripView {
@@ -23,6 +24,9 @@ function placeName(place: Place | undefined): string {
 }
 
 /** Layout D on a phone (spec/features/timeline.md, "Layout"): map above, day-grouped cards below. */
+// Height of a sticky day heading in the desktop list; matches .day-head in app.css.
+const LIST_HEADING_HEIGHT = 40;
+
 export function TripScreen({ trip }: { trip: TripView }) {
   const days = useMemo(() => timeline(trip.logs), [trip.logs]);
   const placeById = useMemo(() => new Map(trip.places.map((p) => [p.id, p])), [trip.places]);
@@ -43,15 +47,21 @@ export function TripScreen({ trip }: { trip: TripView }) {
   const [openId, setOpenId] = useState<LogId | undefined>();
   const strip = useRef<HTMLDivElement>(null);
 
-  // The current log is the card nearest the middle of the row (spec/features/timeline.md).
+  // The timeline is a row of cards on a phone and a list on a desktop; the stylesheet decides.
+  const isList = () => strip.current !== null && getComputedStyle(strip.current).flexDirection === "column";
+
+  // The current log is the card nearest the middle of the row on a phone, and the entry nearest
+  // the top of the list on a desktop (spec/features/timeline.md, "Following the map").
   const onScroll = () => {
     const row = strip.current;
     if (!row) return;
-    const middle = row.getBoundingClientRect().left + row.clientWidth / 2;
+    const box = row.getBoundingClientRect();
+    const list = isList();
     let best: { id: string; distance: number } | undefined;
     for (const el of row.querySelectorAll<HTMLElement>("[data-log-id]")) {
       const r = el.getBoundingClientRect();
-      const distance = Math.abs(r.left + r.width / 2 - middle);
+      // In the list a day heading sticks over the top, so measure from just below it.
+      const distance = list ? Math.abs(r.top - (box.top + LIST_HEADING_HEIGHT)) : Math.abs(r.left + r.width / 2 - (box.left + box.width / 2));
       if (!best || distance < best.distance) best = { id: el.dataset.logId ?? "", distance };
     }
     if (best && best.id !== currentId) setCurrentId(best.id as LogId);
@@ -63,7 +73,7 @@ export function TripScreen({ trip }: { trip: TripView }) {
     if (!first) return;
     strip.current
       ?.querySelector(`[data-log-id="${first.entry.log.id}"]`)
-      ?.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+      ?.scrollIntoView(isList() ? { behavior: "smooth", block: "start" } : { behavior: "smooth", inline: "center", block: "nearest" });
     setCurrentId(first.entry.log.id);
   };
 
@@ -71,7 +81,7 @@ export function TripScreen({ trip }: { trip: TripView }) {
   const open = cards.find((c) => c.entry.log.id === openId);
 
   return (
-    <div className="trip">
+    <div className={open ? "trip open" : "trip"}>
       <header className="trip-bar">
         <h1>{trip.name}</h1>
         <span>
@@ -97,7 +107,7 @@ export function TripScreen({ trip }: { trip: TripView }) {
               {cards
                 .filter((c) => c.day === day)
                 .map((card) => (
-                  <LogCard key={card.entry.log.id} card={card} current={card.entry.log.id === currentId} onOpen={() => { setOpenId(card.entry.log.id); }} />
+                  <LogCard key={card.entry.log.id} card={card} current={card.entry.log.id === currentId} onOpen={() => { setOpenId(card.entry.log.id); setCurrentId(card.entry.log.id); }} />
                 ))}
             </div>
           </section>
@@ -124,7 +134,7 @@ function LogCard({ card, current, onOpen }: { card: Card; current: boolean; onOp
       type="button"
       className={`card${current ? " current" : ""}${cover ? "" : " plain"}`}
       data-log-id={card.entry.log.id}
-      style={cover ? { backgroundImage: `url("${cover}")` } : undefined}
+      style={{ backgroundImage: cover ? `url("${cover}")` : undefined, borderColor: current ? dayColor(card.day.number) : undefined }}
       onClick={onOpen}
     >
       <span className="card-text">
@@ -132,7 +142,7 @@ function LogCard({ card, current, onOpen }: { card: Card; current: boolean; onOp
         <span className="card-meta">
           <span>{formatTime(card.entry.log)}</span>
           <ShiftMark card={card} />
-          {card.photos.length > 0 && <span>{`${String(card.photos.length)} photos`}</span>}
+          {card.photos.length > 0 && <span className="photo-count">{`${String(card.photos.length)} photos`}</span>}
         </span>
       </span>
     </button>
@@ -193,7 +203,8 @@ function LogSheet({ card, onClose }: { card: Card; onClose: () => void }) {
 
 /**
  * Stands in for the real map until the map provider exists: places drawn at their coordinates on
- * a plain background, joined in log order (spec/features/map.md).
+ * a plain background with the real map's projection and scale, joined in log order
+ * (spec/features/map.md).
  */
 function MapPlaceholder({ cards, current, compact, onSelect }: {
   cards: Card[];
@@ -203,28 +214,42 @@ function MapPlaceholder({ cards, current, compact, onSelect }: {
 }) {
   const route = cards.flatMap((c) => (c.place ? [c.place] : []));
   const pins = [...new Map(route.map((p) => [p.id, p])).values()];
-  // Longitudes are taken east of 0 to 360 so a trip across the date line stays in one piece.
-  const east = (lng: number) => (lng + 360) % 360;
-  const lats = pins.map((p) => p.lat), lngs = pins.map((p) => east(p.lng));
-  const [minLat, maxLat, minLng, maxLng] = [Math.min(...lats), Math.max(...lats), Math.min(...lngs), Math.max(...lngs)];
-  const at = (p: Place) => ({
-    // Inset so pins clear the trip name above and the edges.
-    x: 12 + 76 * ((east(p.lng) - minLng) / (maxLng - minLng || 1)),
-    y: 28 + 54 * ((maxLat - p.lat) / (maxLat - minLat || 1)),
-  });
   const firstAt = (id: PlaceId) => cards.find((c) => c.place?.id === id);
 
+  // Refit whenever the map area changes size, as a real map's fit-to-bounds would. The space kept
+  // clear at each edge comes from the stylesheet, which knows what overlaps the map.
+  const area = useRef<HTMLDivElement>(null);
+  const [box, setBox] = useState<Box | undefined>();
+  useEffect(() => {
+    const el = area.current;
+    if (!el) return;
+    const measure = () => {
+      const style = getComputedStyle(el);
+      const px = (name: string) => parseFloat(style.getPropertyValue(name)) || 0;
+      setBox({
+        width: el.clientWidth,
+        height: el.clientHeight,
+        inset: { top: px("--fit-top"), right: px("--fit-side"), bottom: px("--fit-bottom"), left: px("--fit-side") },
+      });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => { observer.disconnect(); };
+  }, []);
+  const fitted = box ? fitToBox(pins, box) : [];
+  const at = new Map(pins.map((p, i) => [p.id, fitted[i]]));
+
   return (
-    <div className={compact ? "map compact" : "map"} aria-label="Map">
-      <svg className="route" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+    <div ref={area} className={compact ? "map compact" : "map"} aria-label="Map">
+      <svg className="route" viewBox={`0 0 ${String(box?.width ?? 0)} ${String(box?.height ?? 0)}`} aria-hidden="true">
         <polyline
-          points={route.map((p) => `${String(at(p).x)},${String(at(p).y)}`).join(" ")}
+          points={route.flatMap((p) => { const q = at.get(p.id); return q ? [`${String(q.x)},${String(q.y)}`] : []; }).join(" ")}
           fill="none"
           stroke="currentColor"
           strokeWidth="2.5"
           strokeLinecap="round"
           strokeDasharray="0.5 6"
-          vectorEffect="non-scaling-stroke"
         />
       </svg>
       {pins.map((p) => {
@@ -232,13 +257,14 @@ function MapPlaceholder({ cards, current, compact, onSelect }: {
         const photo = first?.photos[0];
         const isCurrent = current?.place?.id === p.id;
         const color = dayColor(first?.day.number ?? 1);
-        const { x, y } = at(p);
+        const point = at.get(p.id);
+        if (!point) return null;
         return (
           <button
             key={p.id}
             type="button"
             className={`pin${isCurrent ? " current" : ""}${photo ? "" : " no-photo"}`}
-            style={{ left: `${String(x)}%`, top: `${String(y)}%`, backgroundImage: photo ? `url("${photo}")` : undefined, borderColor: color, boxShadow: isCurrent ? `0 0 0 6px ${withAlpha(color, 0.35)}, 0 2px 6px rgba(0, 0, 0, 0.3)` : undefined }}
+            style={{ left: `${String(point.x)}px`, top: `${String(point.y)}px`, backgroundImage: photo ? `url("${photo}")` : undefined, borderColor: color, boxShadow: isCurrent ? `0 0 0 6px ${withAlpha(color, 0.35)}, 0 2px 6px rgba(0, 0, 0, 0.3)` : undefined }}
             aria-label={placeName(p)}
             aria-current={isCurrent ? "location" : undefined}
             onClick={() => { onSelect(p.id); }}
