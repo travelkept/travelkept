@@ -37,7 +37,8 @@ describe("fitToBox", () => {
         if (!a1 || !b1 || !c1 || !a2 || !b2 || !c2) return;
         if (dist(a1, b1) < 1e-6 || dist(a1, c1) < 1e-6) return;
         expect(angle(a2, b2)).toBeCloseTo(angle(a1, b1), 6);
-        expect(dist(a2, c2) / dist(a2, b2)).toBeCloseTo(dist(a1, c1) / dist(a1, b1), 6);
+        // Relative, since the ratio can be in the tens of thousands when two points nearly touch.
+        expect(dist(a2, c2) / dist(a2, b2) / (dist(a1, c1) / dist(a1, b1))).toBeCloseTo(1, 6);
       }),
     );
   });
