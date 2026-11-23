@@ -80,6 +80,12 @@ When an item is settled, remove it from here and record the outcome in that spec
   sideways ([timeline.md](features/timeline.md), "Layout"), which gets slow on a trip of weeks. A
   thin progress line above the cards, dragged to jump to a day, was tried in mockups and removed
   as unneeded for trips of a week or two. Revisit when long trips feel slow to move through.
+- [ ] **Camera photos with a wrong clock.** A camera's clock is set by hand and is often in the
+  wrong zone or simply wrong, unlike a phone's; most cameras also record no coordinates. Mixed with
+  phone photos, a camera an hour off puts logs in the wrong order. Likely answers: shifting all of
+  one camera's photos by a fixed amount, estimated from phone photos taken at the same moments,
+  and taking a missing place from the nearest phone photo in time. Decide when camera photos are
+  first imported ([photo-import.md](features/photo-import.md), "Reading metadata").
 - [ ] **Native shell trigger.** What has to be true before building the shell in
   [platform.md](platform.md): a verified desktop route being too inconvenient, or user demand for
   phone-side import. Decide so the shell is not built out of habit.
