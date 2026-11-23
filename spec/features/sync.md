@@ -15,6 +15,9 @@ path ([principles.md](../principles.md), "Own your data").
 
 ## What is stored in Drive
 
+Each trip is a folder in the layout of [trip-format.md](../trip-format.md), the same as on the
+device.
+
 - One record per trip holding the trip, its places, logs and photo references.
 - The reduced-size photo copies, stored once each and referenced from the record.
 - The originals, only when the user has chosen a mode that keeps them
