@@ -26,8 +26,8 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 .trip-bar span { font-size: 12px; color: var(--muted); }
 
 .map { position: absolute; inset: 0 0 auto; height: calc(100% - 290px); color: var(--route); transition: height 0.25s;
-  /* Space the map keeps clear when fitting places: below the trip name, and inside the edges for pins. */
-  --fit-top: 96px; --fit-side: 40px; --fit-bottom: 36px; }
+  /* Space the map keeps clear when fitting places: below the trip name and the To do and + buttons, and inside the edges for pins. */
+  --fit-top: 176px; --fit-side: 40px; --fit-bottom: 36px; }
 .map.compact { height: 32%; }
 .map > .route { position: absolute; inset: 0; width: 100%; height: 100%; }
 .map-note { position: absolute; left: 12px; top: 72px; font-size: 11px; color: var(--route); background: rgba(255, 255, 255, 0.85); padding: 2px 8px; border-radius: 10px; }
@@ -83,7 +83,7 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
   .trip-bar { grid-area: bar; position: static; transform: none; align-items: flex-start; padding: 18px 16px 12px; border-radius: 0; background: var(--surface); border-bottom: 1px solid #e4e4e0; white-space: normal; }
   .trip-bar h1 { font-size: 20px; }
 
-  .map { grid-area: map; position: relative; inset: auto; height: auto; --fit-top: 48px; --fit-bottom: 48px; }
+  .map { grid-area: map; position: relative; inset: auto; height: auto; --fit-top: 128px; --fit-bottom: 48px; }
   .map.compact { height: auto; }
   .map-note { top: auto; bottom: 14px; }
 
@@ -98,7 +98,7 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
   .card-text, .card.plain .card-text { position: static; padding: 0; background: transparent; color: var(--ink); }
   .card-meta { color: #45453f; }
   .card.plain { padding-left: 12px; }
-  .marks { left: auto; right: 8px; }
+  .marks { position: static; margin-bottom: 4px; }
 
   .trip.open .card { min-height: 60px; padding-left: 64px; background-size: 44px 44px; }
   .trip.open .card.plain { padding-left: 12px; }

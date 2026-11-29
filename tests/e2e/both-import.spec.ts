@@ -336,3 +336,24 @@ test("draws the To do mark as the same small badge as the Estimated one", async 
   const height = async (l: Locator) => (await l.boundingBox())?.height;
   expect(await height(todo)).toBe(await height(estimated));
 });
+
+// Nothing the trip page floats over the map or a card may hide what it covers.
+test("keeps pins clear of the map's buttons and marks clear of card titles", async ({ page }) => {
+  await createTripAndImport(page);
+  await summary(page).getByRole("button", { name: "Close" }).click();
+  const overlap = (a: { x: number; y: number; width: number; height: number } | null, b: typeof a) =>
+    !!a && !!b && a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+  const buttons = [page.getByRole("button", { name: /^To do · / }), page.getByRole("button", { name: "Add to this trip" })];
+  for (const pin of await page.locator(".map .pin").all()) {
+    for (const button of buttons) expect(overlap(await pin.boundingBox(), await button.boundingBox())).toBe(false);
+  }
+
+  // With a log open the desktop list is at its narrowest.
+  await card(page, clock(fixture("no-gps.jpg"))).click();
+  for (const c of await page.locator("[data-log-id]").all()) {
+    const mark = c.locator(".mark");
+    if ((await mark.count()) === 0) continue;
+    expect(overlap(await mark.first().boundingBox(), await c.locator(".card-title").boundingBox())).toBe(false);
+  }
+});
