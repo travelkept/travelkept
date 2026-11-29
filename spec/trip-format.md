@@ -28,7 +28,10 @@ One folder per trip:
     dated ones and read as needing a time. A time taken from the file's modification date does
     not count, since it is usually when the file was copied.
 - **Names follow edits.** When the user changes a photo's time, its files are renamed to match,
-  and an undated photo gets a dated name once it has a time. Renaming moves no data, in Drive or
+  and an undated photo gets a dated name once it has a time. This matters most when a camera's
+  clock is corrected and all its photos move at once; a stale name would sort them among the
+  phone's photos in the wrong order. Renaming is safe because both files are the app's own
+  copies; the user's own photo stays wherever they keep it, untouched. Renaming moves no data, in Drive or
   on the device. If a rename is interrupted, the hash still finds the files and the app corrects
   the name the next time it opens the trip.
 - **The reduced copy carries its own metadata.** It is JPEG, the format every browser and image
@@ -50,7 +53,7 @@ Plain JSON, indented, readable in a text editor. One object:
 
 | Field | Holds |
 |---|---|
-| `format` | The format version, `1` |
+| `schemaVersion` | The version of this format, `1`. Named as in other JSON formats that version their own structure, and not plain `version`, which would read as the trip's own revision |
 | `trip` | Identifier, name and home zone |
 | `places` | Each place: identifier, coordinates, name if any, source (`search`, `manual`, `inferred`), and the map provider's identifier for it if any |
 | `logs` | Each log: identifier, time, creation time, place identifier if any, description if any |
