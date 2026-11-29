@@ -41,14 +41,13 @@
 | `src/ui` | Screens | each area's `index.ts` |
 | `src/main.tsx` | Composition root: picks implementations and wires the areas | each area's `index.ts` |
 
-## Feature flow with subagents
+## Feature flow
 
-For a feature-sized change, the main session plans and hands each step to an agent in
-`.claude/agents/`: `spec-reviewer` checks the plan against the spec; `test-designer` writes the
-tests from the spec before any code; `implementer` writes code until they pass and `npm run verify`
-succeeds; `spec-reviewer` then confirms every case the spec distinguishes is tested. Once the pull
-request is open, `pr-reviewer` reads its description and checks every line is true, clear and
-short, with tests and screenshots to match. Small changes skip all but `pr-reviewer`.
+Every change that ends in a pull request follows `/feature-flow <what to build>`
+(`.claude/skills/feature-flow/SKILL.md`): plan, checked by `spec-reviewer`; tests first, by
+`test-designer`; code, by `implementer`; coverage, by `spec-reviewer`; then the pull request,
+whose description `pr-reviewer` checks until it finds nothing. Small changes run only the last
+steps. The agents are in `.claude/agents/`.
 
 ## Commands
 
