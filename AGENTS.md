@@ -46,8 +46,9 @@
 For a feature-sized change, the main session plans and hands each step to an agent in
 `.claude/agents/`: `spec-reviewer` checks the plan against the spec; `test-designer` writes the
 tests from the spec before any code; `implementer` writes code until they pass and `npm run verify`
-succeeds; `spec-reviewer` then confirms every case the spec distinguishes is tested. Small changes
-skip this.
+succeeds; `spec-reviewer` then confirms every case the spec distinguishes is tested. Once the pull
+request is open, `pr-reviewer` reads its description and checks every line is true, clear and
+short, with tests and screenshots to match. Small changes skip all but `pr-reviewer`.
 
 ## Commands
 

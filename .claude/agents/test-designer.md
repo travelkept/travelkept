@@ -24,8 +24,9 @@ Write:
 - Property tests (fast-check) wherever the spec states a rule about every input or order, such
   as "importing twice changes nothing".
 - End-to-end tests first (`spec/implementation-guidelines.md`, "End-to-end tests first"): every
-  behavior a user can see gets one in `tests/e2e/`, named `phone-*.spec.ts` or
-  `desktop-*.spec.ts`, using the photo fixtures in `tests/fixtures/photos` and fake providers.
+  behavior a user can see gets one in `tests/e2e/`, using the photo fixtures in
+  `tests/fixtures/photos` and fake providers. Screens are checked at phone and desktop sizes:
+  name the spec `both-*.spec.ts`, and `phone-*` or `desktop-*` only for what exists at one size.
 - Unit tests (`src/<area>/*.test.ts`) only for rules with many cases, properties, and code with
   no screen, and only through public functions, never internals.
 - No mocks of the code under test, no assertions on internal state, no snapshots of whole
