@@ -46,7 +46,7 @@
 Every change that ends in a pull request follows `/feature-flow <what to build>`
 (`.claude/skills/feature-flow/SKILL.md`): plan, checked by `spec-reviewer`; tests first, by
 `test-designer`; code, by `implementer`; coverage, by `spec-reviewer`; then the pull request,
-whose description `pr-reviewer` checks until it finds nothing. Small changes run only the last
+whose description `pr-reviewer` checks until no finding remains that the main session agrees with. Small changes run only the last
 steps. The agents are in `.claude/agents/`.
 
 ## Commands
