@@ -2,67 +2,72 @@
 // (real or fake providers, storage) and hands them to the UI.
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import type { LogId } from "./domain";
-import { deviceStorageTop } from "./platform";
+import type { TripId } from "./domain";
+import { deviceStorageTop, deviceZone } from "./platform";
+import { readPhoto, writeCopy } from "./providers";
 import { TripStore, deviceFolder } from "./storage";
-import { App, errorReport, type ErrorReport, type TripView } from "./ui";
+import { App, errorReport, type OpenTrip, type PhotoUrls, type Start } from "./ui";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("index.html has no #root element");
 const container = root;
 
-interface Start {
-  canStore: boolean;
-  trip?: TripView | undefined;
-  error?: ErrorReport | undefined;
-}
-
-// TODO: shows the first stored trip; choosing between trips comes with creating them.
-async function storedTrip(store: TripStore): Promise<Start> {
+// TODO: a device holds one trip for now, so only the first stored trip is shown and no second one
+// can be created (spec/features/trips.md, "Several trips");
+// https://github.com/machichima/trip-recorder/issues/11.
+async function storedTrip(store: TripStore): Promise<{ trip?: OpenTrip } | { error: Start }> {
   const [id] = await store.tripIds();
-  if (id === undefined) return { canStore: true };
+  if (id === undefined) return {};
   const result = await store.load(id);
-  if (!result) return { canStore: true };
+  if (!result) return {};
   if (!result.ok) {
     // A trip that cannot be read is an error to show, never "no trips" (spec/trip-format.md).
     const what =
       result.reason === "newer-version"
         ? `Trip "${id}" was saved by a newer version of the app; update the app to open it`
         : `Couldn't read trip "${id}"`;
-    return { canStore: true, error: errorReport(what, result.detail) };
+    return { error: { kind: "error", report: errorReport(what, result.detail) } };
   }
-  const { trip, places, logs, photos } = result.file.contents;
-  const urls: Partial<Record<LogId, string[]>> = {};
-  for (const photo of photos) {
+  const photos: PhotoUrls = {};
+  for (const photo of result.file.contents.photos) {
     const blob = await store.photo(photo);
-    if (blob) (urls[photo.logId] ??= []).push(URL.createObjectURL(blob));
+    if (blob) (photos[photo.logId] ??= []).push(URL.createObjectURL(blob));
   }
-  return { canStore: true, trip: { name: trip.name, places, logs, photos: urls } };
+  return { trip: { file: result.file, photos } };
 }
 
 async function load(): Promise<Start> {
+  // Development builds show the demo trip at "/?demo", leaving "/" to the device's own trips so
+  // creating and importing can be tried there too.
+  if (import.meta.env.DEV && new URLSearchParams(location.search).has("demo")) {
+    return { kind: "demo", trip: (await import("../tests/demo-trip")).demoTrip };
+  }
   let top: FileSystemDirectoryHandle | undefined;
   try {
     top = await deviceStorageTop();
   } catch (e) {
-    return { canStore: true, error: errorReport("Couldn't open this device's storage", e) };
+    return { kind: "error", report: errorReport("Couldn't open this device's storage", e) };
   }
   // Without file storage nothing would survive a reload, so the app does not pretend to work.
-  if (!top) return { canStore: false };
-  const start = await storedTrip(new TripStore(deviceFolder(top)));
-  if (start.trip || start.error || !import.meta.env.DEV) return start;
-  // Development builds show the demo trip until a trip is stored.
-  return { canStore: true, trip: (await import("../tests/demo-trip")).demoTrip };
+  if (!top) return { kind: "no-storage" };
+  const store = new TripStore(deviceFolder(top));
+  const stored = await storedTrip(store);
+  if ("error" in stored) return stored.error;
+  return {
+    kind: "device",
+    services: { store, readPhoto, writeCopy, deviceZone: deviceZone(), newTripId: () => crypto.randomUUID() as TripId },
+    trip: stored.trip,
+  };
 }
 
 function render(start: Start) {
   createRoot(container).render(
     <StrictMode>
-      <App trip={start.trip} canStore={start.canStore} error={start.error} />
+      <App start={start} />
     </StrictMode>,
   );
 }
 
 load().then(render, (e: unknown) => {
-  render({ canStore: true, error: errorReport("Couldn't open your trips", e) });
+  render({ kind: "error", report: errorReport("Couldn't open your trips", e) });
 });

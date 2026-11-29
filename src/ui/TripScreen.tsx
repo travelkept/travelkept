@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { timeline, type Day, type Entry, type Log, type LogId, type Place, type PlaceId } from "../domain";
-import { dayColor, formatDate, formatTime, withAlpha } from "./format";
+import { dayColor, formatDate, formatTime, withAlpha, formatSpan, plural } from "./format";
 import { fitToBox, type Box } from "./map-fit";
 
 /** What the trip screen shows. Photos are image URLs per log, cover first. */
@@ -27,7 +27,11 @@ function placeName(place: Place | undefined): string {
 // Height of a sticky day heading in the desktop list; matches .day-head in app.css.
 const LIST_HEADING_HEIGHT = 40;
 
-export function TripScreen({ trip }: { trip: TripView }) {
+/**
+ * `tools` are the trip's actions, shown over the map. `panel`, such as the to-do list, takes the
+ * timeline's place while it is open: beside the map on a desktop, over everything on a phone.
+ */
+export function TripScreen({ trip, tools, panel }: { trip: TripView; tools?: ReactNode; panel?: ReactNode }) {
   const days = useMemo(() => timeline(trip.logs), [trip.logs]);
   const placeById = useMemo(() => new Map(trip.places.map((p) => [p.id, p])), [trip.places]);
   const cards = useMemo(
@@ -85,14 +89,16 @@ export function TripScreen({ trip }: { trip: TripView }) {
       <header className="trip-bar">
         <h1>{trip.name}</h1>
         <span>
-          {days.length > 0 ? `${formatDate(days[0]?.date ?? "")} – ${formatDate(days.at(-1)?.date ?? "")}` : "No logs yet"}
+          {days.length > 0 ? formatSpan(days[0]?.date ?? "", days.at(-1)?.date ?? "") : "No logs yet"}
           {` · ${String(trip.logs.length)} logs`}
         </span>
       </header>
 
       <MapPlaceholder cards={cards} current={open ?? current} compact={open !== undefined} onSelect={showPlace} />
 
-      <div ref={strip} className="strip" role="region" aria-label="Logs by day" onScroll={onScroll}>
+      {tools && <div className="trip-tools">{tools}</div>}
+
+      {panel ?? <div ref={strip} className="strip" role="region" aria-label="Logs by day" onScroll={onScroll}>
         {days.map((day) => (
           <section key={day.number} className="day" aria-labelledby={`day-${String(day.number)}`}>
             <div className="day-head">
@@ -112,9 +118,9 @@ export function TripScreen({ trip }: { trip: TripView }) {
             </div>
           </section>
         ))}
-      </div>
+      </div>}
 
-      {open && <LogSheet card={open} onClose={() => { setOpenId(undefined); }} />}
+      {open && !panel && <LogSheet card={open} onClose={() => { setOpenId(undefined); }} />}
     </div>
   );
 }
@@ -137,15 +143,36 @@ function LogCard({ card, current, onOpen }: { card: Card; current: boolean; onOp
       style={{ backgroundImage: cover ? `url("${cover}")` : undefined, borderColor: current ? dayColor(card.day.number) : undefined }}
       onClick={onOpen}
     >
+      <Marks log={card.entry.log} />
       <span className="card-text">
         <span className="card-title">{placeName(card.place)}</span>
         <span className="card-meta">
           <span>{formatTime(card.entry.log)}</span>
           <ShiftMark card={card} />
-          {card.photos.length > 0 && <span className="photo-count">{`${String(card.photos.length)} photos`}</span>}
+          {card.photos.length > 0 && <span className="photo-count">{`${String(card.photos.length)} ${plural(card.photos.length, "photo", "photos")}`}</span>}
         </span>
       </span>
     </button>
+  );
+}
+
+/**
+ * What the import left on a log (spec/features/timeline.md, "Reviewing imported logs"). Marks are
+ * read from the log, so a log written by hand never has one.
+ */
+function Marks({ log }: { log: Log }) {
+  const todo = (log.todo ?? []).length > 0;
+  if (log.estimated === undefined && !todo) return null;
+  return (
+    <span className="marks">
+      {log.estimated !== undefined && (
+        <span className="mark estimated">
+          <svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" /></svg>
+          Estimated
+        </span>
+      )}
+      {todo && <span className="mark todo">To do</span>}
+    </span>
   );
 }
 
@@ -256,6 +283,8 @@ function MapPlaceholder({ cards, current, compact, onSelect }: {
         const first = firstAt(p.id);
         const photo = first?.photos[0];
         const isCurrent = current?.place?.id === p.id;
+        // The current log's place drawn with a dashed ring when only an estimate put it there.
+        const estimated = isCurrent && current.entry.log.estimated !== undefined;
         const color = dayColor(first?.day.number ?? 1);
         const point = at.get(p.id);
         if (!point) return null;
@@ -263,7 +292,7 @@ function MapPlaceholder({ cards, current, compact, onSelect }: {
           <button
             key={p.id}
             type="button"
-            className={`pin${isCurrent ? " current" : ""}${photo ? "" : " no-photo"}`}
+            className={`pin${isCurrent ? " current" : ""}${estimated ? " estimated" : ""}${photo ? "" : " no-photo"}`}
             style={{ left: `${String(point.x)}px`, top: `${String(point.y)}px`, backgroundImage: photo ? `url("${photo}")` : undefined, borderColor: color, boxShadow: isCurrent ? `0 0 0 6px ${withAlpha(color, 0.35)}, 0 2px 6px rgba(0, 0, 0, 0.3)` : undefined }}
             aria-label={placeName(p)}
             aria-current={isCurrent ? "location" : undefined}

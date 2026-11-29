@@ -21,11 +21,20 @@ export function errorReport(what: string, error: unknown): ErrorReport {
 }
 
 export function ErrorNotice({ report, onDismiss }: { report: ErrorReport; onDismiss?: () => void }) {
-  const [open, setOpen] = useState(false);
-  const [copy, setCopy] = useState<"idle" | "copied" | "failed">("idle");
   return (
     <section className="error-notice" role="alert">
       <p className="error-summary">{report.summary}</p>
+      <ErrorDetails report={report} {...(onDismiss && { onDismiss })} />
+    </section>
+  );
+}
+
+/** The whole error behind a click, and a button to copy it, for wherever an error is named. */
+export function ErrorDetails({ report, onDismiss }: { report: ErrorReport; onDismiss?: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [copy, setCopy] = useState<"idle" | "copied" | "failed">("idle");
+  return (
+    <>
       <div className="error-actions">
         <button type="button" aria-expanded={open} onClick={() => { setOpen(!open); }}>
           {open ? "Hide details" : "View details"}
@@ -41,6 +50,6 @@ export function ErrorNotice({ report, onDismiss }: { report: ErrorReport; onDism
         {onDismiss && <button type="button" onClick={onDismiss}>Dismiss</button>}
       </div>
       {open && <pre className="error-details">{report.details}</pre>}
-    </section>
+    </>
   );
 }

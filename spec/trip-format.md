@@ -38,7 +38,13 @@ One folder per trip:
   viewer opens, with the photo's time, zone offset and coordinates written into it as the photo's
   own metadata. A photo copied out of the folder, or a folder without its `trip.json`, still says
   when and where each photo was taken. Editing a photo's time or coordinates rewrites the reduced
-  copy's metadata, the only case in which the copy changes after it is written.
+  copy's metadata, the only case in which the copy changes after it is written. It holds only
+  what the photo itself said: its capture time when the time came from the photo (never a
+  file's date), its offset only when the photo recorded one (never a zone the app inferred from
+  coordinates or the trip), and its coordinates when present (never the zeros of stripped ones).
+  It holds no orientation, since its pixels are already upright.
+- **The reduced copy is at most 2048 pixels on its long edge**, JPEG at quality 0.85, about a
+  fifth of a phone photo's size.
 - **The original is never rewritten.** It is kept only where
   [photo-import.md](features/photo-import.md), "Keeping originals", allows: in remote storage,
   never in the browser's own storage. Its extension says how it was kept (`.jxl` for a
@@ -56,7 +62,7 @@ Plain JSON, indented, readable in a text editor. One object:
 | `schemaVersion` | The version of this format, `1`. Named as in other JSON formats that version their own structure, and not plain `version`, which would read as the trip's own revision |
 | `trip` | Identifier, name and home zone |
 | `places` | Each place: identifier, coordinates, name if any, source (`search`, `manual`, `inferred`), and the map provider's identifier for it if any |
-| `logs` | Each log: identifier, time, creation time, place identifier if any, description if any |
+| `logs` | Each log: identifier, time, creation time, place identifier if any, description if any, and what the import left for the user if anything: how its place was estimated, and why it is on the to-do list |
 | `photos` | Each photo: identifier, content hash, log identifier, time, where the time came from, coordinates as read (`present` with values, `absent`, `stripped`) |
 
 The fields follow [concepts.md](concepts.md); the code's types are the precise definition.
@@ -74,10 +80,15 @@ The fields follow [concepts.md](concepts.md); the code's types are the precise d
   lowercase hexadecimal characters. Duplicates are found by it, not by file name, so no two photo
   records of a trip share one.
 - **Zone offsets** lie between `-12:00` and `+14:00`, the range clocks on Earth use.
+- **A photo with no keeping mode** was kept as a reduced copy only, the default
+  ([photo-import.md](features/photo-import.md), "Keeping originals").
 - **Empty text is no text.** An empty name or description is not written, and reads as absent.
 
 ## Changing the format
 
+- **A field whose values can grow** (how a place was estimated, why a log is on the to-do list)
+  reads a value it does not know as a generic one ("estimated", "to do") and keeps it as it is
+  when writing back. A new value there does not change the version.
 - **Adding a field does not change the version.** Readers treat a missing optional field as
   absent, and keep fields they do not know when they write the file back, at any depth, so an
   older app on one device does not erase what a newer one on another device added. Sync's change times and

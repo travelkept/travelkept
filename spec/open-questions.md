@@ -28,6 +28,9 @@ When an item is settled, remove it from here and record the outcome in that spec
   thread ([trip-format.md](trip-format.md), "Where the folders live"); end-to-end tests run in
   Chromium only. Check on the Mac which Safari versions support it, and whether a worker is
   needed there.
+- [ ] **Finding a zone from coordinates offline.** A table shipped with the app answers with no
+  network, as "Offline first" needs, but is coarse near borders and ages as zones change. Check
+  it on the fixture photos and real trips, and how often its data must be refreshed.
 - [ ] **Public Drive reads from the browser.** That a publicly shared folder's record and photos
   can be read from the app with a Drive API key alone, with no sign-in, and that Drive's
   download limits are not hit by a handful of viewers ([sync.md](features/sync.md), "Read-only
@@ -84,12 +87,23 @@ When an item is settled, remove it from here and record the outcome in that spec
   sideways ([timeline.md](features/timeline.md), "Layout"), which gets slow on a trip of weeks. A
   thin progress line above the cards, dragged to jump to a day, was tried in mockups and removed
   as unneeded for trips of a week or two. Revisit when long trips feel slow to move through.
+- [ ] **Converting photos the browser cannot open.** HEIC from iPhones, and raw files, are not
+  imported yet ([photo-import.md](features/photo-import.md), "Reading metadata"). Converting HEIC
+  needs a decoder of about 1 to 1.5 MB loaded on demand. Decide when iPhone users ask for it.
+- [ ] **Grouping and naming places from photos.** Whether photos taken while walking belong to
+  any point of interest, when nearby photos merge into one place, and when a place should stay
+  unnamed ([photo-import.md](features/photo-import.md), "Placing photos"). Design it with the map
+  provider, on a real trip's photos.
 - [ ] **Camera photos with a wrong clock.** A camera's clock is set by hand and is often in the
   wrong zone or simply wrong, unlike a phone's; most cameras also record no coordinates. Mixed with
-  phone photos, a camera an hour off puts logs in the wrong order. Likely answers: shifting all of
-  one camera's photos by a fixed amount, estimated from phone photos taken at the same moments,
-  and taking a missing place from the nearest phone photo in time. Decide when camera photos are
-  first imported ([photo-import.md](features/photo-import.md), "Reading metadata").
+  phone photos, a camera an hour off puts logs in the wrong order, and makes placing by
+  neighbours ([photo-import.md](features/photo-import.md), "Placing photos") or by location
+  history pick the wrong place. Likely answer: shifting all of one camera's photos by a fixed
+  amount, estimated from phone photos taken at the same moments. Decide when camera photos are
+  first imported.
+- [ ] **How near "near in time" is for placing by neighbours.** One hour between the two
+  neighbours is a guess
+  ([photo-import.md](features/photo-import.md), "Placing photos"). Tune it on a real trip.
 - [ ] **Native shell trigger.** What has to be true before building the shell in
   [platform.md](platform.md): a verified desktop route being too inconvenient, or user demand for
   phone-side import. Decide so the shell is not built out of habit.

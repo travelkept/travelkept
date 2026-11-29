@@ -4,6 +4,8 @@
  */
 import {
   parseExifOffset,
+  type EstimateKind,
+  type TodoReason,
   type Log,
   type LogId,
   type Photo,
@@ -28,6 +30,10 @@ type Json = Record<string, unknown>;
  * were ("trip", "log:<id>", "log:<id>.time", ...). They are written back unchanged, so a newer
  * app's additions survive this one's save (spec/trip-format.md, "Changing the format"). Every
  * object the format defines has a key, so unknown fields are kept at any depth.
+ *
+ * A field whose values can grow keeps a value it does not know under "log:<id>.values": the
+ * contents hold the generic "other", and each "other" is written back as the value it stood for,
+ * even when the app has changed the field's known values around it.
  */
 export interface TripFile {
   contents: TripContents;
@@ -63,6 +69,7 @@ export function writeTripFile({ contents, unknown }: TripFile): string {
       createdAt: instantText(l.createdAt),
       ...(l.placeId !== undefined && { placeId: l.placeId }),
       ...text("description", l.description),
+      ...grown(unknown.get(`log:${l.id}.values`), l),
     })),
     photos: contents.photos.map((p) => ({
       ...extra(`photo:${p.id}`),
@@ -75,6 +82,23 @@ export function writeTripFile({ contents, unknown }: TripFile): string {
     })),
   };
   return `${JSON.stringify(file, null, 2)}\n`;
+}
+
+/** A log's estimate and to-do reasons, with each "other" put back to the value a newer app wrote. */
+function grown(raw: Json | undefined, l: Log): Json {
+  const out: Json = {};
+  if (l.estimated !== undefined) {
+    out.estimated = l.estimated === "other" && typeof raw?.estimated === "string" ? raw.estimated : l.estimated;
+  }
+  if (l.todo !== undefined) {
+    // The app adds and removes only reasons it knows, keeping each "other" in order, so the n-th
+    // "other" still stands for the n-th unknown value read.
+    const before: unknown[] = Array.isArray(raw?.todo) ? raw.todo : [];
+    const unknownValues = before.filter((v) => todoReason(v) === "other");
+    let next = 0;
+    out.todo = l.todo.map((r) => (r === "other" && next < unknownValues.length ? unknownValues[next++] : r));
+  }
+  return out;
 }
 
 /** "2026-10-22T04:21:19Z": milliseconds only when there are any. */
@@ -148,10 +172,12 @@ class Reader {
 
     const logs = list(file.logs, "logs", (o, at): Log => {
       const logId = id(o, at);
-      this.keep(`log:${logId}`, o, ["id", "time", "createdAt", "placeId", "description"]);
+      this.keep(`log:${logId}`, o, ["id", "time", "createdAt", "placeId", "description", "estimated", "todo"]);
       const placeId = o.placeId === undefined ? undefined : id(o, at, "placeId");
       if (placeId !== undefined && !placeIds.has(placeId)) throw new Invalid(`${at}.placeId: no place "${placeId}"`);
       const description = text(o, "description", at);
+      const estimated = this.estimated(o, at, `log:${logId}.values`);
+      const todo = this.todo(o, at, `log:${logId}.values`);
       return {
         id: logId as LogId,
         tripId,
@@ -159,6 +185,8 @@ class Reader {
         createdAt: instant(o.createdAt, `${at}.createdAt`),
         ...(placeId !== undefined && { placeId: placeId as PlaceId }),
         ...(description !== undefined && { description }),
+        ...(estimated !== undefined && { estimated }),
+        ...(todo !== undefined && { todo }),
       };
     });
     const logIds = new Set<string>(logs.map((l) => l.id));
@@ -189,6 +217,29 @@ class Reader {
     return { contents: { trip, places, logs, photos }, unknown: this.unknown };
   }
 
+  /** Keeps a value this app does not know, to write back as it was. */
+  private keepValue(key: string, field: string, value: unknown): void {
+    this.unknown.set(key, { ...this.unknown.get(key), [field]: value });
+  }
+
+  private estimated(o: Json, at: string, key: string): EstimateKind | undefined {
+    const v = o.estimated;
+    if (v === undefined) return undefined;
+    if (typeof v !== "string") throw new Invalid(`${at}.estimated: expected text`);
+    if (v === "neighbours") return v;
+    this.keepValue(key, "estimated", v);
+    return "other";
+  }
+
+  private todo(o: Json, at: string, key: string): TodoReason[] | undefined {
+    const v = o.todo;
+    if (v === undefined) return undefined;
+    if (!Array.isArray(v) || !v.every((r) => typeof r === "string")) throw new Invalid(`${at}.todo: expected a list of reasons as text`);
+    const reasons = v.map((r) => todoReason(r));
+    if (reasons.includes("other")) this.keepValue(key, "todo", v);
+    return reasons;
+  }
+
   private time(v: unknown, at: string, key: string): LocalTime {
     const o = object(v, at);
     this.keep(key, o, ["instant", "zone", "zoneSource"]);
@@ -211,6 +262,10 @@ class Reader {
         return { kind };
     }
   }
+}
+
+function todoReason(v: unknown): TodoReason {
+  return v === "no-place" || v === "time-from-file" ? v : "other";
 }
 
 function object(v: unknown, at: string): Json {

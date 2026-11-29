@@ -1,15 +1,16 @@
 import { expect, test } from "@playwright/test";
 
-// Layout D on a phone with the demo trip (tests/demo-trip.ts); spec/features/timeline.md.
+// Layout D on a phone with the demo trip (tests/demo-trip.ts), which development builds show at
+// "/?demo"; spec/features/timeline.md.
 
 test("groups logs into numbered days, skipping the day with no logs", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?demo");
   await expect(page.locator("[data-day]")).toHaveText(["Day 1", "Day 2", "Day 3", "Day 4", "Day 6"]);
   await page.screenshot({ path: test.info().outputPath("trip.png"), animations: "disabled" });
 });
 
 test("marks the arrival after crossing the date line with -1", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?demo");
   const arrival = page.locator('[data-log-id="arrive"]');
   await arrival.scrollIntoViewIfNeeded();
   await expect(arrival).toContainText("Wed 21 Oct · -1");
@@ -18,7 +19,7 @@ test("marks the arrival after crossing the date line with -1", async ({ page }) 
 });
 
 test("opens a log in a sheet with all its photos, and closes it", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?demo");
   await page.locator('[data-log-id="arrive"]').click();
   const sheet = page.getByRole("dialog", { name: "Honolulu Airport" });
   await expect(sheet).toContainText("23:00 · Wed 21 Oct");
@@ -32,7 +33,7 @@ test("opens a log in a sheet with all its photos, and closes it", async ({ page 
 });
 
 test("draws a place without photos as the same round pin as one with photos", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?demo");
   const withPhotos = page.getByRole("button", { name: "Waimea Bay", exact: true });
   const withoutPhotos = page.getByRole("button", { name: "Haneda Airport", exact: true });
   const size = async (pin: typeof withPhotos) => (await pin.boundingBox())?.width;
@@ -43,7 +44,7 @@ test("draws a place without photos as the same round pin as one with photos", as
 });
 
 test("rings every place in its day's color and haloes the current one", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?demo");
   const pin = (name: string) => page.getByRole("button", { name, exact: true });
   await expect(pin("Nara Park")).toHaveCSS("border-top-color", "rgb(37, 99, 235)"); // Day 1
   await expect(pin("Haneda Airport")).toHaveCSS("border-top-color", "rgb(13, 148, 136)"); // Day 3
@@ -56,7 +57,7 @@ test("rings every place in its day's color and haloes the current one", async ({
 });
 
 test("selecting a place on the map moves the timeline to it", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?demo");
   await page.getByRole("button", { name: "Waimea Bay", exact: true }).click();
   await expect(page.locator('[data-log-id="waimea"]')).toBeInViewport();
 });

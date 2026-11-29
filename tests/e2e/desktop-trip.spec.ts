@@ -1,11 +1,12 @@
 import { expect, test } from "@playwright/test";
 
-// Layout D on a desktop with the demo trip (tests/demo-trip.ts); spec/features/timeline.md, "Layout".
+// Layout D on a desktop with the demo trip (tests/demo-trip.ts), which development builds show at
+// "/?demo"; spec/features/timeline.md, "Layout".
 
 const list = (page: import("@playwright/test").Page) => page.getByRole("region", { name: "Logs by day" });
 
 test("shows the trip as a list grouped by day beside the map", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?demo");
   await expect(page.locator("[data-day]")).toHaveText(["Day 1", "Day 2", "Day 3", "Day 4", "Day 6"]);
   const listBox = await list(page).boundingBox();
   const mapBox = await page.getByLabel("Map", { exact: true }).boundingBox();
@@ -20,7 +21,7 @@ test("shows the trip as a list grouped by day beside the map", async ({ page }) 
 });
 
 test("keeps the day heading in view while its day scrolls", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?demo");
   // Scroll until Day 2's first log sits just under the top, past the start of its section.
   await list(page).evaluate((el) => {
     const uji = el.querySelector('[data-log-id="uji"]');
@@ -34,7 +35,7 @@ test("keeps the day heading in view while its day scrolls", async ({ page }) => 
 });
 
 test("opens a log beside a narrowed list, and restores the list on close", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?demo");
   const before = (await list(page).boundingBox())?.width ?? 0;
   await page.locator('[data-log-id="arrive"]').click();
   const sheet = page.getByRole("dialog", { name: "Honolulu Airport" });
@@ -60,7 +61,7 @@ test("opens a log beside a narrowed list, and restores the list on close", async
 });
 
 test("keeps the map's proportions when the list narrows, refitting all places", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?demo");
   const centre = async (name: string) => {
     const b = await page.getByRole("button", { name, exact: true }).boundingBox();
     if (!b) throw new Error(`${name} pin is not rendered`);
@@ -86,7 +87,7 @@ test("keeps the map's proportions when the list narrows, refitting all places", 
 });
 
 test("selecting a place on the map scrolls the list to it", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?demo");
   await page.getByRole("button", { name: "Waimea Bay", exact: true }).click();
   await expect(page.locator('[data-log-id="waimea"]')).toBeInViewport();
 });

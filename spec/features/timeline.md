@@ -84,8 +84,10 @@ that part of the story.
 ## Reviewing imported logs
 
 Logs created by photo import ([photo-import.md](photo-import.md)) arrive in the timeline in time
-order like any other. Logs whose place was inferred, or that have no place, are marked until the
-user confirms or edits them, so a freshly imported trip can be reviewed by scrolling it once.
+order like any other. A log whose place was estimated carries an "estimated" mark, and one on the
+import's to-do list (no place, or a time from the file) a "to do" mark, until the user confirms or
+edits it, so a freshly imported trip can be reviewed by scrolling it once. Marks come from the
+import; a log written by hand without a place is a note and is never marked.
 
 ## Read-only view
 

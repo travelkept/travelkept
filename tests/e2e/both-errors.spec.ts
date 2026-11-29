@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 // spec/implementation-guidelines.md, "Errors": anything that fails once the app is up is shown, not swallowed.
 test("shows an error raised while the app runs, and lets it be dismissed", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?demo");
   await expect(page.locator("[data-day]").first()).toBeVisible();
   await page.evaluate(() => {
     setTimeout(() => {

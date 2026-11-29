@@ -1,16 +1,34 @@
 import { useEffect, useState } from "react";
+import type { TripId, Zone } from "../domain";
 import "./app.css";
 import { ErrorNotice, errorReport, type ErrorReport } from "./ErrorNotice";
+import { NewTrip } from "./NewTrip";
+import { TripPage, type OpenTrip, type TripServices } from "./TripPage";
 import { TripScreen, type TripView } from "./TripScreen";
 
-export function App({ trip, canStore, error }: { trip?: TripView | undefined; canStore: boolean; error?: ErrorReport | undefined }) {
+/** What the app opens on; the composition root decides it. */
+export type Start =
+  /** The browser cannot keep files, so nothing would survive a reload. */
+  | { kind: "no-storage" }
+  | { kind: "error"; report: ErrorReport }
+  /** A made-up trip, shown read-only in development. */
+  | { kind: "demo"; trip: TripView }
+  /** The device's storage, with its trip if it holds one. */
+  | { kind: "device"; services: DeviceServices; trip?: OpenTrip | undefined };
+
+export interface DeviceServices extends TripServices {
+  newTripId: () => TripId;
+  deviceZone: Zone;
+}
+
+export function App({ start }: { start: Start }) {
   const [later, setLater] = useState<ErrorReport[]>([]);
+  const add = (r: ErrorReport) => { setLater((rs) => [...rs, r]); };
 
   // Anything that fails after the app is up is shown as it is, never swallowed.
   useEffect(() => {
-    const add = (r: ErrorReport) => { setLater((rs) => [...rs, r]); };
-    const onError = (e: ErrorEvent) => { add(errorReport("Something went wrong", e.error ?? e.message)); };
-    const onRejection = (e: PromiseRejectionEvent) => { add(errorReport("Something went wrong", e.reason)); };
+    const onError = (e: ErrorEvent) => { setLater((rs) => [...rs, errorReport("Something went wrong", e.error ?? e.message)]); };
+    const onRejection = (e: PromiseRejectionEvent) => { setLater((rs) => [...rs, errorReport("Something went wrong", e.reason)]); };
     window.addEventListener("error", onError);
     window.addEventListener("unhandledrejection", onRejection);
     return () => {
@@ -27,37 +45,56 @@ export function App({ trip, canStore, error }: { trip?: TripView | undefined; ca
     </div>
   );
 
-  if (!canStore) {
-    return (
-      <main className="empty">
-        <h1>This browser can't keep your trips</h1>
-        <p>It has no storage for this site, as in some private windows, so anything you add would be lost on reload.</p>
-        <p>Open the app in a regular window of a current browser.</p>
-      </main>
-    );
+  switch (start.kind) {
+    case "no-storage":
+      return (
+        <main className="empty">
+          <h1>This browser can't keep your trips</h1>
+          <p>It has no storage for this site, as in some private windows, so anything you add would be lost on reload.</p>
+          <p>Open the app in a regular window of a current browser.</p>
+        </main>
+      );
+    case "error":
+      return (
+        <main className="empty">
+          <h1>Couldn't open your trips</h1>
+          <ErrorNotice report={start.report} />
+          {notices}
+        </main>
+      );
+    case "demo":
+      return (
+        <>
+          <TripScreen trip={start.trip} />
+          {notices}
+        </>
+      );
+    case "device":
+      return (
+        <>
+          <DeviceTrip services={start.services} initial={start.trip} onError={add} />
+          {notices}
+        </>
+      );
   }
-  if (error) {
-    return (
-      <main className="empty">
-        <h1>Couldn't open your trips</h1>
-        <ErrorNotice report={error} />
-        {notices}
-      </main>
-    );
-  }
-  if (!trip) {
-    return (
-      <main className="empty">
-        <h1>No trips yet</h1>
-        <p>Importing photos and creating trips come next.</p>
-        {notices}
-      </main>
-    );
-  }
+}
+
+/** The device's trip, or the form to create one when it holds none (spec/features/trips.md). */
+function DeviceTrip({ services, initial, onError }: { services: DeviceServices; initial: OpenTrip | undefined; onError: (r: ErrorReport) => void }) {
+  const [trip, setTrip] = useState(initial);
+  if (trip) return <TripPage opened={trip} services={services} onError={onError} />;
   return (
-    <>
-      <TripScreen trip={trip} />
-      {notices}
-    </>
+    <NewTrip
+      deviceZone={services.deviceZone}
+      onCreate={async (name, homeZone) => {
+        const created = { id: services.newTripId(), name, homeZone };
+        try {
+          await services.store.create(created);
+          setTrip({ file: { contents: { trip: created, places: [], logs: [], photos: [] }, unknown: new Map() }, photos: {} });
+        } catch (e) {
+          onError(errorReport("Couldn't create the trip", e));
+        }
+      }}
+    />
   );
 }

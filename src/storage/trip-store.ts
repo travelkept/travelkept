@@ -2,7 +2,7 @@
  * Trips kept as folders (spec/trip-format.md): `<trip id>/trip.json` and `<trip id>/photos/`.
  * The store works on any `Folder`, so the device, a test and later Drive share one layout.
  */
-import type { Photo, TripId } from "../domain";
+import type { Photo, Trip, TripId } from "../domain";
 import { findPhotoFile, photoBaseName } from "./photo-names";
 import { readTripFile, writeTripFile, type ReadResult, type TripFile } from "./trip-file";
 
@@ -32,6 +32,12 @@ export class TripStore {
       return { ok: false, reason: "invalid", detail: `trip.id: "${result.file.contents.trip.id}" does not match its folder "${id}"` };
     }
     return result;
+  }
+
+  /** Saves a new trip, empty (spec/features/trips.md). Refuses a folder already there, so no trip is overwritten. */
+  async create(trip: Trip): Promise<void> {
+    if ((await this.folder.list("")).includes(trip.id)) throw new Error(`a trip folder "${trip.id}" already exists`);
+    await this.save({ contents: { trip, places: [], logs: [], photos: [] }, unknown: new Map() });
   }
 
   async save(file: TripFile): Promise<void> {
