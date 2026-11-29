@@ -20,7 +20,8 @@
   signed off by its author.
 - **A pull request shows its evidence**
   ([implementation-guidelines.md](spec/implementation-guidelines.md), "Verification by running"):
-  screenshots of every screen it changes, from the end-to-end run, and a short "Tested" list, one
+  screenshots of every screen it changes at both phone and desktop sizes, from the end-to-end
+  run, and a short "Tested" list, one
   line per behavior checked, saying what a user would see. No test names, tools or code.
   Upload screenshots with GitHub CLI 2.106 or later: reference each as `![caption](./shot.png)`
   in a body file, then `gh pr edit <number> --body-file body.md --attach ./shot.png ...`. Only
@@ -47,7 +48,7 @@
 | `npm run dev` | Start the app locally, showing the demo trip until storage exists |
 | `npm run verify` | Run every check |
 | `npm run test` | Unit, property and fixture tests only |
-| `npm run e2e` | End-to-end tests at phone and desktop sizes against the demo trip (`tests/demo-trip.ts`); screenshots go to `test-results/`. First run `npx playwright install chromium` |
+| `npm run e2e` | End-to-end tests at phone and desktop sizes (`both-*` specs run at both); screenshots go to `test-results/`. First run `npx playwright install chromium` |
 | `npm run fixtures` | Regenerate `tests/fixtures/photos` after editing `scripts/make-photo-fixtures.mjs` |
 
 `tools/exif-test.html` is a standalone page for checking by hand whether a device keeps photo location;

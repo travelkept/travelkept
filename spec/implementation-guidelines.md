@@ -94,6 +94,10 @@ the only place that may depend on everything.
   only: rules with many cases, such as each way a file can be malformed, and properties over all
   inputs; code with no screen to drive it; and only through public functions, an area's
   interface or a module's exports, never its internals.
+- **Every screen is tested at phone and desktop sizes.** A change to anything on screen is
+  checked, and its screenshots taken, at both, since the two layouts differ
+  ([timeline.md](features/timeline.md), "Layout"). End-to-end specs named `both-*` run at both
+  sizes and are the default; `phone-*` and `desktop-*` are for what exists at one size only.
 - **Unit tests cover the domain** directly. Because it is pure they need no browser and run in
   seconds, so they can be thorough.
 - **A photo fixture set is the reference for import.** One photo per case the spec distinguishes:
