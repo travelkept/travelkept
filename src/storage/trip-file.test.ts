@@ -5,7 +5,7 @@ import { findPhotoFile, photoBaseName } from "./photo-names";
 import { readTripFile, writeTripFile, type TripFile } from "./trip-file";
 
 // Unit tests for the rules with many cases; what a user sees of them is in
-// tests/e2e/phone-stored-trip.spec.ts.
+// tests/e2e/both-stored-trip.spec.ts.
 
 const tripId = "trip-1" as TripId;
 const hash = "3f9a1c2e04d7".padEnd(64, "0");
@@ -117,6 +117,7 @@ describe("trip.json", () => {
     ["a hash that is not SHA-256 hex", (j) => Object.assign(first(j, "photos"), { contentHash: "ABC" }), "photos[0].contentHash"],
     ["two photos with one content", (j) => (j.photos as Json[]).push({ ...first(j, "photos"), id: "photo-2" }), "photos[1].contentHash"],
     ["an identifier unsafe as a folder name", (j) => Object.assign(j.trip as Json, { id: "../x" }), "trip.id"],
+    ["an identifier over 100 characters", (j) => Object.assign(first(j, "places"), { id: "p".repeat(101) }), "places[0].id"],
     ["an identifier used twice", (j) => (j.places as Json[]).push({ ...first(j, "places") }), "places[1].id"],
   ])("refuses %s, naming the field", (_, edit, field) => {
     const result = field === "not JSON" ? readTripFile("{") : roundTrip(edit);
