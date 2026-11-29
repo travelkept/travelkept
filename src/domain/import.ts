@@ -56,7 +56,7 @@ export interface ImportResult {
   };
 }
 
-// ponytail: first guesses, to tune on a real trip (spec/open-questions.md, "Close enough").
+// TODO: first guesses, to tune on a real trip (spec/open-questions.md, "Close enough").
 /** Consecutive photos this close in place and time are one visit. */
 const VISIT_STEP_METERS = 50;
 const VISIT_GAP_MS = 30 * 60_000;

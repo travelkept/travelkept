@@ -14,7 +14,7 @@ export function classifyCoords(lat: number | undefined, lng: number | undefined)
   if (lat === undefined || lng === undefined) return { kind: "stripped" };
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) return { kind: "stripped" };
   if (Math.abs(lat) > 90 || Math.abs(lng) > 180) return { kind: "stripped" };
-  // ponytail: exactly (0, 0) is treated as zeroed, so a real photo taken at that point in the
+  // NOTE: exactly (0, 0) is treated as zeroed, so a real photo taken at that point in the
   // Atlantic needs its place set by hand. Revisit if a device is found that writes real zeros.
   if (lat === 0 && lng === 0) return { kind: "stripped" };
   return { kind: "present", lat, lng };

@@ -104,3 +104,11 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 @media (prefers-reduced-motion: reduce) {
   .map, .pin { transition: none; }
 }
+
+/* Errors (spec/implementation-guidelines.md, "Errors"): a short line, the whole error a click away. */
+.error-stack { position: fixed; z-index: 10; left: 12px; right: 12px; bottom: 12px; display: flex; flex-direction: column; gap: 8px; }
+.error-notice { max-width: 560px; margin: 0 auto; width: 100%; box-sizing: border-box; padding: 12px 14px; border: 1px solid #fca5a5; border-radius: 12px; background: #fef2f2; color: #7f1d1d; text-align: left; }
+.error-summary { margin: 0 0 8px; font-size: 14px; overflow-wrap: anywhere; }
+.error-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.error-actions button { min-height: 36px; padding: 0 12px; border: 1px solid #fca5a5; border-radius: 18px; background: #fff; cursor: pointer; }
+.error-details { margin: 10px 0 0; max-height: 40vh; overflow: auto; padding: 10px; border-radius: 8px; background: #fff; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }

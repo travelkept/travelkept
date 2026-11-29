@@ -42,7 +42,7 @@ export function resolveZone(candidates: {
   return { zone: candidates.trip, zoneSource: "trip" };
 }
 
-// ponytail: one formatter per IANA zone for the app's lifetime; zones in use are few.
+// NOTE: one formatter per IANA zone for the app's lifetime; zones in use are few.
 const formatters = new Map<string, Intl.DateTimeFormat>();
 
 function formatterFor(name: string): Intl.DateTimeFormat {

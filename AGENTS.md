@@ -18,6 +18,10 @@
   as its body, so the detail lands in `main`'s history. The title follows the same one-line rule.
   The [DCO GitHub App](https://github.com/apps/dco) checks that every commit in a pull request is
   signed off by its author.
+- **A pull request shows its evidence**
+  ([implementation-guidelines.md](spec/implementation-guidelines.md), "Verification by running"):
+  screenshots of every screen it changes, from the end-to-end run, and a short "Tested" list, one
+  line per behavior checked, saying what a user would see. No test names, tools or code.
 
 ## Areas
 

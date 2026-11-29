@@ -57,34 +57,48 @@ Plain JSON, indented, readable in a text editor. One object:
 | `trip` | Identifier, name and home zone |
 | `places` | Each place: identifier, coordinates, name if any, source (`search`, `manual`, `inferred`), and the map provider's identifier for it if any |
 | `logs` | Each log: identifier, time, creation time, place identifier if any, description if any |
-| `photos` | Each photo: content hash, log identifier, time, where the time came from, coordinates as read (`present` with values, `absent`, `stripped`) |
+| `photos` | Each photo: identifier, content hash, log identifier, time, where the time came from, coordinates as read (`present` with values, `absent`, `stripped`) |
 
 The fields follow [concepts.md](concepts.md); the code's types are the precise definition.
 
 - **Times are written for people.** An instant is an ISO 8601 UTC time
   (`2026-10-22T04:21:19Z`); a zone is an offset (`+09:00`) or a zone name (`Asia/Tokyo`); each
   time records where its zone came from (`metadata`, `coordinates`, `trip`, `user`).
-- **Identifiers are opaque strings.** Nothing may parse meaning out of them.
-- **Each photo record carries its full content hash.** Duplicates are found by it, not by file
-  name.
+- **Identifiers are opaque strings** of letters, digits, `-` and `_`, at most 100 characters,
+  unique within their list. Nothing may parse meaning out of them. The limit keeps a trip's
+  identifier safe as its folder's name.
+- **A trip's folder is named by its identifier.** A `trip.json` whose trip identifier differs from
+  its folder's name fails the check, since saving it would write to another folder and leave its
+  photos behind.
+- **Each photo record carries its full content hash**: the SHA-256 of the imported file, as 64
+  lowercase hexadecimal characters. Duplicates are found by it, not by file name, so no two photo
+  records of a trip share one.
+- **Zone offsets** lie between `-12:00` and `+14:00`, the range clocks on Earth use.
+- **Empty text is no text.** An empty name or description is not written, and reads as absent.
 
 ## Changing the format
 
 - **Adding a field does not change the version.** Readers treat a missing optional field as
-  absent, and keep fields they do not know when they write the file back, so an older app on one
-  device does not erase what a newer one on another device added. Sync's change times and
+  absent, and keep fields they do not know when they write the file back, at any depth, so an
+  older app on one device does not erase what a newer one on another device added. Sync's change times and
   deletion records arrive this way ([sync.md](features/sync.md), "Conflicts").
 - **Anything else raises the version**: removing or renaming a field, or changing what one means.
-  The app upgrades an older trip when it opens it and writes the new version back. It refuses a
-  newer version than it knows, saying the app needs updating, and never rewrites it.
+  The app upgrades an older trip when it opens it and writes the new version back. It does not
+  read a newer version than it knows, even partly: it shows an error saying the app needs
+  updating, and never rewrites the file.
 - **Every `trip.json` read is checked** against the format before the app uses it, wherever it
   came from ([implementation-guidelines.md](implementation-guidelines.md), "Static checks"). A
-  file that fails the check is reported, never partly loaded.
+  file that fails the check is reported as an error naming the field at fault, never partly
+  loaded, and never shown as if the trip did not exist.
 
 ## Where the folders live
 
 - **On the device**, in the browser's private file storage for the app. This is the copy the app
-  reads and writes ([sync.md](features/sync.md), "Overview").
+  reads and writes ([sync.md](features/sync.md), "Overview"). A browser without this storage,
+  as some private windows are, cannot keep a trip, so the app says so and asks for a regular
+  window rather than hold trips in memory that a reload would lose. Storage that exists but fails
+  when opened is an error, and is shown as one
+  ([implementation-guidelines.md](implementation-guidelines.md), "Errors").
 - **In Drive**, in the app's hidden space, one folder per trip; a shared trip's folder is copied to
   a visible folder ([sync.md](features/sync.md), "Read-only sharing").
 - **Out of the app**, a trip can be saved as a single archive of its folder, and an archive saved

@@ -24,6 +24,10 @@ When an item is settled, remove it from here and record the outcome in that spec
 - [ ] **When one nearby candidate is "clearly the likely one".** The rule for naming an inferred
   place without asking ([photo-import.md](features/photo-import.md), "Placing photos"). Tune it
   on a real trip's photos against Google's nearby search.
+- [ ] **Writing files in Safari.** Device storage writes through a writable file stream on the main
+  thread ([trip-format.md](trip-format.md), "Where the folders live"); end-to-end tests run in
+  Chromium only. Check on the Mac which Safari versions support it, and whether a worker is
+  needed there.
 - [ ] **Public Drive reads from the browser.** That a publicly shared folder's record and photos
   can be read from the app with a Drive API key alone, with no sign-in, and that Drive's
   download limits are not hit by a handful of viewers ([sync.md](features/sync.md), "Read-only
