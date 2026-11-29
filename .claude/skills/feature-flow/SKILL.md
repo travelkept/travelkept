@@ -1,0 +1,88 @@
+---
+name: feature-flow
+description: Build a change in the trip app from plan to reviewed pull request, handing each step to the agents in .claude/agents. Use for any change that ends in a pull request; a small change runs only the last steps.
+argument-hint: <what to build>
+---
+
+# Feature flow
+
+Build: $ARGUMENTS
+
+You are the main session: you plan, brief each agent, judge what comes back, and talk to the
+user. Agents start with no context, so every brief names the spec files and sections, the plan,
+and the files involved. Treat an agent's report as a claim: check it against the code before
+acting on it or repeating it. Each step has a "done when"; do not move on before it holds.
+
+## 1. Plan
+
+Read the spec sections the change touches (`spec/README.md` lists them). Write the plan: what
+changes for the user, the spec sections it follows, the areas and public functions involved,
+the tests it needs (end-to-end first, at phone and desktop sizes), and what is out of scope.
+
+Hand the plan to **spec-reviewer**, naming the spec files and sections. Revise for every
+finding that holds; for one you reject, say why.
+
+Done when: spec-reviewer has nothing left you agree with. **Stop and show the user** the plan,
+the findings you rejected, and any question the spec leaves open; wait for their go-ahead.
+
+## 2. Tests first
+
+Hand the agreed plan to **test-designer**, with the spec sections and the planned signatures.
+
+Done when: the new tests exist and fail for the reason intended (the feature is missing), not a
+typo or import error. Check a few failures yourself.
+
+## 3. Implement
+
+Hand the plan and the list of new tests to **implementer**.
+
+Done when: `npm run verify` passes on your own run. If implementer reports a test it thinks is
+wrong, decide against the spec; change a test only when the spec says the test is wrong.
+
+## 4. Coverage
+
+Hand the finished change to **spec-reviewer** for its coverage audit.
+
+Done when: every case the spec distinguishes has a test, or the user has agreed to defer it. Gaps
+go back through step 2 and 3.
+
+## 5. Evidence
+
+Look at the end-to-end screenshots of every changed screen at phone and desktop sizes. Fix what
+looks wrong, with a check that would have caught it. Run `npm run verify` again.
+
+**Stop and ask the user** before committing or opening the pull request.
+
+## 6. Pull request
+
+Commit and open the pull request as `AGENTS.md` says: one-line title, description with what
+changed, spec changes, a short Tested list, phone and desktop screenshots uploaded with
+`gh pr edit --attach`, and anything deferred.
+
+## 7. Review the description
+
+Hand the pull request to **pr-reviewer**. Fix every finding that holds, then run pr-reviewer
+again on the new description; edits made from a review often overstate in new ways.
+
+Done when: a pr-reviewer run finds nothing you agree with. After three rounds, stop and show the
+user what remains.
+
+## 8. Report
+
+Tell the user, briefly: the pull request link, what changed for a user, what was deferred, and
+anything an agent flagged that you decided against.
+
+## Small changes
+
+Decide the size before step 1 and tell the user which you chose and why; they can overrule it.
+
+A change is **small** when all of these hold:
+- No spec file needs to change, and no question the spec leaves open gets decided.
+- A user sees nothing new: it fixes behavior back to what the spec already says, or changes
+  wording, styling, tests, tooling, docs or code structure only.
+- It stays inside one area of `src/`, or touches none.
+
+Anything else is a **feature**, and so is a change you are unsure about.
+
+A small change skips steps 1 to 4: make the change yourself, with the test that would have caught
+the problem, then run steps 5 to 8. Every pull request goes through pr-reviewer.
