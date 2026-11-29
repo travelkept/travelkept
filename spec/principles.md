@@ -42,7 +42,8 @@ These are out of scope. Proposals that need them should be declined or reshaped.
   happened, not what will.
 - **Navigation.** Lines between places show the order of a journey, not a route to drive.
 - **Automatic tracking.** The app never records location in the background. Places come from the
-  user's actions and from photo metadata.
+  user's actions, from photo metadata, and from location history the user chooses to import
+  ([location-history.md](features/location-history.md)).
 - **Hosting user data.** The project never stores, proxies or sees a user's trips or photos. A
   shared trip is served by the user's Drive, not by the project.
 
@@ -73,8 +74,9 @@ Photo metadata may be missing, wrong, or deliberately stripped by the operating 
 a day) must be visible to the user and editable by hand. Automation is a head start, never a
 decision.
 
-Example: a photo with no coordinates is not dropped and not silently placed. It goes to a review
-list, with a suggested place based on its time, and the user confirms or corrects it.
+Example: a photo with no coordinates is not dropped and not silently placed. When the photos
+around it in time agree on a place, it is put there with a visible "estimated" mark the user can
+change; otherwise it goes on a to-do list.
 
 ### Web first, native optional
 

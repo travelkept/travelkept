@@ -3,37 +3,128 @@
     "file": "gps-and-zone.jpg",
     "coords": "present",
     "captureTime": true,
-    "zoneOffset": true
-  },
-  {
-    "file": "gps-no-zone.jpg",
-    "coords": "present",
-    "captureTime": true,
-    "zoneOffset": false
+    "zoneOffset": true,
+    "outcome": "placed",
+    "todo": [],
+    "localTime": "2026-10-01 10:00:00",
+    "zone": "+08:00",
+    "zoneSource": "metadata",
+    "spot": "A"
   },
   {
     "file": "no-gps.jpg",
     "coords": "absent",
     "captureTime": true,
-    "zoneOffset": true
+    "zoneOffset": true,
+    "outcome": "estimated",
+    "todo": [],
+    "localTime": "2026-10-01 10:20:00",
+    "zone": "+08:00",
+    "zoneSource": "metadata",
+    "spot": "A"
+  },
+  {
+    "file": "gps-no-zone.jpg",
+    "coords": "present",
+    "captureTime": true,
+    "zoneOffset": false,
+    "outcome": "placed",
+    "todo": [],
+    "localTime": "2026-10-01 10:40:00",
+    "zone": "Asia/Taipei",
+    "zoneSource": "coordinates",
+    "spot": "A"
+  },
+  {
+    "file": "no-gps-moved.jpg",
+    "coords": "absent",
+    "captureTime": true,
+    "zoneOffset": true,
+    "outcome": "to-place",
+    "todo": [
+      "no-place"
+    ],
+    "localTime": "2026-10-01 15:00:00",
+    "zone": "+08:00",
+    "zoneSource": "metadata"
+  },
+  {
+    "file": "large.jpg",
+    "coords": "present",
+    "captureTime": true,
+    "zoneOffset": true,
+    "width": 3000,
+    "height": 2000,
+    "outcome": "placed",
+    "todo": [],
+    "localTime": "2026-10-01 16:00:00",
+    "zone": "+08:00",
+    "zoneSource": "metadata",
+    "spot": "B"
+  },
+  {
+    "file": "rotated.jpg",
+    "coords": "present",
+    "captureTime": true,
+    "zoneOffset": true,
+    "width": 300,
+    "height": 200,
+    "orientation": 6,
+    "outcome": "placed",
+    "todo": [],
+    "localTime": "2026-10-01 16:10:00",
+    "zone": "+08:00",
+    "zoneSource": "metadata",
+    "spot": "B"
   },
   {
     "file": "gps-zeroed.jpg",
     "coords": "stripped",
     "captureTime": true,
-    "zoneOffset": true
+    "zoneOffset": true,
+    "outcome": "to-place",
+    "todo": [
+      "no-place"
+    ],
+    "localTime": "2026-10-01 20:00:00",
+    "zone": "+08:00",
+    "zoneSource": "metadata"
   },
   {
     "file": "no-metadata.jpg",
     "coords": "absent",
     "captureTime": false,
-    "zoneOffset": false
+    "zoneOffset": false,
+    "modifiedAt": "2026-10-01T13:00:00Z",
+    "outcome": "to-place",
+    "todo": [
+      "no-place",
+      "time-from-file"
+    ],
+    "localTime": "2026-10-01 21:00:00",
+    "zone": "Asia/Taipei",
+    "zoneSource": "trip"
   },
   {
     "file": "duplicate-of-gps-and-zone.jpg",
     "coords": "present",
     "captureTime": true,
     "zoneOffset": true,
-    "duplicateOf": "gps-and-zone.jpg"
+    "duplicateOf": "gps-and-zone.jpg",
+    "outcome": "duplicate"
+  },
+  {
+    "file": "unsupported.tiff",
+    "outcome": "unsupported",
+    "format": "TIFF"
+  },
+  {
+    "file": "unsupported.heic",
+    "outcome": "unsupported",
+    "format": "HEIC"
+  },
+  {
+    "file": "damaged.jpg",
+    "outcome": "unreadable"
   }
 ]

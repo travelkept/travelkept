@@ -50,6 +50,21 @@ describe("TripStore", () => {
     expect(await folder.list("trip-1/photos")).toHaveLength(1);
   });
 
+  // spec/features/trips.md, "Creating a trip": saved at once, empty.
+  it("creates a new trip as a folder holding an empty trip", async () => {
+    const store = new TripStore(fakeFolder());
+    await store.create(contents.trip);
+    expect(await store.tripIds()).toEqual([tripId]);
+    expect(await store.load(tripId)).toEqual({ ok: true, file: { contents: { trip: contents.trip, places: [], logs: [], photos: [] }, unknown: new Map() } });
+  });
+
+  it("refuses to create a trip over one already there", async () => {
+    const store = new TripStore(fakeFolder());
+    await store.save({ contents, unknown: new Map() });
+    await expect(store.create(contents.trip)).rejects.toThrow();
+    expect(await store.load(tripId)).toEqual({ ok: true, file: { contents, unknown: new Map() } });
+  });
+
   it("knows no trip it was never given", async () => {
     const store = new TripStore(fakeFolder());
     expect(await store.tripIds()).toEqual([]);

@@ -1,7 +1,8 @@
 import { defineConfig, devices } from "@playwright/test";
 
-// End-to-end tests drive the app with the demo trip, which development builds load
-// (spec/implementation-guidelines.md, "Verification by running"). Screenshots land in test-results.
+// End-to-end tests drive the development build: "/" opens the browser's own storage, empty in each
+// test, and "/?demo" the demo trip (spec/implementation-guidelines.md, "Verification by running").
+// Screenshots land in test-results.
 export default defineConfig({
   testDir: "tests/e2e",
   outputDir: "test-results",

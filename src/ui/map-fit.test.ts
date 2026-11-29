@@ -36,11 +36,23 @@ describe("fitToBox", () => {
         const [a2, b2, c2] = fitToBox(coords, box(w * 0.6, h));
         if (!a1 || !b1 || !c1 || !a2 || !b2 || !c2) return;
         if (dist(a1, b1) < 1e-6 || dist(a1, c1) < 1e-6) return;
-        expect(angle(a2, b2)).toBeCloseTo(angle(a1, b1), 6);
+        // Compared as directions: π and -π are the same one, which atan2 gives for a point level with another.
+        const turn = angle(a2, b2) - angle(a1, b1);
+        expect(Math.atan2(Math.sin(turn), Math.cos(turn))).toBeCloseTo(0, 6);
         // Relative, since the ratio can be in the tens of thousands when two points nearly touch.
         expect(dist(a2, c2) / dist(a2, b2) / (dist(a1, c1) / dist(a1, b1))).toBeCloseTo(1, 6);
       }),
     );
+  });
+
+  it("keeps the direction between two places level with each other", () => {
+    // A latitude a hair below zero once put atan2 at -π in one box and π in the other.
+    const coords = [{ lat: 0, lng: 10 }, { lat: -6e-15, lng: 0 }, { lat: 5, lng: 5 }];
+    const [a1, b1] = fitToBox(coords, box(400, 300));
+    const [a2, b2] = fitToBox(coords, box(240, 300));
+    if (!a1 || !b1 || !a2 || !b2) throw new Error("missing points");
+    const turn = angle(a2, b2) - angle(a1, b1);
+    expect(Math.atan2(Math.sin(turn), Math.cos(turn))).toBeCloseTo(0, 6);
   });
 
   it("centers a single place", () => {

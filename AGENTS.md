@@ -36,7 +36,7 @@
 |---|---|---|
 | `src/domain` | Pure rules: trips, logs, places, photos, time, import placement, sync merge | nothing |
 | `src/storage` | The device's local copy | `domain` |
-| `src/providers` | Map, Drive and photo sources, each an interface with a real and a fake implementation | `domain` |
+| `src/providers` | Map, Drive and photo sources, each an interface with a real implementation, plus a fake when it needs the network or a key | `domain` |
 | `src/platform` | What the current environment can do | nothing |
 | `src/ui` | Screens | each area's `index.ts` |
 | `src/main.tsx` | Composition root: picks implementations and wires the areas | each area's `index.ts` |
@@ -53,7 +53,7 @@ steps. The agents are in `.claude/agents/`.
 
 | Command | Does |
 |---|---|
-| `npm run dev` | Start the app locally, showing the demo trip until storage exists |
+| `npm run dev` | Start the app locally on the device's own trips; the demo trip (`tests/demo-trip.ts`) is at `/?demo` |
 | `npm run verify` | Run every check |
 | `npm run test` | Unit, property and fixture tests only |
 | `npm run e2e` | End-to-end tests at phone and desktop sizes (`both-*` specs run at both); screenshots go to `test-results/`. First run `npx playwright install chromium` |

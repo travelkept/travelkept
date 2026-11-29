@@ -2,7 +2,7 @@
  * Turning selected photos into logs and places (spec/features/photo-import.md). Reading the files
  * is the photo provider's job; this decides what the readings mean.
  */
-import type { Log, LogId, Photo, PhotoId, Place, PlaceId, Trip } from "./model";
+import type { Log, LogId, Photo, PhotoId, Place, PlaceId, TodoReason, Trip } from "./model";
 import type { PhotoCoords } from "./photo-coords";
 import { instantFromWallClock, resolveZone, type LocalTime, type WallClock, type Zone } from "./time";
 
@@ -29,30 +29,28 @@ export interface TripContents {
   photos: Photo[];
 }
 
-/** Why a log is in the review list. */
-export type ReviewReason = "no-coordinates" | "location-stripped" | "time-from-file" | "inferred-place";
-
-export interface ReviewItem {
-  logId: LogId;
-  reasons: ReviewReason[];
-  /** For a log without a place: the place shared by the logs just before and after it. */
-  suggestedPlaceId?: PlaceId;
-}
-
 export interface ImportResult {
-  /** Only what the import created; the trip's existing contents are untouched. */
+  /** What the import created. */
   places: Place[];
   logs: Log[];
   photos: Photo[];
-  review: ReviewItem[];
+  /**
+   * Logs already in the trip that this import placed by estimate: logs an earlier import left on
+   * the to-do list for having no place, whose missing neighbour this import brought.
+   */
+  updatedLogs: Log[];
   summary: {
     selected: number;
-    duplicates: number;
+    /** New photos placed from their own coordinates. */
     placed: number;
-    /** A capture time but no usable coordinates. */
-    timeOnly: number;
-    /** Neither a capture time nor usable coordinates. */
-    noMetadata: number;
+    /** New photos without coordinates, placed from the photos around them. */
+    estimated: number;
+    /** New photos left without a place, on the to-do list. */
+    toPlace: number;
+    /** Photos already in the trip, or selected twice. */
+    duplicates: number;
+    /** Photos earlier imports left without a place that this one placed by estimate: `updatedLogs`. */
+    estimatedEarlier: number;
   };
 }
 
@@ -62,11 +60,17 @@ const VISIT_STEP_METERS = 50;
 const VISIT_GAP_MS = 30 * 60_000;
 /** A visit with a photo this close to an existing place is at that place. */
 const NEARBY_METERS = 100;
+/**
+ * Neighbours at one place further apart than this may be a leaving and a coming back, as the
+ * hotel in the morning and again at night, so nothing between them is estimated.
+ */
+const NEIGHBOURS_GAP_MS = 60 * 60_000;
 
 /**
- * Creates a log per new photo and places it, a visit at a time. `now` becomes each new log's
- * creation time. New places are unnamed; matching them to points of interest is the map
- * provider's part (spec/features/photo-import.md, "Placing photos").
+ * Creates a log per new photo and places it (spec/features/photo-import.md, "Placing photos"): a
+ * visit at a time from the photos' own coordinates, then a photo without them from its
+ * neighbours. `now` becomes each new log's creation time. New places are unnamed; matching them to
+ * points of interest is the map provider's part.
  *
  * Identifiers come from the photo's content, and photos are handled in time order whatever order
  * they were selected in, so the same selection always gives the same result.
@@ -96,29 +100,13 @@ export function importPhotos(contents: TripContents, readings: PhotoReading[], n
     for (const p of visit) placeOf.set(p.hash, place);
   }
 
-  const logs: Log[] = [];
   const photos: Photo[] = [];
-  const reasons = new Map<LogId, ReviewReason[]>();
+  const created: Log[] = [];
   for (const { reading, time } of timed) {
     const hash = reading.contentHash;
     const logId = `log-${hash}` as LogId;
-    const why: ReviewReason[] = [];
     const placeId = placeOf.get(hash)?.id;
-
-    switch (reading.coords.kind) {
-      case "present":
-        if (placeOf.get(hash)?.source === "inferred") why.push("inferred-place");
-        break;
-      case "absent":
-        why.push("no-coordinates");
-        break;
-      case "stripped":
-        why.push("location-stripped");
-        break;
-    }
-    if (!reading.capturedAt) why.push("time-from-file");
-
-    logs.push({ id: logId, tripId: trip.id, time, createdAt: now, ...(placeId && { placeId }) });
+    created.push({ id: logId, tripId: trip.id, time, createdAt: now, ...(placeId && { placeId }) });
     photos.push({
       id: `photo-${hash}` as PhotoId,
       tripId: trip.id,
@@ -128,34 +116,71 @@ export function importPhotos(contents: TripContents, readings: PhotoReading[], n
       timeSource: reading.capturedAt ? "metadata" : "file",
       coords: reading.coords,
     });
-    if (why.length > 0) reasons.set(logId, why);
   }
 
-  const ordered = [...contents.logs, ...logs].sort(
-    (a, b) => a.time.instant - b.time.instant || a.createdAt - b.createdAt || compare(a.id, b.id),
-  );
-  const review = logs.flatMap((log): ReviewItem[] => {
-    const why = reasons.get(log.id);
-    if (!why) return [];
-    const suggested = log.placeId ? undefined : neighborsPlace(ordered, ordered.indexOf(log));
-    return [{ logId: log.id, reasons: why, ...(suggested && { suggestedPlaceId: suggested }) }];
-  });
+  // A time taken from the file is usually when it was copied, so such a log neither vouches for
+  // a place nor is estimated from one.
+  const fileTimed = new Set<LogId>([...contents.photos, ...photos].filter((p) => p.timeSource === "file").map((p) => p.logId));
+  // New logs, and logs an earlier import left on the to-do list for having no place. A log the
+  // user dealt with has no mark and is left alone (spec/concepts.md, "Invariants").
+  const retried = contents.logs.filter((l) => l.todo?.includes("no-place"));
+  const estimates = estimate([...contents.logs, ...created], [...retried, ...created], fileTimed);
 
-  const noTime = new Set(timed.filter((t) => !t.reading.capturedAt).map((t) => `log-${t.reading.contentHash}`));
-  const unplaced = logs.filter((l) => !l.placeId);
+  const logs = created.map((log): Log => {
+    const placeId = estimates.get(log.id);
+    if (placeId) return { ...log, placeId, estimated: "neighbours" };
+    const todo: TodoReason[] = [...(log.placeId ? [] : ["no-place" as const]), ...(fileTimed.has(log.id) ? ["time-from-file" as const] : [])];
+    return todo.length > 0 ? { ...log, todo } : log;
+  });
+  const updatedLogs = [...contents.logs]
+    .sort(byTime)
+    .flatMap((log): Log[] => {
+      const placeId = estimates.get(log.id);
+      if (!placeId) return [];
+      const updated: Log = { ...log, placeId, estimated: "neighbours" };
+      const rest = (log.todo ?? []).filter((r) => r !== "no-place");
+      delete updated.todo;
+      if (rest.length > 0) updated.todo = rest;
+      return [updated];
+    });
+
   return {
     places,
     logs,
     photos,
-    review,
+    updatedLogs,
     summary: {
       selected: readings.length,
+      placed: logs.filter((l) => l.placeId && !l.estimated).length,
+      estimated: logs.filter((l) => l.estimated).length,
+      toPlace: logs.filter((l) => l.todo?.includes("no-place")).length,
       duplicates: readings.length - logs.length,
-      placed: logs.length - unplaced.length,
-      timeOnly: unplaced.filter((l) => !noTime.has(l.id)).length,
-      noMetadata: unplaced.filter((l) => noTime.has(l.id)).length,
+      estimatedEarlier: updatedLogs.length,
     },
   };
+}
+
+/**
+ * The place each of `candidates` without one is estimated at, among `all` the trip's logs.
+ *
+ * The neighbours are the nearest logs before and after that vouch for their place, skipping the
+ * rest, so a burst of photos without coordinates is judged as a whole. Estimated logs never vouch,
+ * so the result does not depend on the order logs are estimated in.
+ */
+function estimate(all: Log[], candidates: Log[], fileTimed: Set<LogId>): Map<LogId, PlaceId> {
+  const ordered = [...all].sort(byTime);
+  const vouches = (l: Log) => l.placeId !== undefined && l.estimated === undefined && !fileTimed.has(l.id);
+  const asked = new Set(candidates.map((l) => l.id));
+  const result = new Map<LogId, PlaceId>();
+  ordered.forEach((log, index) => {
+    if (!asked.has(log.id) || log.placeId !== undefined || fileTimed.has(log.id)) return;
+    const before = ordered.slice(0, index).reverse().find(vouches);
+    const after = ordered.slice(index + 1).find(vouches);
+    if (!before?.placeId || !after || before.placeId !== after.placeId) return;
+    if (after.time.instant - before.time.instant > NEIGHBOURS_GAP_MS) return;
+    result.set(log.id, before.placeId);
+  });
+  return result;
 }
 
 function timeOf(r: PhotoReading, homeZone: Zone): LocalTime {
@@ -209,11 +234,9 @@ function distanceMeters(lat1: number, lng1: number, lat2: number, lng2: number):
   return 2 * 6_371_000 * Math.asin(Math.min(1, Math.sqrt(a)));
 }
 
-/** The place of the logs on both sides of `index`, when both have one and it is the same. */
-function neighborsPlace(ordered: Log[], index: number): PlaceId | undefined {
-  const before = ordered[index - 1]?.placeId;
-  const after = ordered[index + 1]?.placeId;
-  return before && before === after ? before : undefined;
+/** Orders logs by instant, then by creation, then by id, as the timeline does. */
+function byTime(a: Log, b: Log): number {
+  return a.time.instant - b.time.instant || a.createdAt - b.createdAt || compare(a.id, b.id);
 }
 
 const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);

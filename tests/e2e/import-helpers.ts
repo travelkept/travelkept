@@ -1,0 +1,166 @@
+// Shared steps for the import specs: create a trip, import the fixture set through the file
+// picker as a user would, and read back what the app saved in the browser's file storage.
+import { createHash } from "node:crypto";
+import { copyFileSync, mkdirSync, readFileSync, utimesSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { expect, test, type Page } from "@playwright/test";
+
+/** One fixture and what importing it should give (scripts/make-photo-fixtures.mjs). */
+export interface Fixture {
+  file: string;
+  outcome: "placed" | "estimated" | "to-place" | "duplicate" | "unsupported" | "unreadable";
+  coords?: "present" | "absent" | "stripped";
+  captureTime?: boolean;
+  zoneOffset?: boolean;
+  modifiedAt?: string;
+  todo?: string[];
+  localTime?: string;
+  zone?: string;
+  zoneSource?: string;
+  spot?: "A" | "B";
+  duplicateOf?: string;
+  format?: string;
+  width?: number;
+  height?: number;
+}
+
+const fixtureDir = new URL("../fixtures/photos/", import.meta.url);
+const fixtures = JSON.parse(readFileSync(new URL("manifest.json", fixtureDir), "utf8")) as Fixture[];
+export const fixtureBytes = (file: string) => readFileSync(new URL(file, fixtureDir));
+
+/** The fixtures that become a photo of the trip. */
+export const imported = fixtures.filter((f) => ["placed", "estimated", "to-place"].includes(f.outcome));
+export const count = (outcome: Fixture["outcome"]) => fixtures.filter((f) => f.outcome === outcome).length;
+
+/** Where spot A and spot B of the fixtures are. */
+export const spots = { A: { lat: 25 + 2 / 60, lng: 121.5 }, B: { lat: 25 + 4 / 60, lng: 121.5 } };
+
+export const sha256 = (file: string) => createHash("sha256").update(fixtureBytes(file)).digest("hex");
+
+/** The name the reduced copy of a fixture is saved under (spec/trip-format.md, "Layout"). */
+export function copyName(f: Fixture): string {
+  const hash = sha256(f.file).slice(0, 12);
+  if (!f.captureTime || f.localTime === undefined) return `undated_${hash}.jpg`;
+  return `${f.localTime.replace(" ", "_").replaceAll(":", "-")}_${hash}.jpg`;
+}
+
+/** Fixture paths to select, with the no-metadata file's modification time set so its time is known. */
+export function fixturePaths(): string[] {
+  const dir = test.info().outputPath("upload");
+  mkdirSync(dir, { recursive: true });
+  return fixtures.map((f) => {
+    const source = fileURLToPath(new URL(f.file, fixtureDir));
+    if (f.modifiedAt === undefined) return source;
+    const copy = `${dir}/${f.file}`;
+    copyFileSync(source, copy);
+    const seconds = Date.parse(f.modifiedAt) / 1000;
+    utimesSync(copy, seconds, seconds);
+    return copy;
+  });
+}
+
+export const tripName = "Taipei day";
+
+/** Opens the app with no trip and creates one, keeping the prefilled home zone. */
+export async function createTrip(page: Page, name = tripName) {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "New trip" })).toBeVisible();
+  await page.getByLabel("Name", { exact: true }).fill(name);
+  await page.getByRole("button", { name: "Create trip" }).click();
+  await expect(page.getByRole("heading", { name })).toBeVisible();
+}
+
+/**
+ * Imports `paths` through the "+" menu and the file picker, and returns every "Importing N of M"
+ * text shown on the way (it can be gone before a test could look for it).
+ */
+export async function importFiles(page: Page, paths: string[]): Promise<string[]> {
+  await page.evaluate(() => {
+    const seen: string[] = [];
+    Object.assign(window, { progressSeen: seen });
+    new MutationObserver(() => {
+      const match = /Importing \d+ of \d+/.exec(document.body.innerText);
+      if (match && seen.at(-1) !== match[0]) seen.push(match[0]);
+    }).observe(document.body, { childList: true, subtree: true, characterData: true });
+  });
+  await page.getByRole("button", { name: "Add to this trip" }).click();
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByText("Import photos", { exact: true }).click();
+  const picker = await chooser;
+  expect(picker.isMultiple()).toBe(true);
+  await picker.setFiles(paths);
+  await expect(page.getByRole("dialog", { name: /photos? imported$/ })).toBeVisible({ timeout: 30_000 });
+  return page.evaluate(() => (window as unknown as { progressSeen: string[] }).progressSeen);
+}
+
+/** Creates a trip and imports the whole fixture set into it. */
+export async function createTripAndImport(page: Page) {
+  await createTrip(page);
+  return importFiles(page, fixturePaths());
+}
+
+export interface Saved {
+  /** The folders at the top of the app's storage: one per trip. */
+  tripIds: string[];
+  tripJson: TripJson;
+  /** Each file in `photos/`, by name, as base64. */
+  photos: Record<string, string>;
+}
+
+export interface TripJson {
+  trip: { id: string; name: string; homeZone: string };
+  places: { id: string; lat: number; lng: number; name?: string; source: string }[];
+  logs: { id: string; placeId?: string; estimated?: string; todo?: string[]; time: { instant: string; zone: string; zoneSource: string } }[];
+  photos: { id: string; logId: string; contentHash: string; timeSource: string; coords: { kind: string; lat?: number; lng?: number } }[];
+}
+
+/** Reads the only trip's folder straight from the browser's file storage, not through the app. */
+export async function savedTrip(page: Page): Promise<Saved> {
+  const raw = await page.evaluate(async () => {
+    type Dir = FileSystemDirectoryHandle & { keys(): AsyncIterable<string> };
+    const names = async (dir: FileSystemDirectoryHandle) => {
+      const all: string[] = [];
+      for await (const name of (dir as Dir).keys()) all.push(name);
+      return all;
+    };
+    const top = await navigator.storage.getDirectory();
+    const tripIds = await names(top);
+    const [id] = tripIds;
+    if (id === undefined) return { tripIds, text: "", photos: {} };
+    const folder = await top.getDirectoryHandle(id);
+    const text = await (await (await folder.getFileHandle("trip.json")).getFile()).text();
+    const photos: Record<string, string> = {};
+    const photoDir = await folder.getDirectoryHandle("photos").catch(() => undefined);
+    for (const name of photoDir ? await names(photoDir) : []) {
+      const bytes = new Uint8Array(await (await (await photoDir?.getFileHandle(name))?.getFile())?.arrayBuffer() ?? new ArrayBuffer(0));
+      let binary = "";
+      for (const b of bytes) binary += String.fromCharCode(b);
+      photos[name] = btoa(binary);
+    }
+    return { tripIds, text, photos };
+  });
+  if (raw.text === "") throw new Error("no trip saved in the browser's file storage");
+  return { tripIds: raw.tripIds, tripJson: JSON.parse(raw.text) as TripJson, photos: raw.photos };
+}
+
+/** The folders at the top of the app's storage, read straight from the browser. */
+export async function storedTripIds(page: Page): Promise<string[]> {
+  return page.evaluate(async () => {
+    const top = (await navigator.storage.getDirectory()) as FileSystemDirectoryHandle & { keys(): AsyncIterable<string> };
+    const all: string[] = [];
+    for await (const name of top.keys()) all.push(name);
+    return all;
+  });
+}
+
+/** A log card in the timeline, found by the time it shows. */
+export const card = (page: Page, time: string) => page.locator("[data-log-id]").filter({ hasText: time });
+
+/** "10:20" for a fixture's local time. */
+export const clock = (f: Fixture) => (f.localTime ?? "").slice(11, 16);
+
+export const fixture = (file: string): Fixture => {
+  const f = fixtures.find((x) => x.file === file);
+  if (!f) throw new Error(`no fixture ${file}`);
+  return f;
+};

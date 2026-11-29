@@ -1,0 +1,155 @@
+import { expect, test, type Page } from "@playwright/test";
+import exifr from "exifr";
+import { copyName, createTripAndImport, fixture, fixturePaths, imported, importFiles, savedTrip, sha256, spots, tripName, type Saved } from "./import-helpers";
+
+// What an import leaves in the trip's folder, read straight from the browser's file storage:
+// spec/trip-format.md, "Layout" and "trip.json"; spec/features/photo-import.md, "Reading metadata".
+test.use({ timezoneId: "Asia/Taipei" });
+
+async function importAndRead(page: Page): Promise<Saved> {
+  await createTripAndImport(page);
+  await page.getByRole("dialog", { name: /photos? imported$/ }).getByRole("button", { name: "Close" }).click();
+  return savedTrip(page);
+}
+
+interface Exif {
+  DateTimeOriginal?: string;
+  OffsetTimeOriginal?: string;
+  Orientation?: number;
+  GPSLatitude?: unknown;
+  latitude?: number;
+  longitude?: number;
+}
+const exifOf = async (base64: string): Promise<Exif> =>
+  ((await exifr.parse(Buffer.from(base64, "base64"), { translateValues: false, reviveValues: false })) as Exif | undefined) ?? {};
+
+test("records each photo's time, zone, place and what is left for the user in trip.json", async ({ page }) => {
+  const { tripIds, tripJson } = await importAndRead(page);
+
+  expect(tripIds).toEqual([tripJson.trip.id]);
+  expect(tripJson.trip).toMatchObject({ name: tripName, homeZone: "Asia/Taipei" });
+  expect(tripJson.photos).toHaveLength(imported.length);
+  expect(tripJson.logs).toHaveLength(imported.length);
+
+  // Two new places, one per spot, unnamed and marked as inferred.
+  expect(tripJson.places).toHaveLength(2);
+  const placeAt = (spot: "A" | "B") => {
+    const p = tripJson.places.find((x) => Math.abs(x.lat - spots[spot].lat) < 0.001 && Math.abs(x.lng - spots[spot].lng) < 0.001);
+    if (!p) throw new Error(`no place at spot ${spot}`);
+    return p;
+  };
+  for (const spot of ["A", "B"] as const) expect(placeAt(spot)).toMatchObject({ source: "inferred" });
+  expect(tripJson.places.every((p) => p.name === undefined)).toBe(true);
+
+  for (const f of imported) {
+    const photo = tripJson.photos.find((p) => p.contentHash === sha256(f.file));
+    if (!photo) throw new Error(`${f.file} has no photo record`);
+    const log = tripJson.logs.find((l) => l.id === photo.logId);
+    if (!log) throw new Error(`${f.file} has no log`);
+    expect.soft(photo.coords.kind, `${f.file}: coordinates`).toBe(f.coords);
+    expect.soft(photo.timeSource, `${f.file}: time source`).toBe(f.captureTime ? "metadata" : "file");
+    expect.soft([log.time.zone, log.time.zoneSource], `${f.file}: zone`).toEqual([f.zone, f.zoneSource]);
+    expect.soft(log.placeId, `${f.file}: place`).toBe(f.spot === undefined ? undefined : placeAt(f.spot).id);
+    expect.soft(log.estimated, `${f.file}: estimated`).toBe(f.outcome === "estimated" ? "neighbours" : undefined);
+    expect.soft(log.todo === undefined ? [] : [...log.todo].sort(), `${f.file}: to do`).toEqual([...(f.todo ?? [])].sort());
+  }
+});
+
+// trip-format.md, "Layout": named by local time and hash, undated when the time came from the file.
+test("saves one reduced copy per photo, named by its local time and hash", async ({ page }) => {
+  const { photos } = await importAndRead(page);
+
+  expect(Object.keys(photos).sort()).toEqual(imported.map(copyName).sort());
+  expect(Object.keys(photos)).toContain(copyName(fixture("no-metadata.jpg")));
+  expect(copyName(fixture("no-metadata.jpg"))).toMatch(/^undated_[0-9a-f]{12}\.jpg$/);
+});
+
+// trip-format.md, "Layout": the copy holds only what the photo itself said, and no orientation.
+test("writes into each copy only the metadata the photo itself had", async ({ page }) => {
+  const { photos } = await importAndRead(page);
+
+  for (const f of imported) {
+    const base64 = photos[copyName(f)];
+    if (base64 === undefined) throw new Error(`no copy of ${f.file}`);
+    const exif = await exifOf(base64);
+    expect.soft(exif.DateTimeOriginal, `${f.file}: capture time`).toBe(f.captureTime ? f.localTime?.replaceAll("-", ":") : undefined);
+    expect.soft(exif.OffsetTimeOriginal, `${f.file}: offset`).toBe(f.zoneOffset ? "+08:00" : undefined);
+    expect.soft(exif.Orientation, `${f.file}: orientation`).toBeUndefined();
+    if (f.coords === "present" && f.spot !== undefined) {
+      expect.soft(exif.latitude ?? 0, `${f.file}: latitude`).toBeCloseTo(spots[f.spot].lat, 4);
+      expect.soft(exif.longitude ?? 0, `${f.file}: longitude`).toBeCloseTo(spots[f.spot].lng, 4);
+    } else {
+      // Neither the zeros of stripped coordinates nor an estimated place's.
+      expect.soft(exif.GPSLatitude, `${f.file}: no coordinates`).toBeUndefined();
+    }
+  }
+});
+
+// photo-import.md, "Reading metadata": at most 2048 px on the long edge, turned upright.
+test("stores copies upright and at most 2048 pixels on the long edge", async ({ page }) => {
+  const { photos } = await importAndRead(page);
+
+  const measure = (base64: string) =>
+    page.evaluate(async (data) => {
+      const bitmap = await createImageBitmap(await (await fetch(`data:image/jpeg;base64,${data}`)).blob());
+      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("no 2d context");
+      context.drawImage(bitmap, 0, 0);
+      const red = (x: number, y: number) => {
+        const [r = 0, , b = 0] = context.getImageData(Math.floor(x), Math.floor(y), 1, 1).data;
+        return r > 150 && b < 100;
+      };
+      const { width, height } = bitmap;
+      return { width, height, topLeftRed: red(width / 4, height / 4), topRightRed: red((3 * width) / 4, height / 4) };
+    }, base64);
+
+  for (const f of imported) {
+    const { width, height } = await measure(photos[copyName(f)] ?? "");
+    expect.soft(Math.max(width, height), `${f.file}: long edge`).toBeLessThanOrEqual(2048);
+  }
+
+  const large = await measure(photos[copyName(fixture("large.jpg"))] ?? "");
+  expect(large.width).toBe(2048);
+  expect(large.height).toBeGreaterThanOrEqual(1365);
+  expect(large.height).toBeLessThanOrEqual(1366);
+
+  // Stored 300x200 with its red quarter top left; orientation 6 turns it a quarter clockwise.
+  const rotated = await measure(photos[copyName(fixture("rotated.jpg"))] ?? "");
+  expect([rotated.width, rotated.height]).toEqual([200, 300]);
+  expect(rotated.topRightRed).toBe(true);
+  expect(rotated.topLeftRed).toBe(false);
+});
+
+// trip-format.md, "Changing the format": fields this app does not know, at any depth, are kept
+// when an import writes trip.json back, so a newer app's additions are not erased.
+test("keeps fields it does not know in trip.json when an import saves the trip", async ({ page }) => {
+  const time = { instant: "2026-10-01T00:30:00Z", zone: "+08:00", zoneSource: "metadata", accuracy: 5 };
+  const stored = {
+    schemaVersion: 1,
+    syncedAt: "2026-10-02T00:00:00Z",
+    trip: { id: "taipei", name: tripName, homeZone: "Asia/Taipei", cover: "breakfast" },
+    places: [],
+    logs: [{ id: "breakfast", time, createdAt: "2026-10-01T00:30:00Z", description: "Breakfast", changedAt: "2026-10-02T00:00:00Z" }],
+    photos: [],
+  };
+  await page.goto("/");
+  await page.evaluate(async (text) => {
+    const folder = await (await navigator.storage.getDirectory()).getDirectoryHandle("taipei", { create: true });
+    const stream = await (await folder.getFileHandle("trip.json", { create: true })).createWritable();
+    await stream.write(text);
+    await stream.close();
+  }, JSON.stringify(stored));
+  await page.reload();
+  await expect(page.getByRole("heading", { name: tripName })).toBeVisible();
+
+  await importFiles(page, fixturePaths().filter((p) => p.endsWith("/gps-and-zone.jpg")));
+  const saved = (await savedTrip(page)).tripJson as unknown as Record<string, unknown> & { trip: Record<string, unknown>; logs: Record<string, unknown>[] };
+
+  expect(saved.logs).toHaveLength(2);
+  expect(saved.syncedAt).toBe("2026-10-02T00:00:00Z");
+  expect(saved.trip.cover).toBe("breakfast");
+  const breakfast = saved.logs.find((l) => l.id === "breakfast");
+  expect(breakfast?.changedAt).toBe("2026-10-02T00:00:00Z");
+  expect((breakfast?.time as Record<string, unknown> | undefined)?.accuracy).toBe(5);
+});

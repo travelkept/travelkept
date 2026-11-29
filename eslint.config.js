@@ -80,6 +80,19 @@ export default tseslint.config(
     rules: { "no-restricted-globals": ["error", ...restrictedGlobalsFor(area)] },
   })),
   { files: ["src/domain/**"], rules: { "no-restricted-syntax": ["error", ...impureSyntax] } },
+  // Text people read uses short sentences, not semicolons.
+  {
+    files: ["src/ui/**/*.tsx"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        ...["JSXText[value=/;/]", "Literal[value=/; /]", "TemplateElement[value.raw=/; /]"].map((selector) => ({
+          selector,
+          message: "Text shown to people does not use semicolons. Split it into two sentences, or join with a comma or \"so\".",
+        })),
+      ],
+    },
+  },
   {
     files: ["**/*.{js,mjs}"],
     ...tseslint.configs.disableTypeChecked,

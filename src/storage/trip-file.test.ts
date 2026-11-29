@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import type { LogId, Photo, PhotoId, PlaceId, TripContents, TripId, Zone } from "../domain";
+import { importPhotos, type LogId, type Photo, type PhotoId, type PlaceId, type TripContents, type TripId, type Zone } from "../domain";
 import { findPhotoFile, photoBaseName } from "./photo-names";
 import { readTripFile, writeTripFile, type TripFile } from "./trip-file";
 
@@ -25,7 +25,12 @@ const photo: Photo = {
 const contents: TripContents = {
   trip: { id: tripId, name: "Japan", homeZone: tokyo },
   places: [{ id: "place-1" as PlaceId, tripId, lat: 34.685, lng: 135.843, name: "Nara Park", source: "inferred" }],
-  logs: [{ id: "log-1" as LogId, tripId, time: at, createdAt: Date.UTC(2026, 10, 1), placeId: "place-1" as PlaceId, description: "Deer" }],
+  logs: [
+    { id: "log-1" as LogId, tripId, time: at, createdAt: Date.UTC(2026, 10, 1), placeId: "place-1" as PlaceId, description: "Deer" },
+    // What an import left on a log (spec/trip-format.md, "trip.json").
+    { id: "log-2" as LogId, tripId, time: at, createdAt: Date.UTC(2026, 10, 1), placeId: "place-1" as PlaceId, estimated: "neighbours" },
+    { id: "log-3" as LogId, tripId, time: at, createdAt: Date.UTC(2026, 10, 1), todo: ["no-place", "time-from-file"] },
+  ],
   photos: [photo],
 };
 const file: TripFile = { contents, unknown: new Map() };
@@ -64,6 +69,81 @@ describe("trip.json", () => {
         expect(writeTripFile(read.file)).toBe(text);
       }),
     );
+  });
+
+  it("writes how a log's place was estimated and why it is on the to-do list", () => {
+    const json = JSON.parse(writeTripFile(file)) as Json;
+    const logs = json.logs as Json[];
+    expect(logs[0]).not.toHaveProperty("estimated");
+    expect(logs[0]).not.toHaveProperty("todo");
+    expect(logs[1]?.estimated).toBe("neighbours");
+    expect(logs[2]?.todo).toEqual(["no-place", "time-from-file"]);
+  });
+
+  // spec/trip-format.md, "Changing the format": a field whose values can grow.
+  it("reads an estimate or to-do reason a newer app wrote as a generic one, and writes it back as it was", () => {
+    const read = roundTrip((j) => {
+      Object.assign(first(j, "logs"), { estimated: "from-history", todo: ["no-place", "choose-place"] });
+    });
+    if (!read.ok) throw new Error(read.detail);
+    expect(read.file.contents.logs[0]).toMatchObject({ estimated: "other", todo: ["no-place", "other"] });
+    const again = first(JSON.parse(writeTripFile(read.file)) as Json, "logs");
+    expect(again.estimated).toBe("from-history");
+    expect(again.todo).toEqual(["no-place", "choose-place"]);
+  });
+
+  it("writes a to-do list the app changed as changed, not the newer app's value it replaced", () => {
+    const read = roundTrip((j) => {
+      Object.assign(first(j, "logs"), { todo: ["choose-place"] });
+    });
+    if (!read.ok) throw new Error(read.detail);
+    const edited = { ...read.file, contents: { ...read.file.contents, logs: read.file.contents.logs.map((l, i) => (i === 0 ? { ...l, todo: ["no-place" as const] } : l)) } };
+    expect(first(JSON.parse(writeTripFile(edited)) as Json, "logs").todo).toEqual(["no-place"]);
+  });
+
+  // spec/trip-format.md, "Changing the format", across an import: a later import estimates a log
+  // a newer app also put on the list for a reason this app does not know. "no-place" is dealt
+  // with; the newer app's reason must be written back as it was, not as the generic "other".
+  it("keeps a newer app's to-do reason when an import estimates the log and the trip is saved", () => {
+    const tenTwenty = { ...at, instant: Date.UTC(2026, 9, 1, 1, 20) };
+    const tenForty = { ...at, instant: Date.UTC(2026, 9, 1, 1, 40) };
+    const neighbourPhoto = (id: string, logId: string, hashChar: string, t: typeof at, coords: Photo["coords"]): Photo => ({
+      id: id as PhotoId, tripId, logId: logId as LogId, contentHash: hashChar.repeat(64), time: t, timeSource: "metadata", coords,
+    });
+    const before: TripContents = {
+      ...contents,
+      logs: [
+        { id: "waiting" as LogId, tripId, time: tenTwenty, createdAt: 0, todo: ["no-place"] },
+        { id: "after" as LogId, tripId, time: tenForty, createdAt: 0, placeId: "place-1" as PlaceId },
+      ],
+      photos: [
+        neighbourPhoto("p-waiting", "waiting", "b", tenTwenty, { kind: "absent" }),
+        neighbourPhoto("p-after", "after", "c", tenForty, { kind: "present", lat: 34.685, lng: 135.843 }),
+      ],
+    };
+    const json = JSON.parse(writeTripFile({ contents: before, unknown: new Map() })) as Json;
+    Object.assign(first(json, "logs"), { todo: ["no-place", "choose-place"] });
+    const read = readTripFile(JSON.stringify(json));
+    if (!read.ok) throw new Error(read.detail);
+
+    // The neighbour before it, at the same place 40 minutes before the one after.
+    const result = importPhotos(
+      read.file.contents,
+      [{ contentHash: "a".repeat(64), capturedAt: { year: 2026, month: 10, day: 1, hour: 10, minute: 0, second: 0 }, offset: plus9, coords: { kind: "present", lat: 34.685, lng: 135.843 }, modifiedAt: 0 }],
+      Date.UTC(2026, 10, 2),
+    );
+    expect(result.updatedLogs.map((l) => l.id)).toEqual(["waiting"]);
+    const c = read.file.contents;
+    const after: TripContents = {
+      ...c,
+      places: [...c.places, ...result.places],
+      logs: [...c.logs.map((l) => result.updatedLogs.find((u) => u.id === l.id) ?? l), ...result.logs],
+      photos: [...c.photos, ...result.photos],
+    };
+
+    const written = (JSON.parse(writeTripFile({ contents: after, unknown: read.file.unknown })) as { logs: Json[] }).logs.find((l) => l.id === "waiting");
+    expect(written?.estimated).toBe("neighbours");
+    expect(written?.todo).toEqual(["choose-place"]);
   });
 
   it("does not write empty text, and reads it as absent", () => {
@@ -112,6 +192,9 @@ describe("trip.json", () => {
     ["a latitude past the pole", (j) => Object.assign(first(j, "places"), { lat: 91 }), "places[0].lat"],
     ["an unknown place source", (j) => Object.assign(first(j, "places"), { source: "guessed" }), "places[0].source"],
     ["a log at a missing place", (j) => Object.assign(first(j, "logs"), { placeId: "nowhere" }), "logs[0].placeId"],
+    ["an estimate that is not text", (j) => Object.assign(first(j, "logs"), { estimated: 3 }), "logs[0].estimated"],
+    ["to-do reasons that are not a list", (j) => Object.assign(first(j, "logs"), { todo: "no-place" }), "logs[0].todo"],
+    ["a to-do reason that is not text", (j) => Object.assign(first(j, "logs"), { todo: [7] }), "logs[0].todo"],
     ["a photo of a missing log", (j) => Object.assign(first(j, "photos"), { logId: "nowhere" }), "photos[0].logId"],
     ["an unknown coordinates kind", (j) => Object.assign(first(j, "photos"), { coords: { kind: "guessed" } }), "photos[0].coords.kind"],
     ["a hash that is not SHA-256 hex", (j) => Object.assign(first(j, "photos"), { contentHash: "ABC" }), "photos[0].contentHash"],
@@ -169,7 +252,18 @@ const tripContents: fc.Arbitrary<TripContents> = fc
     name: fc.string(),
     homeZone: zone,
     places: fc.uniqueArray(fc.record({ id: identifier, lat, lng, name: fc.option(fc.string(), { nil: undefined }), source: fc.constantFrom("search" as const, "manual" as const, "inferred" as const) }), { selector: (p) => p.id, maxLength: 4 }),
-    logs: fc.uniqueArray(fc.record({ id: identifier, time, createdAt: time.map((t) => t.instant), description: fc.option(fc.string(), { nil: undefined }), placeIndex: fc.nat() }), { selector: (l) => l.id, maxLength: 4 }),
+    logs: fc.uniqueArray(
+      fc.record({
+        id: identifier,
+        time,
+        createdAt: time.map((t) => t.instant),
+        description: fc.option(fc.string(), { nil: undefined }),
+        placeIndex: fc.nat(),
+        estimated: fc.option(fc.constant("neighbours" as const), { nil: undefined }),
+        todo: fc.option(fc.subarray(["no-place" as const, "time-from-file" as const], { minLength: 1 }), { nil: undefined }),
+      }),
+      { selector: (l) => l.id, maxLength: 4 },
+    ),
     photos: fc.uniqueArray(
       fc.record({
         id: identifier,
@@ -185,9 +279,17 @@ const tripContents: fc.Arbitrary<TripContents> = fc
   .map(({ name, homeZone, places, logs, photos }) => ({
     trip: { id: tripId, name, homeZone },
     places: places.map(({ name: placeName, ...p }) => ({ ...p, id: p.id as PlaceId, tripId, ...(placeName !== undefined && { name: placeName }) })),
-    logs: logs.map(({ placeIndex, description, ...l }) => {
+    logs: logs.map(({ placeIndex, description, estimated, todo, ...l }) => {
       const place = places.length > 0 ? places[placeIndex % places.length] : undefined;
-      return { ...l, id: l.id as LogId, tripId, ...(place && { placeId: place.id as PlaceId }), ...(description !== undefined && { description }) };
+      return {
+        ...l,
+        id: l.id as LogId,
+        tripId,
+        ...(place && { placeId: place.id as PlaceId }),
+        ...(description !== undefined && { description }),
+        ...(estimated !== undefined && { estimated }),
+        ...(todo !== undefined && { todo }),
+      };
     }),
     // Photo ids must be unique too; a photo needs a log.
     photos:

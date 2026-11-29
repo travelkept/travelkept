@@ -18,3 +18,8 @@ export function environment(): string {
 export async function copyText(text: string): Promise<void> {
   await navigator.clipboard.writeText(text);
 }
+
+/** The zone this device's clock is set to, as a zone name ("Asia/Taipei"). */
+export function deviceZone(): { kind: "iana"; name: string } {
+  return { kind: "iana", name: Intl.DateTimeFormat().resolvedOptions().timeZone };
+}

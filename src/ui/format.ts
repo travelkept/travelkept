@@ -8,6 +8,16 @@ export function formatDate(date: LocalDate, shiftDays = 0): string {
   return dateFormat.format(new Date(Date.parse(date) + shiftDays * DAY)).replace(",", "");
 }
 
+/** "1 photo", "3 photos": `one` for exactly one, `many` otherwise. */
+export function plural(n: number, one: string, many: string): string {
+  return n === 1 ? one : many;
+}
+
+/** "Thu 1 Oct" for a one-day span, "Thu 1 Oct – Sat 3 Oct" otherwise. */
+export function formatSpan(first: LocalDate, last: LocalDate): string {
+  return first === last ? formatDate(first) : `${formatDate(first)} – ${formatDate(last)}`;
+}
+
 /** "09:40", read on the clock of the zone the log happened in. */
 export function formatTime(log: Log): string {
   const w = wallClockAt(log.time.instant, log.time.zone);
