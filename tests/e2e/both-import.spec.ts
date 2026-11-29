@@ -122,6 +122,7 @@ test("shows the error when saving the import fails, and keeps the trip as it was
   await expect(notice).toContainText("Couldn't save the imported photos", { timeout: 30_000 });
   await notice.getByRole("button", { name: "View details" }).click();
   await expect(notice).toContainText("The disk is full (test)");
+  await page.screenshot({ path: test.info().outputPath("save-error.png"), animations: "disabled" });
   await expect(summary(page)).toHaveCount(0);
 
   // After a reload (which writes normally again) the trip has none of the photos.
@@ -164,6 +165,8 @@ test("marks estimated logs and logs on the to-do list, and only those", async ({
     else await expect(c).not.toContainText("To do");
   }
   await page.screenshot({ path: test.info().outputPath("marks.png"), animations: "disabled" });
+  await card(page, clock(fixture("no-gps-moved.jpg"))).scrollIntoViewIfNeeded();
+  await page.screenshot({ path: test.info().outputPath("marks-todo.png"), animations: "disabled" });
 });
 
 // "After import": an import that places photos an earlier import left on the to-do list says so.
@@ -199,6 +202,7 @@ test("rings the current pin dashed while its log is estimated, solid while place
   await card(page, clock(fixture("no-gps.jpg"))).click();
   await expect(currentPin).toHaveAccessibleName(unnamed(spots.A));
   await expect(currentPin).toHaveCSS("border-top-style", "dashed");
+  await page.screenshot({ path: test.info().outputPath("estimated-pin.png"), animations: "disabled" });
   await page.keyboard.press("Escape");
 
   await card(page, clock(fixture("gps-and-zone.jpg"))).click();
@@ -319,4 +323,16 @@ test("says 1 photo, not 1 photos, and a one-day trip's date once", async ({ page
   await expect(page.locator(".trip-bar span")).toHaveText(/^Thu 1 Oct · \d+ logs$/);
   await expect(page.locator(".photo-count").first()).toHaveText("1 photo");
   await expect(page.getByText(/\b1 photos\b/)).toHaveCount(0);
+});
+
+// Guards the marks against another rule sharing their class name, as the to-do list's once did.
+test("draws the To do mark as the same small badge as the Estimated one", async ({ page }) => {
+  await createTripAndImport(page);
+  await summary(page).getByRole("button", { name: "Close" }).click();
+
+  const todo = page.getByText("To do", { exact: true }).first();
+  const estimated = page.getByText("Estimated", { exact: true }).first();
+  await expect(todo).toHaveCSS("padding", "3px 8px");
+  const height = async (l: Locator) => (await l.boundingBox())?.height;
+  expect(await height(todo)).toBe(await height(estimated));
 });

@@ -166,12 +166,12 @@ function Marks({ log }: { log: Log }) {
   return (
     <span className="marks">
       {log.estimated !== undefined && (
-        <span className="mark estimated">
+        <span className="mark mark-estimated">
           <svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" /></svg>
           Estimated
         </span>
       )}
-      {todo && <span className="mark todo">To do</span>}
+      {todo && <span className="mark mark-todo">To do</span>}
     </span>
   );
 }

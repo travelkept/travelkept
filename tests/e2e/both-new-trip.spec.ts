@@ -45,6 +45,9 @@ test("creates a named trip and saves it at once, empty", async ({ page }) => {
   await page.reload();
   await expect(page.getByRole("heading", { name: "Taipei day" })).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("empty-trip.png"), animations: "disabled" });
+  await page.getByRole("button", { name: "Add to this trip" }).click();
+  await expect(page.getByText("Import photos", { exact: true })).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("add-menu.png"), animations: "disabled" });
 });
 
 test("keeps a home zone the user changed", async ({ page }) => {

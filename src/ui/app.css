@@ -53,9 +53,9 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 /* Marks an import left on a log (spec/features/timeline.md, "Reviewing imported logs"). */
 .marks { position: absolute; top: 8px; left: 8px; display: flex; gap: 4px; }
 .mark { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 10px; font-size: 11px; font-weight: 600; }
-.mark.estimated { background: rgba(255, 255, 255, 0.92); color: #0f766e; }
-.mark.estimated svg { fill: none; stroke: currentColor; stroke-width: 2.5; stroke-dasharray: 3 3; }
-.mark.todo { background: var(--shift-bg); color: var(--shift-ink); }
+.mark-estimated { background: rgba(255, 255, 255, 0.92); color: #0f766e; }
+.mark-estimated svg { fill: none; stroke: currentColor; stroke-width: 2.5; stroke-dasharray: 3 3; }
+.mark-todo { background: var(--shift-bg); color: var(--shift-ink); }
 .shift { font-size: 11px; font-weight: 600; color: var(--shift-ink); background: var(--shift-bg); border-radius: 6px; padding: 1px 6px; }
 
 .sheet { position: absolute; z-index: 3; left: 0; right: 0; bottom: 0; top: calc(32% - 20px); display: flex; flex-direction: column; background: var(--surface); border-radius: 20px 20px 0 0; box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.12); }
