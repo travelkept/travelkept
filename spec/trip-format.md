@@ -1,0 +1,91 @@
+# Trip format
+
+How a trip is kept as files. The same layout is used on the device, in Drive and in a shared
+folder, so a trip moves between them by copying files, never by converting them. A user who
+stops using the app keeps a folder they can still read ([principles.md](principles.md), "Own your
+data").
+
+## Layout
+
+One folder per trip:
+
+```
+<trip id>/
+  trip.json                              the trip, its places, logs and photo records
+  photos/2026-10-22_13-21-19_3f9a1c2e04d7.jpg     the reduced copy of each photo
+  originals/2026-10-22_13-21-19_3f9a1c2e04d7.jxl  the original, only in the exact original mode
+```
+
+- **A photo's files share one name**, differing only in extension, so the reduced copy and the
+  original of a photo are found together by eye and by the app. Every rule below applies to both.
+- **The name is the photo's local time, then its hash:** `YYYY-MM-DD_HH-MM-SS_<hash>`.
+  - The time is the photo's time as the clock showed it where it was taken, the time the
+    timeline shows, so sorting a folder by name sorts it by time.
+  - The hash is the first 12 hexadecimal characters of the content hash of the file the user
+    imported. It tells apart photos taken in the same second, and it is how the app finds a
+    photo's files: by the hash at the end of the name, never by the whole name.
+  - A photo with no capture time is named `undated_<hash>`, so those sort together after the
+    dated ones and read as needing a time. A time taken from the file's modification date does
+    not count, since it is usually when the file was copied.
+- **Names follow edits.** When the user changes a photo's time, its files are renamed to match,
+  and an undated photo gets a dated name once it has a time. This matters most when a camera's
+  clock is corrected and all its photos move at once; a stale name would sort them among the
+  phone's photos in the wrong order. Renaming is safe because both files are the app's own
+  copies; the user's own photo stays wherever they keep it, untouched. Renaming moves no data, in Drive or
+  on the device. If a rename is interrupted, the hash still finds the files and the app corrects
+  the name the next time it opens the trip.
+- **The reduced copy carries its own metadata.** It is JPEG, the format every browser and image
+  viewer opens, with the photo's time, zone offset and coordinates written into it as the photo's
+  own metadata. A photo copied out of the folder, or a folder without its `trip.json`, still says
+  when and where each photo was taken. Editing a photo's time or coordinates rewrites the reduced
+  copy's metadata, the only case in which the copy changes after it is written.
+- **The original is never rewritten.** It is kept only where
+  [photo-import.md](features/photo-import.md), "Keeping originals", allows: in remote storage,
+  never in the browser's own storage. Its extension says how it was kept (`.jxl` for a
+  recompressed JPEG, otherwise the original's own). Edits rename it but never change its content,
+  since its point is to give back the imported file exactly.
+- **Everything else is in `trip.json`.** A trip of a few weeks has hundreds of logs, a size one
+  file handles easily, and one file is one write to keep consistent.
+
+## trip.json
+
+Plain JSON, indented, readable in a text editor. One object:
+
+| Field | Holds |
+|---|---|
+| `schemaVersion` | The version of this format, `1`. Named as in other JSON formats that version their own structure, and not plain `version`, which would read as the trip's own revision |
+| `trip` | Identifier, name and home zone |
+| `places` | Each place: identifier, coordinates, name if any, source (`search`, `manual`, `inferred`), and the map provider's identifier for it if any |
+| `logs` | Each log: identifier, time, creation time, place identifier if any, description if any |
+| `photos` | Each photo: content hash, log identifier, time, where the time came from, coordinates as read (`present` with values, `absent`, `stripped`) |
+
+The fields follow [concepts.md](concepts.md); the code's types are the precise definition.
+
+- **Times are written for people.** An instant is an ISO 8601 UTC time
+  (`2026-10-22T04:21:19Z`); a zone is an offset (`+09:00`) or a zone name (`Asia/Tokyo`); each
+  time records where its zone came from (`metadata`, `coordinates`, `trip`, `user`).
+- **Identifiers are opaque strings.** Nothing may parse meaning out of them.
+- **Each photo record carries its full content hash.** Duplicates are found by it, not by file
+  name.
+
+## Changing the format
+
+- **Adding a field does not change the version.** Readers treat a missing optional field as
+  absent, and keep fields they do not know when they write the file back, so an older app on one
+  device does not erase what a newer one on another device added. Sync's change times and
+  deletion records arrive this way ([sync.md](features/sync.md), "Conflicts").
+- **Anything else raises the version**: removing or renaming a field, or changing what one means.
+  The app upgrades an older trip when it opens it and writes the new version back. It refuses a
+  newer version than it knows, saying the app needs updating, and never rewrites it.
+- **Every `trip.json` read is checked** against the format before the app uses it, wherever it
+  came from ([implementation-guidelines.md](implementation-guidelines.md), "Static checks"). A
+  file that fails the check is reported, never partly loaded.
+
+## Where the folders live
+
+- **On the device**, in the browser's private file storage for the app. This is the copy the app
+  reads and writes ([sync.md](features/sync.md), "Overview").
+- **In Drive**, in the app's hidden space, one folder per trip; a shared trip's folder is copied to
+  a visible folder ([sync.md](features/sync.md), "Read-only sharing").
+- **Out of the app**, a trip can be saved as a single archive of its folder, and an archive saved
+  this way can be opened again. This is the backup that needs no Drive.

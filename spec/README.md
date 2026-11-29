@@ -27,5 +27,6 @@ implementation choices and can change without changing what the app is.
 | [`features/timeline.md`](features/timeline.md) | The day-by-day timeline and how it moves with the map |
 | [`features/photo-import.md`](features/photo-import.md) | Importing photos in bulk and turning their metadata into logs |
 | [`features/sync.md`](features/sync.md) | Offline-first storage and sync through Google Drive |
+| [`trip-format.md`](trip-format.md) | How a trip is kept as files, on the device, in Drive and in a shared folder |
 | [`implementation-guidelines.md`](implementation-guidelines.md) | Principles for writing and reviewing the implementation: structure, checks, and how changes are verified |
 | [`open-questions.md`](open-questions.md) | Assumptions still to verify and decisions still to make |
