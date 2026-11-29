@@ -22,6 +22,9 @@
   ([implementation-guidelines.md](spec/implementation-guidelines.md), "Verification by running"):
   screenshots of every screen it changes, from the end-to-end run, and a short "Tested" list, one
   line per behavior checked, saying what a user would see. No test names, tools or code.
+  Upload screenshots with GitHub CLI 2.106 or later: reference each as `![caption](./shot.png)`
+  in a body file, then `gh pr edit <number> --body-file body.md --attach ./shot.png ...`. Only
+  that markdown form is rewritten to the uploaded image; an `<img>` tag is not.
 
 ## Areas
 
