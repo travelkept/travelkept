@@ -1,5 +1,5 @@
-export { importPhotos, type PhotoReading } from "./import";
-export { classifyCoords } from "./photo-coords";
-export type { Log, LogId, Place, PlaceId, TripId } from "./model";
-export { parseExifDateTime, parseExifOffset, wallClockAt, type LocalDate, type Zone } from "./time";
+export { importPhotos, type PhotoReading, type TripContents } from "./import";
+export { classifyCoords, type PhotoCoords } from "./photo-coords";
+export type { Log, LogId, Photo, PhotoId, Place, PlaceId, PlaceSource, TripId } from "./model";
+export { parseExifDateTime, parseExifOffset, wallClockAt, type LocalDate, type LocalTime, type Zone, type ZoneSource } from "./time";
 export { timeline, type Day, type Entry } from "./timeline";

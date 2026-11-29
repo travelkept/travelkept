@@ -67,6 +67,10 @@ export default tseslint.config(
       ],
       // Adding a case to a union must fail everywhere the new case is not handled.
       "@typescript-eslint/switch-exhaustiveness-check": "error",
+      // Comments mark deferred work with TODO: and deliberate limits with NOTE:
+      // (spec/implementation-guidelines.md). A tool-specific marker crept in once and meant nothing
+      // to readers, so markers other than those two are refused.
+      "no-warning-comments": ["error", { terms: ["ponytail", "fixme", "xxx", "hack"], location: "anywhere" }],
     },
   },
   // The composition root and anything else directly under src/.

@@ -14,7 +14,7 @@ export function formatTime(log: Log): string {
   return `${String(w.hour).padStart(2, "0")}:${String(w.minute).padStart(2, "0")}`;
 }
 
-// ponytail: a fixed palette cycling by day number; a trip longer than seven days repeats colors.
+// NOTE: a fixed palette cycling by day number; a trip longer than seven days repeats colors.
 const dayColors = ["#2563eb", "#ea580c", "#0d9488", "#7c3aed", "#db2777", "#ca8a04", "#0891b2"];
 
 /** The color that marks a day on the map and in the timeline. */

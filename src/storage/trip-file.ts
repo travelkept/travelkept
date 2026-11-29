@@ -1,0 +1,286 @@
+/**
+ * trip.json (spec/trip-format.md): writing a trip out, and reading one back with every field
+ * checked, since the file may come from Drive, a share link or another app version.
+ */
+import {
+  parseExifOffset,
+  type Log,
+  type LogId,
+  type Photo,
+  type PhotoCoords,
+  type PhotoId,
+  type Place,
+  type PlaceId,
+  type PlaceSource,
+  type LocalTime,
+  type TripContents,
+  type TripId,
+  type Zone,
+  type ZoneSource,
+} from "../domain";
+
+const SCHEMA_VERSION = 1;
+
+type Json = Record<string, unknown>;
+
+/**
+ * A trip as read from its file, plus the fields this app did not recognise, keyed by where they
+ * were ("trip", "log:<id>", "log:<id>.time", ...). They are written back unchanged, so a newer
+ * app's additions survive this one's save (spec/trip-format.md, "Changing the format"). Every
+ * object the format defines has a key, so unknown fields are kept at any depth.
+ */
+export interface TripFile {
+  contents: TripContents;
+  unknown: Map<string, Json>;
+}
+
+export type ReadResult = { ok: true; file: TripFile } | { ok: false; reason: "newer-version" | "invalid"; detail: string };
+
+// ---- writing ----
+
+export function writeTripFile({ contents, unknown }: TripFile): string {
+  const extra = (key: string) => unknown.get(key) ?? {};
+  // Empty text is no text (spec/trip-format.md, "trip.json").
+  const text = (key: string, value: string | undefined) => (value ? { [key]: value } : {});
+  const time = (key: string, t: LocalTime) => ({ ...extra(key), instant: instantText(t.instant), zone: zoneText(t.zone), zoneSource: t.zoneSource });
+  const { trip } = contents;
+  const file = {
+    ...extra("file"),
+    schemaVersion: SCHEMA_VERSION,
+    trip: { ...extra("trip"), id: trip.id, name: trip.name, homeZone: zoneText(trip.homeZone) },
+    places: contents.places.map((p) => ({
+      ...extra(`place:${p.id}`),
+      id: p.id,
+      lat: p.lat,
+      lng: p.lng,
+      ...text("name", p.name),
+      source: p.source,
+    })),
+    logs: contents.logs.map((l) => ({
+      ...extra(`log:${l.id}`),
+      id: l.id,
+      time: time(`log:${l.id}.time`, l.time),
+      createdAt: instantText(l.createdAt),
+      ...(l.placeId !== undefined && { placeId: l.placeId }),
+      ...text("description", l.description),
+    })),
+    photos: contents.photos.map((p) => ({
+      ...extra(`photo:${p.id}`),
+      id: p.id,
+      logId: p.logId,
+      contentHash: p.contentHash,
+      time: time(`photo:${p.id}.time`, p.time),
+      timeSource: p.timeSource,
+      coords: { ...extra(`photo:${p.id}.coords`), ...p.coords },
+    })),
+  };
+  return `${JSON.stringify(file, null, 2)}\n`;
+}
+
+/** "2026-10-22T04:21:19Z": milliseconds only when there are any. */
+function instantText(ms: number): string {
+  return new Date(ms).toISOString().replace(".000Z", "Z");
+}
+
+function zoneText(zone: Zone): string {
+  if (zone.kind === "iana") return zone.name;
+  const sign = zone.minutes < 0 ? "-" : "+";
+  const m = Math.abs(zone.minutes);
+  return `${sign}${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+}
+
+// ---- reading ----
+
+class Invalid extends Error {}
+
+export function readTripFile(text: string): ReadResult {
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    return { ok: false, reason: "invalid", detail: "not JSON" };
+  }
+  try {
+    const file = object(json, "file");
+    const version = file.schemaVersion;
+    if (typeof version === "number" && version > SCHEMA_VERSION) {
+      return { ok: false, reason: "newer-version", detail: `schemaVersion ${String(version)}; this app reads ${String(SCHEMA_VERSION)}` };
+    }
+    if (version !== SCHEMA_VERSION) throw new Invalid(`schemaVersion: expected ${String(SCHEMA_VERSION)}`);
+    return { ok: true, file: new Reader().trip(file) };
+  } catch (e) {
+    if (e instanceof Invalid) return { ok: false, reason: "invalid", detail: e.message };
+    throw e;
+  }
+}
+
+/** Reads one file, collecting the unknown fields it meets on the way. */
+class Reader {
+  readonly unknown = new Map<string, Json>();
+
+  private keep(key: string, o: Json, known: string[]): void {
+    const rest = Object.fromEntries(Object.entries(o).filter(([k]) => !known.includes(k)));
+    if (Object.keys(rest).length > 0) this.unknown.set(key, rest);
+  }
+
+  trip(file: Json): TripFile {
+    this.keep("file", file, ["schemaVersion", "trip", "places", "logs", "photos"]);
+
+    const t = object(file.trip, "trip");
+    this.keep("trip", t, ["id", "name", "homeZone"]);
+    const tripId = id(t, "trip") as TripId;
+    const trip = { id: tripId, name: text(t, "name", "trip") ?? "", homeZone: zone(t.homeZone, "trip.homeZone") };
+
+    const places = list(file.places, "places", (o, at): Place => {
+      const placeId = id(o, at);
+      this.keep(`place:${placeId}`, o, ["id", "lat", "lng", "name", "source"]);
+      const name = text(o, "name", at);
+      return {
+        id: placeId as PlaceId,
+        tripId,
+        lat: number(o, "lat", at, 90),
+        lng: number(o, "lng", at, 180),
+        ...(name !== undefined && { name }),
+        source: oneOf<PlaceSource>(o, "source", at, ["search", "manual", "inferred"]),
+      };
+    });
+    const placeIds = new Set<string>(places.map((p) => p.id));
+
+    const logs = list(file.logs, "logs", (o, at): Log => {
+      const logId = id(o, at);
+      this.keep(`log:${logId}`, o, ["id", "time", "createdAt", "placeId", "description"]);
+      const placeId = o.placeId === undefined ? undefined : id(o, at, "placeId");
+      if (placeId !== undefined && !placeIds.has(placeId)) throw new Invalid(`${at}.placeId: no place "${placeId}"`);
+      const description = text(o, "description", at);
+      return {
+        id: logId as LogId,
+        tripId,
+        time: this.time(o.time, `${at}.time`, `log:${logId}.time`),
+        createdAt: instant(o.createdAt, `${at}.createdAt`),
+        ...(placeId !== undefined && { placeId: placeId as PlaceId }),
+        ...(description !== undefined && { description }),
+      };
+    });
+    const logIds = new Set<string>(logs.map((l) => l.id));
+
+    const hashes = new Set<string>();
+    const photos = list(file.photos, "photos", (o, at): Photo => {
+      const photoId = id(o, at);
+      this.keep(`photo:${photoId}`, o, ["id", "logId", "contentHash", "time", "timeSource", "coords"]);
+      const logId = id(o, at, "logId");
+      if (!logIds.has(logId)) throw new Invalid(`${at}.logId: no log "${logId}"`);
+      const contentHash = o.contentHash;
+      if (typeof contentHash !== "string" || !/^[0-9a-f]{64}$/.test(contentHash)) {
+        throw new Invalid(`${at}.contentHash: expected a SHA-256 as 64 lowercase hex characters`);
+      }
+      if (hashes.has(contentHash)) throw new Invalid(`${at}.contentHash: another photo has the same content`);
+      hashes.add(contentHash);
+      return {
+        id: photoId as PhotoId,
+        tripId,
+        logId: logId as LogId,
+        contentHash,
+        time: this.time(o.time, `${at}.time`, `photo:${photoId}.time`),
+        timeSource: oneOf(o, "timeSource", at, ["metadata", "file"]),
+        coords: this.coords(o.coords, `${at}.coords`, `photo:${photoId}.coords`),
+      };
+    });
+
+    return { contents: { trip, places, logs, photos }, unknown: this.unknown };
+  }
+
+  private time(v: unknown, at: string, key: string): LocalTime {
+    const o = object(v, at);
+    this.keep(key, o, ["instant", "zone", "zoneSource"]);
+    return {
+      instant: instant(o.instant, `${at}.instant`),
+      zone: zone(o.zone, `${at}.zone`),
+      zoneSource: oneOf<ZoneSource>(o, "zoneSource", at, ["metadata", "coordinates", "trip", "user"]),
+    };
+  }
+
+  private coords(v: unknown, at: string, key: string): PhotoCoords {
+    const o = object(v, at);
+    this.keep(key, o, ["kind", "lat", "lng"]);
+    const kind = oneOf(o, "kind", at, ["present", "absent", "stripped"]);
+    switch (kind) {
+      case "present":
+        return { kind, lat: number(o, "lat", at, 90), lng: number(o, "lng", at, 180) };
+      case "absent":
+      case "stripped":
+        return { kind };
+    }
+  }
+}
+
+function object(v: unknown, at: string): Json {
+  if (typeof v !== "object" || v === null || Array.isArray(v)) throw new Invalid(`${at}: expected an object`);
+  return v as Json;
+}
+
+/** A list of objects with unique identifiers. */
+function list<T extends { id: string }>(v: unknown, at: string, read: (o: Json, at: string) => T): T[] {
+  if (!Array.isArray(v)) throw new Invalid(`${at}: expected a list`);
+  const seen = new Set<string>();
+  return (v as unknown[]).map((item, i) => {
+    const itemAt = `${at}[${String(i)}]`;
+    const value = read(object(item, itemAt), itemAt);
+    if (seen.has(value.id)) throw new Invalid(`${itemAt}.id: "${value.id}" is used twice`);
+    seen.add(value.id);
+    return value;
+  });
+}
+
+/** An identifier: safe as a folder name (spec/trip-format.md, "trip.json"). */
+function id(o: Json, at: string, key = "id"): string {
+  const v = o[key];
+  if (typeof v !== "string" || !/^[A-Za-z0-9_-]{1,100}$/.test(v)) {
+    throw new Invalid(`${at}.${key}: expected an identifier of letters, digits, - and _`);
+  }
+  return v;
+}
+
+/** Optional text; empty text reads as absent. */
+function text(o: Json, key: string, at: string): string | undefined {
+  const v = o[key];
+  if (v === undefined || v === "") return undefined;
+  if (typeof v !== "string") throw new Invalid(`${at}.${key}: expected text`);
+  return v;
+}
+
+function number(o: Json, key: string, at: string, limit: number): number {
+  const v = o[key];
+  if (typeof v !== "number" || !Number.isFinite(v) || Math.abs(v) > limit) throw new Invalid(`${at}.${key}: expected a number within ±${String(limit)}`);
+  return v;
+}
+
+function oneOf<T extends string>(o: Json, key: string, at: string, values: readonly T[]): T {
+  const v = o[key];
+  if (!values.includes(v as T)) throw new Invalid(`${at}.${key}: expected one of ${values.join(", ")}`);
+  return v as T;
+}
+
+function instant(v: unknown, at: string): number {
+  // UTC only, as written; a local time here would be ambiguous.
+  if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/.test(v)) {
+    throw new Invalid(`${at}: expected a UTC time like 2026-10-22T04:21:19Z`);
+  }
+  const ms = Date.parse(v);
+  if (Number.isNaN(ms)) throw new Invalid(`${at}: not a real date`);
+  return ms;
+}
+
+function zone(v: unknown, at: string): Zone {
+  if (typeof v !== "string") throw new Invalid(`${at}: expected a zone like +09:00 or Asia/Tokyo`);
+  if (/^[+-]/.test(v)) {
+    const offset = parseExifOffset(v);
+    if (!offset) throw new Invalid(`${at}: "${v}" is not an offset between -12:00 and +14:00`);
+    return offset;
+  }
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: v });
+  } catch {
+    throw new Invalid(`${at}: "${v}" is not a known time zone`);
+  }
+  return { kind: "iana", name: v };
+}

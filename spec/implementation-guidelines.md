@@ -80,11 +80,24 @@ the only place that may depend on everything.
   as examples.
 - **Comments explain why.** Intent, trade-offs and non-obvious constraints. A comment never
   justifies skipping a rule.
+- **Two comment markers, both plain words.** `TODO:` marks work still to do, with when it
+  becomes needed. `NOTE:` marks a deliberate limit a reader might take for a mistake, with what
+  it costs and when to revisit it. Other markers are refused by the lint, since a reader has to
+  know what a marker means for it to help.
 
 ## Verification by running
 
 - **One command verifies everything**, locally and in continuous integration: static checks,
   unit tests, property tests, end-to-end tests. A change is not done until it passes.
+- **End-to-end tests first.** Behavior a user can see is tested end to end, in a real browser,
+  the way the user meets it; that is where real problems show. Unit tests are for three things
+  only: rules with many cases, such as each way a file can be malformed, and properties over all
+  inputs; code with no screen to drive it; and only through public functions, an area's
+  interface or a module's exports, never its internals.
+- **Every screen is tested at phone and desktop sizes.** A change to anything on screen is
+  checked, and its screenshots taken, at both, since the two layouts differ
+  ([timeline.md](features/timeline.md), "Layout"). End-to-end specs named `both-*` run at both
+  sizes and are the default; `phone-*` and `desktop-*` are for what exists at one size only.
 - **Unit tests cover the domain** directly. Because it is pure they need no browser and run in
   seconds, so they can be thorough.
 - **A photo fixture set is the reference for import.** One photo per case the spec distinguishes:
@@ -101,6 +114,16 @@ the only place that may depend on everything.
 - **What cannot be automated is listed and short.** Real map and Drive credentials, and a real
   Android device, are checked by hand from a written checklist. The page used to establish the
   Android limit stays in the repository, under `tools/`, for re-testing it.
+
+## Errors
+
+- **An error is shown as itself.** Whatever fails, the user sees that it failed and why, in a
+  short notice. It is never replaced by a different, friendlier state that hides it, such as an
+  empty list.
+- **The full error is one click away.** The notice can show the whole error (message, stack, the
+  app's environment) and copy it, so it can be pasted into an issue as it is.
+- **A missing capability is not an error.** A browser that lacks a feature the app needs is told
+  so plainly and what to do instead; that is a limit, not a failure.
 
 ## Properties
 
