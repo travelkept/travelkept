@@ -202,6 +202,11 @@ test("rings the current pin dashed while its log is estimated, solid while place
   await card(page, clock(fixture("no-gps.jpg"))).click();
   await expect(currentPin).toHaveAccessibleName(unnamed(spots.A));
   await expect(currentPin).toHaveCSS("border-top-style", "dashed");
+  // Opening a log narrows the map on a desktop; wait for the pins to move into it before the shot.
+  await expect.poll(async () => {
+    const [pin, map] = [await currentPin.boundingBox(), await page.locator(".map").boundingBox()];
+    return !!pin && !!map && pin.x >= map.x && pin.x + pin.width <= map.x + map.width;
+  }).toBe(true);
   await page.screenshot({ path: test.info().outputPath("estimated-pin.png"), animations: "disabled" });
   await page.keyboard.press("Escape");
 
@@ -349,8 +354,18 @@ test("keeps pins clear of the map's buttons and marks clear of card titles", asy
     for (const button of buttons) expect(overlap(await pin.boundingBox(), await button.boundingBox())).toBe(false);
   }
 
-  // With a log open the desktop list is at its narrowest.
+  // With a log open the desktop list is at its narrowest and the map refits: pins stay inside it and clear of its buttons.
   await card(page, clock(fixture("no-gps.jpg"))).click();
+  const map = page.locator(".map");
+  await expect.poll(async () => {
+    const box = await map.boundingBox();
+    for (const pin of await page.locator(".map .pin").all()) {
+      const p = await pin.boundingBox();
+      if (!box || !p || p.x < box.x || p.x + p.width > box.x + box.width) return false;
+      for (const button of buttons) if (overlap(p, await button.boundingBox())) return false;
+    }
+    return true;
+  }).toBe(true);
   for (const c of await page.locator("[data-log-id]").all()) {
     const mark = c.locator(".mark");
     if ((await mark.count()) === 0) continue;
