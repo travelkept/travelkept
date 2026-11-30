@@ -68,20 +68,25 @@ On a desktop:
 
 ## Following the map
 
-Scrolling the timeline makes the map show where the current log happened:
+The map shows where the current log happened:
 
-- The current log is the card nearest the middle of the row on a phone, and the entry nearest the
-  top of the list on a desktop.
+- On a phone the timeline is a row under the map with one card in full view, so scrolling
+  chooses: the current log is the card nearest the middle of the row.
+- On a desktop the list sits beside the map with many entries in view, so scrolling the list does
+  not change the current log. Opening an entry makes it current. The first log is current when
+  the trip opens.
 - When the current log has a place, the map pans to it and highlights its marker and the line
   segment leading to it. Other markers dim.
 - When the current log has no place, the map keeps its previous position. The user is never left
   looking at nothing.
-- Selecting a marker on the map scrolls the timeline to the first log at that place.
+- Selecting a marker on the map scrolls the first log at that place to the middle of the timeline,
+  as far as the timeline can scroll, and makes it current. It stays current while the timeline
+  scrolls there, even when it cannot reach the middle.
 - The timeline has no separate control for jumping across a long trip; the open question is in
   [open-questions.md](../open-questions.md), "Jumping through a long trip".
 
-The two views should feel like one. Scrolling the story moves the pin; tapping the pin jumps to
-that part of the story.
+The two views should feel like one. On a phone, scrolling the story moves the pin. At any size,
+tapping the pin jumps to that part of the story.
 
 ## Reviewing imported logs
 
@@ -95,8 +100,8 @@ import; a log written by hand without a place is a note and is never marked.
 ## Read-only view
 
 A shared trip ([sync.md](sync.md), "Read-only sharing") opens in the same timeline and map, with
-editing removed: no tapping a log to edit, no adding places, no import. Everything else, including
-the map following the scroll, behaves the same.
+editing removed: no editing a log, no adding places, no import. A log still opens to be read.
+Everything else, including the map following the current log, behaves the same.
 
 ## Not in scope
 

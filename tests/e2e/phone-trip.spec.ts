@@ -61,3 +61,28 @@ test("selecting a place on the map moves the timeline to it", async ({ page }) =
   await page.getByRole("button", { name: "Waimea Bay", exact: true }).click();
   await expect(page.locator('[data-log-id="waimea"]')).toBeInViewport();
 });
+
+// On a phone, scrolling chooses the current log (spec/features/timeline.md, "Following the map").
+test("scrolling the row moves the highlight", async ({ page }) => {
+  await page.goto("/?demo");
+  const nara = page.getByRole("button", { name: "Nara Park", exact: true });
+  await expect(nara).toHaveAttribute("aria-current", "location");
+  await page.getByRole("region", { name: "Logs by day" }).evaluate((row) => { row.scrollBy({ left: row.scrollWidth }); });
+  await expect(nara).not.toHaveAttribute("aria-current", "location");
+});
+
+test("scrolling the row by hand after selecting a pin moves the highlight again", async ({ page }) => {
+  await page.goto("/?demo");
+  const waimea = page.getByRole("button", { name: "Waimea Bay", exact: true });
+  await waimea.click();
+  await expect(waimea).toHaveAttribute("aria-current", "location");
+  // Let the scroll to Waimea Bay finish.
+  await page.waitForTimeout(1500);
+
+  const box = await page.getByRole("region", { name: "Logs by day" }).boundingBox();
+  if (!box) throw new Error("The timeline is not on screen");
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.wheel(-5000, 0);
+
+  await expect(page.getByRole("button", { name: "Nara Park", exact: true })).toHaveAttribute("aria-current", "location");
+});
