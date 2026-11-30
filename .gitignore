@@ -4,3 +4,4 @@ tools/samples
 test-results
 playwright-report
 .DS_Store
+*.tsbuildinfo
