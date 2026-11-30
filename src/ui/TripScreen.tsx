@@ -79,6 +79,8 @@ export function TripScreen({ trip, tools, panel }: { trip: TripView; tools?: Rea
       ?.querySelector(`[data-log-id="${first.entry.log.id}"]`)
       ?.scrollIntoView(isList() ? { behavior: "smooth", block: "start" } : { behavior: "smooth", inline: "center", block: "nearest" });
     setCurrentId(first.entry.log.id);
+    // With a log open, the map highlights the open one, so the selection must move it too.
+    if (openId !== undefined) setOpenId(first.entry.log.id);
   };
 
   const current = cards.find((c) => c.entry.log.id === currentId);
