@@ -65,8 +65,8 @@ The map and the timeline are two views of the same ordered logs:
 
 - Selecting a marker highlights that place, dims the rest, and scrolls the timeline to the first
   log at it.
-- Scrolling the timeline pans the map to the current log's place and highlights the segment of
-  line leading to it.
+- The current log (scrolled to on a phone, opened on a desktop) pans the map to its place and
+  highlights the segment of line leading to it.
 - Neither view ever shows a place or log the other cannot.
 
 ## Map provider

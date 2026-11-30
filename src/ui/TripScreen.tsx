@@ -40,9 +40,6 @@ function placeName(place: Place | undefined): string {
 }
 
 /** Layout D on a phone (spec/features/timeline.md, "Layout"): map above, day-grouped cards below. */
-// Height of a sticky day heading in the desktop list; matches .day-head in app.css.
-const LIST_HEADING_HEIGHT = 40;
-
 /**
  * `tools` are the trip's actions, shown over the map. `panel`, such as the to-do list, takes the
  * timeline's place while it is open: beside the map on a desktop, over everything on a phone.
@@ -66,22 +63,26 @@ export function TripScreen({ trip, tools, panel }: { trip: TripView; tools?: Rea
   const [currentId, setCurrentId] = useState<LogId | undefined>(cards[0]?.entry.log.id);
   const [openId, setOpenId] = useState<LogId | undefined>();
   const strip = useRef<HTMLDivElement>(null);
+  // While the row scrolls to a selected pin, the selection is the current log, not the cards
+  // scrolled past, nor the card nearest the middle when that log cannot reach it. The hold ends
+  // when that scroll ends or the user scrolls by hand.
+  const holding = useRef(false);
+  const release = () => { holding.current = false; };
 
   // The timeline is a row of cards on a phone and a list on a desktop; the stylesheet decides.
   const isList = () => strip.current !== null && getComputedStyle(strip.current).flexDirection === "column";
 
-  // The current log is the card nearest the middle of the row on a phone, and the entry nearest
-  // the top of the list on a desktop (spec/features/timeline.md, "Following the map").
+  // On a phone the current log is the card nearest the middle of the row. On a desktop the list
+  // sits beside the map, so scrolling it leaves the current log alone; opening an entry or
+  // selecting a pin changes it (spec/features/timeline.md, "Following the map").
   const onScroll = () => {
     const row = strip.current;
-    if (!row) return;
+    if (!row || holding.current || isList()) return;
     const box = row.getBoundingClientRect();
-    const list = isList();
     let best: { id: string; distance: number } | undefined;
     for (const el of row.querySelectorAll<HTMLElement>("[data-log-id]")) {
       const r = el.getBoundingClientRect();
-      // In the list a day heading sticks over the top, so measure from just below it.
-      const distance = list ? Math.abs(r.top - (box.top + LIST_HEADING_HEIGHT)) : Math.abs(r.left + r.width / 2 - (box.left + box.width / 2));
+      const distance = Math.abs(r.left + r.width / 2 - (box.left + box.width / 2));
       if (!best || distance < best.distance) best = { id: el.dataset.logId ?? "", distance };
     }
     if (best && best.id !== currentId) setCurrentId(best.id as LogId);
@@ -91,9 +92,10 @@ export function TripScreen({ trip, tools, panel }: { trip: TripView; tools?: Rea
   const showPlace = (placeId: PlaceId) => {
     const first = cards.find((c) => c.place?.id === placeId);
     if (!first) return;
+    holding.current = true;
     strip.current
       ?.querySelector(`[data-log-id="${first.entry.log.id}"]`)
-      ?.scrollIntoView(isList() ? { behavior: "smooth", block: "start" } : { behavior: "smooth", inline: "center", block: "nearest" });
+      ?.scrollIntoView(isList() ? { behavior: "smooth", block: "center" } : { behavior: "smooth", inline: "center", block: "nearest" });
     setCurrentId(first.entry.log.id);
     // With a log open, the map highlights the open one, so the selection must move it too.
     if (openId !== undefined) setOpenId(first.entry.log.id);
@@ -116,7 +118,7 @@ export function TripScreen({ trip, tools, panel }: { trip: TripView; tools?: Rea
 
       {tools && <div className="trip-tools">{tools}</div>}
 
-      {panel ?? <div ref={strip} className="strip" role="region" aria-label="Logs by day" onScroll={onScroll}>
+      {panel ?? <div ref={strip} className="strip" role="region" aria-label="Logs by day" onScroll={onScroll} onScrollEnd={release} onWheel={release} onTouchStart={release} onKeyDown={release}>
         {days.map((day) => (
           <section key={day.number} className="day" aria-labelledby={`day-${String(day.number)}`}>
             <div className="day-head">
