@@ -182,6 +182,8 @@ test("keeps a visit past midnight in its first photo's day, marking its end +1",
   await expect(late).toContainText("23:40 – 00:20 +1");
   await expect(late.locator(".photo-count")).toHaveText("2 photos");
   await expect(page.locator("[data-day]")).toHaveText(["Day 1"]);
+  // One log reads as one, not "1 logs".
+  await expect(page.locator(".trip-bar span")).toHaveText(/ · 1 log$/);
   await page.screenshot({ path: test.info().outputPath("visit-past-midnight.png"), animations: "disabled" });
 });
 

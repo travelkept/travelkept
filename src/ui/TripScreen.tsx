@@ -108,7 +108,7 @@ export function TripScreen({ trip, tools, panel }: { trip: TripView; tools?: Rea
         <h1>{trip.name}</h1>
         <span>
           {days.length > 0 ? formatSpan(days[0]?.date ?? "", days.at(-1)?.date ?? "") : "No logs yet"}
-          {` · ${String(trip.logs.length)} logs`}
+          {` · ${String(trip.logs.length)} ${plural(trip.logs.length, "log", "logs")}`}
         </span>
       </header>
 
