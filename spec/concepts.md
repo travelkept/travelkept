@@ -44,7 +44,8 @@ A place is a point on the map with a name.
 
 ## Log
 
-A log is one moment of the trip: what happened, when, and optionally where.
+A log is one moment of the trip: what happened, when, and optionally where. A visit to a place,
+with all the photos taken there, is one log.
 
 - Always has a time. This is the invariant the timeline depends on.
 - Optionally points at one place. A log without a place still appears in the timeline; it just
@@ -63,8 +64,9 @@ A photo is an image attached to a log.
 - Belongs to exactly one log.
 - Has a capture time and optional coordinates, both read from metadata at import and both
   editable afterwards ([principles.md](principles.md), "Never trust metadata").
-- When a photo is imported on its own, the app creates a log for it, with the photo's time as the
-  log's time and, if coordinates exist, a place from them.
+- Imported photos join the log of the visit they belong to; the log's time is its earliest
+  photo's (a time the user sets, once editing exists, is kept instead), and its place comes from its photos' coordinates ([photo-import.md](features/photo-import.md),
+  "Placing photos").
 - Always stored as a reduced-size copy suitable for the timeline. The original is kept too only
   if the user chooses to ([photo-import.md](features/photo-import.md), "Keeping originals");
   by default it stays wherever the user keeps it, since the app is a log first.

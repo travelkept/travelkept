@@ -61,8 +61,12 @@ export async function runImport(files: File[], deps: ImportDeps): Promise<Import
   }
 
   const result = importPhotos(contents, readings, now);
+  const isNew = new Set(result.newPhotoIds);
+  const added = result.contents.photos.filter((p) => isNew.has(p.id));
   const copies = new Map<PhotoId, Blob>();
-  for (const photo of result.photos) {
+  // Only new photos need copies: photos the import moved between logs keep the copy they have,
+  // its name coming from their content (spec/trip-format.md, "Layout").
+  for (const photo of added) {
     const source = pixels.get(photo.contentHash);
     if (!source) throw new Error(`no pixels read for photo ${photo.id}`);
     const copy = await deps.writeCopy(source, photo);
@@ -70,20 +74,13 @@ export async function runImport(files: File[], deps: ImportDeps): Promise<Import
     copies.set(photo.id, copy);
   }
 
-  const updated = new Map(result.updatedLogs.map((l) => [l.id, l]));
-  const saved: TripContents = {
-    ...contents,
-    places: [...contents.places, ...result.places],
-    logs: [...contents.logs.map((l) => updated.get(l.id) ?? l), ...result.logs],
-    photos: [...contents.photos, ...result.photos],
-  };
-  await store.save({ contents: saved, unknown: deps.unknown ?? new Map<string, never>() });
+  await store.save({ contents: result.contents, unknown: deps.unknown ?? new Map<string, never>() });
 
   return {
     summary: result.summary,
     notImported,
-    strippedCount: result.photos.filter((p) => p.coords.kind === "stripped").length,
-    contents: saved,
+    strippedCount: added.filter((p) => p.coords.kind === "stripped").length,
+    contents: result.contents,
     copies,
   };
 }

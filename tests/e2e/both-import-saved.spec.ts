@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import exifr from "exifr";
-import { copyName, createTripAndImport, fixture, fixturePaths, imported, importFiles, savedTrip, sha256, spots, tripName, type Saved } from "./import-helpers";
+import { copyName, createTripAndImport, expectedLogs, fixture, fixturePaths, imported, importFiles, savedTrip, sha256, spots, tripName, type Saved } from "./import-helpers";
 
 // What an import leaves in the trip's folder, read straight from the browser's file storage:
 // spec/trip-format.md, "Layout" and "trip.json"; spec/features/photo-import.md, "Reading metadata".
@@ -23,13 +23,15 @@ interface Exif {
 const exifOf = async (base64: string): Promise<Exif> =>
   ((await exifr.parse(Buffer.from(base64, "base64"), { translateValues: false, reviveValues: false })) as Exif | undefined) ?? {};
 
-test("records each photo's time, zone, place and what is left for the user in trip.json", async ({ page }) => {
+// photo-import.md, "One log per visit": photos of one visit, and photos estimated into it, share
+// one log at its first photo's time; the estimate is marked on the photo, a to-do reason on the log.
+test("records each photo's time, zone, log, place and marks, and what is left for the user, in trip.json", async ({ page }) => {
   const { tripIds, tripJson } = await importAndRead(page);
 
   expect(tripIds).toEqual([tripJson.trip.id]);
   expect(tripJson.trip).toMatchObject({ name: tripName, homeZone: "Asia/Taipei" });
   expect(tripJson.photos).toHaveLength(imported.length);
-  expect(tripJson.logs).toHaveLength(imported.length);
+  expect(tripJson.logs).toHaveLength(expectedLogs().length);
 
   // Two new places, one per spot, unnamed and marked as inferred.
   expect(tripJson.places).toHaveLength(2);
@@ -41,17 +43,33 @@ test("records each photo's time, zone, place and what is left for the user in tr
   for (const spot of ["A", "B"] as const) expect(placeAt(spot)).toMatchObject({ source: "inferred" });
   expect(tripJson.places.every((p) => p.name === undefined)).toBe(true);
 
+  const photoOf = (file: string) => {
+    const photo = tripJson.photos.find((p) => p.contentHash === sha256(file));
+    if (!photo) throw new Error(`${file} has no photo record`);
+    return photo;
+  };
   for (const f of imported) {
-    const photo = tripJson.photos.find((p) => p.contentHash === sha256(f.file));
-    if (!photo) throw new Error(`${f.file} has no photo record`);
+    const photo = photoOf(f.file);
     const log = tripJson.logs.find((l) => l.id === photo.logId);
     if (!log) throw new Error(`${f.file} has no log`);
     expect.soft(photo.coords.kind, `${f.file}: coordinates`).toBe(f.coords);
     expect.soft(photo.timeSource, `${f.file}: time source`).toBe(f.captureTime ? "metadata" : "file");
-    expect.soft([log.time.zone, log.time.zoneSource], `${f.file}: zone`).toEqual([f.zone, f.zoneSource]);
+    expect.soft([photo.time.zone, photo.time.zoneSource], `${f.file}: zone`).toEqual([f.zone, f.zoneSource]);
     expect.soft(log.placeId, `${f.file}: place`).toBe(f.spot === undefined ? undefined : placeAt(f.spot).id);
-    expect.soft(log.estimated, `${f.file}: estimated`).toBe(f.outcome === "estimated" ? "neighbours" : undefined);
+    expect.soft(photo.estimated, `${f.file}: estimated`).toBe(f.outcome === "estimated" ? "neighbours" : undefined);
     expect.soft(log.todo === undefined ? [] : [...log.todo].sort(), `${f.file}: to do`).toEqual([...(f.todo ?? [])].sort());
+  }
+
+  for (const expected of expectedLogs()) {
+    const [first, ...rest] = expected.files.map((f) => photoOf(f.file));
+    if (!first) throw new Error(`log ${expected.name} has no photos`);
+    // Its photos share one log, which holds no others.
+    expect.soft(rest.map((p) => p.logId), `log ${expected.name}: photos together`).toEqual(rest.map(() => first.logId));
+    expect.soft(tripJson.photos.filter((p) => p.logId === first.logId), `log ${expected.name}: no other photos`).toHaveLength(expected.files.length);
+    const log = tripJson.logs.find((l) => l.id === first.logId);
+    // The log is at its first photo's time, and an estimate is no longer a log's.
+    expect.soft(log?.time, `log ${expected.name}: time`).toEqual(first.time);
+    expect.soft(log?.estimated, `log ${expected.name}: no estimate on the log`).toBeUndefined();
   }
 });
 

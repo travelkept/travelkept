@@ -3,7 +3,7 @@
 import { createHash } from "node:crypto";
 import { copyFileSync, mkdirSync, readFileSync, utimesSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 /** One fixture and what importing it should give (scripts/make-photo-fixtures.mjs). */
 export interface Fixture {
@@ -18,6 +18,8 @@ export interface Fixture {
   zone?: string;
   zoneSource?: string;
   spot?: "A" | "B";
+  /** The log it ends up in: fixtures with the same `log` share one. */
+  log?: string;
   duplicateOf?: string;
   format?: string;
   width?: number;
@@ -31,6 +33,49 @@ export const fixtureBytes = (file: string) => readFileSync(new URL(file, fixture
 /** The fixtures that become a photo of the trip. */
 export const imported = fixtures.filter((f) => ["placed", "estimated", "to-place"].includes(f.outcome));
 export const count = (outcome: Fixture["outcome"]) => fixtures.filter((f) => f.outcome === outcome).length;
+
+/** A log the whole fixture set should give (spec/features/photo-import.md, "One log per visit"). */
+export interface ExpectedLog {
+  name: string;
+  /** Its photos, in time order. */
+  files: Fixture[];
+  /** "10:00", the time of its first photo, and "10:40", of its last. */
+  first: string;
+  last: string;
+  estimated: number;
+  todo: string[];
+}
+
+/** The logs `of` (the whole fixture set by default) should give, in time order. */
+export function expectedLogs(of: Fixture[] = imported): ExpectedLog[] {
+  const names = [...new Set(of.map((f) => f.log ?? f.file))];
+  return names
+    .map((name) => {
+      const files = of.filter((f) => (f.log ?? f.file) === name).sort((a, b) => (a.localTime ?? "").localeCompare(b.localTime ?? ""));
+      const [head] = files;
+      if (!head) throw new Error(`no fixture in log ${name}`);
+      return {
+        name,
+        files,
+        first: clock(head),
+        last: clock(files.at(-1) ?? head),
+        estimated: files.filter((f) => f.outcome === "estimated").length,
+        todo: [...new Set(files.flatMap((f) => f.todo ?? []))].sort(),
+      };
+    })
+    .sort((a, b) => a.first.localeCompare(b.first));
+}
+
+/**
+ * Checks what a log's card says of its time and photos (spec/features/timeline.md, "Layout"):
+ * "10:00 – 10:40" and "5 photos" for a log of several photos, "20:00" and "1 photo" for one.
+ */
+export async function expectCardMeta(card: Locator, log: ExpectedLog) {
+  const several = log.files.length > 1;
+  await expect(card, `log ${log.name}: time`).toContainText(several ? `${log.first} – ${log.last}` : log.first);
+  if (!several) await expect(card, `log ${log.name}: one time`).not.toContainText(`${log.first} – `);
+  await expect(card.locator(".photo-count"), `log ${log.name}: photos`).toHaveText(several ? `${String(log.files.length)} photos` : "1 photo");
+}
 
 /** Where spot A and spot B of the fixtures are. */
 export const spots = { A: { lat: 25 + 2 / 60, lng: 121.5 }, B: { lat: 25 + 4 / 60, lng: 121.5 } };
@@ -107,11 +152,17 @@ export interface Saved {
   photos: Record<string, string>;
 }
 
+interface Time {
+  instant: string;
+  zone: string;
+  zoneSource: string;
+}
+
 export interface TripJson {
   trip: { id: string; name: string; homeZone: string };
   places: { id: string; lat: number; lng: number; name?: string; source: string }[];
-  logs: { id: string; placeId?: string; estimated?: string; todo?: string[]; time: { instant: string; zone: string; zoneSource: string } }[];
-  photos: { id: string; logId: string; contentHash: string; timeSource: string; coords: { kind: string; lat?: number; lng?: number } }[];
+  logs: { id: string; placeId?: string; estimated?: string; todo?: string[]; time: Time }[];
+  photos: { id: string; logId: string; contentHash: string; time: Time; timeSource: string; estimated?: string; coords: { kind: string; lat?: number; lng?: number } }[];
 }
 
 /** Reads the only trip's folder straight from the browser's file storage, not through the app. */
@@ -154,10 +205,20 @@ export async function storedTripIds(page: Page): Promise<string[]> {
 }
 
 /** A log card in the timeline, found by the time it shows. */
-export const card = (page: Page, time: string) => page.locator("[data-log-id]").filter({ hasText: time });
+const card = (page: Page, time: string) => page.locator("[data-log-id]").filter({ hasText: time });
+
+/** The card of an expected log, found by its first photo's time. */
+export const logCard = (page: Page, log: ExpectedLog) => card(page, log.first);
+
+/** The expected log a fixture ends up in. */
+export function logOf(file: string, of: Fixture[] = imported): ExpectedLog {
+  const log = expectedLogs(of).find((l) => l.files.some((f) => f.file === file));
+  if (!log) throw new Error(`${file} is in no expected log`);
+  return log;
+}
 
 /** "10:20" for a fixture's local time. */
-export const clock = (f: Fixture) => (f.localTime ?? "").slice(11, 16);
+const clock = (f: Fixture) => (f.localTime ?? "").slice(11, 16);
 
 export const fixture = (file: string): Fixture => {
   const f = fixtures.find((x) => x.file === file);

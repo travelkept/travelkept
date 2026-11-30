@@ -42,8 +42,6 @@ export interface Log {
   createdAt: number;
   placeId?: PlaceId;
   description?: string;
-  /** How the import placed the log when its photo had no coordinates of its own. */
-  estimated?: EstimateKind;
   /** Why the import left the log for the user to look at; absent when nothing is left. */
   todo?: TodoReason[];
 }
@@ -66,4 +64,9 @@ export interface Photo {
   /** "file" when the photo had no capture time and the file's modification time stood in. */
   timeSource: "metadata" | "file";
   coords: PhotoCoords;
+  /**
+   * How the import placed the photo when it had no coordinates of its own. It is the photo's, not
+   * its log's: one visit's log can hold photos placed both ways (spec/features/photo-import.md).
+   */
+  estimated?: EstimateKind;
 }

@@ -6,7 +6,7 @@ places and the spatial half of the timeline ([timeline.md](timeline.md)).
 ## Overview
 
 - One map per trip, showing that trip's places as markers.
-- A marker is a round pin showing a photo from a log at that place, so the map reads as the trip's
+- A marker is a round pin showing the cover photo of the first log at that place, so the map reads as the trip's
   pictures laid out where they were taken. A place whose logs have no photos gets the same round
   pin, blank inside, so every place reads as the same kind of marker and can still be selected.
 - Every marker is ringed in the color of its first log's day, so the days of a trip can be told

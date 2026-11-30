@@ -101,6 +101,17 @@ When an item is settled, remove it from here and record the outcome in that spec
   history pick the wrong place. Likely answer: shifting all of one camera's photos by a fixed
   amount, estimated from phone photos taken at the same moments. Decide when camera photos are
   first imported.
+- [ ] **A log placed by location history.** A photo placed from location history may start a log
+  of its own, whose place then comes from the history, not from photo coordinates
+  ([location-history.md](features/location-history.md)). Decide how such a log and its map pin
+  are marked when location history is built.
+- [ ] **Estimating from one side.** A photo with a placed neighbour on one side only (the day's
+  last photo, say) is not estimated today ([photo-import.md](features/photo-import.md), "Placing
+  photos"). A short window, such as ten minutes after a placed photo with none following, might
+  be safe. Decide after real trips show how often it happens.
+- [ ] **The gap that groups unplaceable photos.** Five minutes is a guess
+  ([photo-import.md](features/photo-import.md), "Placing photos"). The to-do list is to offer a
+  choice (off, five minutes, thirty minutes) per trip once editing exists.
 - [ ] **How near "near in time" is for placing by neighbours.** One hour between the two
   neighbours is a guess
   ([photo-import.md](features/photo-import.md), "Placing photos"). Tune it on a real trip.

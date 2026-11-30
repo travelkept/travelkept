@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { LogId, PhotoReading, TripContents, TripId } from "../src/domain";
+import type { LogId, PhotoId, PhotoReading, PlaceId, TripContents, TripId } from "../src/domain";
 import { TripStore } from "../src/storage";
 import { fakeFolder } from "../src/storage/trip-store";
 import { runImport } from "../src/ui";
@@ -95,5 +95,38 @@ describe("runImport when saving fails", () => {
     expect(await inner.list(`${tripId}/photos`)).toHaveLength(2);
     const saved = await store.load(tripId);
     expect(saved?.ok && saved.file.contents.photos).toHaveLength(2);
+  });
+});
+
+// photo-import.md, "Later imports fill in": an import can move photos already in the trip and
+// remove a log it emptied. The routine saves the trip the import returns, and writes copies only
+// for the photos the import added: the others' copies are already in the folder.
+describe("runImport when a later import moves an earlier photo", () => {
+  it("saves the whole trip after the import and writes a copy for the new photo only", async () => {
+    const at = (minute: number) => ({ instant: Date.UTC(2026, 9, 1, 1, minute), zone: { kind: "offset", minutes: 540 }, zoneSource: "metadata" }) as const;
+    const seeded: TripContents = {
+      ...contents,
+      places: [{ id: "spot" as PlaceId, tripId, lat: 34.685, lng: 135.843, source: "inferred" }],
+      logs: [
+        { id: "waiting" as LogId, tripId, time: at(20), createdAt: 0, todo: ["no-place"] },
+        { id: "after" as LogId, tripId, time: at(40), createdAt: 0, placeId: "spot" as PlaceId },
+      ],
+      photos: [
+        { id: "p-waiting" as PhotoId, tripId, logId: "waiting" as LogId, contentHash: "b".repeat(64), time: at(20), timeSource: "metadata", coords: { kind: "absent" } },
+        { id: "p-after" as PhotoId, tripId, logId: "after" as LogId, contentHash: "c".repeat(64), time: at(40), timeSource: "metadata", coords: { kind: "present", lat: 34.685, lng: 135.843 } },
+      ],
+    };
+    const { folder, inner } = await folderFailing(() => false, seeded);
+    const store = new TripStore(folder);
+    // 10:00 at +09:00, at the same spot: the neighbour before the photo left waiting.
+    const neighbour = new File(["a.jpg"], "a.jpg", { type: "image/jpeg" });
+
+    const outcome = await runImport([neighbour], { contents: seeded, store, readPhoto, writeCopy, now: 1_000 });
+
+    expect(outcome.summary).toMatchObject({ selected: 1, placed: 1, estimatedEarlier: 1 });
+    expect(await inner.list(`${tripId}/photos`)).toHaveLength(1);
+    const saved = await store.load(tripId);
+    expect(saved?.ok && saved.file.contents).toEqual(outcome.contents);
+    expect(outcome.contents.logs.map((l) => l.id)).not.toContain("waiting");
   });
 });

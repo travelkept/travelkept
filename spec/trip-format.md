@@ -62,8 +62,8 @@ Plain JSON, indented, readable in a text editor. One object:
 | `schemaVersion` | The version of this format, `1`. Named as in other JSON formats that version their own structure, and not plain `version`, which would read as the trip's own revision |
 | `trip` | Identifier, name and home zone |
 | `places` | Each place: identifier, coordinates, name if any, source (`search`, `manual`, `inferred`), and the map provider's identifier for it if any |
-| `logs` | Each log: identifier, time, creation time, place identifier if any, description if any, and what the import left for the user if anything: how its place was estimated, and why it is on the to-do list |
-| `photos` | Each photo: identifier, content hash, log identifier, time, where the time came from, coordinates as read (`present` with values, `absent`, `stripped`) |
+| `logs` | Each log: identifier, time, creation time, place identifier if any, description if any, and why it is on the to-do list, if the import left it there |
+| `photos` | Each photo: identifier, content hash, log identifier, time, where the time came from, coordinates as read (`present` with values, `absent`, `stripped`), and how its place was estimated, if it was |
 
 The fields follow [concepts.md](concepts.md); the code's types are the precise definition.
 
@@ -86,7 +86,7 @@ The fields follow [concepts.md](concepts.md); the code's types are the precise d
 
 ## Changing the format
 
-- **A field whose values can grow** (how a place was estimated, why a log is on the to-do list)
+- **A field whose values can grow** (how a photo's place was estimated, why a log is on the to-do list)
   reads a value it does not know as a generic one ("estimated", "to do") and keeps it as it is
   when writing back. A new value there does not change the version.
 - **Adding a field does not change the version.** Readers treat a missing optional field as

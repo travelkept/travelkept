@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { card, clock, count, createTrip, createTripAndImport, fixture, fixtureBytes, fixturePaths, imported, importFiles, spots, tripName } from "./import-helpers";
+import { copyName, count, createTrip, createTripAndImport, expectCardMeta, expectedLogs, fixture, fixtureBytes, fixturePaths, imported, importFiles, logCard, logOf, spots, storedTripIds, tripName } from "./import-helpers";
 
 // Importing the fixture set (tests/fixtures/photos/manifest.json) through the file picker, as a
 // user would: spec/features/photo-import.md, "After import", "When something fails", "Duplicates".
@@ -7,12 +7,15 @@ import { card, clock, count, createTrip, createTripAndImport, fixture, fixtureBy
 test.use({ timezoneId: "Asia/Taipei" });
 
 const summary = (page: Page) => page.getByRole("dialog", { name: /photos? imported$/ });
+// "After import": counts of things to do count photos, not logs.
 const onList = imported.filter((f) => (f.todo ?? []).length > 0);
+const logs = expectedLogs();
+const placedOnly = imported.filter((f) => f.outcome === "placed");
 const unnamed = (spot: { lat: number; lng: number }) => `${spot.lat.toFixed(3)}, ${spot.lng.toFixed(3)}`;
 /** Paths to select for the named fixtures only. */
 const pathsOf = (...files: string[]) => fixturePaths().filter((p) => files.some((f) => p.endsWith(`/${f}`)));
 /** Paths of the fixtures placed from their own coordinates. */
-const placedPaths = () => pathsOf(...imported.filter((f) => f.outcome === "placed").map((f) => f.file));
+const placedPaths = () => pathsOf(...placedOnly.map((f) => f.file));
 
 /** The block a to-do group heading belongs to: its nearest ancestor holding list items. */
 const group = (todo: Locator, heading: string) =>
@@ -79,7 +82,7 @@ test("names the photos it could not import and why, importing the rest", async (
   await expect(dialog).toContainText(damaged.file);
   await expect(dialog).toContainText("could not be read");
   await dialog.getByRole("button", { name: "Close" }).click();
-  await expect(page.locator("[data-log-id]")).toHaveCount(imported.length);
+  await expect(page.locator("[data-log-id]")).toHaveCount(logs.length);
 });
 
 // implementation-guidelines.md, "Errors": the full error is one click away.
@@ -151,68 +154,84 @@ test("fixtures that should fail really cannot be decoded by this browser", async
 });
 
 // "After import", "Marks in the timeline"; timeline.md, "Reviewing imported logs".
-test("marks estimated logs and logs on the to-do list, and only those", async ({ page }) => {
+test("marks logs holding estimated photos with how many, and logs on the to-do list, and only those", async ({ page }) => {
   await createTripAndImport(page);
   await summary(page).getByRole("button", { name: "Close" }).click();
 
-  await expect(page.locator("[data-log-id]")).toHaveCount(imported.length);
-  for (const f of imported) {
-    const c = card(page, clock(f));
+  await expect(page.locator("[data-log-id]")).toHaveCount(logs.length);
+  for (const log of logs) {
+    const c = logCard(page, log);
     await expect(c).toHaveCount(1);
-    if (f.outcome === "estimated") await expect(c).toContainText("Estimated");
-    else await expect(c).not.toContainText("Estimated");
-    if ((f.todo ?? []).length > 0) await expect(c).toContainText("To do");
+    if (log.estimated > 0) await expect(c).toContainText(`${String(log.estimated)} of ${String(log.files.length)} estimated`);
+    else await expect(c).not.toContainText(/estimated/i);
+    if (log.todo.length > 0) await expect(c).toContainText("To do");
     else await expect(c).not.toContainText("To do");
   }
   await page.screenshot({ path: test.info().outputPath("marks.png"), animations: "disabled" });
-  await card(page, clock(fixture("no-gps-moved.jpg"))).scrollIntoViewIfNeeded();
+  await logCard(page, logOf("no-gps-moved.jpg")).scrollIntoViewIfNeeded();
   await page.screenshot({ path: test.info().outputPath("marks-todo.png"), animations: "disabled" });
 });
 
-// "After import": an import that places photos an earlier import left on the to-do list says so.
-test("says how many photos from earlier imports it placed by estimate, and marks them", async ({ page }) => {
+// "Later imports fill in": an import that places photos an earlier import left on the to-do list
+// says so, and moves them into their visit's log; the log they were left in goes.
+test("moves photos an earlier import left unplaced into the log they are estimated into, and says how many", async ({ page }) => {
   await createTrip(page);
   await importFiles(page, pathsOf("no-gps.jpg"));
   await expect(summary(page)).toContainText("1 not placed");
   await expect(summary(page)).not.toContainText("placed by estimate");
   await summary(page).getByRole("button", { name: "Close" }).click();
-  await expect(card(page, clock(fixture("no-gps.jpg")))).toContainText("To do");
+  await expect(page.locator("[data-log-id]")).toHaveCount(1);
+  await expect(page.locator("[data-log-id]")).toContainText("To do");
 
-  // Its neighbours, at one place 40 minutes apart.
+  // Its neighbours, at one place 40 minutes apart: two visits, and it joins the earlier one's log.
   await importFiles(page, pathsOf("gps-and-zone.jpg", "gps-no-zone.jpg"));
   await expect(summary(page)).toHaveAccessibleName("2 photos imported");
   await expect(summary(page)).toContainText("1 earlier photo placed by estimate");
   await expect(summary(page)).not.toContainText("1 earlier photos");
   await summary(page).getByRole("button", { name: "Close" }).click();
 
-  const earlier = card(page, clock(fixture("no-gps.jpg")));
-  await expect(earlier).toContainText("Estimated");
-  await expect(earlier).not.toContainText("To do");
+  const cards = page.locator("[data-log-id]");
+  await expect(cards).toHaveCount(2);
+  const earlier = cards.filter({ hasText: "10:00 – 10:20" });
+  await expect(earlier.locator(".photo-count")).toHaveText("2 photos");
+  await expect(earlier).toContainText("1 of 2 estimated");
   await expect(earlier).toContainText(unnamed(spots.A));
+  await expect(cards.filter({ hasText: "10:40" }).locator(".photo-count")).toHaveText("1 photo");
+  await expect(cards.filter({ hasText: "To do" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^To do · / })).toHaveCount(0);
+
+  // The emptied to-do log stays gone once saved.
+  await page.reload();
+  await expect(page.locator("[data-log-id]")).toHaveCount(2);
+  await expect(page.locator("[data-log-id]").filter({ hasText: "10:00 – 10:20" })).toContainText("1 of 2 estimated");
 });
 
-// "Marks in the timeline": the current log's pin shows the estimate; the pin is a place that holds
-// both kinds of log (spot A: no-gps.jpg estimated, gps-and-zone.jpg placed from its coordinates).
-test("rings the current pin dashed while its log is estimated, solid while placed", async ({ page }) => {
+// "Marks in the timeline": map pins carry no estimate mark, even the pin of a log holding an
+// estimated photo (spot A).
+test("draws every pin solid, also while a log holding an estimated photo is current", async ({ page }) => {
   await createTripAndImport(page);
   await summary(page).getByRole("button", { name: "Close" }).click();
   const currentPin = page.locator('button[aria-current="location"]');
 
-  await card(page, clock(fixture("no-gps.jpg"))).click();
+  // Every log in turn, so whichever holds the estimated photo is current at some point.
+  const all = page.locator("[data-log-id]");
+  for (let i = 0; i < (await all.count()); i++) {
+    await all.nth(i).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    if ((await currentPin.count()) > 0) await expect(currentPin).toHaveCSS("border-top-style", "solid");
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  }
+
+  await logCard(page, logOf("no-gps.jpg")).click();
   await expect(currentPin).toHaveAccessibleName(unnamed(spots.A));
-  await expect(currentPin).toHaveCSS("border-top-style", "dashed");
+  await expect(currentPin).toHaveCSS("border-top-style", "solid");
   // Opening a log narrows the map on a desktop; wait for the pins to move into it before the shot.
   await expect.poll(async () => {
     const [pin, map] = [await currentPin.boundingBox(), await page.locator(".map").boundingBox()];
     return !!pin && !!map && pin.x >= map.x && pin.x + pin.width <= map.x + map.width;
   }).toBe(true);
   await page.screenshot({ path: test.info().outputPath("estimated-pin.png"), animations: "disabled" });
-  await page.keyboard.press("Escape");
-
-  await card(page, clock(fixture("gps-and-zone.jpg"))).click();
-  await expect(currentPin).toHaveAccessibleName(unnamed(spots.A));
-  await expect(currentPin).toHaveCSS("border-top-style", "solid");
 });
 
 // "After import": a new place with no name shows its coordinates; an estimated log is at its neighbours' place.
@@ -220,34 +239,41 @@ test("shows the unnamed places photos were put at by their coordinates", async (
   await createTripAndImport(page);
   await summary(page).getByRole("button", { name: "Close" }).click();
 
-  await expect(card(page, clock(fixture("gps-and-zone.jpg")))).toContainText(unnamed(spots.A));
-  await expect(card(page, clock(fixture("no-gps.jpg")))).toContainText(unnamed(spots.A));
-  await expect(card(page, clock(fixture("large.jpg")))).toContainText(unnamed(spots.B));
+  await expect(logCard(page, logOf("gps-and-zone.jpg"))).toContainText(unnamed(spots.A));
+  await expect(logCard(page, logOf("large.jpg"))).toContainText(unnamed(spots.B));
+  await expect(page.locator("[data-log-id]").filter({ hasText: unnamed(spots.A) })).toHaveCount(1);
+  await expect(page.locator("[data-log-id]").filter({ hasText: unnamed(spots.B) })).toHaveCount(1);
 });
 
-test("lists what needs a look, grouped by reason, in time order, with the reason in words", async ({ page }) => {
+test("lists what needs a look, one row per log, grouped by reason, in time order, with the reason in words", async ({ page }) => {
   await createTripAndImport(page);
   await summary(page).getByRole("button", { name: `Open to-do list (${String(onList.length)})` }).click();
 
   const todo = todoList(page);
   await expect(todo).toBeVisible();
-  // Fixtures on the list, by time: 15:00 no location, 20:00 stripped, 21:00 no metadata.
-  const noPlace = group(todo, "No place · 3");
+  // Logs on the list, by time: the 15:00 burst of two photos with no location, 20:00 stripped,
+  // 20:03 no metadata. Headings count photos; rows are logs, each with all its photos.
+  const noPlace = group(todo, "No place · 4");
   await expect(noPlace).toHaveCount(3);
   await expect(noPlace.nth(0)).toContainText("15:00");
   await expect(noPlace.nth(0)).toContainText("No location");
+  expect(await photosShown(noPlace.nth(0))).toBe(2);
   await expect(noPlace.nth(1)).toContainText("20:00");
   await expect(noPlace.nth(1)).toContainText("Location removed by the phone");
-  await expect(noPlace.nth(2)).toContainText("21:00");
+  expect(await photosShown(noPlace.nth(1))).toBe(1);
+  await expect(noPlace.nth(2)).toContainText("20:03");
   await expect(noPlace.nth(2)).toContainText("No location");
   const timeWrong = group(todo, "Time may be wrong · 1");
   await expect(timeWrong).toHaveCount(1);
-  await expect(timeWrong.nth(0)).toContainText("21:00");
+  await expect(timeWrong.nth(0)).toContainText("20:03");
   await expect(timeWrong.nth(0)).toContainText("No time in the photo, so the time the file was saved is used");
+  // Each group gives only its own reason, though 20:03 is in both.
+  await expect(noPlace.nth(2)).not.toContainText("No time in the photo");
+  await expect(timeWrong.nth(0)).not.toContainText("No location");
   for (const row of [...(await noPlace.all()), ...(await timeWrong.all())]) {
     await expect(row).toContainText("Day 1 · Thu 1 Oct");
-    // The photo is shown large enough to recognise, not as a thumbnail badge.
-    expect(await photoSize(row)).toBeGreaterThanOrEqual(64);
+    // The photos are shown large enough to recognise: one square of up to four tiles, not badges.
+    expect((await row.locator(".todo-photos").boundingBox())?.width).toBeGreaterThanOrEqual(64);
   }
   await page.screenshot({ path: test.info().outputPath("todo-list.png"), animations: "disabled" });
 
@@ -269,7 +295,49 @@ test("opens the to-do list from the trip page at any time", async ({ page }) => 
 
   await page.getByRole("button", { name: `To do · ${String(onList.length)}` }).click();
   await expect(todoList(page)).toBeVisible();
-  await expect(group(todoList(page), "No place · 3")).toHaveCount(3);
+  await expect(group(todoList(page), "No place · 4")).toHaveCount(3);
+});
+
+// "After import": counts of things to do count photos whether or not their copies have loaded.
+// One copy of the two-photo burst is gone from storage; its photo is still in the trip.
+test("counts a photo on the to-do list whose copy could not be loaded", async ({ page }) => {
+  await createTripAndImport(page);
+  await summary(page).getByRole("button", { name: "Close" }).click();
+  const [tripId] = await storedTripIds(page);
+  if (tripId === undefined) throw new Error("no trip saved");
+  await page.evaluate(
+    async ({ tripId, name }) => {
+      const photos = await (await (await navigator.storage.getDirectory()).getDirectoryHandle(tripId)).getDirectoryHandle("photos");
+      await photos.removeEntry(name);
+    },
+    { tripId, name: copyName(fixture("no-gps-burst.jpg")) },
+  );
+  await page.reload();
+
+  await page.getByRole("button", { name: `To do · ${String(onList.length)}` }).click();
+  await expect(group(todoList(page), "No place · 4")).toHaveCount(3);
+});
+
+// A card's photo count and time range come from the log's photo records too: losing the copy of
+// visit A's last photo leaves it 5 photos running to that photo's time, still with a cover.
+test("keeps a card's photo count and times when a copy could not be loaded", async ({ page }) => {
+  await createTripAndImport(page);
+  await summary(page).getByRole("button", { name: "Close" }).click();
+  const [tripId] = await storedTripIds(page);
+  if (tripId === undefined) throw new Error("no trip saved");
+  await page.evaluate(
+    async ({ tripId, name }) => {
+      const photos = await (await (await navigator.storage.getDirectory()).getDirectoryHandle(tripId)).getDirectoryHandle("photos");
+      await photos.removeEntry(name);
+    },
+    { tripId, name: copyName(fixture("gps-no-zone.jpg")) },
+  );
+  await page.reload();
+
+  const visitA = logCard(page, logOf("gps-no-zone.jpg"));
+  await expectCardMeta(visitA, logOf("gps-no-zone.jpg"));
+  await expect(visitA).toContainText("1 of 5 estimated");
+  await expect(visitA).toHaveCSS("background-image", /^url\("blob:/);
 });
 
 test("keeps the imported logs, places and marks after a reload", async ({ page }) => {
@@ -277,11 +345,14 @@ test("keeps the imported logs, places and marks after a reload", async ({ page }
   await summary(page).getByRole("button", { name: "Close" }).click();
   await page.reload();
 
-  await expect(page.locator("[data-log-id]")).toHaveCount(imported.length);
-  await expect(card(page, clock(fixture("no-gps.jpg")))).toContainText("Estimated");
-  await expect(card(page, clock(fixture("no-gps.jpg")))).toContainText(unnamed(spots.A));
-  await expect(card(page, clock(fixture("gps-zeroed.jpg")))).toContainText("To do");
-  await expect(card(page, clock(fixture("gps-and-zone.jpg")))).toHaveCSS("background-image", /^url\("blob:/);
+  await expect(page.locator("[data-log-id]")).toHaveCount(logs.length);
+  const visitA = logCard(page, logOf("no-gps.jpg"));
+  await expectCardMeta(visitA, logOf("no-gps.jpg"));
+  await expect(visitA).toContainText("1 of 5 estimated");
+  await expect(visitA).toContainText(unnamed(spots.A));
+  await expectCardMeta(logCard(page, logOf("no-gps-burst.jpg")), logOf("no-gps-burst.jpg"));
+  await expect(logCard(page, logOf("gps-zeroed.jpg"))).toContainText("To do");
+  await expect(visitA).toHaveCSS("background-image", /^url\("blob:/);
   await expect(page.getByRole("button", { name: `To do · ${String(onList.length)}` })).toBeVisible();
 });
 
@@ -296,28 +367,27 @@ test("adds nothing when the same photos are imported again, and says they were a
   await expect(dialog).toHaveAccessibleName("0 photos imported");
   await expect(dialog).toContainText(`${String(imported.length + count("duplicate"))} were already in this trip`);
   await dialog.getByRole("button", { name: "Close" }).click();
-  await expect(page.locator("[data-log-id]")).toHaveCount(imported.length);
+  await expect(page.locator("[data-log-id]")).toHaveCount(logs.length);
 });
 
 test("offers no to-do list when nothing needs a look", async ({ page }) => {
   await createTrip(page);
-  const placed = fixturePaths().filter((p) => imported.some((f) => f.outcome === "placed" && p.endsWith(`/${f.file}`)));
-  await importFiles(page, placed);
+  await importFiles(page, placedPaths());
 
   await expect(summary(page)).not.toContainText("Open to-do list");
   await summary(page).getByRole("button", { name: "Close" }).click();
-  await expect(page.locator("[data-log-id]")).toHaveCount(placed.length);
+  await expect(page.locator("[data-log-id]")).toHaveCount(expectedLogs(placedOnly).length);
   await expect(page.getByRole("button", { name: /^To do · / })).toHaveCount(0);
 });
 
-/** The smaller side, in pixels, of the largest photo shown in `row`. */
-function photoSize(row: Locator): Promise<number> {
-  return row.evaluate((el) => {
-    const shown = [el, ...el.querySelectorAll("*")].filter(
-      (e) => (e instanceof HTMLImageElement && e.src.startsWith("blob:")) || getComputedStyle(e).backgroundImage.includes("blob:"),
-    );
-    return Math.max(0, ...shown.map((e) => Math.min(e.getBoundingClientRect().width, e.getBoundingClientRect().height)));
-  });
+/** How many photos `row` shows. */
+function photosShown(row: Locator): Promise<number> {
+  return row.evaluate(
+    (el) =>
+      [el, ...el.querySelectorAll("*")].filter(
+        (e) => (e instanceof HTMLImageElement && e.src.startsWith("blob:")) || getComputedStyle(e).backgroundImage.includes("blob:"),
+      ).length,
+  );
 }
 
 // Counts read as English, and a trip of one day names that day once.
@@ -326,7 +396,7 @@ test("says 1 photo, not 1 photos, and a one-day trip's date once", async ({ page
   await summary(page).getByRole("button", { name: "Close" }).click();
 
   await expect(page.locator(".trip-bar span")).toHaveText(/^Thu 1 Oct · \d+ logs$/);
-  await expect(page.locator(".photo-count").first()).toHaveText("1 photo");
+  await expect(logCard(page, logOf("gps-zeroed.jpg")).locator(".photo-count")).toHaveText("1 photo");
   await expect(page.getByText(/\b1 photos\b/)).toHaveCount(0);
 });
 
@@ -336,7 +406,7 @@ test("draws the To do mark as the same small badge as the Estimated one", async 
   await summary(page).getByRole("button", { name: "Close" }).click();
 
   const todo = page.getByText("To do", { exact: true }).first();
-  const estimated = page.getByText("Estimated", { exact: true }).first();
+  const estimated = page.getByText("1 of 5 estimated", { exact: true }).first();
   await expect(todo).toHaveCSS("padding", "3px 8px");
   const height = async (l: Locator) => (await l.boundingBox())?.height;
   expect(await height(todo)).toBe(await height(estimated));
@@ -355,7 +425,7 @@ test("keeps pins clear of the map's buttons and marks clear of card titles", asy
   }
 
   // With a log open the desktop list is at its narrowest and the map refits: pins stay inside it and clear of its buttons.
-  await card(page, clock(fixture("no-gps.jpg"))).click();
+  await logCard(page, logOf("no-gps.jpg")).click();
   const map = page.locator(".map");
   await expect.poll(async () => {
     const box = await map.boundingBox();

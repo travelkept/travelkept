@@ -1,11 +1,13 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { importPhotos, type ImportResult, type PhotoReading, type TripContents } from "./import";
+import { importPhotos, type PhotoReading, type TripContents } from "./import";
 import type { Log, LogId, Photo, PhotoId, Place, PlaceId, TripId } from "./model";
 import { instantFromWallClock, type Zone } from "./time";
 
 // The rules of spec/features/photo-import.md, "Placing photos", "Duplicates" and "After import".
-// What a user sees of them is in tests/e2e/both-import*.spec.ts.
+// What a user sees of them is in tests/e2e/both-import*.spec.ts and tests/e2e/both-visits.spec.ts.
+// Results are compared by structure (which photos share a log, places, marks), never by the
+// identifiers the import makes up.
 
 const tokyo: Zone = { kind: "iana", name: "Asia/Tokyo" };
 const plus9: Zone = { kind: "offset", minutes: 540 };
@@ -27,9 +29,9 @@ const north = (meters: number) => ({ kind: "present", lat: 34.685 + meters / 111
 const todaiji = { kind: "present", lat: 34.689, lng: 135.8398 } as const;
 const absent = { kind: "absent" } as const;
 const stripped = { kind: "stripped" } as const;
-const at = (hour: number, minute = 0) => ({ year: 2026, month: 10, day: 1, hour, minute, second: 0 });
+const at = (hour: number, minute = 0, day = 1) => ({ year: 2026, month: 10, day, hour, minute, second: 0 });
 /** The instant of `at(hour, minute)` read at +09:00. */
-const instantAt = (hour: number, minute = 0) => instantFromWallClock(at(hour, minute), plus9);
+const instantAt = (hour: number, minute = 0, day = 1) => instantFromWallClock(at(hour, minute, day), plus9);
 
 function photo(hash: string, overrides: Partial<PhotoReading> = {}): PhotoReading {
   return {
@@ -41,38 +43,59 @@ function photo(hash: string, overrides: Partial<PhotoReading> = {}): PhotoReadin
     ...overrides,
   };
 }
+/** A photo with no capture time, whose file was saved at `hour:minute`. */
+const fromFile = (hash: string, hour: number, minute: number, coords: PhotoReading["coords"] = absent) =>
+  photo(hash, { capturedAt: undefined, offset: undefined, coords, modifiedAt: instantAt(hour, minute) });
 
-/** The trip after applying an import. */
-const apply = (c: TripContents, r: ImportResult): TripContents => ({
-  ...c,
-  places: [...c.places, ...r.places],
-  logs: [...c.logs.map((l) => r.updatedLogs.find((u) => u.id === l.id) ?? l), ...r.logs],
-  photos: [...c.photos, ...r.photos],
-});
+/** The trip after importing `readings` into `contents`. */
+const imported = (contents: TripContents, readings: PhotoReading[], now = NOW): TripContents => importPhotos(contents, readings, now).contents;
 
-/** The log a photo became, new or updated. */
-function logOf(r: ImportResult, hash: string, contents: TripContents = empty): Log {
-  const p = [...contents.photos, ...r.photos].find((x) => x.contentHash === hash);
-  const log = [...r.updatedLogs, ...r.logs, ...contents.logs].find((l) => l.id === p?.logId);
-  if (!log) throw new Error(`no log for photo ${hash}`);
+function photoOf(c: TripContents, hash: string): Photo {
+  const p = c.photos.find((x) => x.contentHash === hash);
+  if (!p) throw new Error(`no photo ${hash}`);
+  return p;
+}
+function logOf(c: TripContents, hash: string): Log {
+  const id = photoOf(c, hash).logId;
+  const log = c.logs.find((l) => l.id === id);
+  if (!log) throw new Error(`photo ${hash} is in a log that is not in the trip`);
   return log;
 }
+/** Whether the photos `hashes` share one log. */
+const together = (c: TripContents, ...hashes: string[]) => new Set(hashes.map((h) => photoOf(c, h).logId)).size === 1;
+const photosIn = (c: TripContents, logId: LogId) => c.photos.filter((p) => p.logId === logId).map((p) => p.contentHash).sort();
 
-/** What the import left on a log: its place, how it was estimated, why it is on the to-do list. */
-const outcome = (log: Log) => ({ placeId: log.placeId, estimated: log.estimated, todo: log.todo ?? [] });
+/** What the import left for a photo: its log's place, its own estimate, its log's to-do reasons. */
+const outcome = (c: TripContents, hash: string) => ({ placeId: logOf(c, hash).placeId, estimated: photoOf(c, hash).estimated, todo: [...(logOf(c, hash).todo ?? [])].sort() });
+const placedAt = (placeId: PlaceId | undefined) => ({ placeId, estimated: undefined, todo: [] });
 const estimatedAt = (placeId: PlaceId | undefined) => ({ placeId, estimated: "neighbours", todo: [] });
 const toPlace = { placeId: undefined, estimated: undefined, todo: ["no-place"] };
 
-// ---- an existing trip, for neighbours that are already in it ----
+// ---- an existing trip, for logs and photos that are already in it ----
 
 const hotel: Place = { id: "hotel" as PlaceId, tripId, lat: 34.685, lng: 135.843, name: "Hotel", source: "search" };
-/** A log already in the trip at `hour:minute`, with a photo whose time came from `timeSource`, unless `photoless`. */
-function existing(id: string, hour: number, minute: number, fields: Partial<Log> = {}, timeSource: Photo["timeSource"] | "photoless" = "metadata") {
+type ExistingPhoto =
+  | "placed" // coordinates of its own, time from the photo: vouches for its log's place
+  | "unplaced" // no coordinates and not estimated
+  | "estimated" // no coordinates, estimated from its neighbours
+  | "file" // coordinates of its own, but its time came from the file
+  | "none"; // a log with no photo, as one written by hand
+/** A log already in the trip at `hour:minute`, holding one photo of the given kind. */
+function existing(id: string, hour: number, minute: number, fields: Partial<Log> = {}, kind: ExistingPhoto = "placed") {
   const log: Log = { id: id as LogId, tripId, time: { instant: instantAt(hour, minute), zone: plus9, zoneSource: "metadata" }, createdAt: 0, ...fields };
+  const base: Photo = { id: `photo-${id}` as PhotoId, tripId, logId: log.id, contentHash: `existing-${id}`, time: log.time, timeSource: "metadata", coords: nara };
   const photos: Photo[] =
-    timeSource === "photoless"
+    kind === "none"
       ? []
-      : [{ id: `photo-${id}` as PhotoId, tripId, logId: log.id, contentHash: `existing-${id}`, time: log.time, timeSource, coords: absent }];
+      : [
+          kind === "placed"
+            ? base
+            : kind === "file"
+              ? { ...base, timeSource: "file" }
+              : kind === "estimated"
+                ? { ...base, coords: absent, estimated: "neighbours" as const }
+                : { ...base, coords: absent },
+        ];
   return { log, photos };
 }
 function tripWith(...items: { log: Log; photos: Photo[] }[]): TripContents {
@@ -81,9 +104,9 @@ function tripWith(...items: { log: Log; photos: Photo[] }[]): TripContents {
 
 describe("importPhotos", () => {
   it("creates a log at the capture time read in the metadata's offset", () => {
-    const result = importPhotos(empty, [photo("a")], NOW);
-    expect(result.logs).toHaveLength(1);
-    expect(logOf(result, "a")).toMatchObject({
+    const after = imported(empty, [photo("a")]);
+    expect(after.logs).toHaveLength(1);
+    expect(logOf(after, "a")).toMatchObject({
       tripId,
       time: { instant: Date.UTC(2026, 9, 1, 3), zone: plus9, zoneSource: "metadata" },
       createdAt: NOW,
@@ -91,8 +114,8 @@ describe("importPhotos", () => {
   });
 
   it("takes the zone from the coordinates when the metadata has no offset, else the trip's", () => {
-    const result = importPhotos(empty, [photo("a", { offset: undefined, coordsZone: tokyo }), photo("b", { offset: undefined, coords: absent })], NOW);
-    expect([logOf(result, "a").time, logOf(result, "b").time]).toMatchObject([
+    const after = imported(empty, [photo("a", { offset: undefined, coordsZone: tokyo }), photo("b", { offset: undefined, coords: absent })]);
+    expect([photoOf(after, "a").time, photoOf(after, "b").time]).toMatchObject([
       { zoneSource: "coordinates", zone: tokyo },
       { zoneSource: "trip", zone: taipei },
     ]);
@@ -100,223 +123,499 @@ describe("importPhotos", () => {
 
   it("uses the file's modification time when there is no capture time, and puts the log on the to-do list", () => {
     const modifiedAt = Date.UTC(2026, 10, 5, 8);
-    const result = importPhotos(empty, [photo("a", { capturedAt: undefined, modifiedAt })], NOW);
-    expect(logOf(result, "a").time.instant).toBe(modifiedAt);
-    expect(result.photos[0]?.timeSource).toBe("file");
-    expect(logOf(result, "a").todo).toContain("time-from-file");
+    const after = imported(empty, [photo("a", { capturedAt: undefined, modifiedAt })]);
+    expect(logOf(after, "a").time.instant).toBe(modifiedAt);
+    expect(photoOf(after, "a").timeSource).toBe("file");
+    expect(logOf(after, "a").todo).toContain("time-from-file");
   });
 
   it("places a photo with a file time from its own coordinates, still asking about the time", () => {
     const result = importPhotos(empty, [photo("a", { capturedAt: undefined })], NOW);
-    expect(logOf(result, "a").placeId).toBeDefined();
-    expect(logOf(result, "a").todo).toEqual(["time-from-file"]);
+    expect(logOf(result.contents, "a").placeId).toBeDefined();
+    expect(logOf(result.contents, "a").todo).toEqual(["time-from-file"]);
     expect(result.summary).toMatchObject({ placed: 1, toPlace: 0 });
   });
 
-  it("keeps a walk across a large site one visit and one inferred place", () => {
-    const walk = [0, 40, 80, 120, 160].map((m, i) => photo(`p${String(i)}`, { capturedAt: at(12, i * 5), coords: north(m) }));
-    const result = importPhotos(empty, walk, NOW);
-    expect(result.places).toHaveLength(1);
-    expect(result.places[0]?.source).toBe("inferred");
-    expect(new Set(result.logs.map((l) => l.placeId))).toEqual(new Set([result.places[0]?.id]));
+  it("reports the photos it added, and only those, as new", () => {
+    const first = imported(empty, [photo("a", { capturedAt: at(9) })]);
+    const result = importPhotos(first, [photo("a", { capturedAt: at(9) }), photo("b", { capturedAt: at(15) })], NOW);
+    expect(result.newPhotoIds).toEqual([photoOf(result.contents, "b").id]);
   });
 
-  it("starts a new place for a visit farther off", () => {
-    const result = importPhotos(empty, [photo("a", { capturedAt: at(10) }), photo("b", { capturedAt: at(10, 5), coords: todaiji })], NOW);
-    expect(result.places).toHaveLength(2);
-    expect(logOf(result, "a").placeId).not.toBe(logOf(result, "b").placeId);
-  });
+  describe("visits", () => {
+    // "One log per visit": a visit's photos share one log, at its first photo's time.
+    it("puts photos close in place and time into one log at the first photo's time", () => {
+      const after = imported(empty, [photo("c", { capturedAt: at(12, 20), coords: naraNearby }), photo("a", { capturedAt: at(12) }), photo("b", { capturedAt: at(12, 10) })]);
+      expect(after.logs).toHaveLength(1);
+      expect(together(after, "a", "b", "c")).toBe(true);
+      expect(logOf(after, "a").time.instant).toBe(instantAt(12));
+    });
 
-  it("puts a later visit to the same spot at the same place", () => {
-    const result = importPhotos(empty, [photo("a", { capturedAt: at(9) }), photo("b", { capturedAt: at(12), coords: todaiji }), photo("c", { capturedAt: at(20), coords: naraNearby })], NOW);
-    expect(result.places).toHaveLength(2);
-    expect(logOf(result, "c").placeId).toBe(logOf(result, "a").placeId);
-  });
+    it("keeps a walk across a large site one visit: one log at one inferred place", () => {
+      const walk = [0, 40, 80, 120, 160].map((m, i) => photo(`p${String(i)}`, { capturedAt: at(12, i * 5), coords: north(m) }));
+      const after = imported(empty, walk);
+      expect(after.places).toHaveLength(1);
+      expect(after.places[0]?.source).toBe("inferred");
+      expect(after.logs).toHaveLength(1);
+      expect(after.logs[0]?.placeId).toBe(after.places[0]?.id);
+    });
 
-  it("reuses a place the user chose and leaves nothing to look at", () => {
-    const result = importPhotos({ ...empty, places: [hotel] }, [photo("a")], NOW);
-    expect(result.places).toEqual([]);
-    expect(outcome(logOf(result, "a"))).toEqual({ placeId: "hotel", estimated: undefined, todo: [] });
-  });
+    it("starts a new log at a new place for a visit farther off", () => {
+      const after = imported(empty, [photo("a", { capturedAt: at(10) }), photo("b", { capturedAt: at(10, 5), coords: todaiji })]);
+      expect(after.places).toHaveLength(2);
+      expect(after.logs).toHaveLength(2);
+      expect(logOf(after, "a").placeId).not.toBe(logOf(after, "b").placeId);
+    });
 
-  it("leaves a photo placed from its own coordinates off the to-do list and unmarked", () => {
-    const result = importPhotos(empty, [photo("a")], NOW);
-    expect(logOf(result, "a").estimated).toBeUndefined();
-    expect(logOf(result, "a").todo).toBeUndefined();
+    it("makes coming back to a spot a second log at the same place", () => {
+      const after = imported(empty, [photo("a", { capturedAt: at(9) }), photo("b", { capturedAt: at(12), coords: todaiji }), photo("c", { capturedAt: at(20), coords: naraNearby })]);
+      expect(after.places).toHaveLength(2);
+      expect(together(after, "a", "c")).toBe(false);
+      expect(logOf(after, "c").placeId).toBe(logOf(after, "a").placeId);
+    });
+
+    it("makes photos at one spot hours apart two logs at the same place", () => {
+      const after = imported(empty, [photo("a", { capturedAt: at(10) }), photo("b", { capturedAt: at(12), coords: naraNearby })]);
+      expect(after.places).toHaveLength(1);
+      expect(together(after, "a", "b")).toBe(false);
+    });
+
+    // timeline.md, "Layout": a visit past midnight stays in its first photo's day.
+    it("keeps a visit past midnight one log, at its first photo's time", () => {
+      const after = imported(empty, [photo("a", { capturedAt: at(23, 50) }), photo("b", { capturedAt: at(0, 10, 2) })]);
+      expect(together(after, "a", "b")).toBe(true);
+      expect(logOf(after, "a").time.instant).toBe(instantAt(23, 50));
+    });
+
+    // "Visits": grouping chains among photos placed from their own coordinates, so photos without
+    // coordinates taken during a visit, estimated or not, do not split it.
+    it("keeps one visit across photos without coordinates taken during it", () => {
+      const after = imported(empty, [
+        photo("a", { capturedAt: at(10) }),
+        photo("b", { capturedAt: at(10, 10), coords: absent }),
+        fromFile("f", 10, 12),
+        photo("s", { capturedAt: at(10, 14), coords: stripped }),
+        photo("c", { capturedAt: at(10, 25), coords: naraNearby }),
+      ]);
+      expect(together(after, "a", "b", "s", "c")).toBe(true);
+      expect(together(after, "a", "f")).toBe(false);
+      expect(after.places).toHaveLength(1);
+    });
+
+    // "Near an existing place": any photo of the visit, not only its first, decides.
+    it("points a whole visit at an existing place when a later photo of it is near that place", () => {
+      // A walk towards the hotel in 40 m steps: it starts 480 m away and ends at the hotel.
+      const walk = [480, 440, 400, 360, 320, 280, 240, 200, 160, 120, 80, 40, 0].map((m, i) => photo(`w${String(i)}`, { capturedAt: at(12, i * 4), coords: north(m) }));
+      const after = imported({ ...empty, places: [hotel] }, walk);
+      expect(after.logs).toHaveLength(1);
+      expect(after.places).toEqual([hotel]);
+      expect(logOf(after, "w0").placeId).toBe(hotel.id);
+    });
+
+    it("reuses a place the user chose and leaves nothing to look at", () => {
+      const after = imported({ ...empty, places: [hotel] }, [photo("a")]);
+      expect(after.places).toEqual([hotel]);
+      expect(outcome(after, "a")).toEqual(placedAt(hotel.id));
+    });
+
+    it("leaves a photo placed from its own coordinates off the to-do list and unmarked", () => {
+      const after = imported(empty, [photo("a")]);
+      expect(photoOf(after, "a").estimated).toBeUndefined();
+      expect(logOf(after, "a").todo).toBeUndefined();
+    });
   });
 
   it("tells stripped coordinates apart from missing ones, and with no neighbours places neither", () => {
-    const result = importPhotos(empty, [photo("a", { coords: stripped }), photo("b", { coords: absent })], NOW);
-    expect(result.photos.map((p) => [p.contentHash, p.coords.kind]).sort()).toEqual([
+    const after = imported(empty, [photo("a", { coords: stripped }), photo("b", { coords: absent })]);
+    expect(after.photos.map((p) => [p.contentHash, p.coords.kind]).sort()).toEqual([
       ["a", "stripped"],
       ["b", "absent"],
     ]);
-    expect([outcome(logOf(result, "a")), outcome(logOf(result, "b"))]).toEqual([toPlace, toPlace]);
+    expect([outcome(after, "a"), outcome(after, "b")]).toEqual([toPlace, toPlace]);
   });
 
   describe("a photo without coordinates", () => {
-    it("is estimated at the place its neighbours share when they are within an hour of each other", () => {
-      const result = importPhotos(empty, [photo("a", { capturedAt: at(10) }), photo("b", { capturedAt: at(10, 20), coords: absent }), photo("c", { capturedAt: at(10, 40), coords: naraNearby })], NOW);
-      expect(outcome(logOf(result, "b"))).toEqual(estimatedAt(logOf(result, "a").placeId));
+    it("joins the log of the earlier of its neighbours when they share a place within an hour, marked estimated", () => {
+      // a and c are 40 minutes apart: two visits at one place.
+      const after = imported(empty, [photo("a", { capturedAt: at(10) }), photo("b", { capturedAt: at(10, 20), coords: absent }), photo("c", { capturedAt: at(10, 40), coords: naraNearby })]);
+      expect(together(after, "a", "b")).toBe(true);
+      expect(together(after, "b", "c")).toBe(false);
+      expect(outcome(after, "b")).toEqual(estimatedAt(logOf(after, "a").placeId));
+      expect(photoOf(after, "a").estimated).toBeUndefined();
+    });
+
+    it("joins its visit's log when its neighbours are one visit, the only photo marked", () => {
+      const after = imported(empty, [photo("a", { capturedAt: at(10) }), photo("b", { capturedAt: at(10, 10), coords: absent }), photo("c", { capturedAt: at(10, 20) })]);
+      expect(after.logs).toHaveLength(1);
+      expect(after.photos.filter((p) => p.estimated !== undefined).map((p) => p.contentHash)).toEqual(["b"]);
     });
 
     it("is estimated when its neighbours are exactly an hour apart", () => {
-      const result = importPhotos(empty, [photo("a", { capturedAt: at(10) }), photo("b", { capturedAt: at(10, 30), coords: absent }), photo("c", { capturedAt: at(11) })], NOW);
-      expect(logOf(result, "b").estimated).toBe("neighbours");
+      const after = imported(empty, [photo("a", { capturedAt: at(10) }), photo("b", { capturedAt: at(10, 30), coords: absent }), photo("c", { capturedAt: at(11) })]);
+      expect(photoOf(after, "b").estimated).toBe("neighbours");
     });
 
     it("keeps its own zone when estimated, not the place's", () => {
-      const result = importPhotos(
+      const after = imported(
         empty,
         // 09:20 in Taipei is 10:20 at +09:00, between the two.
         [photo("a", { capturedAt: at(10), coordsZone: tokyo }), photo("b", { capturedAt: at(9, 20), coords: absent, offset: undefined }), photo("c", { capturedAt: at(10, 40), coordsZone: tokyo })],
-        NOW,
       );
-      expect(logOf(result, "b").estimated).toBe("neighbours");
-      expect(logOf(result, "b").time).toMatchObject({ zone: taipei, zoneSource: "trip" });
+      expect(photoOf(after, "b").estimated).toBe("neighbours");
+      expect(photoOf(after, "b").time).toMatchObject({ zone: taipei, zoneSource: "trip" });
     });
 
     it("goes on the to-do list when its neighbours are at different places", () => {
-      const result = importPhotos(empty, [photo("a", { capturedAt: at(10) }), photo("b", { capturedAt: at(10, 5), coords: absent }), photo("c", { capturedAt: at(10, 10), coords: todaiji })], NOW);
-      expect(outcome(logOf(result, "b"))).toEqual(toPlace);
+      const after = imported(empty, [photo("a", { capturedAt: at(10) }), photo("b", { capturedAt: at(10, 5), coords: absent }), photo("c", { capturedAt: at(10, 10), coords: todaiji })]);
+      expect(outcome(after, "b")).toEqual(toPlace);
+      expect(together(after, "a", "b") || together(after, "b", "c")).toBe(false);
     });
 
     it("goes on the to-do list with a neighbour on one side only", () => {
-      const before = importPhotos(empty, [photo("a", { capturedAt: at(10) }), photo("b", { capturedAt: at(10, 20), coords: absent })], NOW);
-      const after = importPhotos(empty, [photo("b", { capturedAt: at(10, 20), coords: absent }), photo("c", { capturedAt: at(10, 40) })], NOW);
-      expect([outcome(logOf(before, "b")), outcome(logOf(after, "b"))]).toEqual([toPlace, toPlace]);
+      const before = imported(empty, [photo("a", { capturedAt: at(10) }), photo("b", { capturedAt: at(10, 20), coords: absent })]);
+      const after = imported(empty, [photo("b", { capturedAt: at(10, 20), coords: absent }), photo("c", { capturedAt: at(10, 40) })]);
+      expect([outcome(before, "b"), outcome(after, "b")]).toEqual([toPlace, toPlace]);
     });
 
     it("goes on the to-do list when neighbours at one place are more than an hour apart, as the hotel morning and night", () => {
-      const result = importPhotos(empty, [photo("a", { capturedAt: at(8) }), photo("b", { capturedAt: at(14), coords: absent }), photo("c", { capturedAt: at(21), coords: naraNearby })], NOW);
-      expect(outcome(logOf(result, "b"))).toEqual(toPlace);
-      const justOver = importPhotos(empty, [photo("a", { capturedAt: at(10) }), photo("b", { capturedAt: at(10, 30), coords: absent }), photo("c", { capturedAt: at(11, 1) })], NOW);
-      expect(outcome(logOf(justOver, "b"))).toEqual(toPlace);
+      const day = imported(empty, [photo("a", { capturedAt: at(8) }), photo("b", { capturedAt: at(14), coords: absent }), photo("c", { capturedAt: at(21), coords: naraNearby })]);
+      expect(outcome(day, "b")).toEqual(toPlace);
+      const justOver = imported(empty, [photo("a", { capturedAt: at(10) }), photo("b", { capturedAt: at(10, 30), coords: absent }), photo("c", { capturedAt: at(11, 1) })]);
+      expect(outcome(justOver, "b")).toEqual(toPlace);
     });
 
-    it("is judged with the rest of a burst without coordinates, all estimated together", () => {
+    it("is judged with the rest of a burst without coordinates, all estimated into the same log", () => {
       const burst = ["b1", "b2", "b3"].map((h, i) => photo(h, { capturedAt: at(10, 10 + i * 10), coords: absent }));
-      const result = importPhotos(empty, [photo("a", { capturedAt: at(10) }), ...burst, photo("c", { capturedAt: at(10, 45) })], NOW);
-      const place = logOf(result, "a").placeId;
-      expect(["b1", "b2", "b3"].map((h) => outcome(logOf(result, h)))).toEqual([estimatedAt(place), estimatedAt(place), estimatedAt(place)]);
+      const after = imported(empty, [photo("a", { capturedAt: at(10) }), ...burst, photo("c", { capturedAt: at(10, 45) })]);
+      const place = logOf(after, "a").placeId;
+      expect(together(after, "a", "b1", "b2", "b3")).toBe(true);
+      expect(["b1", "b2", "b3"].map((h) => outcome(after, h))).toEqual([estimatedAt(place), estimatedAt(place), estimatedAt(place)]);
     });
 
     it("counts as stripped or missing alike: a stripped photo estimated is not on the to-do list", () => {
-      const result = importPhotos(empty, [photo("a", { capturedAt: at(10) }), photo("b", { capturedAt: at(10, 20), coords: stripped }), photo("c", { capturedAt: at(10, 40) })], NOW);
-      expect(outcome(logOf(result, "b"))).toEqual(estimatedAt(logOf(result, "a").placeId));
+      const after = imported(empty, [photo("a", { capturedAt: at(10) }), photo("b", { capturedAt: at(10, 20), coords: stripped }), photo("c", { capturedAt: at(10, 40) })]);
+      expect(outcome(after, "b")).toEqual(estimatedAt(logOf(after, "a").placeId));
     });
 
-    it("is never estimated when its time came from the file", () => {
-      const result = importPhotos(
-        empty,
-        [photo("a", { capturedAt: at(10) }), photo("b", { capturedAt: undefined, coords: absent, modifiedAt: instantAt(10, 20) }), photo("c", { capturedAt: at(10, 40) })],
-        NOW,
-      );
-      const log = logOf(result, "b");
-      expect(log.placeId).toBeUndefined();
-      expect(log.estimated).toBeUndefined();
-      expect([...(log.todo ?? [])].sort()).toEqual(["no-place", "time-from-file"]);
+    it("is never estimated when its time came from the file, and stays in a log of its own", () => {
+      const after = imported(empty, [photo("a", { capturedAt: at(10) }), fromFile("f", 10, 20), photo("c", { capturedAt: at(10, 40) })]);
+      expect(photosIn(after, logOf(after, "f").id)).toEqual(["f"]);
+      expect(logOf(after, "f").placeId).toBeUndefined();
+      expect(photoOf(after, "f").estimated).toBeUndefined();
+      expect([...(logOf(after, "f").todo ?? [])].sort()).toEqual(["no-place", "time-from-file"]);
     });
   });
 
   describe("neighbours that vouch for a place", () => {
-    it("include logs already in the trip", () => {
+    it("include photos already in the trip, joining their log", () => {
       const trip = tripWith(existing("before", 10, 0, { placeId: hotel.id }));
-      const result = importPhotos(trip, [photo("b", { capturedAt: at(10, 20), coords: absent }), photo("c", { capturedAt: at(10, 40) })], NOW);
-      expect(outcome(logOf(result, "b"))).toEqual(estimatedAt(hotel.id));
+      const after = imported(trip, [photo("b", { capturedAt: at(10, 20), coords: absent }), photo("c", { capturedAt: at(10, 40) })]);
+      expect(logOf(after, "b").id).toBe("before");
+      expect(outcome(after, "b")).toEqual(estimatedAt(hotel.id));
     });
 
-    it("include a log the user placed by hand", () => {
-      const trip = tripWith(existing("written", 10, 0, { placeId: hotel.id, description: "Breakfast" }, "photoless"));
-      const result = importPhotos(trip, [photo("b", { capturedAt: at(10, 20), coords: absent }), photo("c", { capturedAt: at(10, 40) })], NOW);
-      expect(outcome(logOf(result, "b"))).toEqual(estimatedAt(hotel.id));
+    // "No coordinates": a log the user wrote vouches at its own time, but an import never puts
+    // photos into it; the photo joins the later neighbour's log instead.
+    it("include a log the user placed by hand, at its own time, the photo joining the later neighbour's log", () => {
+      const written = existing("written", 10, 0, { placeId: hotel.id, description: "Breakfast" }, "none");
+      const trip = tripWith(written);
+      const after = imported(trip, [photo("b", { capturedAt: at(10, 20), coords: absent }), photo("c", { capturedAt: at(10, 40) })]);
+      expect(together(after, "b", "c")).toBe(true);
+      expect(outcome(after, "b")).toEqual(estimatedAt(hotel.id));
+      expect(after.logs).toContainEqual(written.log);
+      expect(photosIn(after, written.log.id)).toEqual([]);
     });
 
-    it("leave out an estimated log, looking past it", () => {
-      const trip = tripWith(existing("guessed", 10, 0, { placeId: hotel.id, estimated: "neighbours" }));
-      const result = importPhotos(trip, [photo("b", { capturedAt: at(10, 20), coords: absent }), photo("c", { capturedAt: at(10, 40) })], NOW);
-      expect(outcome(logOf(result, "b"))).toEqual(toPlace);
+    it("give the photo a log of its own at that place when both neighbours are logs the user wrote", () => {
+      const morning = existing("morning", 10, 0, { placeId: hotel.id, description: "Breakfast" }, "none");
+      const noon = existing("noon", 10, 40, { placeId: hotel.id, description: "Checked out" }, "none");
+      const after = imported(tripWith(morning, noon), [photo("b", { capturedAt: at(10, 20), coords: absent })]);
+      expect(outcome(after, "b")).toEqual(estimatedAt(hotel.id));
+      expect([morning.log.id, noon.log.id]).not.toContain(logOf(after, "b").id);
+      expect(photosIn(after, logOf(after, "b").id)).toEqual(["b"]);
+      expect(logOf(after, "b").time.instant).toBe(instantAt(10, 20));
+      expect(after.logs).toContainEqual(morning.log);
+      expect(after.logs).toContainEqual(noon.log);
     });
 
-    it("leave out a log whose time came from the file", () => {
-      const result = importPhotos(
-        empty,
-        [photo("a", { capturedAt: undefined, modifiedAt: instantAt(10) }), photo("b", { capturedAt: at(10, 20), coords: absent }), photo("c", { capturedAt: at(10, 40) })],
-        NOW,
-      );
-      expect(outcome(logOf(result, "b"))).toEqual(toPlace);
+    // Since the log the user wrote took no photos, it still vouches, and still breaks a chain,
+    // in every later import, exactly as it did before the first.
+    it("keep a log the user placed by hand vouching after an import estimated a photo next to it", () => {
+      const written = existing("written", 10, 0, { placeId: hotel.id }, "none");
+      const first = imported(tripWith(written), [photo("b", { capturedAt: at(10, 20), coords: absent }), photo("c", { capturedAt: at(10, 40) })]);
+      const later = [photo("e", { capturedAt: at(9, 20) }), photo("d", { capturedAt: at(9, 40), coords: absent })];
+
+      const after = imported(first, later, NOW + 1);
+      const untouched = imported(tripWith(written), later);
+      expect(outcome(untouched, "d")).toEqual(estimatedAt(hotel.id));
+      expect(outcome(after, "d")).toEqual(outcome(untouched, "d"));
+      expect(together(after, "d", "e")).toBe(true);
+      expect(after.logs).toContainEqual(written.log);
+      expect(photosIn(after, written.log.id)).toEqual([]);
     });
 
-    it("leave out an existing log whose photo's time came from the file", () => {
+    it("keep a log the user placed by hand breaking a chain after an import estimated a photo next to it", () => {
+      const written = existing("written", 10, 0, { placeId: hotel.id }, "none");
+      const first = imported(tripWith(written), [photo("b", { capturedAt: at(10, 20), coords: absent }), photo("c", { capturedAt: at(10, 40) })]);
+      const after = imported(first, [photo("u1", { capturedAt: at(9, 58), coords: absent }), photo("u2", { capturedAt: at(10, 2), coords: absent })], NOW + 1);
+      expect(together(after, "u1", "u2")).toBe(false);
+      expect(photosIn(after, written.log.id)).toEqual([]);
+    });
+
+    it("leave out an estimated photo, looking past it", () => {
+      const trip = tripWith(existing("guessed", 10, 0, { placeId: hotel.id }, "estimated"));
+      const after = imported(trip, [photo("b", { capturedAt: at(10, 20), coords: absent }), photo("c", { capturedAt: at(10, 40) })]);
+      expect(outcome(after, "b")).toEqual(toPlace);
+    });
+
+    it("leave out a photo whose time came from the file, even with coordinates", () => {
+      const after = imported(empty, [fromFile("f", 10, 0, nara), photo("b", { capturedAt: at(10, 20), coords: absent }), photo("c", { capturedAt: at(10, 40) })]);
+      expect(outcome(after, "b")).toEqual(toPlace);
+    });
+
+    it("leave out an existing photo whose time came from the file", () => {
       const trip = tripWith(existing("copied", 10, 0, { placeId: hotel.id, todo: ["time-from-file"] }, "file"));
-      const result = importPhotos(trip, [photo("b", { capturedAt: at(10, 20), coords: absent }), photo("c", { capturedAt: at(10, 40) })], NOW);
-      expect(outcome(logOf(result, "b"))).toEqual(toPlace);
+      const after = imported(trip, [photo("b", { capturedAt: at(10, 20), coords: absent }), photo("c", { capturedAt: at(10, 40) })]);
+      expect(outcome(after, "b")).toEqual(toPlace);
     });
   });
 
-  describe("logs an earlier import left", () => {
-    it("are estimated by a later import that brings their missing neighbour", () => {
-      const first = importPhotos(empty, [photo("b", { capturedAt: at(10, 20), coords: absent }), photo("c", { capturedAt: at(10, 40) })], NOW);
-      const trip = apply(empty, first);
-      expect(outcome(logOf(first, "b"))).toEqual(toPlace);
+  describe("photos that cannot be placed", () => {
+    it("share one log on the to-do list while each is within five minutes of the one before", () => {
+      const after = imported(empty, [photo("u1", { capturedAt: at(15), coords: absent }), photo("u2", { capturedAt: at(15, 4), coords: stripped }), photo("u3", { capturedAt: at(15, 8), coords: absent })]);
+      expect(after.logs).toHaveLength(1);
+      expect(together(after, "u1", "u2", "u3")).toBe(true);
+      expect(outcome(after, "u1")).toEqual(toPlace);
+      expect(logOf(after, "u1").time.instant).toBe(instantAt(15));
+    });
 
-      const second = importPhotos(trip, [photo("a", { capturedAt: at(10) })], NOW + 1);
-      expect(second.updatedLogs.map((l) => l.id)).toEqual([logOf(first, "b").id]);
-      expect(outcome(logOf(second, "b", trip))).toEqual(estimatedAt(logOf(first, "c").placeId));
+    it("start a new log after a gap of more than five minutes", () => {
+      const after = imported(empty, [photo("u1", { capturedAt: at(15), coords: absent }), photo("u2", { capturedAt: at(15, 6), coords: absent })]);
+      expect(together(after, "u1", "u2")).toBe(false);
+      expect([outcome(after, "u1"), outcome(after, "u2")]).toEqual([toPlace, toPlace]);
+    });
+
+    it("start a new log after a photo placed from its own coordinates between them", () => {
+      const after = imported(empty, [photo("u1", { capturedAt: at(15), coords: absent }), photo("p", { capturedAt: at(15, 2), coords: todaiji }), photo("u2", { capturedAt: at(15, 4), coords: absent })]);
+      expect(together(after, "u1", "u2")).toBe(false);
+      expect([outcome(after, "u1"), outcome(after, "u2")]).toEqual([toPlace, toPlace]);
+    });
+
+    it("start a new log after a log the user placed by hand between them", () => {
+      const trip = tripWith(existing("written", 15, 2, { placeId: hotel.id, description: "Tea" }, "none"));
+      const after = imported(trip, [photo("u1", { capturedAt: at(15), coords: absent }), photo("u2", { capturedAt: at(15, 4), coords: absent })]);
+      expect(together(after, "u1", "u2")).toBe(false);
+      expect(photosIn(after, "written" as LogId)).toEqual([]);
+    });
+
+    it("stay together across a photo whose time came from the file, which keeps a log of its own", () => {
+      const after = imported(empty, [photo("u1", { capturedAt: at(15), coords: absent }), fromFile("f", 15, 2), photo("u2", { capturedAt: at(15, 4), coords: absent })]);
+      expect(together(after, "u1", "u2")).toBe(true);
+      expect(photosIn(after, logOf(after, "f").id)).toEqual(["f"]);
+    });
+  });
+
+  describe("a photo whose time came from the file", () => {
+    it("is a log of its own, even a minute from another one", () => {
+      const after = imported(empty, [fromFile("f1", 15, 0), fromFile("f2", 15, 1)]);
+      expect(together(after, "f1", "f2")).toBe(false);
+    });
+
+    it("is placed from its own coordinates at an existing place nearby, in a log of its own", () => {
+      const after = imported(empty, [photo("a", { capturedAt: at(10) }), fromFile("f", 10, 5, naraNearby), photo("c", { capturedAt: at(10, 10) })]);
+      expect(together(after, "a", "c")).toBe(true);
+      expect(photosIn(after, logOf(after, "f").id)).toEqual(["f"]);
+      expect(outcome(after, "f")).toEqual({ placeId: logOf(after, "a").placeId, estimated: undefined, todo: ["time-from-file"] });
+    });
+  });
+
+  describe("later imports", () => {
+    it("add a visit's photo to the existing log at its place within the visit's gap", () => {
+      const first = imported(empty, [photo("a", { capturedAt: at(10) })]);
+      const result = importPhotos(first, [photo("b", { capturedAt: at(10, 10), coords: naraNearby })], NOW + 1);
+      expect(result.contents.logs).toHaveLength(1);
+      expect(logOf(result.contents, "b").id).toBe(logOf(first, "a").id);
+      expect(result.summary).toMatchObject({ selected: 1, placed: 1 });
+    });
+
+    it("move a log's time to its earliest photo when an earlier photo joins it, keeping the log", () => {
+      const first = imported(empty, [photo("a", { capturedAt: at(10, 10) })]);
+      const after = imported(first, [photo("z", { capturedAt: at(10), coords: naraNearby })], NOW + 1);
+      expect(logOf(after, "z").id).toBe(logOf(first, "a").id);
+      expect(logOf(after, "z").time.instant).toBe(instantAt(10));
+    });
+
+    it("start a new log at the same place when no photo of the existing log is within the visit's gap", () => {
+      const first = imported(empty, [photo("a", { capturedAt: at(10) })]);
+      const after = imported(first, [photo("b", { capturedAt: at(14), coords: naraNearby })], NOW + 1);
+      expect(together(after, "a", "b")).toBe(false);
+      expect(logOf(after, "b").placeId).toBe(logOf(after, "a").placeId);
+    });
+
+    it("add a photo two existing logs could take to the earlier one, never merging the two", () => {
+      // a and c were two visits, 40 minutes apart; b would have bridged them.
+      const first = imported(empty, [photo("a", { capturedAt: at(10) }), photo("c", { capturedAt: at(10, 40) })]);
+      const after = imported(first, [photo("b", { capturedAt: at(10, 20), coords: naraNearby })], NOW + 1);
+      expect(together(after, "a", "b")).toBe(true);
+      expect(together(after, "b", "c")).toBe(false);
+      expect(after.logs).toHaveLength(2);
+    });
+
+    // "One log per visit": the gap is measured to a photo in the log placed from its own
+    // coordinates, never to one estimated into it.
+    it("never add a visit to a log whose only photo near it in time is estimated", () => {
+      const lunch = existing("lunch", 10, 0, { placeId: hotel.id });
+      const guessed: Photo = {
+        id: "photo-guessed" as PhotoId,
+        tripId,
+        logId: lunch.log.id,
+        contentHash: "existing-guessed",
+        time: { instant: instantAt(10, 40), zone: plus9, zoneSource: "metadata" },
+        timeSource: "metadata",
+        coords: absent,
+        estimated: "neighbours",
+      };
+      const trip = tripWith({ log: lunch.log, photos: [...lunch.photos, guessed] });
+      // b is 20 minutes after the estimated photo and an hour after the placed one.
+      const after = imported(trip, [photo("b", { capturedAt: at(11), coords: naraNearby })]);
+      expect(logOf(after, "b").id).not.toBe(lunch.log.id);
+      expect(outcome(after, "b")).toEqual(placedAt(hotel.id));
+      expect(photosIn(after, lunch.log.id)).toEqual(["existing-guessed", "existing-lunch"]);
+    });
+
+    it("never add photos to a log whose time came from the file", () => {
+      const first = imported(empty, [fromFile("f", 10, 0, nara)]);
+      const after = imported(first, [photo("b", { capturedAt: at(10, 5), coords: naraNearby })], NOW + 1);
+      expect(together(after, "f", "b")).toBe(false);
+      expect(outcome(after, "b")).toEqual(placedAt(logOf(after, "f").placeId));
+    });
+
+    it("never change what the user wrote on a log or the place it is at when adding photos to it", () => {
+      const trip = tripWith(existing("lunch", 10, 0, { placeId: hotel.id, description: "Lunch" }));
+      const after = imported(trip, [photo("b", { capturedAt: at(10, 10), coords: naraNearby })]);
+      expect(logOf(after, "b")).toMatchObject({ id: "lunch", placeId: hotel.id, description: "Lunch" });
+      expect(logOf(after, "b").time.instant).toBe(instantAt(10));
+    });
+
+    it("move a photo an earlier import left unplaced into the log it is estimated into, removing the emptied log", () => {
+      const first = imported(empty, [photo("b", { capturedAt: at(10, 20), coords: absent }), photo("c", { capturedAt: at(10, 40) })]);
+      expect(outcome(first, "b")).toEqual(toPlace);
+      const leftIn = logOf(first, "b").id;
+
+      const after = imported(first, [photo("a", { capturedAt: at(10) })], NOW + 1);
+      expect(together(after, "a", "b")).toBe(true);
+      expect(outcome(after, "b")).toEqual(estimatedAt(logOf(first, "c").placeId));
+      expect(after.logs.map((l) => l.id)).not.toContain(leftIn);
     });
 
     // "After import": the summary says how many photos an earlier import left that this one placed.
-    it("are counted in the summary of the import that estimated them, apart from its own photos", () => {
+    it("count photos an earlier import left that they estimated apart from their own", () => {
       const first = importPhotos(empty, [photo("b", { capturedAt: at(10, 20), coords: absent }), photo("c", { capturedAt: at(10, 40) })], NOW);
       expect(first.summary.estimatedEarlier).toBe(0);
 
-      const second = importPhotos(apply(empty, first), [photo("a", { capturedAt: at(10) })], NOW + 1);
-      expect(second.summary).toMatchObject({ selected: 1, placed: 1, estimatedEarlier: 1, toPlace: 0 });
+      const second = importPhotos(first.contents, [photo("a", { capturedAt: at(10) })], NOW + 1);
+      expect(second.summary).toMatchObject({ selected: 1, placed: 1, estimated: 0, estimatedEarlier: 1, toPlace: 0 });
+      expect(second.newPhotoIds).toEqual([photoOf(second.contents, "a").id]);
     });
 
-    it("end as they would have if all photos were imported together", () => {
+    it("place a camera's photos imported first once the phone's photos arrive", () => {
       const camera = [photo("b", { capturedAt: at(10, 20), coords: absent }), photo("d", { capturedAt: at(15), coords: absent })];
       const phone = [photo("a", { capturedAt: at(10) }), photo("c", { capturedAt: at(10, 40) }), photo("e", { capturedAt: at(18), coords: todaiji })];
-      const together = apply(empty, importPhotos(empty, [...camera, ...phone], NOW));
-      const first = apply(empty, importPhotos(empty, camera, NOW));
-      const split = apply(first, importPhotos(first, phone, NOW));
-      // Place identifiers depend on which photo made the place; compare what each log was left with.
-      const shape = (c: TripContents) =>
-        ["a", "b", "c", "d", "e"].map((h) => {
-          const log = c.logs.find((l) => l.id === c.photos.find((p) => p.contentHash === h)?.logId);
-          return { hasPlace: log?.placeId !== undefined, estimated: log?.estimated, todo: log?.todo ?? [] };
-        });
-      expect(shape(split)).toEqual(shape(together));
+      const first = imported(empty, camera);
+      const after = imported(first, phone, NOW + 1);
+
+      expect(together(after, "a", "b")).toBe(true);
+      expect(outcome(after, "b")).toEqual(estimatedAt(logOf(after, "a").placeId));
+      // d's neighbours are at different places: it stays on the list.
+      expect(outcome(after, "d")).toEqual(toPlace);
+      expect(after.logs.every((l) => photosIn(after, l.id).length > 0)).toBe(true);
     });
 
-    it("are left alone once the user dealt with them", () => {
-      // No marks: a note written by hand, or a log whose to-do the user cleared.
-      const trip = tripWith(existing("note", 10, 20, {}, "photoless"), existing("cleared", 10, 25));
-      const result = importPhotos(trip, [photo("a", { capturedAt: at(10) }), photo("c", { capturedAt: at(10, 40) })], NOW);
-      expect(result.updatedLogs).toEqual([]);
+    it("add a new photo that cannot be placed to an earlier to-do log it chains with", () => {
+      const first = imported(empty, [photo("u1", { capturedAt: at(15), coords: absent })]);
+      const after = imported(first, [photo("u2", { capturedAt: at(15, 3), coords: absent })], NOW + 1);
+      expect(after.logs).toHaveLength(1);
+      expect(logOf(after, "u2").id).toBe(logOf(first, "u1").id);
+      expect(outcome(after, "u2")).toEqual(toPlace);
     });
 
-    it("are left alone when on the list only for a reason other than no place", () => {
-      const trip = tripWith(existing("newer", 10, 20, { todo: ["other"] }));
+    it("merge two to-do logs a new photo bridges into the earlier one's log, removing the later", () => {
+      const first = imported(empty, [photo("u1", { capturedAt: at(15), coords: absent }), photo("u3", { capturedAt: at(15, 8), coords: absent })]);
+      expect(first.logs).toHaveLength(2);
+      const after = imported(first, [photo("u2", { capturedAt: at(15, 4), coords: absent })], NOW + 1);
+      expect(after.logs).toHaveLength(1);
+      expect(logOf(after, "u3").id).toBe(logOf(first, "u1").id);
+      expect(together(after, "u1", "u2", "u3")).toBe(true);
+    });
+
+    it("split a to-do log where a new photo placed from its own coordinates falls between its photos", () => {
+      const first = imported(empty, [photo("u1", { capturedAt: at(15), coords: absent }), photo("u2", { capturedAt: at(15, 4), coords: absent })]);
+      expect(together(first, "u1", "u2")).toBe(true);
+      const after = imported(first, [photo("p", { capturedAt: at(15, 2), coords: todaiji })], NOW + 1);
+      expect(together(after, "u1", "u2")).toBe(false);
+      expect([outcome(after, "u1"), outcome(after, "u2")]).toEqual([toPlace, toPlace]);
+      expect(after.logs.every((l) => photosIn(after, l.id).length > 0)).toBe(true);
+    });
+
+    // "Later imports fill in, never undo": what an earlier import estimated stays, even where
+    // importing everything at once would have decided differently.
+    it("never undo an earlier estimate", () => {
+      const first = imported(empty, [photo("a", { capturedAt: at(10) }), photo("b", { capturedAt: at(10, 20), coords: absent }), photo("c", { capturedAt: at(10, 40) })]);
+      const after = imported(first, [photo("x", { capturedAt: at(10, 25), coords: todaiji })], NOW + 1);
+      expect(together(after, "a", "b")).toBe(true);
+      expect(outcome(after, "b")).toEqual(outcome(first, "b"));
+    });
+
+    it("leave a log's photos alone once the user dealt with it", () => {
+      // No marks: a note written by hand, and a log whose to-do the user cleared.
+      const note = existing("note", 10, 25, {}, "none");
+      const trip = tripWith(note, existing("cleared", 10, 20, {}, "unplaced"));
       const result = importPhotos(trip, [photo("a", { capturedAt: at(10) }), photo("c", { capturedAt: at(10, 40) })], NOW);
-      expect(result.updatedLogs).toEqual([]);
+      expect(logOf(result.contents, "existing-cleared").id).toBe("cleared");
+      expect(photoOf(result.contents, "existing-cleared").estimated).toBeUndefined();
+      expect(result.contents.logs).toContainEqual(note.log);
+      expect(result.summary.estimatedEarlier).toBe(0);
+    });
+
+    it("never take photos from a log with a description, even one still on the to-do list", () => {
+      const trip = tripWith(existing("ramen", 10, 20, { description: "Ramen", todo: ["no-place"] }, "unplaced"));
+      const after = imported(trip, [photo("a", { capturedAt: at(10) }), photo("c", { capturedAt: at(10, 40) })]);
+      expect(logOf(after, "existing-ramen")).toMatchObject({ id: "ramen", description: "Ramen" });
+    });
+
+    it("leave a log alone when it is on the list only for a reason other than no place", () => {
+      const trip = tripWith(existing("newer", 10, 20, { todo: ["other"] }, "unplaced"));
+      const after = imported(trip, [photo("a", { capturedAt: at(10) }), photo("c", { capturedAt: at(10, 40) })]);
+      expect(logOf(after, "existing-newer").id).toBe("newer");
+      expect(photoOf(after, "existing-newer").estimated).toBeUndefined();
+    });
+
+    it("leave a photo whose time came from the file where it is, unplaced", () => {
+      const first = imported(empty, [fromFile("f", 10, 20)]);
+      const after = imported(first, [photo("a", { capturedAt: at(10) }), photo("c", { capturedAt: at(10, 40) })], NOW + 1);
+      expect(logOf(after, "f").id).toBe(logOf(first, "f").id);
+      expect(photosIn(after, logOf(after, "f").id)).toEqual(["f"]);
+      expect(outcome(after, "f")).toEqual(outcome(first, "f"));
     });
   });
 
-  it("creates one log for the same photo selected twice or already in the trip", () => {
+  it("creates one photo for the same photo selected twice or already in the trip, changing nothing the second time", () => {
     const first = importPhotos(empty, [photo("a"), photo("a")], NOW);
-    expect(first.logs).toHaveLength(1);
+    expect(first.contents.photos).toHaveLength(1);
     expect(first.summary.duplicates).toBe(1);
-    const again = importPhotos(apply(empty, first), [photo("a")], NOW);
-    expect(again.logs).toEqual([]);
+    const again = importPhotos(first.contents, [photo("a")], NOW);
+    expect(again.contents).toEqual(first.contents);
+    expect(again.newPhotoIds).toEqual([]);
     expect(again.summary.duplicates).toBe(1);
   });
 
+  // "After import": the summary counts photos, not logs.
   it("summarizes photos placed from their coordinates, estimated, left to place and already there", () => {
     const result = importPhotos(
       empty,
       [
         photo("a", { capturedAt: at(10) }),
+        photo("a2", { capturedAt: at(10, 5), coords: naraNearby }),
         photo("b", { capturedAt: at(10, 20), coords: stripped }),
         photo("c", { capturedAt: at(10, 40) }),
         photo("d", { capturedAt: at(15), coords: absent }),
@@ -325,7 +624,7 @@ describe("importPhotos", () => {
       ],
       NOW,
     );
-    expect(result.summary).toEqual({ selected: 6, placed: 2, estimated: 1, toPlace: 2, duplicates: 1, estimatedEarlier: 0 });
+    expect(result.summary).toEqual({ selected: 7, placed: 3, estimated: 1, toPlace: 2, duplicates: 1, estimatedEarlier: 0 });
   });
 });
 
@@ -338,7 +637,7 @@ describe("importPhotos properties", () => {
   const reading = fc.record({
     contentHash: fc.constantFrom("a", "b", "c", "d", "e", "f", "g", "h"),
     capturedAt: fc.option(
-      fc.record({ year: fc.constant(2026), month: fc.constant(10), day: fc.integer({ min: 1, max: 3 }), hour: fc.integer({ min: 0, max: 23 }), minute: fc.constantFrom(0, 20, 40), second: fc.constant(0) }),
+      fc.record({ year: fc.constant(2026), month: fc.constant(10), day: fc.integer({ min: 1, max: 3 }), hour: fc.integer({ min: 0, max: 23 }), minute: fc.constantFrom(0, 3, 20, 40), second: fc.constant(0) }),
       { nil: undefined },
     ),
     offset: fc.option(fc.constant(plus9), { nil: undefined }),
@@ -351,9 +650,11 @@ describe("importPhotos properties", () => {
   it("changes nothing when the same photos are imported again", () => {
     fc.assert(
       fc.property(selection, (photos) => {
-        const once = apply(empty, importPhotos(empty, photos, NOW));
+        const once = imported(empty, photos);
         const again = importPhotos(once, photos, NOW + 1);
-        expect([again.places, again.logs, again.updatedLogs, again.photos]).toEqual([[], [], [], []]);
+        expect(again.contents).toEqual(once);
+        expect(again.newPhotoIds).toEqual([]);
+        expect(again.summary.duplicates).toBe(photos.length);
       }),
     );
   });
@@ -362,6 +663,30 @@ describe("importPhotos properties", () => {
     fc.assert(
       fc.property(selection.chain((photos) => fc.tuple(fc.constant(photos), fc.shuffledSubarray(photos, { minLength: photos.length }))), ([photos, shuffled]) => {
         expect(importPhotos(empty, shuffled, NOW)).toEqual(importPhotos(empty, photos, NOW));
+      }),
+    );
+  });
+
+  // principles.md, "Never trust metadata": a photo is not dropped and not silently placed.
+  // concepts.md, "Invariants" and "Photo": a photo belongs to exactly one log, and a log's time is
+  // its earliest photo's. photo-import.md: a log an import made is never left with no photos.
+  it("keeps every photo, in a log at its earliest photo's time, placed only from its coordinates or by a marked estimate", () => {
+    fc.assert(
+      fc.property(selection, fc.nat(), (photos, cut) => {
+        const split = cut % (photos.length + 1);
+        const after = imported(imported(empty, photos.slice(0, split)), photos.slice(split), NOW + 1);
+
+        expect(after.photos.map((p) => p.contentHash).sort()).toEqual(photos.map((r) => r.contentHash).sort());
+        for (const log of after.logs) {
+          const own = after.photos.filter((p) => p.logId === log.id);
+          expect(own.length).toBeGreaterThan(0);
+          expect(log.time.instant).toBe(Math.min(...own.map((p) => p.time.instant)));
+        }
+        for (const p of after.photos) {
+          const log = logOf(after, p.contentHash);
+          if (log.placeId === undefined) expect(log.todo ?? []).toContain("no-place");
+          else expect(p.coords.kind === "present" || p.estimated !== undefined).toBe(true);
+        }
       }),
     );
   });

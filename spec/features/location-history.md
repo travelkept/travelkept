@@ -27,7 +27,8 @@ imported after the history are placed from it as they arrive.
   and after, in proportion to the time.
 - A photo with no recorded position near its time stays on the to-do list
   ([photo-import.md](photo-import.md), "After import").
-- A photo placed this way is marked as estimated, like one placed from its neighbours, and can be
+- A photo placed this way is marked as estimated, like one placed from its neighbours, joins the
+  visit it falls in or starts a log of its own, and can be
   changed.
 - Keeps only what it uses: the positions it gave to photos, as those photos' places. The history
   itself is not stored in the trip.

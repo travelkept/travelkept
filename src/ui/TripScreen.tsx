@@ -1,21 +1,37 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { timeline, type Day, type Entry, type Log, type LogId, type Place, type PlaceId } from "../domain";
-import { dayColor, formatDate, formatTime, withAlpha, formatSpan, plural } from "./format";
+import { timeline, type Day, type EstimateKind, type Entry, type Log, type LogId, type Place, type PlaceId } from "../domain";
+import { dayColor, formatDate, formatTime, formatTimes, withAlpha, formatSpan, plural } from "./format";
 import { fitToBox, type Box } from "./map-fit";
+import { coverIndex, type ShownPhoto } from "./shown-photos";
 
-/** What the trip screen shows. Photos are image URLs per log, cover first. */
+/** What the trip screen shows: each log's photos in time order. */
 export interface TripView {
   name: string;
   places: Place[];
   logs: Log[];
-  photos: Partial<Record<LogId, string[]>>;
+  photos: Partial<Record<LogId, ShownPhoto[]>>;
 }
 
 interface Card {
   entry: Entry;
   day: Day;
   place: Place | undefined;
-  photos: string[];
+  photos: ShownPhoto[];
+}
+
+/** The card's cover photo, if it has any. */
+const coverOf = (card: Card): ShownPhoto | undefined => card.photos[coverIndex(card.photos)];
+
+/** "12:12 – 12:25" from the first photo to the last, or the log's own time without photos. */
+function cardTimes(card: Card): string {
+  const last = card.photos.at(-1);
+  return last ? formatTimes(card.entry.log.time, last.time) : formatTime(card.entry.log);
+}
+
+/** "1 of 4 estimated", when the log holds photos placed by estimate. */
+function estimatedCount(card: Card): string | undefined {
+  const n = card.photos.filter((p) => p.estimated !== undefined).length;
+  return n > 0 ? `${String(n)} of ${String(card.photos.length)} estimated` : undefined;
 }
 
 function placeName(place: Place | undefined): string {
@@ -122,7 +138,7 @@ export function TripScreen({ trip, tools, panel }: { trip: TripView; tools?: Rea
         ))}
       </div>}
 
-      {open && !panel && <LogSheet card={open} onClose={() => { setOpenId(undefined); }} />}
+      {open && !panel && <LogSheet key={open.entry.log.id} card={open} onClose={() => { setOpenId(undefined); }} />}
     </div>
   );
 }
@@ -136,20 +152,20 @@ function ShiftMark({ card, long = false }: { card: Card; long?: boolean }) {
 }
 
 function LogCard({ card, current, onOpen }: { card: Card; current: boolean; onOpen: () => void }) {
-  const cover = card.photos[0];
+  const cover = coverOf(card);
   return (
     <button
       type="button"
-      className={`card${current ? " current" : ""}${cover ? "" : " plain"}`}
+      className={`card${current ? " current" : ""}${cover?.url ? "" : " plain"}`}
       data-log-id={card.entry.log.id}
-      style={{ backgroundImage: cover ? `url("${cover}")` : undefined, borderColor: current ? dayColor(card.day.number) : undefined }}
+      style={{ backgroundImage: cover?.url ? `url("${cover.url}")` : undefined, borderColor: current ? dayColor(card.day.number) : undefined }}
       onClick={onOpen}
     >
-      <Marks log={card.entry.log} />
+      <Marks card={card} />
       <span className="card-text">
         <span className="card-title">{placeName(card.place)}</span>
         <span className="card-meta">
-          <span>{formatTime(card.entry.log)}</span>
+          <span>{cardTimes(card)}</span>
           <ShiftMark card={card} />
           {card.photos.length > 0 && <span className="photo-count">{`${String(card.photos.length)} ${plural(card.photos.length, "photo", "photos")}`}</span>}
         </span>
@@ -158,19 +174,28 @@ function LogCard({ card, current, onOpen }: { card: Card; current: boolean; onOp
   );
 }
 
+/** The dashed ring that marks a photo placed by estimate, wherever it is shown. */
+function EstimateRing() {
+  return (
+    <svg className="estimate-ring" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" /></svg>
+  );
+}
+
 /**
- * What the import left on a log (spec/features/timeline.md, "Reviewing imported logs"). Marks are
- * read from the log, so a log written by hand never has one.
+ * What the import left on a log (spec/features/timeline.md, "Reviewing imported logs"): how many
+ * of its photos were estimated, and whether it is on the to-do list. Marks are recorded at import,
+ * so a log written by hand never has one.
  */
-function Marks({ log }: { log: Log }) {
-  const todo = (log.todo ?? []).length > 0;
-  if (log.estimated === undefined && !todo) return null;
+function Marks({ card }: { card: Card }) {
+  const todo = (card.entry.log.todo ?? []).length > 0;
+  const estimated = estimatedCount(card);
+  if (estimated === undefined && !todo) return null;
   return (
     <span className="marks">
-      {log.estimated !== undefined && (
+      {estimated !== undefined && (
         <span className="mark mark-estimated">
-          <svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" /></svg>
-          Estimated
+          <EstimateRing />
+          {estimated}
         </span>
       )}
       {todo && <span className="mark mark-todo">To do</span>}
@@ -178,9 +203,25 @@ function Marks({ log }: { log: Log }) {
   );
 }
 
+/** Why a photo was placed where it is, for the tag on an estimated photo. */
+function whyEstimated(kind: EstimateKind): string {
+  switch (kind) {
+    case "neighbours":
+      return "This photo had no location. The photos taken just before it and just after it were both here, so it was placed here too.";
+    case "other":
+      return "This photo had no location. A newer version of the app placed it here.";
+  }
+}
+
 function LogSheet({ card, onClose }: { card: Card; onClose: () => void }) {
-  const [shown, setShown] = useState(0);
+  // It opens on the cover, the photo the card showed.
+  const [shown, setShown] = useState(() => coverIndex(card.photos));
+  const [explained, setExplained] = useState(false);
   const titleId = `log-${card.entry.log.id}`;
+  const show = (i: number) => {
+    setShown(i);
+    setExplained(false);
+  };
 
   useEffect(() => {
     const close = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
@@ -189,21 +230,32 @@ function LogSheet({ card, onClose }: { card: Card; onClose: () => void }) {
   }, [onClose]);
 
   const photo = card.photos[shown];
+  const estimated = estimatedCount(card);
   return (
     <section className="sheet" role="dialog" aria-labelledby={titleId}>
       <div className="sheet-handle" aria-hidden="true" />
       <div className="sheet-body">
         {photo && (
-          <div className="cover" style={{ backgroundImage: `url("${photo}")` }}>
+          <div className="cover" style={{ backgroundImage: photo.url ? `url("${photo.url}")` : undefined }}>
+            {photo.estimated !== undefined && (
+              <>
+                <button type="button" className="estimate-tag" aria-expanded={explained} onClick={() => { setExplained(!explained); }}>
+                  <EstimateRing />
+                  Estimated
+                  <svg className="info" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8v.5" /></svg>
+                </button>
+                {explained && <p className="estimate-why" role="tooltip">{whyEstimated(photo.estimated)}</p>}
+              </>
+            )}
             <span className="day-tag" style={{ background: dayColor(card.day.number) }}>{`Day ${String(card.day.number)}`}</span>
-            <span className="count">{`${String(shown + 1)} / ${String(card.photos.length)}`}</span>
+            <span className="count">{`${formatTime(photo)} · ${String(shown + 1)} / ${String(card.photos.length)}`}</span>
           </div>
         )}
         <div className="sheet-head">
           <div>
             <h2 id={titleId}>{placeName(card.place)}</h2>
             <p className="when">
-              {`${formatTime(card.entry.log)} · ${formatDate(card.day.date, card.entry.dateShift)}`}
+              {`${cardTimes(card)} · ${formatDate(card.day.date, card.entry.dateShift)}${estimated ? ` · ${estimated}` : ""}`}
               <ShiftMark card={card} long />
             </p>
           </div>
@@ -212,16 +264,22 @@ function LogSheet({ card, onClose }: { card: Card; onClose: () => void }) {
         {card.entry.log.description && <p className="note">{card.entry.log.description}</p>}
         {card.photos.length > 1 && (
           <div className="thumbs">
-            {card.photos.map((src, i) => (
+            {card.photos.map((p, i) => (
               <button
-                key={`${src}-${String(i)}`}
+                key={`${p.url ?? "missing"}-${String(i)}`}
                 type="button"
                 className={i === shown ? "thumb on" : "thumb"}
-                style={{ backgroundImage: `url("${src}")` }}
-                aria-label={`Show photo ${String(i + 1)}`}
+                style={{ backgroundImage: p.url ? `url("${p.url}")` : undefined }}
+                aria-label={`Show photo ${String(i + 1)}, ${formatTime(p)}${p.estimated !== undefined ? ", estimated" : ""}`}
                 aria-pressed={i === shown}
-                onClick={() => { setShown(i); }}
-              />
+                onClick={() => { show(i); }}
+              >
+                {p.estimated !== undefined && (
+                  <span className="thumb-mark">
+                    <EstimateRing />
+                  </span>
+                )}
+              </button>
             ))}
           </div>
         )}
@@ -282,11 +340,11 @@ function MapPlaceholder({ cards, current, compact, onSelect }: {
         />
       </svg>
       {pins.map((p) => {
+        // A pin shows the cover of the first log at its place (spec/features/map.md, "Overview").
+        // It carries no estimate mark: a place always comes from photos with coordinates.
         const first = firstAt(p.id);
-        const photo = first?.photos[0];
+        const photo = first && coverOf(first)?.url;
         const isCurrent = current?.place?.id === p.id;
-        // The current log's place drawn with a dashed ring when only an estimate put it there.
-        const estimated = isCurrent && current.entry.log.estimated !== undefined;
         const color = dayColor(first?.day.number ?? 1);
         const point = at.get(p.id);
         if (!point) return null;
@@ -294,7 +352,7 @@ function MapPlaceholder({ cards, current, compact, onSelect }: {
           <button
             key={p.id}
             type="button"
-            className={`pin${isCurrent ? " current" : ""}${estimated ? " estimated" : ""}${photo ? "" : " no-photo"}`}
+            className={`pin${isCurrent ? " current" : ""}${photo ? "" : " no-photo"}`}
             style={{ left: `${String(point.x)}px`, top: `${String(point.y)}px`, backgroundImage: photo ? `url("${photo}")` : undefined, borderColor: color, boxShadow: isCurrent ? `0 0 0 6px ${withAlpha(color, 0.35)}, 0 2px 6px rgba(0, 0, 0, 0.3)` : undefined }}
             aria-label={placeName(p)}
             aria-current={isCurrent ? "location" : undefined}

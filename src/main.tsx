@@ -31,7 +31,7 @@ async function storedTrip(store: TripStore): Promise<{ trip?: OpenTrip } | { err
   const photos: PhotoUrls = {};
   for (const photo of result.file.contents.photos) {
     const blob = await store.photo(photo);
-    if (blob) (photos[photo.logId] ??= []).push(URL.createObjectURL(blob));
+    if (blob) photos[photo.id] = URL.createObjectURL(blob);
   }
   return { trip: { file: result.file, photos } };
 }

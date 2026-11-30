@@ -21,12 +21,14 @@ On a phone:
 
 - The map fills the upper part of the screen. The timeline is a row of cards along the bottom,
   scrolled sideways, oldest on the left.
-- Each log is a card: its cover photo fills the card, with the title, time, date shift and photo
-  count over it. A log without photos is a plain card with the same text.
+- Each log is a card: its cover photo fills the card, with the title, time (from the first photo to
+  the last when a log has several; an end on the next date is marked "+1", and the log stays in
+  its first photo's day), date shift and photo count over it. A log without photos is a plain card with the same text.
 - Each day starts with a divider in the row: a thin line and a heading with the day number, date
   and place. The divider does the job a day heading does in a list.
 - Opening a log raises a sheet from the bottom. A strip of map stays above it, showing the log's
-  place. The sheet holds the cover photo large, every photo of the log, the time with its date
+  place. The sheet holds the cover photo large, every photo of the log (the one shown large has its
+  own time beside its position, "12:15 · 2 / 4"), the time with its date
   shift, the place, the description, and the control to edit. Dragging the sheet up gives more
   room to read; dragging it down returns to the cards.
 
@@ -84,8 +86,9 @@ that part of the story.
 ## Reviewing imported logs
 
 Logs created by photo import ([photo-import.md](photo-import.md)) arrive in the timeline in time
-order like any other. A log whose place was estimated carries an "estimated" mark, and one on the
-import's to-do list (no place, or a time from the file) a "to do" mark, until the user confirms or
+order like any other. A log holding photos whose place was estimated says how many ("1 of 4
+estimated"), and one on the import's to-do list (no place, or a time from the file) carries a
+"to do" mark, until the user confirms or
 edits it, so a freshly imported trip can be reviewed by scrolling it once. Marks come from the
 import; a log written by hand without a place is a note and is never marked.
 
