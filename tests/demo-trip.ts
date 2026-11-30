@@ -2,7 +2,7 @@
 // across the date line to Honolulu, a day with no logs, and the North Shore. It exercises day
 // numbering, the "-1" date shift, a log without photos, and a gap in days (spec/features/timeline.md).
 import type { Log, LogId, Place, PlaceId, TripId, Zone } from "../src/domain";
-import type { TripView } from "../src/ui";
+import type { ShownPhoto, TripView } from "../src/ui";
 
 const trip = "demo-trip" as TripId;
 const tokyo: Zone = { kind: "iana", name: "Asia/Tokyo" };
@@ -52,19 +52,24 @@ function swatch(color: string): string {
   return `data:image/svg+xml,${encodeURIComponent(svg)}`;
 }
 const tones = ["#c9d3cc", "#d8cfc4", "#c7cfd9", "#d6d0dc"].map(swatch);
-const shots = (n: number, offset = 0) => Array.from({ length: n }, (_, i) => tones[(i + offset) % tones.length] ?? "");
+/** `n` photos taken at the log's own time and place. */
+function shots(logId: string, n: number, offset = 0): ShownPhoto[] {
+  const at = logs.find((l) => l.id === logId);
+  if (!at) throw new Error(`no demo log ${logId}`);
+  return Array.from({ length: n }, (_, i) => ({ url: tones[(i + offset) % tones.length] ?? "", time: at.time, coords: "present" }));
+}
 
 export const demoTrip: TripView = {
   name: "Japan & Hawaii",
   places,
   logs,
   photos: {
-    ["nara" as LogId]: shots(2),
-    ["kasuga" as LogId]: shots(3, 1),
-    ["uji" as LogId]: shots(1, 2),
-    ["tsukiji" as LogId]: shots(2, 3),
-    ["arrive" as LogId]: shots(4, 2),
-    ["waikiki" as LogId]: shots(2),
-    ["waimea" as LogId]: shots(3, 1),
+    ["nara" as LogId]: shots("nara", 2),
+    ["kasuga" as LogId]: shots("kasuga", 3, 1),
+    ["uji" as LogId]: shots("uji", 1, 2),
+    ["tsukiji" as LogId]: shots("tsukiji", 2, 3),
+    ["arrive" as LogId]: shots("arrive", 4, 2),
+    ["waikiki" as LogId]: shots("waikiki", 2),
+    ["waimea" as LogId]: shots("waimea", 3, 1),
   },
 };

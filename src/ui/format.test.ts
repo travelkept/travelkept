@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Log, LogId, TripId } from "../domain";
-import { dayColor, formatDate, formatTime, withAlpha } from "./format";
+import { dayColor, formatDate, formatTime, formatTimes, withAlpha } from "./format";
 
 describe("formatDate", () => {
   it("names the weekday, day and month", () => {
@@ -19,6 +19,24 @@ describe("formatTime", () => {
       time: { instant: Date.UTC(2026, 9, 22, 9, 0), zone: { kind: "iana", name: "Pacific/Honolulu" }, zoneSource: "metadata" },
     };
     expect(formatTime(log)).toBe("23:00");
+  });
+});
+
+// timeline.md, "Layout": a log's time runs from its first photo to its last.
+describe("formatTimes", () => {
+  const plus8 = { kind: "offset", minutes: 480 } as const;
+  const at = (day: number, hour: number, minute: number) => ({ instant: Date.UTC(2026, 9, day, hour - 8, minute), zone: plus8, zoneSource: "metadata" }) as const;
+
+  it("runs from the first time to the last", () => {
+    expect(formatTimes(at(1, 12, 12), at(1, 12, 25))).toBe("12:12 – 12:25");
+  });
+
+  it("marks an end on the next date +1", () => {
+    expect(formatTimes(at(1, 23, 40), at(2, 0, 20))).toBe("23:40 – 00:20 +1");
+  });
+
+  it("gives one time when both read the same", () => {
+    expect(formatTimes(at(1, 9, 40), at(1, 9, 40))).toBe("09:40");
   });
 });
 

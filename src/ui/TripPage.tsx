@@ -1,15 +1,13 @@
 import { useMemo, useRef, useState } from "react";
-import type { LogId, Photo } from "../domain";
+import type { Photo } from "../domain";
 import type { ReadPhoto } from "../providers";
 import type { TripFile, TripStore } from "../storage";
 import { errorReport, type ErrorReport } from "./ErrorNotice";
 import { ImportSummary } from "./ImportSummary";
 import { runImport, type ImportOutcome } from "./run-import";
+import { photosByLog, type PhotoUrls } from "./shown-photos";
 import { TodoList, todoCount } from "./TodoList";
 import { TripScreen } from "./TripScreen";
-
-/** Image URLs per log, cover first. */
-export type PhotoUrls = Partial<Record<LogId, string[]>>;
 
 /** A trip kept on the device, as opened. */
 export interface OpenTrip {
@@ -34,9 +32,11 @@ export function TripPage({ opened, services, onError }: { opened: OpenTrip; serv
   const picker = useRef<HTMLInputElement>(null);
 
   const { contents } = trip.file;
-  const view = useMemo(() => ({ name: contents.trip.name, places: contents.places, logs: contents.logs, photos: trip.photos }), [contents, trip.photos]);
-  const stripped = useMemo(() => new Set(contents.photos.filter((p) => p.coords.kind === "stripped").map((p) => p.logId)), [contents.photos]);
-  const todo = todoCount(contents.logs);
+  // Built from the trip's photo records each time, since an import can move photos between logs.
+  // Every record is in it, loaded or not, so counts are of the trip's photos.
+  const shown = useMemo(() => photosByLog(contents.photos, trip.photos), [contents.photos, trip.photos]);
+  const view = useMemo(() => ({ name: contents.trip.name, places: contents.places, logs: contents.logs, photos: shown }), [contents, shown]);
+  const todo = todoCount(contents.logs, shown);
 
   const importFiles = async (files: File[]) => {
     setProgress({ done: 0, total: files.length });
@@ -51,10 +51,7 @@ export function TripPage({ opened, services, onError }: { opened: OpenTrip; serv
         onProgress: (done, total) => { setProgress({ done, total }); },
       });
       const photos = { ...trip.photos };
-      for (const photo of result.contents.photos) {
-        const copy = result.copies.get(photo.id);
-        if (copy) photos[photo.logId] = [...(photos[photo.logId] ?? []), URL.createObjectURL(copy)];
-      }
+      for (const [id, copy] of result.copies) photos[id] = URL.createObjectURL(copy);
       setTrip({ file: { ...trip.file, contents: result.contents }, photos });
       setOutcome(result);
     } catch (e) {
@@ -111,7 +108,7 @@ export function TripPage({ opened, services, onError }: { opened: OpenTrip; serv
   );
 
   const panel = showTodo ? (
-    <TodoList tripName={contents.trip.name} logs={contents.logs} photos={trip.photos} stripped={stripped} onBack={() => { setShowTodo(false); }} />
+    <TodoList tripName={contents.trip.name} logs={contents.logs} photos={shown} onBack={() => { setShowTodo(false); }} />
   ) : undefined;
 
   return (

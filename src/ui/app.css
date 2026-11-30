@@ -35,8 +35,6 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 /* A pin is its photo, or blank, inside one ring in its day's color (set inline). The current pin adds a halo. */
 .pin.no-photo { background-color: #ffffff; }
 .pin.current { z-index: 1; }
-/* The current log was placed by estimate (spec/features/photo-import.md, "After import"). */
-.pin.estimated { border-style: dashed; }
 
 .strip { position: absolute; left: 0; right: 0; bottom: 16px; display: flex; align-items: flex-start; gap: 14px; padding: 0 16px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; }
 .day { flex: 0 0 auto; display: flex; flex-direction: column; gap: 8px; padding-left: 10px; border-left: 1px solid #9aa7ae; }
@@ -54,7 +52,8 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 .marks { position: absolute; top: 8px; left: 8px; display: flex; gap: 4px; }
 .mark { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 10px; font-size: 11px; font-weight: 600; }
 .mark-estimated { background: rgba(255, 255, 255, 0.92); color: #0f766e; }
-.mark-estimated svg { fill: none; stroke: currentColor; stroke-width: 2.5; stroke-dasharray: 3 3; }
+/* A photo placed by estimate, on a card's count, a thumbnail and the shown photo's tag. */
+.estimate-ring { flex-shrink: 0; fill: none; stroke: #0f766e; stroke-width: 2.5; stroke-dasharray: 3 3; }
 .mark-todo { background: var(--shift-bg); color: var(--shift-ink); }
 .shift { font-size: 11px; font-weight: 600; color: var(--shift-ink); background: var(--shift-bg); border-radius: 6px; padding: 1px 6px; }
 
@@ -71,7 +70,12 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 .close { min-height: 40px; padding: 0 14px; border: 1px solid var(--line); border-radius: 20px; background: var(--surface); cursor: pointer; }
 .note { margin: 0; font-size: 15px; line-height: 1.55; color: #35352f; }
 .thumbs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
-.thumb { height: 72px; padding: 0; border: 3px solid #fff; border-radius: 8px; background: center / cover; cursor: pointer; }
+.thumb { position: relative; height: 72px; padding: 0; border: 3px solid #fff; border-radius: 8px; background: center / cover; cursor: pointer; }
+.thumb-mark { position: absolute; top: 4px; right: 4px; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 9px; background: rgba(255, 255, 255, 0.92); }
+/* On the shown photo when it was placed by estimate; pressing it says why. */
+.estimate-tag { position: absolute; left: 10px; top: 10px; display: flex; align-items: center; gap: 4px; min-height: 32px; padding: 0 10px; border: 0; border-radius: 16px; background: rgba(255, 255, 255, 0.92); color: #0f766e; font-size: 12px; font-weight: 600; cursor: pointer; }
+.estimate-tag .info { fill: none; stroke: currentColor; stroke-width: 2; }
+.estimate-why { position: absolute; z-index: 1; left: 10px; top: 50px; width: min(280px, calc(100% - 20px)); box-sizing: border-box; margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--surface); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2); font-size: 13px; line-height: 1.45; color: var(--ink); }
 .thumb.on { border-color: var(--current); }
 
 /* Layout D on a desktop: a list on the left, the map on the right; an opened log narrows the list
@@ -132,7 +136,15 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 .todo-group h3 { margin: 0; font-size: 13px; font-weight: 600; color: var(--shift-ink); text-transform: uppercase; letter-spacing: 0.04em; }
 .todo-group ul { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .todo-row { display: flex; align-items: center; gap: 12px; padding: 8px; border: 1px solid var(--line); border-radius: 12px; }
-.todo-photo { flex-shrink: 0; width: 88px; height: 88px; border-radius: 8px; object-fit: cover; background: #e8e8e4; }
+/* A row is a log: its photos as up to four tiles in one fixed square beside the text. */
+.todo-photos { flex-shrink: 0; display: grid; gap: 2px; width: 88px; height: 88px; border-radius: 8px; overflow: hidden; grid-template: 1fr / 1fr; }
+.todo-photos.tiles-2 { grid-template: 1fr / 1fr 1fr; }
+.todo-photos.tiles-3 { grid-template: 1fr 1fr / 1fr 1fr; }
+.todo-photos.tiles-3 > :first-child { grid-row: span 2; }
+.todo-photos.tiles-4 { grid-template: 1fr 1fr / 1fr 1fr; }
+.todo-tile { position: relative; min-width: 0; min-height: 0; background: #e8e8e4; }
+.todo-tile img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.todo-more { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(20, 24, 22, 0.55); color: #fff; font-size: 15px; font-weight: 600; }
 .todo-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .todo-day { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
 .todo-time { font-size: 15px; font-weight: 600; }
@@ -179,7 +191,7 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
   .trip-tools { top: 16px; right: 16px; }
   /* Beside the map, in the timeline's place. */
   .todo { grid-area: strip; position: static; z-index: auto; padding: 16px 16px 0; border-right: 1px solid #e4e4e0; }
-  .todo-photo { width: 80px; height: 80px; }
+  .todo-photos { width: 80px; height: 80px; }
   .summary { left: 50%; right: auto; top: 50%; bottom: auto; transform: translate(-50%, -50%); width: 520px; max-height: 90vh; padding: 24px; border-radius: 16px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25); }
   .summary .sheet-handle { display: none; }
   .summary-actions { justify-content: flex-end; }

@@ -1,7 +1,7 @@
 # Photo import
 
 Importing photos is how most of a trip's logs get created. The user selects many photos at once;
-the app reads each photo's capture time and coordinates, creates a log per photo, places it on the
+the app reads each photo's capture time and coordinates, groups them into one log per visit, places each visit on the
 map when it can, and puts everything it could not decide in front of the user.
 
 ## Overview
@@ -9,13 +9,13 @@ map when it can, and puts everything it could not decide in front of the user.
 1. The user selects photos from their device.
 2. For each photo the app reads capture time, time zone offset if present, and coordinates if
    present. Nothing is uploaded anywhere during this step; reading happens on the device.
-3. Each photo becomes a log at its capture time, in the trip being imported into.
-4. Photos taken close together in time and place form a visit. A visit with coordinates gets a
-   place: an existing place of the trip if one is close enough, otherwise a new place matched
-   against nearby points of interest, marked as inferred.
-5. A photo without coordinates is placed from the photos around it in time when they agree,
-   marked as estimated; otherwise it becomes a log without a place, on the to-do list.
-6. The app says what happened (see "After import").
+3. Photos taken close together in time and place form a visit, and each visit becomes one log
+   holding all its photos, at the time of its first photo. A visit gets a place: an existing
+   place of the trip if one is close enough, otherwise a new place matched against nearby points
+   of interest, marked as inferred.
+4. A photo without coordinates joins the visit the photos around it in time agree on, marked as
+   estimated; otherwise it goes into a log without a place, on the to-do list.
+5. The app says what happened (see "After import").
 
 A single photo added to a log by hand goes through the same reading, with the user choosing the
 place directly.
@@ -47,11 +47,12 @@ point with an address is the fallback, not the goal.
 
 - **Visits.** Photos are taken in time order. Consecutive photos close in both place and time
   belong to one visit, so walking around one temple for an hour gives one visit, and coming back
-  to the hotel in the evening gives another. Grouping chains from photo to photo, so a visit can
-  cover a large site. All photos of a visit share one place, and the to-do list asks about the
+  to the hotel in the evening gives another. Grouping chains from photo to photo, among photos
+  placed from their own coordinates with a time from the photo, so a visit can cover a large
+  site and a photo without coordinates taken in between does not split it. All photos of a visit share one place, and the to-do list asks about the
   visit once, not about each photo.
 - **Near an existing place:** if any photo of a visit is within a short walking distance of a
-  place already in the trip, the visit's logs point at that place. Two visits to the same hotel
+  place already in the trip, the visit's log points at that place. Two visits to the same hotel
   share its place.
 - **Otherwise a new place**, marked as inferred so the user can tell it from a place they chose.
   The map provider is asked for points of interest near the visit, such as sights, restaurants and
@@ -64,22 +65,51 @@ point with an address is the fallback, not the goal.
     names it or matches it later.
   - The place keeps the visit's own coordinates, not the candidate's. They came from the user's
     photos, so they are the user's data.
-- **No coordinates:** the app looks at the nearest log before it and the nearest log after it in
-  time that can vouch for a place, skipping the others, so a burst of camera photos with no
-  coordinates is judged as a whole. A log vouches for its place when it has one, was not itself
-  estimated, and its time came from its photo rather than the file; a log the user placed or
-  confirmed counts. When both exist, share a place, and
-  are at most an hour apart from each other, the log is put at that place and marked as
-  estimated; the gap is what tells a stay at one place (photos 40 minutes apart) from leaving and
-  coming back (the hotel in the morning and again at night). Neighbours at different places mean
-  the user moved, however quickly, and nothing is guessed; the user can change it. Otherwise the log gets no place and goes on the to-do
-  list. A log whose time came from the file is never estimated, since its time is what the
-  estimate would rest on. An estimated log keeps its zone; it is not re-read from the place.
-  Each import also tries again for logs an earlier import left on the to-do list for having no
-  place, so importing camera photos first and phone photos later gives the same result as
-  importing them together. Logs the user has already dealt with are never re-estimated
+- **One log per visit.** A visit is one moment of the trip ([concepts.md](../concepts.md), "Log"):
+  its photos share one log, whose time is its first photo's, and the timeline shows it as one card
+  with all its photos, its time running from the first photo to the last. A later import adds a
+  visit's photos to an existing log rather than starting another when they would have joined it:
+  at the log's place, within the visit's gap of a photo in it that was placed from its own
+  coordinates and whose time came from the photo (so a log whose time is in doubt never takes
+  others in). When two logs qualify, the earlier one takes them; existing visit logs are never merged
+  with each other, so a photo that would have bridged two earlier visits joins the first.
+  Adding photos never changes what the user wrote on a log or the place it is at. A log's time
+  follows its earliest photo; once editing exists, a time the user sets is kept instead.
+- **No coordinates:** the app looks at the nearest photo before it and the nearest photo after it
+  in time that can vouch for a place, skipping the others, so a burst of camera photos with no
+  coordinates is judged as a whole. A photo vouches when it was placed from its own coordinates
+  and its time came from the photo rather than the file; a log the user placed by hand, or whose
+  place the user confirmed, vouches at its own time. When both exist, share a place, and are at
+  most an hour apart from each other, the photo is placed there and marked as estimated. It joins
+  the log of the earlier neighbour, or of the later one when the earlier is a log the user wrote;
+  when both are, it gets a log of its own at that place. An import never puts photos into a log
+  the user wrote, so such a log keeps its own time and keeps vouching; the gap is what tells a stay at one place (photos 40 minutes apart) from leaving and
+  coming back (the hotel in the morning and again at night). With a neighbour on one side only, or
+  neighbours at different places, the user may have moved, however quickly, and nothing is
+  guessed ([open-questions.md](../open-questions.md), "Estimating from one side"). An estimated
+  photo keeps its zone; it is not re-read from the place.
+- **Photos that cannot be placed** go into a log without a place, on the to-do list. They chain
+  in time, each within five minutes of the one before, and a chain shares one log, so a burst of
+  screenshots is one item to deal with, not many. The gap is shorter than a visit's because these
+  photos have no coordinates to keep apart photos taken while moving, on a train for instance.
+  The list will let the user change this gap, and split a row, once editing exists. A chain breaks at anything that can
+  vouch for a place in between: a photo placed from its own coordinates whose time came from the
+  photo, or a log the user placed by hand or whose place the user confirmed.
+- **A photo whose time came from the file** is never estimated and never vouches for others, since
+  its time is what an estimate would rest on. It is its own log, on the to-do list, placed from
+  its own coordinates if it has them (an existing place nearby, or a new one), and it takes no
+  part in chaining visits or unplaceable photos.
+- **Later imports fill in, never undo.** Each import also looks again at photos an earlier import
+  left unplaced, so a camera's photos imported first are placed once the phone's photos arrive. A
+  photo it places moves into its visit's log. The photos still unplaced in logs an earlier import
+  made, and the new unplaceable photos, are chained again by the rule above: a new photo can join
+  an earlier to-do row, merge two rows into the earlier one's log, or be split from one by a newly
+  placed photo. A log the import made that is left with no photos is removed. An import never
+  undoes an earlier decision: what an earlier import placed, estimated or kept apart stays as it
+  was, even where importing everything at once would have decided differently. Logs the user has
+  dealt with, or written a description on, are never taken photos from
   ([concepts.md](../concepts.md), "Invariants").
-  Location history the user imports can place it too, once that exists
+- Location history the user imports can place such photos too, once that exists
   ([location-history.md](location-history.md)).
 
 The user can change any of this afterwards: move a log to a different place, rename or move an
@@ -101,9 +131,12 @@ Import ends by saying what happened, not with a silent result.
   - once the map provider exists, visits with several candidate places to choose from.
 
   The list is grouped by reason, so photos that need the same kind of fix are dealt with
-  together. Each row shows the photo large enough to recognise, its day and time, and why it is
-  there in words, never only as a badge: a photo whose coordinates the device stripped says so
-  in the "no place" group. A reason this version of the app does not know, written by a newer one,
+  together. Each row is a log: its photos large enough to recognise (up to four tiles in one square, the
+  fourth saying "+N" when there are more, so every row is the same height), its day and time, and why it is
+  there in words, never only as a badge, in the words of the group it is in (a log on the list for two reasons shows in both groups, each with its own reason): photos whose
+  coordinates the device stripped say so in the "no place" group. Counts of things to do, on the
+  trip page and in the summary, count photos, whether or not their copies have loaded; a log on
+  the list with no photos (one a newer app wrote) counts as one. A reason this version of the app does not know, written by a newer one,
   shows in a plain "to do" group. Within a group, rows run in time order. Once location history exists,
   the "no place" group offers importing it ([location-history.md](location-history.md)). On a
   desktop the list sits beside the map. Placing, renaming and splitting are done from the list
@@ -111,11 +144,16 @@ Import ends by saying what happened, not with a silent result.
   until then the list is for reading.
 - A photo placed from its own coordinates is not on the list: the map shows it, and it can be
   changed there. A new place with no name shows its coordinates until named.
-- **Marks in the timeline.** A log placed by estimate shows a small "estimated" mark, on its card
-  and, while it is the current log, on its map pin (a pin is a place, which may hold both
-  estimated and directly placed logs); a log on the to-do list shows a "to do" mark ([timeline.md](timeline.md), "Reviewing imported logs"). Both
-  are recorded on the log at import ([trip-format.md](../trip-format.md), "trip.json"), so a log
-  written by hand is never marked, and a mark clears when the user deals with it.
+- **Marks in the timeline.** A log holding estimated photos shows how many on its card ("1 of 4
+  estimated"); opened, its estimated photos are marked on their thumbnails, and the one shown
+  carries a small "Estimated" tag that explains, when tapped, why it was placed there. The card's
+  cover, which is also what the place's map pin shows, is the log's earliest photo placed from its
+  own coordinates, or its earliest photo when it has none. Clearing the marks of a log's estimated
+  photos comes with editing. Map pins carry no estimate mark: a visit's
+  place always comes from photos that had coordinates. A log on the to-do list shows a "to do"
+  mark ([timeline.md](timeline.md), "Reviewing imported logs"). Marks are recorded at import
+  ([trip-format.md](../trip-format.md), "trip.json"), so a log written by hand is never marked,
+  and a mark clears when the user deals with it.
 
 ## When something fails
 
@@ -131,7 +169,7 @@ Import ends by saying what happened, not with a silent result.
 
 ## Duplicates
 
-Importing the same photo twice creates one log, not two. A photo is the same if its content
+Importing the same photo twice keeps one copy of it, not two. A photo is the same if its content
 matches a photo already in the trip, so re-running an import after adding a few photos is safe.
 
 ## Keeping originals

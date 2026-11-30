@@ -31,9 +31,9 @@ type Json = Record<string, unknown>;
  * app's additions survive this one's save (spec/trip-format.md, "Changing the format"). Every
  * object the format defines has a key, so unknown fields are kept at any depth.
  *
- * A field whose values can grow keeps a value it does not know under "log:<id>.values": the
- * contents hold the generic "other", and each "other" is written back as the value it stood for,
- * even when the app has changed the field's known values around it.
+ * A field whose values can grow keeps a value it does not know under "log:<id>.values" or
+ * "photo:<id>.values": the contents hold the generic "other", and each "other" is written back as
+ * the value it stood for, even when the app has changed the field's known values around it.
  */
 export interface TripFile {
   contents: TripContents;
@@ -69,7 +69,7 @@ export function writeTripFile({ contents, unknown }: TripFile): string {
       createdAt: instantText(l.createdAt),
       ...(l.placeId !== undefined && { placeId: l.placeId }),
       ...text("description", l.description),
-      ...grown(unknown.get(`log:${l.id}.values`), l),
+      ...grownTodo(unknown.get(`log:${l.id}.values`), l),
     })),
     photos: contents.photos.map((p) => ({
       ...extra(`photo:${p.id}`),
@@ -79,26 +79,27 @@ export function writeTripFile({ contents, unknown }: TripFile): string {
       time: time(`photo:${p.id}.time`, p.time),
       timeSource: p.timeSource,
       coords: { ...extra(`photo:${p.id}.coords`), ...p.coords },
+      ...grownEstimate(unknown.get(`photo:${p.id}.values`), p),
     })),
   };
   return `${JSON.stringify(file, null, 2)}\n`;
 }
 
-/** A log's estimate and to-do reasons, with each "other" put back to the value a newer app wrote. */
-function grown(raw: Json | undefined, l: Log): Json {
-  const out: Json = {};
-  if (l.estimated !== undefined) {
-    out.estimated = l.estimated === "other" && typeof raw?.estimated === "string" ? raw.estimated : l.estimated;
-  }
-  if (l.todo !== undefined) {
-    // The app adds and removes only reasons it knows, keeping each "other" in order, so the n-th
-    // "other" still stands for the n-th unknown value read.
-    const before: unknown[] = Array.isArray(raw?.todo) ? raw.todo : [];
-    const unknownValues = before.filter((v) => todoReason(v) === "other");
-    let next = 0;
-    out.todo = l.todo.map((r) => (r === "other" && next < unknownValues.length ? unknownValues[next++] : r));
-  }
-  return out;
+/** A photo's estimate, with "other" put back to the value a newer app wrote. */
+function grownEstimate(raw: Json | undefined, p: Photo): Json {
+  if (p.estimated === undefined) return {};
+  return { estimated: p.estimated === "other" && typeof raw?.estimated === "string" ? raw.estimated : p.estimated };
+}
+
+/** A log's to-do reasons, with each "other" put back to the value a newer app wrote. */
+function grownTodo(raw: Json | undefined, l: Log): Json {
+  if (l.todo === undefined) return {};
+  // The app adds and removes only reasons it knows, keeping each "other" in order, so the n-th
+  // "other" still stands for the n-th unknown value read.
+  const before: unknown[] = Array.isArray(raw?.todo) ? raw.todo : [];
+  const unknownValues = before.filter((v) => todoReason(v) === "other");
+  let next = 0;
+  return { todo: l.todo.map((r) => (r === "other" && next < unknownValues.length ? unknownValues[next++] : r)) };
 }
 
 /** "2026-10-22T04:21:19Z": milliseconds only when there are any. */
@@ -172,11 +173,10 @@ class Reader {
 
     const logs = list(file.logs, "logs", (o, at): Log => {
       const logId = id(o, at);
-      this.keep(`log:${logId}`, o, ["id", "time", "createdAt", "placeId", "description", "estimated", "todo"]);
+      this.keep(`log:${logId}`, o, ["id", "time", "createdAt", "placeId", "description", "todo"]);
       const placeId = o.placeId === undefined ? undefined : id(o, at, "placeId");
       if (placeId !== undefined && !placeIds.has(placeId)) throw new Invalid(`${at}.placeId: no place "${placeId}"`);
       const description = text(o, "description", at);
-      const estimated = this.estimated(o, at, `log:${logId}.values`);
       const todo = this.todo(o, at, `log:${logId}.values`);
       return {
         id: logId as LogId,
@@ -185,7 +185,6 @@ class Reader {
         createdAt: instant(o.createdAt, `${at}.createdAt`),
         ...(placeId !== undefined && { placeId: placeId as PlaceId }),
         ...(description !== undefined && { description }),
-        ...(estimated !== undefined && { estimated }),
         ...(todo !== undefined && { todo }),
       };
     });
@@ -194,7 +193,7 @@ class Reader {
     const hashes = new Set<string>();
     const photos = list(file.photos, "photos", (o, at): Photo => {
       const photoId = id(o, at);
-      this.keep(`photo:${photoId}`, o, ["id", "logId", "contentHash", "time", "timeSource", "coords"]);
+      this.keep(`photo:${photoId}`, o, ["id", "logId", "contentHash", "time", "timeSource", "coords", "estimated"]);
       const logId = id(o, at, "logId");
       if (!logIds.has(logId)) throw new Invalid(`${at}.logId: no log "${logId}"`);
       const contentHash = o.contentHash;
@@ -203,6 +202,7 @@ class Reader {
       }
       if (hashes.has(contentHash)) throw new Invalid(`${at}.contentHash: another photo has the same content`);
       hashes.add(contentHash);
+      const estimated = this.estimated(o, at, `photo:${photoId}.values`);
       return {
         id: photoId as PhotoId,
         tripId,
@@ -211,6 +211,7 @@ class Reader {
         time: this.time(o.time, `${at}.time`, `photo:${photoId}.time`),
         timeSource: oneOf(o, "timeSource", at, ["metadata", "file"]),
         coords: this.coords(o.coords, `${at}.coords`, `photo:${photoId}.coords`),
+        ...(estimated !== undefined && { estimated }),
       };
     });
 

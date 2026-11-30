@@ -2,17 +2,23 @@
 // running"): one synthetic photo per case the import spec distinguishes, plus a manifest of what
 // each should produce. Run with `npm run fixtures`; the output is committed.
 //
-// The capture times make one day in Taipei, all at +08:00, so the neighbour rule of
-// spec/features/photo-import.md, "Placing photos", has one photo to estimate and one to leave:
+// The capture times make one day in Taipei, all at +08:00, so the visit and neighbour rules of
+// spec/features/photo-import.md, "Placing photos", each have a case. `log` names the log each
+// photo should end up in; photos with the same `log` share one card:
 //
-//   10:00  gps-and-zone.jpg       spot A                  placed
-//   10:20  no-gps.jpg             no coordinates          estimated at A (neighbours 40 min apart)
+//   10:00  gps-and-zone.jpg       spot A                  placed          log A: one visit, 10:00 - 10:40,
+//   10:10  visit-a-second.jpg     spot A                  placed                 five photos, one of
+//   10:20  no-gps.jpg             no coordinates          estimated at A          them estimated
+//   10:30  visit-a-fourth.jpg     spot A                  placed                 (neighbours 20 min apart)
 //   10:40  gps-no-zone.jpg        spot A, no offset       placed, zone from the coordinates
-//   15:00  no-gps-moved.jpg       no coordinates          to do: neighbours at A and B
-//   16:00  large.jpg              spot B, 3000x2000       placed
+//   15:00  no-gps-moved.jpg       no coordinates          to do           log burst: neighbours at A and B,
+//   15:04  no-gps-burst.jpg       no coordinates          to do                  chained within 5 minutes
+//   16:00  large.jpg              spot B, 3000x2000       placed          log B: one visit, two photos
 //   16:10  rotated.jpg            spot B, orientation 6   placed
-//   20:00  gps-zeroed.jpg         coordinates stripped    to do: no neighbour after it vouches
-//   21:00  no-metadata.jpg        nothing; the test sets the file's modification time to this
+//   20:00  gps-zeroed.jpg         coordinates stripped    to do           log zeroed: no neighbour after it vouches
+//   20:03  no-metadata.jpg        nothing; the test sets the file's modification time to this
+//                                                         to do           log no-metadata: a time from the file
+//                                                                         keeps a photo to its own log
 //
 // plus a duplicate, a TIFF and a HEIC the browser cannot open, and a damaged JPEG. The HEIC is
 // only its signature: a real one cannot be encoded here, and what matters is that the browser
@@ -133,56 +139,77 @@ function withExif(base, exif) {
 // - localTime: the time the timeline shows, on the clock where it was taken;
 // - zone and zoneSource: the log's zone as trip.json writes it ("trip" is the trip's home zone,
 //   which the import test sets to Asia/Taipei);
-// - spot: the place it ends up at, if any.
+// - spot: the place it ends up at, if any;
+// - log: the log it ends up in. Photos with the same `log` share one log, whose time is its
+//   earliest photo's; an "estimated" outcome is the photo's own mark, a `todo` is its log's.
 const cases = [
   {
     file: "gps-and-zone.jpg",
     bytes: withExif(blankJpeg, { GPS: spotA, Exif: takenWithZone("10:00:00") }),
     coords: "present", captureTime: true, zoneOffset: true,
-    outcome: "placed", todo: [], localTime: "2026-10-01 10:00:00", zone: "+08:00", zoneSource: "metadata", spot: "A",
+    outcome: "placed", todo: [], localTime: "2026-10-01 10:00:00", zone: "+08:00", zoneSource: "metadata", spot: "A", log: "A",
+  },
+  {
+    file: "visit-a-second.jpg",
+    bytes: withExif(blankJpeg, { GPS: spotA, Exif: takenWithZone("10:10:00") }),
+    coords: "present", captureTime: true, zoneOffset: true,
+    outcome: "placed", todo: [], localTime: "2026-10-01 10:10:00", zone: "+08:00", zoneSource: "metadata", spot: "A", log: "A",
   },
   {
     file: "no-gps.jpg",
     bytes: withExif(blankJpeg, { Exif: takenWithZone("10:20:00") }),
     coords: "absent", captureTime: true, zoneOffset: true,
-    outcome: "estimated", todo: [], localTime: "2026-10-01 10:20:00", zone: "+08:00", zoneSource: "metadata", spot: "A",
+    outcome: "estimated", todo: [], localTime: "2026-10-01 10:20:00", zone: "+08:00", zoneSource: "metadata", spot: "A", log: "A",
+  },
+  {
+    file: "visit-a-fourth.jpg",
+    bytes: withExif(blankJpeg, { GPS: spotA, Exif: takenWithZone("10:30:00") }),
+    coords: "present", captureTime: true, zoneOffset: true,
+    outcome: "placed", todo: [], localTime: "2026-10-01 10:30:00", zone: "+08:00", zoneSource: "metadata", spot: "A", log: "A",
   },
   {
     file: "gps-no-zone.jpg",
     bytes: withExif(blankJpeg, { GPS: spotA, Exif: taken("10:40:00") }),
     coords: "present", captureTime: true, zoneOffset: false,
-    outcome: "placed", todo: [], localTime: "2026-10-01 10:40:00", zone: "Asia/Taipei", zoneSource: "coordinates", spot: "A",
+    outcome: "placed", todo: [], localTime: "2026-10-01 10:40:00", zone: "Asia/Taipei", zoneSource: "coordinates", spot: "A", log: "A",
   },
   {
     file: "no-gps-moved.jpg",
     bytes: withExif(blankJpeg, { Exif: takenWithZone("15:00:00") }),
     coords: "absent", captureTime: true, zoneOffset: true,
-    outcome: "to-place", todo: ["no-place"], localTime: "2026-10-01 15:00:00", zone: "+08:00", zoneSource: "metadata",
+    outcome: "to-place", todo: ["no-place"], localTime: "2026-10-01 15:00:00", zone: "+08:00", zoneSource: "metadata", log: "burst",
+  },
+  {
+    file: "no-gps-burst.jpg",
+    bytes: withExif(blankJpeg, { Exif: takenWithZone("15:04:00") }),
+    coords: "absent", captureTime: true, zoneOffset: true,
+    outcome: "to-place", todo: ["no-place"], localTime: "2026-10-01 15:04:00", zone: "+08:00", zoneSource: "metadata", log: "burst",
   },
   {
     file: "large.jpg",
     bytes: withExif(quarteredJpeg(3000, 2000), { GPS: spotB, Exif: takenWithZone("16:00:00") }),
     coords: "present", captureTime: true, zoneOffset: true, width: 3000, height: 2000,
-    outcome: "placed", todo: [], localTime: "2026-10-01 16:00:00", zone: "+08:00", zoneSource: "metadata", spot: "B",
+    outcome: "placed", todo: [], localTime: "2026-10-01 16:00:00", zone: "+08:00", zoneSource: "metadata", spot: "B", log: "B",
   },
   {
     file: "rotated.jpg",
     bytes: withExif(quarteredJpeg(300, 200), { "0th": { [piexif.ImageIFD.Orientation]: 6 }, GPS: spotB, Exif: takenWithZone("16:10:00") }),
     coords: "present", captureTime: true, zoneOffset: true, width: 300, height: 200, orientation: 6,
-    outcome: "placed", todo: [], localTime: "2026-10-01 16:10:00", zone: "+08:00", zoneSource: "metadata", spot: "B",
+    outcome: "placed", todo: [], localTime: "2026-10-01 16:10:00", zone: "+08:00", zoneSource: "metadata", spot: "B", log: "B",
   },
   {
     file: "gps-zeroed.jpg",
     bytes: withExif(blankJpeg, { GPS: zeroed, Exif: takenWithZone("20:00:00") }),
     coords: "stripped", captureTime: true, zoneOffset: true,
-    outcome: "to-place", todo: ["no-place"], localTime: "2026-10-01 20:00:00", zone: "+08:00", zoneSource: "metadata",
+    outcome: "to-place", todo: ["no-place"], localTime: "2026-10-01 20:00:00", zone: "+08:00", zoneSource: "metadata", log: "zeroed",
   },
   {
-    // The test sets this file's modification time to 2026-10-01 21:00 in Taipei before importing.
+    // The test sets this file's modification time to 2026-10-01 20:03 in Taipei before importing,
+    // within five minutes of gps-zeroed.jpg: a time from the file still keeps it to its own log.
     file: "no-metadata.jpg",
     bytes: blankJpeg,
-    coords: "absent", captureTime: false, zoneOffset: false, modifiedAt: "2026-10-01T13:00:00Z",
-    outcome: "to-place", todo: ["no-place", "time-from-file"], localTime: "2026-10-01 21:00:00", zone: "Asia/Taipei", zoneSource: "trip",
+    coords: "absent", captureTime: false, zoneOffset: false, modifiedAt: "2026-10-01T12:03:00Z",
+    outcome: "to-place", todo: ["no-place", "time-from-file"], localTime: "2026-10-01 20:03:00", zone: "Asia/Taipei", zoneSource: "trip", log: "no-metadata",
   },
   {
     file: "duplicate-of-gps-and-zone.jpg",

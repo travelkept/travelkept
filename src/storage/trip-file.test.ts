@@ -28,10 +28,10 @@ const contents: TripContents = {
   logs: [
     { id: "log-1" as LogId, tripId, time: at, createdAt: Date.UTC(2026, 10, 1), placeId: "place-1" as PlaceId, description: "Deer" },
     // What an import left on a log (spec/trip-format.md, "trip.json").
-    { id: "log-2" as LogId, tripId, time: at, createdAt: Date.UTC(2026, 10, 1), placeId: "place-1" as PlaceId, estimated: "neighbours" },
     { id: "log-3" as LogId, tripId, time: at, createdAt: Date.UTC(2026, 10, 1), todo: ["no-place", "time-from-file"] },
   ],
-  photos: [photo],
+  // An import marks how a photo's place was estimated on the photo, not its log.
+  photos: [photo, { ...photo, id: "photo-2" as PhotoId, contentHash: "b".repeat(64), coords: { kind: "absent" }, estimated: "neighbours" }],
 };
 const file: TripFile = { contents, unknown: new Map() };
 
@@ -71,25 +71,29 @@ describe("trip.json", () => {
     );
   });
 
-  it("writes how a log's place was estimated and why it is on the to-do list", () => {
+  it("writes how a photo's place was estimated, and why a log is on the to-do list", () => {
     const json = JSON.parse(writeTripFile(file)) as Json;
     const logs = json.logs as Json[];
-    expect(logs[0]).not.toHaveProperty("estimated");
+    const photos = json.photos as Json[];
     expect(logs[0]).not.toHaveProperty("todo");
-    expect(logs[1]?.estimated).toBe("neighbours");
-    expect(logs[2]?.todo).toEqual(["no-place", "time-from-file"]);
+    expect(logs[1]?.todo).toEqual(["no-place", "time-from-file"]);
+    expect(logs.every((l) => !("estimated" in l))).toBe(true);
+    expect(photos[0]).not.toHaveProperty("estimated");
+    expect(photos[1]?.estimated).toBe("neighbours");
   });
 
   // spec/trip-format.md, "Changing the format": a field whose values can grow.
   it("reads an estimate or to-do reason a newer app wrote as a generic one, and writes it back as it was", () => {
     const read = roundTrip((j) => {
-      Object.assign(first(j, "logs"), { estimated: "from-history", todo: ["no-place", "choose-place"] });
+      Object.assign(first(j, "logs"), { todo: ["no-place", "choose-place"] });
+      Object.assign(first(j, "photos"), { estimated: "from-history" });
     });
     if (!read.ok) throw new Error(read.detail);
-    expect(read.file.contents.logs[0]).toMatchObject({ estimated: "other", todo: ["no-place", "other"] });
-    const again = first(JSON.parse(writeTripFile(read.file)) as Json, "logs");
-    expect(again.estimated).toBe("from-history");
-    expect(again.todo).toEqual(["no-place", "choose-place"]);
+    expect(read.file.contents.logs[0]).toMatchObject({ todo: ["no-place", "other"] });
+    expect(read.file.contents.photos[0]).toMatchObject({ estimated: "other" });
+    const again = JSON.parse(writeTripFile(read.file)) as Json;
+    expect(first(again, "logs").todo).toEqual(["no-place", "choose-place"]);
+    expect(first(again, "photos").estimated).toBe("from-history");
   });
 
   it("writes a to-do list the app changed as changed, not the newer app's value it replaced", () => {
@@ -101,10 +105,10 @@ describe("trip.json", () => {
     expect(first(JSON.parse(writeTripFile(edited)) as Json, "logs").todo).toEqual(["no-place"]);
   });
 
-  // spec/trip-format.md, "Changing the format", across an import: a later import estimates a log
-  // a newer app also put on the list for a reason this app does not know. "no-place" is dealt
-  // with; the newer app's reason must be written back as it was, not as the generic "other".
-  it("keeps a newer app's to-do reason when an import estimates the log and the trip is saved", () => {
+  // spec/trip-format.md, "Changing the format", across an import: a later import moves a photo an
+  // earlier one left unplaced into the log it is estimated into. What a newer app added to the
+  // photo goes with it, and the mark is written on the photo.
+  it("writes a photo an import moved and estimated with its new log and mark, keeping what a newer app added to it", () => {
     const tenTwenty = { ...at, instant: Date.UTC(2026, 9, 1, 1, 20) };
     const tenForty = { ...at, instant: Date.UTC(2026, 9, 1, 1, 40) };
     const neighbourPhoto = (id: string, logId: string, hashChar: string, t: typeof at, coords: Photo["coords"]): Photo => ({
@@ -122,7 +126,7 @@ describe("trip.json", () => {
       ],
     };
     const json = JSON.parse(writeTripFile({ contents: before, unknown: new Map() })) as Json;
-    Object.assign(first(json, "logs"), { todo: ["no-place", "choose-place"] });
+    Object.assign(first(json, "photos"), { keptAs: "reduced" });
     const read = readTripFile(JSON.stringify(json));
     if (!read.ok) throw new Error(read.detail);
 
@@ -132,18 +136,13 @@ describe("trip.json", () => {
       [{ contentHash: "a".repeat(64), capturedAt: { year: 2026, month: 10, day: 1, hour: 10, minute: 0, second: 0 }, offset: plus9, coords: { kind: "present", lat: 34.685, lng: 135.843 }, modifiedAt: 0 }],
       Date.UTC(2026, 10, 2),
     );
-    expect(result.updatedLogs.map((l) => l.id)).toEqual(["waiting"]);
-    const c = read.file.contents;
-    const after: TripContents = {
-      ...c,
-      places: [...c.places, ...result.places],
-      logs: [...c.logs.map((l) => result.updatedLogs.find((u) => u.id === l.id) ?? l), ...result.logs],
-      photos: [...c.photos, ...result.photos],
-    };
 
-    const written = (JSON.parse(writeTripFile({ contents: after, unknown: read.file.unknown })) as { logs: Json[] }).logs.find((l) => l.id === "waiting");
-    expect(written?.estimated).toBe("neighbours");
-    expect(written?.todo).toEqual(["choose-place"]);
+    const written = JSON.parse(writeTripFile({ contents: result.contents, unknown: read.file.unknown })) as { logs: Json[]; photos: Json[] };
+    const moved = written.photos.find((p) => p.id === "p-waiting");
+    const neighbour = written.photos.find((p) => p.contentHash === "a".repeat(64));
+    expect(moved).toMatchObject({ logId: neighbour?.logId, estimated: "neighbours", keptAs: "reduced" });
+    expect(written.logs.map((l) => l.id)).not.toContain("waiting");
+    expect(readTripFile(JSON.stringify(written)).ok).toBe(true);
   });
 
   it("does not write empty text, and reads it as absent", () => {
@@ -192,13 +191,13 @@ describe("trip.json", () => {
     ["a latitude past the pole", (j) => Object.assign(first(j, "places"), { lat: 91 }), "places[0].lat"],
     ["an unknown place source", (j) => Object.assign(first(j, "places"), { source: "guessed" }), "places[0].source"],
     ["a log at a missing place", (j) => Object.assign(first(j, "logs"), { placeId: "nowhere" }), "logs[0].placeId"],
-    ["an estimate that is not text", (j) => Object.assign(first(j, "logs"), { estimated: 3 }), "logs[0].estimated"],
+    ["an estimate that is not text", (j) => Object.assign(first(j, "photos"), { estimated: 3 }), "photos[0].estimated"],
     ["to-do reasons that are not a list", (j) => Object.assign(first(j, "logs"), { todo: "no-place" }), "logs[0].todo"],
     ["a to-do reason that is not text", (j) => Object.assign(first(j, "logs"), { todo: [7] }), "logs[0].todo"],
     ["a photo of a missing log", (j) => Object.assign(first(j, "photos"), { logId: "nowhere" }), "photos[0].logId"],
     ["an unknown coordinates kind", (j) => Object.assign(first(j, "photos"), { coords: { kind: "guessed" } }), "photos[0].coords.kind"],
     ["a hash that is not SHA-256 hex", (j) => Object.assign(first(j, "photos"), { contentHash: "ABC" }), "photos[0].contentHash"],
-    ["two photos with one content", (j) => (j.photos as Json[]).push({ ...first(j, "photos"), id: "photo-2" }), "photos[1].contentHash"],
+    ["two photos with one content", (j) => (j.photos as Json[]).push({ ...first(j, "photos"), id: "photo-3" }), "photos[2].contentHash"],
     ["an identifier unsafe as a folder name", (j) => Object.assign(j.trip as Json, { id: "../x" }), "trip.id"],
     ["an identifier over 100 characters", (j) => Object.assign(first(j, "places"), { id: "p".repeat(101) }), "places[0].id"],
     ["an identifier used twice", (j) => (j.places as Json[]).push({ ...first(j, "places") }), "places[1].id"],
@@ -259,7 +258,6 @@ const tripContents: fc.Arbitrary<TripContents> = fc
         createdAt: time.map((t) => t.instant),
         description: fc.option(fc.string(), { nil: undefined }),
         placeIndex: fc.nat(),
-        estimated: fc.option(fc.constant("neighbours" as const), { nil: undefined }),
         todo: fc.option(fc.subarray(["no-place" as const, "time-from-file" as const], { minLength: 1 }), { nil: undefined }),
       }),
       { selector: (l) => l.id, maxLength: 4 },
@@ -271,6 +269,7 @@ const tripContents: fc.Arbitrary<TripContents> = fc
         time,
         timeSource: fc.constantFrom("metadata" as const, "file" as const),
         coords: fc.oneof(fc.record({ kind: fc.constant("present" as const), lat, lng }), fc.constant({ kind: "absent" as const }), fc.constant({ kind: "stripped" as const })),
+        estimated: fc.option(fc.constant("neighbours" as const), { nil: undefined }),
         logIndex: fc.nat(),
       }),
       { selector: (p) => p.contentHash, maxLength: 4 },
@@ -279,7 +278,7 @@ const tripContents: fc.Arbitrary<TripContents> = fc
   .map(({ name, homeZone, places, logs, photos }) => ({
     trip: { id: tripId, name, homeZone },
     places: places.map(({ name: placeName, ...p }) => ({ ...p, id: p.id as PlaceId, tripId, ...(placeName !== undefined && { name: placeName }) })),
-    logs: logs.map(({ placeIndex, description, estimated, todo, ...l }) => {
+    logs: logs.map(({ placeIndex, description, todo, ...l }) => {
       const place = places.length > 0 ? places[placeIndex % places.length] : undefined;
       return {
         ...l,
@@ -287,7 +286,6 @@ const tripContents: fc.Arbitrary<TripContents> = fc
         tripId,
         ...(place && { placeId: place.id as PlaceId }),
         ...(description !== undefined && { description }),
-        ...(estimated !== undefined && { estimated }),
         ...(todo !== undefined && { todo }),
       };
     }),
@@ -295,5 +293,11 @@ const tripContents: fc.Arbitrary<TripContents> = fc
     photos:
       logs.length === 0
         ? []
-        : [...new Map(photos.map((p) => [p.id, p])).values()].map(({ logIndex, ...p }) => ({ ...p, id: p.id as PhotoId, tripId, logId: (logs[logIndex % logs.length]?.id ?? "") as LogId })),
+        : [...new Map(photos.map((p) => [p.id, p])).values()].map(({ logIndex, estimated, ...p }) => ({
+            ...p,
+            id: p.id as PhotoId,
+            tripId,
+            logId: (logs[logIndex % logs.length]?.id ?? "") as LogId,
+            ...(estimated !== undefined && { estimated }),
+          })),
   }));

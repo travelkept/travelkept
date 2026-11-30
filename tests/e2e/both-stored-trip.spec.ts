@@ -116,24 +116,26 @@ test("refuses a trip saved by a newer app version, saying to update", async ({ p
 });
 
 // spec/features/photo-import.md, "After import", and spec/trip-format.md, "Changing the format": a
-// reason or estimate a newer app wrote shows as a plain "to do" or "estimated"; timeline.md,
-// "Reviewing imported logs": a log written by hand is never marked.
+// reason a newer app wrote on a log, or an estimate on a photo, shows as a plain "to do" or
+// "estimated"; timeline.md, "Reviewing imported logs": a log written by hand is never marked.
 test("shows marks a newer app wrote as plain ones, and never marks a log written by hand", async ({ page }) => {
   const time = (instant: string) => ({ instant, zone: "+09:00", zoneSource: "metadata" });
   await storeKyoto(page, {
     ...tripJson,
+    photos: [{ ...tripJson.photos[0], estimated: "from-a-newer-app" }],
     logs: [
-      { ...tripJson.logs[0], estimated: "from-a-newer-app" },
+      tripJson.logs[0],
       { id: "later", time: time("2026-10-22T06:00:00Z"), createdAt: "2026-10-22T06:00:00Z", todo: ["choose-between-candidates"] },
       { id: "note", time: time("2026-10-22T08:00:00Z"), createdAt: "2026-10-22T08:00:00Z", description: "Tea at the station" },
     ],
   });
 
-  await expect(page.locator('[data-log-id="gold"]')).toContainText("Estimated");
+  await expect(page.locator('[data-log-id="gold"]')).toContainText("1 of 1 estimated");
   await expect(page.locator('[data-log-id="later"]')).toContainText("To do");
   await expect(page.locator('[data-log-id="note"]')).not.toContainText("To do");
-  await expect(page.locator('[data-log-id="note"]')).not.toContainText("Estimated");
+  await expect(page.locator('[data-log-id="note"]')).not.toContainText(/estimated/i);
 
+  // The newer app's to-do log has no photos; it still counts, so the list stays reachable.
   await page.getByRole("button", { name: "To do · 1" }).click();
   const group = page.getByRole("heading", { name: "To do · 1", exact: true }).locator("xpath=ancestor::*[.//li][1]").getByRole("listitem");
   await expect(group).toHaveCount(1);
