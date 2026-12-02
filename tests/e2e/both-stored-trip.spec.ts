@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
+import { storedTripIds } from "./import-helpers";
 
 // A trip written straight into the browser's file storage, in the layout of spec/trip-format.md,
 // without going through the app: the app must find it, check it and show it.
@@ -78,6 +79,53 @@ test("shows a trip the app wrote to the device's file storage", async ({ page })
   await page.screenshot({ path: test.info().outputPath("stored-trip.png"), animations: "disabled" });
 });
 
+/** Writes `files` (path to text) straight into the browser's file storage. */
+async function storeFiles(page: Page, files: Record<string, string>) {
+  await page.evaluate(async (files) => {
+    for (const [path, text] of Object.entries(files)) {
+      const parts = path.split("/");
+      const name = parts.pop() ?? "";
+      let dir = await navigator.storage.getDirectory();
+      for (const part of parts) dir = await dir.getDirectoryHandle(part, { create: true });
+      const stream = await (await dir.getFileHandle(name, { create: true })).createWritable();
+      await stream.write(text);
+      await stream.close();
+    }
+  }, files);
+}
+
+// spec/trip-format.md, "Where the folders live": a folder without trip.json, or with an empty one,
+// is what the app leaves when it stops during an import or a trip's first save. "It is not a
+// trip: the app opens past it to a real trip." The browser lists folders in an order of its own
+// (Chromium: names descending), so the leftover is named to come first, and the test checks it does.
+const leftovers: [string, Record<string, string>][] = [
+  ["only photos", { "zzz-left-over/photos/2026-10-22_13-21-19_3f9a1c2e04d7.jpg": "half written" }],
+  ["an empty trip.json", { "zzz-left-over/trip.json": "" }],
+];
+
+for (const [what, files] of leftovers) {
+  test(`opens past a folder left with ${what} to the trip the device holds`, async ({ page }) => {
+    await page.goto("/");
+    await storeFiles(page, files);
+    await storeKyoto(page, tripJson);
+    expect((await storedTripIds(page))[0]).toBe("zzz-left-over");
+
+    await expect(page.getByRole("heading", { name: "Kyoto weekend" })).toBeVisible();
+    await expect(page.locator('[data-log-id="gold"]')).toContainText("Kinkaku-ji");
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "New trip" })).toHaveCount(0);
+  });
+}
+
+test("shows the new-trip form when the device holds only a folder with an empty trip.json", async ({ page }) => {
+  await page.goto("/");
+  await storeFiles(page, { "kyoto/trip.json": "" });
+  await page.reload();
+
+  await expect(page.getByRole("heading", { name: "New trip" })).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
 test("shows a place without a name by its coordinates", async ({ page }) => {
   await storeKyoto(page, {
     ...tripJson,
@@ -110,7 +158,8 @@ test("shows a file that is not JSON as an error", async ({ page }) => {
 test("refuses a trip saved by a newer app version, saying to update", async ({ page }) => {
   await storeKyoto(page, { ...tripJson, schemaVersion: 2 });
 
-  await expect(page.getByRole("alert")).toContainText("was saved by a newer version of the app; update the app to open it");
+  // Text people read has no semicolons: two short sentences.
+  await expect(page.getByRole("alert")).toContainText(`Trip "kyoto" was saved by a newer version of the app. To open it, update the app`);
   await expect(page.getByRole("heading", { name: "Kyoto weekend" })).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath("newer-version.png"), animations: "disabled" });
 });

@@ -1,18 +1,26 @@
-import { useId, useMemo, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import type { Zone } from "../domain";
+import { ErrorNotice, type ErrorReport } from "./ErrorNotice";
 
 /**
  * Creating a trip (spec/features/trips.md): a name, which is required, and a home zone prefilled
- * with the device's. The identifier is the app's business, so it is not asked for. `onCreate`
- * reports its own failures; the form only waits for it.
+ * with the device's. The identifier is the app's business, so it is not asked for. Beside it,
+ * importing a trip ("Exporting a trip"), whose failure `error` shows above the form, left as it was.
+ * `onCreate` and `onImport` report their own failures; the form only waits for them.
  */
-export function NewTrip({ deviceZone, onCreate }: { deviceZone: Zone; onCreate: (name: string, homeZone: Zone) => Promise<void> }) {
+export function NewTrip({ deviceZone, error, onCreate, onImport }: {
+  deviceZone: Zone;
+  error: ErrorReport | undefined;
+  onCreate: (name: string, homeZone: Zone) => Promise<void>;
+  onImport: (zip: File) => Promise<void>;
+}) {
   const [name, setName] = useState("");
   const initialZone = deviceZone.kind === "iana" ? deviceZone.name : "UTC";
   const [zone, setZone] = useState(initialZone);
   const [missingName, setMissingName] = useState(false);
   const [busy, setBusy] = useState(false);
   const ids = { name: useId(), zone: useId(), hint: useId() };
+  const picker = useRef<HTMLInputElement>(null);
   // A list rather than free text, so only a zone the browser knows can be chosen.
   const zones = useMemo(() => [...new Set([initialZone, ...Intl.supportedValuesOf("timeZone")])].sort(), [initialZone]);
 
@@ -28,6 +36,7 @@ export function NewTrip({ deviceZone, onCreate }: { deviceZone: Zone; onCreate: 
 
   return (
     <main className="new-trip">
+      {error && <ErrorNotice report={error} />}
       <form
         className="new-trip-form"
         noValidate
@@ -55,7 +64,24 @@ export function NewTrip({ deviceZone, onCreate }: { deviceZone: Zone; onCreate: 
           {zones.map((z) => <option key={z} value={z}>{z}</option>)}
         </select>
         <p className="field-note">Fills in the time of photos that carry no zone of their own.</p>
-        <button type="submit" className="primary" disabled={busy}>Create trip</button>
+        <div className="new-trip-actions">
+          <button type="submit" className="primary" disabled={busy}>Create trip</button>
+          <button type="button" className="secondary" disabled={busy} onClick={() => picker.current?.click()}>Import a trip</button>
+        </div>
+        <input
+          ref={picker}
+          type="file"
+          accept=".zip,application/zip"
+          hidden
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            // Cleared so choosing the same file again, after fixing it, still opens it.
+            e.target.value = "";
+            if (!file) return;
+            setBusy(true);
+            void onImport(file).finally(() => { setBusy(false); });
+          }}
+        />
       </form>
     </main>
   );

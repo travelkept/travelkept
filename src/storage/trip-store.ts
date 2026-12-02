@@ -3,17 +3,12 @@
  * The store works on any `Folder`, so the device, a test and later Drive share one layout.
  */
 import type { Photo, Trip, TripId } from "../domain";
+import type { Folder } from "./folder";
 import { findPhotoFile, photoBaseName } from "./photo-names";
-import { readTripFile, writeTripFile, type ReadResult, type TripFile } from "./trip-file";
+import { exportArchive, importArchive, type ArchiveResult } from "./trip-archive";
+import { readTripIn, writeTripFile, type ReadResult, type TripFile } from "./trip-file";
 
-/** The few file operations the store needs. Paths are relative, separated by "/". */
-export interface Folder {
-  /** Names directly inside `dir` ("" for the top); empty when it does not exist. */
-  list(dir: string): Promise<string[]>;
-  read(path: string): Promise<Blob | undefined>;
-  /** Creates missing folders on the way, and replaces the file whole or not at all. */
-  write(path: string, data: Blob): Promise<void>;
-}
+export type { Folder } from "./folder";
 
 export class TripStore {
   constructor(private readonly folder: Folder) {}
@@ -22,16 +17,14 @@ export class TripStore {
     return (await this.folder.list("")) as TripId[];
   }
 
-  /** Undefined when there is no such trip; otherwise the checked file or why it was refused. */
+  /**
+   * Undefined when there is no such trip; otherwise the checked file or why it was refused. An
+   * empty trip.json is a save that stopped partway, so it is no trip either (spec/trip-format.md).
+   */
   async load(id: TripId): Promise<ReadResult | undefined> {
     const blob = await this.folder.read(`${id}/trip.json`);
-    if (!blob) return undefined;
-    const result = readTripFile(await blob.text());
-    // Saving would write to the folder the file names, leaving the photos here behind.
-    if (result.ok && result.file.contents.trip.id !== id) {
-      return { ok: false, reason: "invalid", detail: `trip.id: "${result.file.contents.trip.id}" does not match its folder "${id}"` };
-    }
-    return result;
+    if (!blob || blob.size === 0) return undefined;
+    return readTripIn(id, await blob.text());
   }
 
   /** Saves a new trip, empty (spec/features/trips.md). Refuses a folder already there, so no trip is overwritten. */
@@ -55,6 +48,16 @@ export class TripStore {
     const name = findPhotoFile(await this.folder.list(dir), photo);
     return name === undefined ? undefined : this.folder.read(`${dir}/${name}`);
   }
+
+  /** The trip's folder as one zip (spec/trip-format.md, "Where the folders live"). */
+  exportArchive(id: TripId): Promise<Blob> {
+    return exportArchive(this.folder, id);
+  }
+
+  /** Imports a zip made by `exportArchive` or rezipped by hand. Writes nothing unless every check passes. */
+  importArchive(zip: Blob): Promise<ArchiveResult> {
+    return importArchive(this.folder, zip);
+  }
 }
 
 /** A folder held in memory, for tests. Data in it is gone on reload, so the app never uses it. */
@@ -69,6 +72,10 @@ export function fakeFolder(): Folder {
     read: (path) => Promise.resolve(files.get(path)),
     write(path, data) {
       files.set(path, data);
+      return Promise.resolve();
+    },
+    remove(path) {
+      for (const p of [...files.keys()]) if (p === path || p.startsWith(`${path}/`)) files.delete(p);
       return Promise.resolve();
     },
   };

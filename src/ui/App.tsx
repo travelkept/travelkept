@@ -19,6 +19,8 @@ export type Start =
 export interface DeviceServices extends TripServices {
   newTripId: () => TripId;
   deviceZone: Zone;
+  /** Imports an exported trip into storage, then reads the trip back as a stored one (spec/features/trips.md). */
+  importTrip: (zip: Blob) => Promise<{ trip: OpenTrip } | { error: ErrorReport }>;
 }
 
 export function App({ start }: { start: Start }) {
@@ -82,10 +84,22 @@ export function App({ start }: { start: Start }) {
 /** The device's trip, or the form to create one when it holds none (spec/features/trips.md). */
 function DeviceTrip({ services, initial, onError }: { services: DeviceServices; initial: OpenTrip | undefined; onError: (r: ErrorReport) => void }) {
   const [trip, setTrip] = useState(initial);
+  const [importError, setImportError] = useState<ErrorReport | undefined>();
   if (trip) return <TripPage opened={trip} services={services} onError={onError} />;
   return (
     <NewTrip
       deviceZone={services.deviceZone}
+      error={importError}
+      onImport={async (zip) => {
+        setImportError(undefined);
+        try {
+          const opened = await services.importTrip(zip);
+          if ("error" in opened) setImportError(opened.error);
+          else setTrip(opened.trip);
+        } catch (e) {
+          setImportError(errorReport("Couldn't import the trip", e));
+        }
+      }}
       onCreate={async (name, homeZone) => {
         const created = { id: services.newTripId(), name, homeZone };
         try {

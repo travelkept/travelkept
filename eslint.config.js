@@ -80,9 +80,10 @@ export default tseslint.config(
     rules: { "no-restricted-globals": ["error", ...restrictedGlobalsFor(area)] },
   })),
   { files: ["src/domain/**"], rules: { "no-restricted-syntax": ["error", ...impureSyntax] } },
-  // Text people read uses short sentences, not semicolons.
+  // Text people read uses short sentences, not semicolons. Beyond the screens, that text is built in
+  // the composition root and in the storage details an error shows.
   {
-    files: ["src/ui/**/*.tsx"],
+    files: ["src/ui/**/*.tsx", "src/main.tsx", "src/storage/trip-file.ts", "src/storage/trip-archive.ts"],
     rules: {
       "no-restricted-syntax": [
         "error",

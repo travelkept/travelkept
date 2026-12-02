@@ -1,4 +1,4 @@
-import type { Folder } from "./trip-store";
+import type { Folder } from "./folder";
 
 /**
  * A folder in the browser's private file storage for the app. The platform hands over the top
@@ -48,6 +48,15 @@ export function deviceFolder(top: FileSystemDirectoryHandle): Folder {
       const stream = await (await d.getFileHandle(name, { create: true })).createWritable();
       await stream.write(data);
       await stream.close();
+    },
+    async remove(path) {
+      const { parents, name } = split(path);
+      try {
+        await (await dir(parents, false))?.removeEntry(name, { recursive: true });
+      } catch (e) {
+        if (e instanceof DOMException && e.name === "NotFoundError") return;
+        throw e;
+      }
     },
   };
 }
