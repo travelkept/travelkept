@@ -65,6 +65,20 @@ describe("TripStore", () => {
     expect(await store.load(tripId)).toEqual({ ok: true, file: { contents, unknown: new Map() } });
   });
 
+  // spec/trip-format.md, "Where the folders live": a folder without trip.json, or with an empty
+  // one, is what a stopped opening or first save leaves. It is not a trip.
+  it("treats a folder whose trip.json is empty as no trip", async () => {
+    const folder = fakeFolder();
+    await folder.write("trip-1/trip.json", new Blob([]));
+    expect(await new TripStore(folder).load(tripId)).toBeUndefined();
+  });
+
+  it("treats a folder without trip.json as no trip", async () => {
+    const folder = fakeFolder();
+    await folder.write("trip-1/photos/2026-10-22_13-21-19_3f9a1c2e04d7.jpg", new Blob(["left over"]));
+    expect(await new TripStore(folder).load(tripId)).toBeUndefined();
+  });
+
   it("knows no trip it was never given", async () => {
     const store = new TripStore(fakeFolder());
     expect(await store.tripIds()).toEqual([]);

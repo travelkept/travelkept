@@ -129,7 +129,7 @@ export function readTripFile(text: string): ReadResult {
     const file = object(json, "file");
     const version = file.schemaVersion;
     if (typeof version === "number" && version > SCHEMA_VERSION) {
-      return { ok: false, reason: "newer-version", detail: `schemaVersion ${String(version)}; this app reads ${String(SCHEMA_VERSION)}` };
+      return { ok: false, reason: "newer-version", detail: `schemaVersion ${String(version)}, but this app reads ${String(SCHEMA_VERSION)}` };
     }
     if (version !== SCHEMA_VERSION) throw new Invalid(`schemaVersion: expected ${String(SCHEMA_VERSION)}`);
     return { ok: true, file: new Reader().trip(file) };
@@ -137,6 +137,18 @@ export function readTripFile(text: string): ReadResult {
     if (e instanceof Invalid) return { ok: false, reason: "invalid", detail: e.message };
     throw e;
   }
+}
+
+/**
+ * Reads a trip.json kept in the folder `folderName`, on the device or in an archive. A file naming
+ * another folder is refused, since saving would write to that folder and leave the photos behind.
+ */
+export function readTripIn(folderName: string, text: string): ReadResult {
+  const result = readTripFile(text);
+  if (result.ok && result.file.contents.trip.id !== folderName) {
+    return { ok: false, reason: "invalid", detail: `trip.id: "${result.file.contents.trip.id}" does not match its folder "${folderName}"` };
+  }
+  return result;
 }
 
 /** Reads one file, collecting the unknown fields it meets on the way. */

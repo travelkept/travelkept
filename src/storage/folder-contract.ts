@@ -55,4 +55,48 @@ export const folderContract: { name: string; check: (folder: Folder) => Promise<
       same(await f.list(""), [], "empty top");
     },
   },
+  {
+    name: "removes a file, leaving the rest of its folder",
+    async check(f) {
+      await f.write("trip/trip.json", text("{}"));
+      await f.write("trip/photos/p.jpg", text("jpeg"));
+      await f.remove("trip/trip.json");
+      same(await f.read("trip/trip.json"), undefined, "trip.json");
+      same(await f.list("trip"), ["photos"], "trip");
+      same(await (await f.read("trip/photos/p.jpg"))?.text(), "jpeg", "p.jpg");
+    },
+  },
+  {
+    name: "removes a folder with everything in it, leaving the folders beside it",
+    async check(f) {
+      await f.write("trip/trip.json", text("{}"));
+      await f.write("trip/photos/p.jpg", text("jpeg"));
+      await f.write("other/trip.json", text("other"));
+      await f.remove("trip");
+      same(await f.list(""), ["other"], "top");
+      same(await f.list("trip"), [], "removed folder");
+      same(await f.read("trip/photos/p.jpg"), undefined, "file in the removed folder");
+      same(await (await f.read("other/trip.json"))?.text(), "other", "other/trip.json");
+    },
+  },
+  {
+    name: "does nothing when asked to remove what does not exist",
+    async check(f) {
+      await f.write("trip/trip.json", text("{}"));
+      await f.remove("missing");
+      await f.remove("missing/inside.txt");
+      await f.remove("trip/missing.jpg");
+      same(await f.list(""), ["trip"], "top");
+      same(await (await f.read("trip/trip.json"))?.text(), "{}", "trip.json");
+    },
+  },
+  {
+    name: "writes again where something was removed",
+    async check(f) {
+      await f.write("trip/photos/p.jpg", text("first"));
+      await f.remove("trip");
+      await f.write("trip/photos/p.jpg", text("second"));
+      same(await (await f.read("trip/photos/p.jpg"))?.text(), "second", "p.jpg");
+    },
+  },
 ];

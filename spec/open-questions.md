@@ -43,7 +43,21 @@ When an item is settled, remove it from here and record the outcome in that spec
 - [ ] **Last-edit-wins in practice.** Whether one person with two devices ever hits the conflict
   case in [sync.md](features/sync.md). Record any lost edit here before building anything smarter.
 
+- [ ] **Saving a backup on a phone.** That the archive download is saved, and can be found and
+  opened again, on a real Android phone and an iPhone, in the browser and the installed app
+  ([trips.md](features/trips.md), "Backing up a trip"). End-to-end tests check the download
+  only on a computer.
+- [ ] **Large backups.** The archive is built and read in memory. Check how large a trip a phone
+  can back up and open before this needs streaming.
+
 ## To decide
+
+- [ ] **Opening a backup of a trip the device holds.** Replace it, or merge item by item under
+  [sync.md](features/sync.md)'s rules. Decide with the trip list
+  ([trips.md](features/trips.md), "Backing up a trip").
+- [ ] **Originals in an archive.** An archive of a Drive folder can hold `originals/`, which the
+  device never keeps ([trip-format.md](trip-format.md), "Where the folders live"). Whether
+  opening one should say they were left out.
 
 - [ ] **License.** MIT or Apache 2.0. Apache adds an explicit patent grant; MIT is shorter. Either
   fits the goals in [principles.md](principles.md).

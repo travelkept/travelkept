@@ -49,3 +49,21 @@ export function withAlpha(hex: string, alpha: number): string {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
   return `rgba(${String(r)}, ${String(g)}, ${String(b)}, ${String(alpha)})`;
 }
+
+/** Characters a file name cannot hold on some system: / \ : * ? " < > | and control characters. */
+const unsafeInFileName = /[/\\:*?"<>|\p{Cc}]/gu;
+const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
+/**
+ * "Japan & Hawaii 2026-10-20.zip": a backup's file name (spec/features/trips.md, "Backing up a
+ * trip"), from the trip's name and its first day, the name alone when it has no logs.
+ */
+export function backupFileName(tripName: string, firstDay: LocalDate | undefined): string {
+  const full = firstDay === undefined ? tripName : `${tripName} ${firstDay}`;
+  // Leading dots hide a file, and leading spaces are easily lost.
+  const safe = full.replace(unsafeInFileName, "-").replace(/^[. ]+/, "");
+  // Cut by characters as a person counts them, so an accented letter or an emoji is never split.
+  const kept = Array.from(graphemes.segment(safe), (s) => s.segment).slice(0, 100);
+  // A name that leaves nothing still needs a file name to save under.
+  return `${kept.join("") || "trip"}.zip`;
+}

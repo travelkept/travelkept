@@ -1,8 +1,9 @@
 import { useMemo, useRef, useState } from "react";
-import type { Photo } from "../domain";
+import { timeline, type Photo } from "../domain";
 import type { ReadPhoto } from "../providers";
 import type { TripFile, TripStore } from "../storage";
 import { errorReport, type ErrorReport } from "./ErrorNotice";
+import { backupFileName } from "./format";
 import { ImportSummary } from "./ImportSummary";
 import { runImport, type ImportOutcome } from "./run-import";
 import { photosByLog, type PhotoUrls } from "./shown-photos";
@@ -29,6 +30,7 @@ export function TripPage({ opened, services, onError }: { opened: OpenTrip; serv
   const [outcome, setOutcome] = useState<ImportOutcome | undefined>();
   const [showTodo, setShowTodo] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [tripMenuOpen, setTripMenuOpen] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
 
   const { contents } = trip.file;
@@ -61,6 +63,42 @@ export function TripPage({ opened, services, onError }: { opened: OpenTrip; serv
       setProgress(undefined);
     }
   };
+
+  // spec/features/trips.md, "Backing up a trip": the browser's download saves the file.
+  const backUp = async () => {
+    try {
+      const zip = await services.store.exportArchive(contents.trip.id);
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(zip);
+      link.download = backupFileName(contents.trip.name, timeline(contents.logs)[0]?.date);
+      link.click();
+      // The download has its own copy once started, so the object URL can go on the next turn.
+      setTimeout(() => { URL.revokeObjectURL(link.href); });
+    } catch (e) {
+      onError(errorReport("Couldn't back up the trip", e));
+    }
+  };
+
+  const menu = (
+    <div className="trip-menu">
+      <button type="button" className="trip-menu-button" aria-expanded={tripMenuOpen} aria-label="Trip menu" onClick={() => { setTripMenuOpen(!tripMenuOpen); }}>
+        <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>
+      </button>
+      {tripMenuOpen && (
+        <div className="add-menu trip-menu-items">
+          <button
+            type="button"
+            onClick={() => {
+              setTripMenuOpen(false);
+              void backUp();
+            }}
+          >
+            Back up
+          </button>
+        </div>
+      )}
+    </div>
+  );
 
   const tools = (
     <>
@@ -113,7 +151,7 @@ export function TripPage({ opened, services, onError }: { opened: OpenTrip; serv
 
   return (
     <>
-      <TripScreen trip={view} tools={tools} panel={panel} />
+      <TripScreen trip={view} tools={tools} menu={menu} panel={panel} />
       {outcome && (
         <ImportSummary
           outcome={outcome}

@@ -19,6 +19,8 @@ export type Start =
 export interface DeviceServices extends TripServices {
   newTripId: () => TripId;
   deviceZone: Zone;
+  /** Opens a backup into storage, then reads the trip back as a stored one (spec/features/trips.md). */
+  openBackup: (zip: Blob) => Promise<{ trip: OpenTrip } | { error: ErrorReport }>;
 }
 
 export function App({ start }: { start: Start }) {
@@ -82,10 +84,22 @@ export function App({ start }: { start: Start }) {
 /** The device's trip, or the form to create one when it holds none (spec/features/trips.md). */
 function DeviceTrip({ services, initial, onError }: { services: DeviceServices; initial: OpenTrip | undefined; onError: (r: ErrorReport) => void }) {
   const [trip, setTrip] = useState(initial);
+  const [openError, setOpenError] = useState<ErrorReport | undefined>();
   if (trip) return <TripPage opened={trip} services={services} onError={onError} />;
   return (
     <NewTrip
       deviceZone={services.deviceZone}
+      error={openError}
+      onOpen={async (zip) => {
+        setOpenError(undefined);
+        try {
+          const opened = await services.openBackup(zip);
+          if ("error" in opened) setOpenError(opened.error);
+          else setTrip(opened.trip);
+        } catch (e) {
+          setOpenError(errorReport("Couldn't open the backup", e));
+        }
+      }}
       onCreate={async (name, homeZone) => {
         const created = { id: services.newTripId(), name, homeZone };
         try {
