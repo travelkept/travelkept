@@ -72,10 +72,10 @@ async function load(): Promise<Start> {
       writeCopy,
       deviceZone: deviceZone(),
       newTripId: () => crypto.randomUUID() as TripId,
-      async openBackup(zip) {
+      async importTrip(zip) {
         const result = await store.importArchive(zip);
-        if (!result.ok) return { error: refusal("The backup", "Couldn't open the backup", result) };
-        return (await openTrip(store, result.id)) ?? { error: errorReport("Couldn't open the backup", "its trip was not found after opening") };
+        if (!result.ok) return { error: refusal("The exported trip", "Couldn't import the trip", result) };
+        return (await openTrip(store, result.id)) ?? { error: errorReport("Couldn't import the trip", "its trip was not found after opening") };
       },
     },
     trip: stored.trip,

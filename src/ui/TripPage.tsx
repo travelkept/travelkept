@@ -3,7 +3,7 @@ import { timeline, type Photo } from "../domain";
 import type { ReadPhoto } from "../providers";
 import type { TripFile, TripStore } from "../storage";
 import { errorReport, type ErrorReport } from "./ErrorNotice";
-import { backupFileName } from "./format";
+import { exportFileName } from "./format";
 import { ImportSummary } from "./ImportSummary";
 import { runImport, type ImportOutcome } from "./run-import";
 import { photosByLog, type PhotoUrls } from "./shown-photos";
@@ -64,18 +64,18 @@ export function TripPage({ opened, services, onError }: { opened: OpenTrip; serv
     }
   };
 
-  // spec/features/trips.md, "Backing up a trip": the browser's download saves the file.
-  const backUp = async () => {
+  // spec/features/trips.md, "Exporting a trip": the browser's download saves the file.
+  const exportTrip = async () => {
     try {
       const zip = await services.store.exportArchive(contents.trip.id);
       const link = document.createElement("a");
       link.href = URL.createObjectURL(zip);
-      link.download = backupFileName(contents.trip.name, timeline(contents.logs)[0]?.date);
+      link.download = exportFileName(contents.trip.name, timeline(contents.logs)[0]?.date);
       link.click();
       // The download has its own copy once started, so the object URL can go on the next turn.
       setTimeout(() => { URL.revokeObjectURL(link.href); });
     } catch (e) {
-      onError(errorReport("Couldn't back up the trip", e));
+      onError(errorReport("Couldn't export the trip", e));
     }
   };
 
@@ -90,10 +90,10 @@ export function TripPage({ opened, services, onError }: { opened: OpenTrip; serv
             type="button"
             onClick={() => {
               setTripMenuOpen(false);
-              void backUp();
+              void exportTrip();
             }}
           >
-            Back up
+            Export trip
           </button>
         </div>
       )}

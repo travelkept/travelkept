@@ -5,9 +5,9 @@ import type { LogId, Photo, PhotoId, TripContents, TripId } from "../domain";
 import { writeTripFile } from "./trip-file";
 import { TripStore, fakeFolder, type Folder } from "./trip-store";
 
-// Backing up a trip as one zip and opening it again: spec/trip-format.md, "Where the folders
-// live", and spec/features/trips.md, "Backing up a trip". What a user sees of it is in
-// tests/e2e/both-backup.spec.ts; these are the many ways an archive can be wrong.
+// Exporting a trip as one zip and importing it again: spec/trip-format.md, "Where the folders
+// live", and spec/features/trips.md, "Exporting a trip". What a user sees of it is in
+// tests/e2e/both-export.spec.ts; these are the many ways an archive can be wrong.
 
 const tripId = "trip-1" as TripId;
 const at = { instant: Date.UTC(2026, 9, 22, 4, 21, 19), zone: { kind: "offset", minutes: 540 }, zoneSource: "metadata" } as const;
@@ -141,7 +141,7 @@ describe("TripStore.exportArchive", () => {
 });
 
 describe("TripStore.importArchive", () => {
-  it("opens a backup on a device with no trip, giving back the same files", async () => {
+  it("imports an exported trip on a device with no trip, giving back the same files", async () => {
     const saved = await storedTrip();
     const archive = await saved.store.exportArchive(tripId);
     const folder = fakeFolder();
@@ -186,7 +186,7 @@ describe("TripStore.importArchive", () => {
     );
   });
 
-  // A user may unzip a backup, look, and zip the folder again with any tool.
+  // A user may unzip an export, look, and zip the folder again with any tool.
   it("opens a zip compressed by another tool, ignoring the files such tools add", async () => {
     const folder = fakeFolder();
     const archive = zip(
@@ -327,7 +327,7 @@ describe("TripStore.importArchive", () => {
     expect(await bytes(await new TripStore(folder).photo(dated))).toEqual(jpeg.dated);
   });
 
-  // spec/features/trips.md, "Backing up a trip": an archive of a trip the device holds is refused.
+  // spec/features/trips.md, "Exporting a trip": an archive of a trip the device holds is refused.
   it("refuses an archive of a trip the device already holds, leaving that trip as it was", async () => {
     const { folder } = watched();
     const store = new TripStore(folder);

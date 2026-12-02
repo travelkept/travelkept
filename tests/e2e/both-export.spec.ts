@@ -3,8 +3,8 @@ import { expect, test, type Browser, type BrowserContextOptions, type Page } fro
 import { strToU8, unzipSync, zipSync } from "fflate";
 import { createTrip, createTripAndImport, expectCardMeta, expectedLogs, fixtureBytes, imported, logCard, logOf, storedTripIds, tripName } from "./import-helpers";
 
-// Backing up a trip as one zip, and opening it on a device with none: spec/features/trips.md,
-// "Backing up a trip", and spec/trip-format.md, "Where the folders live". The many ways an
+// Exporting a trip as one zip, and importing it on a device with none: spec/features/trips.md,
+// "Exporting a trip", and spec/trip-format.md, "Where the folders live". The many ways an
 // archive can be wrong are in src/storage/trip-archive.test.ts; here is what a user meets.
 test.use({ timezoneId: "Asia/Taipei" });
 
@@ -12,10 +12,10 @@ const logs = expectedLogs();
 const onList = imported.filter((f) => (f.todo ?? []).length > 0);
 const summary = (page: Page) => page.getByRole("dialog", { name: /photos? imported$/ });
 
-/** Opens the trip menu beside the title and saves the backup; gives the file's name and path. */
-async function backUp(page: Page, screenshot?: string): Promise<{ name: string; path: string }> {
+/** Opens the trip menu beside the title and saves the export; gives the file's name and path. */
+async function exportTrip(page: Page, screenshot?: string): Promise<{ name: string; path: string }> {
   await page.getByRole("button", { name: "Trip menu" }).click();
-  const item = page.getByText("Back up", { exact: true });
+  const item = page.getByText("Export trip", { exact: true });
   await expect(item).toBeVisible();
   if (screenshot) await page.screenshot({ path: test.info().outputPath(screenshot), animations: "disabled" });
   const download = page.waitForEvent("download");
@@ -65,11 +65,11 @@ async function freshPage(browser: Browser): Promise<Page> {
   return (await browser.newContext(options)).newPage();
 }
 
-/** Picks `path` through "Open a backup" on the new-trip form. */
-async function openBackup(page: Page, path: string) {
+/** Picks `path` through "Import a trip" on the new-trip form. */
+async function importTrip(page: Page, path: string) {
   await expect(page.getByRole("heading", { name: "New trip" })).toBeVisible();
   const chooser = page.waitForEvent("filechooser");
-  await page.getByRole("button", { name: "Open a backup" }).click();
+  await page.getByRole("button", { name: "Import a trip" }).click();
   await (await chooser).setFiles(path);
 }
 
@@ -101,27 +101,27 @@ const kyotoPhotos = {
 };
 const kyotoEntries = (json: unknown = kyoto) => ({ "kyoto/trip.json": strToU8(JSON.stringify(json, null, 2)), ...kyotoPhotos });
 
-test("backs up a trip as one zip, named by the trip and its first day, holding its folder as it is", async ({ page }) => {
+test("exports a trip as one zip, named by the trip and its first day, holding its folder as it is", async ({ page }) => {
   await createTripAndImport(page);
   await summary(page).getByRole("button", { name: "Close" }).click();
 
-  const backup = await backUp(page, "trip-menu.png");
+  const exported = await exportTrip(page, "trip-menu.png");
 
   // The first log's local date, as the timeline shows it.
   const firstDay = (logs[0]?.files[0]?.localTime ?? "").slice(0, 10);
-  expect(backup.name).toBe(`${tripName} ${firstDay}.zip`);
+  expect(exported.name).toBe(`${tripName} ${firstDay}.zip`);
   // Unzipped, it is the trip's folder: the files the device keeps, byte for byte.
   const [tripId] = await storedTripIds(page);
-  const files = zipFiles(backup.path);
+  const files = zipFiles(exported.path);
   expect(Object.keys(files).every((name) => name.startsWith(`${tripId ?? "?"}/`))).toBe(true);
   expect(files).toEqual(await deviceFiles(page));
   expect(Object.keys(files).filter((name) => name.includes("/photos/"))).toHaveLength(imported.length);
 });
 
-test("offers to open a backup beside creating a trip", async ({ page }) => {
+test("offers to import a trip beside creating one", async ({ page }) => {
   await page.goto("/");
 
-  const open = page.getByRole("button", { name: "Open a backup" });
+  const open = page.getByRole("button", { name: "Import a trip" });
   await expect(open).toBeVisible();
   await expect(page.getByRole("button", { name: "Create trip" })).toBeVisible();
   const chooser = page.waitForEvent("filechooser");
@@ -129,17 +129,17 @@ test("offers to open a backup beside creating a trip", async ({ page }) => {
   const picker = await chooser;
   expect(picker.isMultiple()).toBe(false);
   expect(await picker.element().getAttribute("accept")).toMatch(/zip/);
-  await page.screenshot({ path: test.info().outputPath("new-trip-open-backup.png"), animations: "disabled" });
+  await page.screenshot({ path: test.info().outputPath("new-trip-import.png"), animations: "disabled" });
 });
 
-test("opens a backup on a device with no trip, as it was saved", async ({ page, browser }) => {
+test("imports an exported trip on a device with no trip, as it was saved", async ({ page, browser }) => {
   await createTripAndImport(page);
   await summary(page).getByRole("button", { name: "Close" }).click();
-  const backup = await backUp(page);
+  const exported = await exportTrip(page);
 
   const other = await freshPage(browser);
   await other.goto("/");
-  await openBackup(other, backup.path);
+  await importTrip(other, exported.path);
 
   await expect(other.getByRole("heading", { name: tripName })).toBeVisible();
   await expect(other.locator("[data-log-id]")).toHaveCount(logs.length);
@@ -153,7 +153,7 @@ test("opens a backup on a device with no trip, as it was saved", async ({ page, 
   await expect(logCard(other, logOf("no-gps.jpg"))).toHaveCSS("background-image", /^url\("blob:/);
   await expect(other.getByRole("button", { name: `To do · ${String(onList.length)}` })).toBeVisible();
   expect(await deviceFiles(other)).toEqual(await deviceFiles(page));
-  await other.screenshot({ path: test.info().outputPath("opened-backup.png"), animations: "disabled" });
+  await other.screenshot({ path: test.info().outputPath("imported-trip.png"), animations: "disabled" });
 
   // It is kept, not only shown.
   await other.reload();
@@ -162,21 +162,21 @@ test("opens a backup on a device with no trip, as it was saved", async ({ page, 
   await other.context().close();
 });
 
-test("names the backup of a trip with no logs by its name alone, without characters a file name cannot hold", async ({ page }) => {
+test("names the export of a trip with no logs by its name alone, without characters a file name cannot hold", async ({ page }) => {
   await createTrip(page, "Tokyo/Kyoto: day 1");
 
-  const backup = await backUp(page);
+  const exported = await exportTrip(page);
 
-  expect(backup.name).toBe("Tokyo-Kyoto- day 1.zip");
+  expect(exported.name).toBe("Tokyo-Kyoto- day 1.zip");
   const [tripId] = await storedTripIds(page);
-  expect(Object.keys(zipFiles(backup.path))).toEqual([`${tripId ?? "?"}/trip.json`]);
+  expect(Object.keys(zipFiles(exported.path))).toEqual([`${tripId ?? "?"}/trip.json`]);
 });
 
 test.describe("on a device in another zone than the trip", () => {
   test.use({ timezoneId: "America/Los_Angeles" });
 
   // 20:00 UTC on 22 Oct is 05:00 on 23 Oct in Kyoto, and still 22 Oct in Los Angeles.
-  test("names the backup by the first log's date as the timeline shows it", async ({ page }) => {
+  test("names the export by the first log's date as the timeline shows it", async ({ page }) => {
     const late = { ...kyoto, logs: [{ ...kyoto.logs[0], time: time("2026-10-22T20:00:00Z") }], photos: [] };
     await page.goto("/");
     await page.evaluate(async (text) => {
@@ -188,12 +188,12 @@ test.describe("on a device in another zone than the trip", () => {
     await page.reload();
     await expect(page.getByText(/Fri 23 Oct/).first()).toBeVisible();
 
-    expect((await backUp(page)).name).toBe("Kyoto weekend 2026-10-23.zip");
+    expect((await exportTrip(page)).name).toBe("Kyoto weekend 2026-10-23.zip");
   });
 });
 
 // spec/trip-format.md: "a user may unzip one, look, and zip the folder again with any tool".
-test("opens a backup zipped again by another tool, compressed and with the files it adds", async ({ page }) => {
+test("imports an export zipped again by another tool, compressed and with the files it adds", async ({ page }) => {
   const path = writeZip(
     "rezipped.zip",
     {
@@ -208,7 +208,7 @@ test("opens a backup zipped again by another tool, compressed and with the files
   );
   await page.goto("/");
 
-  await openBackup(page, path);
+  await importTrip(page, path);
 
   await expect(page.getByRole("heading", { name: "Kyoto weekend" })).toBeVisible();
   await expect(page.locator('[data-log-id="gold"]')).toContainText("Kinkaku-ji");
@@ -217,14 +217,14 @@ test("opens a backup zipped again by another tool, compressed and with the files
 });
 
 // "A photo with no file in the archive opens without its copy, as one whose copy is missing on the device."
-test("opens a backup missing a photo's file, with that photo not loaded", async ({ page }) => {
+test("imports an export missing a photo's file, with that photo not loaded", async ({ page }) => {
   const path = writeZip("missing-photo.zip", {
     "kyoto/trip.json": strToU8(JSON.stringify(kyoto, null, 2)),
     "kyoto/photos/2026-10-22_13-21-19_3f9a1c2e04d7.jpg": kyotoPhotos["kyoto/photos/2026-10-22_13-21-19_3f9a1c2e04d7.jpg"],
   });
   await page.goto("/");
 
-  await openBackup(page, path);
+  await importTrip(page, path);
 
   await expect(page.getByRole("heading", { name: "Kyoto weekend" })).toBeVisible();
   await expect(page.locator('[data-log-id="gold"]')).toHaveCSS("background-image", /^url\("blob:/);
@@ -238,7 +238,7 @@ test("opens a backup missing a photo's file, with that photo not loaded", async 
 const broken: [string, () => string, RegExp][] = [
   ["a trip file with a field at fault", () => writeZip("broken.zip", kyotoEntries({ ...kyoto, logs: [{ ...kyoto.logs[0], placeId: "nowhere" }, kyoto.logs[1]] })), /logs\[0\]\.placeId/],
   // Text people read has no semicolons: two short sentences.
-  ["a trip file from a newer version", () => writeZip("newer.zip", kyotoEntries({ ...kyoto, schemaVersion: 2 })), /The backup was saved by a newer version of the app\. To open it, update the app/],
+  ["a trip file from a newer version", () => writeZip("newer.zip", kyotoEntries({ ...kyoto, schemaVersion: 2 })), /The exported trip was saved by a newer version of the app\. To open it, update the app/],
   ["a trip file at the top of the zip, not in a folder", () => writeZip("rootless.zip", { "trip.json": strToU8(JSON.stringify(kyoto)) }), /trip\.json/],
   ["a path leaving the trip's folder", () => writeZip("escape.zip", { ...kyotoEntries(), "kyoto/photos/../../escape.jpg": strToU8("x") }), /\.\./],
   ["a file that is not a zip", () => {
@@ -249,12 +249,12 @@ const broken: [string, () => string, RegExp][] = [
 ];
 
 for (const [what, make, says] of broken) {
-  test(`shows why a backup with ${what} cannot be opened, keeping the form and storing nothing`, async ({ page }) => {
+  test(`shows why an export with ${what} cannot be opened, keeping the form and storing nothing`, async ({ page }) => {
     const path = make();
     await page.goto("/");
     await page.getByLabel("Name", { exact: true }).fill("Half typed");
 
-    await openBackup(page, path);
+    await importTrip(page, path);
 
     const notice = page.getByRole("alert");
     await expect(notice).toContainText(says);
@@ -262,12 +262,12 @@ for (const [what, make, says] of broken) {
     await expect(page.getByRole("heading", { name: "New trip" })).toBeVisible();
     await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Half typed");
     expect(await storedTripIds(page)).toEqual([]);
-    if (what.startsWith("a trip file with a field")) await page.screenshot({ path: test.info().outputPath("backup-error.png"), animations: "disabled" });
+    if (what.startsWith("a trip file with a field")) await page.screenshot({ path: test.info().outputPath("import-error.png"), animations: "disabled" });
   });
 }
 
 // spec/trip-format.md: opening "removes what it wrote if anything fails, so a trip is never partly opened".
-test("shows the error when saving an opened backup fails, and keeps no part of the trip", async ({ page }) => {
+test("shows the error when saving an imported trip fails, and keeps no part of the trip", async ({ page }) => {
   await page.addInitScript(() => {
     type Create = (this: FileSystemFileHandle, options?: FileSystemCreateWritableOptions) => Promise<FileSystemWritableFileStream>;
     const create = Object.getOwnPropertyDescriptor(FileSystemFileHandle.prototype, "createWritable")?.value as Create;
@@ -280,7 +280,7 @@ test("shows the error when saving an opened backup fails, and keeps no part of t
   await page.goto("/");
   await page.getByLabel("Name", { exact: true }).fill("Half typed");
 
-  await openBackup(page, path);
+  await importTrip(page, path);
 
   const notice = page.getByRole("alert");
   await notice.getByRole("button", { name: "View details" }).click();
@@ -291,8 +291,8 @@ test("shows the error when saving an opened backup fails, and keeps no part of t
   expect(await storedTripIds(page)).toEqual([]);
 });
 
-// spec/implementation-guidelines.md, "Errors": a backup that fails says so, and the trip stays.
-test("shows the error when a backup fails, keeping the trip on screen", async ({ page }) => {
+// spec/implementation-guidelines.md, "Errors": an export that fails says so, and the trip stays.
+test("shows the error when an export fails, keeping the trip on screen", async ({ page }) => {
   await createTrip(page, "Kyoto weekend");
   await expect(page.getByRole("heading", { name: "Kyoto weekend" })).toBeVisible();
   // The trip is loaded; from now on reading a stored file fails, as a broken disk would.
@@ -301,10 +301,10 @@ test("shows the error when a backup fails, keeping the trip on screen", async ({
   });
 
   await page.getByRole("button", { name: "Trip menu" }).click();
-  await page.getByText("Back up", { exact: true }).click();
+  await page.getByText("Export trip", { exact: true }).click();
 
   const notice = page.getByRole("alert");
-  await expect(notice).toContainText("Couldn't back up the trip");
+  await expect(notice).toContainText("Couldn't export the trip");
   await notice.getByRole("button", { name: "View details" }).click();
   await expect(notice).toContainText("The file could not be read (test)");
   await expect(page.getByRole("heading", { name: "Kyoto weekend" })).toBeVisible();

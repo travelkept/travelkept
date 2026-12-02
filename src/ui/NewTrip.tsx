@@ -5,7 +5,7 @@ import { ErrorNotice, type ErrorReport } from "./ErrorNotice";
 /**
  * Creating a trip (spec/features/trips.md): a name, which is required, and a home zone prefilled
  * with the device's. The identifier is the app's business, so it is not asked for. Beside it,
- * opening a backup ("Backing up a trip"), whose failure `error` shows above the form, left as it was.
+ * importing a trip ("Exporting a trip"), whose failure `error` shows above the form, left as it was.
  * `onCreate` and `onOpen` report their own failures; the form only waits for them.
  */
 export function NewTrip({ deviceZone, error, onCreate, onOpen }: {
@@ -66,7 +66,7 @@ export function NewTrip({ deviceZone, error, onCreate, onOpen }: {
         <p className="field-note">Fills in the time of photos that carry no zone of their own.</p>
         <div className="new-trip-actions">
           <button type="submit" className="primary" disabled={busy}>Create trip</button>
-          <button type="button" className="secondary" disabled={busy} onClick={() => picker.current?.click()}>Open a backup</button>
+          <button type="button" className="secondary" disabled={busy} onClick={() => picker.current?.click()}>Import a trip</button>
         </div>
         <input
           ref={picker}

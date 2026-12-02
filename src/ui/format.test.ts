@@ -1,7 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import type { Log, LogId, TripId } from "../domain";
-import { backupFileName, dayColor, formatDate, formatTime, formatTimes, withAlpha } from "./format";
+import { exportFileName, dayColor, formatDate, formatTime, formatTimes, withAlpha } from "./format";
 
 describe("formatDate", () => {
   it("names the weekday, day and month", () => {
@@ -54,39 +54,39 @@ describe("dayColor", () => {
   });
 });
 
-// spec/features/trips.md, "Backing up a trip": the backup's file name.
-describe("backupFileName", () => {
+// spec/features/trips.md, "Exporting a trip": the exported file's name.
+describe("exportFileName", () => {
   it("names the file by the trip's name and its first day", () => {
-    expect(backupFileName("Japan & Hawaii", "2026-10-20")).toBe("Japan & Hawaii 2026-10-20.zip");
+    expect(exportFileName("Japan & Hawaii", "2026-10-20")).toBe("Japan & Hawaii 2026-10-20.zip");
   });
 
   it("uses the name alone for a trip with no logs", () => {
-    expect(backupFileName("Japan & Hawaii", undefined)).toBe("Japan & Hawaii.zip");
+    expect(exportFileName("Japan & Hawaii", undefined)).toBe("Japan & Hawaii.zip");
   });
 
   it("turns each character a file name cannot hold into -", () => {
-    expect(backupFileName('a/b\\c:d*e?f"g<h>i|j', "2026-10-20")).toBe("a-b-c-d-e-f-g-h-i-j 2026-10-20.zip");
+    expect(exportFileName('a/b\\c:d*e?f"g<h>i|j', "2026-10-20")).toBe("a-b-c-d-e-f-g-h-i-j 2026-10-20.zip");
   });
 
   it("turns control characters into -", () => {
-    expect(backupFileName("a\u0000b\tc\nd\u001fe\u007ff", undefined)).toBe("a-b-c-d-e-f.zip");
+    expect(exportFileName("a\u0000b\tc\nd\u001fe\u007ff", undefined)).toBe("a-b-c-d-e-f.zip");
   });
 
   it("drops leading dots and spaces", () => {
-    expect(backupFileName(" . .hidden trip", "2026-10-20")).toBe("hidden trip 2026-10-20.zip");
+    expect(exportFileName(" . .hidden trip", "2026-10-20")).toBe("hidden trip 2026-10-20.zip");
   });
 
   it("keeps dots and spaces inside the name", () => {
-    expect(backupFileName("St. Ives . weekend", undefined)).toBe("St. Ives . weekend.zip");
+    expect(exportFileName("St. Ives . weekend", undefined)).toBe("St. Ives . weekend.zip");
   });
 
   it("cuts the name to 100 characters before .zip", () => {
-    const name = backupFileName("x".repeat(150), "2026-10-20");
+    const name = exportFileName("x".repeat(150), "2026-10-20");
     expect(name).toBe(`${"x".repeat(100)}.zip`);
   });
 
   it("leaves a name of exactly 100 characters whole", () => {
-    expect(backupFileName("y".repeat(89), "2026-10-20")).toBe(`${"y".repeat(89)} 2026-10-20.zip`);
+    expect(exportFileName("y".repeat(89), "2026-10-20")).toBe(`${"y".repeat(89)} 2026-10-20.zip`);
   });
 
   // "Cut to 100 characters, as a person counts them, ... so a letter or emoji is never split."
@@ -94,26 +94,26 @@ describe("backupFileName", () => {
   const family = "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}";
 
   it("counts an emoji made of several code points as one character, never splitting it", () => {
-    expect(backupFileName(family.repeat(150), undefined)).toBe(`${family.repeat(100)}.zip`);
-    expect(backupFileName(family.repeat(150), "2026-10-20")).toBe(`${family.repeat(100)}.zip`);
+    expect(exportFileName(family.repeat(150), undefined)).toBe(`${family.repeat(100)}.zip`);
+    expect(exportFileName(family.repeat(150), "2026-10-20")).toBe(`${family.repeat(100)}.zip`);
   });
 
   it("counts a letter with an accent written as two code points as one character", () => {
     const e = "e\u0301";
-    expect(backupFileName(e.repeat(150), undefined)).toBe(`${e.repeat(100)}.zip`);
+    expect(exportFileName(e.repeat(150), undefined)).toBe(`${e.repeat(100)}.zip`);
   });
 
   it("leaves a name of 100 emoji whole", () => {
-    expect(backupFileName(family.repeat(100), undefined)).toBe(`${family.repeat(100)}.zip`);
+    expect(exportFileName(family.repeat(100), undefined)).toBe(`${family.repeat(100)}.zip`);
   });
 
   // "A name that leaves nothing is saved as trip.zip."
   it.each(["", "...", ". .", "  ", " . . "])("saves a name that leaves nothing, %j, as trip.zip", (tripName) => {
-    expect(backupFileName(tripName, undefined)).toBe("trip.zip");
+    expect(exportFileName(tripName, undefined)).toBe("trip.zip");
   });
 
   it.each(["", "...", ". ."])("gives a name that leaves nothing, %j, a usable name with a first day too", (tripName) => {
-    const stem = backupFileName(tripName, "2026-10-20").slice(0, -".zip".length);
+    const stem = exportFileName(tripName, "2026-10-20").slice(0, -".zip".length);
     expect(stem).not.toBe("");
     expect(stem).not.toMatch(/^[. ]/);
   });
@@ -127,7 +127,7 @@ describe("backupFileName", () => {
   it("gives a .zip name any file system can hold, for any trip name", () => {
     fc.assert(
       fc.property(fc.string({ unit: "binary-ascii", maxLength: 200 }), day, (tripName, firstDay) => {
-        const file = backupFileName(tripName, firstDay);
+        const file = exportFileName(tripName, firstDay);
         expect(file.endsWith(".zip")).toBe(true);
         const stem = file.slice(0, -".zip".length);
         expect(stem).not.toBe("");
@@ -141,7 +141,7 @@ describe("backupFileName", () => {
   it("gives a usable name for any text, whatever its letters and emoji", () => {
     fc.assert(
       fc.property(fc.string({ unit: "grapheme", maxLength: 200 }), day, (tripName, firstDay) => {
-        const stem = backupFileName(tripName, firstDay).slice(0, -".zip".length);
+        const stem = exportFileName(tripName, firstDay).slice(0, -".zip".length);
         expect(stem).not.toBe("");
         expect(characters(stem).length).toBeLessThanOrEqual(100);
         expect(Array.from(stem).filter(forbidden)).toEqual([]);
@@ -155,7 +155,7 @@ describe("backupFileName", () => {
     const name = fc.string({ unit: "grapheme", minLength: 1, maxLength: 200 }).filter((n) => !/^[. ]/.test(n) && Array.from(n).every((c) => !forbidden(c)));
     fc.assert(
       fc.property(name, (tripName) => {
-        expect(backupFileName(tripName, undefined)).toBe(`${characters(tripName).slice(0, 100).join("")}.zip`);
+        expect(exportFileName(tripName, undefined)).toBe(`${characters(tripName).slice(0, 100).join("")}.zip`);
       }),
     );
   });
@@ -163,7 +163,7 @@ describe("backupFileName", () => {
   it("names the file by the trip's name unchanged when it holds only ordinary characters", () => {
     fc.assert(
       fc.property(fc.stringMatching(/^[A-Za-z0-9&,'()-][A-Za-z0-9 &,'()-]{0,60}$/), day, (tripName, firstDay) => {
-        expect(backupFileName(tripName, firstDay)).toBe(firstDay === undefined ? `${tripName}.zip` : `${tripName} ${firstDay}.zip`);
+        expect(exportFileName(tripName, firstDay)).toBe(firstDay === undefined ? `${tripName}.zip` : `${tripName} ${firstDay}.zip`);
       }),
     );
   });

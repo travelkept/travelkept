@@ -1,6 +1,6 @@
 /**
- * A trip's folder as one zip, the backup that needs no Drive (spec/trip-format.md, "Where the
- * folders live"; spec/features/trips.md, "Backing up a trip").
+ * A trip's folder as one zip, to take a trip out of the app and bring it back (spec/trip-format.md, "Where the
+ * folders live"; spec/features/trips.md, "Exporting a trip").
  */
 import { unzipSync, zipSync } from "fflate";
 import type { TripId } from "../domain";
@@ -17,10 +17,10 @@ type Refusal = Extract<ArchiveResult, { ok: false }>;
 const bytesOf = async (blob: Blob) => new Uint8Array(await blob.arrayBuffer());
 
 // NOTE: the whole zip is built and read in memory. Fine for the trips seen so far; how large a
-// trip a phone can handle this way is in spec/open-questions.md, "Large backups".
+// trip a phone can handle this way is in spec/open-questions.md, "Large exports".
 export async function exportArchive(folder: Folder, id: TripId): Promise<Blob> {
   const json = await folder.read(`${id}/trip.json`);
-  if (!json) throw new Error(`no trip "${id}" to back up`);
+  if (!json) throw new Error(`no trip "${id}" to export`);
   const entries: Record<string, Uint8Array> = { [`${id}/trip.json`]: await bytesOf(json) };
   for (const name of await folder.list(`${id}/photos`)) {
     const photo = await folder.read(`${id}/photos/${name}`);
@@ -93,7 +93,7 @@ function checkLayout(files: string[]): string | Refusal {
   const tops = [...new Set(files.map((n) => n.split("/")[0] ?? ""))];
   const [top] = tops;
   if (top === undefined) return refuse("the zip holds no trip folder");
-  if (tops.length > 1) return refuse(`the zip holds ${String(tops.length)} folders (${tops.map((t) => `"${t}"`).join(", ")}), and a backup holds one trip's folder`);
+  if (tops.length > 1) return refuse(`the zip holds ${String(tops.length)} folders (${tops.map((t) => `"${t}"`).join(", ")}), and an exported trip holds one trip's folder`);
   if (!files.includes(`${top}/trip.json`)) return refuse(`the folder "${top}" holds no trip.json`);
   return top;
 }

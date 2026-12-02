@@ -21,9 +21,9 @@ For now a device holds one trip: with none, the app shows the new-trip form; wit
 that trip and offers no way to create another. A list of trips to choose from comes with the
 second trip.
 
-## Backing up a trip
+## Exporting a trip
 
-- **Back up** is in the menu beside the trip's title. It saves the trip as one archive
+- **Export trip** is in the menu beside the trip's title. It saves the trip as one archive
   ([trip-format.md](../trip-format.md), "Where the folders live") where the browser saves
   downloads.
 - The file is named by the trip's name and its first day, `Japan & Hawaii 2026-10-20.zip`. The
@@ -32,9 +32,9 @@ second trip.
   become `-`, leading dots and spaces are dropped, and the name is cut to 100 characters, as a
   person counts them, before `.zip`, so a letter or emoji is never split. A name that leaves
   nothing is saved as `trip.zip`.
-- **Open a backup** is on the new-trip form, beside creating a trip. The trip opens as it was
-  saved. While a device holds one trip, a backup opens only on a device with none, and an
-  archive of a trip the device already holds is refused. Whether opening one should replace or
+- **Import a trip** is on the new-trip form, beside creating a trip. The trip opens as it was
+  exported. While a device holds one trip, a trip is imported only on a device with none, and an
+  archive of a trip the device already holds is refused. Whether importing one should replace or
   merge with the trip waits for several trips ([open-questions.md](../open-questions.md)).
-- An archive that cannot be opened shows the error naming what is wrong, above the form, which
+- An archive that cannot be imported shows the error naming what is wrong, above the form, which
   stays as it was ([implementation-guidelines.md](../implementation-guidelines.md), "Errors").

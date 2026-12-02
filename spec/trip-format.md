@@ -112,13 +112,14 @@ The fields follow [concepts.md](concepts.md); the code's types are the precise d
   ([implementation-guidelines.md](implementation-guidelines.md), "Errors").
 - **In Drive**, in the app's hidden space, one folder per trip; a shared trip's folder is copied to
   a visible folder ([sync.md](features/sync.md), "Read-only sharing").
-- **Out of the app**, a trip can be saved as a single archive of its folder, and an archive saved
-  this way can be opened again. This is the backup that needs no Drive
-  ([trips.md](features/trips.md), "Backing up a trip").
+- **Out of the app**, a trip can be exported as a single archive of its folder, and an archive
+  exported this way can be imported again. It takes a trip out of the app whole, to keep or to
+  move to another device or browser, with no Drive ([trips.md](features/trips.md), "Exporting a
+  trip"). Keeping trips safe from a lost device is Drive's job, not this.
   - The archive is a zip holding one folder, named by the trip's identifier, with the trip's
     files exactly as the device keeps them. Entries are stored, not compressed, since JPEG does
     not shrink. Any computer opens it without the app.
-  - Opening reads any zip of that folder, compressed or not, so a user may unzip one, look, and
+  - Importing reads any zip of that folder, compressed or not, so a user may unzip one, look, and
     zip the folder again with any tool. A `\` in an entry's path is read as `/`, as some
     Windows tools write it. Entries such as `__MACOSX/` and names starting with a dot
     are ignored first. What is left must be one folder, holding `trip.json`, named as the trip's
@@ -128,7 +129,7 @@ The fields follow [concepts.md](concepts.md); the code's types are the precise d
     copies of the trip's photos, found by the hash in their names, are taken from it. A path
     leaving the folder fails the whole archive. A photo with no file in the archive opens
     without its copy, as one whose copy is missing on the device.
-  - Opening writes the photos first and `trip.json` last, and removes what it wrote if anything
-    fails, so a trip is never partly opened. A folder without `trip.json`, or with an empty one,
-    is what the app leaves when it stops during an opening or a trip's first save. It is not a
-    trip: the app opens past it to a real trip, and the next opening of that trip replaces it.
+  - Importing writes the photos first and `trip.json` last, and removes what it wrote if anything
+    fails, so a trip is never partly imported. A folder without `trip.json`, or with an empty one,
+    is what the app leaves when it stops during an import or a trip's first save. It is not a
+    trip: the app opens past it to a real trip, and the next import of that trip replaces it.

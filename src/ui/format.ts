@@ -55,10 +55,10 @@ const unsafeInFileName = /[/\\:*?"<>|\p{Cc}]/gu;
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
 /**
- * "Japan & Hawaii 2026-10-20.zip": a backup's file name (spec/features/trips.md, "Backing up a
+ * "Japan & Hawaii 2026-10-20.zip": an exported trip's file name (spec/features/trips.md, "Exporting a
  * trip"), from the trip's name and its first day, the name alone when it has no logs.
  */
-export function backupFileName(tripName: string, firstDay: LocalDate | undefined): string {
+export function exportFileName(tripName: string, firstDay: LocalDate | undefined): string {
   const full = firstDay === undefined ? tripName : `${tripName} ${firstDay}`;
   // Leading dots hide a file, and leading spaces are easily lost.
   const safe = full.replace(unsafeInFileName, "-").replace(/^[. ]+/, "");
