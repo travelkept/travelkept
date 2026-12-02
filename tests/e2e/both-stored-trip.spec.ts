@@ -95,7 +95,7 @@ async function storeFiles(page: Page, files: Record<string, string>) {
 }
 
 // spec/trip-format.md, "Where the folders live": a folder without trip.json, or with an empty one,
-// is what the app leaves when it stops during an opening or a trip's first save. "It is not a
+// is what the app leaves when it stops during an import or a trip's first save. "It is not a
 // trip: the app opens past it to a real trip." The browser lists folders in an order of its own
 // (Chromium: names descending), so the leftover is named to come first, and the test checks it does.
 const leftovers: [string, Record<string, string>][] = [

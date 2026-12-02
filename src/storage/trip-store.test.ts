@@ -66,7 +66,7 @@ describe("TripStore", () => {
   });
 
   // spec/trip-format.md, "Where the folders live": a folder without trip.json, or with an empty
-  // one, is what a stopped opening or first save leaves. It is not a trip.
+  // one, is what a stopped import or first save leaves. It is not a trip.
   it("treats a folder whose trip.json is empty as no trip", async () => {
     const folder = fakeFolder();
     await folder.write("trip-1/trip.json", new Blob([]));
