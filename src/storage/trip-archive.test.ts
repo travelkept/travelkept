@@ -187,7 +187,7 @@ describe("TripStore.importArchive", () => {
   });
 
   // A user may unzip an export, look, and zip the folder again with any tool.
-  it("opens a zip compressed by another tool, ignoring the files such tools add", async () => {
+  it("imports a zip compressed by another tool, ignoring the files such tools add", async () => {
     const folder = fakeFolder();
     const archive = zip(
       {
@@ -207,7 +207,7 @@ describe("TripStore.importArchive", () => {
     expect(await bytes(await new TripStore(folder).photo(dated))).toEqual(jpeg.dated);
   });
 
-  it("opens a zip holding entries for its folders too", async () => {
+  it("imports a zip holding entries for its folders too", async () => {
     const folder = fakeFolder();
     const archive = zip({ "trip-1/": new Uint8Array(), "trip-1/photos/": new Uint8Array(), ...tripEntries() });
 
@@ -257,7 +257,7 @@ describe("TripStore.importArchive", () => {
     expect(await store.photo(undated)).toBeUndefined();
   });
 
-  // "Opening writes the photos first and trip.json last."
+  // "Importing writes the photos first and trip.json last."
   it("writes the photos first and trip.json last", async () => {
     const { folder, writes } = watched();
 
@@ -267,7 +267,7 @@ describe("TripStore.importArchive", () => {
     expect(writes.filter((w) => w === "trip-1/trip.json")).toHaveLength(1);
   });
 
-  // "... and removes what it wrote if anything fails, so a trip is never partly opened."
+  // "... and removes what it wrote if anything fails, so a trip is never partly imported."
   it.each([1, 2, 3])("leaves no trip behind when write %i of 3 fails, and says why", async (failOn) => {
     const { folder } = watched(failOn);
     const store = new TripStore(folder);
@@ -278,8 +278,8 @@ describe("TripStore.importArchive", () => {
     expect(await store.tripIds()).toEqual([]);
   });
 
-  // "A folder without trip.json, left when the app stopped during an opening, is replaced."
-  it("replaces a folder an earlier opening left without trip.json", async () => {
+  // "A folder without trip.json, left when the app stopped during an import, is replaced."
+  it("replaces a folder an earlier import left without trip.json", async () => {
     const folder = fakeFolder();
     await folder.write(`trip-1/photos/${names.dated}`, new Blob(["half written"]));
     await folder.write("trip-1/photos/2026-10-22_14-00-00_ffffffffffff.jpg", new Blob(["left over"]));
@@ -293,9 +293,9 @@ describe("TripStore.importArchive", () => {
     });
   });
 
-  // "A folder without trip.json, or with an empty one ... is not a trip: ... the next opening of
+  // "A folder without trip.json, or with an empty one ... is not a trip: ... the next import of
   // that trip replaces it."
-  it("replaces a folder an earlier opening or first save left with an empty trip.json", async () => {
+  it("replaces a folder an earlier import or first save left with an empty trip.json", async () => {
     const folder = fakeFolder();
     await folder.write("trip-1/trip.json", new Blob([]));
     await folder.write("trip-1/photos/2026-10-22_14-00-00_ffffffffffff.jpg", new Blob(["left over"]));
@@ -310,7 +310,7 @@ describe("TripStore.importArchive", () => {
   });
 
   // "A \ in an entry's path is read as /, as some Windows tools write it."
-  it("opens a zip whose paths use \\ between folders", async () => {
+  it("imports a zip whose paths use \\ between folders", async () => {
     const folder = fakeFolder();
     const archive = zip(
       {
@@ -341,7 +341,7 @@ describe("TripStore.importArchive", () => {
     expect(await allFiles(folder)).toEqual(before);
   });
 
-  // "Opening reads any zip of that folder... What is left must be one folder, holding trip.json,
+  // "Importing reads any zip of that folder... What is left must be one folder, holding trip.json,
   // named as the trip's identifier." Every refusal is decided before anything is written.
   const json = tripJson();
   // Each detail names what is wrong in words a user understands; the patterns are those words.

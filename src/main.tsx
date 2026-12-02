@@ -18,7 +18,7 @@ const container = root;
 async function storedTrip(store: TripStore): Promise<{ trip?: OpenTrip } | { error: Start }> {
   for (const id of await store.tripIds()) {
     const opened = await openTrip(store, id);
-    // A folder that is not a trip (no trip.json, or an empty one) is left by an opening or save
+    // A folder that is not a trip (no trip.json, or an empty one) is left by an import or save
     // that stopped partway, so it is passed over (spec/trip-format.md, "Where the folders live").
     if (!opened) continue;
     if ("error" in opened) return { error: { kind: "error", report: opened.error } };
@@ -75,7 +75,7 @@ async function load(): Promise<Start> {
       async importTrip(zip) {
         const result = await store.importArchive(zip);
         if (!result.ok) return { error: refusal("The exported trip", "Couldn't import the trip", result) };
-        return (await openTrip(store, result.id)) ?? { error: errorReport("Couldn't import the trip", "its trip was not found after opening") };
+        return (await openTrip(store, result.id)) ?? { error: errorReport("Couldn't import the trip", "its trip was not found after importing") };
       },
     },
     trip: stored.trip,

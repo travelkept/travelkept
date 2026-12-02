@@ -6,13 +6,13 @@ import { ErrorNotice, type ErrorReport } from "./ErrorNotice";
  * Creating a trip (spec/features/trips.md): a name, which is required, and a home zone prefilled
  * with the device's. The identifier is the app's business, so it is not asked for. Beside it,
  * importing a trip ("Exporting a trip"), whose failure `error` shows above the form, left as it was.
- * `onCreate` and `onOpen` report their own failures; the form only waits for them.
+ * `onCreate` and `onImport` report their own failures; the form only waits for them.
  */
-export function NewTrip({ deviceZone, error, onCreate, onOpen }: {
+export function NewTrip({ deviceZone, error, onCreate, onImport }: {
   deviceZone: Zone;
   error: ErrorReport | undefined;
   onCreate: (name: string, homeZone: Zone) => Promise<void>;
-  onOpen: (zip: File) => Promise<void>;
+  onImport: (zip: File) => Promise<void>;
 }) {
   const [name, setName] = useState("");
   const initialZone = deviceZone.kind === "iana" ? deviceZone.name : "UTC";
@@ -79,7 +79,7 @@ export function NewTrip({ deviceZone, error, onCreate, onOpen }: {
             e.target.value = "";
             if (!file) return;
             setBusy(true);
-            void onOpen(file).finally(() => { setBusy(false); });
+            void onImport(file).finally(() => { setBusy(false); });
           }}
         />
       </form>

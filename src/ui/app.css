@@ -24,7 +24,7 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 .trip-bar { position: absolute; z-index: 2; top: 12px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 16px; border-radius: 16px; background: rgba(255, 255, 255, 0.92); white-space: nowrap; }
 .trip-bar h1 { font-size: 17px; }
 .trip-bar span { font-size: 12px; color: var(--muted); }
-/* The trip menu sits beside the title and holds what acts on the whole trip, such as backing it up. */
+/* The trip menu sits beside the title and holds what acts on the whole trip, such as exporting it. */
 .trip-title { display: flex; flex-direction: column; align-items: center; }
 .trip-menu { position: relative; }
 .trip-menu-button { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 18px; background: transparent; cursor: pointer; }

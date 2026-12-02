@@ -84,20 +84,20 @@ export function App({ start }: { start: Start }) {
 /** The device's trip, or the form to create one when it holds none (spec/features/trips.md). */
 function DeviceTrip({ services, initial, onError }: { services: DeviceServices; initial: OpenTrip | undefined; onError: (r: ErrorReport) => void }) {
   const [trip, setTrip] = useState(initial);
-  const [openError, setOpenError] = useState<ErrorReport | undefined>();
+  const [importError, setImportError] = useState<ErrorReport | undefined>();
   if (trip) return <TripPage opened={trip} services={services} onError={onError} />;
   return (
     <NewTrip
       deviceZone={services.deviceZone}
-      error={openError}
-      onOpen={async (zip) => {
-        setOpenError(undefined);
+      error={importError}
+      onImport={async (zip) => {
+        setImportError(undefined);
         try {
           const opened = await services.importTrip(zip);
-          if ("error" in opened) setOpenError(opened.error);
+          if ("error" in opened) setImportError(opened.error);
           else setTrip(opened.trip);
         } catch (e) {
-          setOpenError(errorReport("Couldn't import the trip", e));
+          setImportError(errorReport("Couldn't import the trip", e));
         }
       }}
       onCreate={async (name, homeZone) => {

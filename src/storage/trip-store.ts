@@ -54,7 +54,7 @@ export class TripStore {
     return exportArchive(this.folder, id);
   }
 
-  /** Opens a zip made by `exportArchive` or rezipped by hand. Writes nothing unless every check passes. */
+  /** Imports a zip made by `exportArchive` or rezipped by hand. Writes nothing unless every check passes. */
   importArchive(zip: Blob): Promise<ArchiveResult> {
     return importArchive(this.folder, zip);
   }

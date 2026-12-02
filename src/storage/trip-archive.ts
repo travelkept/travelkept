@@ -70,7 +70,7 @@ export async function importArchive(folder: Folder, zip: Blob): Promise<ArchiveR
     return name === undefined ? [] : [name];
   });
 
-  // A folder without trip.json, or with an empty one, is an earlier opening or save that stopped
+  // A folder without trip.json, or with an empty one, is an earlier import or save that stopped
   // partway, so it is replaced.
   await folder.remove(id);
   try {

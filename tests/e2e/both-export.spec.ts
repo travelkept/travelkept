@@ -233,7 +233,7 @@ test("imports an export missing a photo's file, with that photo not loaded", asy
   await expect(tea).not.toHaveCSS("background-image", /blob:/);
 });
 
-// "An archive that cannot be opened shows the error naming what is wrong, above the form, which
+// "An archive that cannot be imported shows the error naming what is wrong, above the form, which
 // stays as it was"; nothing of it is stored.
 const broken: [string, () => string, RegExp][] = [
   ["a trip file with a field at fault", () => writeZip("broken.zip", kyotoEntries({ ...kyoto, logs: [{ ...kyoto.logs[0], placeId: "nowhere" }, kyoto.logs[1]] })), /logs\[0\]\.placeId/],
@@ -249,7 +249,7 @@ const broken: [string, () => string, RegExp][] = [
 ];
 
 for (const [what, make, says] of broken) {
-  test(`shows why an export with ${what} cannot be opened, keeping the form and storing nothing`, async ({ page }) => {
+  test(`shows why an export with ${what} cannot be imported, keeping the form and storing nothing`, async ({ page }) => {
     const path = make();
     await page.goto("/");
     await page.getByLabel("Name", { exact: true }).fill("Half typed");
@@ -266,7 +266,7 @@ for (const [what, make, says] of broken) {
   });
 }
 
-// spec/trip-format.md: opening "removes what it wrote if anything fails, so a trip is never partly opened".
+// spec/trip-format.md: importing "removes what it wrote if anything fails, so a trip is never partly imported".
 test("shows the error when saving an imported trip fails, and keeps no part of the trip", async ({ page }) => {
   await page.addInitScript(() => {
     type Create = (this: FileSystemFileHandle, options?: FileSystemCreateWritableOptions) => Promise<FileSystemWritableFileStream>;
