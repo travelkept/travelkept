@@ -260,6 +260,7 @@ test.describe("in Safari 17 on a Mac", () => {
     await openTripMenu(page);
     await menuInstall(page).click();
     await expect(dockSteps(page)).toBeVisible();
+    await page.screenshot({ path: test.info().outputPath("install-steps-dialog.png"), animations: "disabled" });
   });
 
   test("shows the home-screen steps instead on an iPad reporting itself as a Mac", async ({ page }) => {
