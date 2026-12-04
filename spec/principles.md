@@ -29,7 +29,7 @@ and stored **only in places the user controls**, with no server for the project 
 - **Works on an Android phone and a Mac**, with the same data on both. iOS support is welcome but
   optional.
 - **Zero cost to run.** Free static hosting for the app, free-tier APIs, no server.
-- **Open source and forkable.** Anyone can host their own copy with their own keys.
+- **Open source and forkable.** MIT licensed. Anyone can host their own copy with their own keys.
 
 ## Non-goals
 

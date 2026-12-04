@@ -52,7 +52,7 @@ When an item is settled, remove it from here and record the outcome in that spec
 
 - [ ] **Installing on real devices.** Install from Android Chrome, desktop Chrome, an iPhone and
   Mac Safari; that Chrome on Android offers install with the manifest alone, no service worker;
-  that the iPhone shows "Trips" under the icon; that an iPhone home-screen app's storage is apart from Safari's and is not cleared after 7
+  that the iPhone shows "TravelKept" under the icon; that an iPhone home-screen app's storage is apart from Safari's and is not cleared after 7
   days ([platform.md](platform.md), "Installing").
 
 ## To decide
@@ -68,15 +68,13 @@ When an item is settled, remove it from here and record the outcome in that spec
   device never keeps ([trip-format.md](trip-format.md), "Where the folders live"). Whether
   importing one should say they were left out.
 
-- [ ] **License.** MIT or Apache 2.0. Apache adds an explicit patent grant; MIT is shorter. Either
-  fits the goals in [principles.md](principles.md).
 - [ ] **Default map provider for a fresh install.** Google Maps needs the user's key before the
   map works at all; a key-free provider would let the app work on first open and offer Google as
   an upgrade. Affects onboarding and [map.md](features/map.md), "Map provider". Depends on
   whether a key-free provider's search is good enough for pasted Google Maps names.
-- [ ] **Hosted copy.** Whether the project hosts a public copy at all, or only documents how to
-  fork and host one ([platform.md](platform.md), "Keys and hosting"). A hosted copy with
-  user-supplied keys has no billing risk, so this is about maintenance, not cost.
+- [ ] **Moving testers' trips to a new address.** If the copy's address changes after alpha (to a
+  custom domain), trips stay at the old one. Export and import move them today. Whether to
+  offer a page that moves them ([platform.md](platform.md), "Hosting and keys").
 - [ ] **Google Maps terms of use.** The Places policies page
   (developers.google.com/maps/documentation/places/web-service/policies, read November 2026)
   allows place identifiers indefinitely, coordinates for 30 days, and forbids saving business

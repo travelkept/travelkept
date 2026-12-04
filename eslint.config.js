@@ -49,6 +49,25 @@ const impureSyntax = [
   message: `src/domain is pure: take ${what} as an argument so tests control it.`,
 }));
 
+// Vite inlines every `import.meta.env` value a file names into the built bundle, so a key read there
+// would ship to every user. Only Vite's own flags are read. The whole object and computed keys are
+// refused too, since either could reach any variable.
+const viteFlags = /^(DEV|PROD|MODE|BASE_URL|SSR)$/;
+const importMetaEnv = "MemberExpression[object.type='MetaProperty'][object.meta.name='import'][property.name='env']";
+const envSyntax = [
+  `MemberExpression[object.object.type='MetaProperty'][object.property.name='env']:not([computed=false][property.name=${String(viteFlags)}])`,
+  `${importMetaEnv}:not(MemberExpression > ${importMetaEnv}.object)`,
+].map((selector) => ({
+  selector,
+  message:
+    "The build reads only Vite's DEV, PROD, MODE, BASE_URL and SSR. Keys are entered by each user and never built in (spec/platform.md, \"Hosting and keys\").",
+}));
+
+const uiTextSyntax = ["JSXText[value=/;/]", "Literal[value=/; /]", "TemplateElement[value.raw=/; /]"].map((selector) => ({
+  selector,
+  message: "Text shown to people does not use semicolons. Split it into two sentences, or join with a comma or \"so\".",
+}));
+
 export default tseslint.config(
   { ignores: ["dist", "tests/fixtures"] },
   js.configs.recommended,
@@ -79,20 +98,16 @@ export default tseslint.config(
     files: [`src/${area}/**`],
     rules: { "no-restricted-globals": ["error", ...restrictedGlobalsFor(area)] },
   })),
-  { files: ["src/domain/**"], rules: { "no-restricted-syntax": ["error", ...impureSyntax] } },
+  // A later entry for no-restricted-syntax replaces an earlier one for the files both match, so each
+  // entry below lists every selector its files need, the environment ones included. The domain and
+  // the text files do not overlap.
+  { files: ["src/**"], rules: { "no-restricted-syntax": ["error", ...envSyntax] } },
+  { files: ["src/domain/**"], rules: { "no-restricted-syntax": ["error", ...envSyntax, ...impureSyntax] } },
   // Text people read uses short sentences, not semicolons. Beyond the screens, that text is built in
   // the composition root and in the storage details an error shows.
   {
     files: ["src/ui/**/*.tsx", "src/main.tsx", "src/storage/trip-file.ts", "src/storage/trip-archive.ts"],
-    rules: {
-      "no-restricted-syntax": [
-        "error",
-        ...["JSXText[value=/;/]", "Literal[value=/; /]", "TemplateElement[value.raw=/; /]"].map((selector) => ({
-          selector,
-          message: "Text shown to people does not use semicolons. Split it into two sentences, or join with a comma or \"so\".",
-        })),
-      ],
-    },
+    rules: { "no-restricted-syntax": ["error", ...envSyntax, ...uiTextSyntax] },
   },
   {
     files: ["**/*.{js,mjs}"],

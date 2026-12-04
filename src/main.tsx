@@ -17,7 +17,7 @@ watchInstallOffers();
 
 // TODO: a device holds one trip for now, so only the first stored trip is shown and no second one
 // can be created (spec/features/trips.md, "Several trips");
-// https://github.com/machichima/trip-recorder/issues/11.
+// https://github.com/travelkept/travelkept/issues/11.
 async function storedTrip(store: TripStore): Promise<{ trip?: OpenTrip } | { error: Start }> {
   for (const id of await store.tripIds()) {
     const opened = await openTrip(store, id);

@@ -83,8 +83,7 @@ Rules for the shell:
 
 ## Installing
 
-The app is installed from the browser, as "Trip Recorder" ("Trips" under its icon), with a web
-app manifest and icons. Installing matters less for the window it opens in than for keeping the
+The app is installed from the browser, as "TravelKept", with a web app manifest and icons. Installing matters less for the window it opens in than for keeping the
 user's trips: a browser may clear a site's storage to free space, and Safari clears a site not
 used for 7 days, but keeps an installed app's storage.
 
@@ -110,11 +109,29 @@ used for 7 days, but keeps an installed app's storage.
 - **Installed** means the app runs in its own window (display mode standalone, or the iPhone's
   home-screen flag), whatever the browser offers.
 - **Installing does not yet make the app work offline.** That needs a service worker, a separate
-  step (machichima/trip-recorder#11, "Install as an app and work offline").
+  step (travelkept/travelkept#11, "Install as an app and work offline").
 
-## Keys and hosting
+## Hosting and keys
 
-The app needs a Google Maps API key and a Google OAuth client for Drive. Both are the user's,
-entered in the app's settings, and never shipped in the source or the hosted copy
-([principles.md](principles.md), "Keys belong to the user"). The hosted copy is a convenience; a
-fork with its own keys is a first-class way to run the app.
+The project hosts a public copy that anyone opens from a link and installs. It is built and
+published from `main` to GitHub Pages after every check passes. A fork gets its own copy the same
+way, at its own address; it is a first-class way to run the app.
+
+- **One app per origin.** Browsers keep storage per origin (the scheme and host), not per path.
+  Every page served from an origin can read, change and delete what any other page there
+  stored: trips, photos and keys. So a copy is served from an origin that hosts nothing else: an
+  organization of its own on GitHub Pages (`<organization>.github.io`), or a domain of its own,
+  never `<user>.github.io` beside the user's other sites. The project's copy is the `travelkept`
+  organization's. Users of a copy trust everything served from its origin, and everyone who can
+  push to its `main`.
+- **The address is where the trips are.** Trips stay with the origin they were made on, so a
+  copy that moves to a new address leaves them behind. Export and import move them
+  ([trips.md](features/trips.md), "Exporting a trip"). The address is settled before the app is
+  announced widely.
+- **Any path works.** The app refers to its own files by relative paths, so it runs at an
+  origin's root or in a folder of it, without knowing which.
+- **No secret is built in.** The app needs a Google Maps API key and a Google OAuth client for
+  Drive. Both are the user's, entered in the app's settings, kept on their device, and never in
+  the source, the build or the hosted copy ([principles.md](principles.md), "Keys belong to the
+  user"). The build reads no environment variable that could hold one, and is checked for keys.
+- **The demo trip is not in the build.** It is for development only.

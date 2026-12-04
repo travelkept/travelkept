@@ -53,7 +53,7 @@ export function InstallDialog({ hint, onClose }: { hint: "share-to-home-screen" 
     <div className="scrim">
       <section className="summary" role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <div className="sheet-handle" aria-hidden="true" />
-        <h2 id={titleId}>Install Trip Recorder</h2>
+        <h2 id={titleId}>Install TravelKept</h2>
         <Steps hint={hint} />
         <div className="summary-actions">
           <button type="button" className="secondary" onClick={onClose}>Close</button>
