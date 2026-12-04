@@ -109,7 +109,9 @@ The fields follow [concepts.md](concepts.md); the code's types are the precise d
   as some private windows are, cannot keep a trip, so the app says so and asks for a regular
   window rather than hold trips in memory that a reload would lose. Storage that exists but fails
   when opened is an error, and is shown as one
-  ([implementation-guidelines.md](implementation-guidelines.md), "Errors").
+  ([implementation-guidelines.md](implementation-guidelines.md), "Errors"). The app asks the
+  browser to keep this storage, and an app added to an iPhone's home screen or a Mac's Dock has
+  storage of its own, apart from the browser's ([platform.md](platform.md), "Installing").
 - **In Drive**, in the app's hidden space, one folder per trip; a shared trip's folder is copied to
   a visible folder ([sync.md](features/sync.md), "Read-only sharing").
 - **Out of the app**, a trip can be exported as a single archive of its folder, and an archive

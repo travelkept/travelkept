@@ -3,7 +3,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import type { TripId } from "./domain";
-import { deviceStorageTop, deviceZone } from "./platform";
+import { deviceStorageTop, deviceZone, keepStorage, watchInstallOffers } from "./platform";
 import { readPhoto, writeCopy } from "./providers";
 import { TripStore, deviceFolder } from "./storage";
 import { App, errorReport, type ErrorReport, type OpenTrip, type PhotoUrls, type Start } from "./ui";
@@ -11,6 +11,9 @@ import { App, errorReport, type ErrorReport, type OpenTrip, type PhotoUrls, type
 const root = document.getElementById("root");
 if (!root) throw new Error("index.html has no #root element");
 const container = root;
+
+// Before anything else, since the browser can offer install as soon as the page loads.
+watchInstallOffers();
 
 // TODO: a device holds one trip for now, so only the first stored trip is shown and no second one
 // can be created (spec/features/trips.md, "Several trips");
@@ -72,6 +75,7 @@ async function load(): Promise<Start> {
       writeCopy,
       deviceZone: deviceZone(),
       newTripId: () => crypto.randomUUID() as TripId,
+      keepData: keepStorage,
       async importTrip(zip) {
         const result = await store.importArchive(zip);
         if (!result.ok) return { error: refusal("The exported trip", "Couldn't import the trip", result) };

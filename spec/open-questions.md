@@ -50,7 +50,16 @@ When an item is settled, remove it from here and record the outcome in that spec
 - [ ] **Large exports.** The archive is built and read in memory. Check how large a trip a phone
   can export and import before this needs streaming.
 
+- [ ] **Installing on real devices.** Install from Android Chrome, desktop Chrome, an iPhone and
+  Mac Safari; that Chrome on Android offers install with the manifest alone, no service worker;
+  that the iPhone shows "Trips" under the icon; that an iPhone home-screen app's storage is apart from Safari's and is not cleared after 7
+  days ([platform.md](platform.md), "Installing").
+
 ## To decide
+
+- [ ] **Warning a user who never installs.** In Safari, trips of an app not installed can be
+  cleared after 7 days unused. Whether and when to warn, beyond the install steps
+  ([platform.md](platform.md), "Installing").
 
 - [ ] **Importing a trip the device holds.** Replace it, or merge item by item under
   [sync.md](features/sync.md)'s rules. Decide with the trip list
