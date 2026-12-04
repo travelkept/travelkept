@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { TripId, Zone } from "../domain";
 import "./app.css";
 import { ErrorNotice, errorReport, type ErrorReport } from "./ErrorNotice";
@@ -21,6 +21,8 @@ export interface DeviceServices extends TripServices {
   deviceZone: Zone;
   /** Imports an exported trip into storage, then reads the trip back as a stored one (spec/features/trips.md). */
   importTrip: (zip: Blob) => Promise<{ trip: OpenTrip } | { error: ErrorReport }>;
+  /** Asks the browser to keep the app's storage, unless it already does (spec/platform.md, "Installing"). */
+  keepData: () => Promise<void>;
 }
 
 export function App({ start }: { start: Start }) {
@@ -85,6 +87,19 @@ export function App({ start }: { start: Start }) {
 function DeviceTrip({ services, initial, onError }: { services: DeviceServices; initial: OpenTrip | undefined; onError: (r: ErrorReport) => void }) {
   const [trip, setTrip] = useState(initial);
   const [importError, setImportError] = useState<ErrorReport | undefined>();
+  // Asked once a trip exists, never before: Firefox prompts for it. The answer is not shown, only a
+  // failure to ask, and the trip opens either way.
+  const keepData = () => {
+    services.keepData().catch((e: unknown) => { onError(errorReport("Couldn't ask the browser to keep your trips", e)); });
+  };
+  // On each start with a trip, while the browser has not agreed yet. The ref keeps it to one ask
+  // when development's strict mode runs effects twice.
+  const askedOnStart = useRef(false);
+  useEffect(() => {
+    if (!initial || askedOnStart.current) return;
+    askedOnStart.current = true;
+    keepData();
+  }, []);
   if (trip) return <TripPage opened={trip} services={services} onError={onError} />;
   return (
     <NewTrip
@@ -95,7 +110,10 @@ function DeviceTrip({ services, initial, onError }: { services: DeviceServices; 
         try {
           const opened = await services.importTrip(zip);
           if ("error" in opened) setImportError(opened.error);
-          else setTrip(opened.trip);
+          else {
+            setTrip(opened.trip);
+            keepData();
+          }
         } catch (e) {
           setImportError(errorReport("Couldn't import the trip", e));
         }
@@ -105,6 +123,7 @@ function DeviceTrip({ services, initial, onError }: { services: DeviceServices; 
         try {
           await services.store.create(created);
           setTrip({ file: { contents: { trip: created, places: [], logs: [], photos: [] }, unknown: new Map() }, photos: {} });
+          keepData();
         } catch (e) {
           onError(errorReport("Couldn't create the trip", e));
         }

@@ -81,6 +81,37 @@ Rules for the shell:
 - Builds happen in continuous integration, not on a maintainer's machine, so contributing to the
   web app never requires native toolchains.
 
+## Installing
+
+The app is installed from the browser, as "Trip Recorder" ("Trips" under its icon), with a web
+app manifest and icons. Installing matters less for the window it opens in than for keeping the
+user's trips: a browser may clear a site's storage to free space, and Safari clears a site not
+used for 7 days, but keeps an installed app's storage.
+
+- **Asking to keep data.** When the first trip is created or imported, the app asks the browser
+  to keep its storage, and again on each start while a trip exists and the answer is not yet
+  yes. Not at first load: Firefox shows a prompt for it, which reads as noise before there is
+  anything to keep. Chrome and Safari decide without a prompt, and a browser without the request is not asked. The answer is not shown; a
+  failure to ask is an error, shown without stopping the trip from opening
+  ([implementation-guidelines.md](implementation-guidelines.md), "Errors").
+- **Saying how to install.** Until the app is installed, the new-trip form says how, above the
+  form, and the trip menu has "Install app" for a user who already has a trip. What it says
+  depends on what the browser can do:
+  - A browser that offers its own install prompt (Chrome, Edge): an "Install app" button that
+    opens it. After the user accepts, or the browser reports the app installed, the button goes.
+    After the user declines, it comes back only when the browser offers again.
+  - Any browser on an iPhone or iPad: the steps to add it to the home screen (Share, then Add to
+    Home Screen). An app added this way keeps its own storage, apart from the browser's, so
+    trips made in the browser stay there; this is why the steps come before the first trip.
+  - Safari 17 or later on a Mac: the steps to add it to the Dock (File, then Add to Dock). An
+    app added to the Dock also keeps its own storage, apart from Safari's (checked on Safari 26,
+    December 2026), so these steps say the same.
+  - Anything else: nothing, and the menu has no "Install app".
+- **Installed** means the app runs in its own window (display mode standalone, or the iPhone's
+  home-screen flag), whatever the browser offers.
+- **Installing does not yet make the app work offline.** That needs a service worker, a separate
+  step (machichima/trip-recorder#11, "Install as an app and work offline").
+
 ## Keys and hosting
 
 The app needs a Google Maps API key and a Google OAuth client for Drive. Both are the user's,

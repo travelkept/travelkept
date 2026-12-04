@@ -1,10 +1,12 @@
 import { useMemo, useRef, useState } from "react";
 import { timeline, type Photo } from "../domain";
+import { promptInstall } from "../platform";
 import type { ReadPhoto } from "../providers";
 import type { TripFile, TripStore } from "../storage";
 import { errorReport, type ErrorReport } from "./ErrorNotice";
 import { exportFileName } from "./format";
 import { ImportSummary } from "./ImportSummary";
+import { InstallDialog, useInstallHint } from "./Install";
 import { runImport, type ImportOutcome } from "./run-import";
 import { photosByLog, type PhotoUrls } from "./shown-photos";
 import { TodoList, todoCount } from "./TodoList";
@@ -31,6 +33,8 @@ export function TripPage({ opened, services, onError }: { opened: OpenTrip; serv
   const [showTodo, setShowTodo] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [tripMenuOpen, setTripMenuOpen] = useState(false);
+  const installHint = useInstallHint();
+  const [installSteps, setInstallSteps] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
 
   const { contents } = trip.file;
@@ -95,6 +99,18 @@ export function TripPage({ opened, services, onError }: { opened: OpenTrip; serv
           >
             Export trip
           </button>
+          {installHint && (
+            <button
+              type="button"
+              onClick={() => {
+                setTripMenuOpen(false);
+                if (installHint === "prompt") void promptInstall();
+                else setInstallSteps(true);
+              }}
+            >
+              Install app
+            </button>
+          )}
         </div>
       )}
     </div>
@@ -152,6 +168,7 @@ export function TripPage({ opened, services, onError }: { opened: OpenTrip; serv
   return (
     <>
       <TripScreen trip={view} tools={tools} menu={menu} panel={panel} />
+      {installSteps && installHint && installHint !== "prompt" && <InstallDialog hint={installHint} onClose={() => { setInstallSteps(false); }} />}
       {outcome && (
         <ImportSummary
           outcome={outcome}

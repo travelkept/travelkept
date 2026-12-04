@@ -14,6 +14,9 @@ doc covers creating one; choosing between trips comes later.
   creating it.
 - A date range is not asked for at creation; the timeline already spans the trip's logs. The
   optional range in [concepts.md](../concepts.md), "Trip", can be set later.
+- Until the app is installed, the form says how to install it, below any error from importing
+  a trip ([platform.md](../platform.md), "Installing"). Creating the first trip asks the browser
+  to keep the app's storage.
 
 ## Several trips
 

@@ -23,3 +23,5 @@ export async function copyText(text: string): Promise<void> {
 export function deviceZone(): { kind: "iana"; name: string } {
   return { kind: "iana", name: Intl.DateTimeFormat().resolvedOptions().timeZone };
 }
+
+export { currentInstallHint, installHint, keepStorage, onInstallChange, promptInstall, watchInstallOffers, type InstallHint } from "./install";

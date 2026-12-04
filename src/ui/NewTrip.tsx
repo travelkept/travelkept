@@ -1,12 +1,14 @@
 import { useId, useMemo, useRef, useState } from "react";
 import type { Zone } from "../domain";
 import { ErrorNotice, type ErrorReport } from "./ErrorNotice";
+import { InstallNote, useInstallHint } from "./Install";
 
 /**
  * Creating a trip (spec/features/trips.md): a name, which is required, and a home zone prefilled
  * with the device's. The identifier is the app's business, so it is not asked for. Beside it,
  * importing a trip ("Exporting a trip"), whose failure `error` shows above the form, left as it was.
- * `onCreate` and `onImport` report their own failures; the form only waits for them.
+ * `onCreate` and `onImport` report their own failures; the form only waits for them. Until the app
+ * is installed, how to install it shows between that error and the form (spec/platform.md, "Installing").
  */
 export function NewTrip({ deviceZone, error, onCreate, onImport }: {
   deviceZone: Zone;
@@ -21,6 +23,7 @@ export function NewTrip({ deviceZone, error, onCreate, onImport }: {
   const [busy, setBusy] = useState(false);
   const ids = { name: useId(), zone: useId(), hint: useId() };
   const picker = useRef<HTMLInputElement>(null);
+  const installHint = useInstallHint();
   // A list rather than free text, so only a zone the browser knows can be chosen.
   const zones = useMemo(() => [...new Set([initialZone, ...Intl.supportedValuesOf("timeZone")])].sort(), [initialZone]);
 
@@ -37,6 +40,7 @@ export function NewTrip({ deviceZone, error, onCreate, onImport }: {
   return (
     <main className="new-trip">
       {error && <ErrorNotice report={error} />}
+      {installHint && <InstallNote hint={installHint} />}
       <form
         className="new-trip-form"
         noValidate
