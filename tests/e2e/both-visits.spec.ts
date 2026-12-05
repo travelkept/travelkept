@@ -176,7 +176,7 @@ test("keeps a visit past midnight in its first photo's day, marking its end +1",
     },
     { text: JSON.stringify(tripJson), jpeg },
   );
-  await page.reload();
+  await page.goto("/?trip=night");
 
   const late = page.locator('[data-log-id="late"]');
   await expect(late).toContainText("23:40 – 00:20 +1");
@@ -248,7 +248,7 @@ async function storeTrip(page: Page, tripJson: { schemaVersion: number; trip: { 
     },
     { id: tripJson.trip.id, text: JSON.stringify(tripJson), files },
   );
-  await page.reload();
+  await page.goto(`/?trip=${tripJson.trip.id}`);
 }
 
 const storedLog = (id: string, instant: string) => ({ id, time: { instant, zone: "+08:00", zoneSource: "metadata" }, createdAt: instant, placeId: "temple" });

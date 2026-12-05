@@ -2,19 +2,69 @@
  * Trips kept as folders (spec/trip-format.md): `<trip id>/trip.json` and `<trip id>/photos/`.
  * The store works on any `Folder`, so the device, a test and later Drive share one layout.
  */
-import type { Photo, Trip, TripId } from "../domain";
+import { copyName, tripSummary, type Photo, type Trip, type TripContents, type TripId, type TripSummary } from "../domain";
 import type { Folder } from "./folder";
 import { findPhotoFile, photoBaseName } from "./photo-names";
-import { exportArchive, importArchive, type ArchiveResult } from "./trip-archive";
+import { exportArchive, readArchive, writeNewTrip, writeOverTrip, type CheckedArchive, type Refusal } from "./trip-archive";
 import { readTripIn, writeTripFile, type ReadResult, type TripFile } from "./trip-file";
 
 export type { Folder } from "./folder";
+
+/** A row of the trip list: a trip's summary, or why its file cannot be read (spec/features/trips.md, "Several trips"). */
+export type ListedTrip = { id: TripId; summary: TripSummary } | { id: TripId; error: { reason: "invalid" | "newer-version"; detail: string } };
+
+/**
+ * What the device holds under an archive's trip id (spec/features/trips.md, "Exporting a trip"):
+ * nothing, a folder that is not a trip, or a trip, readable or not. It decides what importing asks.
+ */
+type Held =
+  | { existing: "none" }
+  | { existing: "leftover" }
+  | { existing: "readable"; existingSummary: TripSummary }
+  | { existing: "broken"; detail: string }
+  | { existing: "newer-version"; detail: string };
+
+/** A checked archive and what the device holds under its trip, ready for `importArchive`. */
+export type ReadArchive = { ok: true; contents: TripContents; archive: CheckedArchive } & Held;
 
 export class TripStore {
   constructor(private readonly folder: Folder) {}
 
   async tripIds(): Promise<TripId[]> {
     return (await this.folder.list("")) as TripId[];
+  }
+
+  /** Every trip, readable or not, unordered. A folder that is not a trip is left out (spec/trip-format.md). */
+  async list(): Promise<ListedTrip[]> {
+    const listed: ListedTrip[] = [];
+    for (const id of await this.tripIds()) {
+      const result = await this.load(id);
+      if (!result) continue;
+      listed.push(result.ok ? { id, summary: tripSummary(result.file.contents) } : { id, error: { reason: result.reason, detail: result.detail } });
+    }
+    return listed;
+  }
+
+  /** The cover photo's copy for the trip's row, undefined when it has none or it cannot be read. */
+  async cover(id: TripId): Promise<Blob | undefined> {
+    // NOTE: reads trip.json again after list() did. A list holds a few dozen trips at most; keep
+    // the record in memory if that ever shows.
+    const result = await this.load(id);
+    if (!result?.ok) return undefined;
+    const { contents } = result.file;
+    const coverId = tripSummary(contents).coverPhotoId;
+    const photo = contents.photos.find((p) => p.id === coverId);
+    return photo && this.photo(photo);
+  }
+
+  /**
+   * Removes a trip with its photos (spec/features/trips.md, "Deleting a trip"). trip.json goes
+   * first, so a delete that stops halfway leaves a folder that is not a trip, never a trip without
+   * its photos. A trip that cannot be read is removed the same way.
+   */
+  async delete(id: TripId): Promise<void> {
+    await this.folder.remove(`${id}/trip.json`);
+    await this.folder.remove(id);
   }
 
   /**
@@ -54,10 +104,66 @@ export class TripStore {
     return exportArchive(this.folder, id);
   }
 
-  /** Imports a zip made by `exportArchive` or rezipped by hand. Writes nothing unless every check passes. */
-  importArchive(zip: Blob): Promise<ArchiveResult> {
-    return importArchive(this.folder, zip);
+  /**
+   * Checks a zip made by `exportArchive` or rezipped by hand, and tells what the device holds under
+   * its trip, so the user can choose before anything is written. Writes nothing.
+   */
+  async readArchive(zip: Blob): Promise<ReadArchive | Refusal> {
+    const read = await readArchive(zip);
+    if (!read.ok) return read;
+    const { contents } = read.archive;
+    return { ok: true, contents, archive: read.archive, ...(await this.held(contents.trip.id)) };
   }
+
+  /**
+   * Writes a read archive (spec/features/trips.md, "Exporting a trip"): as a trip the device does
+   * not hold ("new"), in place of the device's version ("replace"), or beside it under `newId`
+   * ("copy"). Gives the id of the trip written. What the device holds is checked again, since it
+   * may have changed while the user chose.
+   */
+  async importArchive(read: ReadArchive, mode: "new" | "replace"): Promise<TripId>;
+  async importArchive(read: ReadArchive, mode: "copy", newId: TripId): Promise<TripId>;
+  async importArchive(read: ReadArchive, mode: "new" | "replace" | "copy", newId?: TripId): Promise<TripId> {
+    const { archive } = read;
+    const id = archive.contents.trip.id;
+    const held = await this.load(id);
+    switch (mode) {
+      case "new":
+        if (held) throw new Error(`this device already holds the trip "${id}"`);
+        await writeNewTrip(this.folder, id, archive, new Blob([archive.json], { type: "application/json" }));
+        return id;
+      case "replace":
+        // The app never rewrites a file it cannot read (spec/trip-format.md, "Changing the format").
+        if (held && !held.ok && held.reason === "newer-version") throw new Error(`the trip "${id}" on this device was saved by a newer version of the app (${held.detail})`);
+        await writeOverTrip(this.folder, archive);
+        return id;
+      case "copy": {
+        if (newId === undefined) throw new Error("a copy needs a new trip id");
+        const taken = (await this.list()).flatMap((t) => ("summary" in t ? [t.summary.name] : []));
+        await writeNewTrip(this.folder, newId, archive, renamed(archive.json, newId, copyName(archive.contents.trip.name, taken)));
+        return newId;
+      }
+    }
+  }
+
+  private async held(id: TripId): Promise<Held> {
+    const result = await this.load(id);
+    if (!result) return (await this.tripIds()).includes(id) ? { existing: "leftover" } : { existing: "none" };
+    if (result.ok) return { existing: "readable", existingSummary: tripSummary(result.file.contents) };
+    return result.reason === "newer-version" ? { existing: "newer-version", detail: result.detail } : { existing: "broken", detail: result.detail };
+  }
+}
+
+/**
+ * trip.json with only `trip.id` and `trip.name` changed (spec/trip-format.md, "Keeping both"). It
+ * edits the file as JSON rather than writing the record again, so everything else, unknown fields
+ * included, stays exactly as the archive had it.
+ */
+function renamed(json: Uint8Array, id: TripId, name: string): Blob {
+  const file = JSON.parse(new TextDecoder().decode(json)) as { trip: Record<string, unknown> };
+  file.trip.id = id;
+  file.trip.name = name;
+  return new Blob([`${JSON.stringify(file, null, 2)}\n`], { type: "application/json" });
 }
 
 /** A folder held in memory, for tests. Data in it is gone on reload, so the app never uses it. */

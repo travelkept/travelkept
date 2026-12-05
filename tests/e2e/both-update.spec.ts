@@ -1,7 +1,7 @@
 import { writeFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { strToU8, zipSync } from "fflate";
-import { createTrip, createTripAndImport, fixturePaths, tripName } from "./import-helpers";
+import { createTrip, createTripAndImport, fixturePaths, holdReads, installReadGate, releaseReads, storedTripIds, tripName } from "./import-helpers";
 
 // The update notice: spec/platform.md, "Working offline", "When a new version arrives" and "Never
 // cutting off work". The development build has no service worker, so "?update-ready" (development
@@ -15,72 +15,6 @@ const reloadButton = (page: Page) => page.getByRole("button", { name: "Reload", 
 const notice = (page: Page) =>
   page.getByText(readyText).locator("xpath=ancestor-or-self::*[.//button[normalize-space()='Reload' or @aria-label='Reload']][1]");
 const summary = (page: Page) => page.getByRole("dialog", { name: /photos? imported$/ });
-
-/**
- * Holds every read of a file's bytes until `releaseReads` is called, as a slow disk would, so an
- * import or export is still running while the test looks at the notice. It stands in for the
- * browser's file reading, not for any of the app's code.
- */
-async function installReadGate(page: Page) {
-  await page.addInitScript(() => {
-    let held = false;
-    let waiters: (() => void)[] = [];
-    const wait = () => (held ? new Promise<void>((resolve) => waiters.push(resolve)) : Promise.resolve());
-    Object.assign(window, {
-      holdReads: () => {
-        held = true;
-      },
-      releaseReads: () => {
-        held = false;
-        for (const resolve of waiters) resolve();
-        waiters = [];
-      },
-    });
-    const blob = Blob.prototype as unknown as Record<string, (...args: unknown[]) => unknown>;
-    for (const name of ["arrayBuffer", "text", "bytes"]) {
-      const original = blob[name];
-      if (typeof original !== "function") continue;
-      blob[name] = function (this: Blob, ...args: unknown[]) {
-        return wait().then(() => original.apply(this, args));
-      };
-    }
-    const originalStream = blob.stream as (this: Blob) => ReadableStream<Uint8Array>;
-    Blob.prototype.stream = function (this: Blob) {
-      let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
-      const read = () => originalStream.call(this).getReader();
-      return new ReadableStream<Uint8Array>({
-        async pull(controller) {
-          await wait();
-          reader ??= read();
-          const { done, value } = await reader.read();
-          if (done) controller.close();
-          else controller.enqueue(value);
-        },
-      }) as ReturnType<Blob["stream"]>;
-    };
-    const reader = FileReader.prototype as unknown as Record<string, (...args: unknown[]) => void>;
-    for (const name of ["readAsArrayBuffer", "readAsDataURL", "readAsText", "readAsBinaryString"]) {
-      const original = reader[name];
-      if (typeof original !== "function") continue;
-      reader[name] = function (this: FileReader, ...args: unknown[]) {
-        void wait().then(() => {
-          original.apply(this, args);
-        });
-      };
-    }
-    const originalBitmap = window.createImageBitmap.bind(window) as (...args: unknown[]) => Promise<ImageBitmap>;
-    Object.assign(window, { createImageBitmap: (...args: unknown[]) => wait().then(() => originalBitmap(...args)) });
-  });
-}
-
-const holdReads = (page: Page) =>
-  page.evaluate(() => {
-    (window as unknown as { holdReads: () => void }).holdReads();
-  });
-const releaseReads = (page: Page) =>
-  page.evaluate(() => {
-    (window as unknown as { releaseReads: () => void }).releaseReads();
-  });
 
 /** Expects the notice to be up with Reload pressable, and nothing about finishing first. */
 async function expectReloadReady(page: Page) {
@@ -140,7 +74,8 @@ test("registers no service worker in development", async ({ page }) => {
 test("disables Reload while photos are being imported, saying to finish first", async ({ page }) => {
   await installReadGate(page);
   await createTrip(page);
-  await page.goto("/?update-ready");
+  // The address names the open trip (spec/features/trips.md, "Several trips"), so it opens again with the switch beside it.
+  await page.goto(`/?update-ready&trip=${(await storedTripIds(page))[0] ?? "?"}`);
   await expect(page.getByRole("heading", { name: tripName })).toBeVisible();
   await expectReloadReady(page);
 
@@ -161,7 +96,8 @@ test("disables Reload while photos are being imported, saying to finish first", 
 test("disables Reload while a trip is being exported, saying to finish first", async ({ page }) => {
   await installReadGate(page);
   await createTripAndImport(page);
-  await page.goto("/?update-ready");
+  // The address names the open trip (spec/features/trips.md, "Several trips"), so it opens again with the switch beside it.
+  await page.goto(`/?update-ready&trip=${(await storedTripIds(page))[0] ?? "?"}`);
   await expect(page.getByRole("heading", { name: tripName })).toBeVisible();
   await expectReloadReady(page);
 

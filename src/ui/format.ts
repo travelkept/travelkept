@@ -18,6 +18,23 @@ export function formatSpan(first: LocalDate, last: LocalDate): string {
   return first === last ? formatDate(first) : `${formatDate(first)} – ${formatDate(last)}`;
 }
 
+const dayMonth = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+const dayMonthYear = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+
+/**
+ * A trip's span on its row of the list (spec/features/trips.md, "Several trips"): "5 Mar 2026",
+ * "20 – 24 Oct 2026", "28 Oct – 2 Nov 2026", "28 Dec 2026 – 2 Jan 2027". The year and month are
+ * said once when both ends share them.
+ */
+export function formatTripSpan(first: LocalDate, last: LocalDate): string {
+  const end = dayMonthYear.format(Date.parse(last));
+  if (first === last) return end;
+  const start = first.slice(0, 4) !== last.slice(0, 4) ? dayMonthYear.format(Date.parse(first))
+    : first.slice(0, 7) !== last.slice(0, 7) ? dayMonth.format(Date.parse(first))
+    : String(Number(first.slice(8, 10)));
+  return `${start} – ${end}`;
+}
+
 /** "09:40", read on the clock of the zone the log or photo was in. */
 export function formatTime({ time }: { time: LocalTime }): string {
   const w = wallClockAt(time.instant, time.zone);

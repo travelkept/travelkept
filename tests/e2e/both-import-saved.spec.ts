@@ -158,7 +158,7 @@ test("keeps fields it does not know in trip.json when an import saves the trip",
     await stream.write(text);
     await stream.close();
   }, JSON.stringify(stored));
-  await page.reload();
+  await page.goto("/?trip=taipei");
   await expect(page.getByRole("heading", { name: tripName })).toBeVisible();
 
   await importFiles(page, fixturePaths().filter((p) => p.endsWith("/gps-and-zone.jpg")));
