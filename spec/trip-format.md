@@ -133,5 +133,14 @@ The fields follow [concepts.md](concepts.md); the code's types are the precise d
     without its copy, as one whose copy is missing on the device.
   - Importing writes the photos first and `trip.json` last, and removes what it wrote if anything
     fails, so a trip is never partly imported. A folder without `trip.json`, or with an empty one,
-    is what the app leaves when it stops during an import or a trip's first save. It is not a
-    trip: the app opens past it to a real trip, and the next import of that trip replaces it.
+    is what the app leaves when it stops during an import, a trip's first save or a delete. It is
+    not a trip: it is not listed, and the next import of that trip replaces it.
+  - **Replacing** a trip the device holds writes in its folder: first the archive's photos, then
+    `trip.json` in one write, then it removes the photo files the new record does not name. A
+    stop before `trip.json` leaves the old trip whole; a stop after leaves the new one whole.
+    Either may leave photo files no record names, which are ignored. A same name means the same
+    time and hash, so the same picture.
+  - **Keeping both** writes the archive's trip under a new identifier and folder: only `trip.id`
+    and the name change; everything else, unknown fields and photo files included, is kept.
+  - **Deleting** a trip removes its `trip.json` first, then its folder, so a delete that stops
+    halfway leaves a folder that is not a trip.

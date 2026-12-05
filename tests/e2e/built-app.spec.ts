@@ -197,6 +197,23 @@ test.describe("working offline once opened", () => {
     for (const log of logs) await expectCardMeta(logCard(page, log), log);
   });
 
+  // spec/features/trips.md, "Several trips": "a reload stays in that trip", with no network too.
+  test("reopens the trip its address names on a reload with no network", async ({ page, context }) => {
+    await openUntilControlled(page);
+    await page.getByLabel("Name", { exact: true }).fill("Offline day");
+    await page.getByRole("button", { name: "Create trip" }).click();
+    await expect(page.getByRole("heading", { name: "Offline day" })).toBeVisible();
+    await expect(page).toHaveURL(/[?&]trip=[^&]+/);
+    const address = page.url();
+
+    await context.setOffline(true);
+    await page.reload();
+
+    expect(page.url()).toBe(address);
+    await expect(page.getByRole("heading", { name: "Offline day" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Trips" })).toHaveCount(0);
+  });
+
   // "No notice on the first install."
   test("shows no new-version notice on the first install", async ({ page }) => {
     await openUntilControlled(page);

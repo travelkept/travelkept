@@ -41,10 +41,10 @@ function placeName(place: Place | undefined): string {
 
 /** Layout D on a phone (spec/features/timeline.md, "Layout"): map above, day-grouped cards below. */
 /**
- * `tools` are the trip's actions, shown over the map. `menu` sits beside the trip's title. `panel`, such as the to-do list, takes the
+ * `tools` are the trip's actions, shown over the map. `back`, the way to the trip list, and `menu` sit beside the trip's title. `panel`, such as the to-do list, takes the
  * timeline's place while it is open: beside the map on a desktop, over everything on a phone.
  */
-export function TripScreen({ trip, tools, menu, panel }: { trip: TripView; tools?: ReactNode; menu?: ReactNode; panel?: ReactNode }) {
+export function TripScreen({ trip, tools, menu, panel, back }: { trip: TripView; tools?: ReactNode; menu?: ReactNode; panel?: ReactNode; back?: ReactNode }) {
   const days = useMemo(() => timeline(trip.logs), [trip.logs]);
   const placeById = useMemo(() => new Map(trip.places.map((p) => [p.id, p])), [trip.places]);
   const cards = useMemo(
@@ -107,6 +107,7 @@ export function TripScreen({ trip, tools, menu, panel }: { trip: TripView; tools
   return (
     <div className={open ? "trip open" : "trip"}>
       <header className="trip-bar">
+        {back}
         <div className="trip-title">
           <h1>{trip.name}</h1>
           <span>

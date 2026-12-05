@@ -1,7 +1,7 @@
 # Trips
 
 A trip is the workspace everything else lives in ([concepts.md](../concepts.md), "Trip"). This
-doc covers creating one; choosing between trips comes later.
+doc covers creating, choosing, deleting, exporting and importing trips.
 
 ## Creating a trip
 
@@ -17,12 +17,49 @@ doc covers creating one; choosing between trips comes later.
 - Until the app is installed, the form says how to install it, below any error from importing
   a trip ([platform.md](../platform.md), "Installing"). Creating the first trip asks the browser
   to keep the app's storage.
+- Opened from the trip list, the form has a way back to the list. Creating opens the new trip.
 
 ## Several trips
 
-For now a device holds one trip: with none, the app shows the new-trip form; with one, it shows
-that trip and offers no way to create another. A list of trips to choose from comes with the
-second trip.
+A device holds any number of trips. With none, the app opens to the new-trip form. With one or
+more, it opens to the trip list.
+
+- **The list** has one row per trip: its cover (the first photo of its first log, or a plain
+  tile), its name, the span of its logs ("20 – 24 Oct 2026", or "No logs yet") and its photo
+  count. The span is the first and last logs' local dates, as the timeline shows them; a trip's
+  own optional date range ([concepts.md](../concepts.md), "Trip") is not built yet.
+- **Order**: trips with no logs first, then by first day, newest first, and by name where those
+  tie, as a person sorts names (letter case and accents aside). A trip that cannot be read comes last.
+- **On the list**: "New trip" and "Import a trip". Until the app is installed, the install steps
+  show above the list ([platform.md](../platform.md), "Installing").
+- **Opening**: tapping a row opens the trip. The trip screen has a way back to the list.
+- **The address follows the open trip** (`?trip=<id>`, beside any other part of the address), so
+  a reload stays in that trip and the browser's back returns to the list. A trip opened from a
+  link goes back to the list, never out of the app. Opening, creating or importing a trip adds
+  an entry after the list, so back returns to the list; the new-trip form is not an entry of its
+  own. Deleting a trip replaces its entry with the list, so back never leads to a trip that is
+  gone. An address naming a trip the device does not hold opens the list, or the new-trip form
+  when there is no trip, with a notice that the trip is not on this device. An address naming a
+  trip that cannot be read opens the list, where its row says why, and the address loses the
+  trip.
+- **A trip that cannot be read** (a broken `trip.json`, or one from a newer version) is a row
+  that says so, with the error one tap away; the other trips still open, and it can be deleted.
+  A newer version's row also checks for a new version of the app
+  ([platform.md](../platform.md), "Working offline", "Update the app"). A folder that is not a
+  trip ([trip-format.md](../trip-format.md), "Where the folders live") is not listed.
+
+## Deleting a trip
+
+- **Delete trip** is in the trip menu. A confirm names the trip, says that its photos are removed
+  from this device and that this cannot be undone, and offers "Export first" (which exports and
+  leaves the confirm open), "Delete" and "Cancel".
+- Delete is not offered while the trip has photos, an export or an import being processed, even
+  when that work was started and the trip left and opened again: work belongs to the trip, not
+  to the screen. A second photo import into a trip waits the same way, so two imports never
+  overwrite each other. Delete is itself work the update notice waits for
+  ([platform.md](../platform.md), "Working offline").
+- After deleting, the list shows, or the new-trip form if no trip is left.
+- A trip that cannot be read can be deleted too, from its row.
 
 ## Exporting a trip
 
@@ -35,9 +72,25 @@ second trip.
   become `-`, leading dots and spaces are dropped, and the name is cut to 100 characters, as a
   person counts them, before `.zip`, so a letter or emoji is never split. A name that leaves
   nothing is saved as `trip.zip`.
-- **Import a trip** is on the new-trip form, beside creating a trip. The trip opens as it was
-  exported. While a device holds one trip, a trip is imported only on a device with none, and an
-  archive of a trip the device already holds is refused. Whether importing one should replace or
-  merge with the trip waits for several trips ([open-questions.md](../open-questions.md)).
-- An archive that cannot be imported shows the error naming what is wrong, above the form, which
-  stays as it was ([implementation-guidelines.md](../implementation-guidelines.md), "Errors").
+- **Import a trip** is on the trip list and on the new-trip form. The trip opens as it was
+  exported.
+- **A trip the device already holds** is one with the same identifier: an earlier or later
+  version of the same journey. A trip with the same name and another identifier is simply
+  another trip. Importing one asks, showing both versions side by side (name, span of logs,
+  photo count, log count):
+  - **Replace**: after a confirm that the device's version is removed, the zip's version takes
+    its place, keeping the identifier.
+  - **Keep both**: the zip is imported as a new trip, with a new identifier and its name followed
+    by " (copy)", or " (copy 2)" and so on when that name is taken.
+  - **Cancel**: nothing changes.
+  - When the device's version was saved by a newer version of the app, Replace is not offered,
+    since the app never rewrites a file it cannot read; the choice says why. When the device's
+    version is broken, Replace is offered and says that version cannot be read.
+- A folder that is not a trip is replaced without asking
+  ([trip-format.md](../trip-format.md), "Where the folders live").
+- Replacing is work the update notice waits for, like importing. Replace is not offered while the
+  device's version has photos, an export or an import being processed; the choice says to wait,
+  and Keep both stays offered.
+- An archive that cannot be imported shows the error naming what is wrong, above the list or the
+  form, which stays as it was
+  ([implementation-guidelines.md](../implementation-guidelines.md), "Errors").

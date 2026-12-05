@@ -65,9 +65,11 @@ When an item is settled, remove it from here and record the outcome in that spec
   cleared after 7 days unused. Whether and when to warn, beyond the install steps
   ([platform.md](platform.md), "Installing").
 
-- [ ] **Importing a trip the device holds.** Replace it, or merge item by item under
-  [sync.md](features/sync.md)'s rules. Decide with the trip list
-  ([trips.md](features/trips.md), "Exporting a trip").
+- [ ] **Merging two versions of a trip.** Importing a trip the device holds offers replace or keep
+  both. Merging the two item by item belongs with sync's rules ([sync.md](features/sync.md)).
+- [ ] **Deleting a trip under sync.** A deleted trip would come back from Drive. Sync needs a
+  deletion record for a whole trip, not only for its items ([trips.md](features/trips.md),
+  "Deleting a trip").
 - [ ] **Originals in an archive.** An archive of a Drive folder can hold `originals/`, which the
   device never keeps ([trip-format.md](trip-format.md), "Where the folders live"). Whether
   importing one should say they were left out.

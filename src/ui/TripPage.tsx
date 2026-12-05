@@ -2,22 +2,18 @@ import { useMemo, useRef, useState } from "react";
 import { timeline, type Photo } from "../domain";
 import { promptInstall } from "../platform";
 import type { ReadPhoto } from "../providers";
-import type { TripFile, TripStore } from "../storage";
+import type { TripStore } from "../storage";
 import { errorReport, type ErrorReport } from "./ErrorNotice";
 import { exportFileName } from "./format";
 import { ImportSummary } from "./ImportSummary";
 import { InstallDialog, useInstallHint } from "./Install";
+import { downloadTrip, type OpenTrip, type TripUrls } from "./open-trip";
 import { runImport, type ImportOutcome } from "./run-import";
-import { photosByLog, type PhotoUrls } from "./shown-photos";
+import { photosByLog } from "./shown-photos";
 import { TodoList, todoCount } from "./TodoList";
+import { DeleteTripDialog } from "./TripDialogs";
 import { TripScreen } from "./TripScreen";
 import type { Track } from "./UpdateNotice";
-
-/** A trip kept on the device, as opened. */
-export interface OpenTrip {
-  file: TripFile;
-  photos: PhotoUrls;
-}
 
 /** What working on a stored trip needs from the rest of the app; the composition root supplies it. */
 export interface TripServices {
@@ -26,13 +22,27 @@ export interface TripServices {
   writeCopy: (pixels: Blob, photo: Photo) => Promise<Blob>;
 }
 
-/** A stored trip: the timeline, and adding photos to it (spec/features/photo-import.md). */
-export function TripPage({ opened, services, onError, track }: {
+/**
+ * A stored trip: the timeline, adding photos to it (spec/features/photo-import.md), and the trip
+ * menu's export and delete (spec/features/trips.md).
+ */
+export function TripPage({ opened, urls, services, busy, onError, track, onBack, onDelete }: {
   opened: OpenTrip;
+  /** Where the trip's photo URLs are made, so they are revoked together when the trip is left. */
+  urls: TripUrls;
   services: TripServices;
+  /**
+   * The trip has photos, an export, an import or a delete running, started here or on an earlier
+   * visit to it, so Delete and a second photo import wait (spec/features/trips.md, "Deleting a trip").
+   */
+  busy: boolean;
   onError: (report: ErrorReport) => void;
-  /** Holds the update notice's Reload while an import or export runs. */
+  /** Counts work on this trip toward `busy`, and holds the update notice's Reload while it runs. */
   track: Track;
+  /** Back to the trip list. */
+  onBack: () => void;
+  /** Deletes the trip and leaves it; failures are reported by the caller. */
+  onDelete: () => Promise<void>;
 }) {
   const [trip, setTrip] = useState(opened);
   const [progress, setProgress] = useState<{ done: number; total: number } | undefined>();
@@ -42,6 +52,7 @@ export function TripPage({ opened, services, onError, track }: {
   const [tripMenuOpen, setTripMenuOpen] = useState(false);
   const installHint = useInstallHint();
   const [installSteps, setInstallSteps] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
 
   const { contents } = trip.file;
@@ -64,7 +75,7 @@ export function TripPage({ opened, services, onError, track }: {
         onProgress: (done, total) => { setProgress({ done, total }); },
       });
       const photos = { ...trip.photos };
-      for (const [id, copy] of result.copies) photos[id] = URL.createObjectURL(copy);
+      for (const [id, copy] of result.copies) photos[id] = urls.make(copy);
       setTrip({ file: { ...trip.file, contents: result.contents }, photos });
       setOutcome(result);
     } catch (e) {
@@ -78,13 +89,7 @@ export function TripPage({ opened, services, onError, track }: {
   // spec/features/trips.md, "Exporting a trip": the browser's download saves the file.
   const exportTrip = async () => {
     try {
-      const zip = await services.store.exportArchive(contents.trip.id);
-      const link = document.createElement("a");
-      link.href = URL.createObjectURL(zip);
-      link.download = exportFileName(contents.trip.name, timeline(contents.logs)[0]?.date);
-      link.click();
-      // The download has its own copy once started, so the object URL can go on the next turn.
-      setTimeout(() => { URL.revokeObjectURL(link.href); });
+      await downloadTrip(services.store, contents.trip.id, exportFileName(contents.trip.name, timeline(contents.logs)[0]?.date));
     } catch (e) {
       onError(errorReport("Couldn't export the trip", e));
     }
@@ -105,6 +110,16 @@ export function TripPage({ opened, services, onError, track }: {
             }}
           >
             Export trip
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              setTripMenuOpen(false);
+              setConfirmDelete(true);
+            }}
+          >
+            Delete trip
           </button>
           {installHint && (
             <button
@@ -133,7 +148,7 @@ export function TripPage({ opened, services, onError, track }: {
         className="add"
         aria-expanded={menuOpen}
         aria-label="Add to this trip"
-        disabled={progress !== undefined}
+        disabled={busy}
         onClick={() => { setMenuOpen(!menuOpen); }}
       >
         <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
@@ -168,13 +183,28 @@ export function TripPage({ opened, services, onError, track }: {
     </>
   );
 
+  const back = (
+    <button type="button" className="back-button" aria-label="Back to trips" onClick={onBack}>
+      <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+    </button>
+  );
+
   const panel = showTodo ? (
     <TodoList tripName={contents.trip.name} logs={contents.logs} photos={shown} onBack={() => { setShowTodo(false); }} />
   ) : undefined;
 
   return (
     <>
-      <TripScreen trip={view} tools={tools} menu={menu} panel={panel} />
+      <TripScreen trip={view} tools={tools} menu={menu} panel={panel} back={back} />
+      {confirmDelete && (
+        <DeleteTripDialog
+          name={contents.trip.name}
+          busy={busy}
+          onCancel={() => { setConfirmDelete(false); }}
+          onExport={() => { void track(exportTrip()); }}
+          onDelete={() => { void onDelete(); }}
+        />
+      )}
       {installSteps && installHint && installHint !== "prompt" && <InstallDialog hint={installHint} onClose={() => { setInstallSteps(false); }} />}
       {outcome && (
         <ImportSummary

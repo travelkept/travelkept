@@ -1,0 +1,358 @@
+import { useEffect, useRef, useState } from "react";
+import type { TripId, Zone } from "../domain";
+import type { ListedTrip, ReadArchive } from "../storage";
+import { tripInAddress, withTrip } from "./address";
+import { errorReport, type ErrorReport } from "./ErrorNotice";
+import { NewTrip } from "./NewTrip";
+import { openTrip, TripUrls, type OpenTrip } from "./open-trip";
+import { refusal } from "./refusal";
+import { SameTripChoice } from "./TripDialogs";
+import { TripList } from "./TripList";
+import { TripPage, type TripServices } from "./TripPage";
+import type { Track } from "./UpdateNotice";
+
+export interface DeviceServices extends TripServices {
+  newTripId: () => TripId;
+  deviceZone: Zone;
+  /** Asks the browser to keep the app's storage, unless it already does (spec/platform.md, "Installing"). */
+  keepData: () => Promise<void>;
+}
+
+/**
+ * "home" is the trip list, or the new-trip form when the device holds no trip; "new" is the form
+ * opened from the list. "opening" reads a trip the user chose before it shows. A "stale" trip was
+ * read while earlier work on it still ran, so it is read again once that work ends.
+ */
+type Screen = { kind: "home" } | { kind: "new" } | { kind: "opening"; id: TripId } | { kind: "trip"; trip: OpenTrip; urls: TripUrls; stale: boolean };
+
+const home: Screen = { kind: "home" };
+
+/** The address with `id` as its open trip, or none. */
+const address = (id?: TripId) => `${location.pathname}${withTrip(location.search, id)}${location.hash}`;
+
+/**
+ * The screen the address asks for, and whether it named a trip this device does not hold. Only one
+ * of the device's own readable trip ids is opened, checked before anything is read, so an address
+ * can never lead the app to a path of its choosing.
+ */
+function screenAt(trips: readonly ListedTrip[]): { screen: Screen; missing: boolean } {
+  const id = tripInAddress(location.search);
+  if (id === undefined) return { screen: home, missing: false };
+  const listed = trips.find((t) => t.id === id);
+  if (listed && "summary" in listed) return { screen: { kind: "opening", id: listed.id }, missing: false };
+  // A trip that cannot be read is a row of the list, which says why.
+  return { screen: home, missing: !listed };
+}
+
+/**
+ * The device's trips (spec/features/trips.md): the list, the new-trip form, and the open trip,
+ * which the address follows. Opening, creating or importing from the list adds a history entry, so
+ * the browser's back returns to it; deleting replaces the entry, so back never leads to a trip that
+ * is gone. Work on a trip is counted here rather than on its screen, which is gone once the user
+ * leaves while the work goes on (spec/features/trips.md, "Deleting a trip").
+ */
+export function Device({ services, initialTrips, checkForUpdate, onError, track }: {
+  services: DeviceServices;
+  initialTrips: ListedTrip[];
+  checkForUpdate: () => void;
+  onError: (r: ErrorReport) => void;
+  track: Track;
+}) {
+  const { store } = services;
+  const [trips, setTrips] = useState(initialTrips);
+  // The latest list, for the history listener, which outlives the render that added it.
+  const tripsRef = useRef(trips);
+  const [start] = useState(() => screenAt(initialTrips));
+  const [screen, setScreen] = useState<Screen>(start.screen);
+  const shown = useRef(screen);
+  const [missing, setMissing] = useState(start.missing);
+  const [importError, setImportError] = useState<ErrorReport | undefined>();
+  const [choice, setChoice] = useState<(ReadArchive & { existing: "readable" | "broken" | "newer-version" }) | undefined>();
+  const [importing, setImporting] = useState(false);
+  // How many pieces of work run on each trip; the ref is for reading it outside a render.
+  const workRef = useRef<ReadonlyMap<TripId, number>>(new Map());
+  const [work, setWork] = useState(workRef.current);
+
+  const count = (id: TripId, by: 1 | -1) => {
+    const next = new Map(workRef.current);
+    const n = (next.get(id) ?? 0) + by;
+    if (n > 0) next.set(id, n);
+    else next.delete(id);
+    workRef.current = next;
+    setWork(next);
+  };
+
+  /** Runs `task` as work on trip `id`, which the update notice waits for too. */
+  const trackTrip = <T,>(id: TripId, task: Promise<T>): Promise<T> => {
+    count(id, 1);
+    return track(task).finally(() => { count(id, -1); });
+  };
+
+  /** Shows `next`, letting go of the photos of a trip it leaves. */
+  const show = (next: Screen) => {
+    const previous = shown.current;
+    if (previous.kind === "trip" && previous !== next) previous.urls.revokeAll();
+    if (next.kind === "trip" || next.kind === "opening") setImportError(undefined);
+    shown.current = next;
+    setScreen(next);
+  };
+
+  const refresh = async () => {
+    try {
+      const listed = await store.list();
+      tripsRef.current = listed;
+      setTrips(listed);
+    } catch (e) {
+      onError(errorReport("Couldn't list your trips", e));
+    }
+  };
+
+  // Asked once a trip exists, never before: Firefox prompts for it. The answer is not shown, only a
+  // failure to ask, and the trip opens either way.
+  const keepData = () => {
+    services.keepData().catch((e: unknown) => { onError(errorReport("Couldn't ask the browser to keep your trips", e)); });
+  };
+
+  // On each start with a trip, while the browser has not agreed yet. The ref keeps it to one ask
+  // when development's strict mode runs effects twice.
+  const askedOnStart = useRef(false);
+  useEffect(() => {
+    if (start.screen.kind === "home" && tripInAddress(location.search) !== undefined) history.replaceState(null, "", address());
+    if (initialTrips.length === 0 || askedOnStart.current) return;
+    askedOnStart.current = true;
+    keepData();
+  }, []);
+
+  // A trip from a newer version looks for a new version of the app, as opening one would
+  // (spec/platform.md, "Working offline", "Update the app").
+  useEffect(() => {
+    if (trips.some((t) => "error" in t && t.error.reason === "newer-version")) checkForUpdate();
+  }, [trips, checkForUpdate]);
+
+  useEffect(() => {
+    const onPop = () => {
+      const next = screenAt(tripsRef.current);
+      setMissing(next.missing);
+      show(next.screen);
+      if (next.screen.kind !== "home") return;
+      // The trip the entry named cannot be opened, so the address stops naming it.
+      if (tripInAddress(location.search) !== undefined) history.replaceState(null, "", address());
+      void refresh();
+    };
+    window.addEventListener("popstate", onPop);
+    return () => { window.removeEventListener("popstate", onPop); };
+  }, []);
+
+  /** Back to the list, the entry that came before or, for a trip opened from a link, in its place. */
+  const goHome = async () => {
+    history.replaceState(null, "", address());
+    await refresh();
+    show(home);
+  };
+
+  // Reads the chosen trip with its photos. A run left behind by a newer choice, or by strict mode's
+  // second effect, lets go of what it read.
+  useEffect(() => {
+    if (screen.kind !== "opening") return;
+    const id = screen.id;
+    let live = true;
+    const urls = new TripUrls();
+    const stale = workRef.current.has(id);
+    openTrip(store, id, urls).then(
+      (opened) => {
+        if (!live) {
+          urls.revokeAll();
+          return;
+        }
+        if (opened && "trip" in opened) {
+          show({ kind: "trip", trip: opened.trip, urls, stale });
+          return;
+        }
+        urls.revokeAll();
+        if (opened) onError(refusal(`Trip "${id}"`, `Couldn't read trip "${id}"`, opened.refused, checkForUpdate));
+        else setMissing(true);
+        void goHome();
+      },
+      (e: unknown) => {
+        urls.revokeAll();
+        if (!live) return;
+        onError(errorReport(`Couldn't open trip "${id}"`, e));
+        void goHome();
+      },
+    );
+    return () => { live = false; };
+  }, [screen]);
+
+  // A trip read while earlier work on it ran, such as a photo import started before the user left
+  // and came back, is read again once that work ends, so it shows what the work saved and a new
+  // import starts from it.
+  useEffect(() => {
+    if (screen.kind === "trip" && screen.stale && !work.has(screen.trip.file.contents.trip.id)) show({ kind: "opening", id: screen.trip.file.contents.trip.id });
+  }, [screen, work]);
+
+  /**
+   * Shows a trip just created or imported: after the list's entry when it came from the list, so
+   * back returns there, or in place of the entry of the new-trip form the app opened on.
+   */
+  const enter = (id: TripId, fromList: boolean) => {
+    setMissing(false);
+    if (fromList) history.pushState({ fromList: true }, "", address(id));
+    else history.replaceState(null, "", address(id));
+  };
+
+  const openFromList = (id: TripId) => {
+    setMissing(false);
+    history.pushState({ fromList: true }, "", address(id));
+    show({ kind: "opening", id });
+  };
+
+  const back = () => {
+    if ((history.state as { fromList?: unknown } | null)?.fromList === true) history.back();
+    else void goHome();
+  };
+
+  const deleteTrip = async (id: TripId) => {
+    try {
+      await trackTrip(id, store.delete(id));
+    } catch (e) {
+      onError(errorReport("Couldn't delete the trip", e));
+      await refresh();
+      return;
+    }
+    await goHome();
+  };
+
+  /** Writes an imported trip as work on trip `id`, then opens it. */
+  const opened = async (id: TripId, write: () => Promise<TripId>) => {
+    const fromList = tripsRef.current.length > 0;
+    await trackTrip(id, write());
+    await refresh();
+    enter(id, fromList);
+    show({ kind: "opening", id });
+    keepData();
+  };
+
+  /** Runs one step of an import, as work the update notice waits for, showing its failure above the list or form. */
+  const importStep = (step: () => Promise<void>) => {
+    setImporting(true);
+    return track(
+      (async () => {
+        setImportError(undefined);
+        try {
+          await step();
+        } catch (e) {
+          setImportError(errorReport("Couldn't import the trip", e));
+          await refresh();
+        }
+      })(),
+    ).finally(() => { setImporting(false); });
+  };
+
+  const importZip = (zip: File) =>
+    importStep(async () => {
+      const read = await store.readArchive(zip);
+      if (!read.ok) {
+        setImportError(refusal("The exported trip", "Couldn't import the trip", read, checkForUpdate));
+        return;
+      }
+      // A folder that is not a trip is replaced without asking (spec/trip-format.md).
+      if (read.existing === "none" || read.existing === "leftover") await opened(read.contents.trip.id, () => store.importArchive(read, "new"));
+      else setChoice(read);
+    });
+
+  const form = (onBack?: () => void) => (
+    <NewTrip
+      deviceZone={services.deviceZone}
+      error={importError}
+      missing={missing}
+      onBack={onBack}
+      onImport={importZip}
+      onCreate={async (name, homeZone) => {
+        const created = { id: services.newTripId(), name, homeZone };
+        const fromList = tripsRef.current.length > 0;
+        try {
+          await store.create(created);
+        } catch (e) {
+          onError(errorReport("Couldn't create the trip", e));
+          return;
+        }
+        enter(created.id, fromList);
+        show({ kind: "trip", trip: { file: { contents: { trip: created, places: [], logs: [], photos: [] }, unknown: new Map() }, photos: {} }, urls: new TripUrls(), stale: false });
+        keepData();
+        await refresh();
+      }}
+    />
+  );
+
+  const choiceDialog = choice && (
+    <SameTripChoice
+      read={choice}
+      busy={work.has(choice.contents.trip.id)}
+      onCancel={() => { setChoice(undefined); }}
+      onKeepBoth={() => {
+        setChoice(undefined);
+        const newId = services.newTripId();
+        void importStep(() => opened(newId, () => store.importArchive(choice, "copy", newId)));
+      }}
+      onReplace={() => {
+        setChoice(undefined);
+        void importStep(() => opened(choice.contents.trip.id, () => store.importArchive(choice, "replace")));
+      }}
+    />
+  );
+
+  switch (screen.kind) {
+    case "opening":
+      return null;
+    case "trip": {
+      const id = screen.trip.file.contents.trip.id;
+      return (
+        <TripPage
+          key={id}
+          opened={screen.trip}
+          urls={screen.urls}
+          services={services}
+          busy={work.has(id)}
+          onError={onError}
+          track={(task) => trackTrip(id, task)}
+          onBack={back}
+          onDelete={() => deleteTrip(id)}
+        />
+      );
+    }
+    case "new":
+      return (
+        <>
+          {form(() => { show(home); })}
+          {choiceDialog}
+        </>
+      );
+    case "home":
+      return (
+        <>
+          {trips.length === 0 ? (
+            form()
+          ) : (
+            <TripList
+              trips={trips}
+              store={store}
+              importError={importError}
+              missing={missing}
+              busy={importing}
+              busyTrip={(id) => work.has(id)}
+              trackTrip={trackTrip}
+              onOpen={openFromList}
+              onNew={() => {
+                setMissing(false);
+                show({ kind: "new" });
+              }}
+              onImport={(zip) => { void importZip(zip); }}
+              onDelete={deleteTrip}
+              onError={onError}
+            />
+          )}
+          {choiceDialog}
+        </>
+      );
+  }
+}

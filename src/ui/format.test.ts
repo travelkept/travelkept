@@ -1,7 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import type { Log, LogId, TripId } from "../domain";
-import { exportFileName, dayColor, formatDate, formatTime, formatTimes, withAlpha } from "./format";
+import { exportFileName, dayColor, formatDate, formatTime, formatTimes, formatTripSpan, withAlpha } from "./format";
 
 describe("formatDate", () => {
   it("names the weekday, day and month", () => {
@@ -166,5 +166,17 @@ describe("exportFileName", () => {
         expect(exportFileName(tripName, firstDay)).toBe(firstDay === undefined ? `${tripName}.zip` : `${tripName} ${firstDay}.zip`);
       }),
     );
+  });
+});
+
+// trips.md, "Several trips": a row's span, "20 – 24 Oct 2026".
+describe("formatTripSpan", () => {
+  it.each([
+    ["2026-03-05", "2026-03-05", "5 Mar 2026"],
+    ["2026-10-20", "2026-10-24", "20 – 24 Oct 2026"],
+    ["2026-10-28", "2026-11-02", "28 Oct – 2 Nov 2026"],
+    ["2026-12-28", "2027-01-02", "28 Dec 2026 – 2 Jan 2027"],
+  ])("gives %s to %s as %s", (first, last, shown) => {
+    expect(formatTripSpan(first, last)).toBe(shown);
   });
 });
