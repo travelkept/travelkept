@@ -110,6 +110,8 @@ used for 7 days, but keeps an installed app's storage.
   home-screen flag), whatever the browser offers.
 - Chrome on Android offers to install the app with the manifest alone, with or without a service
   worker (checked December 2026), and installs it with its name and icon.
+- A Chromium browser on a Mac installs it from its own prompt (checked with Brave, which is built
+  on Chrome, December 2026).
 
 ## Working offline
 
