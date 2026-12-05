@@ -71,11 +71,12 @@ test("asks for a name instead of creating a trip without one", async ({ page }) 
   await page.screenshot({ path: test.info().outputPath("new-trip-no-name.png"), animations: "disabled" });
 });
 
-test("offers no way to create a second trip once one exists", async ({ page }) => {
+// spec/features/trips.md, "Several trips": with a trip, the app opens to the list, which offers a new one.
+test("opens to the trip list once a trip exists, offering a new trip there", async ({ page }) => {
   await createTrip(page, "Taipei day");
-  await page.reload();
+  await page.goto("/");
 
-  await expect(page.getByRole("heading", { name: "Taipei day" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "New trip" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Trips" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "New trip" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Create trip" })).toHaveCount(0);
 });

@@ -185,7 +185,7 @@ test.describe("on a device in another zone than the trip", () => {
       await stream.write(text);
       await stream.close();
     }, JSON.stringify(late));
-    await page.reload();
+    await page.goto("/?trip=kyoto");
     await expect(page.getByText(/Fri 23 Oct/).first()).toBeVisible();
 
     expect((await exportTrip(page)).name).toBe("Kyoto weekend 2026-10-23.zip");

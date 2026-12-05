@@ -3,14 +3,14 @@ export type Track = <T>(work: Promise<T>) => Promise<T>;
 
 /**
  * A new version is waiting (spec/platform.md, "Working offline"). Reload starts it, and is held
- * while photos, an export or an imported trip are being processed, so an update never cuts off work.
+ * while photos, an export, an imported trip or a delete are being processed, so an update never cuts off work.
  */
 export function UpdateNotice({ busy, onReload }: { busy: boolean; onReload: () => void }) {
   return (
     <section className="update-notice" role="status">
       <div>
         <p className="update-text">A new version is ready</p>
-        {busy && <p className="update-wait">Finish the import or export first</p>}
+        {busy && <p className="update-wait">Finish the import, export or delete first</p>}
       </div>
       <button type="button" className="secondary" disabled={busy} onClick={onReload}>Reload</button>
     </section>

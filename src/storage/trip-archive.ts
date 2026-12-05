@@ -3,16 +3,17 @@
  * folders live"; spec/features/trips.md, "Exporting a trip").
  */
 import { unzipSync, zipSync } from "fflate";
-import type { TripId } from "../domain";
+import type { TripContents, TripId } from "../domain";
 import { findPhotoFile } from "./photo-names";
 import { readTripIn } from "./trip-file";
 import type { Folder } from "./folder";
 
-export type ArchiveResult =
-  | { ok: true; id: TripId }
-  | { ok: false; reason: "invalid" | "newer-version" | "layout" | "exists"; detail: string };
-
-type Refusal = Extract<ArchiveResult, { ok: false }>;
+/** Why an archive cannot be imported, decided before anything is written. */
+export interface Refusal {
+  ok: false;
+  reason: "invalid" | "newer-version" | "layout";
+  detail: string;
+}
 
 const bytesOf = async (blob: Blob) => new Uint8Array(await blob.arrayBuffer());
 
@@ -30,7 +31,19 @@ export async function exportArchive(folder: Folder, id: TripId): Promise<Blob> {
   return new Blob([new Uint8Array(zipSync(entries, { level: 0 }))], { type: "application/zip" });
 }
 
-export async function importArchive(folder: Folder, zip: Blob): Promise<ArchiveResult> {
+/**
+ * An archive that passed every check, held in memory until the user says where it goes. Nothing is
+ * written while reading, so a refused or cancelled import leaves the device as it was.
+ */
+export interface CheckedArchive {
+  contents: TripContents;
+  /** trip.json byte for byte, so fields this app does not know are kept. */
+  json: Uint8Array<ArrayBuffer>;
+  /** The copies of the trip's own photos, by file name. */
+  photos: Map<string, Uint8Array<ArrayBuffer>>;
+}
+
+export async function readArchive(zip: Blob): Promise<{ ok: true; archive: CheckedArchive } | Refusal> {
   let raw: Record<string, Uint8Array>;
   try {
     raw = unzipSync(await bytesOf(zip));
@@ -51,37 +64,54 @@ export async function importArchive(folder: Folder, zip: Blob): Promise<ArchiveR
   if (typeof layout !== "string") return layout;
   const top = layout;
 
-  const read = readTripIn(top, new TextDecoder().decode(entry(all, `${top}/trip.json`)));
+  const json = entry(all, `${top}/trip.json`);
+  const read = readTripIn(top, new TextDecoder().decode(json));
   if (!read.ok) return read;
   const { contents } = read.file;
-  const id = contents.trip.id;
-
-  // An empty trip.json is a first save that stopped partway, not a trip (spec/trip-format.md).
-  const existing = await folder.read(`${id}/trip.json`);
-  if (existing && existing.size > 0) {
-    return { ok: false, reason: "exists", detail: `this device already holds the trip "${contents.trip.name}" (${id})` };
-  }
 
   // Only the copies of the trip's own photos, found by hash, as photo-names.ts finds them on the device.
   const photoDir = `${top}/photos/`;
   const jpegs = files.filter((n) => n.startsWith(photoDir) && !n.slice(photoDir.length).includes("/") && n.endsWith(".jpg")).map((n) => n.slice(photoDir.length));
-  const photos = contents.photos.flatMap((p) => {
+  const photos = new Map<string, Uint8Array<ArrayBuffer>>();
+  for (const p of contents.photos) {
     const name = findPhotoFile(jpegs, p);
-    return name === undefined ? [] : [name];
-  });
+    if (name !== undefined) photos.set(name, entry(all, `${photoDir}${name}`));
+  }
+  return { ok: true, archive: { contents, json, photos } };
+}
 
-  // A folder without trip.json, or with an empty one, is an earlier import or save that stopped
-  // partway, so it is replaced.
+/**
+ * Writes an archive's trip as a new folder `id`, photos first and trip.json last, so the folder
+ * does not read as a trip until it is whole. A folder already there is one an import or save left
+ * partway (spec/trip-format.md, "Where the folders live"), so it is replaced. On a failure what was
+ * written is removed: a trip is never partly imported.
+ */
+export async function writeNewTrip(folder: Folder, id: TripId, archive: CheckedArchive, json: Blob): Promise<void> {
   await folder.remove(id);
   try {
-    // trip.json last: until it is written the folder does not read as a trip.
-    for (const name of photos) await folder.write(`${id}/photos/${name}`, new Blob([entry(all, `${photoDir}${name}`)]));
-    await folder.write(`${id}/trip.json`, new Blob([entry(all, `${top}/trip.json`)], { type: "application/json" }));
+    for (const [name, data] of archive.photos) await folder.write(`${id}/photos/${name}`, new Blob([data]));
+    await folder.write(`${id}/trip.json`, json);
   } catch (e) {
     await folder.remove(id);
     throw e;
   }
-  return { ok: true, id };
+}
+
+/**
+ * Writes an archive's trip over the folder of the same trip (spec/trip-format.md, "Where the
+ * folders live", "Replacing"): the photos, then trip.json in its one atomic write, then the photo
+ * files the new record does not name. Nothing written is undone on a failure: a same name is the
+ * same picture, so until trip.json is written the old trip is whole, and after it the new one is.
+ */
+export async function writeOverTrip(folder: Folder, archive: CheckedArchive): Promise<void> {
+  const id = archive.contents.trip.id;
+  for (const [name, data] of archive.photos) await folder.write(`${id}/photos/${name}`, new Blob([data]));
+  await folder.write(`${id}/trip.json`, new Blob([archive.json], { type: "application/json" }));
+  // NOTE: the new trip is whole once trip.json is written, and photo files no record names are
+  // ignored, so a file that cannot be removed is left rather than reported as a failed import.
+  for (const name of await folder.list(`${id}/photos`)) {
+    if (!archive.photos.has(name)) await folder.remove(`${id}/photos/${name}`).catch(() => undefined);
+  }
 }
 
 /** The one top-level folder holding trip.json, or why the zip is not laid out as a trip's folder. */

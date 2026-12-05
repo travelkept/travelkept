@@ -9,12 +9,16 @@ import { InstallNote, useInstallHint } from "./Install";
  * importing a trip ("Exporting a trip"), whose failure `error` shows above the form, left as it was.
  * `onCreate` and `onImport` report their own failures; the form only waits for them. Until the app
  * is installed, how to install it shows between that error and the form (spec/platform.md, "Installing").
+ * Opened from the trip list, `onBack` is the way back to it.
  */
-export function NewTrip({ deviceZone, error, onCreate, onImport }: {
+export function NewTrip({ deviceZone, error, missing, onCreate, onImport, onBack }: {
   deviceZone: Zone;
   error: ErrorReport | undefined;
+  /** The address named a trip this device does not hold. */
+  missing: boolean;
   onCreate: (name: string, homeZone: Zone) => Promise<void>;
   onImport: (zip: File) => Promise<void>;
+  onBack?: (() => void) | undefined;
 }) {
   const [name, setName] = useState("");
   const initialZone = deviceZone.kind === "iana" ? deviceZone.name : "UTC";
@@ -39,7 +43,9 @@ export function NewTrip({ deviceZone, error, onCreate, onImport }: {
 
   return (
     <main className="new-trip">
+      {onBack && <button type="button" className="back-to-list" onClick={onBack}>Back to trips</button>}
       {error && <ErrorNotice report={error} />}
+      {missing && <p className="list-notice" role="status">That trip isn't on this device</p>}
       {installHint && <InstallNote hint={installHint} />}
       <form
         className="new-trip-form"

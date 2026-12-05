@@ -93,8 +93,8 @@ used for 7 days, but keeps an installed app's storage.
   anything to keep. Chrome and Safari decide without a prompt, and a browser without the request is not asked. The answer is not shown; a
   failure to ask is an error, shown without stopping the trip from opening
   ([implementation-guidelines.md](implementation-guidelines.md), "Errors").
-- **Saying how to install.** Until the app is installed, the new-trip form says how, above the
-  form, and the trip menu has "Install app" for a user who already has a trip. What it says
+- **Saying how to install.** Until the app is installed, the new-trip form and the trip list say
+  how, above the form or the list, and the trip menu has "Install app" inside a trip. What it says
   depends on what the browser can do:
   - A browser that offers its own install prompt (Chrome, Edge): an "Install app" button that
     opens it. After the user accepts, or the browser reports the app installed, the button goes.

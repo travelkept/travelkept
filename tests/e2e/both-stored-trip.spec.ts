@@ -23,8 +23,11 @@ const tripJson = {
 };
 const jpeg = readFileSync(new URL("../fixtures/photos/gps-and-zone.jpg", import.meta.url)).toString("base64");
 
-/** Writes `json` as kyoto/trip.json, with the photo, straight into the browser's file storage, then reloads. */
-async function storeKyoto(page: Page, json: unknown) {
+/**
+ * Writes `json` as kyoto/trip.json, with the photo, straight into the browser's file storage, then
+ * opens `open`: the trip itself by default, by its address (spec/features/trips.md, "Several trips").
+ */
+async function storeKyoto(page: Page, json: unknown, open = "/?trip=kyoto") {
   await page.goto("/");
   await page.evaluate(
     async ({ text, jpeg }) => {
@@ -41,7 +44,7 @@ async function storeKyoto(page: Page, json: unknown) {
     },
     { text: typeof json === "string" ? json : JSON.stringify(json), jpeg },
   );
-  await page.reload();
+  await page.goto(open);
 }
 
 test("shows a trip another program wrote in the documented format", async ({ page }) => {
@@ -71,7 +74,7 @@ test("shows a trip the app wrote to the device's file storage", async ({ page })
     },
     { jpeg, hash },
   );
-  await page.reload();
+  await page.goto("/?trip=osaka");
 
   await expect(page.getByRole("heading", { name: "Osaka day trip" })).toBeVisible();
   await expect(page.locator('[data-log-id="lunch"]')).toContainText("Dotonbori");
@@ -96,24 +99,25 @@ async function storeFiles(page: Page, files: Record<string, string>) {
 
 // spec/trip-format.md, "Where the folders live": a folder without trip.json, or with an empty one,
 // is what the app leaves when it stops during an import or a trip's first save. "It is not a
-// trip: the app opens past it to a real trip." The browser lists folders in an order of its own
-// (Chromium: names descending), so the leftover is named to come first, and the test checks it does.
+// trip: it is not listed." The browser lists folders in an order of its own (Chromium: names
+// descending), so the leftover is named to come first, and the test checks it does.
 const leftovers: [string, Record<string, string>][] = [
   ["only photos", { "zzz-left-over/photos/2026-10-22_13-21-19_3f9a1c2e04d7.jpg": "half written" }],
   ["an empty trip.json", { "zzz-left-over/trip.json": "" }],
 ];
 
 for (const [what, files] of leftovers) {
-  test(`opens past a folder left with ${what} to the trip the device holds`, async ({ page }) => {
+  test(`lists only the trip the device holds, not a folder left with ${what}`, async ({ page }) => {
     await page.goto("/");
     await storeFiles(page, files);
-    await storeKyoto(page, tripJson);
+    await storeKyoto(page, tripJson, "/");
     expect((await storedTripIds(page))[0]).toBe("zzz-left-over");
 
-    await expect(page.getByRole("heading", { name: "Kyoto weekend" })).toBeVisible();
-    await expect(page.locator('[data-log-id="gold"]')).toContainText("Kinkaku-ji");
+    await expect(page.getByRole("heading", { name: "Trips" })).toBeVisible();
+    await expect(page.getByRole("listitem")).toHaveCount(1);
+    await expect(page.getByRole("listitem")).toContainText("Kyoto weekend");
     await expect(page.getByRole("alert")).toHaveCount(0);
-    await expect(page.getByRole("heading", { name: "New trip" })).toHaveCount(0);
+    await expect(page.getByText("Couldn't read this trip")).toHaveCount(0);
   });
 }
 
@@ -137,29 +141,35 @@ test("shows a place without a name by its coordinates", async ({ page }) => {
 });
 
 // spec/trip-format.md, "Changing the format": a file that fails the check is shown as an error
-// naming the field, never as if the trip did not exist.
-test("shows a broken trip file as an error naming the field, not as no trips", async ({ page }) => {
-  await storeKyoto(page, { ...tripJson, logs: [{ ...tripJson.logs[0], placeId: "nowhere" }] });
+// naming the field, never as if the trip did not exist. spec/features/trips.md, "Several trips":
+// it is a row of the list that says so, "with the error one tap away".
+const unreadRow = (page: Page) => page.getByRole("listitem").filter({ hasText: "Couldn't read this trip" });
 
-  const notice = page.getByRole("alert");
-  await expect(notice).toContainText(`Couldn't read trip "kyoto": logs[0].placeId: no place "nowhere"`);
-  await expect(page.getByText("No trips yet")).toHaveCount(0);
-  await notice.getByRole("button", { name: "View details" }).click();
-  await expect(notice.locator(".error-details")).toContainText("Browser:");
+test("shows a broken trip file as a row whose error names the field, not as no trips", async ({ page }) => {
+  await storeKyoto(page, { ...tripJson, logs: [{ ...tripJson.logs[0], placeId: "nowhere" }] }, "/");
+
+  const row = unreadRow(page);
+  await expect(row).toBeVisible();
+  await expect(page.getByRole("heading", { name: "New trip" })).toHaveCount(0);
+  await row.getByRole("button", { name: "View details" }).click();
+  await expect(page.getByText(/logs\[0\]\.placeId: no place "nowhere"/).first()).toBeVisible();
+  await expect(page.getByText(/Browser:/).first()).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("broken-trip.png"), animations: "disabled" });
 });
 
-test("shows a file that is not JSON as an error", async ({ page }) => {
-  await storeKyoto(page, "{ half a file");
+test("shows a file that is not JSON as a row whose error says so", async ({ page }) => {
+  await storeKyoto(page, "{ half a file", "/");
 
-  await expect(page.getByRole("alert")).toContainText(`Couldn't read trip "kyoto": not JSON`);
+  await unreadRow(page).getByRole("button", { name: "View details" }).click();
+  await expect(page.getByText(/not JSON/).first()).toBeVisible();
 });
 
 test("refuses a trip saved by a newer app version, saying to update", async ({ page }) => {
-  await storeKyoto(page, { ...tripJson, schemaVersion: 2 });
+  await storeKyoto(page, { ...tripJson, schemaVersion: 2 }, "/");
 
+  await unreadRow(page).getByRole("button", { name: "View details" }).click();
   // Text people read has no semicolons: two short sentences.
-  await expect(page.getByRole("alert")).toContainText(`Trip "kyoto" was saved by a newer version of the app. To open it, update the app`);
+  await expect(page.getByText(/was saved by a newer version of the app\. To open it, update the app/).first()).toBeVisible();
   await expect(page.getByRole("heading", { name: "Kyoto weekend" })).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath("newer-version.png"), animations: "disabled" });
 });

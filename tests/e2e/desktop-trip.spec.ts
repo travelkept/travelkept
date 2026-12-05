@@ -150,7 +150,7 @@ test("opening a log without a place marks no pin", async ({ page }) => {
     await stream.write(text);
     await stream.close();
   }, JSON.stringify(json));
-  await page.reload();
+  await page.goto("/?trip=note");
   await expect(pin(page, "Temple")).toHaveAttribute("aria-current", "location");
 
   await page.locator('[data-log-id="note"]').click();

@@ -40,7 +40,7 @@ test("shows a to-do row's photos as one square of up to four tiles, the last one
     },
     { text: JSON.stringify(json), jpeg, names: json.photos.map((p) => `2026-10-22_13-00-00_${p.contentHash.slice(0, 12)}.jpg`) },
   );
-  await page.reload();
+  await page.goto("/?trip=mosaic");
   await page.getByRole("button", { name: /^To do · / }).click();
 
   const rows = page.locator(".todo-row");
