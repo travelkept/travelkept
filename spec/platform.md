@@ -108,8 +108,32 @@ used for 7 days, but keeps an installed app's storage.
   - Anything else: nothing, and the menu has no "Install app".
 - **Installed** means the app runs in its own window (display mode standalone, or the iPhone's
   home-screen flag), whatever the browser offers.
-- **Installing does not yet make the app work offline.** That needs a service worker, a separate
-  step (travelkept/travelkept#11, "Install as an app and work offline").
+- Chrome on Android offers to install the app with the manifest alone, with or without a service
+  worker (checked December 2026), and installs it with its name and icon.
+
+## Working offline
+
+Once the app has been opened online, it opens and works with no network, in the browser and
+installed ([principles.md](principles.md), "Offline first"). Nothing the app does needs the
+network today: importing photos, the zone table, export and import all run on the device.
+
+- **What is kept.** A service worker keeps the app's own files at its own address: its page,
+  code, styles, manifest and icons, every file of the build. Nothing else goes through it; trips
+  and photos are already in the device's storage. None in development, so nothing is served
+  stale while working on the app.
+- **When a new version arrives.** The app checks for one when it starts and every hour while it
+  is open. A new version downloads in the background and then waits. A notice says "A new version
+  is ready" with "Reload". It starts only when the user presses Reload, or once every window of
+  the app has been closed; a plain browser reload does not start it. No notice on the first
+  install.
+- **Never cutting off work.** Reload is disabled, saying to finish first, while photos, an export
+  or an imported trip are being processed. When another window starts the new version, this
+  window shows the same notice and never reloads by itself.
+- **"Update the app".** When a trip was saved by a newer version, the refusal also checks for a
+  new version at once, so the notice and its Reload are how the user updates.
+- **Without a service worker** (a browser that has none), the app works as before, online only,
+  and says nothing. A service worker that fails to register is an error, shown as one
+  ([implementation-guidelines.md](implementation-guidelines.md), "Errors").
 
 ## Hosting and keys
 

@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expectCardMeta, expectedLogs, fixturePaths, importFiles, logCard } from "./import-helpers";
 
 // The production build, served from a folder as a hosted copy is: spec/platform.md, "Hosting and
 // keys" (any path works, no secret is built in, the demo trip is not in the build) and
@@ -96,6 +97,116 @@ test("shows the new-trip form at ?demo, not the demo trip", async ({ page }) => 
   await expect(page.getByText("Japan & Hawaii")).toHaveCount(0);
 });
 
+test.describe("working offline once opened", () => {
+  // spec/platform.md, "Working offline". The fixtures' zone, so their times read as the spec says.
+  test.use({ timezoneId: "Asia/Taipei" });
+
+  /**
+   * Opens the app online and waits until a service worker controls the page, reloading once if
+   * the first open only installed it. Gives the registration's scope and script URL.
+   */
+  async function openUntilControlled(page: Page): Promise<{ scope: string; script: string }> {
+    await page.goto("./");
+    await expect(newTripHeading(page)).toBeVisible();
+    await expect
+      .poll(() => page.evaluate(async () => (await navigator.serviceWorker.getRegistration())?.active?.state ?? "none"), {
+        message: "a service worker is registered and active",
+        timeout: 20_000,
+      })
+      .toBe("activated");
+    if (!(await page.evaluate(() => navigator.serviceWorker.controller !== null))) {
+      await page.reload();
+      await expect(newTripHeading(page)).toBeVisible();
+    }
+    await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null), { message: "the page is controlled" }).toBe(true);
+    return page.evaluate(async () => {
+      const registration = await navigator.serviceWorker.getRegistration();
+      return { scope: registration?.scope ?? "", script: registration?.active?.scriptURL ?? "" };
+    });
+  }
+
+  /** Fetches `url` from inside the page, so through the service worker; gives the status and size. */
+  const fetchInPage = (page: Page, url: string) =>
+    page.evaluate(async (u) => {
+      try {
+        const response = await fetch(u);
+        return { ok: response.ok, size: (await response.arrayBuffer()).byteLength };
+      } catch (e) {
+        return { ok: false, size: 0, error: String(e) };
+      }
+    }, url);
+
+  // "Scope under any folder": the worker covers the app's folder, and only it.
+  test("registers a service worker scoped to its folder, its script inside that folder", async ({ page }) => {
+    const { scope, script } = await openUntilControlled(page);
+
+    expect(scope).toBe(appFolder());
+    expect(script.startsWith(appFolder()), `${script} is inside ${appFolder()}`).toBe(true);
+  });
+
+  test("opens with no network once opened, served by its service worker", async ({ page, context }) => {
+    await openUntilControlled(page);
+
+    await context.setOffline(true);
+    const response = await page.reload();
+
+    await expect(newTripHeading(page)).toBeVisible();
+    expect(response?.fromServiceWorker(), "the page came from the service worker").toBe(true);
+    expect(await page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true);
+  });
+
+  // "What is kept": every file of the build, the manifest and icons too.
+  test("loads its manifest and every icon with no network", async ({ page, context }) => {
+    await openUntilControlled(page);
+    await context.setOffline(true);
+    await page.reload();
+    await expect(newTripHeading(page)).toBeVisible();
+
+    const manifestHref = await page.locator('link[rel="manifest"]').getAttribute("href");
+    const manifestURL = new URL(manifestHref ?? "", page.url()).toString();
+    const manifestText = await page.evaluate(async (u) => (await fetch(u)).text(), manifestURL);
+    const icons = (JSON.parse(manifestText) as { icons: Icon[] }).icons.map((i) => new URL(i.src, manifestURL).toString());
+    const touchHref = await page.locator('link[rel="apple-touch-icon"]').getAttribute("href");
+    icons.push(new URL(touchHref ?? "", page.url()).toString());
+
+    expect(icons.length).toBeGreaterThan(1);
+    for (const url of icons) {
+      const result = await fetchInPage(page, url);
+      expect(result, url).toMatchObject({ ok: true });
+      expect(result.size, url).toBeGreaterThan(0);
+    }
+  });
+
+  test("creates a trip and imports photos with no network, and keeps them after a reload", async ({ page, context }) => {
+    await openUntilControlled(page);
+    await context.setOffline(true);
+    await page.reload();
+    await expect(newTripHeading(page)).toBeVisible();
+
+    await page.getByLabel("Name", { exact: true }).fill("Offline day");
+    await page.getByRole("button", { name: "Create trip" }).click();
+    await expect(page.getByRole("heading", { name: "Offline day" })).toBeVisible();
+    await importFiles(page, fixturePaths());
+    await page.getByRole("dialog", { name: /photos? imported$/ }).getByRole("button", { name: "Close" }).click();
+    const logs = expectedLogs();
+    for (const log of logs) await expectCardMeta(logCard(page, log), log);
+
+    await page.reload();
+
+    await expect(page.getByRole("heading", { name: "Offline day" })).toBeVisible();
+    for (const log of logs) await expectCardMeta(logCard(page, log), log);
+  });
+
+  // "No notice on the first install."
+  test("shows no new-version notice on the first install", async ({ page }) => {
+    await openUntilControlled(page);
+
+    await expect(newTripHeading(page)).toBeVisible();
+    await expect(page.getByText("A new version is ready")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Reload", exact: true })).toHaveCount(0);
+  });
+});
+
 test.describe("the files of the build", () => {
   const dist = new URL("../../dist/", import.meta.url);
 
@@ -128,6 +239,50 @@ test.describe("the files of the build", () => {
       .map((m) => m[1] ?? "")
       .filter((value) => value.startsWith("/"));
     expect(rooted).toEqual([]);
+  });
+
+  /** The files the service worker plugin generates: the worker, Workbox, and its register script. */
+  const generated = () => distFiles().filter((f) => /^(?:sw\.js|workbox-[\w-]+\.js|registerSW\.js)$/.test(f.path));
+
+  // spec/platform.md, "Working offline", "What is kept": every file of the build is precached.
+  test("list every file of the build in the service worker", () => {
+    const sw = distFiles().find((f) => f.path === "sw.js");
+    expect(sw, "dist holds sw.js").toBeDefined();
+    const missing = distFiles()
+      .map((f) => f.path.replaceAll("\\", "/"))
+      .filter((path) => path !== "sw.js" && !/^workbox-[\w-]+\.js$/.test(path))
+      .filter((path) => !(sw?.text ?? "").includes(path));
+    expect(missing).toEqual([]);
+  });
+
+  // "Any path works": the worker, its precache list and its registration name no root-absolute path.
+  test("name build files by relative paths only in the service worker files", () => {
+    const files = generated();
+    expect(files.map((f) => f.path)).toContain("sw.js");
+    const rooted = files.flatMap((f) =>
+      [
+        // A quoted path to a file of the build from the origin's root: "/index.html", "/assets/x.js".
+        ...f.text.matchAll(/["'`](\/[\w.-]+(?:\/[\w.-]+)*\.(?:html|js|css|png|webmanifest|json|svg|ico|wasm))["'`]/g),
+        // A scope or registration at the origin's root.
+        ...f.text.matchAll(/scope\s*:\s*["'`](\/)["'`]/g),
+        ...f.text.matchAll(/register\(\s*["'`](\/[^"'`]*)["'`]/g),
+      ].map((m) => `${f.path}: ${m[1] ?? ""}`),
+    );
+    expect(rooted).toEqual([]);
+  });
+
+  // "When a new version arrives": the new worker waits until the app's Reload sends this message
+  // (src/platform/update.ts), so the worker must act on it or Reload would never start it.
+  test("hold a service worker that takes over when told to skip waiting", () => {
+    const sw = distFiles().find((f) => f.path === "sw.js");
+    expect(sw, "dist holds sw.js").toBeDefined();
+    expect(sw?.text).toContain("SKIP_WAITING");
+  });
+
+  // The stand-in update source is for development only, like the demo trip.
+  test("hold nothing of the development update switch", () => {
+    const withSwitch = distFiles().filter((f) => f.text.includes("update-ready")).map((f) => f.path);
+    expect(withSwitch).toEqual([]);
   });
 
   test("name the start, scope and icons in the manifest by relative paths only", () => {

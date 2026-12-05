@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { TripId, Zone } from "../domain";
+import type { UpdateSource } from "../platform";
 import "./app.css";
 import { ErrorNotice, errorReport, type ErrorReport } from "./ErrorNotice";
 import { NewTrip } from "./NewTrip";
 import { TripPage, type OpenTrip, type TripServices } from "./TripPage";
 import { TripScreen, type TripView } from "./TripScreen";
+import { UpdateNotice, type Track } from "./UpdateNotice";
 
 /** What the app opens on; the composition root decides it. */
 export type Start =
@@ -25,9 +27,19 @@ export interface DeviceServices extends TripServices {
   keepData: () => Promise<void>;
 }
 
-export function App({ start }: { start: Start }) {
+export function App({ start, updates }: { start: Start; updates: UpdateSource }) {
   const [later, setLater] = useState<ErrorReport[]>([]);
   const add = (r: ErrorReport) => { setLater((rs) => [...rs, r]); };
+  const [updateReady, setUpdateReady] = useState(false);
+  // How many imports and exports are running, so Reload never cuts one off.
+  const [running, setRunning] = useState(0);
+  const track: Track = useCallback(<T,>(work: Promise<T>) => {
+    setRunning((n) => n + 1);
+    return work.finally(() => { setRunning((n) => n - 1); });
+  }, []);
+
+  useEffect(() => updates.onUpdateReady(() => { setUpdateReady(true); }), [updates]);
+  useEffect(() => updates.onError((e) => { add(errorReport("Couldn't keep the app for offline use", e)); }), [updates]);
 
   // Anything that fails after the app is up is shown as it is, never swallowed.
   useEffect(() => {
@@ -41,8 +53,9 @@ export function App({ start }: { start: Start }) {
     };
   }, []);
 
-  const notices = later.length > 0 && (
+  const notices = (updateReady || later.length > 0) && (
     <div className="error-stack">
+      {updateReady && <UpdateNotice busy={running > 0} onReload={updates.applyUpdate} />}
       {later.map((r, i) => (
         <ErrorNotice key={`${String(i)}-${r.summary}`} report={r} onDismiss={() => { setLater((rs) => rs.filter((_, j) => j !== i)); }} />
       ))}
@@ -56,6 +69,7 @@ export function App({ start }: { start: Start }) {
           <h1>This browser can't keep your trips</h1>
           <p>It has no storage for this site, as in some private windows, so anything you add would be lost on reload.</p>
           <p>Open the app in a regular window of a current browser.</p>
+          {notices}
         </main>
       );
     case "error":
@@ -76,7 +90,7 @@ export function App({ start }: { start: Start }) {
     case "device":
       return (
         <>
-          <DeviceTrip services={start.services} initial={start.trip} onError={add} />
+          <DeviceTrip services={start.services} initial={start.trip} onError={add} track={track} />
           {notices}
         </>
       );
@@ -84,7 +98,12 @@ export function App({ start }: { start: Start }) {
 }
 
 /** The device's trip, or the form to create one when it holds none (spec/features/trips.md). */
-function DeviceTrip({ services, initial, onError }: { services: DeviceServices; initial: OpenTrip | undefined; onError: (r: ErrorReport) => void }) {
+function DeviceTrip({ services, initial, onError, track }: {
+  services: DeviceServices;
+  initial: OpenTrip | undefined;
+  onError: (r: ErrorReport) => void;
+  track: Track;
+}) {
   const [trip, setTrip] = useState(initial);
   const [importError, setImportError] = useState<ErrorReport | undefined>();
   // Asked once a trip exists, never before: Firefox prompts for it. The answer is not shown, only a
@@ -100,24 +119,28 @@ function DeviceTrip({ services, initial, onError }: { services: DeviceServices; 
     askedOnStart.current = true;
     keepData();
   }, []);
-  if (trip) return <TripPage opened={trip} services={services} onError={onError} />;
+  if (trip) return <TripPage opened={trip} services={services} onError={onError} track={track} />;
   return (
     <NewTrip
       deviceZone={services.deviceZone}
       error={importError}
-      onImport={async (zip) => {
-        setImportError(undefined);
-        try {
-          const opened = await services.importTrip(zip);
-          if ("error" in opened) setImportError(opened.error);
-          else {
-            setTrip(opened.trip);
-            keepData();
-          }
-        } catch (e) {
-          setImportError(errorReport("Couldn't import the trip", e));
-        }
-      }}
+      onImport={(zip) =>
+        track(
+          (async () => {
+            setImportError(undefined);
+            try {
+              const opened = await services.importTrip(zip);
+              if ("error" in opened) setImportError(opened.error);
+              else {
+                setTrip(opened.trip);
+                keepData();
+              }
+            } catch (e) {
+              setImportError(errorReport("Couldn't import the trip", e));
+            }
+          })(),
+        )
+      }
       onCreate={async (name, homeZone) => {
         const created = { id: services.newTripId(), name, homeZone };
         try {
