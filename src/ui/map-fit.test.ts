@@ -28,6 +28,13 @@ describe("fitToBox", () => {
     expect(h.y).toBeGreaterThan(t.y); // and south of it
   });
 
+  it("keeps a trip across the 0° meridian in one piece, Paris east of London", () => {
+    // Longitudes once ran from 0 to 360, which put London (-0.13) at the far east.
+    const [london, paris] = fitToBox([{ lat: 51.5, lng: -0.13 }, { lat: 48.86, lng: 2.35 }], box(400, 300));
+    if (!london || !paris) throw new Error("missing points");
+    expect(paris.x).toBeGreaterThan(london.x);
+  });
+
   it("does not stretch: a narrower box changes the size, never the shape", () => {
     const coord = fc.record({ lat: fc.double({ min: -70, max: 70, noNaN: true }), lng: fc.double({ min: -180, max: 180, noNaN: true }) });
     fc.assert(

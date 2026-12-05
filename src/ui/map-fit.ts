@@ -3,6 +3,7 @@
  * directions, zoomed so every point fits inside the area. When the area changes size the points
  * are refitted, never stretched (spec/features/map.md).
  */
+import { unwrapLongitudes } from "../domain";
 
 export interface Box {
   width: number;
@@ -18,17 +19,16 @@ export interface Point {
 
 const RAD = Math.PI / 180;
 
-/** Longitude taken east of 0 to 360, so a trip across the date line stays in one piece. */
-const east = (lng: number) => ((lng % 360) + 360) % 360;
-
 function mercator(lat: number, lng: number): Point {
-  return { x: east(lng) * RAD, y: -Math.log(Math.tan(Math.PI / 4 + (lat * RAD) / 2)) };
+  return { x: lng * RAD, y: -Math.log(Math.tan(Math.PI / 4 + (lat * RAD) / 2)) };
 }
 
 /** Pixel positions for each coordinate, in the same order. */
 export function fitToBox(coords: readonly { lat: number; lng: number }[], box: Box): Point[] {
   if (coords.length === 0) return [];
-  const projected = coords.map((c) => mercator(c.lat, c.lng));
+  // Unwrapped, so a trip across the date line or the 0° meridian stays in one piece.
+  const lngs = unwrapLongitudes(coords);
+  const projected = coords.map((c, i) => mercator(c.lat, lngs[i] ?? c.lng));
   const xs = projected.map((p) => p.x), ys = projected.map((p) => p.y);
   const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
 

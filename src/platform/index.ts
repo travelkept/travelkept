@@ -26,3 +26,4 @@ export function deviceZone(): { kind: "iana"; name: string } {
 
 export { currentInstallHint, installHint, keepStorage, onInstallChange, promptInstall, watchInstallOffers, type InstallHint } from "./install";
 export { browserUpdates, noUpdates, readyUpdates, type UpdateSource } from "./update";
+export { canDrawMap, deviceLanguage, isOnline, labelLanguages } from "./map";

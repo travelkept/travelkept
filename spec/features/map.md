@@ -22,7 +22,7 @@ places and the spatial half of the timeline ([timeline.md](timeline.md)).
 The user pastes or types a name, as they would copy it from Google Maps, and picks from the
 suggestions. The chosen result becomes a place with its coordinates and display name.
 
-- Suggestions come from the map provider's place search. Results should match what the same
+- Suggestions come from the place search service ("Map provider"). Results should match what the same
   text finds on Google Maps itself, since that is where the user copied it from.
 - Searching is biased toward the trip's area (the bounds of its existing places, or the map's
   current view) so a common name resolves to the right branch.
@@ -64,18 +64,54 @@ places, a line from the first place to the second.
 The map and the timeline are two views of the same ordered logs:
 
 - Selecting a marker highlights that place, dims the rest, and scrolls the timeline to the first
-  log at it.
-- The current log (scrolled to on a phone, opened on a desktop) pans the map to its place and
-  highlights the segment of line leading to it.
+  log at it. The map itself stays where it is: the marker was already in view where the user
+  tapped it, and zooming in would take away the overview they chose it from.
+- The current log, when the user makes it current from the timeline (scrolled to on a phone,
+  opened on a desktop), flies the map to its place and
+  zooms in to street level, or keeps a closer zoom the user chose, and highlights the segment of
+  line leading to that log (for a place visited twice, the segment to this visit). Other markers
+  dim. A log without a place leaves the map where it is.
+- Panning or zooming by hand is kept until the current log changes.
+- Opening a trip fits every place in view, clear of what overlaps the map. When the map's space
+  changes (the desktop list narrows, the phone sheet opens), the current log's place stays in
+  view. While the map still shows every place (nothing flown to, nothing moved by hand), it
+  refits every place; otherwise it stays where it is.
+- A trip that crosses the date line, or the 0° meridian, fits as one piece and its lines take the
+  short way round.
 - Neither view ever shows a place or log the other cannot.
 
 ## Map provider
 
-The map, place search, nearby points of interest ([photo-import.md](photo-import.md), "Placing
-photos") and reverse geocoding come from a provider behind one small interface. The
-default is Google Maps, because that is where users copy place names from. The interface exists so
-a key-free provider can be offered without touching the rest of the app
-([platform.md](../platform.md), "Keys and hosting"). A trip never depends on which provider drew it.
+Four roles, each behind a small interface of its own and replaceable on its own
+([implementation-guidelines.md](../implementation-guidelines.md), "Structure"): the **base map**
+(the streets and labels under the markers), **place search**, **points of interest near a
+point** ([photo-import.md](photo-import.md), "Placing photos") and **reverse geocoding**. A trip
+never depends on which service drew it.
+
+- **The base map needs no key.** By default it is OpenFreeMap's map, drawn in the browser with
+  MapLibre GL JS. OpenFreeMap's public service has no usage limits, needs no registration, keys
+  or cookies, and promises nothing about staying (checked December 2026). The attribution it
+  asks for is shown on the map at every size; on a narrow map it folds behind the map's
+  attribution button, as MapLibre does, one tap away.
+- **Labels in the device's language.** Place names show in the device's language where the map
+  has a name in it, otherwise in the place's own name.
+- **Markers and lines never need the network.** They come from the trip. When the base map
+  cannot load (offline with nothing kept, or the service failing), the map shows a plain
+  background with every marker and line. A failure while online, of the style or of the map's
+  data, is an error, shown as one. A browser that cannot draw the map at all (no WebGL) shows the
+  plain drawing and says so; that drawing marks every place and joins them in log order with one
+  line, without day colors, direction or the highlighted segment.
+- **Kept for offline.** The base map already seen is kept up to a bounded amount, which
+  OpenFreeMap's terms allow (checked December 2026) ([platform.md](../platform.md), "Working
+  offline"). A service with a stricter policy is not cached this way.
+- **What is sent.** Drawing the map asks the base-map service for the area in view: opening a
+  trip shows its region, so the service learns that region, the device's IP address and the
+  app's address. Nothing else about the trip is sent. Search and points of interest, when built,
+  send the text searched or the point asked about, and say so here.
+- **Search and points of interest** are not settled ([open-questions.md](../open-questions.md),
+  "Default place search and points of interest"). Google's, with the user's own key, is an option
+  once its terms are read ([open-questions.md](../open-questions.md), "Google Maps terms of
+  use").
 
 What a place keeps from a provider is limited by the provider's terms. Google's Places policies
 (checked November 2026) allow its place identifiers to be kept indefinitely, allow its

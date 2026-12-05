@@ -35,13 +35,23 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 .map { position: absolute; inset: 0 0 auto; height: calc(100% - 290px); color: var(--route); transition: height 0.25s;
   /* Space the map keeps clear when fitting places: below the trip name and the To do and + buttons, and inside the edges for pins. */
   --fit-top: 176px; --fit-side: 40px; --fit-bottom: 36px; }
-.map.compact { height: 32%; }
+/* With a log open on a phone the map is a strip between the title and the sheet, which overlaps its last 20px. */
+.map.compact { height: 32%; --fit-top: 72px; --fit-bottom: 40px; }
 .map > .route { position: absolute; inset: 0; width: 100%; height: 100%; }
-.map-note { position: absolute; left: 12px; top: 72px; font-size: 11px; color: var(--route); background: rgba(255, 255, 255, 0.85); padding: 2px 8px; border-radius: 10px; }
-.pin { position: absolute; width: 36px; height: 36px; padding: 0; transform: translate(-50%, -50%); border: 3px solid #fff; border-radius: 50%; background-size: cover; background-position: center; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3); cursor: pointer; transition: box-shadow 0.2s; }
+/* MapLibre's container: it fills the map and holds the pins and the attribution. */
+.map > .map-canvas { position: absolute; inset: 0; background: var(--map); }
+/* The attribution stays readable above the sheet's overlap. */
+.map.compact .maplibregl-ctrl-bottom-left, .map.compact .maplibregl-ctrl-bottom-right { bottom: 20px; }
+.map-note { position: absolute; left: 12px; right: 12px; top: 72px; width: fit-content; margin: 0; font-size: 11px; color: var(--route); background: rgba(255, 255, 255, 0.85); padding: 2px 8px; border-radius: 10px; }
+.pin { position: absolute; width: 36px; height: 36px; padding: 0; transform: translate(-50%, -50%); border: 3px solid #fff; border-radius: 50%; background-size: cover; background-position: center; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3); cursor: pointer; transition: box-shadow 0.2s, opacity 0.2s; }
 /* A pin is its photo, or blank, inside one ring in its day's color (set inline). The current pin adds a halo. */
 .pin.no-photo { background-color: #ffffff; }
 .pin.current { z-index: 1; }
+/* While a place is current, the other pins step back. */
+.pin.dim { opacity: 0.55; }
+/* On the real map MapLibre places the pin's marker, centred on the place. */
+.marker .pin { position: static; display: block; transform: none; }
+.marker.current { z-index: 1; }
 
 .strip { position: absolute; left: 0; right: 0; bottom: 16px; display: flex; align-items: flex-start; gap: 14px; padding: 0 16px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; }
 .day { flex: 0 0 auto; display: flex; flex-direction: column; gap: 8px; padding-left: 10px; border-left: 1px solid #9aa7ae; }
@@ -96,7 +106,7 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
   .trip-title { align-items: flex-start; }
 
   .map { grid-area: map; position: relative; inset: auto; height: auto; --fit-top: 128px; --fit-bottom: 48px; }
-  .map.compact { height: auto; }
+  .map.compact { height: auto; --fit-top: 128px; --fit-bottom: 48px; }
   .map-note { top: auto; bottom: 14px; }
 
   .strip { grid-area: strip; position: static; flex-direction: column; align-items: stretch; gap: 0; padding: 0 10px 16px; overflow-x: hidden; overflow-y: auto; scroll-snap-type: none; background: var(--surface); border-right: 1px solid #e4e4e0; }

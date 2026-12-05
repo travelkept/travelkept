@@ -75,13 +75,14 @@ The map shows where the current log happened:
 - On a desktop the list sits beside the map with many entries in view, so scrolling the list does
   not change the current log. Opening an entry makes it current. The first log is current when
   the trip opens.
-- When the current log has a place, the map pans to it and highlights its marker and the line
-  segment leading to it. Other markers dim.
+- When the current log has a place, the map moves to it and highlights its marker and the line
+  segment leading to it, as [map.md](map.md), "Map and timeline together", says. Other markers dim.
 - When the current log has no place, the map keeps its previous position. The user is never left
   looking at nothing.
 - Selecting a marker on the map scrolls the first log at that place to the middle of the timeline,
   as far as the timeline can scroll, and makes it current. It stays current while the timeline
-  scrolls there, even when it cannot reach the middle.
+  scrolls there, even when it cannot reach the middle. The map does not move or zoom for it
+  ([map.md](map.md), "Map and timeline together").
 - The timeline has no separate control for jumping across a long trip; the open question is in
   [open-questions.md](../open-questions.md), "Jumping through a long trip".
 

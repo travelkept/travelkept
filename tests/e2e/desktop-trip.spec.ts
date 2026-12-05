@@ -63,32 +63,6 @@ test("opens a log beside a narrowed list, and restores the list on close", async
   expect((await list(page).boundingBox())?.width).toBe(before);
 });
 
-test("keeps the map's proportions when the list narrows, refitting all places", async ({ page }) => {
-  await page.goto("/?demo");
-  const centre = async (name: string) => {
-    const b = await page.getByRole("button", { name, exact: true }).boundingBox();
-    if (!b) throw new Error(`${name} pin is not rendered`);
-    return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
-  };
-  const bearing = async () => {
-    const [a, b] = [await centre("Nara Park"), await centre("Waimea Bay")];
-    return Math.atan2(b.y - a.y, b.x - a.x);
-  };
-  const before = await bearing();
-  await page.locator('[data-log-id="arrive"]').click();
-  await expect(page.getByRole("dialog")).toBeVisible();
-  await expect.poll(bearing).toBeCloseTo(before, 2);
-
-  // Every place is still inside the smaller map.
-  const map = await page.getByLabel("Map", { exact: true }).boundingBox();
-  if (!map) throw new Error("map is not rendered");
-  for (const name of ["Nara Park", "Haneda Airport", "Waimea Bay"]) {
-    const p = await centre(name);
-    expect(p.x).toBeGreaterThan(map.x);
-    expect(p.x).toBeLessThan(map.x + map.width);
-  }
-});
-
 test("selecting a place on the map scrolls the list to it", async ({ page }) => {
   await page.goto("/?demo");
   await page.getByRole("button", { name: "Waimea Bay", exact: true }).click();

@@ -22,7 +22,9 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command: "npm run dev -- --port 5174 --strictPort",
+      // Mode "e2e" draws the map from the plain base map, so the tests need no network
+      // (spec/implementation-guidelines.md, "End-to-end tests drive the built app with fake providers").
+      command: "npm run dev -- --port 5174 --strictPort --mode e2e",
       url: devURL,
       reuseExistingServer: !process.env.CI,
     },

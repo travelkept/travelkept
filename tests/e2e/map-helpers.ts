@@ -1,0 +1,185 @@
+// Shared steps for the map specs (spec/features/map.md): find pins, tell whether one is where a
+// user can see it, how dimmed it looks, and move the map by hand. Everything is read from what is
+// on screen, never from the map's internals.
+import { expect, test, type Locator, type Page } from "@playwright/test";
+
+interface Box {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export const mapArea = (page: Page) => page.getByLabel("Map", { exact: true });
+export const pin = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
+export const isPhone = () => test.info().project.name === "phone";
+
+const overlaps = (a: Box, b: Box) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+/** What floats over the map or sits on it: the title card, the trip's buttons, the timeline and an open log. */
+async function coverings(page: Page): Promise<Box[]> {
+  const candidates = [page.locator("header"), page.locator(".trip-tools"), page.getByRole("region", { name: "Logs by day" }), page.getByRole("dialog")];
+  const boxes: Box[] = [];
+  for (const c of candidates) {
+    for (const el of await c.all()) {
+      const box = await el.boundingBox();
+      if (box && (await el.isVisible())) boxes.push(box);
+    }
+  }
+  return boxes;
+}
+
+/**
+ * Whether the whole pin is where a user can see it: inside the map and the window, and clear of
+ * everything that overlaps the map (spec/features/map.md, "Map and timeline together").
+ */
+export async function inView(page: Page, name: string): Promise<boolean> {
+  const [p, map] = [await pin(page, name).boundingBox(), await mapArea(page).boundingBox()];
+  const viewport = page.viewportSize();
+  if (!p || !map || !viewport) return false;
+  const left = Math.max(map.x, 0), top = Math.max(map.y, 0);
+  const right = Math.min(map.x + map.width, viewport.width), bottom = Math.min(map.y + map.height, viewport.height);
+  if (p.x < left || p.y < top || p.x + p.width > right || p.y + p.height > bottom) return false;
+  return (await coverings(page)).every((c) => !overlaps(p, c));
+}
+
+export async function expectInView(page: Page, name: string): Promise<void> {
+  await expect.poll(() => inView(page, name), { message: `${name}'s pin is in view`, timeout: 10_000 }).toBe(true);
+}
+
+export async function centre(locator: Locator): Promise<{ x: number; y: number }> {
+  const b = await locator.boundingBox();
+  if (!b) throw new Error("the pin is not rendered");
+  return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+}
+
+const distance = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
+
+/** Screen distance between two places' pins: it grows as the map zooms in on them. */
+export async function apart(page: Page, a: string, b: string): Promise<number> {
+  return distance(await centre(pin(page, a)), await centre(pin(page, b)));
+}
+
+/** The pin's centre once the map has stopped moving. */
+export async function settledCentre(locator: Locator): Promise<{ x: number; y: number }> {
+  let last = await centre(locator);
+  for (let i = 0; i < 40; i++) {
+    await locator.page().waitForTimeout(250);
+    const now = await centre(locator);
+    if (distance(now, last) < 0.5) return now;
+    last = now;
+  }
+  throw new Error("the map is still moving");
+}
+
+/** How opaque the pin looks: its own opacity times every enclosing element's. */
+export const opacity = (locator: Locator) =>
+  locator.evaluate((el) => {
+    let o = 1;
+    for (let e: Element | null = el; e; e = e.parentElement) o *= Number(getComputedStyle(e).opacity);
+    return o;
+  });
+
+/** A point of the map's own drawing a user can grab: no pin, button or card on top of it. */
+async function bareMapPoint(page: Page): Promise<{ x: number; y: number }> {
+  const map = await mapArea(page).boundingBox();
+  if (!map) throw new Error("the map is not rendered");
+  for (let fy = 0.3; fy <= 0.8; fy += 0.1) {
+    for (let fx = 0.2; fx <= 0.8; fx += 0.1) {
+      const point = { x: map.x + map.width * fx, y: map.y + map.height * fy };
+      const bare = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.classList.contains("maplibregl-canvas") ?? false, point);
+      if (bare) return point;
+    }
+  }
+  throw new Error("no bare spot of the map to grab");
+}
+
+/** Drags the map by hand, as a user would with a mouse. */
+export async function dragMap(page: Page, dx: number, dy: number): Promise<void> {
+  const from = await bareMapPoint(page);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x + dx, from.y + dy, { steps: 12 });
+  await page.mouse.up();
+}
+
+/** Zooms the map in by hand with the mouse wheel. */
+export async function zoomMapIn(page: Page, notches: number): Promise<void> {
+  const at = await bareMapPoint(page);
+  await page.mouse.move(at.x, at.y);
+  for (let i = 0; i < notches; i++) {
+    await page.mouse.wheel(0, -300);
+    await page.waitForTimeout(100);
+  }
+}
+
+/**
+ * Makes a log current the way each layout does (spec/features/timeline.md, "Following the map"):
+ * on a phone by scrolling its card to the middle of the row, on a desktop by opening it.
+ */
+export async function makeCurrent(page: Page, logId: string): Promise<void> {
+  const card = page.locator(`[data-log-id="${logId}"]`);
+  if (isPhone()) await card.evaluate((el) => { el.scrollIntoView({ inline: "center", block: "nearest" }); });
+  else await card.click();
+}
+
+/**
+ * The map's attribution text, opened first where the map shows it folded (MapLibre folds it on
+ * narrow maps). Throws when there is none to read.
+ */
+export async function attributionText(page: Page): Promise<string> {
+  const text = mapArea(page).locator(".maplibregl-ctrl-attrib-inner");
+  const toggle = mapArea(page).getByRole("button", { name: /attribution/i });
+  if (!(await text.isVisible()) && (await toggle.isVisible())) await toggle.click();
+  await expect(text).toBeVisible();
+  return text.innerText();
+}
+
+export interface StoredTrip {
+  trip: { id: string; name: string; homeZone: string };
+  places: { id: string; lat: number; lng: number; name: string; source: string }[];
+  logs: { id: string; time: { instant: string; zone: string; zoneSource: string }; createdAt: string; placeId?: string }[];
+}
+
+/**
+ * Saves a trip in the browser's file storage, as the app would, then opens it. `home` is where the
+ * app is served: "/" in development, "./" for the build.
+ */
+export async function openStoredTrip(page: Page, stored: StoredTrip, home = "/"): Promise<void> {
+  await page.goto(home);
+  const text = JSON.stringify({ schemaVersion: 1, ...stored, photos: [] });
+  await page.evaluate(async ({ id, json }) => {
+    const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle(id, { create: true });
+    const stream = await (await dir.getFileHandle("trip.json", { create: true })).createWritable();
+    await stream.write(json);
+    await stream.close();
+  }, { id: stored.trip.id, json: text });
+  await page.goto(`${home}?trip=${stored.trip.id}`);
+  await expect(page.getByRole("heading", { name: stored.trip.name })).toBeVisible();
+}
+
+const at = (hour: number) => `2026-10-22T${String(hour).padStart(2, "0")}:00:00Z`;
+const storedLog = (id: string, hour: number, placeId?: string) => ({
+  id,
+  time: { instant: at(hour), zone: "+09:00", zoneSource: "metadata" },
+  createdAt: at(hour),
+  ...(placeId ? { placeId } : {}),
+});
+
+/** A day in Kyoto with a note between the second and third places: a log without a place. */
+export const kyotoDay: StoredTrip = {
+  trip: { id: "kyoto", name: "Kyoto day", homeZone: "Asia/Tokyo" },
+  places: [
+    { id: "temple", lat: 35.0, lng: 135.7, name: "Temple", source: "manual" },
+    { id: "garden", lat: 35.1, lng: 135.8, name: "Garden", source: "manual" },
+    { id: "shrine", lat: 35.05, lng: 135.9, name: "Shrine", source: "manual" },
+    { id: "river", lat: 34.95, lng: 135.75, name: "River", source: "manual" },
+  ],
+  logs: [
+    storedLog("temple", 0, "temple"),
+    storedLog("garden", 1, "garden"),
+    storedLog("note", 2),
+    storedLog("shrine", 3, "shrine"),
+    storedLog("river", 4, "river"),
+  ],
+};
