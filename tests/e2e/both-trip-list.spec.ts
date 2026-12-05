@@ -294,6 +294,7 @@ test("opens the list with a notice when the address names a trip the device does
   await expect(listHeading(page)).toBeVisible();
   await expect(page.getByText(/isn't on this device/)).toBeVisible();
   await expect(rows(page)).toHaveCount(4);
+  await page.screenshot({ path: test.info().outputPath("list-missing-notice.png"), animations: "disabled" });
 });
 
 // Only one of the device's trip identifiers is opened: a path in the address names no trip.
@@ -316,6 +317,7 @@ test("opens the new-trip form with a notice when the address names a trip and th
   await expect(page.getByRole("heading", { name: "New trip" })).toBeVisible();
   await expect(page.getByText(/isn't on this device/)).toBeVisible();
   await expect(page).not.toHaveURL(/[?&]trip=/);
+  await page.screenshot({ path: test.info().outputPath("new-trip-missing-notice.png"), animations: "disabled" });
 });
 
 // "An address naming a trip that cannot be read opens the list, where its row says why, and the address loses the trip."
@@ -327,6 +329,7 @@ test("opens the list when the address names a trip that cannot be read, the addr
   await expect(listHeading(page)).toBeVisible();
   await expect(rows(page).filter({ hasText: unreadText })).toHaveCount(1);
   await expect(page).not.toHaveURL(/[?&]trip=/);
+  await page.screenshot({ path: test.info().outputPath("unreadable-row.png"), animations: "disabled" });
 });
 
 // spec/platform.md, "Installing": "the new-trip form and the trip list say how, above the form or the list".
@@ -341,6 +344,7 @@ test.describe("in a browser on an iPhone", () => {
     const [stepsBox, listBox] = [await steps.boundingBox(), await rows(page).first().boundingBox()];
     if (!stepsBox || !listBox) throw new Error("not on screen");
     expect(stepsBox.y).toBeLessThan(listBox.y);
+    await page.screenshot({ path: test.info().outputPath("install-above-list.png"), animations: "disabled" });
   });
 });
 
@@ -351,6 +355,7 @@ test("opens the new-trip form from the list, with a way back to it", async ({ pa
 
   await page.getByRole("button", { name: "New trip" }).click();
   await expect(page.getByRole("heading", { name: "New trip" })).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("new-trip-from-list.png"), animations: "disabled" });
   await backToTrips(page).click();
 
   await expect(listHeading(page)).toBeVisible();
@@ -678,6 +683,7 @@ test("replaces the device's version after a confirm, keeping its identifier", as
   await choice(page).getByRole("button", { name: "Replace", exact: true }).click();
   const confirm = page.getByRole("dialog").filter({ hasText: /removed/i }).last();
   await expect(confirm).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("replace-confirm.png"), animations: "disabled" });
   await confirm.getByRole("button", { name: "Replace", exact: true }).click();
 
   await expect.poll(async () => (await storedJson(page, "kyoto")).trip.name).toBe("Kyoto again");
@@ -721,6 +727,7 @@ test("offers no Replace when the device's version was saved by a newer version",
   await expect(dialog).toContainText(/newer version/);
   await expect(dialog.getByRole("button", { name: "Replace", exact: true })).toHaveCount(0);
   await expect(dialog.getByRole("button", { name: "Cancel" })).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("same-trip-newer.png"), animations: "disabled" });
 });
 
 // "When the device's version is broken, Replace is offered and says that version cannot be read."
@@ -758,7 +765,10 @@ test("offers no Replace while the device's version has photos being imported, sa
   if ((await replace.count()) > 0) await expect(replace).toBeDisabled();
   await expect(dialog.getByRole("button", { name: "Keep both" })).toBeEnabled();
 
+  await page.screenshot({ path: test.info().outputPath("same-trip-wait.png"), animations: "disabled" });
+
   await releaseStorage(page);
+
   await expect(dialog.getByRole("button", { name: "Replace", exact: true })).toBeEnabled({ timeout: 30_000 });
   await expect(dialog).not.toContainText(/wait/i);
 
