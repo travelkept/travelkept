@@ -188,6 +188,7 @@ test.describe("in a browser on an iPhone", () => {
     await openTripMenu(page);
     await menuInstall(page).click();
 
+    await expect(page.getByRole("heading", { name: "Install TravelKept" })).toBeVisible();
     await expect(homeScreenSteps(page)).toBeVisible();
     await expect(page.getByRole("heading", { name: "Taipei day" })).toBeVisible();
   });
@@ -259,6 +260,7 @@ test.describe("in Safari 17 on a Mac", () => {
     await expect(page.getByRole("heading", { name: "Taipei day" })).toBeVisible();
     await openTripMenu(page);
     await menuInstall(page).click();
+    await expect(page.getByRole("heading", { name: "Install TravelKept" })).toBeVisible();
     await expect(dockSteps(page)).toBeVisible();
     await page.screenshot({ path: test.info().outputPath("install-steps-dialog.png"), animations: "disabled" });
   });

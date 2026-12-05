@@ -23,18 +23,22 @@ async function fetchPng(request: APIRequestContext, url: string) {
   return pngSize(await response.body());
 }
 
-test("links a manifest that installs the app as Trip Recorder, in its own window, with its icons", async ({ page, request }) => {
+test("links a manifest that installs the app as TravelKept, in its own window, from its own folder, with its icons", async ({ page, request }) => {
   await page.goto("/");
-  const link = page.locator('link[rel="manifest"]');
-  await expect(link).toHaveAttribute("href", "/manifest.webmanifest");
-  const href = await link.getAttribute("href");
+  const href = await page.locator('link[rel="manifest"]').getAttribute("href");
+  expect(href, "a manifest link").toBeTruthy();
   const url = new URL(href ?? "", page.url()).toString();
 
   const response = await request.get(url);
   expect(response.ok()).toBe(true);
   const manifest = JSON.parse(await response.text()) as Record<string, unknown>;
 
-  expect(manifest).toMatchObject({ name: "Trip Recorder", short_name: "Trips", display: "standalone", start_url: "/" });
+  expect(manifest).toMatchObject({ name: "TravelKept", short_name: "TravelKept", display: "standalone" });
+  // An id keeps the installed app the same app if its start URL ever changes.
+  expect(manifest.id).toEqual(expect.stringMatching(/\S/));
+  // The start is the app's own folder, resolved as a browser does, against the manifest's URL;
+  // the development server serves it at the root.
+  expect(new URL(manifest.start_url as string, url).toString()).toBe(new URL("/", page.url()).toString());
   expect(manifest.theme_color).toEqual(expect.any(String));
   expect(manifest.background_color).toEqual(expect.any(String));
 
@@ -50,6 +54,13 @@ test("links a manifest that installs the app as Trip Recorder, in its own window
     const [width, height] = icon.sizes.split("x").map(Number);
     expect(await fetchPng(request, new URL(icon.src, url).toString()), icon.src).toEqual({ width, height });
   }
+});
+
+test("is titled TravelKept, and named TravelKept on an iPhone's home screen", async ({ page }) => {
+  await page.goto("/");
+
+  await expect(page).toHaveTitle("TravelKept");
+  await expect(page.locator('meta[name="apple-mobile-web-app-title"]')).toHaveAttribute("content", "TravelKept");
 });
 
 test("links an Apple touch icon, 180 by 180, for adding to an iPhone's home screen", async ({ page, request }) => {
