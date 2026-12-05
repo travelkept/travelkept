@@ -50,13 +50,17 @@ When an item is settled, remove it from here and record the outcome in that spec
 - [ ] **Large exports.** The archive is built and read in memory. Check how large a trip a phone
   can export and import before this needs streaming.
 
-- [ ] **Installing on real devices.** Install from Android Chrome, desktop Chrome, an iPhone and
-  Mac Safari; that Chrome on Android offers install with the manifest alone, no service worker;
-  that the iPhone shows "TravelKept" under the icon; that an iPhone home-screen app's storage is apart from Safari's and is not cleared after 7
+- [ ] **Installing on real devices.** Install from an iPhone; that the iPhone shows
+  "TravelKept" under the icon; that an iPhone home-screen app's storage is apart from Safari's and is not cleared after 7
   days ([platform.md](platform.md), "Installing").
+
+- [ ] **Offline on real devices.** An installed app on Android and an iPhone home-screen app open
+  and import photos in airplane mode ([platform.md](platform.md), "Working offline").
 
 ## To decide
 
+- [ ] **Telling the user the app is ready offline.** Whether to show that the app's files are
+  kept, so a user knows before a flight ([platform.md](platform.md), "Working offline").
 - [ ] **Warning a user who never installs.** In Safari, trips of an app not installed can be
   cleared after 7 days unused. Whether and when to warn, beyond the install steps
   ([platform.md](platform.md), "Installing").

@@ -3,10 +3,10 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import type { TripId } from "./domain";
-import { deviceStorageTop, deviceZone, keepStorage, watchInstallOffers } from "./platform";
+import { browserUpdates, deviceStorageTop, deviceZone, keepStorage, noUpdates, readyUpdates, watchInstallOffers } from "./platform";
 import { readPhoto, writeCopy } from "./providers";
 import { TripStore, deviceFolder } from "./storage";
-import { App, errorReport, type ErrorReport, type OpenTrip, type PhotoUrls, type Start } from "./ui";
+import { App, errorReport, refusal, type ErrorReport, type OpenTrip, type PhotoUrls, type Start } from "./ui";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("index.html has no #root element");
@@ -14,6 +14,13 @@ const container = root;
 
 // Before anything else, since the browser can offer install as soon as the page loads.
 watchInstallOffers();
+
+// The service worker keeps the app for offline use, in the build only, so nothing is served stale
+// in development (spec/platform.md, "Working offline"). There, "/?update-ready" shows the update
+// notice as if a new version had arrived, so it can be tried.
+const updates = import.meta.env.DEV
+  ? new URLSearchParams(location.search).has("update-ready") ? readyUpdates() : noUpdates()
+  : browserUpdates();
 
 // TODO: a device holds one trip for now, so only the first stored trip is shown and no second one
 // can be created (spec/features/trips.md, "Several trips");
@@ -30,18 +37,12 @@ async function storedTrip(store: TripStore): Promise<{ trip?: OpenTrip } | { err
   return {};
 }
 
-/** Why a trip file was refused. One from a newer app says what to do (spec/trip-format.md, "Changing the format"). */
-function refusal(subject: string, failed: string, result: { reason: string; detail: string }): ErrorReport {
-  const what = result.reason === "newer-version" ? `${subject} was saved by a newer version of the app. To open it, update the app` : failed;
-  return errorReport(what, result.detail);
-}
-
 /** A stored trip with its photos, undefined when there is no such trip. */
 async function openTrip(store: TripStore, id: TripId): Promise<{ trip: OpenTrip } | { error: ErrorReport } | undefined> {
   const result = await store.load(id);
   if (!result) return undefined;
   // A trip that cannot be read is an error to show, never "no trips" (spec/trip-format.md).
-  if (!result.ok) return { error: refusal(`Trip "${id}"`, `Couldn't read trip "${id}"`, result) };
+  if (!result.ok) return { error: refusal(`Trip "${id}"`, `Couldn't read trip "${id}"`, result, updates.checkForUpdate) };
   const photos: PhotoUrls = {};
   for (const photo of result.file.contents.photos) {
     const blob = await store.photo(photo);
@@ -78,7 +79,7 @@ async function load(): Promise<Start> {
       keepData: keepStorage,
       async importTrip(zip) {
         const result = await store.importArchive(zip);
-        if (!result.ok) return { error: refusal("The exported trip", "Couldn't import the trip", result) };
+        if (!result.ok) return { error: refusal("The exported trip", "Couldn't import the trip", result, updates.checkForUpdate) };
         return (await openTrip(store, result.id)) ?? { error: errorReport("Couldn't import the trip", "its trip was not found after importing") };
       },
     },
@@ -89,7 +90,7 @@ async function load(): Promise<Start> {
 function render(start: Start) {
   createRoot(container).render(
     <StrictMode>
-      <App start={start} />
+      <App start={start} updates={updates} />
     </StrictMode>,
   );
 }

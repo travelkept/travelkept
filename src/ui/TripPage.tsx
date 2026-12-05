@@ -11,6 +11,7 @@ import { runImport, type ImportOutcome } from "./run-import";
 import { photosByLog, type PhotoUrls } from "./shown-photos";
 import { TodoList, todoCount } from "./TodoList";
 import { TripScreen } from "./TripScreen";
+import type { Track } from "./UpdateNotice";
 
 /** A trip kept on the device, as opened. */
 export interface OpenTrip {
@@ -26,7 +27,13 @@ export interface TripServices {
 }
 
 /** A stored trip: the timeline, and adding photos to it (spec/features/photo-import.md). */
-export function TripPage({ opened, services, onError }: { opened: OpenTrip; services: TripServices; onError: (report: ErrorReport) => void }) {
+export function TripPage({ opened, services, onError, track }: {
+  opened: OpenTrip;
+  services: TripServices;
+  onError: (report: ErrorReport) => void;
+  /** Holds the update notice's Reload while an import or export runs. */
+  track: Track;
+}) {
   const [trip, setTrip] = useState(opened);
   const [progress, setProgress] = useState<{ done: number; total: number } | undefined>();
   const [outcome, setOutcome] = useState<ImportOutcome | undefined>();
@@ -94,7 +101,7 @@ export function TripPage({ opened, services, onError }: { opened: OpenTrip; serv
             type="button"
             onClick={() => {
               setTripMenuOpen(false);
-              void exportTrip();
+              void track(exportTrip());
             }}
           >
             Export trip
@@ -154,7 +161,7 @@ export function TripPage({ opened, services, onError }: { opened: OpenTrip; serv
           const files = [...(e.target.files ?? [])];
           // Cleared so choosing the same files again still starts an import.
           e.target.value = "";
-          if (files.length > 0) void importFiles(files);
+          if (files.length > 0) void track(importFiles(files));
         }}
       />
       {progress && <p className="progress" role="status">{`Importing ${String(progress.done)} of ${String(progress.total)}`}</p>}
