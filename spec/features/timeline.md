@@ -15,7 +15,10 @@ place. It is the primary view of a trip and the reason the other features exist
 ## Layout
 
 The same timeline is arranged for the screen it is on. In both arrangements the map and the
-timeline are on screen together, including while a log is open.
+timeline are on screen together, including while a log is open on a phone. The one exception is
+the desktop's photo viewer, which covers both while it is open. Which arrangement is shown is
+decided by the window's width, in one place; when the width crosses it, an open phone sheet
+closes and its log stays current, and the photo viewer stays open.
 
 On a phone:
 
@@ -34,11 +37,27 @@ On a phone:
 
 On a desktop:
 
-- The timeline is a list on the left, scrolled up and down, under day headings that stay in view
-  while their day is scrolled. The map fills the rest of the window.
-- Opening a log narrows the list and shows the log right beside it, still on the left, so the eye
-  does not jump across the screen. The map moves over and keeps the log's place in view. Closing
-  the log restores the list to its full width.
+- The timeline is a list on the left, about two fifths of the window and kept within a readable
+  width, scrolled up and down, under day headings that stay in view while their day is scrolled.
+  The map fills the rest. (A split the user can drag is for later.)
+- Each log is a card shown in full; there is nothing to open. A card holds the title, the time
+  (as on a phone), the date shift, the photo count, the log's marks, the description and, when it
+  has photos, a main photo with its own time beside its position ("12:15 · 2 / 4") and a row of
+  thumbnails under it, the shown one marked. The card starts on its cover photo. Previous and next
+  move through the photos and are hidden at the first and the last. Clicking a thumbnail shows
+  that photo. A row longer than the card scrolls sideways. A log with one photo shows it with no
+  thumbnails or arrows; a log without photos has no photo area. A photo whose copy did not load
+  shows a plain tile saying so and still counts.
+- The card's title is a button that makes the log current, and a click anywhere on the card
+  outside its photo controls does too. The current card is outlined in its day's color and is
+  marked as current for assistive technology.
+- Clicking the main photo opens the photo viewer over the whole window: the log's title, its day
+  number and date (with its date shift), the photo's time and position, previous and next (the
+  arrow keys too), and Close (Escape, or a click on the dark area around the photo, too). It opens on the photo the card shows, moves the card's
+  photo with it, keeps focus inside while open, and returns focus to the card's title. Notices
+  stay above it. The phone has no viewer: its sheet already shows photos large.
+- Editing, when it comes, lives in the card on a desktop and in the sheet on a phone.
+- The to-do list takes the list's place, at the same width.
 
 ## Days
 
@@ -63,8 +82,8 @@ On a desktop:
 - A log without a description shows its photos alone.
 - Consecutive logs at the same place are shown as separate logs, not merged. The user may delete
   or edit them.
-- Tapping a log opens it (see "Layout"), and from there the user can edit its time, place,
-  description and photos.
+- On a phone, tapping a log opens it (see "Layout"); on a desktop the card already shows it all.
+  Either is where the user will edit its time, place, description and photos.
 
 ## Following the map
 
@@ -73,7 +92,7 @@ The map shows where the current log happened:
 - On a phone the timeline is a row under the map with one card in full view, so scrolling
   chooses: the current log is the card nearest the middle of the row.
 - On a desktop the list sits beside the map with many entries in view, so scrolling the list does
-  not change the current log. Opening an entry makes it current. The first log is current when
+  not change the current log. Clicking a card makes it current. The first log is current when
   the trip opens.
 - When the current log has a place, the map moves to it and highlights its marker and the line
   segment leading to it, as [map.md](map.md), "Map and timeline together", says. Other markers stay as
@@ -102,7 +121,8 @@ import; a log written by hand without a place is a note and is never marked.
 ## Read-only view
 
 A shared trip ([sync.md](sync.md), "Read-only sharing") opens in the same timeline and map, with
-editing removed: no editing a log, no adding places, no import. A log still opens to be read.
+editing removed: no editing a log, no adding places, no import. A log still opens to be read on
+a phone, and on a desktop the cards and the photo viewer work as usual.
 Everything else, including the map following the current log, behaves the same.
 
 ## Not in scope

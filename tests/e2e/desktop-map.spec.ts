@@ -1,46 +1,46 @@
 import { expect, test } from "@playwright/test";
+import { logById, titleButton } from "./card-helpers";
 import { apart, expectInView, kyotoDay, openStoredTrip, pin, settledCentre, zoomInAt } from "./map-helpers";
 
-// spec/features/timeline.md, "Layout": opening a log narrows the list and shows the log beside it;
-// the map moves over and keeps the log's place in view. spec/features/map.md, "Map and timeline
-// together": when the map's space changes, the current log's place stays in view.
+// spec/features/timeline.md, "Layout": on a desktop every log is a card shown in full beside the
+// map, and clicking one makes it current. spec/features/map.md, "Map and timeline together": when
+// the map's space changes (the window is resized), the current log's place stays in view.
 
-test("keeps the current place in view when opening its log narrows the map", async ({ page }) => {
+test("keeps the current place in view when the window is resized", async ({ page }) => {
   await page.goto("/?demo");
   // Nara Park is current from the start, at the west edge of a map fitted to the whole trip, so a
-  // map that only shrank from the left would hide it under the opened log.
+  // map that only shrank from the left would hide it under the list.
   await expectInView(page, "Nara Park");
 
-  await page.locator('[data-log-id="nara"]').click();
-  await expect(page.getByRole("dialog", { name: "Nara Park" })).toBeVisible();
+  await page.setViewportSize({ width: 1000, height: 800 });
 
   await expect(pin(page, "Nara Park")).toHaveAttribute("aria-current", "location");
   await expectInView(page, "Nara Park");
-  await page.screenshot({ path: test.info().outputPath("map-open-log.png"), animations: "disabled" });
 });
 
-test("keeps a place selected on the map in view when its log is opened", async ({ page }) => {
+test("keeps a place selected on the map in view when its card is clicked", async ({ page }) => {
   await page.goto("/?demo");
   await pin(page, "Waimea Bay").click();
   await expectInView(page, "Waimea Bay");
 
-  await page.locator('[data-log-id="waimea"]').click();
-  await expect(page.getByRole("dialog", { name: "Waimea Bay" })).toBeVisible();
+  await titleButton(logById(page, "waimea"), "Waimea Bay").click();
+  await expect(logById(page, "waimea")).toHaveAttribute("aria-current", "true");
 
   await expectInView(page, "Waimea Bay");
 });
 
 // spec/features/map.md, "Map and timeline together": selecting a marker leaves the map where it
-// is, also when it moves the open log to that place.
-test("selecting a pin with a log open opens that place's log without zooming the map", async ({ page }) => {
+// is; on a desktop it makes that place's card current.
+test("selecting a pin makes that place's card current without zooming the map", async ({ page }) => {
   await page.goto("/?demo");
-  await page.locator('[data-log-id="nara"]').click();
-  await expect(page.getByRole("dialog", { name: "Nara Park" })).toBeVisible();
+  await titleButton(logById(page, "nara"), "Nara Park").click();
   await settledCentre(pin(page, "Waimea Bay"));
   const spread = await apart(page, "Waimea Bay", "Nara Park");
 
   await pin(page, "Waimea Bay").click();
-  await expect(page.getByRole("dialog", { name: "Waimea Bay" })).toBeVisible();
+  await expect(logById(page, "waimea")).toHaveAttribute("aria-current", "true");
+  await expect(logById(page, "nara")).not.toHaveAttribute("aria-current", "true");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.waitForTimeout(1500);
   await settledCentre(pin(page, "Waimea Bay"));
 
@@ -49,28 +49,28 @@ test("selecting a pin with a log open opens that place's log without zooming the
 
 // "While the map still shows every place (nothing flown to, nothing moved by hand), it refits every
 // place; otherwise it stays where it is."
-test("refits every place when opening a log without a place narrows a map that shows them all", async ({ page }) => {
+test("refits every place when the window is resized while a log without a place is current", async ({ page }) => {
   await openStoredTrip(page, kyotoDay);
   for (const p of kyotoDay.places) await expectInView(page, p.name);
 
-  await page.locator('[data-log-id="note"]').click();
-  await expect(page.getByRole("dialog")).toBeVisible();
+  await titleButton(logById(page, "note"), "Note").click();
+  await expect(page.locator('[aria-current="location"]')).toHaveCount(0);
+  await page.setViewportSize({ width: 1000, height: 700 });
 
   for (const p of kyotoDay.places) await expectInView(page, p.name);
 });
 
-test("keeps a zoom chosen by hand when the map widens while a log without a place is current", async ({ page }) => {
+test("keeps a zoom chosen by hand when the window widens while a log without a place is current", async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 800 });
   await openStoredTrip(page, kyotoDay);
-  // The note has no place; opening it narrows the map with no place current.
-  await page.locator('[data-log-id="note"]').click();
+  await titleButton(logById(page, "note"), "Note").click();
   await expect(page.locator('[aria-current="location"]')).toHaveCount(0);
   await expectInView(page, "Garden");
   await zoomInAt(page, "Garden", 1);
   const flown = await apart(page, "Garden", "Temple");
 
-  // Closing it widens the map, still with no place current.
-  await page.getByRole("button", { name: "Close" }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  // A wider window widens the map, still with no place current.
+  await page.setViewportSize({ width: 1280, height: 800 });
   await page.waitForTimeout(1000);
   await settledCentre(pin(page, "Garden"));
 

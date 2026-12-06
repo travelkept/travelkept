@@ -19,7 +19,8 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 
 .empty { display: grid; place-content: center; gap: 8px; height: 100%; padding: 16px; text-align: center; color: var(--muted); }
 
-.trip { position: relative; height: 100%; overflow: hidden; background: var(--map); }
+/* --arrangement tells the code which arrangement the width chose: "row" here, "list" on a desktop. */
+.trip { --arrangement: row; position: relative; height: 100%; overflow: hidden; background: var(--map); }
 
 .trip-bar { position: absolute; z-index: 2; top: 12px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 16px; border-radius: 16px; background: rgba(255, 255, 255, 0.92); white-space: nowrap; }
 .trip-bar h1 { font-size: 17px; }
@@ -104,42 +105,67 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 .estimate-why { position: absolute; z-index: 1; left: 10px; top: 50px; width: min(280px, calc(100% - 20px)); box-sizing: border-box; margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--surface); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2); font-size: 13px; line-height: 1.45; color: var(--ink); }
 .thumb.on { border-color: var(--current); }
 
-/* Layout D on a desktop: a list on the left, the map on the right; an opened log narrows the list
-   and sits beside it, still on the left (spec/features/timeline.md, "Layout"). */
+/* Layout D on a desktop: a list of cards on the left, about two fifths of the window within a
+   readable width, the map on the right (spec/features/timeline.md, "Layout"). Each log is a card
+   shown in full, so nothing opens beside the list. */
 @media (min-width: 900px) {
-  .trip { display: grid; grid-template-columns: 380px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); grid-template-areas: "bar map" "strip map"; }
-  .trip.open { grid-template-columns: 290px 460px minmax(0, 1fr); grid-template-areas: "bar sheet map" "strip sheet map"; }
+  .trip { --arrangement: list; display: grid; grid-template-columns: clamp(360px, 40%, 600px) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); grid-template-areas: "bar map" "strip map"; }
 
   .trip-bar { grid-area: bar; position: static; transform: none; justify-content: space-between; padding: 18px 12px 12px 16px; border-radius: 0; background: var(--surface); border-bottom: 1px solid #e4e4e0; white-space: normal; }
   .trip-bar h1 { font-size: 20px; }
   .trip-title { align-items: flex-start; }
 
   .map { grid-area: map; position: relative; inset: auto; height: auto; --fit-top: 128px; --fit-bottom: 48px; }
-  .map.compact { height: auto; --fit-top: 128px; --fit-bottom: 48px; }
   .map-note { top: auto; bottom: 14px; }
 
-  .strip { grid-area: strip; position: static; flex-direction: column; align-items: stretch; gap: 0; padding: 0 10px 16px; overflow-x: hidden; overflow-y: auto; scroll-snap-type: none; background: var(--surface); border-right: 1px solid #e4e4e0; }
+  .strip { grid-area: strip; position: static; flex-direction: column; align-items: stretch; gap: 0; padding: 0 12px 16px; overflow-x: hidden; overflow-y: auto; scroll-snap-type: none; background: var(--surface); border-right: 1px solid #e4e4e0; }
   .day { gap: 6px; padding-left: 0; border-left: 0; }
   .day-head { position: sticky; top: 0; z-index: 1; height: 40px; box-sizing: border-box; padding: 0 6px; background: var(--surface); white-space: normal; }
-  .cards { flex-direction: column; gap: 6px; padding-bottom: 8px; }
-
-  /* Each log is a row: its cover as a thumbnail, the text beside it. */
-  .card { flex: none; width: 100%; height: auto; min-height: 88px; padding: 8px 8px 8px 92px; border: 2px solid #e4e4e0; border-radius: 12px; background-color: var(--surface); background-size: 72px 72px; background-position: 8px center; background-repeat: no-repeat; }
-  .card.plain { background-color: var(--surface); }
-  .card-text, .card.plain .card-text { position: static; padding: 0; background: transparent; color: var(--ink); }
-  .card-meta { color: #45453f; }
-  .card.plain { padding-left: 12px; }
-  .marks { position: static; margin-bottom: 4px; }
-
-  .trip.open .card { min-height: 60px; padding-left: 64px; background-size: 44px 44px; }
-  .trip.open .card.plain { padding-left: 12px; }
-  .trip.open .photo-count { display: none; }
-
-  .sheet { grid-area: sheet; position: static; border-radius: 0; box-shadow: 4px 0 14px rgba(0, 0, 0, 0.08); border-right: 1px solid #e4e4e0; }
-  .sheet-handle { display: none; }
-  .sheet-body { padding-top: 16px; }
-  .cover { height: 290px; }
+  .cards { flex-direction: column; gap: 10px; padding-bottom: 12px; }
+  .marks { position: static; }
 }
+
+/* A log on a desktop, in full: marks, title, time, description, then its photos. The current card
+   is outlined in its day's color (set inline). */
+.log-card { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 12px; border: 1px solid #e4e4e0; border-radius: 12px; background: var(--surface); cursor: pointer; }
+.log-card.current { outline: 3px solid; outline-offset: -1px; }
+.log-card .card-title { padding: 0; border: 0; background: transparent; text-align: left; cursor: pointer; }
+.log-card .card-meta { color: #45453f; }
+.log-note { margin: 0; font-size: 14px; line-height: 1.5; color: #35352f; }
+.log-photos { align-self: stretch; display: flex; flex-direction: column; gap: 6px; margin-top: 4px; cursor: auto; }
+/* Isolated, so the tag and arrows layered over the photo stay under the sticky day heading. */
+.log-photo { position: relative; isolation: isolate; aspect-ratio: 4 / 3; border-radius: 10px; overflow: hidden; background: #e8e8e4; }
+.large-photo { display: block; width: 100%; height: 100%; object-fit: cover; cursor: zoom-in; }
+.large-photo:focus-visible { outline: 2px solid #1d4ed8; outline-offset: -4px; }
+/* A photo whose copy did not load: a plain tile that says so. */
+.photo-missing { display: grid; place-items: center; box-sizing: border-box; background: #e8e8e4; color: var(--muted); font-size: 13px; }
+.step { position: absolute; top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 20px; background: rgba(255, 255, 255, 0.92); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2); cursor: pointer; }
+.step svg { fill: none; stroke: var(--ink); stroke-width: 2; }
+.step.prev { left: 10px; }
+.step.next { right: 10px; }
+/* The row of thumbnails scrolls sideways when it is longer than the card. */
+.log-thumbs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+.log-thumbs .thumb { flex: 0 0 72px; height: 54px; overflow: hidden; background: #e8e8e4; border-color: transparent; }
+.log-thumbs .thumb.on { border-color: var(--current); }
+.thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+
+/* The photo viewer, over the whole window; the notices stay above it. */
+.viewer { position: fixed; z-index: 8; inset: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); background: rgba(12, 14, 13, 0.96); color: #fff; }
+.viewer:focus { outline: none; }
+.viewer-head { display: flex; align-items: center; gap: 16px; padding: 14px 18px; }
+.viewer-head > div { flex: 1; min-width: 0; }
+.viewer-head h2 { font-size: 20px; }
+.viewer-head p { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 2px 0 0; font-size: 13px; color: #c8c8c2; }
+.viewer-count { font-size: 14px; font-weight: 600; }
+.viewer .close { color: var(--ink); }
+/* The photo takes its own size, shrunk to fit, so the dark area around it is the stage's own. */
+.viewer-stage { position: relative; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; min-height: 0; padding: 0 72px 24px; cursor: zoom-out; }
+.viewer-stage .large-photo { width: auto; height: auto; max-width: 100%; max-height: 100%; cursor: auto; }
+.viewer-stage .photo-missing { width: min(100%, 640px); height: auto; aspect-ratio: 4 / 3; background: #2a2c2b; color: #c8c8c2; border-radius: 12px; }
+.viewer-stage .step.prev { left: 16px; }
+.viewer-stage .step.next { right: 16px; }
+.viewer-stage .estimate-tag { left: 88px; top: 12px; }
+.viewer-stage .estimate-why { left: 88px; top: 52px; }
 
 /* The trip's actions, over the map: the to-do list and adding to the trip. */
 .trip-tools { position: absolute; z-index: 2; top: 76px; right: 12px; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { pin } from "./map-helpers";
 
 // Selecting a pin scrolls the timeline to that place's first log (spec/features/timeline.md,
 // "Following the map"). The selection holds while the timeline scrolls there: the highlight goes
@@ -6,7 +7,7 @@ import { expect, test } from "@playwright/test";
 // cannot reach the top of the list.
 test("selecting a pin highlights only that pin while the timeline scrolls to it", async ({ page }) => {
   await page.goto("/?demo");
-  const waimea = page.getByRole("button", { name: "Waimea Bay", exact: true });
+  const waimea = pin(page, "Waimea Bay");
   await expect(waimea).toBeVisible();
 
   // Every place that is highlighted from the click on, in order.

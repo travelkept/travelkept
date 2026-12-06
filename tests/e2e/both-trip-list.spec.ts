@@ -1,6 +1,7 @@
 import { writeFileSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { strToU8, zipSync } from "fflate";
+import { shownImage } from "./card-helpers";
 import { expectedLogs, fixtureBytes, fixturePaths, holdReads, imported, installReadGate, releaseReads, storedTripIds } from "./import-helpers";
 
 // Several trips on one device: spec/features/trips.md, "Several trips", "Deleting a trip" and
@@ -226,7 +227,7 @@ test("opens a trip from its row, the address naming it", async ({ page }) => {
   await openFromList(page, "Kyoto weekend");
 
   await expect(page).toHaveURL(addressNames("kyoto"));
-  await expect(page.locator('[data-log-id="gold"]')).toHaveCSS("background-image", /^url\("blob:/);
+  await expect.poll(() => shownImage(page.locator('[data-log-id="gold"]'))).toMatch(/^blob:/);
 });
 
 test("goes back to the list from the trip's back control", async ({ page }) => {
@@ -524,7 +525,7 @@ test("leaves another trip's photos when deleting a trip holding the same picture
   await expect(rows(page)).toHaveCount(1);
   expect(await filesUnder(page, "kyoto-twin")).toEqual(before);
   await openFromList(page, "Kyoto twin");
-  await expect(page.locator('[data-log-id="gold"]')).toHaveCSS("background-image", /^url\("blob:/);
+  await expect.poll(() => shownImage(page.locator('[data-log-id="gold"]'))).toMatch(/^blob:/);
 });
 
 // "Delete is not offered while the trip has photos, an export or an import being processed."

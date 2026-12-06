@@ -68,7 +68,7 @@ The map and the timeline are two views of the same ordered logs:
   card closes when the marker is selected again, another is selected, or the map is tapped. The
   map itself stays where it is: the marker was already in view where the user tapped it.
 - The current log, when the user makes it current from the timeline (scrolled to on a phone,
-  opened on a desktop), pans the map to its place at the zoom the map already has, as a travel
+  clicked on a desktop), pans the map to its place at the zoom the map already has, as a travel
   app's map does: the trip stays in view around it and nothing zooms in by itself. A place far
   off screen is reached with a flight that eases out and back in to the same zoom. A place
   already well in view is left where it is.
@@ -81,7 +81,7 @@ The map and the timeline are two views of the same ordered logs:
   is.
 - Panning or zooming by hand is kept until the current log changes.
 - Opening a trip fits every place in view, clear of what overlaps the map. When the map's space
-  changes (the desktop list narrows, the phone sheet opens), the current log's place stays in
+  changes (the window is resized, the phone sheet opens), the current log's place stays in
   view. While the map still shows every place (nothing flown to, nothing moved by hand), it
   refits every place; otherwise it stays where it is.
 - A trip that crosses the date line, or the 0° meridian, fits as one piece and its lines take the

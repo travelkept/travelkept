@@ -141,8 +141,8 @@ const uji23kmAway = (page: Page) => async () => !(await inView(page, "Uji")) && 
 // left where it is."
 test("leaves the map where it is when the current log's place is already in view", async ({ page }) => {
   await page.goto("/?demo");
-  // On a desktop, making a log current opens it beside the list, which narrows the map: done once
-  // first, with the log already current, so only the change of current log is watched.
+  // Made current once first, with the log already current, so only the change of current log is
+  // watched.
   await makeCurrent(page, "nara");
   await expectInView(page, "Uji");
   const before = await settledCentre(pin(page, "Uji"));

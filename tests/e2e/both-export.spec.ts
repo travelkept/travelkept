@@ -1,5 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { expect, test, type Browser, type BrowserContextOptions, type Page } from "@playwright/test";
+import { shownImage } from "./card-helpers";
+import { isPhone } from "./map-helpers";
 import { strToU8, unzipSync, zipSync } from "fflate";
 import { createTrip, createTripAndImport, expectCardMeta, expectedLogs, fixtureBytes, imported, logCard, logOf, storedTripIds, tripName } from "./import-helpers";
 
@@ -150,7 +152,7 @@ test("imports an exported trip on a device with no trip, as it was saved", async
     if (log.todo.length > 0) await expect(card).toContainText("To do");
     else await expect(card).not.toContainText("To do");
   }
-  await expect(logCard(other, logOf("no-gps.jpg"))).toHaveCSS("background-image", /^url\("blob:/);
+  await expect.poll(() => shownImage(logCard(other, logOf("no-gps.jpg")))).toMatch(/^blob:/);
   await expect(other.getByRole("button", { name: `To do · ${String(onList.length)}` })).toBeVisible();
   expect(await deviceFiles(other)).toEqual(await deviceFiles(page));
   await other.screenshot({ path: test.info().outputPath("imported-trip.png"), animations: "disabled" });
@@ -212,7 +214,7 @@ test("imports an export zipped again by another tool, compressed and with the fi
 
   await expect(page.getByRole("heading", { name: "Kyoto weekend" })).toBeVisible();
   await expect(page.locator('[data-log-id="gold"]')).toContainText("Kinkaku-ji");
-  await expect(page.locator('[data-log-id="gold"]')).toHaveCSS("background-image", /^url\("blob:/);
+  await expect.poll(() => shownImage(page.locator('[data-log-id="gold"]'))).toMatch(/^blob:/);
   expect(Object.keys(await deviceFiles(page)).sort()).toEqual(["kyoto/photos/2026-10-22_13-21-19_3f9a1c2e04d7.jpg", "kyoto/photos/2026-10-22_15-00-00_bbbbbbbbbbbb.jpg", "kyoto/trip.json"]);
 });
 
@@ -227,10 +229,17 @@ test("imports an export missing a photo's file, with that photo not loaded", asy
   await importTrip(page, path);
 
   await expect(page.getByRole("heading", { name: "Kyoto weekend" })).toBeVisible();
-  await expect(page.locator('[data-log-id="gold"]')).toHaveCSS("background-image", /^url\("blob:/);
+  await expect.poll(() => shownImage(page.locator('[data-log-id="gold"]'))).toMatch(/^blob:/);
   const tea = page.locator('[data-log-id="tea"]');
   await expect(tea.locator(".photo-count")).toHaveText("1 photo");
-  await expect(tea).not.toHaveCSS("background-image", /blob:/);
+  if (isPhone()) {
+    expect(await shownImage(tea)).toBe("");
+  } else {
+    // A desktop card shows each photo large: the missing one is a tile saying so, once in view.
+    await tea.scrollIntoViewIfNeeded();
+    await expect(tea.getByText(/not loaded/i)).toBeVisible();
+    expect(await shownImage(tea)).toBe("");
+  }
 });
 
 // "An archive that cannot be imported shows the error naming what is wrong, above the form, which
