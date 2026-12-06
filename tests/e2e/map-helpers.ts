@@ -2,6 +2,7 @@
 // user can see it, how dimmed it looks, and move the map by hand. Everything is read from what is
 // on screen, never from the map's internals.
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import jpeg from "jpeg-js";
 
 interface Box {
   x: number;
@@ -101,6 +102,22 @@ export async function dragMap(page: Page, dx: number, dy: number): Promise<void>
   await page.mouse.down();
   await page.mouse.move(from.x + dx, from.y + dy, { steps: 12 });
   await page.mouse.up();
+}
+
+/**
+ * Whether the map draws a line in `color` (as "rgb(r, g, b)") between two places: looked for on
+ * screen, halfway between their pins, well away from either. The line is dotted, so a small patch
+ * along it holds several dots.
+ */
+export async function lineDrawnBetween(page: Page, a: string, b: string, color: string): Promise<boolean> {
+  const [want, p, q] = [color.match(/\d+/g)?.map(Number) ?? [], await centre(pin(page, a)), await centre(pin(page, b))];
+  const at = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
+  const shot = await page.screenshot({ type: "jpeg", quality: 100, clip: { x: at.x - 12, y: at.y - 12, width: 24, height: 24 } });
+  const { data } = jpeg.decode(shot, { useTArray: true });
+  for (let i = 0; i < data.length; i += 4) {
+    if (Math.hypot((data[i] ?? 0) - (want[0] ?? 0), (data[i + 1] ?? 0) - (want[1] ?? 0), (data[i + 2] ?? 0) - (want[2] ?? 0)) < 60) return true;
+  }
+  return false;
 }
 
 /** Taps a bare spot of the map, as a user would to dismiss something on it. */

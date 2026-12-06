@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
-  apart, attributionText, centre, dragMap, expectInView, inView, isPhone, kyotoDay, makeCurrent, mapArea, opacity, openStoredTrip, pin, settledCentre, tapMap, zoomInAt,
+  apart, attributionText, centre, dragMap, expectInView, inView, isPhone, kyotoDay, lineDrawnBetween, makeCurrent, mapArea, opacity, openStoredTrip, pin, settledCentre, tapMap, zoomInAt,
 } from "./map-helpers";
 
 // The real map under a trip (spec/features/map.md), drawn here from the plain base map that the
@@ -41,6 +41,16 @@ test("gives every place a round pin with its cover, ringed in its day's color, t
   await expect(pin(page, "Kasuga-taisha")).not.toHaveCSS("box-shadow", /37, 99, 235/);
   const ring = async (name: string) => parseFloat(await pin(page, name).evaluate((el) => getComputedStyle(el).borderTopWidth));
   expect(await ring("Nara Park")).toBeGreaterThan(await ring("Kasuga-taisha"));
+});
+
+// spec/features/map.md, "Lines between places": each day's lines in its color. Also shows the
+// on-screen check the built app's fallback tests use finds a line where there is one, and none
+// where there is none.
+test("draws the line between places in the day's color", async ({ page }) => {
+  await openStoredTrip(page, kyotoDay);
+  await expect.poll(() => lineDrawnBetween(page, "Temple", "Garden", "rgb(37, 99, 235)")).toBe(true);
+  // Temple and Shrine are not consecutive, so nothing joins them.
+  expect(await lineDrawnBetween(page, "Temple", "Shrine", "rgb(37, 99, 235)")).toBe(false);
 });
 
 // "Opening a trip fits every place in view, clear of what overlaps the map."

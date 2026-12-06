@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { expect, test, type BrowserContext, type Page, type Route } from "@playwright/test";
-import { attributionText, kyotoDay, mapArea, openStoredTrip, pin } from "./map-helpers";
+import { attributionText, kyotoDay, lineDrawnBetween, mapArea, openStoredTrip, pin } from "./map-helpers";
 
 // The built app's real base map, OpenFreeMap (spec/features/map.md, "Map provider"), with every
 // request to tiles.openfreemap.org answered from tests/fixtures/map and every other request off
@@ -92,6 +92,12 @@ async function expectEveryPin(page: Page) {
   for (const name of kyotoPlaces) await expect(pin(page, name)).toBeVisible();
 }
 
+/** spec/features/map.md, "Map provider": markers and lines never need the network. */
+async function expectLines(page: Page) {
+  // The Kyoto day is all Day 1, drawn in its blue.
+  await expect.poll(() => lineDrawnBetween(page, "Temple", "Garden", "rgb(37, 99, 235)"), { message: "the line from Temple to Garden is drawn" }).toBe(true);
+}
+
 test("draws the trip on OpenFreeMap's map, credited to OpenFreeMap and OpenStreetMap", async ({ page, context }) => {
   const seen = await stubNetwork(context);
   await openStoredTrip(page, kyotoDay, "./");
@@ -154,10 +160,14 @@ test("shows every pin when opened offline with no map kept", async ({ page, cont
   await openControlled(page);
   expect(await keptFromOpenFreeMap(page)).toEqual([]);
 
+  // Nothing of OpenFreeMap answers, as on a plane: routed requests would otherwise still be
+  // answered from the fixtures while the browser is offline.
+  await context.route("https://tiles.openfreemap.org/**", (route) => route.abort("internetdisconnected"));
   await context.setOffline(true);
   await openStoredTrip(page, kyotoDay, "./");
 
   await expectEveryPin(page);
+  await expectLines(page);
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
@@ -169,6 +179,7 @@ test("shows an error when the map fails to load online, and still every pin", as
   await expect(page.getByRole("alert")).toContainText(/map/i);
   await expectEveryPin(page);
   await expect(mapArea(page).locator("canvas.maplibregl-canvas")).toBeVisible();
+  await expectLines(page);
   await page.screenshot({ path: test.info().outputPath("built-map-error.png"), animations: "disabled" });
 });
 
