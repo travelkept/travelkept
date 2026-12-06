@@ -76,7 +76,8 @@ The map shows where the current log happened:
   not change the current log. Opening an entry makes it current. The first log is current when
   the trip opens.
 - When the current log has a place, the map moves to it and highlights its marker and the line
-  segment leading to it, as [map.md](map.md), "Map and timeline together", says. Other markers dim.
+  segment leading to it, as [map.md](map.md), "Map and timeline together", says. Other markers stay as
+  they are.
 - When the current log has no place, the map keeps its previous position. The user is never left
   looking at nothing.
 - Selecting a marker on the map scrolls the first log at that place to the middle of the timeline,

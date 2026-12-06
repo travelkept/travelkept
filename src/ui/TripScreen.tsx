@@ -65,7 +65,7 @@ export function TripScreen({ trip, tools, menu, panel, back }: { trip: TripView;
     const byPlace = new Map<PlaceId, MapPin>();
     for (const card of cards) {
       if (card.place && !byPlace.has(card.place.id)) {
-        byPlace.set(card.place.id, { place: card.place, name: placeName(card.place), cover: coverOf(card)?.url, day: card.day.number });
+        byPlace.set(card.place.id, { place: card.place, name: placeName(card.place), cover: coverOf(card)?.url, day: card.day.number, date: formatDate(card.day.date, card.entry.dateShift) });
       }
     }
     return [...byPlace.values()];

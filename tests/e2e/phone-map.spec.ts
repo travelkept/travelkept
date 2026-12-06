@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { apart, expectInView, opacity, pin } from "./map-helpers";
+import { expectInView, opacity, pin } from "./map-helpers";
 
 // spec/features/timeline.md, "Layout": opening a log on a phone raises a sheet, and a strip of map
 // stays above it showing the log's place. "Following the map": scrolling the story moves the pin.
@@ -14,7 +14,7 @@ test("shows the open log's place in the strip of map above its sheet", async ({ 
   await page.screenshot({ path: test.info().outputPath("map-sheet.png"), animations: "disabled" });
 });
 
-test("scrolling the row to another log flies the map there and dims the rest", async ({ page }) => {
+test("scrolling the row to another log brings its place into view", async ({ page }) => {
   await page.goto("/?demo");
   const row = page.getByRole("region", { name: "Logs by day" });
   const box = await row.boundingBox();
@@ -26,7 +26,6 @@ test("scrolling the row to another log flies the map there and dims the rest", a
 
   await expect(pin(page, "Waimea Bay")).toHaveAttribute("aria-current", "location");
   await expectInView(page, "Waimea Bay");
-  await expect.poll(() => apart(page, "Waimea Bay", "Waikiki Beach")).toBeGreaterThan(200);
-  await expect.poll(() => opacity(pin(page, "Nara Park"))).toBeLessThan(1);
-  await expect.poll(() => opacity(pin(page, "Waikiki Beach"))).toBeLessThan(1);
+  // timeline.md, "Following the map": other markers stay as they are.
+  for (const name of ["Nara Park", "Waikiki Beach"]) expect(await opacity(pin(page, name)), name).toBeCloseTo(1, 2);
 });

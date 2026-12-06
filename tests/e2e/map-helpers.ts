@@ -103,14 +103,29 @@ export async function dragMap(page: Page, dx: number, dy: number): Promise<void>
   await page.mouse.up();
 }
 
-/** Zooms the map in by hand with the mouse wheel. */
-export async function zoomMapIn(page: Page, notches: number): Promise<void> {
+/** Taps a bare spot of the map, as a user would to dismiss something on it. */
+export async function tapMap(page: Page): Promise<void> {
   const at = await bareMapPoint(page);
-  await page.mouse.move(at.x, at.y);
-  for (let i = 0; i < notches; i++) {
+  await page.mouse.click(at.x, at.y);
+}
+
+/**
+ * Zooms the map in by hand on a place with the mouse wheel, so the place stays near where it is
+ * and the rest of the trip spreads away from it: `notches` times, or until `enough` holds. Each
+ * notch is aimed just west of the pin, on the map itself, since a wheel over the pin's button does
+ * not reach the map, and aimed again as the pin drifts.
+ */
+export async function zoomInAt(page: Page, name: string, until: number | (() => Promise<boolean>)): Promise<void> {
+  const enough = typeof until === "number" ? (done: number) => Promise.resolve(done >= until) : () => until();
+  for (let done = 0; !(await enough(done)); done++) {
+    if (done >= 60) throw new Error(`zooming in on ${name} never got close enough`);
+    const at = await centre(pin(page, name));
+    await page.mouse.move(at.x - 30, at.y);
     await page.mouse.wheel(0, -300);
-    await page.waitForTimeout(100);
+    // A wheel zoom eases for a moment; aimed again only once it has stopped.
+    await settledCentre(pin(page, name));
   }
+  await settledCentre(pin(page, name));
 }
 
 /**

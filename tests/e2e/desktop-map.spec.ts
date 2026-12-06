@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { apart, expectInView, kyotoDay, openStoredTrip, pin, settledCentre } from "./map-helpers";
+import { apart, expectInView, kyotoDay, openStoredTrip, pin, settledCentre, zoomInAt } from "./map-helpers";
 
 // spec/features/timeline.md, "Layout": opening a log narrows the list and shows the log beside it;
 // the map moves over and keeps the log's place in view. spec/features/map.md, "Map and timeline
@@ -59,17 +59,16 @@ test("refits every place when opening a log without a place narrows a map that s
   for (const p of kyotoDay.places) await expectInView(page, p.name);
 });
 
-test("keeps the zoom it flew to when the map widens while a log without a place is current", async ({ page }) => {
+test("keeps a zoom chosen by hand when the map widens while a log without a place is current", async ({ page }) => {
   await openStoredTrip(page, kyotoDay);
-  // Opening a log from the list flies the map to its place.
-  await page.locator('[data-log-id="garden"]').click();
-  await expect(pin(page, "Garden")).toHaveAttribute("aria-current", "location");
-  await settledCentre(pin(page, "Garden"));
-  const flown = await apart(page, "Garden", "Temple");
-
-  // The note has no place; closing it widens the map with no place current.
+  // The note has no place; opening it narrows the map with no place current.
   await page.locator('[data-log-id="note"]').click();
   await expect(page.locator('[aria-current="location"]')).toHaveCount(0);
+  await expectInView(page, "Garden");
+  await zoomInAt(page, "Garden", 1);
+  const flown = await apart(page, "Garden", "Temple");
+
+  // Closing it widens the map, still with no place current.
   await page.getByRole("button", { name: "Close" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.waitForTimeout(1000);

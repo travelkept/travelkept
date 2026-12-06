@@ -51,7 +51,6 @@ export function PlainMap({ pins, segments, currentPlace, compact, onSelect }: {
             key={pin.place.id}
             pin={pin}
             current={pin.place.id === currentPlace}
-            dim={currentPlace !== undefined && pin.place.id !== currentPlace}
             style={{ left: `${String(point.x)}px`, top: `${String(point.y)}px` }}
             onSelect={onSelect}
           />

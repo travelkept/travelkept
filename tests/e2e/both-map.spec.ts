@@ -1,6 +1,6 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import {
-  apart, attributionText, centre, dragMap, expectInView, inView, isPhone, kyotoDay, makeCurrent, mapArea, opacity, openStoredTrip, pin, settledCentre, zoomMapIn,
+  apart, attributionText, centre, dragMap, expectInView, inView, isPhone, kyotoDay, makeCurrent, mapArea, opacity, openStoredTrip, pin, settledCentre, tapMap, zoomInAt,
 } from "./map-helpers";
 
 // The real map under a trip (spec/features/map.md), drawn here from the plain base map that the
@@ -22,8 +22,9 @@ test("draws the trip on a map, credited, with nothing fetched from elsewhere", a
   expect(elsewhere).toEqual([]);
 });
 
-// spec/features/map.md, "Overview".
-test("gives every place a round pin with its cover, ringed in its day's color, the current one haloed", async ({ page }) => {
+// spec/features/map.md, "Overview"; "The current log's marker stands out: a thicker ring and a
+// stronger halo in its day's color."
+test("gives every place a round pin with its cover, ringed in its day's color, the current one standing out", async ({ page }) => {
   await page.goto("/?demo");
   for (const name of demoPlaces) await expect(pin(page, name)).toBeVisible();
 
@@ -34,8 +35,12 @@ test("gives every place a round pin with its cover, ringed in its day's color, t
   await expect(pin(page, "Waimea Bay")).toHaveCSS("border-top-color", "rgb(202, 138, 4)"); // Day 6
 
   await expect(pin(page, "Nara Park")).toHaveAttribute("aria-current", "location");
-  await expect(pin(page, "Nara Park")).toHaveCSS("box-shadow", /rgba\(37, 99, 235, 0\.35\)/);
   await expect(page.locator('[aria-current="location"]')).toHaveCount(1);
+  // Kasuga-taisha is on the same day, so the same color, and not current.
+  await expect(pin(page, "Nara Park")).toHaveCSS("box-shadow", /rgba\(37, 99, 235, 0\.5\)/);
+  await expect(pin(page, "Kasuga-taisha")).not.toHaveCSS("box-shadow", /37, 99, 235/);
+  const ring = async (name: string) => parseFloat(await pin(page, name).evaluate((el) => getComputedStyle(el).borderTopWidth));
+  expect(await ring("Nara Park")).toBeGreaterThan(await ring("Kasuga-taisha"));
 });
 
 // "Opening a trip fits every place in view, clear of what overlaps the map."
@@ -56,9 +61,9 @@ test("fits a trip across the date line as one piece, Hawaii east of Japan", asyn
   expect((await centre(pin(page, "Waikiki Beach"))).y).toBeGreaterThan((await centre(pin(page, "Haneda Airport"))).y);
 });
 
-// "Selecting a marker highlights that place, dims the rest, and scrolls the timeline to the first
-// log at it. The map itself stays where it is."
-test("selecting a pin highlights it, dims the others and scrolls the timeline, leaving the map where it is", async ({ page }) => {
+// "Selecting a marker highlights that place, scrolls the timeline to the first log at it ... The map
+// itself stays where it is."
+test("selecting a pin highlights it and scrolls the timeline, leaving the map and the other pins as they are", async ({ page }) => {
   await page.goto("/?demo");
   await expectInView(page, "Waimea Bay");
   const before = await settledCentre(pin(page, "Waimea Bay"));
@@ -68,10 +73,7 @@ test("selecting a pin highlights it, dims the others and scrolls the timeline, l
 
   await expect(pin(page, "Waimea Bay")).toHaveAttribute("aria-current", "location");
   await expect(page.locator('[data-log-id="waimea"]')).toBeInViewport();
-  await expect.poll(() => opacity(pin(page, "Waimea Bay"))).toBeCloseTo(1, 2);
-  for (const name of demoPlaces.filter((n) => n !== "Waimea Bay")) {
-    await expect.poll(() => opacity(pin(page, name)), { message: `${name} is dimmed` }).toBeLessThan(1);
-  }
+  for (const name of demoPlaces) expect(await opacity(pin(page, name)), name).toBeCloseTo(1, 2);
   // Long enough for a flight to have shown, and for the timeline's scroll to have ended.
   await page.waitForTimeout(1500);
   const after = await settledCentre(pin(page, "Waimea Bay"));
@@ -80,21 +82,6 @@ test("selecting a pin highlights it, dims the others and scrolls the timeline, l
   expect((await apart(page, "Waimea Bay", "Nara Park")) / spread).toBeCloseTo(1, 2);
   await expect(pin(page, "Waimea Bay")).toHaveAttribute("aria-current", "location");
   await page.screenshot({ path: test.info().outputPath("map-select.png"), animations: "disabled" });
-});
-
-// timeline.md, "Following the map": the current log moves the map to its place and dims the rest.
-test("making another log current moves the map to its place and dims the others", async ({ page }) => {
-  await page.goto("/?demo");
-  await makeCurrent(page, "uji");
-
-  await expect(pin(page, "Uji")).toHaveAttribute("aria-current", "location");
-  await expectInView(page, "Uji");
-  // About 23 km apart: one spot when the whole trip fits, far apart at street level.
-  await expect.poll(() => apart(page, "Uji", "Nara Park")).toBeGreaterThan(200);
-  await expect.poll(() => opacity(pin(page, "Nara Park"))).toBeLessThan(1);
-  await expect.poll(() => opacity(pin(page, "Uji"))).toBeCloseTo(1, 2);
-  await settledCentre(pin(page, "Uji"));
-  await page.screenshot({ path: test.info().outputPath("map-focus.png"), animations: "disabled" });
 });
 
 // "A log without a place leaves the map where it is."
@@ -137,24 +124,130 @@ test("keeps the map where it was dragged until the current log changes", async (
   await expectInView(page, "Uji");
 });
 
-// "... flies the map to its place and zooms in to street level, or keeps a closer zoom the user chose."
-test("keeps a closer zoom the user chose when the current log changes", async ({ page }) => {
+/** Zoomed in far enough on Nara that Uji, 23 km north, is out of view and well away. */
+const uji23kmAway = (page: Page) => async () => !(await inView(page, "Uji")) && (await apart(page, "Nara Park", "Uji")) > 600;
+
+// "Pans the map to its place at the zoom the map already has ... A place already well in view is
+// left where it is."
+test("leaves the map where it is when the current log's place is already in view", async ({ page }) => {
   await page.goto("/?demo");
-  await makeCurrent(page, "kasuga");
-  await expect(pin(page, "Kasuga-taisha")).toHaveAttribute("aria-current", "location");
-  await settledCentre(pin(page, "Kasuga-taisha"));
-  const street = await apart(page, "Kasuga-taisha", "Nara Park");
-
-  await zoomMapIn(page, 6);
-  await settledCentre(pin(page, "Kasuga-taisha"));
-  const closer = await apart(page, "Kasuga-taisha", "Nara Park");
-  expect(closer).toBeGreaterThan(street * 2);
-
+  // On a desktop, making a log current opens it beside the list, which narrows the map: done once
+  // first, with the log already current, so only the change of current log is watched.
   await makeCurrent(page, "nara");
-  await expect(pin(page, "Nara Park")).toHaveAttribute("aria-current", "location");
-  await expectInView(page, "Nara Park");
-  await settledCentre(pin(page, "Nara Park"));
-  expect(await apart(page, "Kasuga-taisha", "Nara Park")).toBeGreaterThan(closer * 0.9);
+  await expectInView(page, "Uji");
+  const before = await settledCentre(pin(page, "Uji"));
+
+  await makeCurrent(page, "uji");
+  await expect(pin(page, "Uji")).toHaveAttribute("aria-current", "location");
+  await page.waitForTimeout(1500);
+
+  const after = await settledCentre(pin(page, "Uji"));
+  expect(Math.abs(after.x - before.x)).toBeLessThan(3);
+  expect(Math.abs(after.y - before.y)).toBeLessThan(3);
+});
+
+test("pans to a place out of view at the zoom the map has", async ({ page }) => {
+  // Zooming in notch by notch takes a while.
+  test.slow();
+  await page.goto("/?demo");
+  await zoomInAt(page, "Nara Park", uji23kmAway(page));
+  const zoom = await apart(page, "Nara Park", "Uji");
+
+  await makeCurrent(page, "uji");
+  await expect(pin(page, "Uji")).toHaveAttribute("aria-current", "location");
+  await expectInView(page, "Uji");
+  await settledCentre(pin(page, "Uji"));
+
+  // The distance between two places on screen grows and shrinks with the zoom, and a pan keeps it.
+  expect((await apart(page, "Nara Park", "Uji")) / zoom).toBeCloseTo(1, 2);
+  // timeline.md, "Following the map": other markers stay as they are.
+  for (const name of demoPlaces) expect(await opacity(pin(page, name)), name).toBeCloseTo(1, 2);
+  await page.screenshot({ path: test.info().outputPath("map-focus.png"), animations: "disabled" });
+});
+
+// "A place far off screen is reached with a flight that eases out and back in to the same zoom."
+test("reaches a place far off screen and arrives at the zoom it left", async ({ page }) => {
+  // Zooming in notch by notch takes a while.
+  test.slow();
+  await page.goto("/?demo");
+  await zoomInAt(page, "Nara Park", uji23kmAway(page));
+  // The zoom read from places near the view at each end: across, a degree of longitude spans the
+  // same pixels anywhere at one zoom.
+  const pixelsPerDegree = async (a: string, b: string, degrees: number) => Math.abs((await centre(pin(page, b))).x - (await centre(pin(page, a))).x) / degrees;
+  const left = await pixelsPerDegree("Nara Park", "Uji", 135.843 - 135.807);
+
+  await makeCurrent(page, "waimea");
+  await expect(pin(page, "Waimea Bay")).toHaveAttribute("aria-current", "location");
+  await expectInView(page, "Waimea Bay");
+  await settledCentre(pin(page, "Waimea Bay"));
+
+  expect((await pixelsPerDegree("Waimea Bay", "Waikiki Beach", 158.066 - 157.827)) / left).toBeCloseTo(1, 1);
+});
+
+// "On arriving, the place's marker pulses once."
+test("pulses the marker once the map arrives at the current place", async ({ page }) => {
+  await page.goto("/?demo");
+  await makeCurrent(page, "uji");
+  await expect.poll(() => pin(page, "Uji").evaluate((el) => getComputedStyle(el).animationName)).toBe("pin-pulse");
+  expect(await pin(page, "Uji").evaluate((el) => getComputedStyle(el).animationIterationCount)).toBe("1");
+  expect(await pin(page, "Kasuga-taisha").evaluate((el) => getComputedStyle(el).animationName)).toBe("none");
+});
+
+// "It stays even when the device asks to reduce motion, since it only pans ... the marker pulses
+// once, except when the device asks to reduce motion."
+test("still animates the pan when the device reduces motion, without the pulse", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  // Zooming in notch by notch takes a while.
+  test.slow();
+  await page.goto("/?demo");
+  await zoomInAt(page, "Nara Park", uji23kmAway(page));
+
+  await makeCurrent(page, "uji");
+  await expect(pin(page, "Uji")).toHaveAttribute("aria-current", "location");
+  // Read at once and again later: a move made at once would already be where it ends up.
+  const atOnce = await centre(pin(page, "Uji"));
+  const ended = await settledCentre(pin(page, "Uji"));
+  expect(Math.hypot(ended.x - atOnce.x, ended.y - atOnce.y)).toBeGreaterThan(20);
+  await expectInView(page, "Uji");
+  expect(await pin(page, "Uji").evaluate((el) => getComputedStyle(el).animationName)).toBe("none");
+});
+
+// "Selecting a marker ... shows a small card above the marker: the day and date of that log and
+// the place's name. The card closes when the marker is selected again, another is selected, or the
+// map is tapped."
+test.describe("the card a selected pin shows", () => {
+  const card = (page: Page, when: string) => mapArea(page).getByText(when, { exact: true });
+
+  test("names the day, the date and the place, and closes when the pin is selected again", async ({ page }) => {
+    await page.goto("/?demo");
+    await pin(page, "Waimea Bay").click();
+    await expect(card(page, "Day 6 · Sat 24 Oct")).toBeVisible();
+    await expect(mapArea(page).getByText("Waimea Bay", { exact: true })).toBeVisible();
+    await page.screenshot({ path: test.info().outputPath("map-pin-card.png"), animations: "disabled" });
+
+    await pin(page, "Waimea Bay").click();
+    await expect(card(page, "Day 6 · Sat 24 Oct")).toHaveCount(0);
+  });
+
+  test("moves to another pin when it is selected", async ({ page }) => {
+    await page.goto("/?demo");
+    await pin(page, "Waimea Bay").click();
+    await expect(card(page, "Day 6 · Sat 24 Oct")).toBeVisible();
+
+    await pin(page, "Uji").click();
+    await expect(card(page, "Day 2 · Wed 21 Oct")).toBeVisible();
+    await expect(mapArea(page).getByText("Uji", { exact: true })).toBeVisible();
+    await expect(card(page, "Day 6 · Sat 24 Oct")).toHaveCount(0);
+  });
+
+  test("closes when the map is tapped", async ({ page }) => {
+    await page.goto("/?demo");
+    await pin(page, "Waimea Bay").click();
+    await expect(card(page, "Day 6 · Sat 24 Oct")).toBeVisible();
+
+    await tapMap(page);
+    await expect(card(page, "Day 6 · Sat 24 Oct")).toHaveCount(0);
+  });
 });
 
 // spec/features/map.md, "Map provider": a browser that cannot draw the map shows the plain drawing

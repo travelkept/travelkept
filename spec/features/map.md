@@ -63,14 +63,22 @@ places, a line from the first place to the second.
 
 The map and the timeline are two views of the same ordered logs:
 
-- Selecting a marker highlights that place, dims the rest, and scrolls the timeline to the first
-  log at it. The map itself stays where it is: the marker was already in view where the user
-  tapped it, and zooming in would take away the overview they chose it from.
+- Selecting a marker highlights that place, scrolls the timeline to the first log at it, and
+  shows a small card above the marker: the day and date of that log and the place's name. The
+  card closes when the marker is selected again, another is selected, or the map is tapped. The
+  map itself stays where it is: the marker was already in view where the user tapped it.
 - The current log, when the user makes it current from the timeline (scrolled to on a phone,
-  opened on a desktop), flies the map to its place and
-  zooms in to street level, or keeps a closer zoom the user chose, and highlights the segment of
-  line leading to that log (for a place visited twice, the segment to this visit). Other markers
-  dim. A log without a place leaves the map where it is.
+  opened on a desktop), pans the map to its place at the zoom the map already has, as a travel
+  app's map does: the trip stays in view around it and nothing zooms in by itself. A place far
+  off screen is reached with a flight that eases out and back in to the same zoom. A place
+  already well in view is left where it is.
+- The move is an animation the eye can follow, longer for a longer way, up to a couple of
+  seconds, and it stays even when the device asks to reduce motion, since it only pans. On
+  arriving, the place's marker pulses once, except when the device asks to reduce motion.
+- The current log's marker stands out: a thicker ring and a stronger halo in its day's color.
+  Other markers stay as they are. The segment leading to the current log is highlighted (for a
+  place visited twice, the segment to this visit). A log without a place leaves the map where it
+  is.
 - Panning or zooming by hand is kept until the current log changes.
 - Opening a trip fits every place in view, clear of what overlaps the map. When the map's space
   changes (the desktop list narrows, the phone sheet opens), the current log's place stays in

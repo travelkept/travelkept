@@ -43,15 +43,24 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 /* The attribution stays readable above the sheet's overlap. */
 .map.compact .maplibregl-ctrl-bottom-left, .map.compact .maplibregl-ctrl-bottom-right { bottom: 20px; }
 .map-note { position: absolute; left: 12px; right: 12px; top: 72px; width: fit-content; margin: 0; font-size: 11px; color: var(--route); background: rgba(255, 255, 255, 0.85); padding: 2px 8px; border-radius: 10px; }
-.pin { position: absolute; width: 36px; height: 36px; padding: 0; transform: translate(-50%, -50%); border: 3px solid #fff; border-radius: 50%; background-size: cover; background-position: center; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3); cursor: pointer; transition: box-shadow 0.2s, opacity 0.2s; }
+.pin { position: absolute; width: 36px; height: 36px; padding: 0; transform: translate(-50%, -50%); border: 3px solid #fff; border-radius: 50%; background-size: cover; background-position: center; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3); cursor: pointer; transition: box-shadow 0.2s; }
 /* A pin is its photo, or blank, inside one ring in its day's color (set inline). The current pin adds a halo. */
 .pin.no-photo { background-color: #ffffff; }
 .pin.current { z-index: 1; }
-/* While a place is current, the other pins step back. */
-.pin.dim { opacity: 0.55; }
+/* The current log's pin stands out with a thicker ring; its halo is set inline in its day's color. */
+.pin.current { border-width: 5px; }
 /* On the real map MapLibre places the pin's marker, centred on the place. */
 .marker .pin { position: static; display: block; transform: none; }
 .marker.current { z-index: 1; }
+/* The current place's marker pulses once when the map arrives at it, unless the device reduces motion. */
+@keyframes pin-pulse { 50% { transform: scale(1.35); } }
+.marker .pin.arrived { animation: pin-pulse 0.6s ease-out 1; }
+@media (prefers-reduced-motion: reduce) { .marker .pin.arrived { animation: none; } }
+/* The card a pin selected on the map shows above it: its first log's day and date, and its name. */
+.pin-card { position: absolute; left: 50%; bottom: calc(100% + 12px); transform: translateX(-50%); display: flex; flex-direction: column; gap: 2px; padding: 6px 10px; border-radius: 10px; background: var(--surface); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25); white-space: nowrap; font-size: 12px; color: var(--muted); pointer-events: none; }
+.pin-card strong { font-size: 14px; color: var(--ink); }
+.pin-card.start { left: 0; transform: none; }
+.pin-card.end { left: auto; right: 0; transform: none; }
 
 .strip { position: absolute; left: 0; right: 0; bottom: 16px; display: flex; align-items: flex-start; gap: 14px; padding: 0 16px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; }
 .day { flex: 0 0 auto; display: flex; flex-direction: column; gap: 8px; padding-left: 10px; border-left: 1px solid #9aa7ae; }
