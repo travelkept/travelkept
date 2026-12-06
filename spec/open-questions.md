@@ -23,7 +23,7 @@ When an item is settled, remove it from here and record the outcome in that spec
   "Placing photos", are guesses. Tune them on a real trip's photos.
 - [ ] **When one nearby candidate is "clearly the likely one".** The rule for naming an inferred
   place without asking ([photo-import.md](features/photo-import.md), "Placing photos"). Tune it
-  on a real trip's photos against Google's nearby search.
+  on a real trip's photos against the points-of-interest service.
 - [ ] **Writing files in Safari.** Device storage writes through a writable file stream on the main
   thread ([trip-format.md](trip-format.md), "Where the folders live"); end-to-end tests run in
   Chromium only. Check on the Mac which Safari versions support it, and whether a worker is
@@ -57,6 +57,12 @@ When an item is settled, remove it from here and record the outcome in that spec
 - [ ] **Offline on real devices.** An installed app on Android and an iPhone home-screen app open
   and import photos in airplane mode ([platform.md](platform.md), "Working offline").
 
+- [ ] **The real map.** End-to-end tests draw a plain stand-in or fixture tiles, never
+  OpenFreeMap's own. Check by hand that the real OpenFreeMap map renders with its attribution,
+  credited once, with labels in the device's language, at phone and desktop sizes, and that a
+  trip viewed before going offline shows its streets offline ([map.md](features/map.md), "Map
+  provider").
+
 ## To decide
 
 - [ ] **Telling the user the app is ready offline.** Whether to show that the app's files are
@@ -74,10 +80,27 @@ When an item is settled, remove it from here and record the outcome in that spec
   device never keeps ([trip-format.md](trip-format.md), "Where the folders live"). Whether
   importing one should say they were left out.
 
-- [ ] **Default map provider for a fresh install.** Google Maps needs the user's key before the
-  map works at all; a key-free provider would let the app work on first open and offer Google as
-  an upgrade. Affects onboarding and [map.md](features/map.md), "Map provider". Depends on
-  whether a key-free provider's search is good enough for pasted Google Maps names.
+- [ ] **Default place search and points of interest.** Whether a key-free service is good enough
+  for names pasted from Google Maps ([map.md](features/map.md), "Adding a place by name"). Tried
+  December 2026 on Photon (OpenStreetMap data): names in the place's own language were found
+  (清水寺, 東京タワー, 台北101, 一蘭 渋谷); another language's name (東京鐵塔) and full addresses were
+  not. Google's place search, with the user's key, would cover both. Candidates without a key:
+  Photon for search, Overpass for points of interest.
+- [ ] **A trip spanning more than half the globe.** Places are unwrapped to the smallest arc
+  that holds them all, so on a trip around the world one segment between its far ends can run
+  the long way ([map.md](features/map.md), "Map and timeline together").
+- [ ] **Trips in mainland China.** Tried December 2026 on Photon: well-known places are found in
+  simplified Chinese (天安门, 故宫博物院, 外滩, 宽窄巷子) but not in traditional Chinese (天安門 finds
+  shops in Tokyo and Kaohsiung), and branches of a chain and full addresses are not found. A
+  search could also try the simplified form of what was typed. OpenStreetMap's data is in WGS-84,
+  as photo coordinates are, so photos line up with it; whether some phones sold in China record
+  shifted (GCJ-02) coordinates in photos is unchecked. Google is not reachable there; a Chinese
+  provider (Amap, Tianditu) would need the user's key and a datum conversion. Whether the hosted
+  copy is reachable from mainland China is unchecked ([map.md](features/map.md), "Map provider").
+- [ ] **If a free service stops or limits us.** OpenFreeMap, and later Photon and Overpass, are
+  free and promise nothing; Photon and Overpass count use per app, not per user. What to move to:
+  a self-hosted Protomaps or OpenFreeMap, a keyed provider the project pays for, or the user's own
+  key ([map.md](features/map.md), "Map provider").
 - [ ] **Moving testers' trips to a new address.** If the copy's address changes after alpha (to a
   custom domain), trips stay at the old one. Export and import move them today. Whether to
   offer a page that moves them ([platform.md](platform.md), "Hosting and keys").

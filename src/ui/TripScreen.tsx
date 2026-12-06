@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { timeline, type Day, type EstimateKind, type Entry, type Log, type LogId, type Place, type PlaceId } from "../domain";
-import { dayColor, formatDate, formatTime, formatTimes, withAlpha, formatSpan, plural } from "./format";
-import { fitToBox, type Box } from "./map-fit";
+import { routeSegments, timeline, type Day, type EstimateKind, type Entry, type Log, type LogId, type Place, type PlaceId } from "../domain";
+import { dayColor, formatDate, formatTime, formatTimes, formatSpan, plural } from "./format";
+import type { MapPin } from "./map-parts";
 import { coverIndex, type ShownPhoto } from "./shown-photos";
+import { TripMap } from "./TripMap";
 
 /** What the trip screen shows: each log's photos in time order. */
 export interface TripView {
@@ -59,9 +60,23 @@ export function TripScreen({ trip, tools, menu, panel, back }: { trip: TripView;
       ),
     [days, placeById, trip.photos],
   );
+  // One pin per place, showing the first log at it (spec/features/map.md, "Overview").
+  const pins = useMemo(() => {
+    const byPlace = new Map<PlaceId, MapPin>();
+    for (const card of cards) {
+      if (card.place && !byPlace.has(card.place.id)) {
+        byPlace.set(card.place.id, { place: card.place, name: placeName(card.place), cover: coverOf(card)?.url, day: card.day.number, date: formatDate(card.day.date, card.entry.dateShift) });
+      }
+    }
+    return [...byPlace.values()];
+  }, [cards]);
+  const segments = useMemo(() => routeSegments(days), [days]);
 
   const [currentId, setCurrentId] = useState<LogId | undefined>(cards[0]?.entry.log.id);
   const [openId, setOpenId] = useState<LogId | undefined>();
+  // Whether the current log was last chosen from a pin, which leaves the map where it is, rather
+  // than from the timeline, which flies the map to it (spec/features/map.md, "Map and timeline together").
+  const [chosenOnMap, setChosenOnMap] = useState(false);
   const strip = useRef<HTMLDivElement>(null);
   // While the row scrolls to a selected pin, the selection is the current log, not the cards
   // scrolled past, nor the card nearest the middle when that log cannot reach it. The hold ends
@@ -85,7 +100,10 @@ export function TripScreen({ trip, tools, menu, panel, back }: { trip: TripView;
       const distance = Math.abs(r.left + r.width / 2 - (box.left + box.width / 2));
       if (!best || distance < best.distance) best = { id: el.dataset.logId ?? "", distance };
     }
-    if (best && best.id !== currentId) setCurrentId(best.id as LogId);
+    if (best && best.id !== currentId) {
+      setCurrentId(best.id as LogId);
+      setChosenOnMap(false);
+    }
   };
 
   // Selecting a marker scrolls the timeline to the first log at that place.
@@ -97,6 +115,7 @@ export function TripScreen({ trip, tools, menu, panel, back }: { trip: TripView;
       ?.querySelector(`[data-log-id="${first.entry.log.id}"]`)
       ?.scrollIntoView(isList() ? { behavior: "smooth", block: "center" } : { behavior: "smooth", inline: "center", block: "nearest" });
     setCurrentId(first.entry.log.id);
+    setChosenOnMap(true);
     // With a log open, the map highlights the open one, so the selection must move it too.
     if (openId !== undefined) setOpenId(first.entry.log.id);
   };
@@ -118,7 +137,7 @@ export function TripScreen({ trip, tools, menu, panel, back }: { trip: TripView;
         {menu}
       </header>
 
-      <MapPlaceholder cards={cards} current={open ?? current} compact={open !== undefined} onSelect={showPlace} />
+      <TripMap pins={pins} segments={segments} current={(open ?? current)?.entry.log} follow={!chosenOnMap} compact={open !== undefined} onSelect={showPlace} />
 
       {tools && <div className="trip-tools">{tools}</div>}
 
@@ -137,7 +156,7 @@ export function TripScreen({ trip, tools, menu, panel, back }: { trip: TripView;
               {cards
                 .filter((c) => c.day === day)
                 .map((card) => (
-                  <LogCard key={card.entry.log.id} card={card} current={card.entry.log.id === currentId} onOpen={() => { setOpenId(card.entry.log.id); setCurrentId(card.entry.log.id); }} />
+                  <LogCard key={card.entry.log.id} card={card} current={card.entry.log.id === currentId} onOpen={() => { setOpenId(card.entry.log.id); setCurrentId(card.entry.log.id); setChosenOnMap(false); }} />
                 ))}
             </div>
           </section>
@@ -291,82 +310,5 @@ function LogSheet({ card, onClose }: { card: Card; onClose: () => void }) {
         )}
       </div>
     </section>
-  );
-}
-
-/**
- * Stands in for the real map until the map provider exists: places drawn at their coordinates on
- * a plain background with the real map's projection and scale, joined in log order
- * (spec/features/map.md).
- */
-function MapPlaceholder({ cards, current, compact, onSelect }: {
-  cards: Card[];
-  current: Card | undefined;
-  compact: boolean;
-  onSelect: (id: PlaceId) => void;
-}) {
-  const route = cards.flatMap((c) => (c.place ? [c.place] : []));
-  const pins = [...new Map(route.map((p) => [p.id, p])).values()];
-  const firstAt = (id: PlaceId) => cards.find((c) => c.place?.id === id);
-
-  // Refit whenever the map area changes size, as a real map's fit-to-bounds would. The space kept
-  // clear at each edge comes from the stylesheet, which knows what overlaps the map.
-  const area = useRef<HTMLDivElement>(null);
-  const [box, setBox] = useState<Box | undefined>();
-  useEffect(() => {
-    const el = area.current;
-    if (!el) return;
-    const measure = () => {
-      const style = getComputedStyle(el);
-      const px = (name: string) => parseFloat(style.getPropertyValue(name)) || 0;
-      setBox({
-        width: el.clientWidth,
-        height: el.clientHeight,
-        inset: { top: px("--fit-top"), right: px("--fit-side"), bottom: px("--fit-bottom"), left: px("--fit-side") },
-      });
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(el);
-    return () => { observer.disconnect(); };
-  }, []);
-  const fitted = box ? fitToBox(pins, box) : [];
-  const at = new Map(pins.map((p, i) => [p.id, fitted[i]]));
-
-  return (
-    <div ref={area} className={compact ? "map compact" : "map"} aria-label="Map">
-      <svg className="route" viewBox={`0 0 ${String(box?.width ?? 0)} ${String(box?.height ?? 0)}`} aria-hidden="true">
-        <polyline
-          points={route.flatMap((p) => { const q = at.get(p.id); return q ? [`${String(q.x)},${String(q.y)}`] : []; }).join(" ")}
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.5"
-          strokeLinecap="round"
-          strokeDasharray="0.5 6"
-        />
-      </svg>
-      {pins.map((p) => {
-        // A pin shows the cover of the first log at its place (spec/features/map.md, "Overview").
-        // It carries no estimate mark: a place always comes from photos with coordinates.
-        const first = firstAt(p.id);
-        const photo = first && coverOf(first)?.url;
-        const isCurrent = current?.place?.id === p.id;
-        const color = dayColor(first?.day.number ?? 1);
-        const point = at.get(p.id);
-        if (!point) return null;
-        return (
-          <button
-            key={p.id}
-            type="button"
-            className={`pin${isCurrent ? " current" : ""}${photo ? "" : " no-photo"}`}
-            style={{ left: `${String(point.x)}px`, top: `${String(point.y)}px`, backgroundImage: photo ? `url("${photo}")` : undefined, borderColor: color, boxShadow: isCurrent ? `0 0 0 6px ${withAlpha(color, 0.35)}, 0 2px 6px rgba(0, 0, 0, 0.3)` : undefined }}
-            aria-label={placeName(p)}
-            aria-current={isCurrent ? "location" : undefined}
-            onClick={() => { onSelect(p.id); }}
-          />
-        );
-      })}
-      <span className="map-note">Map placeholder</span>
-    </div>
   );
 }

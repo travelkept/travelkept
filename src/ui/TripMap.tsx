@@ -1,0 +1,292 @@
+import { AttributionControl, LngLat, Map as MapLibre, Marker, setWorkerUrl, type GeoJSONSource } from "maplibre-gl";
+import "maplibre-gl/dist/maplibre-gl.css";
+import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { unwrapLongitudes, type Log, type PlaceId, type RouteSegment } from "../domain";
+import type { BaseMap } from "../providers";
+import type { ErrorReport } from "./ErrorNotice";
+import { loadBaseMap, routeData, type Spot } from "./map-drawing";
+import { moveDuration } from "./map-motion";
+import { PinButton, readInsets, type Insets, type MapPin } from "./map-parts";
+import { PlainMap } from "./PlainMap";
+
+// MapLibre looks for its worker beside its own module, where neither the development server nor
+// the build puts it, so it is told the address the build gave the file.
+setWorkerUrl(workerUrl);
+
+/** What drawing the map needs; the composition root chooses it. */
+export interface MapSetup {
+  /** The streets and labels under the markers. */
+  base: BaseMap;
+  /** What the map falls back to when the base map cannot load. */
+  plain: BaseMap;
+  /** The name fields to label places with, the device's language first. */
+  labels: readonly string[];
+  /** Whether this browser can draw the map at all. */
+  canDraw: boolean;
+  isOnline: () => boolean;
+}
+
+/** The map's setup, and where a map that fails to load reports it. */
+type MapEnv = MapSetup & { onError: (report: ErrorReport) => void };
+
+export const MapContext = createContext<MapEnv | undefined>(undefined);
+
+interface MapProps {
+  pins: MapPin[];
+  segments: RouteSegment[];
+  /** The current log, whose place the map shows (spec/features/timeline.md, "Following the map"). */
+  current: Log | undefined;
+  /** The current log was made current from the timeline, so the map flies to it; from a pin, it stays. */
+  follow: boolean;
+  /** A log is open, so the map is smaller. */
+  compact: boolean;
+  onSelect: (id: PlaceId) => void;
+}
+
+/** The trip's map: drawn with MapLibre, or the plain drawing where the browser cannot. */
+export function TripMap({ pins, segments, current, follow, compact, onSelect }: MapProps) {
+  const setup = useContext(MapContext);
+  if (!setup) throw new Error("TripMap is used outside a MapContext");
+  // A log whose place is not among the pins, such as one pointing at a deleted place, has none.
+  const currentPlace = pins.find((p) => p.place.id === current?.placeId)?.place.id;
+  return setup.canDraw
+    ? <LibreMap pins={pins} segments={segments} current={current} follow={follow} currentPlace={currentPlace} compact={compact} onSelect={onSelect} setup={setup} />
+    : <PlainMap pins={pins} segments={segments} currentPlace={currentPlace} compact={compact} onSelect={onSelect} />;
+}
+
+/** The closest the map fits places on opening, a few streets around a place. */
+const FIT_MAX_ZOOM = 15;
+
+/** The shift from the map's centre to the centre of the part clear of what overlaps it. */
+const offsetFor = (i: Insets): [number, number] => [(i.left - i.right) / 2, (i.top - i.bottom) / 2];
+
+/** The copy of a longitude nearest the map's centre, the one a pin is drawn at. */
+const nearCentre = (map: MapLibre, lng: number) => lng + 360 * Math.round((map.getCenter().lng - lng) / 360);
+
+/**
+ * Whether `spot` is on screen, clear of the insets, which already leave room for its pin. A pixel
+ * of slack, since fitting places puts the outermost right on the insets' edge.
+ */
+function inView(map: MapLibre, el: HTMLElement, spot: Spot, i: Insets): boolean {
+  const p = map.project([nearCentre(map, spot[0]), spot[1]]);
+  return p.x >= i.left - 1 && p.x <= el.clientWidth - i.right + 1 && p.y >= i.top - 1 && p.y <= el.clientHeight - i.bottom + 1;
+}
+
+/** Fits every place in view inside `padding`, a few streets around at the closest. */
+function fitPlaces(map: MapLibre, spots: Iterable<Spot>, padding: Insets) {
+  const all = [...spots];
+  if (all.length === 0) return;
+  const lngs = all.map(([lng]) => lng), lats = all.map(([, lat]) => lat);
+  map.fitBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]], { padding, maxZoom: FIT_MAX_ZOOM, animate: false });
+}
+
+/** A small chevron, pointing along the line, drawn here so the direction needs nothing fetched. */
+function arrowImage(): ImageData | undefined {
+  const size = 24;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = size;
+  const g = canvas.getContext("2d");
+  if (!g) return undefined;
+  g.lineWidth = 4;
+  g.lineCap = g.lineJoin = "round";
+  g.beginPath();
+  g.moveTo(9, 6);
+  g.lineTo(15, 12);
+  g.lineTo(9, 18);
+  g.stroke();
+  return g.getImageData(0, 0, size, size);
+}
+
+/**
+ * The map drawn with MapLibre from the base map (spec/features/map.md). Pins are the same buttons
+ * as the plain drawing, placed as MapLibre markers; the lines are a layer of the map's own.
+ */
+function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSelect, setup }: MapProps & {
+  currentPlace: PlaceId | undefined;
+  setup: MapEnv;
+}) {
+  const area = useRef<HTMLDivElement>(null);
+  const [map, setMap] = useState<MapLibre>();
+
+  // Where each place is drawn, longitudes unwrapped so a trip across the date line is one piece
+  // and its lines take the short way. Keyed on the places alone, so a cover loading later never
+  // moves the map.
+  const placesKey = pins.map((p) => `${p.place.id}@${String(p.place.lat)},${String(p.place.lng)}`).join("|");
+  const spots = useMemo(() => {
+    const lngs = unwrapLongitudes(pins.map((p) => p.place));
+    return new Map(pins.map((p, i): [PlaceId, Spot] => [p.place.id, [lngs[i] ?? p.place.lng, p.place.lat]]));
+  }, [placesKey]);
+  const route = useMemo(() => routeData(segments, spots, current?.id), [segments, spots, current?.id]);
+
+  // What the map's own event handlers read, kept current on every render.
+  const latest = useRef({ spots, route, currentPlace });
+  useLayoutEffect(() => { latest.current = { spots, route, currentPlace }; });
+  // Whether the map still shows every place, as on opening, or has been flown to the current
+  // place or moved by hand since.
+  const framing = useRef<"all" | "moved">("all");
+  const measuring = useRef(false);
+
+  useEffect(() => {
+    const el = area.current;
+    if (!el) return;
+    const m = new MapLibre({
+      container: el,
+      attributionControl: false,
+      // MapLibre names its canvas "Map", which would make two; the region around it is the map.
+      locale: { "Map.Title": "Streets and places" },
+    });
+    // Credited as the base map's terms ask, readable at every size: MapLibre folds it behind a
+    // button on a narrow map.
+    m.addControl(new AttributionControl({ customAttribution: setup.base.attribution }));
+
+    const insets = () => readInsets(el);
+    // When the map's space changes (spec/features/map.md, "Map and timeline together"), a map
+    // still showing every place is refitted. Otherwise it stays where it is, so the zoom and a pan
+    // by hand are kept, and moves only to bring the current place back once it has left the view.
+    const keepInView = () => {
+      const { currentPlace: id, spots: all } = latest.current;
+      const i = insets();
+      if (framing.current === "all") {
+        fitPlaces(m, all.values(), i);
+        return;
+      }
+      const spot = id && all.get(id);
+      if (!spot || inView(m, el, spot, i)) return;
+      m.easeTo({ center: [nearCentre(m, spot[0]), spot[1]], offset: offsetFor(i), duration: 0 });
+    };
+    // Moved by hand: a drag or a pinch starts its move with the input event; a wheel zoom starts
+    // without one, so its own event says so.
+    m.on("movestart", (e) => { if (e.originalEvent) framing.current = "moved"; });
+    m.on("wheel", () => { framing.current = "moved"; });
+    // Tapping the map closes a pin's card. A tap on a pin is the pin's, not the map's.
+    m.on("click", (e) => {
+      const target = e.originalEvent.target;
+      if (!(target instanceof Element && target.closest(".marker"))) setCard(undefined);
+    });
+    // A flight under way ends on the current place anyway; whether it is still in view is checked
+    // once it lands.
+    let resizedInFlight = false;
+    m.on("resize", () => {
+      // A move about to start measures the map itself first; it takes care of what is in view.
+      if (measuring.current) return;
+      if (m.isMoving()) resizedInFlight = true;
+      else keepInView();
+    });
+    m.on("moveend", () => {
+      if (!resizedInFlight) return;
+      resizedInFlight = false;
+      keepInView();
+    });
+
+    void loadBaseMap(m, { ...setup, route: () => latest.current.route, arrow: arrowImage() });
+    setMap(m);
+    return () => { m.remove(); };
+  }, [setup]);
+
+  // Each place's pin, rendered by React into an element MapLibre moves with the map.
+  const [anchors, setAnchors] = useState<[PlaceId, HTMLElement][]>([]);
+  useEffect(() => {
+    if (!map) return;
+    const markers = [...spots].map(([id, spot]): [PlaceId, Marker] => {
+      const el = document.createElement("div");
+      el.className = "marker";
+      return [id, new Marker({ element: el }).setLngLat(spot).addTo(map)];
+    });
+    setAnchors(markers.map(([id, marker]) => [id, marker.getElement()]));
+    return () => { for (const [, marker] of markers) marker.remove(); };
+  }, [map, spots]);
+  // The current pin sits above the others.
+  useEffect(() => {
+    for (const [id, el] of anchors) el.classList.toggle("current", id === currentPlace);
+  }, [anchors, currentPlace]);
+
+  // Opening a trip fits every place in view, clear of what overlaps the map.
+  useEffect(() => {
+    if (!map || !area.current) return;
+    fitPlaces(map, spots.values(), readInsets(area.current));
+    framing.current = "all";
+  }, [map, spots]);
+
+  useEffect(() => {
+    void map?.getSource<GeoJSONSource>("route")?.setData(route);
+  }, [map, route]);
+
+  // The place whose card shows above its pin, after it was selected on the map, and which way the
+  // card leans so a pin near a side of the map keeps its card inside it.
+  const [card, setCard] = useState<{ id: PlaceId; lean: "start" | "middle" | "end" }>();
+  // Selecting a pin shows its card, and selecting it again closes it.
+  const select = (id: PlaceId) => {
+    const spot = spots.get(id), el = area.current;
+    if (card?.id === id || !map || !spot || !el) setCard(undefined);
+    else {
+      const x = map.project([nearCentre(map, spot[0]), spot[1]]).x / el.clientWidth;
+      setCard({ id, lean: x < 1 / 3 ? "start" : x > 2 / 3 ? "end" : "middle" });
+    }
+    onSelect(id);
+  };
+  // The place the map last arrived at, whose pin pulses once.
+  const [arrived, setArrived] = useState<PlaceId>();
+  const moves = useRef(0);
+
+  // A log made current from the timeline pans the map to its place at the zoom it has, as a travel
+  // app's map does (spec/features/map.md, "Map and timeline together"): a place well in view is left
+  // where it is, one far off is reached with a flight that eases out and back to the same zoom, at a
+  // pace the eye can follow. Its pin pulses on arrival. The pan stays when the device asks to
+  // reduce motion, since it only pans. One chosen from its pin leaves the map where it is: the pin
+  // was in view where it was tapped. The log the trip opens on is not one either: opening shows
+  // every place. A log without a place leaves the map where it is.
+  const shownLog = useRef(current?.id);
+  useEffect(() => {
+    const el = area.current;
+    if (!map || !el || current?.id === shownLog.current) return;
+    shownLog.current = current?.id;
+    setArrived(undefined);
+    const spot = follow && currentPlace ? spots.get(currentPlace) : undefined;
+    if (!spot) return;
+    const move = ++moves.current;
+    const arrive = () => { if (move === moves.current) setArrived(currentPlace); };
+    // Opening a log can have just resized the map, before MapLibre noticed. A map still showing
+    // every place is refitted to its new size first, as any resize would; one moved since stays
+    // put, so a far place is reached by the pan below rather than a jump.
+    measuring.current = true;
+    map.resize();
+    measuring.current = false;
+    const padding = readInsets(el);
+    if (framing.current === "all") fitPlaces(map, spots.values(), padding);
+    if (inView(map, el, spot, padding)) {
+      arrive();
+      return;
+    }
+    framing.current = "moved";
+    const centre = new LngLat(nearCentre(map, spot[0]), spot[1]);
+    const screens = map.project(centre).dist(map.project(map.getCenter())) / el.clientWidth;
+    map.flyTo({ center: centre, zoom: map.getZoom(), offset: offsetFor(padding), duration: moveDuration(screens), essential: true });
+    if (map.isMoving()) map.once("moveend", arrive);
+    else arrive();
+  }, [map, current, currentPlace, spots, follow]);
+
+  const pinById = new Map(pins.map((p) => [p.place.id, p]));
+  return (
+    <div className={compact ? "map compact" : "map"} aria-label="Map">
+      <div ref={area} className="map-canvas" />
+      {anchors.map(([id, el]) => {
+        const pin = pinById.get(id);
+        return pin && createPortal(
+          <>
+            <PinButton pin={pin} current={id === currentPlace} pulse={id === arrived} onSelect={select} />
+            {id === card?.id && (
+              <div className={`pin-card ${card.lean}`}>
+                <span>{`Day ${String(pin.day)} · ${pin.date}`}</span>
+                <strong>{pin.name}</strong>
+              </div>
+            )}
+          </>,
+          el,
+          id,
+        );
+      })}
+    </div>
+  );
+}

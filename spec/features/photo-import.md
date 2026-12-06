@@ -55,8 +55,8 @@ point with an address is the fallback, not the goal.
   place already in the trip, the visit's log points at that place. Two visits to the same hotel
   share its place.
 - **Otherwise a new place**, marked as inferred so the user can tell it from a place they chose.
-  The map provider is asked for points of interest near the visit, such as sights, restaurants and
-  shops ([map.md](map.md), "Map provider"):
+  The points-of-interest service is asked for points of interest near the visit, such as sights,
+  restaurants and shops ([map.md](map.md), "Map provider"):
   - When exactly one candidate is close and clearly the likely one, the place takes its name.
   - Otherwise the place stays unnamed and the to-do list offers the nearest few candidates, nearest
     first, with their kind and distance. Photo coordinates are often tens of meters off, and a

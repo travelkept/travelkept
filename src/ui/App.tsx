@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { UpdateSource } from "../platform";
 import type { ListedTrip } from "../storage";
 import "./app.css";
 import { Device, type DeviceServices } from "./Device";
 import { ErrorNotice, errorReport, type ErrorReport } from "./ErrorNotice";
+import { MapContext, type MapSetup } from "./TripMap";
 import { TripScreen, type TripView } from "./TripScreen";
 import { UpdateNotice, type Track } from "./UpdateNotice";
 
@@ -17,9 +18,10 @@ export type Start =
   /** The device's storage, with the trips it holds. */
   | { kind: "device"; services: DeviceServices; trips: ListedTrip[] };
 
-export function App({ start, updates }: { start: Start; updates: UpdateSource }) {
+export function App({ start, updates, map }: { start: Start; updates: UpdateSource; map: MapSetup }) {
   const [later, setLater] = useState<ErrorReport[]>([]);
   const add = useCallback((r: ErrorReport) => { setLater((rs) => [...rs, r]); }, []);
+  const mapEnv = useMemo(() => ({ ...map, onError: add }), [map, add]);
   const [updateReady, setUpdateReady] = useState(false);
   // How many imports, exports and deletes are running, so Reload never cuts one off.
   const [running, setRunning] = useState(0);
@@ -72,17 +74,17 @@ export function App({ start, updates }: { start: Start; updates: UpdateSource })
       );
     case "demo":
       return (
-        <>
+        <MapContext value={mapEnv}>
           <TripScreen trip={start.trip} />
           {notices}
-        </>
+        </MapContext>
       );
     case "device":
       return (
-        <>
+        <MapContext value={mapEnv}>
           <Device services={start.services} initialTrips={start.trips} checkForUpdate={updates.checkForUpdate} onError={add} track={track} />
           {notices}
-        </>
+        </MapContext>
       );
   }
 }

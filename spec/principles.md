@@ -90,9 +90,11 @@ upgrade for phone-side import, not a prerequisite.
 
 ### Keys belong to the user
 
-Access to Google Maps and Google Drive needs API keys and OAuth credentials. These are the user's,
-entered in settings, never bundled with the app. This keeps the project free of billing risk and
-lets anyone host a copy. The map layer stays replaceable so a key-free map can be offered later.
+The map needs no key: it is drawn from a free, key-free service by default
+([map.md](features/map.md), "Map provider"). Optional services, such as Google's place search or
+Google Drive, need API keys and OAuth credentials. These are the user's, entered in settings,
+never bundled with the app. This keeps the project free of billing risk and lets anyone host a
+copy.
 
 ### The timeline is the product
 

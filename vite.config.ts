@@ -6,6 +6,11 @@ export default defineConfig({
   // Relative paths, so the build runs at an origin's root or in a folder of it
   // (spec/platform.md, "Hosting and keys", "Any path works").
   base: "./",
+  build: {
+    // The licence of every bundled package, MapLibre GL JS's BSD notice among them, goes with
+    // every copy of the build.
+    license: { fileName: "licenses.md" },
+  },
   plugins: [
     react(),
     // The service worker that keeps every file of the build for offline use (spec/platform.md,
@@ -21,6 +26,32 @@ export default defineConfig({
         globPatterns: ["**/*"],
         navigateFallback: "index.html",
         cleanupOutdatedCaches: true,
+        // The map background already seen, kept up to a bounded amount so a trip viewed online
+        // shows its map offline (spec/platform.md, "Working offline"), which OpenFreeMap's terms
+        // allow (spec/features/map.md, "Map provider"). The style and its tile list change when
+        // OpenFreeMap publishes new tiles, so they come from the network when it answers; tiles,
+        // fonts and icons at an address never change, so a kept copy is used first.
+        runtimeCaching: [
+          {
+            urlPattern: /^https:\/\/tiles\.openfreemap\.org\/(styles\/[^/]+|planet)\/?$/,
+            handler: "NetworkFirst",
+            options: {
+              cacheName: "map-style",
+              networkTimeoutSeconds: 5,
+              expiration: { maxEntries: 10, maxAgeSeconds: 60 * 60 * 24 * 90 },
+            },
+          },
+          {
+            urlPattern: /^https:\/\/tiles\.openfreemap\.org\//,
+            handler: "CacheFirst",
+            options: {
+              cacheName: "map-tiles",
+              // NOTE: about 50 MB at a typical 10 kB a tile. Enough for a few trips' areas at the
+              // zooms they were viewed at; raise it if trips viewed before a flight show gaps.
+              expiration: { maxEntries: 5000, maxAgeSeconds: 60 * 60 * 24 * 90 },
+            },
+          },
+        ],
       },
       devOptions: { enabled: false },
     }),

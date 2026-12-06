@@ -3,10 +3,12 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import type { TripId } from "./domain";
-import { browserUpdates, deviceStorageTop, deviceZone, keepStorage, noUpdates, readyUpdates, watchInstallOffers } from "./platform";
-import { readPhoto, writeCopy } from "./providers";
+import {
+  browserUpdates, canDrawMap, deviceLanguage, deviceStorageTop, deviceZone, isOnline, keepStorage, labelLanguages, noUpdates, readyUpdates, watchInstallOffers,
+} from "./platform";
+import { openFreeMap, plainMap, readPhoto, writeCopy } from "./providers";
 import { TripStore, deviceFolder } from "./storage";
-import { App, errorReport, type Start } from "./ui";
+import { App, errorReport, type MapSetup, type Start } from "./ui";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("index.html has no #root element");
@@ -21,6 +23,17 @@ watchInstallOffers();
 const updates = import.meta.env.DEV
   ? new URLSearchParams(location.search).has("update-ready") ? readyUpdates() : noUpdates()
   : browserUpdates();
+
+// The map is OpenFreeMap's (spec/features/map.md, "Map provider"). The development server's e2e
+// mode draws the plain one instead, so end-to-end tests reach no network; a production build is
+// never in that mode.
+const map: MapSetup = {
+  base: import.meta.env.DEV && import.meta.env.MODE === "e2e" ? plainMap() : openFreeMap(),
+  plain: plainMap(),
+  labels: labelLanguages(deviceLanguage()),
+  canDraw: canDrawMap(),
+  isOnline,
+};
 
 async function load(): Promise<Start> {
   // Development builds show the demo trip at "/?demo", leaving "/" to the device's own trips so
@@ -55,7 +68,7 @@ async function load(): Promise<Start> {
 function render(start: Start) {
   createRoot(container).render(
     <StrictMode>
-      <App start={start} updates={updates} />
+      <App start={start} updates={updates} map={map} />
     </StrictMode>,
   );
 }

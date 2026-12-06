@@ -116,13 +116,16 @@ used for 7 days, but keeps an installed app's storage.
 ## Working offline
 
 Once the app has been opened online, it opens and works with no network, in the browser and
-installed ([principles.md](principles.md), "Offline first"). Nothing the app does needs the
-network today: importing photos, the zone table, export and import all run on the device.
+installed ([principles.md](principles.md), "Offline first"). Importing photos, the zone table,
+export and import all run on the device. Only the map's background (streets, labels) comes from
+the network, and markers and lines never do.
 
 - **What is kept.** A service worker keeps the app's own files at its own address: its page,
-  code, styles, manifest and icons, every file of the build. Nothing else goes through it; trips
-  and photos are already in the device's storage. None in development, so nothing is served
-  stale while working on the app.
+  code, styles, manifest and icons, every file of the build. It also keeps, up to a bounded
+  amount, the map background already seen ([map.md](features/map.md), "Map provider"), so a trip
+  viewed online shows its map offline. Trips and photos never go through it; they are already in
+  the device's storage. None in development, so nothing is served stale while working on the
+  app.
 - **When a new version arrives.** The app checks for one when it starts and every hour while it
   is open. A new version downloads in the background and then waits. A notice says "A new version
   is ready" with "Reload". It starts only when the user presses Reload, or once every window of
@@ -156,8 +159,8 @@ way, at its own address; it is a first-class way to run the app.
   announced widely.
 - **Any path works.** The app refers to its own files by relative paths, so it runs at an
   origin's root or in a folder of it, without knowing which.
-- **No secret is built in.** The app needs a Google Maps API key and a Google OAuth client for
-  Drive. Both are the user's, entered in the app's settings, kept on their device, and never in
+- **No secret is built in.** The map needs no key. Optional services need one, such as Google's
+  place search or a Google OAuth client for Drive. These are the user's, entered in the app's settings, kept on their device, and never in
   the source, the build or the hosted copy ([principles.md](principles.md), "Keys belong to the
   user"). The build reads no environment variable that could hold one, and is checked for keys.
 - **The demo trip is not in the build.** It is for development only.
