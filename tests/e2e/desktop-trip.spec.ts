@@ -1,4 +1,6 @@
 import { expect, test } from "@playwright/test";
+import { logById, titleButton } from "./card-helpers";
+import { pin } from "./map-helpers";
 
 // Layout D on a desktop with the demo trip (tests/demo-trip.ts), which development builds show at
 // "/?demo"; spec/features/timeline.md, "Layout".
@@ -33,45 +35,37 @@ test("keeps the day heading in view while its day scrolls", async ({ page }) => 
   // Scrolling the list beside the map does not change the current log
   // (spec/features/timeline.md, "Following the map"). Wait for the scroll event to arrive first.
   await page.waitForTimeout(500);
-  await expect(page.getByRole("button", { name: "Nara Park", exact: true })).toHaveAttribute("aria-current", "location");
-  await expect(page.getByRole("button", { name: "Uji", exact: true })).not.toHaveAttribute("aria-current", "location");
+  await expect(pin(page, "Nara Park")).toHaveAttribute("aria-current", "location");
+  await expect(pin(page, "Uji")).not.toHaveAttribute("aria-current", "location");
 });
 
-test("opens a log beside a narrowed list, and restores the list on close", async ({ page }) => {
+// "Each log is a card shown in full; there is nothing to open": the list keeps its width, every
+// time and photo count stays, and no panel opens beside it.
+test("shows every log in full in a list that keeps its width when a card is clicked", async ({ page }) => {
   await page.goto("/?demo");
   const before = (await list(page).boundingBox())?.width ?? 0;
-  await page.locator('[data-log-id="arrive"]').click();
-  const sheet = page.getByRole("dialog", { name: "Honolulu Airport" });
-  await expect(sheet).toContainText("-1 day");
+  await expect(logById(page, "haneda")).toContainText("10:00");
+  await expect(logById(page, "nara").locator(".photo-count")).toHaveText("2 photos");
+  await expect(logById(page, "arrive")).toContainText("Landed the evening before we left Tokyo.");
 
-  const listBox = await list(page).boundingBox();
-  const sheetBox = await sheet.boundingBox();
-  const mapBox = await page.getByLabel("Map", { exact: true }).boundingBox();
-  if (!listBox || !sheetBox || !mapBox) throw new Error("list, log or map is not rendered");
-  expect(listBox.width).toBeLessThan(before);
-  // The narrowed list drops photo counts but keeps every time, including on a log without photos.
-  await expect(page.locator('[data-log-id="haneda"]')).toContainText("10:00");
-  await expect(page.locator('[data-log-id="nara"] .photo-count')).toBeHidden();
-  // List, then the opened log right beside it, then the map.
-  expect(Math.abs(listBox.x + listBox.width - sheetBox.x)).toBeLessThan(2);
-  expect(sheetBox.x + sheetBox.width).toBeLessThanOrEqual(mapBox.x + 1);
-  await expect(page.getByRole("button", { name: "Honolulu Airport", exact: true })).toHaveAttribute("aria-current", "location");
-  await page.screenshot({ path: test.info().outputPath("desktop-open.png"), animations: "disabled" });
+  await titleButton(logById(page, "arrive"), "Honolulu Airport").click();
 
-  await sheet.getByRole("button", { name: "Close" }).click();
-  await expect(sheet).toBeHidden();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(logById(page, "arrive")).toHaveAttribute("aria-current", "true");
+  await expect(pin(page, "Honolulu Airport")).toHaveAttribute("aria-current", "location");
   expect((await list(page).boundingBox())?.width).toBe(before);
+  await expect(logById(page, "nara").locator(".photo-count")).toBeVisible();
 });
 
 test("selecting a place on the map scrolls the list to it", async ({ page }) => {
   await page.goto("/?demo");
-  await page.getByRole("button", { name: "Waimea Bay", exact: true }).click();
+  await pin(page, "Waimea Bay").click();
   await expect(page.locator('[data-log-id="waimea"]')).toBeInViewport();
+  await expect(logById(page, "waimea")).toHaveAttribute("aria-current", "true");
 });
 
-// On a desktop, scrolling the list never changes the current log; selecting a pin or opening an
-// entry does (spec/features/timeline.md, "Following the map").
-const pin = (page: import("@playwright/test").Page, name: string) => page.getByRole("button", { name, exact: true });
+// On a desktop, scrolling the list never changes the current log; selecting a pin or clicking a
+// card does (spec/features/timeline.md, "Following the map").
 
 test("keeps a selected pin's log current when the list is scrolled", async ({ page }) => {
   await page.goto("/?demo");
@@ -89,20 +83,20 @@ test("keeps a selected pin's log current when the list is scrolled", async ({ pa
   await expect(pin(page, "Nara Park")).not.toHaveAttribute("aria-current", "location");
 });
 
-test("keeps an opened log current after it is closed and the list is scrolled", async ({ page }) => {
+test("keeps a clicked card's log current when the list is scrolled", async ({ page }) => {
   await page.goto("/?demo");
-  await page.locator('[data-log-id="waimea"]').click();
-  const sheet = page.getByRole("dialog", { name: "Waimea Bay" });
-  await sheet.getByRole("button", { name: "Close" }).click();
-  await expect(sheet).toBeHidden();
+  await titleButton(logById(page, "waimea"), "Waimea Bay").click();
+  await expect(logById(page, "waimea")).toHaveAttribute("aria-current", "true");
   await expect(pin(page, "Waimea Bay")).toHaveAttribute("aria-current", "location");
 
   await list(page).evaluate((el) => { el.scrollTop = 0; });
   await page.waitForTimeout(500);
   await expect(pin(page, "Waimea Bay")).toHaveAttribute("aria-current", "location");
+  await expect(logById(page, "waimea")).toHaveAttribute("aria-current", "true");
+  await expect(logById(page, "nara")).not.toHaveAttribute("aria-current", "true");
 });
 
-test("opening a log without a place marks no pin", async ({ page }) => {
+test("making a log without a place current marks no pin", async ({ page }) => {
   const json = {
     schemaVersion: 1,
     trip: { id: "note", name: "Note", homeZone: "Asia/Tokyo" },
@@ -127,8 +121,9 @@ test("opening a log without a place marks no pin", async ({ page }) => {
   await page.goto("/?trip=note");
   await expect(pin(page, "Temple")).toHaveAttribute("aria-current", "location");
 
-  await page.locator('[data-log-id="note"]').click();
-  await expect(page.getByRole("dialog")).toBeVisible();
+  await titleButton(logById(page, "note"), "Note").click();
+  await expect(logById(page, "note")).toHaveAttribute("aria-current", "true");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 
   await expect(page.locator('[aria-current="location"]')).toHaveCount(0);
 });

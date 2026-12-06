@@ -1,5 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { mainPhoto, shownImage, widthOf } from "./card-helpers";
 import { createTrip, createTripAndImport, expectCardMeta, expectedLogs, fixtureBytes, fixturePaths, importFiles, logCard, logOf, spots } from "./import-helpers";
+import { isPhone, pin } from "./map-helpers";
 
 // One log per visit, as a user meets it: spec/features/photo-import.md, "Placing photos" ("Visits",
 // "One log per visit", "No coordinates", "Photos that cannot be placed", "A photo whose time came
@@ -50,44 +52,54 @@ test("keeps a photo whose time came from the file in a card of its own", async (
   await expectCardMeta(logCard(page, logOf("no-metadata.jpg")), logOf("no-metadata.jpg"));
 });
 
-// "Marks in the timeline": opened, estimated photos are marked on their thumbnails, and the one
-// shown carries an "Estimated" tag that explains, when tapped, why it was placed there.
-// timeline.md, "Layout": the photo shown large has its own time beside its position.
-test("opens a visit with every photo, marking the estimated one and explaining it on request", async ({ page }) => {
+// "Marks in the timeline": estimated photos are marked on their thumbnails, and the one shown
+// carries an "Estimated" tag that explains, when tapped, why it was placed there; on a phone in the
+// opened log, on a desktop in the card itself. timeline.md, "Layout": the photo shown large has
+// its own time beside its position.
+test("shows a visit with every photo, marking the estimated one and explaining it on request", async ({ page }) => {
   await importAll(page);
-  await logCard(page, logOf("no-gps.jpg")).click();
-  const sheet = page.getByRole("dialog", { name: unnamed(spots.A) });
-  await expect(sheet).toBeVisible();
+  const card = logCard(page, logOf("no-gps.jpg"));
+  let where: Locator = card;
+  if (isPhone()) {
+    await card.click();
+    where = page.getByRole("dialog", { name: unnamed(spots.A) });
+    await expect(where).toBeVisible();
+  } else {
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  }
 
-  const thumbs = sheet.getByRole("button", { name: /^Show photo \d+, \d\d:\d\d/ });
+  const thumbs = where.getByRole("button", { name: /^Show photo \d+, \d\d:\d\d/ });
   await expect(thumbs).toHaveCount(5);
-  const estimated = sheet.getByRole("button", { name: /^Show photo \d+, \d\d:\d\d, estimated$/ });
+  const estimated = where.getByRole("button", { name: /^Show photo \d+, \d\d:\d\d, estimated$/ });
   await expect(estimated).toHaveCount(1);
   await expect(estimated).toHaveAccessibleName(/^Show photo \d+, 10:20, estimated$/);
   for (const time of ["10:00", "10:10", "10:30", "10:40"]) {
-    await expect(sheet.getByRole("button", { name: new RegExp(`^Show photo \\d+, ${time}$`) })).toHaveCount(1);
+    await expect(where.getByRole("button", { name: new RegExp(`^Show photo \\d+, ${time}$`) })).toHaveCount(1);
   }
 
-  // It opens on the cover, placed from its own coordinates: no tag.
-  await expect(sheet).toContainText(/10:00 · \d \/ 5/);
-  await expect(sheet.getByRole("button", { name: "Estimated", exact: true })).toHaveCount(0);
+  // It starts on the cover, placed from its own coordinates: no tag.
+  await expect(where).toContainText(/10:00 · \d \/ 5/);
+  await expect(where.getByRole("button", { name: "Estimated", exact: true })).toHaveCount(0);
 
   await estimated.click();
-  await expect(sheet).toContainText(/10:20 · \d \/ 5/);
-  const tag = sheet.getByRole("button", { name: "Estimated", exact: true });
+  await expect(where).toContainText(/10:20 · \d \/ 5/);
+  if (!isPhone()) await expect(mainPhoto(card)).toHaveAccessibleName(/^Photo \d of 5, 10:20/);
+  const tag = where.getByRole("button", { name: "Estimated", exact: true });
   await expect(tag).toBeVisible();
-  const why = sheet.getByText(/^This photo had no location\./);
+  const why = where.getByText(/^This photo had no location\./);
   await expect(why).toHaveCount(0);
   await tag.click();
   await expect(why).toBeVisible();
+  // On a desktop the tag belongs to the card: explaining does not open the photo viewer.
+  await expect(page.getByRole("dialog")).toHaveCount(isPhone() ? 1 : 0);
   await page.screenshot({ path: test.info().outputPath("visit-open-estimated.png"), animations: "disabled" });
   await tag.click();
   await expect(why).toHaveCount(0);
 
   // Another photo of the visit, placed from its own coordinates, carries no tag.
-  await sheet.getByRole("button", { name: /^Show photo \d+, 10:30$/ }).click();
-  await expect(sheet).toContainText(/10:30 · \d \/ 5/);
-  await expect(sheet.getByRole("button", { name: "Estimated", exact: true })).toHaveCount(0);
+  await where.getByRole("button", { name: /^Show photo \d+, 10:30$/ }).click();
+  await expect(where).toContainText(/10:30 · \d \/ 5/);
+  await expect(where.getByRole("button", { name: "Estimated", exact: true })).toHaveCount(0);
 });
 
 // "Marks in the timeline": the cover, which is also what the place's pin shows, is the log's
@@ -98,7 +110,7 @@ test("opens a visit with every photo, marking the estimated one and explaining i
 test("covers a visit's card and its place's pin with its earliest photo", async ({ page }) => {
   await importAll(page);
   const visitB = logCard(page, logOf("large.jpg"));
-  const pinB = page.getByRole("button", { name: unnamed(spots.B), exact: true });
+  const pinB = pin(page, unnamed(spots.B));
 
   const cover = await shownImage(visitB);
   expect(await widthOf(page, cover)).toBe(2048);
@@ -187,29 +199,6 @@ test("keeps a visit past midnight in its first photo's day, marking its end +1",
   await page.screenshot({ path: test.info().outputPath("visit-past-midnight.png"), animations: "disabled" });
 });
 
-/** The blob URL of the picture `target` shows, as its background or as an image inside it. */
-function shownImage(target: Locator): Promise<string> {
-  return target.evaluate((el) => {
-    for (const e of [el, ...el.querySelectorAll("*")]) {
-      if (e instanceof HTMLImageElement && e.src.startsWith("blob:")) return e.src;
-      const match = /url\("(blob:[^"]+)"\)/.exec(getComputedStyle(e).backgroundImage);
-      if (match?.[1]) return match[1];
-    }
-    return "";
-  });
-}
-
-/** The pixel width of the picture at `url`. */
-function widthOf(page: Page, url: string): Promise<number> {
-  return page.evaluate(async (u) => {
-    if (u === "") return 0;
-    const bitmap = await createImageBitmap(await (await fetch(u)).blob());
-    const { width } = bitmap;
-    bitmap.close();
-    return width;
-  }, url);
-}
-
 /** A photo row of trip.json at spot A, at `instant` read at +08:00. */
 const storedPhoto = (id: string, logId: string, hashChar: string, instant: string, extra: Record<string, unknown> = {}) => ({
   id,
@@ -272,7 +261,7 @@ test("shows on a place's pin the cover of its first log when the place has sever
 
   await expect.poll(() => coverWidth(page, page.locator('[data-log-id="morning"]'))).toBe(3000);
   await expect.poll(() => coverWidth(page, page.locator('[data-log-id="afternoon"]'))).toBe(200);
-  await expect.poll(() => coverWidth(page, page.getByRole("button", { name: "Temple", exact: true }))).toBe(3000);
+  await expect.poll(() => coverWidth(page, pin(page, "Temple"))).toBe(3000);
 });
 
 // "Marks in the timeline": the cover is the log's earliest photo placed from its own coordinates,
@@ -296,7 +285,7 @@ test("covers a log and its pin with its earliest photo placed from its own coord
   const visit = page.locator('[data-log-id="visit"]');
   await expect(visit).toContainText("1 of 2 estimated");
   await expect.poll(() => coverWidth(page, visit)).toBe(200);
-  await expect.poll(() => coverWidth(page, page.getByRole("button", { name: "Temple", exact: true }))).toBe(200);
+  await expect.poll(() => coverWidth(page, pin(page, "Temple"))).toBe(200);
 });
 
 /** The pixel width of the picture `target` shows, 0 while none has loaded. */

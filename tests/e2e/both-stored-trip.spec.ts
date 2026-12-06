@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
+import { shownImage } from "./card-helpers";
 import { storedTripIds } from "./import-helpers";
 
 // A trip written straight into the browser's file storage, in the layout of spec/trip-format.md,
@@ -52,7 +53,7 @@ test("shows a trip another program wrote in the documented format", async ({ pag
 
   await expect(page.getByRole("heading", { name: "Kyoto weekend" })).toBeVisible();
   await expect(page.locator('[data-log-id="gold"]')).toContainText("Kinkaku-ji");
-  await expect(page.locator('[data-log-id="gold"]')).toHaveCSS("background-image", /^url\("blob:/);
+  await expect.poll(() => shownImage(page.locator('[data-log-id="gold"]'))).toMatch(/^blob:/);
 });
 
 test("shows a trip the app wrote to the device's file storage", async ({ page }) => {
@@ -78,7 +79,7 @@ test("shows a trip the app wrote to the device's file storage", async ({ page })
 
   await expect(page.getByRole("heading", { name: "Osaka day trip" })).toBeVisible();
   await expect(page.locator('[data-log-id="lunch"]')).toContainText("Dotonbori");
-  await expect(page.locator('[data-log-id="lunch"]')).toHaveCSS("background-image", /^url\("blob:/);
+  await expect.poll(() => shownImage(page.locator('[data-log-id="lunch"]'))).toMatch(/^blob:/);
   await page.screenshot({ path: test.info().outputPath("stored-trip.png"), animations: "disabled" });
 });
 
