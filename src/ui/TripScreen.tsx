@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { routeSegments, timeline, type Log, type LogId, type Place, type PlaceId } from "../domain";
 import { DesktopCard } from "./DesktopCard";
 import { dayColor, formatDate, formatSpan, plural } from "./format";
-import { cardTimes, coverOf, EstimateRing, EstimateTag, estimatedCount, Marks, photoPosition, placeName, ShiftMark, thumbLabel, type Card } from "./log-parts";
+import { cardTimes, coverOf, EstimateRing, EstimateTag, estimatedCount, markedDate, Marks, photoPosition, placeName, ShiftMark, thumbLabel, type Card } from "./log-parts";
 import type { MapPin } from "./map-parts";
 import { PhotoViewer } from "./PhotoViewer";
 import { coverIndex, type ShownPhoto } from "./shown-photos";
@@ -67,13 +67,16 @@ export function TripScreen({ trip, tools, menu, panel, back }: { trip: TripView;
       ),
     [days, placeById, trip.photos],
   );
-  // One pin per place, showing the first log at it (spec/features/map.md, "Overview").
+  // One pin per place, showing the first log at it (spec/features/map.md, "Overview") and listing
+  // every visit, in the timeline's order and words ("Map and timeline together").
   const pins = useMemo(() => {
     const byPlace = new Map<PlaceId, MapPin>();
     for (const card of cards) {
-      if (card.place && !byPlace.has(card.place.id)) {
-        byPlace.set(card.place.id, { place: card.place, name: placeName(card.place), cover: coverOf(card)?.url, day: card.day.number, date: formatDate(card.day.date, card.entry.dateShift) });
-      }
+      if (!card.place) continue;
+      const visit = { logId: card.entry.log.id, day: card.day.number, date: markedDate(card), time: cardTimes(card) };
+      const pin = byPlace.get(card.place.id);
+      if (pin) pin.visits.push(visit);
+      else byPlace.set(card.place.id, { place: card.place, name: placeName(card.place), visits: [visit], cover: coverOf(card)?.url, day: card.day.number, date: formatDate(card.day.date, card.entry.dateShift) });
     }
     return [...byPlace.values()];
   }, [cards]);
@@ -124,18 +127,24 @@ export function TripScreen({ trip, tools, menu, panel, back }: { trip: TripView;
     }
   };
 
-  // Selecting a marker scrolls the timeline to the first log at that place.
-  const showPlace = (placeId: PlaceId) => {
-    const first = cards.find((c) => c.place?.id === placeId);
-    if (!first) return;
+  // A log chosen on the map, from its pin or from the pin's list of visits, becomes current and
+  // the timeline scrolls to it; the map stays where it is.
+  const showFromMap = (id: LogId) => {
     holding.current = true;
     strip.current
-      ?.querySelector(`[data-log-id="${first.entry.log.id}"]`)
+      ?.querySelector(`[data-log-id="${id}"]`)
       ?.scrollIntoView(isList ? { behavior: "smooth", block: "center" } : { behavior: "smooth", inline: "center", block: "nearest" });
-    setCurrentId(first.entry.log.id);
+    setCurrentId(id);
     setChosenOnMap(true);
     // With a log open, the map highlights the open one, so the selection must move it too.
-    if (openId !== undefined) setOpenId(first.entry.log.id);
+    if (openId !== undefined) setOpenId(id);
+  };
+  // Selecting a marker scrolls the timeline to the first log at that place, or keeps the current
+  // log when it is one of the place's visits, so the user does not lose the visit they were on.
+  const showPlace = (placeId: PlaceId) => {
+    const visits = cards.filter((c) => c.place?.id === placeId);
+    const shown = visits.find((c) => c.entry.log.id === currentId) ?? visits[0];
+    if (shown) showFromMap(shown.entry.log.id);
   };
 
   // Stable, so a desktop card re-renders only when its own log or its being current changes.
@@ -181,7 +190,7 @@ export function TripScreen({ trip, tools, menu, panel, back }: { trip: TripView;
         {menu}
       </header>
 
-      <TripMap pins={pins} segments={segments} current={(open ?? current)?.entry.log} follow={!chosenOnMap} compact={open !== undefined} onSelect={showPlace} />
+      <TripMap pins={pins} segments={segments} current={(open ?? current)?.entry.log} follow={!chosenOnMap} compact={open !== undefined} onSelect={showPlace} onChooseVisit={showFromMap} />
 
       {tools && <div className="trip-tools">{tools}</div>}
 

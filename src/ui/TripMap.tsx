@@ -3,12 +3,12 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { unwrapLongitudes, type Log, type PlaceId, type RouteSegment } from "../domain";
+import { unwrapLongitudes, type Log, type LogId, type PlaceId, type RouteSegment } from "../domain";
 import type { BaseMap } from "../providers";
 import type { ErrorReport } from "./ErrorNotice";
 import { loadBaseMap, routeData, type Spot } from "./map-drawing";
 import { moveDuration } from "./map-motion";
-import { PinButton, readInsets, type Insets, type MapPin } from "./map-parts";
+import { PinButton, readInsets, visitText, type Insets, type MapPin } from "./map-parts";
 import { PlainMap } from "./PlainMap";
 
 // MapLibre looks for its worker beside its own module, where neither the development server nor
@@ -43,16 +43,18 @@ interface MapProps {
   /** A log is open, so the map is smaller. */
   compact: boolean;
   onSelect: (id: PlaceId) => void;
+  /** A visit was chosen from a pin's card, which only the drawn map shows. */
+  onChooseVisit: (id: LogId) => void;
 }
 
 /** The trip's map: drawn with MapLibre, or the plain drawing where the browser cannot. */
-export function TripMap({ pins, segments, current, follow, compact, onSelect }: MapProps) {
+export function TripMap({ pins, segments, current, follow, compact, onSelect, onChooseVisit }: MapProps) {
   const setup = useContext(MapContext);
   if (!setup) throw new Error("TripMap is used outside a MapContext");
   // A log whose place is not among the pins, such as one pointing at a deleted place, has none.
   const currentPlace = pins.find((p) => p.place.id === current?.placeId)?.place.id;
   return setup.canDraw
-    ? <LibreMap pins={pins} segments={segments} current={current} follow={follow} currentPlace={currentPlace} compact={compact} onSelect={onSelect} setup={setup} />
+    ? <LibreMap pins={pins} segments={segments} current={current} follow={follow} currentPlace={currentPlace} compact={compact} onSelect={onSelect} onChooseVisit={onChooseVisit} setup={setup} />
     : <PlainMap pins={pins} segments={segments} currentPlace={currentPlace} compact={compact} onSelect={onSelect} />;
 }
 
@@ -82,6 +84,22 @@ function fitPlaces(map: MapLibre, spots: Iterable<Spot>, padding: Insets) {
   map.fitBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]], { padding, maxZoom: FIT_MAX_ZOOM, animate: false });
 }
 
+/** The space between a pin's centre and the bottom of its card, in pixels: half the pin, and the gap (app.css). */
+const CARD_OFFSET = 18 + 12;
+/** The least height a card's list of visits is given, even with a pin near the top of the map. */
+const MIN_CARD_HEIGHT = 96;
+
+/**
+ * How tall the card above the pin at `spot` may grow so its top stays on the map, clear of what
+ * covers the map's top.
+ */
+function cardRoom(map: MapLibre, el: HTMLElement, spot: Spot): number {
+  const at = map.project([nearCentre(map, spot[0]), spot[1]]);
+  // NOTE: with less room than MIN_CARD_HEIGHT above the pin, the card is given that height anyway
+  // and its top reaches under what covers the map, so a list of visits stays usable at all.
+  return Math.max(MIN_CARD_HEIGHT, at.y - CARD_OFFSET - readInsets(el).top);
+}
+
 /** A small chevron, pointing along the line, drawn here so the direction needs nothing fetched. */
 function arrowImage(): ImageData | undefined {
   const size = 24;
@@ -103,7 +121,7 @@ function arrowImage(): ImageData | undefined {
  * The map drawn with MapLibre from the base map (spec/features/map.md). Pins are the same buttons
  * as the plain drawing, placed as MapLibre markers; the lines are a layer of the map's own.
  */
-function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSelect, setup }: MapProps & {
+function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSelect, onChooseVisit, setup }: MapProps & {
   currentPlace: PlaceId | undefined;
   setup: MapEnv;
 }) {
@@ -179,6 +197,18 @@ function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSe
       resizedInFlight = false;
       keepInView();
     });
+    // An open card's room depends on where its pin is on the map and how big the map is, so it is
+    // measured again whenever either changes, such as the phone sheet shrinking the map to a strip.
+    const remeasureCard = () => {
+      setCard((c) => {
+        const spot = c && latest.current.spots.get(c.id);
+        if (!c || !spot) return c;
+        const room = cardRoom(m, el, spot);
+        return room === c.room ? c : { ...c, room };
+      });
+    };
+    m.on("resize", remeasureCard);
+    m.on("move", remeasureCard);
 
     void loadBaseMap(m, { ...setup, route: () => latest.current.route, arrow: arrowImage() });
     setMap(m);
@@ -213,16 +243,18 @@ function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSe
     void map?.getSource<GeoJSONSource>("route")?.setData(route);
   }, [map, route]);
 
-  // The place whose card shows above its pin, after it was selected on the map, and which way the
-  // card leans so a pin near a side of the map keeps its card inside it.
-  const [card, setCard] = useState<{ id: PlaceId; lean: "start" | "middle" | "end" }>();
+  // The place whose card shows above its pin, after it was selected on the map; which way the
+  // card leans so a pin near a side of the map keeps its card inside it, set when it opens; and
+  // how tall it may grow (cardRoom), measured when it opens and again whenever the map resizes or
+  // moves. A long list of visits scrolls inside that height.
+  const [card, setCard] = useState<{ id: PlaceId; lean: "start" | "middle" | "end"; room: number }>();
   // Selecting a pin shows its card, and selecting it again closes it.
   const select = (id: PlaceId) => {
     const spot = spots.get(id), el = area.current;
     if (card?.id === id || !map || !spot || !el) setCard(undefined);
     else {
       const x = map.project([nearCentre(map, spot[0]), spot[1]]).x / el.clientWidth;
-      setCard({ id, lean: x < 1 / 3 ? "start" : x > 2 / 3 ? "end" : "middle" });
+      setCard({ id, lean: x < 1 / 3 ? "start" : x > 2 / 3 ? "end" : "middle", room: cardRoom(map, el, spot) });
     }
     onSelect(id);
   };
@@ -276,17 +308,69 @@ function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSe
         return pin && createPortal(
           <>
             <PinButton pin={pin} current={id === currentPlace} pulse={id === arrived} onSelect={select} />
-            {id === card?.id && (
-              <div className={`pin-card ${card.lean}`}>
-                <span>{`Day ${String(pin.day)} · ${pin.date}`}</span>
-                <strong>{pin.name}</strong>
-              </div>
-            )}
+            {id === card?.id && (pin.visits.length > 1
+              ? <VisitsCard pin={pin} lean={card.lean} room={card.room} current={current?.id} onChoose={onChooseVisit} />
+              : (
+                <div className={`pin-card ${card.lean}`}>
+                  <span>{`Day ${String(pin.day)} · ${pin.date}`}</span>
+                  <strong>{pin.name}</strong>
+                </div>
+              ))}
           </>,
           el,
           id,
         );
       })}
+    </div>
+  );
+}
+
+/**
+ * Pointer and wheel input the map would take as a pan or zoom.
+ *
+ * NOTE: keys are not stopped, so arrow keys pressed in a card's list of visits still reach
+ * MapLibre's keyboard pan. spec/features/map.md allows that: it is panning by hand, kept until the
+ * current log changes.
+ */
+const MAP_GESTURES = ["pointerdown", "mousedown", "touchstart", "touchmove", "wheel", "dblclick"] as const;
+
+/**
+ * The card of a place visited more than once (spec/features/map.md, "Map and timeline together"):
+ * its name and every visit, the current one marked. Choosing one leaves the card open so the user
+ * can move between visits; a long list scrolls inside it.
+ */
+function VisitsCard({ pin, lean, room, current, onChoose }: {
+  pin: MapPin;
+  lean: "start" | "middle" | "end";
+  /** The most height the card may take, in pixels. */
+  room: number;
+  current: LogId | undefined;
+  onChoose: (id: LogId) => void;
+}) {
+  const el = useRef<HTMLDivElement>(null);
+  // MapLibre listens on the map's own element, which the native event reaches before React's root
+  // does, so a drag or wheel meant for the list is stopped here, natively, or it would pan or zoom
+  // the map. A click is left to bubble: React handles it at the root and the map's click handler
+  // already ignores one on a marker.
+  useEffect(() => {
+    const card = el.current;
+    if (!card) return;
+    const stop = (e: Event) => { e.stopPropagation(); };
+    for (const type of MAP_GESTURES) card.addEventListener(type, stop);
+    return () => { for (const type of MAP_GESTURES) card.removeEventListener(type, stop); };
+  }, []);
+  return (
+    <div ref={el} className={`pin-card visits ${lean}`} style={{ maxHeight: `${String(room)}px` }}>
+      <strong>{pin.name}</strong>
+      <ul aria-label={pin.name}>
+        {pin.visits.map((v) => (
+          <li key={v.logId}>
+            <button type="button" aria-current={v.logId === current ? "true" : undefined} onClick={() => { onChoose(v.logId); }}>
+              {visitText(v)}
+            </button>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

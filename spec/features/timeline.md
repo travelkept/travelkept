@@ -99,8 +99,9 @@ The map shows where the current log happened:
   they are.
 - When the current log has no place, the map keeps its previous position. The user is never left
   looking at nothing.
-- Selecting a marker on the map scrolls the first log at that place to the middle of the timeline,
-  as far as the timeline can scroll, and makes it current. It stays current while the timeline
+- Selecting a marker on the map scrolls the first log at that place (or the current log, when it
+  is at that place) to the middle of the timeline, as far as the timeline can scroll, and makes
+  it current. It stays current while the timeline
   scrolls there, even when it cannot reach the middle. The map does not move or zoom for it
   ([map.md](map.md), "Map and timeline together").
 - The timeline has no separate control for jumping across a long trip; the open question is in

@@ -277,7 +277,8 @@ test("shows on a place's pin the cover of its first log when the place has sever
 
   await expect.poll(() => coverWidth(page, page.locator('[data-log-id="morning"]'))).toBe(3000);
   await expect.poll(() => coverWidth(page, page.locator('[data-log-id="afternoon"]'))).toBe(200);
-  await expect.poll(() => coverWidth(page, pin(page, "Temple"))).toBe(3000);
+  // Two logs at the place, so its pin's name carries the count (map.md, "Overview").
+  await expect.poll(() => coverWidth(page, pin(page, "Temple, 2 visits"))).toBe(3000);
 });
 
 // "Marks in the timeline": the cover is the log's earliest photo placed from its own coordinates,
