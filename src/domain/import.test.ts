@@ -102,6 +102,14 @@ function tripWith(...items: { log: Log; photos: Photo[] }[]): TripContents {
   return { ...empty, places: [hotel], logs: items.map((i) => i.log), photos: items.flatMap((i) => i.photos) };
 }
 
+// A shop about 300 m north of the hotel: another place, but a short walk away.
+const shopSpot = north(300);
+const shop: Place = { id: "shop" as PlaceId, tripId, lat: shopSpot.lat, lng: shopSpot.lng, name: "Shop", source: "search" };
+/** `item` with its photos taken at the shop rather than at the hotel. */
+const atShop = (item: { log: Log; photos: Photo[] }) => ({ log: item.log, photos: item.photos.map((p) => ({ ...p, coords: shopSpot })) });
+/** A trip with these logs at the hotel and the shop. */
+const tripAlsoAtShop = (...items: { log: Log; photos: Photo[] }[]): TripContents => ({ ...tripWith(...items), places: [hotel, shop] });
+
 describe("importPhotos", () => {
   it("creates a log at the capture time read in the metadata's offset", () => {
     const after = imported(empty, [photo("a")]);
@@ -596,6 +604,212 @@ describe("importPhotos", () => {
       expect(logOf(after, "f").id).toBe(logOf(first, "f").id);
       expect(photosIn(after, logOf(after, "f").id)).toEqual(["f"]);
       expect(outcome(after, "f")).toEqual(outcome(first, "f"));
+    });
+  });
+
+  // "One log per visit": a visit's photos go into a log already at its place, whether from an
+  // earlier import or from another visit of this one, when the visit is within its gap of a photo
+  // in the log that vouches and nothing between the two vouches for another place. Bursts 56 m
+  // apart are more than one step of a visit apart, so they are two visits at one place.
+  describe("a visit at the place of a log", () => {
+    it("joins a burst a minute after another at one place, a little more than a step away, into one log", () => {
+      const after = imported(empty, [photo("a", { capturedAt: at(10) }), photo("b", { capturedAt: at(10, 1), coords: north(56) })]);
+      expect(after.places).toHaveLength(1);
+      expect(after.logs).toHaveLength(1);
+      expect(together(after, "a", "b")).toBe(true);
+    });
+
+    it("joins a burst at one place exactly the visit's gap after another", () => {
+      const after = imported(empty, [photo("a", { capturedAt: at(10) }), photo("b", { capturedAt: at(10, 30), coords: north(56) })]);
+      expect(together(after, "a", "b")).toBe(true);
+    });
+
+    it("keeps a burst at one place a second more than the visit's gap after another a log of its own at that place", () => {
+      const after = imported(empty, [photo("a", { capturedAt: at(10) }), photo("b", { capturedAt: { ...at(10, 30), second: 1 }, coords: north(56) })]);
+      expect(after.places).toHaveLength(1);
+      expect(together(after, "a", "b")).toBe(false);
+      expect(logOf(after, "b").placeId).toBe(logOf(after, "a").placeId);
+    });
+
+    it("makes going to the shop next door and back three logs at two places, however soon", () => {
+      const after = imported(empty, [photo("a", { capturedAt: at(10) }), photo("q", { capturedAt: at(10, 10), coords: shopSpot }), photo("c", { capturedAt: at(10, 20), coords: naraNearby })]);
+      expect(after.logs).toHaveLength(3);
+      expect(after.places).toHaveLength(2);
+      expect(together(after, "a", "c")).toBe(false);
+      expect(logOf(after, "c").placeId).toBe(logOf(after, "a").placeId);
+    });
+
+    it("starts a new log when a later import comes back after a log already in the trip at another place", () => {
+      const trip = tripAlsoAtShop(existing("hotel-morning", 10, 0, { placeId: hotel.id }), atShop(existing("shop", 10, 10, { placeId: shop.id })));
+      const after = imported(trip, [photo("b", { capturedAt: at(10, 20), coords: naraNearby })]);
+      expect(logOf(after, "b").id).not.toBe("hotel-morning");
+      expect(outcome(after, "b")).toEqual(placedAt(hotel.id));
+      expect(after.logs).toHaveLength(3);
+    });
+
+    // The mirror: what lies between is this import's own photo, and the log is later in time.
+    it("never adds a visit to a log in the trip when this import's own photo at another place is between them", () => {
+      const trip = tripAlsoAtShop(existing("hotel-later", 10, 20, { placeId: hotel.id }));
+      const after = imported(trip, [photo("a", { capturedAt: at(10) }), photo("q", { capturedAt: at(10, 10), coords: shopSpot })]);
+      expect(logOf(after, "a").id).not.toBe("hotel-later");
+      expect(outcome(after, "a")).toEqual(placedAt(hotel.id));
+      expect(photosIn(after, "hotel-later" as LogId)).toEqual(["existing-hotel-later"]);
+    });
+
+    it("keeps two bursts of one import apart when a log the user placed by hand at another place is between them", () => {
+      const trip = tripAlsoAtShop(existing("errand", 10, 10, { placeId: shop.id }, "none"));
+      const after = imported(trip, [photo("a", { capturedAt: at(10) }), photo("c", { capturedAt: at(10, 20), coords: north(56) })]);
+      expect(together(after, "a", "c")).toBe(false);
+      expect(outcome(after, "c")).toEqual(placedAt(hotel.id));
+    });
+
+    it("never adds a later import's visit to a log when a log the user placed by hand at another place is between them", () => {
+      const trip = tripAlsoAtShop(existing("hotel-morning", 10, 0, { placeId: hotel.id }), existing("errand", 10, 10, { placeId: shop.id }, "none"));
+      const after = imported(trip, [photo("c", { capturedAt: at(10, 20), coords: naraNearby })]);
+      expect(logOf(after, "c").id).not.toBe("hotel-morning");
+      expect(outcome(after, "c")).toEqual(placedAt(hotel.id));
+    });
+
+    it("joins a visit to a log through a photo this import has just added to it", () => {
+      // v1 joins the log; v2 is 50 minutes after the log's own photo but 25 after v1.
+      const trip = tripWith(existing("hotel-morning", 10, 0, { placeId: hotel.id }));
+      const after = imported(trip, [photo("v1", { capturedAt: at(10, 25) }), photo("v2", { capturedAt: at(10, 50), coords: north(56) })]);
+      expect(logOf(after, "v1").id).toBe("hotel-morning");
+      expect(logOf(after, "v2").id).toBe("hotel-morning");
+      expect(after.logs).toHaveLength(1);
+    });
+
+    // N is this import's log at 9:40, E the trip's at 10:20, both at the hotel; the visit is 56 m
+    // from both, so it can only join one of them.
+    const newAndExisting = (hour: number, minute: number) =>
+      imported(tripWith(existing("hotel-later", 10, 20, { placeId: hotel.id })), [photo("n", { capturedAt: at(9, 40) }), photo("v", { capturedAt: at(hour, minute), coords: north(56) })]);
+
+    it("adds a visit two logs could take to the one nearest in time, whether this import's or the trip's", () => {
+      const nearerNew = newAndExisting(9, 55);
+      expect(together(nearerNew, "n", "v")).toBe(true);
+      expect(photosIn(nearerNew, "hotel-later" as LogId)).toEqual(["existing-hotel-later"]);
+
+      const nearerExisting = newAndExisting(10, 5);
+      expect(logOf(nearerExisting, "v").id).toBe("hotel-later");
+      expect(together(nearerExisting, "n", "v")).toBe(false);
+    });
+
+    it("adds a visit equally near two logs to the earlier one, this import's log before the trip's", () => {
+      const after = newAndExisting(10, 0);
+      expect(together(after, "n", "v")).toBe(true);
+      expect(photosIn(after, "hotel-later" as LogId)).toEqual(["existing-hotel-later"]);
+      expect(after.logs).toHaveLength(2);
+    });
+
+    it("adds a later import's visit to the nearer in time of two logs at its place, not the earlier", () => {
+      const trip = tripWith(existing("first", 10, 0, { placeId: hotel.id }), existing("second", 10, 20, { placeId: hotel.id }));
+      const after = imported(trip, [photo("b", { capturedAt: at(10, 25), coords: naraNearby })]);
+      expect(logOf(after, "b").id).toBe("second");
+      expect(photosIn(after, "first" as LogId)).toEqual(["existing-first"]);
+      expect(after.logs).toHaveLength(2);
+    });
+
+    // "No coordinates": only a photo placed from its own coordinates, with a time from the photo,
+    // vouches. Here the two that do not are this import's own.
+    // The photo without coordinates has no place of its own, so it only guards the outcome.
+    it("looks past this import's photos that do not vouch between two bursts: a file time, and a photo without coordinates", () => {
+      const after = imported(empty, [
+        photo("a", { capturedAt: at(10) }),
+        fromFile("f", 10, 5, shopSpot),
+        photo("u", { capturedAt: at(10, 10), coords: absent }),
+        photo("c", { capturedAt: at(10, 20), coords: north(56) }),
+      ]);
+      expect(together(after, "a", "c")).toBe(true);
+      expect(together(after, "a", "f")).toBe(false);
+    });
+
+    // "One log per visit": importing the second burst later gives the same log as importing both
+    // together, whichever burst comes first.
+    it("gives one log for two bursts at one place, a little more than a step apart, imported together or in either order", () => {
+      const bursts = fc.record({ first: fc.integer({ min: 1, max: 3 }), second: fc.integer({ min: 1, max: 3 }), gap: fc.integer({ min: 1, max: 30 }), meters: fc.integer({ min: 51, max: 95 }) });
+      fc.assert(
+        fc.property(bursts, ({ first, second, gap, meters }) => {
+          const one = Array.from({ length: first }, (_, i) => photo(`a${String(i)}`, { capturedAt: at(10, i) }));
+          const start = first - 1 + gap;
+          const two = Array.from({ length: second }, (_, i) => photo(`b${String(i)}`, { capturedAt: at(10, start + i), coords: north(meters) }));
+          const hashes = [...one, ...two].map((p) => p.contentHash);
+          for (const after of [imported(empty, [...one, ...two]), imported(imported(empty, one), two, NOW + 1), imported(imported(empty, two), one, NOW + 1)]) {
+            expect(after.logs).toHaveLength(1);
+            expect(together(after, ...hashes)).toBe(true);
+          }
+        }),
+      );
+    });
+
+    it("joins a visit to a later log in the trip exactly the visit's gap before its photo, and not a second earlier", () => {
+      const trip = tripWith(existing("hotel-later", 10, 30, { placeId: hotel.id }));
+      const onTime = imported(trip, [photo("a", { capturedAt: at(10), coords: north(56) })]);
+      expect(logOf(onTime, "a").id).toBe("hotel-later");
+      const early = imported(trip, [photo("a", { capturedAt: { ...at(9, 59), second: 59 }, coords: north(56) })]);
+      expect(logOf(early, "a").id).not.toBe("hotel-later");
+      expect(outcome(early, "a")).toEqual(placedAt(hotel.id));
+    });
+
+    // Guards: what the rule already did, or must keep doing.
+
+    it("gives one log for two bursts at one place imported in two goes", () => {
+      const first = imported(empty, [photo("a", { capturedAt: at(10) })]);
+      const after = imported(first, [photo("b", { capturedAt: at(10, 1), coords: north(56) })], NOW + 1);
+      expect(after.logs).toHaveLength(1);
+      expect(together(after, "a", "b")).toBe(true);
+    });
+
+    it("joins across a log the user placed by hand at the same place", () => {
+      const trip = tripWith(existing("hotel-morning", 10, 0, { placeId: hotel.id }), existing("noted", 10, 10, { placeId: hotel.id }, "none"));
+      const after = imported(trip, [photo("c", { capturedAt: at(10, 20), coords: naraNearby })]);
+      expect(logOf(after, "c").id).toBe("hotel-morning");
+      expect(photosIn(after, "noted" as LogId)).toEqual([]);
+    });
+
+    // The unplaced photo is in a log with no place, so it only guards the outcome.
+    it("joins across photos in the trip that do not vouch: estimated, a file time, or unplaced", () => {
+      const trip = tripAlsoAtShop(
+        existing("hotel-morning", 10, 0, { placeId: hotel.id }),
+        existing("guessed", 10, 5, { placeId: shop.id }, "estimated"),
+        atShop(existing("file", 10, 8, { placeId: shop.id, todo: ["time-from-file"] }, "file")),
+        existing("unplaced", 10, 12, { todo: ["no-place"] }, "unplaced"),
+      );
+      const after = imported(trip, [photo("c", { capturedAt: at(10, 20), coords: naraNearby })]);
+      expect(logOf(after, "c").id).toBe("hotel-morning");
+    });
+
+    // open-questions.md, "Close enough": a gap at the far end of a large site, more than a short
+    // walk from the point the place was put at, still splits the visit. This pins that limit.
+    it("keeps a burst more than a short walk from its place's point a log of its own, even a minute after a walk across a large site", () => {
+      const walk = [0, 40, 80, 120, 160].map((m, i) => photo(`w${String(i)}`, { capturedAt: at(10, i * 5), coords: north(m) }));
+      const after = imported(empty, [...walk, photo("far", { capturedAt: at(10, 21), coords: north(216) })]);
+      const site = after.places.find((p) => p.id === logOf(after, "w0").placeId);
+      // The setup holds: the place was put more than 100 m from the burst.
+      expect(site && (site.lat - nara.lat) * 111_195).toBeLessThan(216 - 100);
+      expect(together(after, "w4", "far")).toBe(false);
+    });
+
+    // open-questions.md, "Close enough": a later import does not cut a visit of its own at a photo
+    // already in the trip at another place. This pins that limit.
+    it("still chains a later import's photos at one spot across a photo already in the trip at another place", () => {
+      const trip = tripAlsoAtShop(atShop(existing("shop", 10, 10, { placeId: shop.id })));
+      const after = imported(trip, [photo("a", { capturedAt: at(10) }), photo("c", { capturedAt: at(10, 20), coords: naraNearby })]);
+      expect(together(after, "a", "c")).toBe(true);
+    });
+    // open-questions.md, "Close enough": a log the user placed by hand at another place does not
+    // cut a visit either. This pins that limit.
+    it("still chains photos at one spot across a log the user placed by hand at another place", () => {
+      const trip = tripAlsoAtShop(existing("errand", 10, 5, { placeId: shop.id }, "none"));
+      const after = imported(trip, [photo("a", { capturedAt: at(10) }), photo("c", { capturedAt: at(10, 10), coords: naraNearby })]);
+      expect(together(after, "a", "c")).toBe(true);
+    });
+
+    // open-questions.md, "Close enough": something at another place at the very instant of the
+    // visit's photo is not between them, since which came first is unknown. This pins that limit.
+    it("joins a visit to a log across a photo at another place taken at the same instant as the visit", () => {
+      const trip = tripAlsoAtShop(existing("hotel-morning", 10, 0, { placeId: hotel.id }), atShop(existing("shop", 10, 20, { placeId: shop.id })));
+      const after = imported(trip, [photo("c", { capturedAt: at(10, 20), coords: naraNearby })]);
+      expect(logOf(after, "c").id).toBe("hotel-morning");
     });
   });
 

@@ -24,10 +24,14 @@ export interface Fixture {
   format?: string;
   width?: number;
   height?: number;
+  /** False for a photo left out of the whole set, selected only by a test naming it. */
+  wholeSet?: boolean;
 }
 
 const fixtureDir = new URL("../fixtures/photos/", import.meta.url);
-const fixtures = JSON.parse(readFileSync(new URL("manifest.json", fixtureDir), "utf8")) as Fixture[];
+const allFixtures = JSON.parse(readFileSync(new URL("manifest.json", fixtureDir), "utf8")) as Fixture[];
+/** The whole set, as most import tests select it. */
+const fixtures = allFixtures.filter((f) => f.wholeSet !== false);
 export const fixtureBytes = (file: string) => readFileSync(new URL(file, fixtureDir));
 
 /** The fixtures that become a photo of the trip. */
@@ -89,11 +93,15 @@ export function copyName(f: Fixture): string {
   return `${f.localTime.replace(" ", "_").replaceAll(":", "-")}_${hash}.jpg`;
 }
 
-/** Fixture paths to select, with the no-metadata file's modification time set so its time is known. */
-export function fixturePaths(): string[] {
+/**
+ * Fixture paths to select, the whole set or the fixtures named in `files`, with the no-metadata
+ * file's modification time set so its time is known.
+ */
+export function fixturePaths(files?: string[]): string[] {
   const dir = test.info().outputPath("upload");
   mkdirSync(dir, { recursive: true });
-  return fixtures.map((f) => {
+  const chosen = files === undefined ? fixtures : allFixtures.filter((f) => files.includes(f.file));
+  return chosen.map((f) => {
     const source = fileURLToPath(new URL(f.file, fixtureDir));
     if (f.modifiedAt === undefined) return source;
     const copy = `${dir}/${f.file}`;
@@ -221,7 +229,7 @@ export function logOf(file: string, of: Fixture[] = imported): ExpectedLog {
 const clock = (f: Fixture) => (f.localTime ?? "").slice(11, 16);
 
 export const fixture = (file: string): Fixture => {
-  const f = fixtures.find((x) => x.file === file);
+  const f = allFixtures.find((x) => x.file === file);
   if (!f) throw new Error(`no fixture ${file}`);
   return f;
 };

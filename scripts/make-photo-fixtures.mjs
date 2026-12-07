@@ -23,6 +23,13 @@
 // plus a duplicate, a TIFF and a HEIC the browser cannot open, and a damaged JPEG. The HEIC is
 // only its signature: a real one cannot be encoded here, and what matters is that the browser
 // cannot decode it and the signature names the format.
+//
+// One more photo is left out of the whole set the import tests select, so adding it changed
+// none of their counts. Only a test naming it selects it, together with gps-and-zone.jpg:
+//
+//   10:01  visit-a-burst.jpg      56 m north of spot A    placed          joins log A: a second burst a
+//                                                                         little more than one step of a
+//                                                                         visit away, at the same place
 import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -111,6 +118,9 @@ const gps = (lat, lng) => ({
 });
 // Spot A and spot B, about 3.7 km apart in Taipei.
 const spotA = gps([25, 2], [121, 30]);
+// 1.81 seconds of latitude, about 56 m, north of spot A: more than one 50 m step of a visit, well
+// within the 100 m of spot A's place.
+const nearSpotA = { ...spotA, [piexif.GPSIFD.GPSLatitude]: [[25, 1], [2, 1], [181, 100]] };
 const spotB = gps([25, 4], [121, 30]);
 // What Android leaves when it redacts location: the fields remain, every rational is 0/0.
 const zeroed = {
@@ -142,6 +152,8 @@ function withExif(base, exif) {
 // - spot: the place it ends up at, if any;
 // - log: the log it ends up in. Photos with the same `log` share one log, whose time is its
 //   earliest photo's; an "estimated" outcome is the photo's own mark, a `todo` is its log's.
+// - wholeSet: false for a photo left out of the whole set, selected only by a test naming it;
+// - metersNorthOfA: how far north of spot A its coordinates are, checked below.
 const cases = [
   {
     file: "gps-and-zone.jpg",
@@ -154,6 +166,12 @@ const cases = [
     bytes: withExif(blankJpeg, { GPS: spotA, Exif: takenWithZone("10:10:00") }),
     coords: "present", captureTime: true, zoneOffset: true,
     outcome: "placed", todo: [], localTime: "2026-10-01 10:10:00", zone: "+08:00", zoneSource: "metadata", spot: "A", log: "A",
+  },
+  {
+    file: "visit-a-burst.jpg",
+    bytes: withExif(blankJpeg, { GPS: nearSpotA, Exif: takenWithZone("10:01:00") }),
+    coords: "present", captureTime: true, zoneOffset: true, wholeSet: false, metersNorthOfA: 56,
+    outcome: "placed", todo: [], localTime: "2026-10-01 10:01:00", zone: "+08:00", zoneSource: "metadata", spot: "A", log: "A",
   },
   {
     file: "no-gps.jpg",
@@ -243,6 +261,10 @@ for (const { file, bytes, ...expected } of cases) {
     assert.equal("GPSLatitude" in read, expected.coords !== "absent", `${file}: GPS fields`);
     if (expected.coords === "stripped") assert.ok(Number.isNaN(read.latitude), `${file}: zeroed`);
     assert.equal(read.Orientation, expected.orientation, `${file}: orientation`);
+    if (expected.metersNorthOfA !== undefined) {
+      assert.equal(read.longitude, 121.5, `${file}: longitude of spot A`);
+      assert.equal(Math.round((read.latitude - (25 + 2 / 60)) * 111_195), expected.metersNorthOfA, `${file}: meters north of spot A`);
+    }
     const image = jpeg.decode(bytes);
     if (expected.width !== undefined) assert.deepEqual([image.width, image.height], [expected.width, expected.height], `${file}: size`);
   }

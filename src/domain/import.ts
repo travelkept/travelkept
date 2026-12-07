@@ -55,7 +55,7 @@ export interface ImportResult {
 }
 
 // TODO: first guesses, to tune on a real trip (spec/open-questions.md, "Close enough").
-/** Consecutive photos this close in place and time are one visit. */
+/** Consecutive photos this close in place and time are one visit; the gap is also how close a visit must be to join a log at its place. */
 const VISIT_STEP_METERS = 50;
 const VISIT_GAP_MS = 30 * 60_000;
 /** A visit with a photo this close to an existing place is at that place. */
@@ -74,7 +74,8 @@ const UNPLACED_GAP_MS = 5 * 60_000;
 
 /**
  * Adds photos to a trip (spec/features/photo-import.md, "Placing photos"): one log per visit, at
- * an existing place nearby or a new inferred one; a photo without coordinates into the log of its
+ * an existing place nearby or a new inferred one, or the log already at that place when the user
+ * went nowhere else in between; a photo without coordinates into the log of its
  * neighbours' visit when they agree, marked estimated; the rest into to-do logs chained in time.
  * Photos an earlier import left unplaced are looked at again, and only those: what an earlier
  * import decided otherwise stays. `now` becomes each new log's creation time.
@@ -91,10 +92,12 @@ export function importPhotos(contents: TripContents, readings: PhotoReading[], n
 
   const plan = new Plan(contents, added, now);
 
-  // Visits: photos whose place and time can both be trusted.
-  for (const visit of visits(added.filter(vouches))) {
-    const place = plan.placeNear(visit);
-    const logId = plan.joinableLog(visit, place.id) ?? plan.newLog(visit, { placeId: place.id });
+  // Visits: photos whose place and time can both be trusted. Every visit's place is decided before
+  // any joins, so whether a visit may join a log can see what this import's later visits vouch for.
+  const placed = visits(added.filter(vouches)).map((visit) => ({ visit, placeId: plan.placeNear(visit).id }));
+  const stops = plan.stops(placed);
+  for (const { visit, placeId } of placed) {
+    const logId = plan.joinableLog(visit, placeId, stops) ?? plan.newLog(visit, { placeId });
     for (const p of visit) plan.put(p, logId);
   }
 
@@ -193,16 +196,53 @@ class Plan {
   }
 
   /**
-   * The existing log a new visit joins: at its place, holding a photo that vouches within the
-   * visit's gap of one of the visit's. The earlier log when two qualify, since existing logs are
-   * never merged with each other.
+   * The log a visit joins rather than starting its own: a log at its place, from an earlier import
+   * or from a visit of this one already put, holding a photo that vouches within the visit's gap of
+   * it, with nothing in `stops` between the two vouching for another place. Visits are put in time
+   * order, so a photo this import has just put into a log carries the next visit into it too. When
+   * two logs qualify the one nearest in time takes the visit, the earlier on a tie: logs are never
+   * merged with each other.
    */
-  joinableLog(visit: Shot[], placeId: PlaceId): LogId | undefined {
-    const candidates = this.before.photos
-      .filter((p) => vouches(p) && this.logById.get(p.logId)?.placeId === placeId)
-      .filter((p) => visit.some((v) => Math.abs(v.time.instant - p.time.instant) <= VISIT_GAP_MS))
-      .flatMap((p) => this.logById.get(p.logId) ?? []);
-    return candidates.sort(byTime)[0]?.id;
+  joinableLog(visit: Shot[], placeId: PlaceId, stops: Stops): LogId | undefined {
+    const [first, last] = [visit[0], visit.at(-1)];
+    if (!first || !last) return undefined;
+    const start = first.time.instant;
+    const end = last.time.instant;
+    let best: { log: Log; apart: number } | undefined;
+    for (const p of [...this.before.photos, ...this.added]) {
+      const logId = this.logIdOf(p);
+      const log = logId && this.logById.get(logId);
+      if (!log || log.placeId !== placeId || !vouches(p)) continue;
+      const t = p.time.instant;
+      const apart = t < start ? start - t : t > end ? t - end : 0;
+      if (apart > VISIT_GAP_MS) continue;
+      if (t < start ? stops.elsewhereBetween(t, start, placeId) : t > end && stops.elsewhereBetween(end, t, placeId)) continue;
+      if (!best || apart < best.apart || (apart === best.apart && byTime(log, best.log) < 0)) best = { log, apart };
+    }
+    return best?.log.id;
+  }
+
+  /**
+   * Where the user was, at each moment something vouches for it: photos of the trip placed from
+   * their own coordinates, this import's visits at the places `placed` gives them, and logs the
+   * user placed by hand.
+   */
+  stops(placed: { visit: Shot[]; placeId: PlaceId }[]): Stops {
+    const existing = this.before.photos.filter(vouches).flatMap((p) => {
+      const placeId = this.logById.get(p.logId)?.placeId;
+      return placeId ? [{ instant: p.time.instant, placeId }] : [];
+    });
+    const added = placed.flatMap(({ visit, placeId }) => visit.map((p) => ({ instant: p.time.instant, placeId })));
+    const byHand = this.byHand().map((l) => ({ instant: l.time.instant, placeId: l.placeId }));
+    return new Stops([...existing, ...added, ...byHand]);
+  }
+
+  /** Logs with a place and no photos: the user placed them by hand, and no import adds to them. */
+  // TODO: a log whose place the user confirmed vouches too (spec/features/photo-import.md, "No
+  // coordinates"); add it once confirming a place exists.
+  private byHand(): (Log & { placeId: PlaceId })[] {
+    const withPhotos = new Set(this.before.photos.map((p) => p.logId));
+    return this.before.logs.flatMap((l) => (l.placeId && !withPhotos.has(l.id) ? [{ ...l, placeId: l.placeId }] : []));
   }
 
   /** Whether `p` is a photo an earlier import left unplaced, in a log the user has not dealt with. */
@@ -232,8 +272,7 @@ class Plan {
       const placeId = logId && this.logById.get(logId)?.placeId;
       return logId && placeId ? [{ instant: p.time.instant, key: p.contentHash, placeId, logId, written: false }] : [];
     });
-    const withPhotos = new Set(this.before.photos.map((p) => p.logId));
-    const byHand = this.before.logs.flatMap((l) => (l.placeId && !withPhotos.has(l.id) ? [{ instant: l.time.instant, key: l.id, placeId: l.placeId, logId: l.id, written: true }] : []));
+    const byHand = this.byHand().map((l) => ({ instant: l.time.instant, key: l.id, placeId: l.placeId, logId: l.id, written: true }));
     return new Vouchers([...fromPhotos, ...byHand]);
   }
 
@@ -352,6 +391,32 @@ class Vouchers {
       else hi = mid;
     }
     return lo;
+  }
+}
+
+/** The places vouched for at moments of the trip, in time order, to tell whether the user went elsewhere. */
+class Stops {
+  private readonly all: { instant: number; placeId: PlaceId }[];
+
+  constructor(all: { instant: number; placeId: PlaceId }[]) {
+    this.all = [...all].sort((a, b) => a.instant - b.instant);
+  }
+
+  /** Whether anything strictly between `from` and `to` vouches for a place other than `placeId`. */
+  elsewhereBetween(from: number, to: number, placeId: PlaceId): boolean {
+    let lo = 0;
+    let hi = this.all.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if ((this.all[mid]?.instant ?? Infinity) <= from) lo = mid + 1;
+      else hi = mid;
+    }
+    for (let i = lo; i < this.all.length; i++) {
+      const s = this.all[i];
+      if (!s || s.instant >= to) return false;
+      if (s.placeId !== placeId) return true;
+    }
+    return false;
   }
 }
 
