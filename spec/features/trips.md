@@ -33,6 +33,15 @@ more, it opens to the trip list.
 - **On the list**: "New trip" and "Import a trip". Until the app is installed, the install steps
   show above the list ([platform.md](../platform.md), "Installing").
 - **Opening**: tapping a row opens the trip. The trip screen has a way back to the list.
+- **A menu on each row** of a trip that can be read offers "Export trip" and "Delete trip", as
+  the trip menu does, so a trip can be exported or deleted without opening it. While a trip is
+  being imported, the row menus and the Delete of a trip that cannot be read wait, as "Import a
+  trip" and "New trip" do.
+- **Menus** (on a row, the trip menu, and the trip's add menu): one is open at a time. A menu
+  closes when an item is chosen, when its button is tapped again, on a tap outside it, or on
+  Escape; a tap outside only closes it, so a tap meant to dismiss never opens a trip. A dialog
+  that opens over a menu, such as an import's summary, is the exception: a tap on it closes the
+  menu and acts on the dialog. Escape or choosing an item returns focus to the menu's button.
 - **The address follows the open trip** (`?trip=<id>`, beside any other part of the address), so
   a reload stays in that trip and the browser's back returns to the list. A trip opened from a
   link goes back to the list, never out of the app. Opening, creating or importing a trip adds
@@ -50,22 +59,23 @@ more, it opens to the trip list.
 
 ## Deleting a trip
 
-- **Delete trip** is in the trip menu. A confirm names the trip, says that its photos are removed
-  from this device and that this cannot be undone, and offers "Export first" (which exports and
-  leaves the confirm open), "Delete" and "Cancel".
+- **Delete trip** is in the trip menu and in the trip's row menu on the list. A confirm names
+  the trip, says that its photos are removed from this device and that this cannot be undone,
+  and offers "Export first" (which exports and leaves the confirm open), "Delete" and "Cancel".
 - Delete is not offered while the trip has photos, an export or an import being processed, even
   when that work was started and the trip left and opened again: work belongs to the trip, not
   to the screen. A second photo import into a trip waits the same way, so two imports never
   overwrite each other. Delete is itself work the update notice waits for
   ([platform.md](../platform.md), "Working offline").
-- After deleting, the list shows, or the new-trip form if no trip is left.
+- After deleting, the list shows, or the new-trip form if no trip is left. Deleting from the list
+  stays on the list, and adds no entry to the browser's history.
 - A trip that cannot be read can be deleted too, from its row.
 
 ## Exporting a trip
 
-- **Export trip** is in the menu beside the trip's title. It saves the trip as one archive
-  ([trip-format.md](../trip-format.md), "Where the folders live") where the browser saves
-  downloads.
+- **Export trip** is in the trip menu, beside the trip's title, and in the trip's row menu on the
+  list. It saves the trip as one archive ([trip-format.md](../trip-format.md), "Where the
+  folders live") where the browser saves downloads.
 - The file is named by the trip's name and its first day, `Japan & Hawaii 2026-10-20.zip`. The
   first day is the first log's local date, as the timeline shows it; a trip with no logs uses its
   name alone. Characters a file name cannot hold (`/ \ : * ? " < > |` and control characters)

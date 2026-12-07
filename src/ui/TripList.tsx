@@ -4,6 +4,7 @@ import type { ListedTrip, TripStore } from "../storage";
 import { ErrorDetails, ErrorNotice, errorReport, type ErrorReport } from "./ErrorNotice";
 import { exportFileName, formatTripSpan, plural } from "./format";
 import { InstallNote, useInstallHint } from "./Install";
+import { Menu, MoreIcon } from "./Menu";
 import { downloadTrip } from "./open-trip";
 import { refusalReport } from "./refusal";
 import { DeleteTripDialog } from "./TripDialogs";
@@ -11,7 +12,8 @@ import { DeleteTripDialog } from "./TripDialogs";
 /**
  * The trips on this device (spec/features/trips.md, "Several trips"), in the domain's order, with
  * the trips that cannot be read last, each a row that says so with its error a tap away and a way
- * to delete it. Above the list: an import's error, a notice for an address naming no trip here,
+ * to delete it. Each readable row opens its trip, and has a menu beside it to export or delete the
+ * trip without opening it. Above the list: an import's error, a notice for an address naming no trip here,
  * and until the app is installed, how to install it (spec/platform.md, "Installing").
  */
 export function TripList({ trips, store, importError, missing, busy, busyTrip, trackTrip, onOpen, onNew, onImport, onDelete, onError }: {
@@ -20,7 +22,7 @@ export function TripList({ trips, store, importError, missing, busy, busyTrip, t
   importError: ErrorReport | undefined;
   /** The address named a trip this device does not hold. */
   missing: boolean;
-  /** A trip is being imported, so starting another waits. */
+  /** A trip is being imported, so starting another, and the row menus, wait. */
   busy: boolean;
   /** The trip has work running, so it cannot be deleted yet (spec/features/trips.md, "Deleting a trip"). */
   busyTrip: (id: TripId) => boolean;
@@ -34,7 +36,9 @@ export function TripList({ trips, store, importError, missing, busy, busyTrip, t
 }) {
   const installHint = useInstallHint();
   const picker = useRef<HTMLInputElement>(null);
-  const [deleting, setDeleting] = useState<TripId | undefined>();
+  // The trip the delete confirm is for, with its name, absent for a trip that cannot be read, and
+  // the file name "Export first" saves it as.
+  const [deleting, setDeleting] = useState<{ id: TripId; name: string | undefined; file: string } | undefined>();
   const covers = useCovers(trips, store, onError);
 
   const readable = useMemo(() => orderTrips(trips.flatMap((t) => ("summary" in t ? [t.summary] : []))), [trips]);
@@ -45,6 +49,11 @@ export function TripList({ trips, store, importError, missing, busy, busyTrip, t
         .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
     [trips],
   );
+
+  // spec/features/trips.md, "Exporting a trip": tracked as the trip's work, as from the trip menu.
+  const exportTrip = (id: TripId, file: string) => {
+    void trackTrip(id, downloadTrip(store, id, file)).catch((e: unknown) => { onError(errorReport("Couldn't export the trip", e)); });
+  };
 
   return (
     <main className="trip-list">
@@ -81,6 +90,22 @@ export function TripList({ trips, store, importError, missing, busy, busyTrip, t
                 <span className="trip-row-meta">{`${String(t.photoCount)} ${plural(t.photoCount, "photo", "photos")}`}</span>
               </span>
             </button>
+            <Menu
+              label={`Menu for ${t.name}`}
+              icon={<MoreIcon />}
+              disabled={busy}
+              className="trip-row-menu"
+              buttonClassName="trip-menu-button"
+              itemsClassName="add-menu trip-menu-items"
+              items={[
+                { label: "Export trip", onChoose: () => { exportTrip(t.id, exportFileName(t.name, t.firstDay)); } },
+                {
+                  label: "Delete trip",
+                  disabled: busyTrip(t.id),
+                  onChoose: () => { setDeleting({ id: t.id, name: t.name, file: exportFileName(t.name, t.firstDay) }); },
+                },
+              ]}
+            />
           </li>
         ))}
         {unread.map(({ id, report }) => (
@@ -92,20 +117,18 @@ export function TripList({ trips, store, importError, missing, busy, busyTrip, t
               <span className="trip-row-meta" role="alert">{report.summary}</span>
               <ErrorDetails report={report} />
             </div>
-            <button type="button" className="secondary trip-row-delete" onClick={() => { setDeleting(id); }}>Delete</button>
+            <button type="button" className="secondary trip-row-delete" disabled={busy} onClick={() => { setDeleting({ id, name: undefined, file: exportFileName(id, undefined) }); }}>Delete</button>
           </li>
         ))}
       </ul>
       {deleting !== undefined && (
         <DeleteTripDialog
-          name={undefined}
-          busy={busyTrip(deleting)}
+          name={deleting.name}
+          busy={busyTrip(deleting.id)}
           onCancel={() => { setDeleting(undefined); }}
-          onExport={() => {
-            void trackTrip(deleting, downloadTrip(store, deleting, exportFileName(deleting, undefined))).catch((e: unknown) => { onError(errorReport("Couldn't export the trip", e)); });
-          }}
+          onExport={() => { exportTrip(deleting.id, deleting.file); }}
           onDelete={() => {
-            void onDelete(deleting).then(() => { setDeleting(undefined); });
+            void onDelete(deleting.id).then(() => { setDeleting(undefined); });
           }}
         />
       )}

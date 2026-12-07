@@ -3,6 +3,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { strToU8, zipSync } from "fflate";
 import { shownImage } from "./card-helpers";
 import { expectedLogs, fixtureBytes, fixturePaths, holdReads, imported, installReadGate, releaseReads, storedTripIds } from "./import-helpers";
+import { isPhone } from "./map-helpers";
 
 // Several trips on one device: spec/features/trips.md, "Several trips", "Deleting a trip" and
 // "Exporting a trip" (importing a trip the device already holds); spec/trip-format.md, "Where the
@@ -549,11 +550,16 @@ test("does not offer Delete while photos are being imported", async ({ page }) =
   await openTripMenu(page);
 
   const item = page.getByRole("button", { name: "Delete trip" });
-  if ((await item.count()) > 0) await expect(item).toBeDisabled();
+  await expect(item).toBeVisible();
+  await expect(item).toBeDisabled();
 
   await releaseReads(page);
-  await page.getByRole("dialog", { name: /photos? imported$/ }).getByRole("button", { name: "Close" }).click({ timeout: 30_000 });
-  if (await page.getByRole("button", { name: "Trip menu" }).getAttribute("aria-expanded") !== "true") await openTripMenu(page);
+  // "Menus": the summary opened over the open trip menu, so one tap on its Close acts and closes the menu.
+  const summary = page.getByRole("dialog", { name: /photos? imported$/ });
+  await summary.getByRole("button", { name: "Close" }).click({ timeout: 30_000 });
+  await expect(summary).toBeHidden();
+  await expect(page.getByRole("button", { name: "Trip menu" })).toHaveAttribute("aria-expanded", "false");
+  await openTripMenu(page);
   await expect(page.getByRole("button", { name: "Delete trip" })).toBeEnabled();
 });
 
@@ -569,7 +575,8 @@ test("does not offer Delete while the trip is being exported", async ({ page }) 
   await openTripMenu(page);
 
   const item = page.getByRole("button", { name: "Delete trip" });
-  if ((await item.count()) > 0) await expect(item).toBeDisabled();
+  await expect(item).toBeVisible();
+  await expect(item).toBeDisabled();
 
   await releaseReads(page);
   await download;
@@ -600,7 +607,8 @@ for (const way of ["the back control", "the browser's back"] as const) {
     await expect(add).toBeDisabled();
     await openTripMenu(page);
     const item = page.getByRole("button", { name: "Delete trip" });
-    if ((await item.count()) > 0) await expect(item).toBeDisabled();
+    await expect(item).toBeVisible();
+    await expect(item).toBeDisabled();
 
     await releaseStorage(page);
     await expect(add).toBeEnabled({ timeout: 30_000 });
@@ -610,6 +618,336 @@ for (const way of ["the back control", "the browser's back"] as const) {
     await expect(page.getByRole("button", { name: "Delete trip" })).toBeEnabled();
   });
 }
+
+// ---- A menu on each row (spec/features/trips.md, "Several trips", "A menu on each row" and
+// "Menus"; "Deleting a trip"; "Exporting a trip").
+
+const rowMenu = (page: Page, name: string) => page.getByRole("button", { name: `Menu for ${name}`, exact: true });
+const menuItem = (page: Page, name: "Export trip" | "Delete trip") => page.getByRole("button", { name, exact: true });
+
+async function openRowMenu(page: Page, name: string) {
+  await rowMenu(page, name).click();
+  await expect(rowMenu(page, name)).toHaveAttribute("aria-expanded", "true");
+}
+
+/** Opens "Delete trip" from the row's menu and gives the confirm. */
+async function askToDeleteFromRow(page: Page, name: string): Promise<Locator> {
+  await openRowMenu(page, name);
+  await menuItem(page, "Delete trip").click();
+  const confirm = page.getByRole("dialog");
+  await expect(confirm).toBeVisible();
+  return confirm;
+}
+
+/**
+ * Taps the middle of `target` where it is on screen, as a finger or a mouse would, so whatever
+ * lies there (the target, or anything the app put over it) gets the tap. `menu` is what is open,
+ * and the spot must lie outside it.
+ */
+async function tapOutside(page: Page, target: Locator, menu: Locator[]) {
+  const box = await target.boundingBox();
+  if (!box) throw new Error("not on screen");
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  for (const item of menu) {
+    const b = await item.boundingBox();
+    if (b) expect(x >= b.x && x <= b.x + b.width && y >= b.y && y <= b.y + b.height, "the tap lands outside the menu").toBe(false);
+  }
+  if (isPhone()) await page.touchscreen.tap(x, y);
+  else await page.mouse.click(x, y);
+}
+
+test("offers Export trip and Delete trip in a row's menu, without opening the trip", async ({ page }) => {
+  await seed(page, four);
+  await expect(rowMenu(page, "Kyoto weekend")).toHaveAttribute("aria-expanded", "false");
+
+  await openRowMenu(page, "Kyoto weekend");
+
+  await expect(menuItem(page, "Export trip")).toBeVisible();
+  await expect(menuItem(page, "Delete trip")).toBeVisible();
+  // The menu's items are not rows of the list.
+  await expect(rows(page)).toHaveCount(4);
+  await expect(listHeading(page)).toBeVisible();
+  await expect(page).not.toHaveURL(/[?&]trip=/);
+  await page.screenshot({ path: test.info().outputPath("trip-row-menu.png"), animations: "disabled" });
+});
+
+test("still opens the trip when the row, not its menu, is tapped", async ({ page }) => {
+  await seed(page, four);
+  await expect(rowMenu(page, "Kyoto weekend")).toBeVisible();
+
+  await openFromList(page, "Kyoto weekend");
+
+  await expect(page).toHaveURL(addressNames("kyoto"));
+});
+
+// "Exporting a trip": named by the trip's name and its first day.
+test("exports a trip from its row, named by its name and first day", async ({ page }) => {
+  await seed(page, four);
+  await openRowMenu(page, "Kyoto weekend");
+
+  const download = page.waitForEvent("download");
+  await menuItem(page, "Export trip").click();
+
+  expect((await download).suggestedFilename()).toBe("Kyoto weekend 2026-10-20.zip");
+  await expect(listHeading(page)).toBeVisible();
+});
+
+// "... a trip with no logs uses its name alone."
+test("exports a trip with no logs from its row, named by its name alone", async ({ page }) => {
+  await seed(page, four);
+  await openRowMenu(page, "Lisbon");
+
+  const download = page.waitForEvent("download");
+  await menuItem(page, "Export trip").click();
+
+  expect((await download).suggestedFilename()).toBe("Lisbon.zip");
+});
+
+test("asks before deleting from a row, naming the trip", async ({ page }) => {
+  await seed(page, four);
+
+  const confirm = await askToDeleteFromRow(page, "Kyoto weekend");
+
+  await expect(confirm).toContainText("Kyoto weekend");
+  await expect(confirm).toContainText(/photos/i);
+  await expect(confirm).toContainText(/undone/i);
+  await expect(confirm.getByRole("button", { name: "Export first" })).toBeVisible();
+  await expect(confirm.getByRole("button", { name: "Delete", exact: true })).toBeEnabled();
+  await expect(confirm.getByRole("button", { name: "Cancel" })).toBeVisible();
+});
+
+// "Deleting from the list stays on the list, and adds no entry to the browser's history."
+test("deletes a trip from its row, staying on the list with no new history entry", async ({ page }) => {
+  await seed(page, four);
+  const entries = await page.evaluate(() => history.length);
+  const confirm = await askToDeleteFromRow(page, "Kyoto weekend");
+
+  await confirm.getByRole("button", { name: "Delete", exact: true }).click();
+
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(listHeading(page)).toBeVisible();
+  await expect(rows(page)).toHaveCount(3);
+  await expect(row(page, "Kyoto weekend")).toHaveCount(0);
+  await expect(page).not.toHaveURL(/[?&]trip=/);
+  expect(await page.evaluate(() => history.length)).toBe(entries);
+  expect((await storedTripIds(page)).sort()).toEqual(["lisbon", "oslo", "taipei"]);
+
+  await page.reload();
+
+  await expect(rows(page)).toHaveCount(3);
+  await expect(row(page, "Kyoto weekend")).toHaveCount(0);
+});
+
+test("shows the new-trip form after deleting the only trip from its row", async ({ page }) => {
+  await seed(page, { lisbon });
+
+  await (await askToDeleteFromRow(page, "Lisbon")).getByRole("button", { name: "Delete", exact: true }).click();
+
+  await expect(page.getByRole("heading", { name: "New trip" })).toBeVisible();
+  expect(await storedTripIds(page)).toEqual([]);
+});
+
+// "Export first" names the file as Export trip does, by the trip's name and first day.
+test("exports from a row's confirm with Export first, named by the trip, leaving the confirm open", async ({ page }) => {
+  await seed(page, four);
+  const confirm = await askToDeleteFromRow(page, "Kyoto weekend");
+
+  const download = page.waitForEvent("download");
+  await confirm.getByRole("button", { name: "Export first" }).click();
+
+  expect((await download).suggestedFilename()).toBe("Kyoto weekend 2026-10-20.zip");
+  await expect(confirm.getByRole("button", { name: "Delete", exact: true })).toBeVisible();
+  expect(await storedTripIds(page)).toContain("kyoto");
+});
+
+// "Delete is not offered while the trip has photos ... being processed, even when that work was
+// started and the trip left": work belongs to the trip, so its row's menu waits too. Writes are
+// held so the list can still be read.
+test("does not offer Delete in a row's menu while the trip's photos are being imported", async ({ page }) => {
+  await installStorageGate(page);
+  await seed(page, { lisbon, kyoto });
+  await openFromList(page, "Lisbon");
+  const add = page.getByRole("button", { name: "Add to this trip" });
+  await holdStorage(page, "writes");
+  await add.click();
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByText("Import photos", { exact: true }).click();
+  await (await chooser).setFiles(fixturePaths());
+  await expect(add).toBeDisabled();
+  await backToTrips(page).click();
+  await expect(listHeading(page)).toBeVisible();
+
+  await openRowMenu(page, "Lisbon");
+
+  await expect(menuItem(page, "Delete trip")).toBeVisible();
+  await expect(menuItem(page, "Delete trip")).toBeDisabled();
+  await releaseStorage(page);
+});
+
+// "While a trip is being imported, the row menus wait, as 'Import a trip' and 'New trip' do."
+test("disables the row menus while a trip is being imported", async ({ page }) => {
+  await installReadGate(page);
+  await seed(page, { kyoto, lisbon, broken });
+  await expect(rowMenu(page, "Kyoto weekend")).toBeEnabled();
+  const unreadDelete = rows(page).filter({ hasText: unreadText }).getByRole("button", { name: /^Delete/ });
+  await expect(unreadDelete).toBeEnabled();
+
+  await holdReads(page);
+  await importFromList(page, writeZip("taipei.zip", "taipei", taipei));
+  await expect(unreadDelete).toBeDisabled();
+
+  await expect(page.getByRole("button", { name: "Import a trip" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "New trip" })).toBeDisabled();
+  await expect(rowMenu(page, "Kyoto weekend")).toBeDisabled();
+  await expect(rowMenu(page, "Lisbon")).toBeDisabled();
+
+  await releaseReads(page);
+  await expect(tripHeading(page, "Taipei day")).toBeVisible({ timeout: 30_000 });
+  await backToTrips(page).click();
+  await expect(rowMenu(page, "Kyoto weekend")).toBeEnabled();
+});
+
+// "Menus": "Escape or choosing an item returns focus to the menu's button."
+test("closes a row's menu on Escape, focus back on its button", async ({ page }) => {
+  await seed(page, four);
+  await openRowMenu(page, "Kyoto weekend");
+
+  await page.keyboard.press("Escape");
+
+  await expect(rowMenu(page, "Kyoto weekend")).toHaveAttribute("aria-expanded", "false");
+  await expect(menuItem(page, "Export trip")).toHaveCount(0);
+  await expect(rowMenu(page, "Kyoto weekend")).toBeFocused();
+});
+
+test("closes a row's menu after Export trip, focus back on its button", async ({ page }) => {
+  await seed(page, four);
+  await openRowMenu(page, "Kyoto weekend");
+
+  const download = page.waitForEvent("download");
+  await menuItem(page, "Export trip").click();
+  await download;
+
+  await expect(rowMenu(page, "Kyoto weekend")).toHaveAttribute("aria-expanded", "false");
+  await expect(menuItem(page, "Export trip")).toHaveCount(0);
+  await expect(rowMenu(page, "Kyoto weekend")).toBeFocused();
+});
+
+// "... a tap outside only closes it, so a tap meant to dismiss never opens a trip."
+test("closes a row's menu on a tap outside it, without opening the trip tapped", async ({ page }) => {
+  await seed(page, four);
+  await openRowMenu(page, "Oslo");
+
+  await tapOutside(page, row(page, "Lisbon").getByText("Lisbon", { exact: true }), [menuItem(page, "Export trip"), menuItem(page, "Delete trip")]);
+
+  await expect(rowMenu(page, "Oslo")).toHaveAttribute("aria-expanded", "false");
+  await expect(menuItem(page, "Export trip")).toHaveCount(0);
+  await expect(listHeading(page)).toBeVisible();
+  await expect(tripHeading(page, "Lisbon")).toHaveCount(0);
+  await expect(page).not.toHaveURL(/[?&]trip=/);
+});
+
+test("closes a row's menu when its button is tapped again", async ({ page }) => {
+  await seed(page, four);
+  await openRowMenu(page, "Kyoto weekend");
+
+  await rowMenu(page, "Kyoto weekend").click();
+
+  await expect(rowMenu(page, "Kyoto weekend")).toHaveAttribute("aria-expanded", "false");
+  await expect(menuItem(page, "Export trip")).toHaveCount(0);
+});
+
+// "One is open at a time": opened by keyboard, so no tap outside closes the first.
+test("keeps one row menu open at a time, opening another by keyboard", async ({ page }) => {
+  await seed(page, four);
+  await openRowMenu(page, "Kyoto weekend");
+
+  await rowMenu(page, "Taipei day").focus();
+  await page.keyboard.press("Enter");
+
+  await expect(rowMenu(page, "Taipei day")).toHaveAttribute("aria-expanded", "true");
+  await expect(rowMenu(page, "Kyoto weekend")).toHaveAttribute("aria-expanded", "false");
+  await expect(menuItem(page, "Export trip")).toHaveCount(1);
+});
+
+// ---- The trip page's menus follow the same rules (spec/features/trips.md, "Menus").
+
+const tripMenuButton = (page: Page) => page.getByRole("button", { name: "Trip menu" });
+const addButton = (page: Page) => page.getByRole("button", { name: "Add to this trip" });
+const importPhotosItem = (page: Page) => page.getByText("Import photos", { exact: true });
+
+async function openAddMenu(page: Page) {
+  await addButton(page).click();
+  await expect(addButton(page)).toHaveAttribute("aria-expanded", "true");
+}
+
+test("closes the trip menu on Escape, focus back on its button", async ({ page }) => {
+  await seed(page, four);
+  await openFromList(page, "Kyoto weekend");
+  await openTripMenu(page);
+
+  await page.keyboard.press("Escape");
+
+  await expect(tripMenuButton(page)).toHaveAttribute("aria-expanded", "false");
+  await expect(menuItem(page, "Export trip")).toHaveCount(0);
+  await expect(tripMenuButton(page)).toBeFocused();
+});
+
+test("closes the trip menu on a tap outside it", async ({ page }) => {
+  await seed(page, four);
+  await openFromList(page, "Kyoto weekend");
+  await openTripMenu(page);
+
+  await tapOutside(page, tripHeading(page, "Kyoto weekend"), [menuItem(page, "Export trip"), menuItem(page, "Delete trip")]);
+
+  await expect(tripMenuButton(page)).toHaveAttribute("aria-expanded", "false");
+  await expect(menuItem(page, "Export trip")).toHaveCount(0);
+  await expect(tripHeading(page, "Kyoto weekend")).toBeVisible();
+});
+
+test("closes the add menu on Escape, focus back on its button", async ({ page }) => {
+  await seed(page, four);
+  await openFromList(page, "Lisbon");
+  await openAddMenu(page);
+  await expect(importPhotosItem(page)).toBeVisible();
+
+  await page.keyboard.press("Escape");
+
+  await expect(addButton(page)).toHaveAttribute("aria-expanded", "false");
+  await expect(importPhotosItem(page)).toBeHidden();
+  await expect(addButton(page)).toBeFocused();
+});
+
+test("closes the add menu on a tap outside it", async ({ page }) => {
+  await seed(page, four);
+  await openFromList(page, "Lisbon");
+  await openAddMenu(page);
+
+  await tapOutside(page, tripHeading(page, "Lisbon"), [importPhotosItem(page)]);
+
+  await expect(addButton(page)).toHaveAttribute("aria-expanded", "false");
+  await expect(importPhotosItem(page)).toBeHidden();
+});
+
+// "One is open at a time": opened by keyboard, so no tap outside closes the first.
+test("keeps one of the trip menu and the add menu open at a time", async ({ page }) => {
+  await seed(page, four);
+  await openFromList(page, "Lisbon");
+  await openTripMenu(page);
+
+  await addButton(page).focus();
+  await page.keyboard.press("Enter");
+
+  await expect(addButton(page)).toHaveAttribute("aria-expanded", "true");
+  await expect(tripMenuButton(page)).toHaveAttribute("aria-expanded", "false");
+  await expect(menuItem(page, "Export trip")).toHaveCount(0);
+
+  await tripMenuButton(page).focus();
+  await page.keyboard.press("Enter");
+
+  await expect(tripMenuButton(page)).toHaveAttribute("aria-expanded", "true");
+  await expect(addButton(page)).toHaveAttribute("aria-expanded", "false");
+  await expect(importPhotosItem(page)).toBeHidden();
+});
 
 // ---- A trip that cannot be read (spec/features/trips.md, "Several trips").
 
@@ -895,6 +1233,40 @@ test("disables Reload while a trip that cannot be read is exported from its row"
   await holdReads(page);
   const download = page.waitForEvent("download");
   await page.getByRole("dialog").getByRole("button", { name: "Export first" }).click();
+
+  await expectReloadHeld(page);
+  await releaseReads(page);
+  await download;
+  await expect(reloadButton(page)).toBeEnabled();
+});
+
+// Deleting and exporting from a row are work as much as from the trip menu.
+test("disables Reload while a trip is being deleted from its row", async ({ page }) => {
+  await installStorageGate(page);
+  await seed(page, four);
+  await page.goto("/?update-ready");
+  await expect(reloadButton(page)).toBeEnabled();
+  const confirm = await askToDeleteFromRow(page, "Kyoto weekend");
+
+  await holdStorage(page, "removes");
+  await confirm.getByRole("button", { name: "Delete", exact: true }).click();
+
+  await expectReloadHeld(page);
+  await releaseStorage(page);
+  await expect(row(page, "Kyoto weekend")).toHaveCount(0);
+  await expect(reloadButton(page)).toBeEnabled();
+});
+
+test("disables Reload while a trip is being exported from its row", async ({ page }) => {
+  await installReadGate(page);
+  await seed(page, four);
+  await page.goto("/?update-ready");
+  await expect(reloadButton(page)).toBeEnabled();
+  await openRowMenu(page, "Kyoto weekend");
+
+  await holdReads(page);
+  const download = page.waitForEvent("download");
+  await menuItem(page, "Export trip").click();
 
   await expectReloadHeld(page);
   await releaseReads(page);
