@@ -99,8 +99,14 @@ function filesUnder(page: Page, top: string): Promise<Record<string, string>> {
       for await (const [name, handle] of (dir as Dir).entries()) {
         if (handle instanceof FileSystemDirectoryHandle) await walk(handle, `${prefix}${name}/`);
         else {
+          // A file the app removes while this walks (replacing a trip drops photos last) is skipped.
+          const file = await handle.getFile().catch((e: unknown) => {
+            if (e instanceof DOMException && e.name === "NotFoundError") return undefined;
+            throw e;
+          });
+          if (!file) continue;
           let binary = "";
-          for (const b of new Uint8Array(await (await handle.getFile()).arrayBuffer())) binary += String.fromCharCode(b);
+          for (const b of new Uint8Array(await file.arrayBuffer())) binary += String.fromCharCode(b);
           files[`${prefix}${name}`] = btoa(binary);
         }
       }
