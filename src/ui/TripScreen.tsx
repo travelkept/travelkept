@@ -1,7 +1,10 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { routeSegments, timeline, type Day, type EstimateKind, type Entry, type Log, type LogId, type Place, type PlaceId } from "../domain";
-import { dayColor, formatDate, formatTime, formatTimes, formatSpan, plural } from "./format";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { routeSegments, timeline, type Log, type LogId, type Place, type PlaceId } from "../domain";
+import { DesktopCard } from "./DesktopCard";
+import { dayColor, formatDate, formatSpan, plural } from "./format";
+import { cardTimes, coverOf, EstimateRing, EstimateTag, estimatedCount, Marks, photoPosition, placeName, ShiftMark, thumbLabel, type Card } from "./log-parts";
 import type { MapPin } from "./map-parts";
+import { PhotoViewer } from "./PhotoViewer";
 import { coverIndex, type ShownPhoto } from "./shown-photos";
 import { TripMap } from "./TripMap";
 
@@ -13,35 +16,39 @@ export interface TripView {
   photos: Partial<Record<LogId, ShownPhoto[]>>;
 }
 
-interface Card {
-  entry: Entry;
-  day: Day;
-  place: Place | undefined;
-  photos: ShownPhoto[];
-}
+type Arrangement = "row" | "list";
 
-/** The card's cover photo, if it has any. */
-const coverOf = (card: Card): ShownPhoto | undefined => card.photos[coverIndex(card.photos)];
-
-/** "12:12 – 12:25" from the first photo to the last, or the log's own time without photos. */
-function cardTimes(card: Card): string {
-  const last = card.photos.at(-1);
-  return last ? formatTimes(card.entry.log.time, last.time) : formatTime(card.entry.log);
-}
-
-/** "1 of 4 estimated", when the log holds photos placed by estimate. */
-function estimatedCount(card: Card): string | undefined {
-  const n = card.photos.filter((p) => p.estimated !== undefined).length;
-  return n > 0 ? `${String(n)} of ${String(card.photos.length)} estimated` : undefined;
-}
-
-function placeName(place: Place | undefined): string {
-  if (!place) return "Note";
-  return place.name ?? `${place.lat.toFixed(3)}, ${place.lng.toFixed(3)}`;
-}
-
-/** Layout D on a phone (spec/features/timeline.md, "Layout"): map above, day-grouped cards below. */
 /**
+ * Which arrangement of the timeline is shown (spec/features/timeline.md, "Layout"): a row of cards
+ * under the map on a phone, a list of cards beside it on a desktop. The stylesheet decides, by the
+ * window's width, and says so in `--arrangement` on the trip screen; this is the one place the code
+ * reads it.
+ */
+const arrangementOf = (screen: Element | null): Arrangement =>
+  screen && getComputedStyle(screen).getPropertyValue("--arrangement").trim() === "list" ? "list" : "row";
+
+/**
+ * The arrangement to render, read again whenever the screen changes size, since that is when it
+ * can change.
+ */
+function useArrangement(screen: RefObject<HTMLElement | null>): Arrangement {
+  const [arrangement, setArrangement] = useState<Arrangement>("row");
+  useLayoutEffect(() => {
+    const el = screen.current;
+    if (!el) return;
+    const read = () => { setArrangement(arrangementOf(el)); };
+    read();
+    const watch = new ResizeObserver(read);
+    watch.observe(el);
+    return () => { watch.disconnect(); };
+  }, [screen]);
+  return arrangement;
+}
+
+/**
+ * Layout D (spec/features/timeline.md, "Layout"): the map with the day-grouped cards under it on a
+ * phone, beside it on a desktop.
+ *
  * `tools` are the trip's actions, shown over the map. `back`, the way to the trip list, and `menu` sit beside the trip's title. `panel`, such as the to-do list, takes the
  * timeline's place while it is open: beside the map on a desktop, over everything on a phone.
  */
@@ -73,10 +80,14 @@ export function TripScreen({ trip, tools, menu, panel, back }: { trip: TripView;
   const segments = useMemo(() => routeSegments(days), [days]);
 
   const [currentId, setCurrentId] = useState<LogId | undefined>(cards[0]?.entry.log.id);
+  // The log open in the phone's sheet. A desktop has nothing to open: its cards show everything.
   const [openId, setOpenId] = useState<LogId | undefined>();
+  // The desktop's photo viewer: whose photos, and which is shown.
+  const [viewing, setViewing] = useState<{ id: LogId; index: number } | undefined>();
   // Whether the current log was last chosen from a pin, which leaves the map where it is, rather
   // than from the timeline, which flies the map to it (spec/features/map.md, "Map and timeline together").
   const [chosenOnMap, setChosenOnMap] = useState(false);
+  const screen = useRef<HTMLDivElement>(null);
   const strip = useRef<HTMLDivElement>(null);
   // While the row scrolls to a selected pin, the selection is the current log, not the cards
   // scrolled past, nor the card nearest the middle when that log cannot reach it. The hold ends
@@ -84,15 +95,22 @@ export function TripScreen({ trip, tools, menu, panel, back }: { trip: TripView;
   const holding = useRef(false);
   const release = () => { holding.current = false; };
 
-  // The timeline is a row of cards on a phone and a list on a desktop; the stylesheet decides.
-  const isList = () => strip.current !== null && getComputedStyle(strip.current).flexDirection === "column";
+  const arrangement = useArrangement(screen);
+  const isList = arrangement === "list";
+  // A sheet open on a phone has no place on a desktop, whose card shows the same; its log, made
+  // current when it opened, stays current. The viewer covers the window in both, so it stays.
+  useEffect(() => {
+    if (isList) setOpenId(undefined);
+  }, [isList]);
 
   // On a phone the current log is the card nearest the middle of the row. On a desktop the list
-  // sits beside the map, so scrolling it leaves the current log alone; opening an entry or
+  // sits beside the map, so scrolling it leaves the current log alone; clicking a card or
   // selecting a pin changes it (spec/features/timeline.md, "Following the map").
   const onScroll = () => {
     const row = strip.current;
-    if (!row || holding.current || isList()) return;
+    // Read afresh: a window widening past a phone's width scrolls the row as it turns into the
+    // list, before the rendered arrangement has caught up, and that is no choice of the user's.
+    if (!row || holding.current || arrangementOf(screen.current) === "list") return;
     const box = row.getBoundingClientRect();
     let best: { id: string; distance: number } | undefined;
     for (const el of row.querySelectorAll<HTMLElement>("[data-log-id]")) {
@@ -113,18 +131,44 @@ export function TripScreen({ trip, tools, menu, panel, back }: { trip: TripView;
     holding.current = true;
     strip.current
       ?.querySelector(`[data-log-id="${first.entry.log.id}"]`)
-      ?.scrollIntoView(isList() ? { behavior: "smooth", block: "center" } : { behavior: "smooth", inline: "center", block: "nearest" });
+      ?.scrollIntoView(isList ? { behavior: "smooth", block: "center" } : { behavior: "smooth", inline: "center", block: "nearest" });
     setCurrentId(first.entry.log.id);
     setChosenOnMap(true);
     // With a log open, the map highlights the open one, so the selection must move it too.
     if (openId !== undefined) setOpenId(first.entry.log.id);
   };
 
+  // Stable, so a desktop card re-renders only when its own log or its being current changes.
+  const select = useCallback((id: LogId) => {
+    setCurrentId(id);
+    setChosenOnMap(false);
+  }, []);
+  const view = useCallback((id: LogId, index: number) => { setViewing({ id, index }); }, []);
+  const showInViewer = useCallback((index: number) => { setViewing((v) => v && { ...v, index }); }, []);
+  // The card the viewer was opened from, waiting for focus to come back to it once the viewer closes.
+  const [returnTo, setReturnTo] = useState<LogId | undefined>();
+  const closeViewer = useCallback(() => {
+    setReturnTo(viewing?.id);
+    setViewing(undefined);
+  }, [viewing]);
+  // Back to its title on a desktop, or to the card itself if the window has narrowed to a phone's
+  // row meanwhile (that card is the button). Waits while the rendered arrangement still lags the
+  // stylesheet, since the card in the DOM then is about to be replaced.
+  useEffect(() => {
+    if (returnTo === undefined || (arrangementOf(screen.current) === "list") !== isList) return;
+    setReturnTo(undefined);
+    const card = strip.current?.querySelector<HTMLElement>(`[data-log-id="${returnTo}"]`);
+    (card?.querySelector<HTMLElement>("button.card-title") ?? card)?.focus();
+  }, [returnTo, isList]);
+
   const current = cards.find((c) => c.entry.log.id === currentId);
   const open = cards.find((c) => c.entry.log.id === openId);
+  const viewed = cards.find((c) => c.entry.log.id === viewing?.id);
+  // An import can take photos away from the viewed log while the viewer is open.
+  const viewedIndex = viewed && viewing ? Math.min(viewing.index, viewed.photos.length - 1) : undefined;
 
   return (
-    <div className={open ? "trip open" : "trip"}>
+    <div ref={screen} className="trip">
       <header className="trip-bar">
         {back}
         <div className="trip-title">
@@ -155,25 +199,21 @@ export function TripScreen({ trip, tools, menu, panel, back }: { trip: TripView;
             <div className="cards">
               {cards
                 .filter((c) => c.day === day)
-                .map((card) => (
-                  <LogCard key={card.entry.log.id} card={card} current={card.entry.log.id === currentId} onOpen={() => { setOpenId(card.entry.log.id); setCurrentId(card.entry.log.id); setChosenOnMap(false); }} />
-                ))}
+                .map((card) => {
+                  const id = card.entry.log.id;
+                  return isList
+                    ? <DesktopCard key={id} card={card} current={id === currentId} viewedIndex={id === viewing?.id ? viewedIndex : undefined} onSelect={select} onView={view} />
+                    : <LogCard key={id} card={card} current={id === currentId} onOpen={() => { setOpenId(id); select(id); }} />;
+                })}
             </div>
           </section>
         ))}
       </div>}
 
       {open && !panel && <LogSheet key={open.entry.log.id} card={open} onClose={() => { setOpenId(undefined); }} />}
+      {viewed && viewedIndex !== undefined && viewedIndex >= 0 && <PhotoViewer card={viewed} index={viewedIndex} onShow={showInViewer} onClose={closeViewer} />}
     </div>
   );
-}
-
-function ShiftMark({ card, long = false }: { card: Card; long?: boolean }) {
-  if (card.entry.dateShift === 0) return null;
-  const date = formatDate(card.day.date, card.entry.dateShift);
-  const days = `${card.entry.dateShift > 0 ? "+" : ""}${String(card.entry.dateShift)}`;
-  // The sheet already shows the log's own date beside the time, so it only needs the shift.
-  return <span className="shift">{long ? `${days} day` : `${date} · ${days}`}</span>;
 }
 
 function LogCard({ card, current, onOpen }: { card: Card; current: boolean; onOpen: () => void }) {
@@ -199,54 +239,10 @@ function LogCard({ card, current, onOpen }: { card: Card; current: boolean; onOp
   );
 }
 
-/** The dashed ring that marks a photo placed by estimate, wherever it is shown. */
-function EstimateRing() {
-  return (
-    <svg className="estimate-ring" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" /></svg>
-  );
-}
-
-/**
- * What the import left on a log (spec/features/timeline.md, "Reviewing imported logs"): how many
- * of its photos were estimated, and whether it is on the to-do list. Marks are recorded at import,
- * so a log written by hand never has one.
- */
-function Marks({ card }: { card: Card }) {
-  const todo = (card.entry.log.todo ?? []).length > 0;
-  const estimated = estimatedCount(card);
-  if (estimated === undefined && !todo) return null;
-  return (
-    <span className="marks">
-      {estimated !== undefined && (
-        <span className="mark mark-estimated">
-          <EstimateRing />
-          {estimated}
-        </span>
-      )}
-      {todo && <span className="mark mark-todo">To do</span>}
-    </span>
-  );
-}
-
-/** Why a photo was placed where it is, for the tag on an estimated photo. */
-function whyEstimated(kind: EstimateKind): string {
-  switch (kind) {
-    case "neighbours":
-      return "This photo had no location. The photos taken just before it and just after it were both here, so it was placed here too.";
-    case "other":
-      return "This photo had no location. A newer version of the app placed it here.";
-  }
-}
-
 function LogSheet({ card, onClose }: { card: Card; onClose: () => void }) {
   // It opens on the cover, the photo the card showed.
   const [shown, setShown] = useState(() => coverIndex(card.photos));
-  const [explained, setExplained] = useState(false);
   const titleId = `log-${card.entry.log.id}`;
-  const show = (i: number) => {
-    setShown(i);
-    setExplained(false);
-  };
 
   useEffect(() => {
     const close = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
@@ -262,18 +258,9 @@ function LogSheet({ card, onClose }: { card: Card; onClose: () => void }) {
       <div className="sheet-body">
         {photo && (
           <div className="cover" style={{ backgroundImage: photo.url ? `url("${photo.url}")` : undefined }}>
-            {photo.estimated !== undefined && (
-              <>
-                <button type="button" className="estimate-tag" aria-expanded={explained} onClick={() => { setExplained(!explained); }}>
-                  <EstimateRing />
-                  Estimated
-                  <svg className="info" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8v.5" /></svg>
-                </button>
-                {explained && <p className="estimate-why" role="tooltip">{whyEstimated(photo.estimated)}</p>}
-              </>
-            )}
+            {photo.estimated !== undefined && <EstimateTag key={shown} kind={photo.estimated} />}
             <span className="day-tag" style={{ background: dayColor(card.day.number) }}>{`Day ${String(card.day.number)}`}</span>
-            <span className="count">{`${formatTime(photo)} · ${String(shown + 1)} / ${String(card.photos.length)}`}</span>
+            <span className="count">{photoPosition(card.photos, shown)}</span>
           </div>
         )}
         <div className="sheet-head">
@@ -295,9 +282,9 @@ function LogSheet({ card, onClose }: { card: Card; onClose: () => void }) {
                 type="button"
                 className={i === shown ? "thumb on" : "thumb"}
                 style={{ backgroundImage: p.url ? `url("${p.url}")` : undefined }}
-                aria-label={`Show photo ${String(i + 1)}, ${formatTime(p)}${p.estimated !== undefined ? ", estimated" : ""}`}
+                aria-label={thumbLabel(p, i)}
                 aria-pressed={i === shown}
-                onClick={() => { show(i); }}
+                onClick={() => { setShown(i); }}
               >
                 {p.estimated !== undefined && (
                   <span className="thumb-mark">

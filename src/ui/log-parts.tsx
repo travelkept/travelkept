@@ -1,0 +1,113 @@
+import { useState } from "react";
+import type { Day, EstimateKind, Entry, Place } from "../domain";
+import { formatDate, formatTime, formatTimes } from "./format";
+import { coverIndex, type ShownPhoto } from "./shown-photos";
+
+// What a log shows wherever it appears: the phone's card and sheet, and the desktop's card and photo
+// viewer (spec/features/timeline.md, "Layout"). Shared so the arrangements cannot drift apart.
+
+/** A log as the timeline shows it: its place in the days, its place on the map, its photos. */
+export interface Card {
+  entry: Entry;
+  day: Day;
+  place: Place | undefined;
+  photos: ShownPhoto[];
+}
+
+/** The card's cover photo, if it has any. */
+export const coverOf = (card: Card): ShownPhoto | undefined => card.photos[coverIndex(card.photos)];
+
+/** "12:12 – 12:25" from the first photo to the last, or the log's own time without photos. */
+export function cardTimes(card: Card): string {
+  const last = card.photos.at(-1);
+  return last ? formatTimes(card.entry.log.time, last.time) : formatTime(card.entry.log);
+}
+
+/** "1 of 4 estimated", when the log holds photos placed by estimate. */
+export function estimatedCount(card: Card): string | undefined {
+  const n = card.photos.filter((p) => p.estimated !== undefined).length;
+  return n > 0 ? `${String(n)} of ${String(card.photos.length)} estimated` : undefined;
+}
+
+export function placeName(place: Place | undefined): string {
+  if (!place) return "Note";
+  return place.name ?? `${place.lat.toFixed(3)}, ${place.lng.toFixed(3)}`;
+}
+
+/** "Day 3 · Wed 21 Oct": the log's day and its own date, moved by its date shift. */
+export const dayAndDate = (card: Card) => `Day ${String(card.day.number)} · ${formatDate(card.day.date, card.entry.dateShift)}`;
+
+/** "12:15 · 2 / 4": the shown photo's own time beside its position among the log's photos. */
+export const photoPosition = (photos: readonly ShownPhoto[], i: number) => `${photos[i] ? formatTime(photos[i]) : ""} · ${String(i + 1)} / ${String(photos.length)}`;
+
+/** "Photo 2 of 4, 12:15": the text alternative of a photo shown large. */
+export const photoLabel = (photos: readonly ShownPhoto[], i: number) => `Photo ${String(i + 1)} of ${String(photos.length)}, ${photos[i] ? formatTime(photos[i]) : ""}`;
+
+/** "Show photo 2, 12:15, estimated": a thumbnail's name, which says the mark its ring shows. */
+export const thumbLabel = (p: ShownPhoto, i: number) => `Show photo ${String(i + 1)}, ${formatTime(p)}${p.estimated !== undefined ? ", estimated" : ""}`;
+
+export function ShiftMark({ card, long = false }: { card: Card; long?: boolean }) {
+  if (card.entry.dateShift === 0) return null;
+  const date = formatDate(card.day.date, card.entry.dateShift);
+  const days = `${card.entry.dateShift > 0 ? "+" : ""}${String(card.entry.dateShift)}`;
+  // The sheet already shows the log's own date beside the time, so it only needs the shift.
+  return <span className="shift">{long ? `${days} day` : `${date} · ${days}`}</span>;
+}
+
+/** The dashed ring that marks a photo placed by estimate, wherever it is shown. */
+export function EstimateRing() {
+  return (
+    <svg className="estimate-ring" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" /></svg>
+  );
+}
+
+/**
+ * What the import left on a log (spec/features/timeline.md, "Reviewing imported logs"): how many
+ * of its photos were estimated, and whether it is on the to-do list. Marks are recorded at import,
+ * so a log written by hand never has one.
+ */
+export function Marks({ card }: { card: Card }) {
+  const todo = (card.entry.log.todo ?? []).length > 0;
+  const estimated = estimatedCount(card);
+  if (estimated === undefined && !todo) return null;
+  return (
+    <span className="marks">
+      {estimated !== undefined && (
+        <span className="mark mark-estimated">
+          <EstimateRing />
+          {estimated}
+        </span>
+      )}
+      {todo && <span className="mark mark-todo">To do</span>}
+    </span>
+  );
+}
+
+/** Why a photo was placed where it is, for the tag on an estimated photo. */
+function whyEstimated(kind: EstimateKind): string {
+  switch (kind) {
+    case "neighbours":
+      return "This photo had no location. The photos taken just before it and just after it were both here, so it was placed here too.";
+    case "other":
+      return "This photo had no location. A newer version of the app placed it here.";
+  }
+}
+
+/**
+ * The "Estimated" tag on a photo shown large that was placed by estimate; pressing it says why
+ * (spec/features/photo-import.md, "Marks in the timeline"). Give it a key per photo, so the
+ * explanation closes when another photo is shown.
+ */
+export function EstimateTag({ kind }: { kind: EstimateKind }) {
+  const [explained, setExplained] = useState(false);
+  return (
+    <>
+      <button type="button" className="estimate-tag" aria-expanded={explained} onClick={() => { setExplained(!explained); }}>
+        <EstimateRing />
+        Estimated
+        <svg className="info" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8v.5" /></svg>
+      </button>
+      {explained && <p className="estimate-why" role="tooltip">{whyEstimated(kind)}</p>}
+    </>
+  );
+}

@@ -77,6 +77,10 @@ When an item is settled, remove it from here and record the outcome in that spec
 
 ## To decide
 
+- [ ] **A split the user can drag on a desktop.** The list takes about two fifths of the window
+  ([timeline.md](features/timeline.md), "Layout"). Whether to let the user drag the split, and
+  remember it.
+
 - [ ] **Telling the user the app is ready offline.** Whether to show that the app's files are
   kept, so a user knows before a flight ([platform.md](platform.md), "Working offline").
 - [ ] **Warning a user who never installs.** In Safari, trips of an app not installed can be

@@ -1,16 +1,25 @@
 import { expect, test } from "@playwright/test";
+import { logById, titleButton } from "./card-helpers";
+import { isPhone, pin } from "./map-helpers";
 
-// Selecting a place on the map while a log is open moves everything to it: the open log, the
-// list's current card and the pin's highlight (spec/features/map.md, "Map and timeline together").
-test("selecting a pin while a log is open opens that place's log", async ({ page }) => {
+// Selecting a place on the map moves everything to it: on a phone the open log, on a desktop the
+// list's current card, and the pin's highlight (spec/features/map.md, "Map and timeline together";
+// spec/features/timeline.md, "Layout").
+test("selecting a pin moves the open log or the current card to that place", async ({ page }) => {
   await page.goto("/?demo");
-  await page.locator('[data-log-id="nara"]').click();
-  await expect(page.getByRole("heading", { name: "Nara Park", exact: true })).toBeVisible();
+  if (isPhone()) {
+    await logById(page, "nara").click();
+    await expect(page.getByRole("heading", { name: "Nara Park", exact: true })).toBeVisible();
+  } else {
+    await titleButton(logById(page, "nara"), "Nara Park").click();
+    await expect(logById(page, "nara")).toHaveAttribute("aria-current", "true");
+  }
 
-  await page.getByRole("button", { name: "Waimea Bay", exact: true }).click();
+  await pin(page, "Waimea Bay").click();
 
-  await expect(page.getByRole("heading", { name: "Waimea Bay", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Waimea Bay", exact: true })).toHaveAttribute("aria-current", "location");
-  await expect(page.getByRole("button", { name: "Nara Park", exact: true })).not.toHaveAttribute("aria-current", "location");
+  if (isPhone()) await expect(page.getByRole("heading", { name: "Waimea Bay", exact: true })).toBeVisible();
+  else await expect(logById(page, "waimea")).toHaveAttribute("aria-current", "true");
+  await expect(pin(page, "Waimea Bay")).toHaveAttribute("aria-current", "location");
+  await expect(pin(page, "Nara Park")).not.toHaveAttribute("aria-current", "location");
   await page.screenshot({ path: test.info().outputPath("pin-select.png"), animations: "disabled" });
 });

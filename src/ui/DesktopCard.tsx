@@ -1,0 +1,149 @@
+import { memo, useEffect, useRef, useState, type MouseEvent, type RefObject } from "react";
+import type { LogId } from "../domain";
+import { dayColor, plural } from "./format";
+import { cardTimes, EstimateRing, EstimateTag, Marks, photoLabel, photoPosition, placeName, ShiftMark, thumbLabel, type Card } from "./log-parts";
+import { coverIndex, type ShownPhoto } from "./shown-photos";
+
+/** A photo shown large, or a plain tile saying so when its copy did not load; it still counts. */
+export function LargePhoto({ photos, index, near = true, onOpen }: { photos: readonly ShownPhoto[]; index: number; near?: boolean; onOpen?: () => void }) {
+  const photo = photos[index];
+  const label = photoLabel(photos, index);
+  // NOTE: an image rather than a button around it, so assistive technology still meets a photo with
+  // its text alternative; Enter and Space open it from the keyboard as a button would.
+  const open = onOpen && {
+    tabIndex: 0,
+    onClick: onOpen,
+    onKeyDown: (e: { key: string; preventDefault: () => void }) => {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      e.preventDefault();
+      onOpen();
+    },
+  };
+  if (!photo?.url) {
+    return <div className="large-photo photo-missing" role="img" aria-label={label} {...open}>Photo not loaded</div>;
+  }
+  return <img className="large-photo" src={near ? photo.url : undefined} alt={label} loading="lazy" decoding="async" {...open} />;
+}
+
+/**
+ * Whether the element has come near the view of the list it scrolls in, and stays so once it has.
+ * The browser's own lazy loading was found to load the local copies of cards far down the list
+ * all the same, and decoding dozens of large photos at once would stall it, so a card only hands
+ * its photos to the browser as it comes within a few screens of being seen.
+ */
+function useNear(el: RefObject<HTMLElement | null>): boolean {
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    const target = el.current;
+    if (!target || near) return;
+    const watch = new IntersectionObserver((seen) => {
+      if (seen.some((s) => s.isIntersecting)) setNear(true);
+    }, { root: target.closest(".strip"), rootMargin: "1500px 0px" });
+    watch.observe(target);
+    return () => { watch.disconnect(); };
+  }, [el, near]);
+  return near;
+}
+
+/**
+ * Previous and next over a log's photos shown large. Each is hidden at its end, since the photos do
+ * not wrap around (spec/features/timeline.md, "Layout"); a single photo has neither.
+ */
+export function PhotoSteps({ photos, index, onShow }: { photos: readonly ShownPhoto[]; index: number; onShow: (i: number) => void }) {
+  return (
+    <>
+      {index > 0 && (
+        <button type="button" className="step prev" aria-label="Previous photo" onClick={() => { onShow(index - 1); }}>
+          <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+        </button>
+      )}
+      {index < photos.length - 1 && (
+        <button type="button" className="step next" aria-label="Next photo" onClick={() => { onShow(index + 1); }}>
+          <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
+        </button>
+      )}
+    </>
+  );
+}
+
+/**
+ * A log on a desktop, shown in full (spec/features/timeline.md, "Layout"): there is nothing to
+ * open. It keeps its own shown photo, starting on the cover, so moving through one card's photos
+ * re-renders that card alone; it is memoized for the same reason, since a trip can hold many.
+ * `viewedIndex` is the photo the viewer shows while it is open on this log, which the card follows.
+ */
+export const DesktopCard = memo(function DesktopCard({ card, current, viewedIndex, onSelect, onView }: {
+  card: Card;
+  current: boolean;
+  viewedIndex: number | undefined;
+  onSelect: (id: LogId) => void;
+  onView: (id: LogId, index: number) => void;
+}) {
+  const id = card.entry.log.id;
+  const photos = card.photos;
+  const self = useRef<HTMLElement>(null);
+  const near = useNear(self);
+  const [chosen, setChosen] = useState(() => coverIndex(photos));
+  if (viewedIndex !== undefined && viewedIndex !== chosen) setChosen(viewedIndex);
+  // An import can take photos away from the log, so the chosen one may be past the end now.
+  const shown = Math.max(0, Math.min(chosen, photos.length - 1));
+  const photo = photos[shown];
+
+  // A click anywhere on the card makes it current, except on its photo controls, which act on the
+  // photos alone, and on its buttons, which do their own thing.
+  const onClick = (e: MouseEvent) => {
+    if (e.target instanceof Element && e.target.closest("button, .log-photos")) return;
+    onSelect(id);
+  };
+
+  return (
+    <article
+      ref={self}
+      className={current ? "log-card current" : "log-card"}
+      data-log-id={id}
+      aria-current={current ? "true" : undefined}
+      style={current ? { outlineColor: dayColor(card.day.number) } : undefined}
+      onClick={onClick}
+    >
+      <Marks card={card} />
+      <button type="button" className="card-title" onClick={() => { onSelect(id); }}>{placeName(card.place)}</button>
+      <span className="card-meta">
+        <span>{cardTimes(card)}</span>
+        <ShiftMark card={card} />
+        {photos.length > 0 && <span className="photo-count">{`${String(photos.length)} ${plural(photos.length, "photo", "photos")}`}</span>}
+      </span>
+      {card.entry.log.description && <p className="log-note">{card.entry.log.description}</p>}
+      {photo && (
+        <div className="log-photos">
+          <div className="log-photo">
+            <LargePhoto photos={photos} index={shown} near={near} onOpen={() => { onView(id, shown); }} />
+            {photo.estimated !== undefined && <EstimateTag key={shown} kind={photo.estimated} />}
+            <PhotoSteps photos={photos} index={shown} onShow={setChosen} />
+            <span className="count">{photoPosition(photos, shown)}</span>
+          </div>
+          {photos.length > 1 && (
+            <div className="log-thumbs">
+              {photos.map((p, i) => (
+                <button
+                  key={`${p.url ?? "missing"}-${String(i)}`}
+                  type="button"
+                  className={i === shown ? "thumb on" : "thumb"}
+                  aria-label={thumbLabel(p, i)}
+                  aria-pressed={i === shown}
+                  onClick={() => { setChosen(i); }}
+                >
+                  {p.url && <img src={near ? p.url : undefined} alt="" loading="lazy" decoding="async" />}
+                  {p.estimated !== undefined && (
+                    <span className="thumb-mark">
+                      <EstimateRing />
+                    </span>
+                  )}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </article>
+  );
+});
