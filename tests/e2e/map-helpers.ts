@@ -3,6 +3,7 @@
 // on screen, never from the map's internals.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import jpeg from "jpeg-js";
+import { titleButton } from "./card-helpers";
 
 interface Box {
   x: number;
@@ -12,7 +13,8 @@ interface Box {
 }
 
 export const mapArea = (page: Page) => page.getByLabel("Map", { exact: true });
-export const pin = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
+/** A place's pin, looked for on the map: a desktop card's title button carries the same name. */
+export const pin = (page: Page, name: string) => mapArea(page).getByRole("button", { name, exact: true });
 export const isPhone = () => test.info().project.name === "phone";
 
 const overlaps = (a: Box, b: Box) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
@@ -147,12 +149,13 @@ export async function zoomInAt(page: Page, name: string, until: number | (() => 
 
 /**
  * Makes a log current the way each layout does (spec/features/timeline.md, "Following the map"):
- * on a phone by scrolling its card to the middle of the row, on a desktop by opening it.
+ * on a phone by scrolling its card to the middle of the row, on a desktop by clicking its card's
+ * title.
  */
 export async function makeCurrent(page: Page, logId: string): Promise<void> {
   const card = page.locator(`[data-log-id="${logId}"]`);
   if (isPhone()) await card.evaluate((el) => { el.scrollIntoView({ inline: "center", block: "nearest" }); });
-  else await card.click();
+  else await titleButton(card).click();
 }
 
 /**

@@ -1,4 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { selectLog, shownImage } from "./card-helpers";
+import { isPhone } from "./map-helpers";
 import { copyName, count, createTrip, createTripAndImport, expectCardMeta, expectedLogs, fixture, fixtureBytes, fixturePaths, imported, importFiles, logCard, logOf, spots, storedTripIds, tripName } from "./import-helpers";
 
 // Importing the fixture set (tests/fixtures/photos/manifest.json) through the file picker, as a
@@ -216,17 +218,18 @@ test("draws every pin solid, also while a log holding an estimated photo is curr
   // Every log in turn, so whichever holds the estimated photo is current at some point.
   const all = page.locator("[data-log-id]");
   for (let i = 0; i < (await all.count()); i++) {
-    await all.nth(i).click();
-    await expect(page.getByRole("dialog")).toBeVisible();
+    await selectLog(all.nth(i));
+    if (isPhone()) await expect(page.getByRole("dialog")).toBeVisible();
+    else await expect(all.nth(i)).toHaveAttribute("aria-current", "true");
     if ((await currentPin.count()) > 0) await expect(currentPin).toHaveCSS("border-top-style", "solid");
-    await page.keyboard.press("Escape");
+    if (isPhone()) await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
   }
 
-  await logCard(page, logOf("no-gps.jpg")).click();
+  await selectLog(logCard(page, logOf("no-gps.jpg")));
   await expect(currentPin).toHaveAccessibleName(unnamed(spots.A));
   await expect(currentPin).toHaveCSS("border-top-style", "solid");
-  // Opening a log narrows the map on a desktop; wait for the pins to move into it before the shot.
+  // The map pans to the current place; wait for the pins to settle inside it before the shot.
   await expect.poll(async () => {
     const [pin, map] = [await currentPin.boundingBox(), await page.locator(".map").boundingBox()];
     return !!pin && !!map && pin.x >= map.x && pin.x + pin.width <= map.x + map.width;
@@ -337,7 +340,7 @@ test("keeps a card's photo count and times when a copy could not be loaded", asy
   const visitA = logCard(page, logOf("gps-no-zone.jpg"));
   await expectCardMeta(visitA, logOf("gps-no-zone.jpg"));
   await expect(visitA).toContainText("1 of 5 estimated");
-  await expect(visitA).toHaveCSS("background-image", /^url\("blob:/);
+  await expect.poll(() => shownImage(visitA)).toMatch(/^blob:/);
 });
 
 test("keeps the imported logs, places and marks after a reload", async ({ page }) => {
@@ -352,7 +355,7 @@ test("keeps the imported logs, places and marks after a reload", async ({ page }
   await expect(visitA).toContainText(unnamed(spots.A));
   await expectCardMeta(logCard(page, logOf("no-gps-burst.jpg")), logOf("no-gps-burst.jpg"));
   await expect(logCard(page, logOf("gps-zeroed.jpg"))).toContainText("To do");
-  await expect(visitA).toHaveCSS("background-image", /^url\("blob:/);
+  await expect.poll(() => shownImage(visitA)).toMatch(/^blob:/);
   await expect(page.getByRole("button", { name: `To do · ${String(onList.length)}` })).toBeVisible();
 });
 
@@ -424,8 +427,8 @@ test("keeps pins clear of the map's buttons and marks clear of card titles", asy
     for (const button of buttons) expect(overlap(await pin.boundingBox(), await button.boundingBox())).toBe(false);
   }
 
-  // With a log open the desktop list is at its narrowest and the map refits: pins stay inside it and clear of its buttons.
-  await logCard(page, logOf("no-gps.jpg")).click();
+  // With a log open on a phone, or current on a desktop, pins stay inside the map and clear of its buttons.
+  await selectLog(logCard(page, logOf("no-gps.jpg")));
   const map = page.locator(".map");
   await expect.poll(async () => {
     const box = await map.boundingBox();
