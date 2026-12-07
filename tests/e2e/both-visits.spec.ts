@@ -146,7 +146,7 @@ test("shows two bursts a minute apart at one place, imported together, as one ca
   await expect(cards(page)).toHaveCount(1);
   await expect(cards(page)).toContainText("10:00 – 10:01");
   await expect(cards(page).locator(".photo-count")).toHaveText("2 photos");
-  await expect(page.getByRole("button", { name: unnamed(spots.A), exact: true })).toHaveCount(1);
+  await expect(pin(page, unnamed(spots.A))).toHaveCount(1);
   await page.screenshot({ path: test.info().outputPath("visit-two-bursts.png"), animations: "disabled" });
 });
 
