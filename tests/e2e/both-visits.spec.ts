@@ -12,7 +12,7 @@ test.use({ timezoneId: "Asia/Taipei" });
 const summary = (page: Page) => page.getByRole("dialog", { name: /photos? imported$/ });
 const closeSummary = (page: Page) => summary(page).getByRole("button", { name: "Close" }).click();
 const unnamed = (spot: { lat: number; lng: number }) => `${spot.lat.toFixed(3)}, ${spot.lng.toFixed(3)}`;
-const pathsOf = (...files: string[]) => fixturePaths().filter((p) => files.some((f) => p.endsWith(`/${f}`)));
+const pathsOf = (...files: string[]) => fixturePaths(files);
 const cards = (page: Page) => page.locator("[data-log-id]");
 
 async function importAll(page: Page) {
@@ -132,6 +132,22 @@ test("adds a later import's photo to the card of the visit it belongs to, not a 
   await expect(cards(page)).toHaveCount(2);
   await expect(cards(page).filter({ hasText: "10:00 – 10:10" }).locator(".photo-count")).toHaveText("2 photos");
   await expect(cards(page).filter({ hasText: "10:40" }).locator(".photo-count")).toHaveText("1 photo");
+});
+
+// "One log per visit": two bursts a minute apart at one place, a little more than one step of a
+// visit apart, are one visit's log even in one import. visit-a-burst.jpg is 56 m from
+// gps-and-zone.jpg and outside the whole set (scripts/make-photo-fixtures.mjs).
+test("shows two bursts a minute apart at one place, imported together, as one card", async ({ page }) => {
+  await createTrip(page);
+  await importFiles(page, pathsOf("gps-and-zone.jpg", "visit-a-burst.jpg"));
+  await expect(summary(page)).toHaveAccessibleName("2 photos imported");
+  await closeSummary(page);
+
+  await expect(cards(page)).toHaveCount(1);
+  await expect(cards(page)).toContainText("10:00 – 10:01");
+  await expect(cards(page).locator(".photo-count")).toHaveText("2 photos");
+  await expect(pin(page, unnamed(spots.A))).toHaveCount(1);
+  await page.screenshot({ path: test.info().outputPath("visit-two-bursts.png"), animations: "disabled" });
 });
 
 // "Later imports fill in": a new photo that cannot be placed can join an earlier to-do row.

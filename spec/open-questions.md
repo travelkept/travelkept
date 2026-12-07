@@ -20,7 +20,19 @@ When an item is settled, remove it from here and record the outcome in that spec
   with real names copied during a trip.
 - [ ] **"Close enough" for grouping photos.** The distance and time gap that make photos one visit,
   and the distance to an existing place, in [photo-import.md](features/photo-import.md),
-  "Placing photos", are guesses. Tune them on a real trip's photos.
+  "Placing photos", are guesses. Tune them on a real trip's photos. A trip to Kibune (December
+  2026) split two visits at one shrine because two photos a minute apart were 56 m and 58 m
+  apart; joining visits at the same place within the gap now covers that case. It does not
+  cover a gap at the far end of a large site, more than a short walk from the point the place
+  was put at. Nor does an import cut a visit of its own at a photo or a log placed by hand
+  already in the trip at another place: photos at one spot a few minutes apart still chain
+  across it. And a photo at another place taken at the very instant of a visit's photo is not
+  counted as between them, since which came first is unknown; this happens when two devices'
+  photos are merged.
+- [ ] **A view by place.** The timeline shows each visit as its own log, so a restaurant visited
+  on the first and the last day is two logs at one place, one marker. A view listing places,
+  each with all its visits together, may help looking back. A marker showing how many visits its
+  place has, with its card listing them, may be enough; try that first.
 - [ ] **When one nearby candidate is "clearly the likely one".** The rule for naming an inferred
   place without asking ([photo-import.md](features/photo-import.md), "Placing photos"). Tune it
   on a real trip's photos against the points-of-interest service.

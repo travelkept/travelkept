@@ -67,12 +67,20 @@ point with an address is the fallback, not the goal.
     photos, so they are the user's data.
 - **One log per visit.** A visit is one moment of the trip ([concepts.md](../concepts.md), "Log"):
   its photos share one log, whose time is its first photo's, and the timeline shows it as one card
-  with all its photos, its time running from the first photo to the last. A later import adds a
-  visit's photos to an existing log rather than starting another when they would have joined it:
-  at the log's place, within the visit's gap of a photo in it that was placed from its own
+  with all its photos, its time running from the first photo to the last. A visit's photos go
+  into a log already at its place rather than starting another, whether that log came from an
+  earlier import or from an earlier visit of the same import, when the user went nowhere else in
+  between: the visit is within its gap of a photo in the log that was placed from its own
   coordinates and whose time came from the photo (so a log whose time is in doubt never takes
-  others in). When two logs qualify, the earlier one takes them; existing visit logs are never merged
-  with each other, so a photo that would have bridged two earlier visits joins the first.
+  others in), and nothing between the two vouches for another place (as "No coordinates" below
+  defines it). So two bursts of photos a minute apart at one
+  shrine, a little farther apart than one step of a visit but at the same place, make one log,
+  and importing the second burst later gives the same log as importing both together. Coming
+  back after going somewhere else is a new log, however soon: from the hotel to the shop next
+  door and back gives three logs, and the timeline and the map's line show the return. The
+  hotel is still one place and one marker. When two logs qualify, the one nearest in time takes
+  them, the earlier on a tie; logs are never merged with each other, so a photo that would have
+  bridged two earlier visits joins one of them.
   Adding photos never changes what the user wrote on a log or the place it is at. A log's time
   follows its earliest photo; once editing exists, a time the user sets is kept instead.
 - **No coordinates:** the app looks at the nearest photo before it and the nearest photo after it

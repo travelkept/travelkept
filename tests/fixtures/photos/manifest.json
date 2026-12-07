@@ -26,6 +26,21 @@
     "log": "A"
   },
   {
+    "file": "visit-a-burst.jpg",
+    "coords": "present",
+    "captureTime": true,
+    "zoneOffset": true,
+    "wholeSet": false,
+    "metersNorthOfA": 56,
+    "outcome": "placed",
+    "todo": [],
+    "localTime": "2026-10-01 10:01:00",
+    "zone": "+08:00",
+    "zoneSource": "metadata",
+    "spot": "A",
+    "log": "A"
+  },
+  {
     "file": "no-gps.jpg",
     "coords": "absent",
     "captureTime": true,
