@@ -7,6 +7,7 @@ import { errorReport, type ErrorReport } from "./ErrorNotice";
 import { exportFileName } from "./format";
 import { ImportSummary } from "./ImportSummary";
 import { InstallDialog, useInstallHint } from "./Install";
+import { Menu, MoreIcon } from "./Menu";
 import { downloadTrip, type OpenTrip, type TripUrls } from "./open-trip";
 import { runImport, type ImportOutcome } from "./run-import";
 import { photosByLog } from "./shown-photos";
@@ -23,8 +24,9 @@ export interface TripServices {
 }
 
 /**
- * A stored trip: the timeline, adding photos to it (spec/features/photo-import.md), and the trip
- * menu's export and delete (spec/features/trips.md).
+ * A stored trip: the timeline, adding photos to it from the add menu (spec/features/photo-import.md),
+ * and the trip menu's export and delete (spec/features/trips.md). Both menus follow the shared
+ * menu rules (spec/features/trips.md, "Menus").
  */
 export function TripPage({ opened, urls, services, busy, onError, track, onBack, onDelete }: {
   opened: OpenTrip;
@@ -48,8 +50,6 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
   const [progress, setProgress] = useState<{ done: number; total: number } | undefined>();
   const [outcome, setOutcome] = useState<ImportOutcome | undefined>();
   const [showTodo, setShowTodo] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [tripMenuOpen, setTripMenuOpen] = useState(false);
   const installHint = useInstallHint();
   const [installSteps, setInstallSteps] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -96,46 +96,20 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
   };
 
   const menu = (
-    <div className="trip-menu">
-      <button type="button" className="trip-menu-button" aria-expanded={tripMenuOpen} aria-label="Trip menu" onClick={() => { setTripMenuOpen(!tripMenuOpen); }}>
-        <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>
-      </button>
-      {tripMenuOpen && (
-        <div className="add-menu trip-menu-items">
-          <button
-            type="button"
-            onClick={() => {
-              setTripMenuOpen(false);
-              void track(exportTrip());
-            }}
-          >
-            Export trip
-          </button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => {
-              setTripMenuOpen(false);
-              setConfirmDelete(true);
-            }}
-          >
-            Delete trip
-          </button>
-          {installHint && (
-            <button
-              type="button"
-              onClick={() => {
-                setTripMenuOpen(false);
-                if (installHint === "prompt") void promptInstall();
-                else setInstallSteps(true);
-              }}
-            >
-              Install app
-            </button>
-          )}
-        </div>
-      )}
-    </div>
+    <Menu
+      label="Trip menu"
+      icon={<MoreIcon />}
+      className="trip-menu"
+      buttonClassName="trip-menu-button"
+      itemsClassName="add-menu trip-menu-items"
+      items={[
+        { label: "Export trip", onChoose: () => { void track(exportTrip()); } },
+        { label: "Delete trip", disabled: busy, onChoose: () => { setConfirmDelete(true); } },
+        ...(installHint
+          ? [{ label: "Install app", onChoose: () => { if (installHint === "prompt") void promptInstall(); else setInstallSteps(true); } }]
+          : []),
+      ]}
+    />
   );
 
   const tools = (
@@ -143,29 +117,15 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
       {todo > 0 && (
         <button type="button" className="todo-button" onClick={() => { setShowTodo(true); }}>{`To do · ${String(todo)}`}</button>
       )}
-      <button
-        type="button"
-        className="add"
-        aria-expanded={menuOpen}
-        aria-label="Add to this trip"
+      <Menu
+        label="Add to this trip"
+        icon={<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>}
         disabled={busy}
-        onClick={() => { setMenuOpen(!menuOpen); }}
-      >
-        <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
-      </button>
-      {menuOpen && (
-        <div className="add-menu">
-          <button
-            type="button"
-            onClick={() => {
-              setMenuOpen(false);
-              picker.current?.click();
-            }}
-          >
-            Import photos
-          </button>
-        </div>
-      )}
+        className="add-menu-wrap"
+        buttonClassName="add"
+        itemsClassName="add-menu"
+        items={[{ label: "Import photos", onChoose: () => { picker.current?.click(); } }]}
+      />
       <input
         ref={picker}
         type="file"

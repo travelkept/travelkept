@@ -1,0 +1,149 @@
+import { useEffect, useId, useRef, useSyncExternalStore, type ReactNode } from "react";
+
+/** One choice in a menu. Choosing it closes the menu before `onChoose` runs. */
+export interface MenuItem {
+  label: string;
+  disabled?: boolean;
+  onChoose: () => void;
+}
+
+// The one open menu on the screen (spec/features/trips.md, "Menus"), shared by every Menu so that
+// opening one closes whichever was open, however it was opened.
+let open: { id: string; root: HTMLElement } | undefined;
+const listeners = new Set<() => void>();
+
+function setOpen(next: typeof open) {
+  open = next;
+  for (const listener of listeners) listener();
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+
+// A tap outside the open menu only closes it, except on a dialog that opened over it (spec/features/trips.md, "Menus"): the pointer going down closes the menu, and the
+// click that follows is stopped before anything under the finger or mouse sees it. Capturing on
+// the window, rather than laying an overlay over the screen, works whatever stacking context the
+// menu sits in, on touch and mouse alike. The listeners stay for the page's life because the
+// click to swallow arrives after the menu that asked for it is gone.
+let swallowClick = false;
+let listening = false;
+
+function listenForOutsideTaps() {
+  if (listening) return;
+  listening = true;
+  window.addEventListener(
+    "pointerdown",
+    (e) => {
+      swallowClick = false;
+      if (!open || !(e.target instanceof Element) || open.root.contains(e.target)) return;
+      // A dialog that opened over the menu, such as an import's summary, hides it: a tap there is
+      // meant for the dialog, so it closes the menu and still acts.
+      const modal = e.target.closest('[aria-modal="true"]');
+      swallowClick = !modal || modal.contains(open.root);
+      setOpen(undefined);
+    },
+    true,
+  );
+  // A press that never becomes a click, such as a touch that turns into a scroll, must not leave
+  // the next click, perhaps from the keyboard, to be swallowed.
+  const forget = () => { swallowClick = false; };
+  window.addEventListener("pointercancel", forget, true);
+  window.addEventListener("keydown", forget, true);
+  window.addEventListener(
+    "click",
+    (e) => {
+      if (!swallowClick) return;
+      swallowClick = false;
+      e.preventDefault();
+      e.stopPropagation();
+    },
+    true,
+  );
+}
+
+/**
+ * A button that shows a short list of choices below it, as a disclosure: the button says whether
+ * it is expanded and the choices are plain buttons. One menu is open at a time; it closes when a
+ * choice is made, on a tap outside it (which does nothing else), on Escape, or when its button is
+ * tapped again. Escape and choosing return focus to the button (spec/features/trips.md, "Menus").
+ */
+export function Menu({ label, icon, items, disabled = false, className, buttonClassName, itemsClassName }: {
+  /** The button's accessible name. */
+  label: string;
+  icon: ReactNode;
+  items: MenuItem[];
+  disabled?: boolean;
+  className: string;
+  buttonClassName: string;
+  itemsClassName: string;
+}) {
+  const id = useId();
+  const root = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const isOpen = useSyncExternalStore(subscribe, () => open?.id === id);
+
+  useEffect(listenForOutsideTaps, []);
+
+  // A menu that goes, or whose button is disabled, while open does not stay the open one.
+  useEffect(() => {
+    if (disabled && open?.id === id) setOpen(undefined);
+  }, [disabled, id]);
+  useEffect(() => () => { if (open?.id === id) setOpen(undefined); }, [id]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setOpen(undefined);
+      button.current?.focus();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("keydown", onKey); };
+  }, [isOpen]);
+
+  return (
+    <div ref={root} className={className}>
+      <button
+        ref={button}
+        type="button"
+        className={buttonClassName}
+        aria-expanded={isOpen}
+        aria-label={label}
+        disabled={disabled}
+        onClick={() => {
+          if (isOpen) setOpen(undefined);
+          else if (root.current) setOpen({ id, root: root.current });
+        }}
+      >
+        {icon}
+      </button>
+      {isOpen && (
+        <div className={itemsClassName}>
+          {items.map((item) => (
+            <button
+              key={item.label}
+              type="button"
+              disabled={item.disabled}
+              onClick={() => {
+                setOpen(undefined);
+                button.current?.focus();
+                item.onChoose();
+              }}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The three dots of a menu of actions on a trip. */
+export function MoreIcon() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>
+  );
+}

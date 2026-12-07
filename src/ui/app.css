@@ -176,6 +176,8 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 .add-menu { display: flex; flex-direction: column; width: 220px; padding: 6px; border-radius: 12px; background: var(--surface); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18); }
 .add-menu button { min-height: 44px; padding: 0 12px; border: 0; border-radius: 8px; background: var(--surface); text-align: left; font-size: 14px; font-weight: 500; cursor: pointer; }
 .add-menu button:hover { background: #f4f4f1; }
+/* The add button and its menu, stacked in the trip tools as the tools themselves are. */
+.add-menu-wrap { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
 .progress { margin: 0; padding: 6px 12px; border-radius: 14px; background: rgba(255, 255, 255, 0.92); font-size: 13px; }
 
 /* The to-do list (spec/features/photo-import.md, "After import"): over everything on a phone. */
@@ -271,8 +273,12 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 .trip-list-actions .primary { flex: none; }
 .trip-rows { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .trip-row { display: flex; align-items: flex-start; gap: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
-.trip-row-open { display: flex; align-items: center; gap: 14px; width: 100%; padding: 10px; border: 0; border-radius: 14px; background: transparent; text-align: left; cursor: pointer; }
+.trip-row-open { display: flex; flex: 1; min-width: 0; align-items: center; gap: 14px; padding: 10px; border: 0; border-radius: 14px; background: transparent; text-align: left; cursor: pointer; }
 .trip-row-open:hover { background: #f4f4f1; }
+/* Beside the row's open button, not in it, so opening the menu never opens the trip. */
+.trip-row-menu { position: relative; flex: none; align-self: center; margin-right: 6px; }
+.trip-row-menu .trip-menu-button { width: 44px; height: 44px; border-radius: 22px; }
+.trip-row-menu .trip-menu-button:disabled { cursor: progress; opacity: 0.6; }
 .trip-cover { flex-shrink: 0; display: block; width: 72px; height: 72px; border-radius: 10px; background: #e8e8e4; object-fit: cover; }
 .trip-row-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .trip-row-name { font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
