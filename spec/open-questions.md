@@ -16,7 +16,7 @@ When an item is settled, remove it from here and record the outcome in that spec
   into the installed web app keeps its coordinates. If it does, it is a phone-side import path
   that needs no native shell ([platform.md](platform.md), "Upgrade path").
 - [ ] **Place search bias.** Whether biasing search to the trip's area resolves pasted names as
-  well as Google Maps does ([map.md](features/map.md), "Adding a place by name"). Needs trying
+  well as Google Maps does ([map.md](features/map.md), "Adding a place"). Needs trying
   with real names copied during a trip.
 - [ ] **"Close enough" for grouping photos.** The distance and time gap that make photos one visit,
   and the distance to an existing place, in [photo-import.md](features/photo-import.md),
@@ -111,19 +111,45 @@ When an item is settled, remove it from here and record the outcome in that spec
   device never keeps ([trip-format.md](trip-format.md), "Where the folders live"). Whether
   importing one should say they were left out.
 
-- [ ] **Default place search and points of interest.** Whether a key-free service is good enough
-  for names pasted from Google Maps ([map.md](features/map.md), "Adding a place by name"). Tried
-  December 2026 on Photon (OpenStreetMap data): names in the place's own language were found
-  (清水寺, 東京タワー, 台北101, 一蘭 渋谷); another language's name (東京鐵塔) and full addresses were
-  not. Google's place search, with the user's key, would cover both. Candidates without a key:
-  Photon for search, Overpass for points of interest.
+- [ ] **Default points of interest.** Search is Photon, with map links for what it misses
+  ([map.md](features/map.md), "Adding a place", "Map provider"); tried December 2026, names in
+  the place's own language were found (清水寺, 東京タワー, 台北101, 一蘭 渋谷), another language's name
+  (東京鐵塔) and full addresses were not. For points of interest near a point, the candidate
+  without a key is Overpass.
+- [ ] **Short map links.** What the Google Maps and Amap apps share is a short link, which the
+  browser does not let the app open (neither service allows another site to read where it leads;
+  checked December 2026), so the app searches for the name shared beside it, or the
+  user opens the link and pastes the full one ([map.md](features/map.md), "Adding a place").
+  Opened, Amap's leads to a link with the point; Google's leads to one with an address and
+  Google's own place identifier but no point, so even a server that opened it would not find
+  the point without Google's place service. A small service run by the project could open
+  Amap's (against "No server", [platform.md](platform.md); the link would pass through it).
+  Whether the friction is worth that, and whether a share target (the installed app receiving
+  what another app shares) helps.
+- [ ] **A list of places in and out.** For places search cannot find, or many at once: export a
+  list of the trip's places that need a point (name, address, area, date) with instructions an AI
+  assistant with web search can follow (as a skill or a prompt for Claude, ChatGPT or Gemini),
+  and import the list it returns, each place confirmed on the map before it is applied, since an
+  assistant can make up a plausible point. The same import could read a Google Takeout export of
+  saved places (GeoJSON, with points) or a list from a guide. Open: the list's format, how the
+  user is told that the list goes to the assistant's company, and how each point is checked.
+- [ ] **Links from other map apps.** Only Google Maps and Amap links are read ([map.md](features/map.md),
+  "Adding a place"). Apple Maps' links may carry a point (`ll=`); what its app shares today, and
+  whether to read it, is to be checked on an iPhone.
+- [ ] **Keeping names from OpenStreetMap.** A place picked from search keeps its name from
+  OpenStreetMap's data (ODbL). Whether keeping and exporting such names needs attribution beyond
+  the map's own ([map.md](features/map.md), "Map provider").
 - [ ] **A trip spanning more than half the globe.** Places are unwrapped to the smallest arc
   that holds them all, so on a trip around the world one segment between its far ends can run
   the long way ([map.md](features/map.md), "Map and timeline together").
 - [ ] **Trips in mainland China.** Tried December 2026 on Photon: well-known places are found in
   simplified Chinese (天安门, 故宫博物院, 外滩, 宽窄巷子) but not in traditional Chinese (天安門 finds
   shops in Tokyo and Kaohsiung), and branches of a chain and full addresses are not found. A
-  search could also try the simplified form of what was typed. OpenStreetMap's data is in WGS-84,
+  search could also try the simplified form of what was typed. An Amap link is read and its
+  GCJ-02 coordinates converted ([map.md](features/map.md), "Adding a place"); whether Google Maps
+  links for places in mainland China carry GCJ-02 coordinates too, as its map there is drawn in
+  them, is to be checked before relying on them; and whether Amap's coordinates in Hong Kong and
+  Macau are in GCJ-02 (they are read as GPS's for now). OpenStreetMap's data is in WGS-84,
   as photo coordinates are, so photos line up with it; whether some phones sold in China record
   shifted (GCJ-02) coordinates in photos is unchecked. Google is not reachable there; a Chinese
   provider (Amap, Tianditu) would need the user's key and a datum conversion. Whether the hosted

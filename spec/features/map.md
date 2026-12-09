@@ -17,31 +17,151 @@ places and the spatial half of the timeline ([timeline.md](timeline.md)).
 - Lines connect places in the order of the logs that reference them, drawn dotted.
 - The marker of the current log gets a halo outside its ring ([timeline.md](timeline.md),
   "Following the map").
-- The user adds a place by searching for a name or by tapping the map.
+- The user adds a place by searching for a name, by pasting what a map app shares (a link, or a
+  name and address with a link) or a pair of coordinates, or by tapping the map.
 - Selecting a marker shows the place and the logs at it; the timeline scrolls to match.
 
-## Adding a place by name
+## Adding a place
 
-The user pastes or types a name, as they would copy it from Google Maps, and picks from the
-suggestions. The chosen result becomes a place with its coordinates and display name.
+"Add a place", in the trip's add menu, opens one field. The user types or pastes a name, as they
+would copy it from Google Maps, or pastes what a map app shares or a pair of coordinates, and
+picks or confirms where it is. Confirming adds a log at that place ([concepts.md](../concepts.md),
+"Log"), since a place nobody wrote about would not show in the timeline. The new log becomes
+current: the timeline scrolls to it and the map pans to it. It is not offered in the read-only
+view ([timeline.md](timeline.md), "Read-only view") or the demo, which have nowhere to save.
+On a desktop the panel takes the list's place beside the map; on a phone it is a sheet over the
+lower part of the map. Something pasted that holds a point goes straight to the confirm step;
+coordinates typed by hand are offered as a suggestion to pick, so a half-typed pair does not jump
+ahead. While the panel is open, and while the trip has work running ([trips.md](trips.md),
+"Deleting a trip"), the add menu waits, so two changes never save over each other.
 
-- Suggestions come from the place search service ("Map provider"). Results should match what the same
-  text finds on Google Maps itself, since that is where the user copied it from.
-- Searching is biased toward the trip's area (the bounds of its existing places, or the map's
-  current view) so a common name resolves to the right branch.
-- The place is created only when the user confirms a suggestion. A search with no result creates
-  nothing.
-- The app keeps only what it needs to show the place: coordinates, name and the provider's
-  identifier for it. What the provider's terms allow to be kept is in "Map provider".
+- **The confirm step** shows the place: its name, the line placing it (a search result's, or the
+  address shared beside a link) or else its coordinates, and a marker on the map behind, which pans
+  to it clear of the panel, so a point read wrong is seen before it is added. The marker is only a
+  preview, the one thing on the map the timeline does not show, and goes with the step; the map
+  stays where the preview left it, as after the user moved it. The plain drawing shown without
+  WebGL shows the preview too. It asks for:
+  - **its name**, when the place is new: the result's or link's name, editable, and may be left
+    empty, in which case the place shows its coordinates. A log has no name of its own; the card
+    shows its place's. A place the trip already has keeps its name, which the step shows (see
+    "The same place is not added twice").
+  - **the log's date and time**, a date input and a time input of the browser's own, read in the
+    place's own zone (from its coordinates, as a photo's are, else the trip's home zone
+    ([concepts.md](../concepts.md), "Time")), with the zone shown beside them. They start at now
+    when now falls within the trip (its first log's day to its last's) or the trip has no logs;
+    otherwise, as when adding a place after coming home, one minute after the current log ends
+    (its last photo, or its own time when it has none), so the new log lands on the day the user
+    is looking at without falling inside that visit. A time that does not exist or exists twice on
+    that day, at a change of clocks, is read as a photo's is ([concepts.md](../concepts.md),
+    "Time").
+  - When the chosen time falls outside the trip, the step says how (so many days after its last
+    day, so a new day is added at the end; or before Day 1, so the days are numbered again from
+    it) and Add becomes "Add anyway". A trip with no logs has no span, and nothing is said.
+- **The log is written by hand**: it has no photos and no to-do mark ([photo-import.md](photo-import.md),
+  "After import"). Like any log with a place and no photos, it vouches for that place at its
+  time in later imports ([photo-import.md](photo-import.md), "Placing photos", "No
+  coordinates").
+- **The same place is not added twice.** A result with the provider identifier of a place the
+  trip has uses that place. Otherwise a point within a few metres (25 m) of one of the trip's
+  places uses the nearest, unless both have provider identifiers and they differ, which makes them
+  two places. This is tighter than an import's short walk ([photo-import.md](photo-import.md),
+  "Placing photos", "Near an existing place"), since the user picked this exact point. The confirm
+  step then shows that place's name and, for a match by distance only (not by identifier),
+  offers "Add as a new place" instead, for the shop next door to a hotel the trip already has;
+  choosing it shows the name field, as for any new place, before Add.
+- **Back** on the confirm step returns to the field with what was typed or pasted still in it and
+  its suggestions shown again, so another result can be picked; a pasted point is then offered as
+  a suggestion rather than going straight back to the confirm step.
+- **Nothing is created until the user confirms.** A search with no result, something that cannot
+  be read, or Cancel leaves the trip as it was. Adding is work the update notice waits for
+  ([trips.md](trips.md), "Deleting a trip"); a save that fails says so and leaves the trip as it
+  was saved.
+
+### By name
+
+- Suggestions come from the place search service ("Map provider") while the user types, after a
+  short pause, so a search is not sent for every letter. Each suggestion shows the place's name and
+  a line placing it (street, town, country). Results should match what the same text finds on
+  Google Maps itself, since that is where the user copied it from. Only the latest search's answer
+  is shown.
+- A search that finds nothing says so, and that a full map link or coordinates can place what
+  search does not know. A search that fails is an error, shown as one, with
+  its details one tap away ([implementation-guidelines.md](../implementation-guidelines.md),
+  "Errors").
+- Searching is biased toward where the user is likely adding a place, so a common name ("一蘭", a
+  chain's branch, "長谷寺" in Kamakura rather than Nara) resolves to the right one: around the
+  places of the current log's day, else (when that day has none) all the trip's places, else
+  (when the trip has none) the map's current view; the plain drawing shown without WebGL has no
+  view to give. When the chosen places, or the view, reach further than about 60 km from their
+  middle (a radius), there is no bias, and the next source is not tried:
+  the middle of a trip between two cities is countryside, and biasing there ranks worse than not
+  biasing. A bias only ranks; a place elsewhere is still found.
+- Names come in the place's own language, as people on the spot use them and as a map app shows
+  them, or in English, German or French when the device's language is one of those (`en-GB`
+  counts as English); those are all the search service offers (checked December 2026). The
+  language is always asked for explicitly: left out, the service answers in the browser's
+  language preference instead, so a device set to Chinese would get English names.
+- The place keeps only what it needs: the coordinates of the result the user picked, its name and
+  the provider's identifier for it, naming the provider and the object (`osm:W336641107`), so one
+  provider's identifiers are never compared with another's ([trip-format.md](../trip-format.md),
+  "trip.json"). What the
+  provider's terms allow to be kept is in "Map provider". Its source is `search`.
+- Searching needs the network. Offline, the field says so and still reads what a map app shares
+  and coordinates.
+
+### What a map app shares, and coordinates
+
+What a map app shares is read on the device, with no service asked and no key, online or
+offline. A link pasted, alone or inside shared text, is never sent to the search service.
+
+- **Amap (高德地图)** shares its place's name, a kind ("高档型"), its address and a short link, one
+  to a line. The name is read from the text and searched for; the address is shown on the confirm
+  step but not searched, since full addresses are rarely found ("Map provider"), and the kind is
+  dropped. Amap's longer links carry the
+  point and are read too: a share link (`uri.amap.com/marker?position=<lng>,<lat>&name=…`) and the
+  links a short one leads to (`wb.amap.com/?p=<id>,<lat>,<lng>,<name>,<address>`, `m.amap.com/…`).
+  Amap's coordinates inside mainland China (not Hong Kong, Macau or Taiwan) are in China's GCJ-02
+  system, not the GPS system the map uses, and are converted on the way in, or the place would
+  land a few hundred metres off.
+- **Google Maps** shares a short link, sometimes after a name and address. A full link is read
+  for its point: the place's own (`…!3d<lat>!4d<lng>…`) before the view's centre
+  (`…/place/…/@<lat>,<lng>,17z…`), which may be off the place. A link to a search or to
+  directions has no point of a place in it, whatever `@` it carries. The place's name is read from
+  the link (`/place/<name>/`, decoded) or the text, but not when it is only the pin's coordinates
+  (a dropped pin's `35°00'53.0"N…`).
+- **Coordinates**: `35.0147, 135.678`, latitude first, separated by a comma, a space or a semicolon.
+  A pair that cannot be a point on Earth (a latitude beyond 90, or a longitude beyond 180) says
+  so, and says latitude comes first.
+- **A short link** (`maps.app.goo.gl/…`, `goo.gl/maps/…`, `surl.amap.com/…`) holds no point until
+  it is opened, which the browser does not let the app do ([open-questions.md](../open-questions.md),
+  "Short map links"). When the text has a name, the name is searched for, as if typed; else an
+  address alone is. Otherwise the field warns that the link cannot be read here. On a desktop
+  it offers to open the link in a new tab and says to copy the full link from the address bar
+  once the map has loaded, and paste it back. On a phone, where opening it leads into the map
+  app and no full link can be copied, it says to type the place's name instead.
+- **Something that cannot be read** (a short link alone, a link with no point, a link the app does
+  not read, coordinates not on Earth) is shown as a warning, set apart from the field's ordinary
+  notes, so it reads as "this did not work" at a glance.
+- **A link the app does not read** (from another map app, or any other site) is not guessed at.
+  Pasted beside a name, the name is searched for; alone, the field says the app reads links from
+  Google Maps and Amap, and coordinates.
+- **A link with no point in it** (an Amap place page that is only an identifier, a Google
+  search or directions link, or a Google place link with only an address and Google's own
+  identifier, as the app's share leads to) is not guessed at: the field says the link has no position in it,
+  and to open the place itself and copy its link.
+- A place read from a link or coordinates has the link's name when it carries one; its
+  coordinates are the link's. Its source is `manual`, as a tap on the map's is: the user chose that
+  exact point.
 
 ## Adding a place by tapping
 
-A long press (phone) or click (desktop) on an empty spot creates a place at that point.
+A long press (phone) or click (desktop) on an empty spot leads to the same confirm step as
+"Adding a place", at that point, and so to a log there.
 
 - The app offers a name from reverse geocoding when available. The user may accept, edit, or leave
   it unnamed; an unnamed place shows its coordinates.
-- A place created this way is marked as hand-placed, distinct from a searched one, so a later look
-  can tell which were exact.
+- A place created this way is marked as hand-placed (`manual`), distinct from a searched one, so a
+  later look can tell which were exact.
 
 ## Editing a place
 
@@ -93,13 +213,16 @@ The map and the timeline are two views of the same ordered logs:
   place visited twice, the segment to this visit). A log without a place leaves the map where it
   is.
 - Panning or zooming by hand is kept until the current log changes.
+- When places are added (by "Adding a place" or an import), the map refits every place only while
+  it still shows every place; once the user, or a preview, has moved it, it stays where it is.
 - Opening a trip fits every place in view, clear of what overlaps the map. When the map's space
   changes (the window is resized, the phone sheet opens), the current log's place stays in
   view. While the map still shows every place (nothing flown to, nothing moved by hand), it
   refits every place; otherwise it stays where it is.
 - A trip that crosses the date line, or the 0° meridian, fits as one piece and its lines take the
   short way round.
-- Neither view ever shows a place or log the other cannot.
+- Neither view ever shows a place or log the other cannot, except the preview of a place being
+  added ("Adding a place").
 
 ## Map provider
 
@@ -127,12 +250,22 @@ never depends on which service drew it.
   offline"). A service with a stricter policy is not cached this way.
 - **What is sent.** Drawing the map asks the base-map service for the area in view: opening a
   trip shows its region, so the service learns that region, the device's IP address and the
-  app's address. Nothing else about the trip is sent. Search and points of interest, when built,
-  send the text searched or the point asked about, and say so here.
-- **Search and points of interest** are not settled ([open-questions.md](../open-questions.md),
-  "Default place search and points of interest"). Google's, with the user's own key, is an option
-  once its terms are read ([open-questions.md](../open-questions.md), "Google Maps terms of
-  use").
+  app's address. A search sends the text typed, at each pause in typing so partial text too; the
+  point it is biased toward, which is the middle of the current log's day's places (else the
+  trip's, else the map's view, "Adding a place") and so tells the service roughly where the user
+  was, or no point when the places spread wider than a city; and the language asked for; with the
+  device's IP address and the app's address. Nothing else about the trip is sent. What a map app
+  shares, and coordinates, are read on the device and sent nowhere.
+- **Place search needs no key.** By default it is Photon (photon.komoot.io), a search over
+  OpenStreetMap's data that allows asking while the user types. Its public service asks to be
+  used fairly, throttles heavy use and promises nothing about staying (checked December 2026).
+  Names in another language than the place's own, full addresses, and many shops and hotels in
+  mainland China are often not found (tried December 2026); what a map app shares, or tapping
+  the map, covers those ("Adding a place"). Google's search, with the user's own key, is an
+  option once its terms are read ([open-questions.md](../open-questions.md), "Google Maps terms
+  of use").
+- **Points of interest** are not settled ([open-questions.md](../open-questions.md), "Default
+  points of interest").
 
 What a place keeps from a provider is limited by the provider's terms. Google's Places policies
 (checked November 2026) allow its place identifiers to be kept indefinitely, allow its

@@ -208,6 +208,33 @@ describe("trip.json", () => {
   });
 });
 
+// spec/trip-format.md, "trip.json": a place keeps "the map provider's identifier for it if any";
+// spec/features/map.md, "By name": it names the provider and the object (`osm:W336641107`).
+describe("a place's provider identifier", () => {
+  const searched: TripContents = {
+    ...contents,
+    places: [{ id: "place-1" as PlaceId, tripId, lat: 34.994303, lng: 135.7844389, name: "清水寺", providerId: "osm:W336641107", source: "search" }],
+  };
+
+  it("is written with the place and read back", () => {
+    const text = writeTripFile({ contents: searched, unknown: new Map() });
+    expect(first(JSON.parse(text) as Json, "places").providerId).toBe("osm:W336641107");
+    expect(readTripFile(text)).toEqual({ ok: true, file: { contents: searched, unknown: new Map() } });
+  });
+
+  it("is not written for a place without one", () => {
+    expect(first(JSON.parse(writeTripFile(file)) as Json, "places")).not.toHaveProperty("providerId");
+  });
+
+  it("refuses one that is not text, naming the field", () => {
+    const json = JSON.parse(writeTripFile({ contents: searched, unknown: new Map() })) as Json;
+    Object.assign(first(json, "places"), { providerId: 336641107 });
+    const result = readTripFile(JSON.stringify(json));
+    expect(result).toMatchObject({ ok: false, reason: "invalid" });
+    expect(result.ok ? "" : result.detail).toContain("places[0].providerId");
+  });
+});
+
 describe("photo file names", () => {
   it("start with the local time and end with the start of the hash", () => {
     expect(photoBaseName(photo)).toBe("2026-10-22_13-21-19_3f9a1c2e04d7");

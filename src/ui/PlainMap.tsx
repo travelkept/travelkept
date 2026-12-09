@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { PlaceId, RouteSegment } from "../domain";
 import { fitToBox, type Box } from "./map-fit";
-import { PinButton, readInsets, type MapPin } from "./map-parts";
+import { insetsClearOf, PinButton, PreviewMark, readInsets, type MapPin, type Preview } from "./map-parts";
 
 /**
  * The trip's places on a plain background, for a browser that cannot draw the map
@@ -9,12 +9,14 @@ import { PinButton, readInsets, type MapPin } from "./map-parts";
  * joined in log order, refitted whenever the area changes size. It says why there is no map, as a
  * limit rather than an error.
  */
-export function PlainMap({ pins, segments, currentPlace, compact, onSelect }: {
+export function PlainMap({ pins, segments, currentPlace, compact, onSelect, preview }: {
   pins: MapPin[];
   segments: RouteSegment[];
   currentPlace: PlaceId | undefined;
   compact: boolean;
   onSelect: (id: PlaceId) => void;
+  /** A place being added, fitted in view with the places, clear of the panel over the map. */
+  preview?: Preview | undefined;
 }) {
   const area = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState<Box | undefined>();
@@ -27,7 +29,11 @@ export function PlainMap({ pins, segments, currentPlace, compact, onSelect }: {
     observer.observe(el);
     return () => { observer.disconnect(); };
   }, []);
-  const fitted = box ? fitToBox(pins.map((p) => p.place), box) : [];
+  const el = area.current;
+  const fitBox = box && preview && el ? { ...box, inset: insetsClearOf(el, box.inset, preview.clearOf) } : box;
+  const points = [...pins.map((p) => p.place), ...(preview ? [preview] : [])];
+  const fitted = fitBox ? fitToBox(points, fitBox) : [];
+  const previewAt = preview ? fitted[pins.length] : undefined;
   const at = new Map(pins.map((p, i) => [p.place.id, fitted[i]]));
   const route = segments.length > 0 ? [segments[0]?.from, ...segments.map((s) => s.to)] : [];
 
@@ -56,6 +62,7 @@ export function PlainMap({ pins, segments, currentPlace, compact, onSelect }: {
           />
         );
       })}
+      {previewAt && <PreviewMark style={{ left: `${String(previewAt.x)}px`, top: `${String(previewAt.y)}px` }} />}
       <p className="map-note">This browser can't draw the map, so places are shown on a plain background.</p>
     </div>
   );

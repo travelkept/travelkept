@@ -4,6 +4,7 @@
  */
 import type { Log, LogId, Photo, PhotoId, Place, PlaceId, TodoReason, Trip } from "./model";
 import type { PhotoCoords } from "./photo-coords";
+import { distanceMeters } from "./distance";
 import { instantFromWallClock, resolveZone, type LocalTime, type WallClock, type Zone } from "./time";
 
 /** What the photo provider read from one file. Nothing here has been decided yet. */
@@ -489,15 +490,6 @@ function visits(photos: Shot[]): Shot[][] {
 function stepMeters(a: Shot, b: Shot): number {
   if (a.coords.kind !== "present" || b.coords.kind !== "present") return Infinity;
   return distanceMeters(a.coords.lat, a.coords.lng, b.coords.lat, b.coords.lng);
-}
-
-/** Great-circle distance (haversine). */
-function distanceMeters(lat1: number, lng1: number, lat2: number, lng2: number): number {
-  const rad = Math.PI / 180;
-  const a =
-    Math.sin(((lat2 - lat1) * rad) / 2) ** 2 +
-    Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(((lng2 - lng1) * rad) / 2) ** 2;
-  return 2 * 6_371_000 * Math.asin(Math.min(1, Math.sqrt(a)));
 }
 
 /** Orders photos by instant, then by content, so equal selections always sort the same. */

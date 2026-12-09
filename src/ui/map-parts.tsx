@@ -75,3 +75,44 @@ export function PinButton({ pin, current, pulse = false, style, onSelect }: {
     </button>
   );
 }
+
+/**
+ * A place being added, shown on the map while its confirm step is open (spec/features/map.md,
+ * "Adding a place"): the one thing on the map the timeline does not show. `clearOf` is the panel
+ * over the map, which the point is kept clear of.
+ */
+export interface Preview {
+  lat: number;
+  lng: number;
+  clearOf: Element | null;
+}
+
+/** Room left around a point placed on the map: a pin's width and some margin. */
+const PREVIEW_ROOM = 60;
+
+/**
+ * The map's insets grown to keep clear of `cover` where it overlaps the map, at the edge it sits
+ * against: a sheet at the bottom on a phone. The top gives way when too little room is left.
+ */
+export function insetsClearOf(map: Element, insets: Insets, cover: Element | null): Insets {
+  if (!cover) return insets;
+  const m = map.getBoundingClientRect(), c = cover.getBoundingClientRect();
+  if (Math.min(m.right, c.right) <= Math.max(m.left, c.left) || Math.min(m.bottom, c.bottom) <= Math.max(m.top, c.top)) return insets;
+  const gap = 16;
+  const sides: [keyof Insets, number][] = [
+    ["bottom", m.bottom - c.top + gap],
+    ["top", c.bottom - m.top + gap],
+    ["left", c.right - m.left + gap],
+    ["right", m.right - c.left + gap],
+  ];
+  const [side, size] = sides.reduce((a, b) => (b[1] < a[1] ? b : a));
+  const clear = { ...insets, [side]: Math.max(insets[side], size) };
+  const room = m.height - clear.top - clear.bottom;
+  if (room < PREVIEW_ROOM) clear.top = Math.max(0, clear.top - (PREVIEW_ROOM - room));
+  return clear;
+}
+
+/** The preview's marker: a point, not a place, so it is an image rather than a button. */
+export function PreviewMark({ style }: { style?: CSSProperties }) {
+  return <span className="preview-mark" role="img" aria-label="Place being added" style={style} />;
+}

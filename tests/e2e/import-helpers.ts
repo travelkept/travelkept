@@ -187,7 +187,19 @@ export async function savedTrip(page: Page): Promise<Saved> {
     const [id] = tripIds;
     if (id === undefined) return { tripIds, text: "", photos: {} };
     const folder = await top.getDirectoryHandle(id);
-    const text = await (await (await folder.getFileHandle("trip.json")).getFile()).text();
+    // A read that lands during the app's write of trip.json fails; the next one sees the written file.
+    const readTrip = async (): Promise<string> => {
+      for (let attempt = 0; ; attempt++) {
+        try {
+          return await (await (await folder.getFileHandle("trip.json")).getFile()).text();
+        } catch (e) {
+          const busy = e instanceof DOMException && (e.name === "NotFoundError" || e.name === "NotReadableError");
+          if (!busy || attempt >= 20) throw e;
+          await new Promise((r) => setTimeout(r, 25));
+        }
+      }
+    };
+    const text = await readTrip();
     const photos: Record<string, string> = {};
     const photoDir = await folder.getDirectoryHandle("photos").catch(() => undefined);
     for (const name of photoDir ? await names(photoDir) : []) {

@@ -3,12 +3,12 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { unwrapLongitudes, type Log, type LogId, type PlaceId, type RouteSegment } from "../domain";
+import { unwrapLongitudes, type Log, type LogId, type MapView, type PlaceId, type RouteSegment } from "../domain";
 import type { BaseMap } from "../providers";
 import type { ErrorReport } from "./ErrorNotice";
 import { loadBaseMap, routeData, type Spot } from "./map-drawing";
 import { moveDuration } from "./map-motion";
-import { PinButton, readInsets, visitText, type Insets, type MapPin } from "./map-parts";
+import { insetsClearOf, PinButton, PreviewMark, readInsets, visitText, type Insets, type MapPin, type Preview } from "./map-parts";
 import { PlainMap } from "./PlainMap";
 
 // MapLibre looks for its worker beside its own module, where neither the development server nor
@@ -45,17 +45,21 @@ interface MapProps {
   onSelect: (id: PlaceId) => void;
   /** A visit was chosen from a pin's card, which only the drawn map shows. */
   onChooseVisit: (id: LogId) => void;
+  /** A place being added, shown until its confirm step closes. */
+  preview?: Preview | undefined;
+  /** Told where the map is each time it stops moving; the plain drawing has no view to tell. */
+  onView?: ((view: MapView) => void) | undefined;
 }
 
 /** The trip's map: drawn with MapLibre, or the plain drawing where the browser cannot. */
-export function TripMap({ pins, segments, current, follow, compact, onSelect, onChooseVisit }: MapProps) {
+export function TripMap({ pins, segments, current, follow, compact, onSelect, onChooseVisit, preview, onView }: MapProps) {
   const setup = useContext(MapContext);
   if (!setup) throw new Error("TripMap is used outside a MapContext");
   // A log whose place is not among the pins, such as one pointing at a deleted place, has none.
   const currentPlace = pins.find((p) => p.place.id === current?.placeId)?.place.id;
   return setup.canDraw
-    ? <LibreMap pins={pins} segments={segments} current={current} follow={follow} currentPlace={currentPlace} compact={compact} onSelect={onSelect} onChooseVisit={onChooseVisit} setup={setup} />
-    : <PlainMap pins={pins} segments={segments} currentPlace={currentPlace} compact={compact} onSelect={onSelect} />;
+    ? <LibreMap pins={pins} segments={segments} current={current} follow={follow} currentPlace={currentPlace} compact={compact} onSelect={onSelect} onChooseVisit={onChooseVisit} preview={preview} onView={onView} setup={setup} />
+    : <PlainMap pins={pins} segments={segments} currentPlace={currentPlace} compact={compact} onSelect={onSelect} preview={preview} />;
 }
 
 /** The closest the map fits places on opening, a few streets around a place. */
@@ -121,7 +125,7 @@ function arrowImage(): ImageData | undefined {
  * The map drawn with MapLibre from the base map (spec/features/map.md). Pins are the same buttons
  * as the plain drawing, placed as MapLibre markers; the lines are a layer of the map's own.
  */
-function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSelect, onChooseVisit, setup }: MapProps & {
+function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSelect, onChooseVisit, preview, onView, setup }: MapProps & {
   currentPlace: PlaceId | undefined;
   setup: MapEnv;
 }) {
@@ -139,8 +143,8 @@ function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSe
   const route = useMemo(() => routeData(segments, spots, current?.id), [segments, spots, current?.id]);
 
   // What the map's own event handlers read, kept current on every render.
-  const latest = useRef({ spots, route, currentPlace });
-  useLayoutEffect(() => { latest.current = { spots, route, currentPlace }; });
+  const latest = useRef({ spots, route, currentPlace, onView });
+  useLayoutEffect(() => { latest.current = { spots, route, currentPlace, onView }; });
   // Whether the map still shows every place, as on opening, or has been flown to the current
   // place or moved by hand since.
   const framing = useRef<"all" | "moved">("all");
@@ -192,7 +196,15 @@ function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSe
       if (m.isMoving()) resizedInFlight = true;
       else keepInView();
     });
+    // Where the map is, for a search's bias: once loaded, so a trip with no places has a view from
+    // the start, and each time it stops moving.
+    const tellView = () => {
+      const b = m.getBounds();
+      latest.current.onView?.({ west: b.getWest(), south: b.getSouth(), east: b.getEast(), north: b.getNorth() });
+    };
+    m.once("load", tellView);
     m.on("moveend", () => {
+      tellView();
       if (!resizedInFlight) return;
       resizedInFlight = false;
       keepInView();
@@ -232,12 +244,37 @@ function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSe
     for (const [id, el] of anchors) el.classList.toggle("current", id === currentPlace);
   }, [anchors, currentPlace]);
 
-  // Opening a trip fits every place in view, clear of what overlaps the map.
+  // Opening a trip fits every place in view, clear of what overlaps the map. Places added later
+  // refit it only while it still shows every place: a map moved since, by hand or to a preview,
+  // stays where it is (spec/features/map.md, "Map and timeline together").
   useEffect(() => {
-    if (!map || !area.current) return;
+    if (!map || !area.current || framing.current !== "all") return;
     fitPlaces(map, spots.values(), readInsets(area.current));
-    framing.current = "all";
   }, [map, spots]);
+
+  // A place being added: a marker at its point, which the map pans to, clear of the panel, unless
+  // it is already in view. The map stays where the preview left it once it goes.
+  const [previewAnchor, setPreviewAnchor] = useState<HTMLElement>();
+  useEffect(() => {
+    const el = area.current;
+    if (!map || !el || !preview) return;
+    const anchor = document.createElement("div");
+    anchor.className = "marker preview";
+    const centre = new LngLat(nearCentre(map, preview.lng), preview.lat);
+    // A dropped pin's tip is on the point.
+    const marker = new Marker({ element: anchor, anchor: "bottom" }).setLngLat(centre).addTo(map);
+    setPreviewAnchor(anchor);
+    const padding = insetsClearOf(el, readInsets(el), preview.clearOf);
+    if (!inView(map, el, [preview.lng, preview.lat], padding)) {
+      framing.current = "moved";
+      const screens = map.project(centre).dist(map.project(map.getCenter())) / el.clientWidth;
+      map.flyTo({ center: centre, zoom: map.getZoom(), offset: offsetFor(padding), duration: moveDuration(screens), essential: true });
+    }
+    return () => {
+      marker.remove();
+      setPreviewAnchor(undefined);
+    };
+  }, [map, preview]);
 
   useEffect(() => {
     void map?.getSource<GeoJSONSource>("route")?.setData(route);
@@ -321,6 +358,7 @@ function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSe
           id,
         );
       })}
+      {previewAnchor && createPortal(<PreviewMark />, previewAnchor)}
     </div>
   );
 }

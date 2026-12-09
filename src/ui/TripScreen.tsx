@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
-import { routeSegments, timeline, type Log, type LogId, type Place, type PlaceId } from "../domain";
+import { routeSegments, timeline, type Log, type LogId, type MapView, type Place, type PlaceId } from "../domain";
 import { DesktopCard } from "./DesktopCard";
 import { dayColor, formatDate, formatSpan, plural } from "./format";
 import { cardTimes, coverOf, EstimateRing, EstimateTag, estimatedCount, markedDate, Marks, photoPosition, placeName, ShiftMark, thumbLabel, type Card } from "./log-parts";
-import type { MapPin } from "./map-parts";
+import type { MapPin, Preview } from "./map-parts";
 import { PhotoViewer } from "./PhotoViewer";
 import { coverIndex, type ShownPhoto } from "./shown-photos";
 import { TripMap } from "./TripMap";
@@ -14,6 +14,20 @@ export interface TripView {
   places: Place[];
   logs: Log[];
   photos: Partial<Record<LogId, ShownPhoto[]>>;
+}
+
+/** What something open over the trip, such as "Add a place", can ask of the screen. */
+export interface ScreenControls {
+  /** How the timeline is arranged: a phone's row, or a desktop's list beside the map. */
+  arrangement: Arrangement;
+  /** The current log. */
+  current: LogId | undefined;
+  /** Where the map is, as it last stopped; none on the plain drawing. */
+  view: () => MapView | undefined;
+  /** Shows a place being added on the map, or none. */
+  setPreview: (preview: Preview | undefined) => void;
+  /** Makes a log current from the timeline: its card scrolls into view and the map pans to it. */
+  goTo: (id: LogId) => void;
 }
 
 type Arrangement = "row" | "list";
@@ -52,7 +66,19 @@ function useArrangement(screen: RefObject<HTMLElement | null>): Arrangement {
  * `tools` are the trip's actions, shown over the map. `back`, the way to the trip list, and `menu` sit beside the trip's title. `panel`, such as the to-do list, takes the
  * timeline's place while it is open: beside the map on a desktop, over everything on a phone.
  */
-export function TripScreen({ trip, tools, menu, panel, back }: { trip: TripView; tools?: ReactNode; menu?: ReactNode; panel?: ReactNode; back?: ReactNode }) {
+export function TripScreen({ trip, tools, menu, panel, back, overlay }: {
+  trip: TripView;
+  tools?: ReactNode;
+  menu?: ReactNode;
+  panel?: ReactNode;
+  back?: ReactNode;
+  /**
+   * Open over the trip, given what it may ask of the screen. The timeline stays rendered under it,
+   * so its scroll and current log are kept; the overlay's own styles place it, as "Add a place"
+   * covers the list on a desktop and the lower part of the map on a phone.
+   */
+  overlay?: ((controls: ScreenControls) => ReactNode) | undefined;
+}) {
   const days = useMemo(() => timeline(trip.logs), [trip.logs]);
   const placeById = useMemo(() => new Map(trip.places.map((p) => [p.id, p])), [trip.places]);
   const cards = useMemo(
@@ -97,6 +123,18 @@ export function TripScreen({ trip, tools, menu, panel, back }: { trip: TripView;
   // when that scroll ends or the user scrolls by hand.
   const holding = useRef(false);
   const release = () => { holding.current = false; };
+
+  const [preview, setPreview] = useState<Preview | undefined>();
+  const mapView = useRef<MapView | undefined>(undefined);
+  const onView = useCallback((v: MapView) => { mapView.current = v; }, []);
+  // A log to scroll the timeline to once it is rendered, as when it has just been added.
+  const [scrollTo, setScrollTo] = useState<LogId | undefined>();
+  const goTo = useCallback((id: LogId) => {
+    setCurrentId(id);
+    setChosenOnMap(false);
+    setOpenId(undefined);
+    setScrollTo(id);
+  }, []);
 
   const arrangement = useArrangement(screen);
   const isList = arrangement === "list";
@@ -170,6 +208,16 @@ export function TripScreen({ trip, tools, menu, panel, back }: { trip: TripView;
     (card?.querySelector<HTMLElement>("button.card-title") ?? card)?.focus();
   }, [returnTo, isList]);
 
+  // Held as a pin's selection is, so the row's scrolling past other cards leaves the log current.
+  useEffect(() => {
+    if (scrollTo === undefined) return;
+    setScrollTo(undefined);
+    holding.current = true;
+    strip.current
+      ?.querySelector(`[data-log-id="${scrollTo}"]`)
+      ?.scrollIntoView(isList ? { behavior: "smooth", block: "center" } : { behavior: "smooth", inline: "center", block: "nearest" });
+  }, [scrollTo, isList]);
+
   const current = cards.find((c) => c.entry.log.id === currentId);
   const open = cards.find((c) => c.entry.log.id === openId);
   const viewed = cards.find((c) => c.entry.log.id === viewing?.id);
@@ -190,7 +238,7 @@ export function TripScreen({ trip, tools, menu, panel, back }: { trip: TripView;
         {menu}
       </header>
 
-      <TripMap pins={pins} segments={segments} current={(open ?? current)?.entry.log} follow={!chosenOnMap} compact={open !== undefined} onSelect={showPlace} onChooseVisit={showFromMap} />
+      <TripMap pins={pins} segments={segments} current={(open ?? current)?.entry.log} follow={!chosenOnMap} compact={open !== undefined} onSelect={showPlace} onChooseVisit={showFromMap} preview={preview} onView={onView} />
 
       {tools && <div className="trip-tools">{tools}</div>}
 
@@ -218,6 +266,8 @@ export function TripScreen({ trip, tools, menu, panel, back }: { trip: TripView;
           </section>
         ))}
       </div>}
+
+      {overlay?.({ arrangement, current: currentId, view: () => mapView.current, setPreview, goTo })}
 
       {open && !panel && <LogSheet key={open.entry.log.id} card={open} onClose={() => { setOpenId(undefined); }} />}
       {viewed && viewedIndex !== undefined && viewedIndex >= 0 && <PhotoViewer card={viewed} index={viewedIndex} onShow={showInViewer} onClose={closeViewer} />}

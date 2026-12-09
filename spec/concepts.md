@@ -34,8 +34,8 @@ The time zone is the default for interpreting times that carry none (see "Time" 
 A place is a point on the map with a name.
 
 - Has coordinates and a display name.
-- Comes from one of three sources: a name search ([map.md](features/map.md)), a tap on the map, or
-  a photo's coordinates ([photo-import.md](features/photo-import.md)). The source is remembered so
+- Comes from a name search ([map.md](features/map.md)), a map link or coordinates pasted or a
+  tap on the map (both hand-placed), or a photo's coordinates ([photo-import.md](features/photo-import.md)). The source is remembered so
   the user can tell a confirmed place from a guessed one.
 - Has no time of its own. A place is "where", not "when".
 - May be referenced by many logs (a hotel visited every evening) or by none (a landmark pinned but
@@ -81,6 +81,9 @@ Times are the backbone of the timeline, and the messiest input the app receives.
   the app uses, in order: a zone offset in the metadata, the zone implied by the photo's
   coordinates, the trip's home zone. The user can override the result.
 - Two logs at the same instant are ordered by creation, so the timeline is stable.
+- A wall-clock time the clock showed twice, as clocks go back, is the earlier of the two; one it
+  skipped, as clocks go forward, is read as the same time an hour later in practice (within the
+  hour the clock jumped).
 
 ## Invariants
 

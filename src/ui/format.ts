@@ -1,4 +1,4 @@
-import { localDate, wallClockAt, type LocalDate, type LocalTime } from "../domain";
+import { localDate, wallClockAt, type LocalDate, type LocalTime, type Zone } from "../domain";
 
 const DAY = 86_400_000;
 const dateFormat = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
@@ -83,4 +83,24 @@ export function exportFileName(tripName: string, firstDay: LocalDate | undefined
   const kept = Array.from(graphemes.segment(safe), (s) => s.segment).slice(0, 100);
   // A name that leaves nothing still needs a file name to save under.
   return `${kept.join("") || "trip"}.zip`;
+}
+
+const zoneOffsets = new Map<string, Intl.DateTimeFormat>();
+
+/**
+ * "Asia/Tokyo · GMT+9": the zone the confirm step's date and time are read in, by name with its
+ * offset at that moment, or "GMT+09:00" for a fixed offset.
+ */
+export function formatZone(zone: Zone, instant: number): string {
+  if (zone.kind === "offset") {
+    const m = Math.abs(zone.minutes);
+    return `GMT${zone.minutes < 0 ? "-" : "+"}${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+  }
+  let f = zoneOffsets.get(zone.name);
+  if (!f) {
+    f = new Intl.DateTimeFormat("en-US", { timeZone: zone.name, timeZoneName: "shortOffset" });
+    zoneOffsets.set(zone.name, f);
+  }
+  const offset = f.formatToParts(instant).find((p) => p.type === "timeZoneName")?.value ?? "";
+  return `${zone.name.replace(/_/g, " ")}${offset ? ` · ${offset}` : ""}`;
 }
