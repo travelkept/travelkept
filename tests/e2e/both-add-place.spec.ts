@@ -723,6 +723,10 @@ test("holds Reload while the place is being saved, not while the panel is open",
   await expect(page.getByRole("heading", { name: kyotoAndTokyo.trip.name })).toBeVisible();
   const reload = page.getByRole("button", { name: "Reload", exact: true });
   await expect(reload).toBeEnabled();
+  await page.getByRole("button", { name: "Add to this trip" }).click();
+  await expect(page.getByRole("button", { name: "Add a place" })).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("add-menu.png"), animations: "disabled" });
+  await page.keyboard.press("Escape");
   await openAddPlace(page);
   await answerSearches(page, [kiyomizu]);
   await searchAndPick(page, "清水寺", "京都市");
@@ -732,6 +736,7 @@ test("holds Reload while the place is being saved, not while the panel is open",
   await addButton(page).click();
 
   await expect(reload).toBeDisabled();
+  await page.screenshot({ path: test.info().outputPath("add-place-reload-held.png"), animations: "disabled" });
   await expect(page.getByText("A new version is ready").locator("xpath=ancestor-or-self::*[.//button[normalize-space()='Reload' or @aria-label='Reload']][1]")).toContainText(/finish/i);
   await releaseWrites(page);
   await expect(reload).toBeEnabled();
