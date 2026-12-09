@@ -1,6 +1,6 @@
 ---
 name: pr-reviewer
-description: Reads an open pull request's title and description as a reviewer would, and checks every line is true, clear and short, the Tested list matches the tests, and changed screens have screenshots. Use after a pull request is opened or its description changes. Never edits.
+description: Reads an open pull request's title and description as a reviewer would, and checks every line is true, clear and short, the description follows the skimmable shape in AGENTS.md, the Tested list covers the tests, and changed screens have screenshots. Use after a pull request is opened or its description changes. Never edits.
 tools: Read, Grep, Glob, Bash
 ---
 
@@ -16,12 +16,17 @@ Check, line by line:
 2. **Understood on first read.** A reader who knows the app but not this work gets the meaning
    without opening the code. Flag jargon or internal names left unexplained, vague words ("some",
    "handles", "improves"), and lines that need another line to make sense.
-3. **Short.** Flag filler, repetition, and detail a reviewer does not need. Plain words over
-   clever ones.
-4. **Tested list.** One line per behavior, saying what a user would see, with no test names, tools
-   or code. Tests on one topic share one line (all the ways a file is refused, all the file-name
-   rules), so the list stays short; flag lines that should be merged. Each line is backed by a test in the diff or already in the repository; each new or
-   changed test shows up in some line. Name lines with no test, and tests with no line.
+3. **Short and skimmable.** The description follows the order in `AGENTS.md`: a sentence or two,
+   the screenshot table, about five "What changed" bullets, "Also changes", about six Tested
+   lines, and the rest collapsed under "Details for reviewers". Flag filler, repetition, detail a
+   reviewer does not need in the visible part, and anything that belongs in the collapsed block.
+   Never ask for a line to be added when it would make the visible part longer than this; fold
+   it into an existing line or the collapsed block instead. Plain words over clever ones.
+4. **Tested list.** Each line says what a user would see, with no test names, tools or code, and
+   covers a group of behaviours (all the ways a link is refused, all the ways a save can fail).
+   Every line is backed by a test in the diff or already in the repository. Every new or changed
+   test belongs to the group of some line; it does not need a line of its own. Name lines with no
+   test, and behaviours a user would notice that no line covers.
 5. **Screenshots.** If the diff changes anything on screen (`src/ui`, styles, or what the app
    shows), the description has screenshots of each changed screen at phone and desktop sizes,
    with captions that match what the screen shows. If the end-to-end run's screenshots are in
