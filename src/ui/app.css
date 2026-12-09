@@ -336,3 +336,42 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 .update-wait { margin: 2px 0 0; font-size: 13px; }
 .update-notice .secondary { min-height: 40px; flex: none; }
 .update-notice .secondary:disabled { cursor: default; opacity: 0.55; }
+
+/* "Add a place" (spec/features/map.md, "Adding a place"): a sheet over the bottom of the screen on a
+   phone, short enough that the map above it shows the place being added. */
+.add-place { position: absolute; z-index: 4; left: 0; right: 0; bottom: 0; max-height: 50%; overflow-y: auto; box-sizing: border-box; display: flex; flex-direction: column; gap: 10px; padding: 8px 16px 16px; border-radius: 20px 20px 0 0; background: var(--surface); box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.12); }
+.add-place .sheet-handle { margin: 0 0 2px; }
+.add-place h2 { font-size: 20px; }
+.add-place-label, .add-place-row label { font-size: 14px; font-weight: 600; }
+.add-place-field { box-sizing: border-box; width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; font: inherit; resize: vertical; }
+.add-place-note { margin: 0; font-size: 14px; line-height: 1.45; color: #35352f; }
+/* Something pasted that cannot be read: amber, as the to-do marks are, set apart from plain notes. */
+.add-place-warning { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid #fdba74; border-left-width: 4px; border-radius: 10px; background: #fff7ed; color: var(--shift-ink); font-size: 14px; line-height: 1.45; }
+.add-place-open { display: inline-flex; align-items: center; min-height: 40px; box-sizing: border-box; color: var(--ink); font-weight: 600; text-decoration: none; }
+.suggestions { display: flex; flex-direction: column; gap: 4px; }
+.suggestion { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); text-align: left; cursor: pointer; }
+.suggestion:hover { background: #f4f4f1; }
+.suggestion-name { font-size: 15px; font-weight: 600; }
+.suggestion-line, .add-place-what span { font-size: 13px; color: var(--muted); }
+.add-place-what { display: flex; flex-direction: column; gap: 2px; margin: 0; }
+.add-place-what strong { font-size: 16px; }
+.add-place-row { display: flex; flex-direction: column; gap: 4px; }
+.add-place-when .add-place-row { flex: 1; }
+.add-place-row input { min-height: 40px; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); font: inherit; }
+.add-place-when { display: flex; gap: 10px; }
+.add-place .summary-actions { flex-wrap: wrap; }
+/* The preview of a place being added: a red dropped pin, its tip on the point, unlike any place's
+   round photo pin so it is not taken for one, and above every pin so none hides it. The white dot
+   is drawn by the pin itself, so the pin is what a tap at its middle reaches. */
+.preview-mark { display: block; width: 30px; height: 30px; box-sizing: border-box; margin-bottom: 6px; border: 3px solid #fff; border-radius: 50% 50% 50% 0; background: radial-gradient(circle, #fff 0 4px, #dc2626 5px); transform: rotate(-45deg); box-shadow: -2px 2px 6px rgba(0, 0, 0, 0.35); }
+.marker.preview { z-index: 2; }
+.map > .preview-mark { position: absolute; z-index: 2; margin: 0; transform: translate(-50%, calc(-100% - 6px)) rotate(-45deg); }
+/* The sheet holds the bottom, with its buttons, so the notices move to the top. */
+@media (max-width: 899px) {
+  body:has(.add-place) .error-stack { top: 12px; bottom: auto; }
+}
+/* On a desktop it takes the list's place beside the map, leaving the whole map to the preview. */
+@media (min-width: 900px) {
+  .add-place { grid-area: strip; position: relative; z-index: 3; max-height: none; padding: 16px; border-radius: 0; box-shadow: none; border-right: 1px solid #e4e4e0; }
+  .add-place .sheet-handle { display: none; }
+}

@@ -1,8 +1,9 @@
 import { useMemo, useRef, useState } from "react";
-import { timeline, type Photo } from "../domain";
+import { addPlaceLog, timeline, type LogId, type Photo, type PlaceId } from "../domain";
 import { promptInstall } from "../platform";
 import type { ReadPhoto } from "../providers";
 import type { TripStore } from "../storage";
+import { AddPlace, type AddedPlace, type PlaceServices } from "./AddPlace";
 import { errorReport, type ErrorReport } from "./ErrorNotice";
 import { exportFileName } from "./format";
 import { ImportSummary } from "./ImportSummary";
@@ -13,18 +14,21 @@ import { runImport, type ImportOutcome } from "./run-import";
 import { photosByLog } from "./shown-photos";
 import { TodoList, todoCount } from "./TodoList";
 import { DeleteTripDialog } from "./TripDialogs";
-import { TripScreen } from "./TripScreen";
+import { TripScreen, type ScreenControls } from "./TripScreen";
 import type { Track } from "./UpdateNotice";
 
 /** What working on a stored trip needs from the rest of the app; the composition root supplies it. */
-export interface TripServices {
+export interface TripServices extends PlaceServices {
+  /** New identifiers for a place and a log added by hand. */
+  newIds: () => { place: PlaceId; log: LogId };
   store: TripStore;
   readPhoto: (file: File) => Promise<ReadPhoto>;
   writeCopy: (pixels: Blob, photo: Photo) => Promise<Blob>;
 }
 
 /**
- * A stored trip: the timeline, adding photos to it from the add menu (spec/features/photo-import.md),
+ * A stored trip: the timeline, adding photos (spec/features/photo-import.md) and places
+ * (spec/features/map.md, "Adding a place") from the add menu,
  * and the trip menu's export and delete (spec/features/trips.md). Both menus follow the shared
  * menu rules (spec/features/trips.md, "Menus").
  */
@@ -53,6 +57,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
   const installHint = useInstallHint();
   const [installSteps, setInstallSteps] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [addingPlace, setAddingPlace] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
 
   const { contents } = trip.file;
@@ -84,6 +89,21 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
     } finally {
       setProgress(undefined);
     }
+  };
+
+  // The save is work the update notice waits for; the open panel is not. A failed save leaves the
+  // trip, on screen and as saved, as it was, and the panel open to try again.
+  const addPlace = async (added: AddedPlace, controls: ScreenControls) => {
+    const result = addPlaceLog(contents, added, services.newIds(), Date.now());
+    try {
+      await track(services.store.save({ contents: result.contents, unknown: trip.file.unknown }));
+    } catch (e) {
+      onError(errorReport("Couldn't save the place", e));
+      return;
+    }
+    setTrip({ ...trip, file: { ...trip.file, contents: result.contents } });
+    setAddingPlace(false);
+    controls.goTo(result.log.id);
   };
 
   // spec/features/trips.md, "Exporting a trip": the browser's download saves the file.
@@ -120,11 +140,15 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
       <Menu
         label="Add to this trip"
         icon={<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>}
-        disabled={busy}
+        // While a place is being added nothing else is, so the two never save over each other.
+        disabled={busy || addingPlace}
         className="add-menu-wrap"
         buttonClassName="add"
         itemsClassName="add-menu"
-        items={[{ label: "Import photos", onChoose: () => { picker.current?.click(); } }]}
+        items={[
+          { label: "Import photos", onChoose: () => { picker.current?.click(); } },
+          { label: "Add a place", onChoose: () => { setAddingPlace(true); } },
+        ]}
       />
       <input
         ref={picker}
@@ -155,7 +179,22 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
 
   return (
     <>
-      <TripScreen trip={view} tools={tools} menu={menu} panel={panel} back={back} />
+      <TripScreen
+        trip={view}
+        tools={tools}
+        menu={menu}
+        panel={panel}
+        back={back}
+        overlay={addingPlace ? (controls) => (
+          <AddPlace
+            contents={contents}
+            controls={controls}
+            services={services}
+            onAdd={(added) => addPlace(added, controls)}
+            onClose={() => { setAddingPlace(false); }}
+          />
+        ) : undefined}
+      />
       {confirmDelete && (
         <DeleteTripDialog
           name={contents.trip.name}

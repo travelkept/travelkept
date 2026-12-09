@@ -30,6 +30,7 @@ export interface WallClock {
 export type LocalDate = string;
 
 const MINUTE = 60_000;
+const DAY = 86_400_000;
 
 /** Picks a zone in the order the spec gives: photo metadata, then coordinates, then the trip. */
 export function resolveZone(candidates: {
@@ -99,14 +100,20 @@ function offsetMinutesAt(instant: number, zone: Zone): number {
 }
 
 /**
- * The instant a clock in `zone` showed `w`. When the clock went back and showed `w` twice, this
- * is the earlier one. A reading the clock skipped (a daylight-saving gap) resolves to an instant
- * within the hour; a camera only records one if its own clock was wrong.
+ * The instant a clock in `zone` showed `w` (spec/concepts.md, "Time"). When the clock went back
+ * and showed `w` twice, this is the earlier one. A reading the clock skipped, as it went forward,
+ * is read with the offset from before the change, so it lands as far past the change as `w` is
+ * past the moment the clock jumped: 02:30 in a gap from 02:00 to 03:00 is 03:30.
  */
 export function instantFromWallClock(w: WallClock, zone: Zone): number {
   const local = asIfUtc(w);
-  const guess = local - offsetMinutesAt(local, zone) * MINUTE;
-  return local - offsetMinutesAt(guess, zone) * MINUTE;
+  if (zone.kind === "offset") return local - zone.minutes * MINUTE;
+  // A change of clocks near `w` lies between the offsets in force a day either side of it.
+  const before = offsetMinutesAt(local - DAY, zone);
+  const after = offsetMinutesAt(local + DAY, zone);
+  const shown = [before, after].map((offset) => ({ offset, instant: local - offset * MINUTE })).filter((c) => offsetMinutesAt(c.instant, zone) === c.offset);
+  if (shown.length === 0) return local - before * MINUTE;
+  return Math.min(...shown.map((c) => c.instant));
 }
 
 const pad = (n: number, width = 2) => String(n).padStart(width, "0");

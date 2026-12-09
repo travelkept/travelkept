@@ -2,11 +2,11 @@
 // (real or fake providers, storage) and hands them to the UI.
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import type { TripId } from "./domain";
+import type { LogId, PlaceId, TripId } from "./domain";
 import {
   browserUpdates, canDrawMap, deviceLanguage, deviceStorageTop, deviceZone, isOnline, keepStorage, labelLanguages, noUpdates, readyUpdates, watchInstallOffers,
 } from "./platform";
-import { openFreeMap, plainMap, readPhoto, writeCopy } from "./providers";
+import { fakePlaceSearch, openFreeMap, photon, plainMap, readPhoto, writeCopy, zoneAt } from "./providers";
 import { TripStore, deviceFolder } from "./storage";
 import { App, errorReport, type MapSetup, type Start } from "./ui";
 
@@ -27,13 +27,19 @@ const updates = import.meta.env.DEV
 // The map is OpenFreeMap's (spec/features/map.md, "Map provider"). The development server's e2e
 // mode draws the plain one instead, so end-to-end tests reach no network; a production build is
 // never in that mode.
+const e2e = import.meta.env.DEV && import.meta.env.MODE === "e2e";
 const map: MapSetup = {
-  base: import.meta.env.DEV && import.meta.env.MODE === "e2e" ? plainMap() : openFreeMap(),
+  base: e2e ? plainMap() : openFreeMap(),
   plain: plainMap(),
   labels: labelLanguages(deviceLanguage()),
   canDraw: canDrawMap(),
   isOnline,
 };
+
+// Place search is Photon's (spec/features/map.md, "Map provider"). In e2e mode it is the fake, put
+// on the window so the end-to-end tests can say what it finds and read what it was asked.
+const placeSearch = e2e ? fakePlaceSearch() : photon();
+if (e2e) Object.assign(window, { placeSearch });
 
 async function load(): Promise<Start> {
   // Development builds show the demo trip at "/?demo", leaving "/" to the device's own trips so
@@ -58,6 +64,11 @@ async function load(): Promise<Start> {
       writeCopy,
       deviceZone: deviceZone(),
       newTripId: () => crypto.randomUUID() as TripId,
+      newIds: () => ({ place: crypto.randomUUID() as PlaceId, log: crypto.randomUUID() as LogId }),
+      placeSearch,
+      language: deviceLanguage(),
+      isOnline,
+      zoneAt,
       keepData: keepStorage,
     },
     // A trip that cannot be read is listed as such, so one broken file never stops the others.

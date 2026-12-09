@@ -114,7 +114,18 @@ function filesUnder(page: Page, top: string): Promise<Record<string, string>> {
     };
     const root = await navigator.storage.getDirectory();
     const dir = await root.getDirectoryHandle(top).catch(() => undefined);
-    if (dir) await walk(dir, `${top}/`);
+    // A walk that lands during the app's write or removal fails partway; the next one sees the result.
+    for (let attempt = 0; dir; attempt++) {
+      try {
+        await walk(dir, `${top}/`);
+        break;
+      } catch (e) {
+        const busy = e instanceof DOMException && (e.name === "NotFoundError" || e.name === "NotReadableError");
+        if (!busy || attempt >= 20) throw e;
+        for (const key of Object.keys(files)) Reflect.deleteProperty(files, key);
+        await new Promise((r) => setTimeout(r, 25));
+      }
+    }
     return files;
   }, top);
 }

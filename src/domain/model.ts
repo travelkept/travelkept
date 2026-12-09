@@ -30,6 +30,11 @@ export interface Place {
   lng: number;
   /** Absent for a place dropped on the map and never named; the map shows its coordinates. */
   name?: string;
+  /**
+   * The search provider's identifier for the place, naming the provider and the object
+   * ("osm:W336641107"), so one provider's identifiers are never compared with another's.
+   */
+  providerId?: string;
   source: PlaceSource;
 }
 

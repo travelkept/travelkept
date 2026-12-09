@@ -83,11 +83,12 @@ describe("wall clock and instant", () => {
     expect(instantFromWallClock(w, newYork)).toBe(Date.UTC(2026, 10, 1, 5, 30));
   });
 
-  it("puts a time the clock skipped within an hour of where it would be", () => {
+  // spec/concepts.md, "Time": a skipped time "is read as the same time an hour later in practice".
+  it("reads a time the clock skipped as that far past the jump", () => {
     // New York springs forward at 07:00 UTC on 8 March 2026; 02:30 never appears on the clock.
     const w = { year: 2026, month: 3, day: 8, hour: 2, minute: 30, second: 0 };
-    const t = instantFromWallClock(w, newYork);
-    expect(Math.abs(t - Date.UTC(2026, 2, 8, 7, 0))).toBeLessThanOrEqual(60 * 60_000);
+    expect(instantFromWallClock(w, newYork)).toBe(Date.UTC(2026, 2, 8, 7, 30));
+    expect(wallClockAt(instantFromWallClock(w, newYork), newYork)).toMatchObject({ hour: 3, minute: 30 });
   });
 
   it("reads back the clock it was built from, in any zone", () => {

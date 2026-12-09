@@ -66,7 +66,8 @@ more, it opens to the trip list.
   when that work was started and the trip left and opened again: work belongs to the trip, not
   to the screen. A second photo import into a trip waits the same way, so two imports never
   overwrite each other. Delete is itself work the update notice waits for
-  ([platform.md](../platform.md), "Working offline").
+  ([platform.md](../platform.md), "Working offline"), as is adding a place
+  ([map.md](map.md), "Adding a place").
 - After deleting, the list shows, or the new-trip form if no trip is left. Deleting from the list
   stays on the list, and adds no entry to the browser's history.
 - A trip that cannot be read can be deleted too, from its row.

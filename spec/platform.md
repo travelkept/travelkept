@@ -117,8 +117,9 @@ used for 7 days, but keeps an installed app's storage.
 
 Once the app has been opened online, it opens and works with no network, in the browser and
 installed ([principles.md](principles.md), "Offline first"). Importing photos, the zone table,
-export and import all run on the device. Only the map's background (streets, labels) comes from
-the network, and markers and lines never do.
+export and import all run on the device. Only the map's background (streets, labels) and
+searching for a place by name come from the network; markers and lines never do, and a place
+added from a map link or coordinates needs none ([map.md](features/map.md), "Adding a place").
 
 - **What is kept.** A service worker keeps the app's own files at its own address: its page,
   code, styles, manifest and icons, every file of the build. It also keeps, up to a bounded
@@ -131,8 +132,9 @@ the network, and markers and lines never do.
   is ready" with "Reload". It starts only when the user presses Reload, or once every window of
   the app has been closed; a plain browser reload does not start it. No notice on the first
   install.
-- **Never cutting off work.** Reload is disabled, saying to finish first, while photos, an export
-  or an imported trip are being processed. When another window starts the new version, this
+- **Never cutting off work.** Reload is disabled, saying to finish first, while photos, an export,
+  an imported trip, a trip being deleted or a place being added are being processed (the saving,
+  not the open "Add a place" panel). When another window starts the new version, this
   window shows the same notice and never reloads by itself.
 - **"Update the app".** When a trip was saved by a newer version, the refusal also checks for a
   new version at once, so the notice and its Reload are how the user updates.

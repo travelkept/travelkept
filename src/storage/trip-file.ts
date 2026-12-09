@@ -60,6 +60,7 @@ export function writeTripFile({ contents, unknown }: TripFile): string {
       lat: p.lat,
       lng: p.lng,
       ...text("name", p.name),
+      ...text("providerId", p.providerId),
       source: p.source,
     })),
     logs: contents.logs.map((l) => ({
@@ -170,14 +171,16 @@ class Reader {
 
     const places = list(file.places, "places", (o, at): Place => {
       const placeId = id(o, at);
-      this.keep(`place:${placeId}`, o, ["id", "lat", "lng", "name", "source"]);
+      this.keep(`place:${placeId}`, o, ["id", "lat", "lng", "name", "providerId", "source"]);
       const name = text(o, "name", at);
+      const providerId = text(o, "providerId", at);
       return {
         id: placeId as PlaceId,
         tripId,
         lat: number(o, "lat", at, 90),
         lng: number(o, "lng", at, 180),
         ...(name !== undefined && { name }),
+        ...(providerId !== undefined && { providerId }),
         source: oneOf<PlaceSource>(o, "source", at, ["search", "manual", "inferred"]),
       };
     });
