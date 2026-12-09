@@ -55,9 +55,10 @@ looks wrong, with a check that would have caught it. Run `npm run verify` again.
 
 ## 6. Pull request
 
-Commit and open the pull request as `AGENTS.md` says: one-line title, description with what
-changed, spec changes, a short Tested list, phone and desktop screenshots uploaded with
-`gh pr edit --attach`, and anything deferred.
+Commit and open the pull request as `AGENTS.md` says: one-line title, and a description in the
+skimmable order it gives (summary, screenshot table uploaded with `gh pr edit --attach`, a few
+"What changed" bullets, "Also changes", a short Tested list, then spec, deferred and other
+detail collapsed under "Details for reviewers").
 
 ## 7. Review the description
 

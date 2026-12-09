@@ -21,11 +21,20 @@
 - **A pull request shows its evidence**
   ([implementation-guidelines.md](spec/implementation-guidelines.md), "Verification by running"):
   screenshots of every screen it changes at both phone and desktop sizes, from the end-to-end
-  run, and a short "Tested" list, one
-  line per behavior checked, saying what a user would see. No test names, tools or code.
+  run, and a short "Tested" list saying what a user would see. No test names, tools or code.
   Upload screenshots with GitHub CLI 2.106 or later: reference each as `![caption](./shot.png)`
   in a body file, then `gh pr edit <number> --body-file body.md --attach ./shot.png ...`. Only
   that markdown form is rewritten to the uploaded image; an `<img>` tag is not.
+- **A pull request description is read by skimming.** In this order:
+  - one or two sentences on what it does;
+  - the screenshots, as one table with a row per screen and phone and desktop side by side;
+  - "What changed": about five one-line bullets in plain words;
+  - "Also changes": behaviour that changed outside the feature, if any;
+  - "Tested": about six lines, each covering a group of behaviours, not one line per test.
+
+  Spec sections, privacy notes, deferred work and test-only changes go in a collapsed
+  `<details><summary>Details for reviewers</summary>` block at the end. Short and true beats
+  complete.
 
 ## Areas
 
