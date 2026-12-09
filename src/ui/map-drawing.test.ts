@@ -148,3 +148,55 @@ describe("loadBaseMap", () => {
     expect(reports).toEqual([]);
   });
 });
+
+// spec/features/map.md, "Adding a place on the map": "Picking needs the drawn base map ... it is
+// not offered ... when the base map's style did not load and the plain background stands in for
+// it; if that happens while picking, picking stops and says why." The map learns which style it
+// is drawing from loadBaseMap, which says so each time a style has loaded.
+//
+// Signature (src/ui/map-drawing.ts), one more option of loadBaseMap:
+//
+//   /** Called each time a style has loaded: "base" for the base map, "plain" for the fallback. */
+//   onDrawn?: (style: "base" | "plain") => void;
+describe("loadBaseMap: which style is drawn, for picking on the map", () => {
+  async function loadTelling(online: boolean) {
+    const map = fakeMap();
+    const drawn: ("base" | "plain")[] = [];
+    await loadBaseMap(map.host, {
+      base, plain, labels: ["name"], isOnline: () => online, onError: () => undefined, route: () => routeData([], spots, undefined), arrow: undefined,
+      onDrawn: (style: "base" | "plain") => drawn.push(style),
+    });
+    return { ...map, drawn };
+  }
+
+  it("says nothing is drawn before a style has loaded", async () => {
+    const { drawn } = await loadTelling(true);
+    expect(drawn).toEqual([]);
+  });
+
+  it("says the base map is drawn once its style has loaded, so picking is offered", async () => {
+    const { emit, drawn } = await loadTelling(true);
+    emit("style.load");
+    expect(drawn).toEqual(["base"]);
+  });
+
+  it("says the plain background stands in once the base map's style fails, so picking is not offered", async () => {
+    for (const online of [true, false]) {
+      const { emit, drawn } = await loadTelling(online);
+      emit("error");
+      await settle();
+      emit("style.load");
+      expect(drawn).toEqual(["plain"]);
+    }
+  });
+
+  // "Offline, where only the areas seen before are kept, an area never seen shows blank, and the
+  // user sees it": tiles failing after the style loaded leave the base map, and picking, in place.
+  it("keeps the base map drawn when only the map's data fails after its style loaded", async () => {
+    const { emit, drawn } = await loadTelling(false);
+    emit("style.load");
+    emit("error");
+    await settle();
+    expect(drawn).toEqual(["base"]);
+  });
+});

@@ -1,18 +1,21 @@
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import {
   defaultLogTime, instantFromWallClock, matchingPlace, outsideTrip, readPlaceInput, searchBias, timeline, wallClockAt,
-  type LocalTime, type PlaceCandidate, type TripContents, type Zone,
+  type LocalTime, type PlaceCandidate, type PlaceId, type TripContents, type Zone,
 } from "../domain";
-import type { PlaceResult, PlaceSearch } from "../providers";
-import { ErrorNotice, errorReport, type ErrorReport } from "./ErrorNotice";
+import type { PlaceResult, PlaceSearch, ReverseGeocoder } from "../providers";
+import { ErrorDetails, ErrorNotice, errorReport, type ErrorReport } from "./ErrorNotice";
 import { formatZone, plural } from "./format";
 import { placeName } from "./log-parts";
+import type { LatLng, Picked } from "./map-parts";
 import { placeZone } from "./place-zone";
 import type { ScreenControls } from "./TripScreen";
 
 /** What "Add a place" needs from the rest of the app; the composition root supplies it. */
 export interface PlaceServices {
   placeSearch: PlaceSearch;
+  /** What is at a point picked on the map (spec/features/map.md, "What is there"). */
+  reverseGeocoder: ReverseGeocoder;
   /** The device's language, which names are asked for in. */
   language: string;
   /** Whether the device says it has a network: searching needs one. */
@@ -32,7 +35,32 @@ export interface AddedPlace {
 interface Chosen {
   candidate: PlaceCandidate;
   line: string;
+  /** A point picked or moved on the map, so what is there is asked (spec/features/map.md, "What is there"). */
+  lookUp?: boolean;
+  /** A marker picked on the map: that place, with no offer of a new one, since the user chose it. */
+  place?: PlaceId;
 }
+
+/** A point picked on the map, named by what the field holds (spec/features/map.md, "Adding a place on the map", "From the panel"). */
+function pickedPoint(at: LatLng, text: string): Chosen {
+  const read = readPlaceInput(text);
+  const named = read.kind === "search" ? { name: read.text, address: read.address } : read.kind === "point" ? read : undefined;
+  return {
+    candidate: { lat: at.lat, lng: at.lng, name: named?.name || undefined, source: "manual" },
+    line: named?.address ?? coordinatesText(at.lat, at.lng),
+    lookUp: true,
+  };
+}
+
+/**
+ * The point the preview was dragged to (spec/features/map.md, "Moving the preview"): the user's
+ * own, so hand-placed with no provider identifier, placed by its coordinates, and asked about.
+ */
+const moved = (chosen: Chosen, to: LatLng): Chosen => ({
+  candidate: { lat: to.lat, lng: to.lng, name: chosen.candidate.name, source: "manual" },
+  line: coordinatesText(to.lat, to.lng),
+  lookUp: true,
+});
 
 /**
  * What the field holds, and whether it came from a paste: a pasted point goes straight to the
@@ -53,6 +81,12 @@ type Found =
 /** A pause in typing this long sends a search, so one is not sent for every letter. */
 const TYPING_PAUSE_MS = 300;
 
+/** What is near a point picked or moved on the map, kept with the point it answered. */
+type Nearby =
+  | { for: string; kind: "asking" }
+  | { for: string; kind: "found"; result: PlaceResult }
+  | { for: string; kind: "failed"; report: ErrorReport };
+
 const coordinatesText = (lat: number, lng: number) => `${String(Number(lat.toFixed(6)))}, ${String(Number(lng.toFixed(6)))}`;
 
 const isAbort = (e: unknown) => e instanceof Error && e.name === "AbortError";
@@ -63,47 +97,87 @@ const isAbort = (e: unknown) => e instanceof Error && e.name === "AbortError";
  * name and the log's date and time. A sheet on a phone, over the timeline on a desktop, so the
  * map behind shows where the place is.
  */
-export function AddPlace({ contents, controls, services, onAdd, onClose }: {
+export function AddPlace({ contents, controls, services, at, onAdd, onClose }: {
   contents: TripContents;
   controls: ScreenControls;
   services: PlaceServices;
+  /** The point chosen with the map's "Add a place here", which opens straight on the confirm step. */
+  at?: LatLng | undefined;
   /** Adds the place's log and saves the trip; failures are reported by the caller. */
   onAdd: (added: AddedPlace) => Promise<void>;
   onClose: () => void;
 }) {
   const titleId = useId();
   const panel = useRef<HTMLElement>(null);
-  const [chosen, setChosen] = useState<Chosen | undefined>();
+  // `key` tells one choice from the next. A move of the preview keeps it, so the confirm step
+  // keeps what was entered there.
+  const choices = useRef(0);
+  const [chosen, setChosen] = useState<(Chosen & { key: number }) | undefined>(() => at && { ...pickedPoint(at, ""), key: 0 });
+  const choose = (next: Chosen) => { setChosen({ ...next, key: ++choices.current }); };
   // Kept here rather than in the field step, so Back finds the field as the user left it.
   const [input, setInput] = useState<FieldText>({ text: "", pasted: false });
+  // Picking a point on the map from the field step; the field stays as it was underneath.
+  const [picking, setPicking] = useState(false);
+  // Picking stopped because the base map gave way to the plain background.
+  const [pickLost, setPickLost] = useState(false);
 
   useEffect(() => {
-    const close = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    const close = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      // Escape while picking stops picking only (spec/features/map.md, "Adding a place on the map", "From the panel").
+      if (picking) stopPicking();
+      else onClose();
+    };
     document.addEventListener("keydown", close);
     return () => { document.removeEventListener("keydown", close); };
-  }, [onClose]);
+  }, [onClose, picking]);
 
-  // The preview goes with the confirm step.
-  const { setPreview } = controls;
+  // The field as it is when the map is tapped, which may be after the picking began.
+  const latestInput = useRef(input);
+  useLayoutEffect(() => { latestInput.current = input; });
+  const { pick, canPick } = controls;
+  // The map is told in the same event that starts picking, so a tap right after it already picks.
+  const stopPicking = () => {
+    setPicking(false);
+    pick(undefined);
+  };
+  const startPicking = () => {
+    setPicking(true);
+    setPickLost(false);
+    pick((picked: Picked) => {
+      stopPicking();
+      if (picked.kind === "point") {
+        choose(pickedPoint(picked, latestInput.current.text));
+        return;
+      }
+      const place = contents.places.find((p) => p.id === picked.id);
+      if (place) choose({ candidate: { lat: place.lat, lng: place.lng, name: place.name, source: "manual" }, line: "", place: place.id });
+    });
+  };
+  // Closing the panel while picking stops it.
+  useEffect(() => () => { pick(undefined); }, [pick]);
+  // A point is not picked on the plain background: if the base map falls back meanwhile, picking stops and says why.
   useEffect(() => {
-    if (!chosen) return;
-    setPreview({ lat: chosen.candidate.lat, lng: chosen.candidate.lng, clearOf: panel.current });
-    return () => { setPreview(undefined); };
-  }, [chosen, setPreview]);
+    if (!picking || canPick) return;
+    stopPicking();
+    setPickLost(true);
+  }, [picking, canPick]);
 
   return (
-    <section ref={panel} className="add-place" role="dialog" aria-labelledby={titleId}>
+    <section ref={panel} className={`add-place${picking ? " picking" : ""}`} role="dialog" aria-labelledby={titleId}>
       <div className="sheet-handle" aria-hidden="true" />
       <h2 id={titleId}>Add a place</h2>
       {chosen
         ? (
           <Confirm
-            key={`${String(chosen.candidate.lat)},${String(chosen.candidate.lng)}`}
+            key={chosen.key}
             chosen={chosen}
             contents={contents}
-            current={controls.current}
+            controls={controls}
+            panel={panel}
             services={services}
             onAdd={onAdd}
+            onMove={(to) => { setChosen((c) => c && { ...moved(c, to), key: c.key }); }}
             // Back to the field as it was, its suggestions asked for again. Marked as typed, so a
             // pasted point is offered to pick rather than going straight back to this step.
             onBack={() => {
@@ -113,23 +187,52 @@ export function AddPlace({ contents, controls, services, onAdd, onClose }: {
             onCancel={onClose}
           />
         )
-        : <Find contents={contents} controls={controls} services={services} input={input} onInput={setInput} onChoose={setChosen} onCancel={onClose} />}
+        : (
+          <>
+            {picking && (
+              <div className="add-place-picking">
+                <p>Tap the map where it is</p>
+                <button type="button" className="secondary" autoFocus onClick={stopPicking}>Cancel</button>
+              </div>
+            )}
+            {/* Hidden rather than gone while picking, so Cancel finds it as it was, its search answered. */}
+            <div className="add-place-find" hidden={picking}>
+              <Find
+                contents={contents}
+                controls={controls}
+                services={services}
+                input={input}
+                pickLost={pickLost}
+                onInput={setInput}
+                onChoose={choose}
+                onPick={canPick ? startPicking : undefined}
+                onCancel={onClose}
+              />
+            </div>
+          </>
+        )}
     </section>
   );
 }
 
-function Find({ contents, controls, services, input, onInput, onChoose, onCancel }: {
+function Find({ contents, controls, services, input, pickLost, onInput, onChoose, onPick, onCancel }: {
   contents: TripContents;
   controls: ScreenControls;
   services: PlaceServices;
   input: FieldText;
+  /** Picking stopped because the base map could not load. */
+  pickLost: boolean;
   onInput: (input: FieldText) => void;
   onChoose: (chosen: Chosen) => void;
+  /** Starts picking the point on the map; undefined where the map cannot be picked on. */
+  onPick: (() => void) | undefined;
   onCancel: () => void;
 }) {
   const fieldId = useId();
   const pasting = useRef(false);
   const [found, setFound] = useState<Found | undefined>();
+  // The text a search has been sent for and not yet answered, so a slow service is seen to be slow.
+  const [searching, setSearching] = useState<string>();
   const read = useMemo(() => readPlaceInput(input.text), [input.text]);
 
   /** Searching is biased around the current log's day, else the trip, else the map's view. */
@@ -153,14 +256,24 @@ function Find({ contents, controls, services, input, onInput, onChoose, onCancel
     // A newer text aborts the search for the older one, so only the latest answer is shown.
     const controller = new AbortController();
     const timer = setTimeout(() => {
+      setSearching(text);
       services.placeSearch.search(text, { bias: bias(), language: services.language }, controller.signal).then(
-        (results) => { setFound({ for: text, kind: "results", results }); },
-        (e: unknown) => { if (!isAbort(e)) setFound({ for: text, kind: "failed", report: errorReport("Couldn't search", e) }); },
+        (results) => {
+          setSearching(undefined);
+          setFound({ for: text, kind: "results", results });
+        },
+        // A service that did not answer is a failure like any other; only a superseded search is dropped.
+        (e: unknown) => {
+          if (isAbort(e)) return;
+          setSearching(undefined);
+          setFound({ for: text, kind: "failed", report: errorReport("Couldn't search", e) });
+        },
       );
     }, input.pasted ? 0 : TYPING_PAUSE_MS);
     return () => {
       clearTimeout(timer);
       controller.abort();
+      setSearching(undefined);
     };
   }, [input]);
 
@@ -220,6 +333,7 @@ function Find({ contents, controls, services, input, onInput, onChoose, onCancel
       {read.kind === "not-coordinates" && (
         <Warning>That can't be a point on Earth. Latitude comes first, between -90 and 90, then longitude, between -180 and 180.</Warning>
       )}
+      {read.kind === "search" && searching === read.text && <p className="add-place-note" role="status">Searching…</p>}
       {shown?.kind === "offline" && <p className="add-place-note">Searching needs the network. A full map link or coordinates still work offline.</p>}
       {shown?.kind === "failed" && <ErrorNotice report={shown.report} />}
       {shown?.kind === "results" && shown.results.length === 0 && (
@@ -242,8 +356,11 @@ function Find({ contents, controls, services, input, onInput, onChoose, onCancel
           ))}
         </div>
       )}
+      {pickLost && <p className="add-place-note">The map couldn't load, so a point can't be picked on it. A full map link or coordinates still work.</p>}
       <div className="summary-actions">
         <button type="button" className="secondary" onClick={onCancel}>Cancel</button>
+        {/* NOTE: pasting coordinates is the way to place a point without a pointer (spec/features/map.md). */}
+        {onPick && <button type="button" className="secondary" onClick={onPick}>Pick on the map</button>}
       </div>
     </>
   );
@@ -273,23 +390,34 @@ function instantOf(date: string, time: string, zone: Zone): number | undefined {
   return instantFromWallClock({ year, month, day, hour, minute, second: 0 }, zone);
 }
 
-function Confirm({ chosen, contents, current, services, onAdd, onBack, onCancel }: {
+function Confirm({ chosen, contents, controls, panel, services, onAdd, onMove, onBack, onCancel }: {
   chosen: Chosen;
   contents: TripContents;
-  current: ScreenControls["current"];
+  controls: ScreenControls;
+  /** The panel, which the preview is kept clear of. */
+  panel: RefObject<HTMLElement | null>;
   services: PlaceServices;
   onAdd: (added: AddedPlace) => Promise<void>;
+  /** The preview was dragged to `to`. */
+  onMove: (to: LatLng) => void;
   onBack: () => void;
   onCancel: () => void;
 }) {
   const { candidate } = chosen;
-  // "Add as a new place" keeps the point apart from the place nearby: it is then a new place,
-  // whose name the step asks for before Add.
-  const [asNewPlace, setAsNewPlace] = useState(false);
   const found = useMemo(() => matchingPlace(contents.places, candidate), [contents.places, candidate]);
+  // "Add as a new place" keeps the point apart from the place nearby: it is then a new place,
+  // whose name the step asks for before Add. It is made against that one place, so it holds
+  // while a moved point still matches it, and is offered afresh when the point matches another.
+  const [asNewOf, setAsNewOf] = useState<PlaceId>();
+  const asNewPlace = found !== undefined && asNewOf === found.place.id;
   const match = asNewPlace ? undefined : found;
-  const [{ zone, zoneSource }] = useState(() => placeZone(found?.place ?? candidate, services.zoneAt, contents.trip.homeZone));
-  const [inputs, setInputs] = useState(() => inputsAt(defaultLogTime(contents, current, Date.now()), zone));
+  // The zone follows the point; the date and time inputs keep what they show, read in it.
+  const { zone, zoneSource } = useMemo(
+    () => placeZone(found?.place ?? candidate, services.zoneAt, contents.trip.homeZone),
+    [found?.place, candidate, services.zoneAt, contents.trip.homeZone],
+  );
+  const [inputs, setInputs] = useState(() => inputsAt(defaultLogTime(contents, controls.current, Date.now()), zone));
+  // Kept while a matched place hides the field, so a typed name shows again with a new place.
   const [name, setName] = useState(candidate.name ?? "");
   const [saving, setSaving] = useState(false);
   const nameId = useId(), dateId = useId(), timeId = useId();
@@ -298,18 +426,44 @@ function Confirm({ chosen, contents, current, services, onAdd, onBack, onCancel 
   const time: LocalTime | undefined = instant === undefined ? undefined : { instant, zone, zoneSource };
   const outside = time && outsideTrip(contents, time);
 
+  // The preview, which can be dragged until the place is being saved (spec/features/map.md, "Moving the preview").
+  const { setPreview } = controls;
+  useEffect(() => {
+    setPreview({ lat: candidate.lat, lng: candidate.lng, clearOf: panel.current, onMove: saving ? undefined : onMove });
+  }, [candidate.lat, candidate.lng, saving]);
+  // The preview goes with the confirm step, so Back forgets it, a moved point too.
+  useEffect(() => () => { setPreview(undefined); }, [setPreview]);
+
+  const nearby = useNearby(chosen.lookUp === true && match === undefined ? candidate : undefined, services);
+
   const add = () => {
     if (!time) return;
     setSaving(true);
+    // Held still from this very click, not from a later render, so no drag slips in before the save.
+    setPreview({ lat: candidate.lat, lng: candidate.lng, clearOf: panel.current, onMove: undefined });
     void onAdd({ place: { ...candidate, name: match ? candidate.name : name }, asNewPlace, time }).finally(() => { setSaving(false); });
   };
 
   return (
     <>
       <p className="add-place-what">
-        <strong>{match ? placeName(match.place) : candidate.name || coordinatesText(candidate.lat, candidate.lng)}</strong>
+        {/* An unnamed point is placed by its line, its coordinates, so they show once. */}
+        <strong>{match ? placeName(match.place) : candidate.name || "Unnamed place"}</strong>
         <span>{match ? "Already in this trip" : chosen.line}</span>
       </p>
+      {nearby?.kind === "asking" && <p className="add-place-note" role="status">Looking up what is here…</p>}
+      {nearby?.kind === "found" && (
+        <div className="add-place-near">
+          <span>{`Near ${nearby.result.name}${nearby.result.line ? `, ${nearby.result.line}` : ""}`}</span>
+          <button type="button" className="secondary" onClick={() => { setName(nearby.result.name); }}>Use this name</button>
+        </div>
+      )}
+      {nearby?.kind === "failed" && (
+        <div className="add-place-near failed">
+          <span>{nearby.report.summary}</span>
+          <ErrorDetails report={nearby.report} />
+        </div>
+      )}
       {!match && (
         <div className="add-place-row">
           <label htmlFor={nameId}>Name</label>
@@ -337,11 +491,41 @@ function Confirm({ chosen, contents, current, services, onAdd, onBack, onCancel 
       <div className="summary-actions">
         <button type="button" className="secondary" disabled={saving} onClick={onBack}>Back</button>
         <button type="button" className="secondary" onClick={onCancel}>Cancel</button>
-        {match?.by === "distance" && (
-          <button type="button" className="secondary" disabled={saving} onClick={() => { setAsNewPlace(true); }}>Add as a new place</button>
+        {match?.by === "distance" && chosen.place === undefined && (
+          <button type="button" className="secondary" disabled={saving} onClick={() => { setAsNewOf(match.place.id); }}>Add as a new place</button>
         )}
         <button type="button" className="primary" disabled={saving || !time} onClick={add}>{outside ? "Add anyway" : "Add"}</button>
       </div>
     </>
   );
+}
+
+/**
+ * What is near `point` (spec/features/map.md, "What is there"), asked of the reverse geocoder when
+ * there is a point and a network. Only the latest point's answer is kept: a newer point aborts the
+ * ask for the older. Nothing found, offline or no point gives undefined. An ask under way, and a
+ * failure (a service that did not answer included), are kept to be said, the failure quietly.
+ */
+function useNearby(point: LatLng | undefined, services: PlaceServices): Nearby | undefined {
+  const key = point && `${String(point.lat)},${String(point.lng)}`;
+  const [nearby, setNearby] = useState<Nearby>();
+  // The ask under way, kept across a remount of the same step (as React's strict mode does), so a
+  // point is asked about once, and aborted only when a newer point replaces it.
+  const asking = useRef<{ key: string; controller: AbortController }>(undefined);
+  useEffect(() => {
+    if (asking.current && asking.current.key !== key) {
+      asking.current.controller.abort();
+      asking.current = undefined;
+    }
+    if (!point || key === undefined || asking.current || !services.isOnline()) return;
+    const controller = new AbortController();
+    asking.current = { key, controller };
+    // Said while under way, so a slow service never looks like nothing there.
+    setNearby({ for: key, kind: "asking" });
+    services.reverseGeocoder.whatIsAt({ lat: point.lat, lng: point.lng }, { language: services.language }, controller.signal).then(
+      (result) => { setNearby(result && { for: key, kind: "found", result }); },
+      (e: unknown) => { if (!isAbort(e)) setNearby({ for: key, kind: "failed", report: errorReport("Couldn't look up what is here", e) }); },
+    );
+  }, [key]);
+  return nearby?.for === key ? nearby : undefined;
 }

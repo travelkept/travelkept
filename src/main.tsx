@@ -6,7 +6,7 @@ import type { LogId, PlaceId, TripId } from "./domain";
 import {
   browserUpdates, canDrawMap, deviceLanguage, deviceStorageTop, deviceZone, isOnline, keepStorage, labelLanguages, noUpdates, readyUpdates, watchInstallOffers,
 } from "./platform";
-import { fakePlaceSearch, openFreeMap, photon, plainMap, readPhoto, writeCopy, zoneAt } from "./providers";
+import { fakePlaceSearch, fakeReverseGeocoder, openFreeMap, photon, photonReverse, plainMap, readPhoto, writeCopy, zoneAt } from "./providers";
 import { TripStore, deviceFolder } from "./storage";
 import { App, errorReport, type MapSetup, type Start } from "./ui";
 
@@ -36,10 +36,15 @@ const map: MapSetup = {
   isOnline,
 };
 
-// Place search is Photon's (spec/features/map.md, "Map provider"). In e2e mode it is the fake, put
-// on the window so the end-to-end tests can say what it finds and read what it was asked.
-const placeSearch = e2e ? fakePlaceSearch() : photon();
-if (e2e) Object.assign(window, { placeSearch });
+// Place search and reverse geocoding are Photon's (spec/features/map.md, "Map provider"). In e2e
+// mode they are the fakes, put on the window so the end-to-end tests can say what they find and
+// read what they were asked.
+// The fakes are given up on after 3 seconds rather than Photon's 8, so the end-to-end tests of a
+// service that does not answer need not wait as long; longer than any answer they delay on purpose.
+const E2E_TIMEOUT_MS = 3000;
+const placeSearch = e2e ? fakePlaceSearch([], E2E_TIMEOUT_MS) : photon();
+const reverseGeocoder = e2e ? fakeReverseGeocoder(undefined, E2E_TIMEOUT_MS) : photonReverse();
+if (e2e) Object.assign(window, { placeSearch, reverseGeocoder });
 
 async function load(): Promise<Start> {
   // Development builds show the demo trip at "/?demo", leaving "/" to the device's own trips so
@@ -66,6 +71,7 @@ async function load(): Promise<Start> {
       newTripId: () => crypto.randomUUID() as TripId,
       newIds: () => ({ place: crypto.randomUUID() as PlaceId, log: crypto.randomUUID() as LogId }),
       placeSearch,
+      reverseGeocoder,
       language: deviceLanguage(),
       isOnline,
       zoneAt,

@@ -35,7 +35,7 @@ A place is a point on the map with a name.
 
 - Has coordinates and a display name.
 - Comes from a name search ([map.md](features/map.md)), a map link or coordinates pasted or a
-  tap on the map (both hand-placed), or a photo's coordinates ([photo-import.md](features/photo-import.md)). The source is remembered so
+  point picked on the map (both hand-placed), or a photo's coordinates ([photo-import.md](features/photo-import.md)). The source is remembered so
   the user can tell a confirmed place from a guessed one.
 - Has no time of its own. A place is "where", not "when".
 - May be referenced by many logs (a hotel visited every evening) or by none (a landmark pinned but

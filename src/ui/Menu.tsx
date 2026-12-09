@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useSyncExternalStore, type ReactNode } from "react";
 
 /** One choice in a menu. Choosing it closes the menu before `onChoose` runs. */
 export interface MenuItem {
@@ -7,9 +7,11 @@ export interface MenuItem {
   onChoose: () => void;
 }
 
-// The one open menu on the screen (spec/features/trips.md, "Menus"), shared by every Menu so that
-// opening one closes whichever was open, however it was opened.
-let open: { id: string; root: HTMLElement } | undefined;
+// The one open menu on the screen (spec/features/trips.md, "Menus"), shared by every menu, the
+// map's included, so that opening one closes whichever was open, however it was opened. `root` is
+// what a tap may land in without closing it, read when the tap comes, since the map's menu is only
+// rendered once it is open.
+let open: { id: string; root: () => Element | null } | undefined;
 const listeners = new Set<() => void>();
 
 function setOpen(next: typeof open) {
@@ -37,11 +39,12 @@ function listenForOutsideTaps() {
     "pointerdown",
     (e) => {
       swallowClick = false;
-      if (!open || !(e.target instanceof Element) || open.root.contains(e.target)) return;
+      const root = open?.root();
+      if (!open || !(e.target instanceof Element) || root?.contains(e.target)) return;
       // A dialog that opened over the menu, such as an import's summary, hides it: a tap there is
       // meant for the dialog, so it closes the menu and still acts.
       const modal = e.target.closest('[aria-modal="true"]');
-      swallowClick = !modal || modal.contains(open.root);
+      swallowClick = !modal || (root !== null && root !== undefined && modal.contains(root));
       setOpen(undefined);
     },
     true,
@@ -64,6 +67,23 @@ function listenForOutsideTaps() {
 }
 
 /**
+ * A place in the one-open-menu store for a menu with an id of its own: whether it is the open one,
+ * and opening or closing it. Opening it closes any other, and a tap outside `root` closes it and
+ * does nothing else.
+ */
+export function useMenuSlot(id: string): { isOpen: boolean; open: (root: () => Element | null) => void; close: () => void } {
+  const isOpen = useSyncExternalStore(subscribe, () => open?.id === id);
+  useEffect(listenForOutsideTaps, []);
+  // A menu that goes while open does not stay the open one.
+  useEffect(() => () => { if (open?.id === id) setOpen(undefined); }, [id]);
+  const actions = useMemo(() => ({
+    open: (root: () => Element | null) => { setOpen({ id, root }); },
+    close: () => { if (open?.id === id) setOpen(undefined); },
+  }), [id]);
+  return { isOpen, ...actions };
+}
+
+/**
  * A button that shows a short list of choices below it, as a disclosure: the button says whether
  * it is expanded and the choices are plain buttons. One menu is open at a time; it closes when a
  * choice is made, on a tap outside it (which does nothing else), on Escape, or when its button is
@@ -82,21 +102,19 @@ export function Menu({ label, icon, items, disabled = false, className, buttonCl
   const id = useId();
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
-  const isOpen = useSyncExternalStore(subscribe, () => open?.id === id);
+  const slot = useMenuSlot(id);
+  const { isOpen, close } = slot;
 
-  useEffect(listenForOutsideTaps, []);
-
-  // A menu that goes, or whose button is disabled, while open does not stay the open one.
+  // A menu whose button is disabled while open does not stay the open one.
   useEffect(() => {
-    if (disabled && open?.id === id) setOpen(undefined);
-  }, [disabled, id]);
-  useEffect(() => () => { if (open?.id === id) setOpen(undefined); }, [id]);
+    if (disabled) close();
+  }, [disabled, close]);
 
   useEffect(() => {
     if (!isOpen) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
-      setOpen(undefined);
+      close();
       button.current?.focus();
     };
     document.addEventListener("keydown", onKey);
@@ -113,8 +131,8 @@ export function Menu({ label, icon, items, disabled = false, className, buttonCl
         aria-label={label}
         disabled={disabled}
         onClick={() => {
-          if (isOpen) setOpen(undefined);
-          else if (root.current) setOpen({ id, root: root.current });
+          if (isOpen) close();
+          else slot.open(() => root.current);
         }}
       >
         {icon}
@@ -127,7 +145,7 @@ export function Menu({ label, icon, items, disabled = false, className, buttonCl
               type="button"
               disabled={item.disabled}
               onClick={() => {
-                setOpen(undefined);
+                close();
                 button.current?.focus();
                 item.onChoose();
               }}
