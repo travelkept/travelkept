@@ -29,10 +29,25 @@ When an item is settled, remove it from here and record the outcome in that spec
   across it. And a photo at another place taken at the very instant of a visit's photo is not
   counted as between them, since which came first is unknown; this happens when two devices'
   photos are merged.
+- [ ] **Telling two places apart a short walk from each other.** On a trip to Arashiyama
+  (December 2026) a café at 10:20 and the station at 16:57 were 67 m apart, so the later visit
+  reused the café's place (within the distance to an existing place) and the pin read as one
+  place visited twice. Distance alone cannot tell this from the Kibune shrine, where two bursts
+  56 m apart were one place; time can. A proposal for when the points-of-interest service
+  exists ([map.md](features/map.md), "Map provider"): use points of interest only to keep places
+  apart, never to join them. Visits within the visit's gap join by distance, as now. A later
+  visit near an existing place gets a place of its own when both have one clear nearest point of
+  interest and they differ; otherwise the distance rule holds. The place keeps the photos'
+  coordinates and takes its name from the point of interest. Open: how sure "clear" must be on a
+  busy street where photo coordinates are tens of meters off, what an import without the network
+  does (it falls back to distance, and later imports never undo it), and saying in "Map
+  provider" that a visit's coordinates are sent. Until then, the user fixes such a place by
+  editing (moving a log to another place).
 - [ ] **A view by place.** The timeline shows each visit as its own log, so a restaurant visited
   on the first and the last day is two logs at one place, one marker. A view listing places,
   each with all its visits together, may help looking back. A marker showing how many visits its
-  place has, with its card listing them, may be enough; try that first.
+  place has, with its card listing them, now exists; decide on a view by place after using that
+  on a real trip.
 - [ ] **When one nearby candidate is "clearly the likely one".** The rule for naming an inferred
   place without asking ([photo-import.md](features/photo-import.md), "Placing photos"). Tune it
   on a real trip's photos against the points-of-interest service.

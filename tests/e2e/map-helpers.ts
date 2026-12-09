@@ -218,3 +218,60 @@ export const kyotoDay: StoredTrip = {
     storedLog("river", 4, "river"),
   ],
 };
+
+const visit = (id: string, instant: string, zone: string, placeId: string) => ({
+  id,
+  time: { instant, zone, zoneSource: "metadata" },
+  createdAt: instant,
+  placeId,
+});
+
+/**
+ * One place visited twice with somewhere else between (spec/features/map.md, "Overview"): the pier
+ * on Thu 22 Oct, the market on Fri 23 Oct, then the pier again after a flight east across the date
+ * line, so its second visit is in Day 2 on the date before ("-1"), as the demo's Honolulu arrival
+ * is. A last log at the station keeps the pier's second visit off the end of the phone's row.
+ */
+export const pierTwice: StoredTrip = {
+  trip: { id: "pier", name: "Pier twice", homeZone: "Asia/Tokyo" },
+  places: [
+    { id: "pier", lat: 35.0, lng: 135.7, name: "Ferry Pier", source: "manual" },
+    { id: "market", lat: 35.1, lng: 135.8, name: "Fish Market", source: "manual" },
+    { id: "station", lat: 35.05, lng: 135.9, name: "Station", source: "manual" },
+  ],
+  logs: [
+    visit("pier-1", "2026-10-22T01:00:00Z", "+09:00", "pier"), // Day 1, Thu 22 Oct 10:00
+    visit("market", "2026-10-23T01:00:00Z", "+09:00", "market"), // Day 2, Fri 23 Oct 10:00
+    visit("pier-2", "2026-10-23T05:00:00Z", "-10:00", "pier"), // Day 2, Thu 22 Oct 19:00, -1
+    visit("station", "2026-10-23T07:00:00Z", "-10:00", "station"), // Day 2, Thu 22 Oct 21:00, -1
+  ],
+};
+
+/** A night market visited every evening for six days, from a hotel each morning: a long list of visits. */
+export const marketSixTimes: StoredTrip = {
+  trip: { id: "market-week", name: "Market week", homeZone: "Asia/Tokyo" },
+  places: [
+    { id: "hotel", lat: 35.1, lng: 135.8, name: "Hotel", source: "manual" },
+    { id: "night-market", lat: 35.0, lng: 135.7, name: "Night Market", source: "manual" },
+  ],
+  logs: [22, 23, 24, 25, 26, 27].flatMap((day, i) => [
+    visit(`hotel-${String(i + 1)}`, `2026-10-${String(day)}T00:00:00Z`, "+09:00", "hotel"), // 09:00
+    visit(`market-${String(i + 1)}`, `2026-10-${String(day)}T10:00:00Z`, "+09:00", "night-market"), // 19:00
+  ]),
+};
+
+/**
+ * The night market visited every evening for forty days, from a hotel each morning: a list of
+ * visits longer than the card can show above the pin at any window size the tests use.
+ */
+export const marketFortyTimes: StoredTrip = {
+  trip: { id: "market-month", name: "Market month", homeZone: "Asia/Tokyo" },
+  places: marketSixTimes.places,
+  logs: Array.from({ length: 40 }, (_, i) => {
+    const day = new Date(Date.UTC(2026, 9, 22 + i)).toISOString().slice(0, 10);
+    return [
+      visit(`hotel-${String(i + 1)}`, `${day}T00:00:00Z`, "+09:00", "hotel"), // 09:00
+      visit(`market-${String(i + 1)}`, `${day}T10:00:00Z`, "+09:00", "night-market"), // 19:00
+    ];
+  }).flat(),
+};

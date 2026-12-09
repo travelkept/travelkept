@@ -46,12 +46,22 @@ export const photoLabel = (photos: readonly ShownPhoto[], i: number) => `Photo $
 /** "Show photo 2, 12:15, estimated": a thumbnail's name, which says the mark its ring shows. */
 export const thumbLabel = (p: ShownPhoto, i: number) => `Show photo ${String(i + 1)}, ${formatTime(p)}${p.estimated !== undefined ? ", estimated" : ""}`;
 
+/** "-1", "+1": how many days the log's own date is from its day's, signed. */
+const shiftDays = (card: Card) => `${card.entry.dateShift > 0 ? "+" : ""}${String(card.entry.dateShift)}`;
+
+/**
+ * "Thu 22 Oct · -1" for a log whose own date is not its day's, "Fri 23 Oct" otherwise: its date as
+ * the timeline marks it, shared by the card and a pin's list of visits so they read the same.
+ */
+export const markedDate = (card: Card) => {
+  const date = formatDate(card.day.date, card.entry.dateShift);
+  return card.entry.dateShift === 0 ? date : `${date} · ${shiftDays(card)}`;
+};
+
 export function ShiftMark({ card, long = false }: { card: Card; long?: boolean }) {
   if (card.entry.dateShift === 0) return null;
-  const date = formatDate(card.day.date, card.entry.dateShift);
-  const days = `${card.entry.dateShift > 0 ? "+" : ""}${String(card.entry.dateShift)}`;
   // The sheet already shows the log's own date beside the time, so it only needs the shift.
-  return <span className="shift">{long ? `${days} day` : `${date} · ${days}`}</span>;
+  return <span className="shift">{long ? `${shiftDays(card)} day` : markedDate(card)}</span>;
 }
 
 /** The dashed ring that marks a photo placed by estimate, wherever it is shown. */

@@ -11,6 +11,9 @@ places and the spatial half of the timeline ([timeline.md](timeline.md)).
   pin, blank inside, so every place reads as the same kind of marker and can still be selected.
 - Every marker is ringed in the color of its first log's day, so the days of a trip can be told
   apart on the map at a glance.
+- A place visited more than once (more than one log at it) shows on its marker how many visits
+  it has, so a restaurant visited on the first and the last day reads as one place with two
+  visits. The count is part of the marker's name for a screen reader.
 - Lines connect places in the order of the logs that reference them, drawn dotted.
 - The marker of the current log gets a halo outside its ring ([timeline.md](timeline.md),
   "Following the map").
@@ -63,10 +66,20 @@ places, a line from the first place to the second.
 
 The map and the timeline are two views of the same ordered logs:
 
-- Selecting a marker highlights that place, scrolls the timeline to the first log at it, and
-  shows a small card above the marker: the day and date of that log and the place's name. The
+- Selecting a marker highlights that place, scrolls the timeline to the first log at it (or to
+  the current log, when that is one of its visits), and shows a small card above the marker:
+  the day and date of that log and the place's name. The
   card closes when the marker is selected again, another is selected, or the map is tapped. The
   map itself stays where it is: the marker was already in view where the user tapped it.
+- For a place visited more than once, the card shows the place's name and, in place of one
+  day and date, lists every visit in time order: its day, its date (shifted and marked as the
+  timeline shows it) and its time as its timeline card shows it, the current one marked.
+  Choosing a visit makes that log current and scrolls the timeline to it, as selecting the
+  marker does, also when a log is open in the phone's sheet; the card stays open so the user
+  can move between visits. A long list scrolls inside the card. Selecting the marker while one
+  of its visits is already current keeps that visit current rather than going back to the first.
+  The count and the list are not statistics ([timeline.md](timeline.md), "Not in scope"): they
+  help find a visit.
 - The current log, when the user makes it current from the timeline (scrolled to on a phone,
   clicked on a desktop), pans the map to its place at the zoom the map already has, as a travel
   app's map does: the trip stays in view around it and nothing zooms in by itself. A place far
@@ -108,7 +121,7 @@ never depends on which service drew it.
   background with every marker and line. A failure while online, of the style or of the map's
   data, is an error, shown as one. A browser that cannot draw the map at all (no WebGL) shows the
   plain drawing and says so; that drawing marks every place and joins them in log order with one
-  line, without day colors, direction or the highlighted segment.
+  line, without day colors, direction, the highlighted segment or a marker's card.
 - **Kept for offline.** The base map already seen is kept up to a bounded amount, which
   OpenFreeMap's terms allow (checked December 2026) ([platform.md](../platform.md), "Working
   offline"). A service with a stricter policy is not cached this way.
