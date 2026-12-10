@@ -184,6 +184,8 @@ test("reaches a place far off screen and arrives at the zoom it left", async ({ 
   // The zoom read from places near the view at each end: across, a degree of longitude spans the
   // same pixels anywhere at one zoom.
   const pixelsPerDegree = async (a: string, b: string, degrees: number) => Math.abs((await centre(pin(page, b))).x - (await centre(pin(page, a))).x) / degrees;
+  // The wheel zoom eases on after the last notch; read the zoom once it has stopped.
+  await settledCentre(pin(page, "Nara Park"));
   const left = await pixelsPerDegree("Nara Park", "Uji", 135.843 - 135.807);
 
   await makeCurrent(page, "waimea");
@@ -191,7 +193,8 @@ test("reaches a place far off screen and arrives at the zoom it left", async ({ 
   await expectInView(page, "Waimea Bay");
   await settledCentre(pin(page, "Waimea Bay"));
 
-  expect((await pixelsPerDegree("Waimea Bay", "Waikiki Beach", 158.066 - 157.827)) / left).toBeCloseTo(1, 1);
+  // The flight's last frames may still be easing the zoom once the place has stopped moving.
+  await expect.poll(async () => (await pixelsPerDegree("Waimea Bay", "Waikiki Beach", 158.066 - 157.827)) / left).toBeCloseTo(1, 1);
 });
 
 // "On arriving, the place's marker pulses once."

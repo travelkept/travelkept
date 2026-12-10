@@ -84,7 +84,7 @@ export const opacity = (locator: Locator) =>
   });
 
 /** A point of the map's own drawing a user can grab: no pin, button or card on top of it. */
-async function bareMapPoint(page: Page): Promise<{ x: number; y: number }> {
+export async function bareMapPoint(page: Page): Promise<{ x: number; y: number }> {
   const map = await mapArea(page).boundingBox();
   if (!map) throw new Error("the map is not rendered");
   for (let fy = 0.3; fy <= 0.8; fy += 0.1) {

@@ -3,6 +3,7 @@
  * the user types. One role behind one interface: Photon is the real one, the fake stands in for it
  * in the end-to-end tests, and the same contract tests run on both.
  */
+import { giveUpAfter, SERVICE_TIMEOUT_MS } from "./give-up";
 
 export interface SearchOptions {
   /** The point to rank results around. */
@@ -36,7 +37,7 @@ const LIMIT = 7;
  * explicit, since without it Photon follows the browser's Accept-Language and gives a device set
  * to Chinese English names (checked December 2026).
  */
-function photonLanguage(locale: string): string {
+export function photonLanguage(locale: string): string {
   const primary = locale.split("-")[0]?.toLowerCase() ?? "";
   return ["en", "de", "fr"].includes(primary) ? primary : "default";
 }
@@ -49,7 +50,7 @@ const text = (o: Json, key: string): string | undefined => (typeof o[key] === "s
  * One feature of Photon's answer as a result, or undefined when it lacks what a place needs. The
  * answer comes from outside the app, so its shape is checked, not trusted.
  */
-function toResult(feature: unknown): PlaceResult | undefined {
+export function toResult(feature: unknown): PlaceResult | undefined {
   if (!isObject(feature) || !isObject(feature.properties) || !isObject(feature.geometry)) return undefined;
   const p = feature.properties;
   const [lng, lat] = Array.isArray(feature.geometry.coordinates) ? (feature.geometry.coordinates as unknown[]) : [];
@@ -65,10 +66,26 @@ function toResult(feature: unknown): PlaceResult | undefined {
 }
 
 /**
+ * Asks Photon at `url` and gives the features of its answer, unchecked. An error answer, one with
+ * no list of features, or none within `timeoutMs` rejects, so a failure is never taken for
+ * "nothing found" and a hung connection never for an answer still to come.
+ */
+export function askPhoton(send: typeof globalThis.fetch, url: URL, signal: AbortSignal, timeoutMs: number): Promise<unknown[]> {
+  return giveUpAfter("Photon", timeoutMs, signal, async (giveUp) => {
+    const response = await send(url, { signal: giveUp });
+    if (!response.ok) throw new Error(`Photon answered ${String(response.status)}: ${(await response.text()).slice(0, 200)}`);
+    const body: unknown = await response.json();
+    const features = isObject(body) && Array.isArray(body.features) ? (body.features as unknown[]) : undefined;
+    if (!features) throw new Error("Photon's answer has no list of places");
+    return features;
+  });
+}
+
+/**
  * Photon (photon.komoot.io), a search over OpenStreetMap's data that needs no key and allows
  * asking while the user types. `send` is the browser's fetch, given so tests can answer for it.
  */
-export function photon(send: typeof globalThis.fetch = fetch): PlaceSearch {
+export function photon(send: typeof globalThis.fetch = fetch, timeoutMs = SERVICE_TIMEOUT_MS): PlaceSearch {
   return {
     async search(query, options, signal) {
       const url = new URL(PHOTON);
@@ -79,12 +96,7 @@ export function photon(send: typeof globalThis.fetch = fetch): PlaceSearch {
         url.searchParams.set("lat", options.bias.lat.toFixed(5));
         url.searchParams.set("lon", options.bias.lng.toFixed(5));
       }
-      const response = await send(url, { signal });
-      if (!response.ok) throw new Error(`Photon answered ${String(response.status)}: ${(await response.text()).slice(0, 200)}`);
-      const body: unknown = await response.json();
-      const features = isObject(body) && Array.isArray(body.features) ? body.features : undefined;
-      if (!features) throw new Error("Photon's answer has no list of places");
-      return features.flatMap((f) => toResult(f) ?? []);
+      return (await askPhoton(send, url, signal, timeoutMs)).flatMap((f) => toResult(f) ?? []);
     },
   };
 }
@@ -107,7 +119,7 @@ export interface FakePlaceSearch extends PlaceSearch {
  * A search with no network, answering what it was told. It answers on a later turn, never at
  * once, so a search aborted just after it is asked still rejects, as a real one would.
  */
-export function fakePlaceSearch(results: readonly PlaceResult[] = []): FakePlaceSearch {
+export function fakePlaceSearch(results: readonly PlaceResult[] = [], timeoutMs = SERVICE_TIMEOUT_MS): FakePlaceSearch {
   let answer = [...results];
   let failure: Error | undefined;
   const byText = new Map<string, { results: PlaceResult[]; afterMs: number }>();
@@ -123,9 +135,10 @@ export function fakePlaceSearch(results: readonly PlaceResult[] = []): FakePlace
     fail(error) {
       failure = error;
     },
-    search(query, options, signal) {
+    search(query, options, outer) {
       calls.push({ text: query, options });
-      return new Promise((resolve, reject) => {
+      // Given up on as the real one is, so a test can make the service seem not to answer.
+      return giveUpAfter("The place search", timeoutMs, outer, (signal) => new Promise<PlaceResult[]>((resolve, reject) => {
         const aborted = () => { reject(new DOMException("The search was aborted.", "AbortError")); };
         if (signal.aborted) {
           aborted();
@@ -139,7 +152,7 @@ export function fakePlaceSearch(results: readonly PlaceResult[] = []): FakePlace
           if (failure) reject(failure);
           else resolve([...(given?.results ?? answer)]);
         }, given?.afterMs ?? 0);
-      });
+      }));
     },
   };
 }

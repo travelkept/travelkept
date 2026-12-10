@@ -27,7 +27,8 @@ import { fakePlaceSearch, photon, type PlaceResult, type PlaceSearch } from "./i
 //     // service fails.
 //     search(text: string, options: SearchOptions, signal: AbortSignal): Promise<PlaceResult[]>;
 //   }
-//   function photon(fetch: typeof globalThis.fetch): PlaceSearch
+//   // `timeoutMs`: how long Photon is waited for before the search fails (about 8 s by default).
+//   function photon(fetch: typeof globalThis.fetch, timeoutMs?: number): PlaceSearch
 //
 //   interface FakePlaceSearch extends PlaceSearch {
 //     readonly calls: readonly { text: string; options: SearchOptions }[]; // every search asked for, in order
@@ -38,7 +39,8 @@ import { fakePlaceSearch, photon, type PlaceResult, type PlaceSearch } from "./i
 //     fail(error: Error | undefined): void;          // every later search rejects with it; undefined undoes
 //   }
 //   // Answers on a later turn, never at once, so a search aborted just after it is asked still rejects.
-//   function fakePlaceSearch(results?: readonly PlaceResult[]): FakePlaceSearch
+//   // `timeoutMs` as photon's: an answer slower than that is given up on, as a real one would be.
+//   function fakePlaceSearch(results?: readonly PlaceResult[], timeoutMs?: number): FakePlaceSearch
 
 /** Photon's answer for 清水寺 near Kyoto, recorded in December 2026. */
 const recorded = readFileSync(new URL("../../tests/fixtures/place-search/photon-kiyomizu.json", import.meta.url), "utf8");
@@ -275,5 +277,36 @@ describe("fakePlaceSearch", () => {
     await expect(fake.search("清水寺", { language: "en" }, signal)).rejects.toThrow("down (test)");
     fake.fail(undefined);
     expect(await fake.search("清水寺", { language: "en" }, signal)).toEqual([kiyomizu]);
+  });
+});
+
+// spec/features/map.md, "Map provider": "A service that does not answer is given up on after about 8
+// seconds, and that counts as a failure". A timeout is not the user's own abort, which is never
+// reported: it rejects with an error that says the service did not answer.
+/** Stands in for a fetch to a service that never answers, ignoring any signal, as a hung connection does. */
+const silentFetch: typeof globalThis.fetch = () => new Promise<Response>(() => undefined);
+
+describe.each([
+  { name: "photon", make: () => photon(silentFetch, 30) },
+  {
+    name: "fakePlaceSearch",
+    make: () => {
+      const fake = fakePlaceSearch([], 30);
+      fake.answerFor("清水寺", [kiyomizu], 60_000);
+      return fake;
+    },
+  },
+])("$name gives up on a service that does not answer", ({ make }) => {
+  it("rejects once the time is up, with an error that is not an abort", async () => {
+    const asked = make().search("清水寺", { language: "en" }, new AbortController().signal);
+    await expect(asked).rejects.toThrow(/did not answer/);
+    await expect(asked).rejects.not.toMatchObject({ name: "AbortError" });
+  });
+
+  it("still rejects as aborted when the caller aborts first", async () => {
+    const controller = new AbortController();
+    const asked = make().search("清水寺", { language: "en" }, controller.signal);
+    controller.abort();
+    await expect(asked).rejects.toMatchObject({ name: "AbortError" });
   });
 });

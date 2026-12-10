@@ -8,6 +8,7 @@ import { errorReport, type ErrorReport } from "./ErrorNotice";
 import { exportFileName } from "./format";
 import { ImportSummary } from "./ImportSummary";
 import { InstallDialog, useInstallHint } from "./Install";
+import type { LatLng } from "./map-parts";
 import { Menu, MoreIcon } from "./Menu";
 import { downloadTrip, type OpenTrip, type TripUrls } from "./open-trip";
 import { runImport, type ImportOutcome } from "./run-import";
@@ -57,7 +58,8 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
   const installHint = useInstallHint();
   const [installSteps, setInstallSteps] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [addingPlace, setAddingPlace] = useState(false);
+  // "Add a place" while open, and the point it opened on when chosen on the map.
+  const [addingPlace, setAddingPlace] = useState<{ at?: LatLng } | undefined>();
   const picker = useRef<HTMLInputElement>(null);
 
   const { contents } = trip.file;
@@ -102,7 +104,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
       return;
     }
     setTrip({ ...trip, file: { ...trip.file, contents: result.contents } });
-    setAddingPlace(false);
+    setAddingPlace(undefined);
     controls.goTo(result.log.id);
   };
 
@@ -141,13 +143,13 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
         label="Add to this trip"
         icon={<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>}
         // While a place is being added nothing else is, so the two never save over each other.
-        disabled={busy || addingPlace}
+        disabled={busy || addingPlace !== undefined}
         className="add-menu-wrap"
         buttonClassName="add"
         itemsClassName="add-menu"
         items={[
           { label: "Import photos", onChoose: () => { picker.current?.click(); } },
-          { label: "Add a place", onChoose: () => { setAddingPlace(true); } },
+          { label: "Add a place", onChoose: () => { setAddingPlace({}); } },
         ]}
       />
       <input
@@ -190,10 +192,14 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
             contents={contents}
             controls={controls}
             services={services}
+            at={addingPlace.at}
             onAdd={(added) => addPlace(added, controls)}
-            onClose={() => { setAddingPlace(false); }}
+            onClose={() => { setAddingPlace(undefined); }}
           />
         ) : undefined}
+        // As "Add a place" from the add menu: not while other work runs or the panel is open, where
+        // the preview is dragged instead (spec/features/map.md, "Adding a place on the map").
+        onAddAt={busy || addingPlace ? undefined : (at) => { setAddingPlace({ at }); }}
       />
       {confirmDelete && (
         <DeleteTripDialog

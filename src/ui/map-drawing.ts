@@ -59,7 +59,7 @@ export type BaseMapHost = Pick<MapLibre, "on" | "setStyle" | "addSource" | "addL
  * Offline a failure is expected and said nowhere; online, a failure of the style or of the map's
  * data is shown as an error, once.
  */
-export async function loadBaseMap(map: BaseMapHost, { base, plain, labels, isOnline, onError, route, arrow }: {
+export async function loadBaseMap(map: BaseMapHost, { base, plain, labels, isOnline, onError, route, arrow, onDrawn }: {
   base: BaseMap;
   plain: BaseMap;
   labels: readonly string[];
@@ -69,6 +69,11 @@ export async function loadBaseMap(map: BaseMapHost, { base, plain, labels, isOnl
   route: () => RouteData;
   /** The arrow image; drawn by the caller, which has a canvas. */
   arrow: ImageData | undefined;
+  /**
+   * Called each time a style has loaded: "base" for the base map, "plain" for the fallback, on
+   * which a point cannot be picked (spec/features/map.md, "Adding a place on the map").
+   */
+  onDrawn?: (style: "base" | "plain") => void;
 }): Promise<void> {
   let styleLoaded = false, fellBack = false, reported = false;
   const report = (what: string, error: unknown) => {
@@ -82,6 +87,7 @@ export async function loadBaseMap(map: BaseMapHost, { base, plain, labels, isOnl
     if (arrow && !map.hasImage(ROUTE_ARROW)) map.addImage(ROUTE_ARROW, arrow, { sdf: true });
     map.addSource("route", { type: "geojson", data: route() });
     for (const layer of routeLayers) map.addLayer(layer);
+    onDrawn?.(fellBack ? "plain" : "base");
   });
   map.on("error", (e) => {
     // Before the style has loaded, the style itself failed. After, it is the tile list, a tile or
