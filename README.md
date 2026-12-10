@@ -38,4 +38,5 @@ What the app should do is in [`spec/`](spec/README.md); how to work on it is in
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). Forks are welcome; if you publish your own copy, please give it
+a different name and icon so people don't mistake it for this one.
