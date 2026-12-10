@@ -1,7 +1,7 @@
 import { writeFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { strToU8, zipSync } from "fflate";
-import { createTrip, createTripAndImport, fixturePaths, holdReads, installReadGate, releaseReads, storedTripIds, tripName } from "./import-helpers";
+import { chooseImport, createTrip, createTripAndImport, fixturePaths, holdReads, installReadGate, releaseReads, storedTripIds, tripName } from "./import-helpers";
 
 // The update notice: spec/platform.md, "Working offline", "When a new version arrives" and "Never
 // cutting off work". The development build has no service worker, so "?update-ready" (development
@@ -80,10 +80,7 @@ test("disables Reload while photos are being imported, saying to finish first", 
   await expectReloadReady(page);
 
   await holdReads(page);
-  await page.getByRole("button", { name: "Add to this trip" }).click();
-  const chooser = page.waitForEvent("filechooser");
-  await page.getByText("Import photos", { exact: true }).click();
-  await (await chooser).setFiles(fixturePaths());
+  await chooseImport(page, fixturePaths());
 
   await expectReloadHeld(page);
   await page.screenshot({ path: test.info().outputPath("update-notice-importing.png"), animations: "disabled" });

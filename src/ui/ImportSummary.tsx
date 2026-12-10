@@ -1,13 +1,15 @@
 import { plural } from "./format";
-import { useEffect, useId } from "react";
+import { useEffect, useId, useRef } from "react";
 import { ErrorDetails, errorReport } from "./ErrorNotice";
 import type { ImportOutcome } from "./run-import";
+import { asideLines } from "./summary-lines";
 
 const photos = (n: number) => `${String(n)} ${plural(n, "photo", "photos")}`;
 
 /**
  * What an import did, opened by itself when it ends (spec/features/photo-import.md, "After
- * import"). `todo` is the trip's to-do count; the list is offered only when it has something.
+ * import"). `todo` is the trip's to-do count, or 0 when this import added nothing to the list, which
+ * is then not offered.
  */
 export function ImportSummary({ outcome, todo, onClose, onOpenTodo }: {
   outcome: ImportOutcome;
@@ -16,8 +18,12 @@ export function ImportSummary({ outcome, todo, onClose, onOpenTodo }: {
   onOpenTodo: () => void;
 }) {
   const titleId = useId();
+  const dialog = useRef<HTMLElement>(null);
   const { summary, notImported, strippedCount } = outcome;
   const imported = summary.selected - summary.duplicates;
+
+  // The button the import started from is hidden or waiting, so focus would be lost without this.
+  useEffect(() => { dialog.current?.focus(); }, []);
 
   useEffect(() => {
     const close = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
@@ -30,16 +36,11 @@ export function ImportSummary({ outcome, todo, onClose, onOpenTodo }: {
     { count: summary.estimated, title: "estimated", detail: "Placed where the adjacent photos were", kind: "estimated" },
     { count: summary.toPlace, title: "not placed", detail: "Please check the to-do list for more details", kind: "to-place" },
   ].filter((r) => r.count > 0);
-  const aside = [
-    summary.duplicates > 0 && `${String(summary.duplicates)} ${plural(summary.duplicates, "was", "were")} already in this trip`,
-    notImported.length > 0 && `${String(notImported.length)} not imported`,
-    // Photos this import did not bring but did place, so their change is not silent.
-    summary.estimatedEarlier > 0 && `${String(summary.estimatedEarlier)} earlier ${plural(summary.estimatedEarlier, "photo", "photos")} placed by estimate`,
-  ].filter(Boolean);
+  const aside = asideLines(outcome);
 
   return (
     <div className="scrim">
-      <section className="summary" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+      <section ref={dialog} tabIndex={-1} className="summary" role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <div className="sheet-handle" aria-hidden="true" />
         <div>
           <h2 id={titleId}>{`${photos(imported)} imported`}</h2>
@@ -63,6 +64,16 @@ export function ImportSummary({ outcome, todo, onClose, onOpenTodo }: {
           <p className="summary-note">
             {`Location was removed from ${photos(strippedCount)} by the phone. Android hides photo locations from browsers. Import ${plural(strippedCount, "it", "them")} from a computer to keep ${plural(strippedCount, "its location", "theirs")}.`}
           </p>
+        )}
+        {outcome.readErrors.length > 0 && (
+          <div className="not-imported">
+            {outcome.readErrors.map((error, i) => (
+              <div key={i}>
+                <p>{errorReport("Couldn't read a dropped folder", error).summary}</p>
+                <ErrorDetails report={errorReport("Couldn't read a dropped folder", error)} />
+              </div>
+            ))}
+          </div>
         )}
         {notImported.length > 0 && (
           <div className="not-imported">

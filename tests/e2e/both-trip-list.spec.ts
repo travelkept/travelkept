@@ -2,7 +2,7 @@ import { writeFileSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { strToU8, zipSync } from "fflate";
 import { shownImage } from "./card-helpers";
-import { expectedLogs, fixtureBytes, fixturePaths, holdReads, imported, installReadGate, releaseReads, storedTripIds } from "./import-helpers";
+import { addControl, chooseImport, expectAddingWaits, expectedLogs, fixtureBytes, fixturePaths, holdReads, imported, installReadGate, releaseReads, storedTripIds } from "./import-helpers";
 import { isPhone } from "./map-helpers";
 
 // Several trips on one device: spec/features/trips.md, "Several trips", "Deleting a trip" and
@@ -553,11 +553,8 @@ test("does not offer Delete while photos are being imported", async ({ page }) =
   await openFromList(page, "Lisbon");
 
   await holdReads(page);
-  await page.getByRole("button", { name: "Add to this trip" }).click();
-  const chooser = page.waitForEvent("filechooser");
-  await page.getByText("Import photos", { exact: true }).click();
-  await (await chooser).setFiles(fixturePaths());
-  await expect(page.getByRole("button", { name: "Add to this trip" })).toBeDisabled();
+  await chooseImport(page, fixturePaths());
+  await expectAddingWaits(page);
   await openTripMenu(page);
 
   const item = page.getByRole("button", { name: "Delete trip" });
@@ -602,27 +599,23 @@ for (const way of ["the back control", "the browser's back"] as const) {
     await installStorageGate(page);
     await seed(page, { lisbon, kyoto });
     await openFromList(page, "Lisbon");
-    const add = page.getByRole("button", { name: "Add to this trip" });
 
     await holdStorage(page, "writes");
-    await add.click();
-    const chooser = page.waitForEvent("filechooser");
-    await page.getByText("Import photos", { exact: true }).click();
-    await (await chooser).setFiles(fixturePaths());
-    await expect(add).toBeDisabled();
+    await chooseImport(page, fixturePaths());
+    await expectAddingWaits(page);
     if (way === "the back control") await backToTrips(page).click();
     else await page.goBack();
     await expect(listHeading(page)).toBeVisible();
     await openFromList(page, "Lisbon");
 
-    await expect(add).toBeDisabled();
+    await expectAddingWaits(page);
     await openTripMenu(page);
     const item = page.getByRole("button", { name: "Delete trip" });
     await expect(item).toBeVisible();
     await expect(item).toBeDisabled();
 
     await releaseStorage(page);
-    await expect(add).toBeEnabled({ timeout: 30_000 });
+    await expect(addControl(page)).toBeEnabled({ timeout: 30_000 });
     await expect(page.locator("[data-log-id]")).toHaveCount(expectedLogs().length);
     expect((await storedJson(page, "lisbon")).photos).toHaveLength(imported.length);
     if (await page.getByRole("button", { name: "Trip menu" }).getAttribute("aria-expanded") !== "true") await openTripMenu(page);
@@ -778,13 +771,9 @@ test("does not offer Delete in a row's menu while the trip's photos are being im
   await installStorageGate(page);
   await seed(page, { lisbon, kyoto });
   await openFromList(page, "Lisbon");
-  const add = page.getByRole("button", { name: "Add to this trip" });
   await holdStorage(page, "writes");
-  await add.click();
-  const chooser = page.waitForEvent("filechooser");
-  await page.getByText("Import photos", { exact: true }).click();
-  await (await chooser).setFiles(fixturePaths());
-  await expect(add).toBeDisabled();
+  await chooseImport(page, fixturePaths());
+  await expectAddingWaits(page);
   await backToTrips(page).click();
   await expect(listHeading(page)).toBeVisible();
 
@@ -880,7 +869,8 @@ test("keeps one row menu open at a time, opening another by keyboard", async ({ 
   await expect(menuItem(page, "Export trip")).toHaveCount(1);
 });
 
-// ---- The trip page's menus follow the same rules (spec/features/trips.md, "Menus").
+// ---- The trip page's menus follow the same rules (spec/features/trips.md, "Menus"). The add menu
+// is on a trip with a log: an empty trip has none (spec/features/timeline.md, "Adding to a trip").
 
 const tripMenuButton = (page: Page) => page.getByRole("button", { name: "Trip menu" });
 const addButton = (page: Page) => page.getByRole("button", { name: "Add to this trip" });
@@ -917,7 +907,7 @@ test("closes the trip menu on a tap outside it", async ({ page }) => {
 
 test("closes the add menu on Escape, focus back on its button", async ({ page }) => {
   await seed(page, four);
-  await openFromList(page, "Lisbon");
+  await openFromList(page, "Oslo");
   await openAddMenu(page);
   await expect(importPhotosItem(page)).toBeVisible();
 
@@ -930,10 +920,10 @@ test("closes the add menu on Escape, focus back on its button", async ({ page })
 
 test("closes the add menu on a tap outside it", async ({ page }) => {
   await seed(page, four);
-  await openFromList(page, "Lisbon");
+  await openFromList(page, "Oslo");
   await openAddMenu(page);
 
-  await tapOutside(page, tripHeading(page, "Lisbon"), [importPhotosItem(page)]);
+  await tapOutside(page, tripHeading(page, "Oslo"), [importPhotosItem(page)]);
 
   await expect(addButton(page)).toHaveAttribute("aria-expanded", "false");
   await expect(importPhotosItem(page)).toBeHidden();
@@ -942,7 +932,7 @@ test("closes the add menu on a tap outside it", async ({ page }) => {
 // "One is open at a time": opened by keyboard, so no tap outside closes the first.
 test("keeps one of the trip menu and the add menu open at a time", async ({ page }) => {
   await seed(page, four);
-  await openFromList(page, "Lisbon");
+  await openFromList(page, "Oslo");
   await openTripMenu(page);
 
   await addButton(page).focus();
@@ -1105,11 +1095,8 @@ test("offers no Replace while the device's version has photos being imported, sa
   await seed(page, { lisbon, kyoto });
   await openFromList(page, "Lisbon");
   await holdStorage(page, "writes");
-  await page.getByRole("button", { name: "Add to this trip" }).click();
-  const chooser = page.waitForEvent("filechooser");
-  await page.getByText("Import photos", { exact: true }).click();
-  await (await chooser).setFiles(fixturePaths());
-  await expect(page.getByRole("button", { name: "Add to this trip" })).toBeDisabled();
+  await chooseImport(page, fixturePaths());
+  await expectAddingWaits(page);
   await backToTrips(page).click();
 
   await importFromList(page, writeZip("lisbon.zip", "lisbon", lisbon));

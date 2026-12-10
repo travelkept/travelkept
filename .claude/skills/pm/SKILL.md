@@ -36,7 +36,8 @@ pull request to give an opinion. Send one message per line, in this shape:
 > 2. …
 > Everything else follows the screens as they are today.
 
-At most three questions; decide the rest yourself from the spec and say so only if the user
+Every issue or pull request you name is a link the user can click
+([#11](https://github.com/travelkept/travelkept/issues/11)), never a bare number. At most three questions; decide the rest yourself from the spec and say so only if the user
 would be surprised. Write in the language the user writes in.
 
 ## Running a line

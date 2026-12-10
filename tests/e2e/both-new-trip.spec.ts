@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { createTrip, savedTrip, storedTripIds } from "./import-helpers";
+import { addControl, createTrip, emptyImport, savedTrip, storedTripIds } from "./import-helpers";
 
 // spec/features/trips.md, "Creating a trip" and "Several trips".
 test.use({ timezoneId: "Asia/Taipei" });
@@ -44,10 +44,10 @@ test("creates a named trip and saves it at once, empty", async ({ page }) => {
 
   await page.reload();
   await expect(page.getByRole("heading", { name: "Taipei day" })).toBeVisible();
+  // spec/features/timeline.md, "Adding to a trip": an empty trip starts from its panel, not an add menu.
+  await expect(emptyImport(page)).toBeVisible();
+  await expect(addControl(page)).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath("empty-trip.png"), animations: "disabled" });
-  await page.getByRole("button", { name: "Add to this trip" }).click();
-  await expect(page.getByText("Import photos", { exact: true })).toBeVisible();
-  await page.screenshot({ path: test.info().outputPath("add-menu.png"), animations: "disabled" });
 });
 
 test("keeps a home zone the user changed", async ({ page }) => {

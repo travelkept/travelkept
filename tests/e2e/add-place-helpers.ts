@@ -17,6 +17,7 @@
 // `fakePlaceSearch()` from src/providers instead of Photon, as it does `plainMap()`, and puts it on
 // `window.placeSearch` so these steps can tell it what to answer and read what it was asked.
 import { expect, type Page } from "@playwright/test";
+import { addControl, emptyAddPlace } from "./import-helpers";
 import { mapArea, type StoredTrip } from "./map-helpers";
 
 export interface FakeResult {
@@ -82,12 +83,21 @@ export const suggestion = (page: Page, line: string) => panel(page).getByRole("o
 export const preview = (page: Page) => mapArea(page).getByRole("img", { name: "Place being added" });
 export const addButton = (page: Page) => panel(page).getByRole("button", { name: "Add", exact: true });
 
-/** Opens "Add a place" from the add menu. */
+/**
+ * Opens "Add a place" from the add menu, or from the empty trip's "Add a place by hand"
+ * (spec/features/timeline.md, "Adding to a trip").
+ */
 export async function openAddPlace(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "Add to this trip" }).click();
-  const item = page.getByRole("button", { name: "Add a place" });
-  await expect(item, "the add menu offers Add a place").toBeVisible();
-  await item.click();
+  const add = addControl(page);
+  await expect(add.or(emptyAddPlace(page)).filter({ visible: true }).first(), "the trip offers adding a place").toBeVisible();
+  if (await emptyAddPlace(page).isVisible()) {
+    await emptyAddPlace(page).click();
+  } else {
+    await add.click();
+    const item = page.getByRole("button", { name: "Add a place" });
+    await expect(item, "the add menu offers Add a place").toBeVisible();
+    await item.click();
+  }
   await expect(panel(page)).toBeVisible();
 }
 

@@ -24,6 +24,10 @@ On a phone:
 
 - The map fills the upper part of the screen. The timeline is a row of cards along the bottom,
   scrolled sideways, oldest on the left.
+- Over the top of the map, the trip's name floats between a round back button on the left and a
+  round trip menu button on the right, with no bar behind it; the to-do count sits under the menu
+  button. The map's attribution, folded to a faint button from the start, sits at the map's bottom
+  left, just above the cards ([map.md](map.md), "Map provider").
 - Each log is a card: its cover photo fills the card, with the title, time (from the first photo to
   the last when a log has several; an end on the next date is marked "+1", and the log stays in
   its first photo's day), date shift and photo count over it. A log without photos is a plain card with the same text.
@@ -58,6 +62,31 @@ On a desktop:
   stay above it. The phone has no viewer: its sheet already shows photos large.
 - Editing, when it comes, lives in the card on a desktop and in the sheet on a phone.
 - The to-do list takes the list's place, at the same width.
+
+### Adding to a trip
+
+- **An empty trip** (no logs) shows, where the timeline would be, "No photos yet", an "Import
+  photos" button and an "Add a place by hand" link, with no other text; the map shows "Your places
+  will appear here". On a phone this is a panel along the bottom, where the cards would be. While
+  the trip is empty nothing else on screen offers adding, so there is one place to start; the
+  map's "Add a place here" ([map.md](map.md), "Adding a place on the map") and dropping photos
+  still work, as they are not on screen.
+- **Once the trip has a log**, the empty panel goes and the add control appears: on a phone a
+  round "+" at the bottom right, above the cards; on a desktop an "Add" button at the right of the
+  title bar. Either opens the trip's add menu, "Import photos" and "Add a place". The phone's "+"
+  shows "×" while its menu is open, and a tap anywhere else closes it.
+- The phone's "+" steps aside while the map is being moved by a finger, so it never covers what
+  is being looked at, and comes back a moment after the map settles. It is hidden while a log's sheet is open, while
+  "Add a place" is open or a point is being picked on the map, and while the trip has work running
+  ([trips.md](trips.md), "Deleting a trip"); the desktop's Add button waits instead, as the add
+  menu does ([map.md](map.md), "Adding a place"). The phone's "+" is hidden too while the to-do
+  list covers the screen. While the trip has work running or "Add a place" is open, the empty
+  trip's button and link wait too.
+- Choosing from the menu moves focus to what the choice opened: the "Add a place" panel, or the
+  import's summary once the import ends, since the button it was opened from is hidden or waits.
+- When an import ends the empty state, the first log becomes current, as when a trip opens
+  ("Following the map").
+- Neither is offered where nothing can be saved: the read-only view and the demo.
 
 ## Days
 

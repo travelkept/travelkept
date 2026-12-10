@@ -6,7 +6,8 @@ map when it can, and puts everything it could not decide in front of the user.
 
 ## Overview
 
-1. The user selects photos from their device.
+1. The user selects photos from their device, or drags them in on a desktop (see "Choosing
+   photos").
 2. For each photo the app reads capture time, time zone offset if present, and coordinates if
    present. Nothing is uploaded anywhere during this step; reading happens on the device.
 3. Photos taken close together in time and place form a visit, and each visit becomes one log
@@ -19,6 +20,32 @@ map when it can, and puts everything it could not decide in front of the user.
 
 A single photo added to a log by hand goes through the same reading, with the user choosing the
 place directly.
+
+## Choosing photos
+
+Import starts from the trip's add menu, or the empty trip's "Import photos" ([timeline.md](timeline.md),
+"Adding to a trip").
+
+- **"Import photos"** opens the device's picker for photos, several at once. A browser's picker
+  chooses files or a folder, never both, so it chooses photos; a folder's photos are chosen by
+  selecting all of them inside it. There is no separate way to choose a folder.
+- **Photos and folders can be dragged** onto the trip screen, anywhere on it, and together.
+  Dragging files in is a desktop's way, so it works whichever arrangement the window shows. While they are over it the whole screen shows "Drop photos to import"; dropping starts
+  the import as "Import photos" would. A folder brings its photos and those of every folder inside
+  it, however deep.
+- **Files that are not photos** (a folder's videos, sidecar files, notes) are skipped, and the
+  summary says how many. A file is a photo when the browser calls it an image, or its signature
+  names an image format: JPEG, PNG, WebP, GIF, AVIF or BMP, which the browser opens, or HEIC or
+  TIFF, which are "not supported yet" ("When something fails"). This is decided from the file's
+  type and first bytes, so a video is skipped without being read. A folder that cannot be read
+  shows its error, and what was read from the rest still imports.
+- A drop does nothing, and the screen shows no "Drop photos to import", while the trip has work
+  running, while "Add a place" or a dialog (an import's summary, a confirm, the photo viewer) is
+  open, and where nothing can be saved (the read-only view and the demo). A drop it ignores never
+  reaches the browser, which would otherwise open the file in place of the app.
+- A drop with no photos in it, such as an empty folder, still ends with the summary, saying that
+  nothing was imported and how many files were skipped.
+- The progress ("Importing 3 of 12") counts every file chosen or dropped, skipped ones too.
 
 ## Reading metadata
 
@@ -128,11 +155,13 @@ inferred place, or split a visit the app grouped into two.
 Import ends by saying what happened, not with a silent result.
 
 - **A summary** that opens by itself: photos placed from their own coordinates, placed by
-  estimate, left for the user to place, already in the trip, and not imported (with why). When
+  estimate, left for the user to place, already in the trip, not imported (with why), and
+  files skipped as not photos (how many). When
   the import also placed photos left on the to-do list by an earlier import, it says how many. When
   coordinates were stripped by the device, it says so, with the suggestion to import from a
   desktop ("Platform limits"). When photos are left to place, it offers importing location
-  history, once that exists. It closes, or opens the to-do list.
+  history, once that exists. It closes, or, when this import left something on the to-do list,
+  opens it; what earlier imports left is reached from the trip page.
 - **A to-do list**, reachable at any time from the trip page, of what the user should look at:
   - photos with no place, where the app could not estimate one;
   - photos whose time came from the file rather than the photo;

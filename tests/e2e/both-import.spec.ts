@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { selectLog, shownImage } from "./card-helpers";
 import { isPhone } from "./map-helpers";
-import { copyName, count, createTrip, createTripAndImport, expectCardMeta, expectedLogs, fixture, fixtureBytes, fixturePaths, imported, importFiles, logCard, logOf, spots, storedTripIds, tripName } from "./import-helpers";
+import { chooseImport, copyName, count, createTrip, emptyImport, createTripAndImport, expectCardMeta, expectedLogs, fixture, fixtureBytes, fixturePaths, imported, importFiles, logCard, logOf, spots, storedTripIds, tripName } from "./import-helpers";
 
 // Importing the fixture set (tests/fixtures/photos/manifest.json) through the file picker, as a
 // user would: spec/features/photo-import.md, "After import", "When something fails", "Duplicates".
@@ -118,10 +118,7 @@ test("shows the error when saving the import fails, and keeps the trip as it was
   await createTrip(page);
   await page.evaluate(() => Object.assign(window, { failSaving: true }));
 
-  await page.getByRole("button", { name: "Add to this trip" }).click();
-  const chooser = page.waitForEvent("filechooser");
-  await page.getByText("Import photos", { exact: true }).click();
-  await (await chooser).setFiles(fixturePaths());
+  await chooseImport(page, fixturePaths());
 
   const notice = page.getByRole("alert");
   await expect(notice).toContainText("Couldn't save the imported photos", { timeout: 30_000 });
@@ -133,7 +130,7 @@ test("shows the error when saving the import fails, and keeps the trip as it was
   // After a reload (which writes normally again) the trip has none of the photos.
   await page.reload();
   await expect(page.getByRole("heading", { name: tripName })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Add to this trip" })).toBeVisible();
+  await expect(emptyImport(page)).toBeVisible();
   await expect(page.locator("[data-log-id]")).toHaveCount(0);
 });
 
@@ -373,6 +370,18 @@ test("adds nothing when the same photos are imported again, and says they were a
   await expect(page.locator("[data-log-id]")).toHaveCount(logs.length);
 });
 
+// "It closes, or, when this import left something on it, opens the to-do list": to-dos an earlier
+// import left are reached from the trip page, not offered by a summary that added none.
+test("offers no to-do list after an import that added nothing to it, though the trip has some", async ({ page }) => {
+  await createTripAndImport(page);
+  await summary(page).getByRole("button", { name: "Close" }).click();
+  await expect(page.getByRole("button", { name: /^To do · / })).toBeVisible();
+
+  await importFiles(page, fixturePaths(["notes.txt"]));
+  await expect(summary(page)).toContainText("1 file skipped: not a photo");
+  await expect(summary(page)).not.toContainText("Open to-do list");
+});
+
 test("offers no to-do list when nothing needs a look", async ({ page }) => {
   await createTrip(page);
   await importFiles(page, placedPaths());
@@ -422,10 +431,15 @@ test("keeps pins clear of the map's buttons and marks clear of card titles", asy
   const overlap = (a: { x: number; y: number; width: number; height: number } | null, b: typeof a) =>
     !!a && !!b && a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
+  // A button that is not on screen (the phone's + while a sheet is open) covers nothing.
   const buttons = [page.getByRole("button", { name: /^To do · / }), page.getByRole("button", { name: "Add to this trip" })];
+  const boxOf = async (l: Locator) => ((await l.count()) === 0 ? null : l.boundingBox());
   for (const pin of await page.locator(".map .pin").all()) {
-    for (const button of buttons) expect(overlap(await pin.boundingBox(), await button.boundingBox())).toBe(false);
+    for (const button of buttons) expect(overlap(await pin.boundingBox(), await boxOf(button))).toBe(false);
   }
+  // The map's attribution must stay readable: no floating button covers it.
+  const attribution = page.locator(".maplibregl-ctrl-attrib");
+  for (const button of buttons) expect(overlap(await attribution.boundingBox(), await boxOf(button))).toBe(false);
 
   // With a log open on a phone, or current on a desktop, pins stay inside the map and clear of its buttons.
   await selectLog(logCard(page, logOf("no-gps.jpg")));
@@ -435,7 +449,7 @@ test("keeps pins clear of the map's buttons and marks clear of card titles", asy
     for (const pin of await page.locator(".map .pin").all()) {
       const p = await pin.boundingBox();
       if (!box || !p || p.x < box.x || p.x + p.width > box.x + box.width) return false;
-      for (const button of buttons) if (overlap(p, await button.boundingBox())) return false;
+      for (const button of buttons) if (overlap(p, await boxOf(button))) return false;
     }
     return true;
   }).toBe(true);

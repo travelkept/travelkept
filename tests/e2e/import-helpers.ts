@@ -8,7 +8,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 /** One fixture and what importing it should give (scripts/make-photo-fixtures.mjs). */
 export interface Fixture {
   file: string;
-  outcome: "placed" | "estimated" | "to-place" | "duplicate" | "unsupported" | "unreadable";
+  outcome: "placed" | "estimated" | "to-place" | "duplicate" | "unsupported" | "unreadable" | "not-a-photo";
   coords?: "present" | "absent" | "stripped";
   captureTime?: boolean;
   zoneOffset?: boolean;
@@ -123,11 +123,57 @@ export async function createTrip(page: Page, name = tripName) {
   await expect(page.getByRole("heading", { name })).toBeVisible();
 }
 
+// ---- Adding to a trip (spec/features/timeline.md, "Layout", "Adding to a trip").
+//
+// What the screens are expected to offer, by role and name, so the implementation follows them:
+// - an empty trip shows, where the timeline would be, "No photos yet", a button "Import photos" and
+//   "Add a place by hand" (a link, or a button drawn as one), and nothing else; the map shows
+//   "Your places will appear here";
+// - a trip with a log has the add control, a button named "Add to this trip" at both sizes: on a
+//   phone it shows "+" (and "×" while its menu is open), on a desktop "Add". It opens the add menu,
+//   "Import photos" and "Add a place".
+
+/** The button that opens the trip's add menu: the phone's "+", the desktop's "Add". */
+export const addControl = (page: Page) => page.getByRole("button", { name: "Add to this trip" });
+/** The empty trip's panel: the block around "No photos yet" that holds its "Import photos". */
+export const emptyPanel = (page: Page) =>
+  page.getByText("No photos yet", { exact: true }).locator("xpath=ancestor::*[.//button[normalize-space()='Import photos' or @aria-label='Import photos']][1]");
+export const emptyImport = (page: Page) => emptyPanel(page).getByRole("button", { name: "Import photos", exact: true });
+/** "Add a place by hand": a link, or a button drawn as one. */
+export const emptyAddPlace = (page: Page) =>
+  emptyPanel(page).getByRole("link", { name: "Add a place by hand", exact: true }).or(emptyPanel(page).getByRole("button", { name: "Add a place by hand", exact: true }));
+
 /**
- * Imports `paths` through the "+" menu and the file picker, and returns every "Importing N of M"
- * text shown on the way (it can be gone before a test could look for it).
+ * Starts the device's photo picker the way the trip offers it: the empty trip's "Import photos",
+ * else "Import photos" in the add menu. Selects `paths` and returns once they are chosen.
  */
-export async function importFiles(page: Page, paths: string[]): Promise<string[]> {
+export async function chooseImport(page: Page, paths: string[]): Promise<void> {
+  await expect(addControl(page).or(emptyImport(page)).filter({ visible: true }).first(), "the trip offers importing").toBeVisible();
+  const chooser = page.waitForEvent("filechooser");
+  if (await emptyImport(page).isVisible()) await emptyImport(page).click();
+  else {
+    await addControl(page).click();
+    await page.getByText("Import photos", { exact: true }).click();
+  }
+  const picker = await chooser;
+  expect(picker.isMultiple()).toBe(true);
+  await picker.setFiles(paths);
+}
+
+/**
+ * Checks that adding waits while the trip has work running or "Add a place" is open: the empty
+ * trip's button and link wait; with a log, the phone's "+" is hidden and the desktop's Add waits.
+ */
+export async function expectAddingWaits(page: Page): Promise<void> {
+  if ((await emptyPanel(page).count()) > 0) {
+    await expect(emptyImport(page)).toBeDisabled();
+    await expect(emptyAddPlace(page)).toBeDisabled();
+  } else if (test.info().project.name === "phone") await expect(addControl(page)).toBeHidden();
+  else await expect(addControl(page)).toBeDisabled();
+}
+
+/** Starts recording every "Importing N of M" text shown, which can be gone before a test could look for it. */
+export async function watchProgress(page: Page): Promise<void> {
   await page.evaluate(() => {
     const seen: string[] = [];
     Object.assign(window, { progressSeen: seen });
@@ -136,14 +182,20 @@ export async function importFiles(page: Page, paths: string[]): Promise<string[]
       if (match && seen.at(-1) !== match[0]) seen.push(match[0]);
     }).observe(document.body, { childList: true, subtree: true, characterData: true });
   });
-  await page.getByRole("button", { name: "Add to this trip" }).click();
-  const chooser = page.waitForEvent("filechooser");
-  await page.getByText("Import photos", { exact: true }).click();
-  const picker = await chooser;
-  expect(picker.isMultiple()).toBe(true);
-  await picker.setFiles(paths);
+}
+
+/** Every "Importing N of M" seen since `watchProgress`. */
+export const progressSeen = (page: Page): Promise<string[]> => page.evaluate(() => (window as unknown as { progressSeen: string[] }).progressSeen);
+
+/**
+ * Imports `paths` through the file picker, from the empty trip's "Import photos" or the add menu,
+ * and returns every "Importing N of M" text shown on the way.
+ */
+export async function importFiles(page: Page, paths: string[]): Promise<string[]> {
+  await watchProgress(page);
+  await chooseImport(page, paths);
   await expect(page.getByRole("dialog", { name: /photos? imported$/ })).toBeVisible({ timeout: 30_000 });
-  return page.evaluate(() => (window as unknown as { progressSeen: string[] }).progressSeen);
+  return progressSeen(page);
 }
 
 /** Creates a trip and imports the whole fixture set into it. */

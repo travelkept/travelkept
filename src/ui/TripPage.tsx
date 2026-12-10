@@ -4,6 +4,8 @@ import { promptInstall } from "../platform";
 import type { ReadPhoto } from "../providers";
 import type { TripStore } from "../storage";
 import { AddPlace, type AddedPlace, type PlaceServices } from "./AddPlace";
+import { createDropFlow } from "./drop-flow";
+import type { DroppedFiles } from "./dropped-files";
 import { errorReport, type ErrorReport } from "./ErrorNotice";
 import { exportFileName } from "./format";
 import { ImportSummary } from "./ImportSummary";
@@ -13,7 +15,7 @@ import { Menu, MoreIcon } from "./Menu";
 import { downloadTrip, type OpenTrip, type TripUrls } from "./open-trip";
 import { runImport, type ImportOutcome } from "./run-import";
 import { photosByLog } from "./shown-photos";
-import { TodoList, todoCount } from "./TodoList";
+import { TodoList, addsTodo, todoCount } from "./TodoList";
 import { DeleteTripDialog } from "./TripDialogs";
 import { TripScreen, type ScreenControls } from "./TripScreen";
 import type { Track } from "./UpdateNotice";
@@ -58,6 +60,8 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
   const installHint = useInstallHint();
   const [installSteps, setInstallSteps] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  // A drop's folders are being walked: work running, so adding waits as it does for an import.
+  const [reading, setReading] = useState(false);
   // "Add a place" while open, and the point it opened on when chosen on the map.
   const [addingPlace, setAddingPlace] = useState<{ at?: LatLng } | undefined>();
   const picker = useRef<HTMLInputElement>(null);
@@ -69,8 +73,9 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
   const view = useMemo(() => ({ name: contents.trip.name, places: contents.places, logs: contents.logs, photos: shown }), [contents, shown]);
   const todo = todoCount(contents.logs, shown);
 
-  const importFiles = async (files: File[]) => {
-    setProgress({ done: 0, total: files.length });
+  const importFiles = async (files: File[], readErrors: unknown[] = []) => {
+    // A drop with no files goes straight to the summary, with no count to show.
+    if (files.length > 0) setProgress({ done: 0, total: files.length });
     try {
       const result = await runImport(files, {
         contents,
@@ -79,6 +84,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
         readPhoto: services.readPhoto,
         writeCopy: services.writeCopy,
         now: Date.now(),
+        readErrors,
         onProgress: (done, total) => { setProgress({ done, total }); },
       });
       const photos = { ...trip.photos };
@@ -139,19 +145,6 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
       {todo > 0 && (
         <button type="button" className="todo-button" onClick={() => { setShowTodo(true); }}>{`To do · ${String(todo)}`}</button>
       )}
-      <Menu
-        label="Add to this trip"
-        icon={<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>}
-        // While a place is being added nothing else is, so the two never save over each other.
-        disabled={busy || addingPlace !== undefined}
-        className="add-menu-wrap"
-        buttonClassName="add"
-        itemsClassName="add-menu"
-        items={[
-          { label: "Import photos", onChoose: () => { picker.current?.click(); } },
-          { label: "Add a place", onChoose: () => { setAddingPlace({}); } },
-        ]}
-      />
       <input
         ref={picker}
         type="file"
@@ -168,6 +161,25 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
       {progress && <p className="progress" role="status">{`Importing ${String(progress.done)} of ${String(progress.total)}`}</p>}
     </>
   );
+
+  const waiting = busy || progress !== undefined || addingPlace !== undefined || reading;
+  // Nothing is dropped while work runs, "Add a place" is open or a dialog covers the screen.
+  const dialogOpen = outcome !== undefined || confirmDelete || installSteps;
+  // Asked again once a drop's folders are read, by when the screen may have changed.
+  const accepting = useRef(false);
+  accepting.current = !(busy || progress !== undefined || addingPlace !== undefined || dialogOpen);
+  const flow = useRef<ReturnType<typeof createDropFlow>>(undefined);
+  const start = useRef<(found: DroppedFiles) => void>(() => undefined);
+  start.current = ({ files, errors }) => { void track(importFiles(files, errors)); };
+  flow.current ??= createDropFlow({ canTake: () => accepting.current, setReading, start: (found) => { start.current(found); } });
+  const dropFlow = flow.current;
+  const add = {
+    onImport: () => { picker.current?.click(); },
+    onAddPlace: () => { setAddingPlace({}); },
+    // While a place is being added nothing else is, so the two never save over each other.
+    waiting,
+    onDrop: waiting || dialogOpen ? undefined : dropFlow,
+  };
 
   const back = (
     <button type="button" className="back-button" aria-label="Back to trips" onClick={onBack}>
@@ -187,6 +199,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
         menu={menu}
         panel={panel}
         back={back}
+        add={add}
         overlay={addingPlace ? (controls) => (
           <AddPlace
             contents={contents}
@@ -214,7 +227,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
       {outcome && (
         <ImportSummary
           outcome={outcome}
-          todo={todo}
+          todo={addsTodo(outcome.contents.logs, outcome.contents.photos, (id) => outcome.copies.has(id)) ? todo : 0}
           onClose={() => { setOutcome(undefined); }}
           onOpenTodo={() => {
             setOutcome(undefined);

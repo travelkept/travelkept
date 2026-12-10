@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { PlaceId, RouteSegment } from "../domain";
 import { fitToBox, type Box } from "./map-fit";
 import { insetsClearOf, PinButton, PreviewMark, readInsets, type MapPin, type Preview } from "./map-parts";
+import { MapEmpty } from "./MapEmpty";
 
 /**
  * The trip's places on a plain background, for a browser that cannot draw the map
@@ -9,7 +10,7 @@ import { insetsClearOf, PinButton, PreviewMark, readInsets, type MapPin, type Pr
  * joined in log order, refitted whenever the area changes size. It says why there is no map, as a
  * limit rather than an error.
  */
-export function PlainMap({ pins, segments, currentPlace, compact, onSelect, preview }: {
+export function PlainMap({ pins, segments, currentPlace, compact, onSelect, preview, empty }: {
   pins: MapPin[];
   segments: RouteSegment[];
   currentPlace: PlaceId | undefined;
@@ -17,6 +18,8 @@ export function PlainMap({ pins, segments, currentPlace, compact, onSelect, prev
   onSelect: (id: PlaceId) => void;
   /** A place being added, fitted in view with the places, clear of the panel over the map. */
   preview?: Preview | undefined;
+  /** The trip has no logs, so the map says where its places will appear. */
+  empty?: boolean | undefined;
 }) {
   const area = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState<Box | undefined>();
@@ -64,6 +67,7 @@ export function PlainMap({ pins, segments, currentPlace, compact, onSelect, prev
       })}
       {previewAt && <PreviewMark style={{ left: `${String(previewAt.x)}px`, top: `${String(previewAt.y)}px` }} />}
       <p className="map-note">This browser can't draw the map, so places are shown on a plain background.</p>
+      {empty && <MapEmpty />}
     </div>
   );
 }
