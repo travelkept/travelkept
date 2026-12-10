@@ -118,8 +118,9 @@ used for 7 days, but keeps an installed app's storage.
 Once the app has been opened online, it opens and works with no network, in the browser and
 installed ([principles.md](principles.md), "Offline first"). Importing photos, the zone table,
 export and import all run on the device. Only the map's background (streets, labels) and
-searching for a place by name come from the network; markers and lines never do, and a place
-added from a map link or coordinates needs none ([map.md](features/map.md), "Adding a place").
+searching for a place by name, or what is at a point picked on the map, come from the network;
+markers and lines never do, and a place added from a map link, coordinates or a point picked on
+the map needs none beyond the base map it was picked on ([map.md](features/map.md), "Adding a place").
 
 - **What is kept.** A service worker keeps the app's own files at its own address: its page,
   code, styles, manifest and icons, every file of the build. It also keeps, up to a bounded

@@ -18,7 +18,7 @@ places and the spatial half of the timeline ([timeline.md](timeline.md)).
 - The marker of the current log gets a halo outside its ring ([timeline.md](timeline.md),
   "Following the map").
 - The user adds a place by searching for a name, by pasting what a map app shares (a link, or a
-  name and address with a link) or a pair of coordinates, or by tapping the map.
+  name and address with a link) or a pair of coordinates, or by picking a point on the map.
 - Selecting a marker shows the place and the logs at it; the timeline scrolls to match.
 
 ## Adding a place
@@ -150,18 +150,64 @@ offline. A link pasted, alone or inside shared text, is never sent to the search
   identifier, as the app's share leads to) is not guessed at: the field says the link has no position in it,
   and to open the place itself and copy its link.
 - A place read from a link or coordinates has the link's name when it carries one; its
-  coordinates are the link's. Its source is `manual`, as a tap on the map's is: the user chose that
+  coordinates are the link's. Its source is `manual`, as a point picked on the map is: the user chose that
   exact point.
 
-## Adding a place by tapping
+## Adding a place on the map
 
-A long press (phone) or click (desktop) on an empty spot leads to the same confirm step as
-"Adding a place", at that point, and so to a log there.
+The user can also pick the point on the map, which leads to the same confirm step as "Adding a
+place", at that point, and so to a log there. Picking needs the drawn base map, since a point
+picked on a background with no streets would be a guess: it is not offered on the plain drawing
+shown without WebGL, or when the base map's style did not load and the plain background stands
+in for it ("Map provider"); if that happens while picking, picking stops and says why. Offline,
+where only the areas seen before are kept, an area never seen shows blank, and the user sees it.
+Like "Add a place", it is not offered in the read-only view or the demo, or while the trip has
+work running. The map's menu is not offered while the "Add a place" panel is open: on its
+confirm step the preview pin is dragged instead. The map never rotates (not by a right-drag, a
+two-finger turn or Shift and an arrow key), so a right-drag cannot be mistaken for a right-click.
 
-- The app offers a name from reverse geocoding when available. The user may accept, edit, or leave
-  it unnamed; an unnamed place shows its coordinates.
-- A place created this way is marked as hand-placed (`manual`), distinct from a searched one, so a
-  later look can tell which were exact.
+- **From the map**: a right-click, or a long press on a touch screen, on the map (not on a
+  marker) opens a small menu at that spot with "Add a place here". A plain click or tap stays
+  what it is (closing a marker's card), so panning never starts adding by accident, and a long
+  press that moves pans and opens nothing. The menu is one of the app's menus
+  ([trips.md](trips.md), "Several trips", "Menus"): it leans away from the map's edges, clear of what covers the map as a marker's
+  card is, and closes on a choice, a tap outside, Escape, a wheel over it, or the map moving;
+  after a choice or Escape, focus returns to the map. Choosing it
+  opens the confirm step at that point; Back from there goes to an empty field.
+- **From the panel**: "Pick on the map", in the "Add a place" field step whatever the search
+  found. The panel steps aside (on a phone, it shrinks to one line, "Tap the map where it is", with Cancel), and the next
+  tap on the map picks the point. A tap on a marker picks that place, adding another visit to it,
+  with no offer of a new place, since the user chose that place.
+  Cancel or Escape stops picking and returns to the field as it was. Whatever was typed or pasted
+  is kept: when the place is new, a name read from it becomes the place's name, and an address
+  shared beside a link stays the line.
+- **What is there**: once a point is picked, the confirm step asks the reverse-geocoding service
+  what lies within about 50 m and shows the nearest thing with a name (an address or a building
+  with none is passed over) ("Near 嵐山烏冬, 宇多野嵐山山田線,
+  京都市, 日本", its line as a search suggestion's), with "Use this name" to take its name, and only
+  its name: the place stays hand-placed and keeps no identifier from the lookup. The name field
+  stays as it was until the user takes it, since in a busy street the nearest name is often the shop next door. Only the latest
+  answer counts. Nothing within 50 m, or offline, shows only the coordinates. A failed lookup
+  says so quietly, with its details one tap away ([implementation-guidelines.md](../implementation-guidelines.md),
+  "Errors"), and does not stop the user adding the place. When the point uses a place the trip
+  already has, what is there is not asked: that place's name is shown.
+- A place picked on the map is hand-placed (`manual`), distinct from a searched one, so a later
+  look can tell which were exact.
+- Pasting coordinates stays the way to place a point without a pointer.
+
+### Moving the preview
+
+On the confirm step, whatever the point came from, the red preview pin can be dragged on the
+drawn map to put the point exactly (the plain drawing shows it but does not drag it). The map
+does not move for it. Moving it keeps what the user entered: the name, the date and the time (the
+zone shown follows the new point). The point is then the user's own: the place is `manual` and
+keeps no provider identifier, since it is no longer that result's point, and the line becomes
+the new point's coordinates. "What is there" is asked again for the new point, and the reuse
+check ("The same place is not added twice") runs again: a choice of "Add as a new place" holds
+while the new point still matches the place it was made against, and is offered afresh when the
+point now matches another; a name typed is never dropped, and shows again with the new place. The
+date and time keep the values shown and are read in the new point's zone. Back after a move returns to the field and forgets the moved point. While the place is
+being saved the pin does not move.
 
 ## Editing a place
 
@@ -254,14 +300,24 @@ never depends on which service drew it.
   point it is biased toward, which is the middle of the current log's day's places (else the
   trip's, else the map's view, "Adding a place") and so tells the service roughly where the user
   was, or no point when the places spread wider than a city; and the language asked for; with the
-  device's IP address and the app's address. Nothing else about the trip is sent. What a map app
-  shares, and coordinates, are read on the device and sent nowhere.
-- **Place search needs no key.** By default it is Photon (photon.komoot.io), a search over
+  device's IP address and the app's address. Once a point is picked on the map, or the preview
+  moved, the app asks what is there without the user asking: that sends the exact point where
+  the user is putting the place, the language asked for and how far to look, with the same
+  addresses. Nothing
+  else about the trip is sent. What a map app shares, and coordinates, are read on the device and
+  sent nowhere.
+- **A service that does not answer** is given up on after about 8 seconds, and that counts as a
+  failure, shown as each failure is: a search that fails is an error with its details, a lookup
+  of what is there says so quietly. While a search or a lookup is under way, the panel says so
+  ("Searching…", "Looking up what is here…"), so a slow service never looks like an answer of
+  nothing.
+- **Place search and reverse geocoding need no key.** By default both are Photon
+  (photon.komoot.io; reverse geocoding is its `/reverse`), a search over
   OpenStreetMap's data that allows asking while the user types. Its public service asks to be
   used fairly, throttles heavy use and promises nothing about staying (checked December 2026).
   Names in another language than the place's own, full addresses, and many shops and hotels in
-  mainland China are often not found (tried December 2026); what a map app shares, or tapping
-  the map, covers those ("Adding a place"). Google's search, with the user's own key, is an
+  mainland China are often not found (tried December 2026); what a map app shares, or picking a
+  point on the map, covers those ("Adding a place"). Google's search, with the user's own key, is an
   option once its terms are read ([open-questions.md](../open-questions.md), "Google Maps terms
   of use").
 - **Points of interest** are not settled ([open-questions.md](../open-questions.md), "Default

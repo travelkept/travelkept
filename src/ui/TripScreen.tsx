@@ -3,7 +3,7 @@ import { routeSegments, timeline, type Log, type LogId, type MapView, type Place
 import { DesktopCard } from "./DesktopCard";
 import { dayColor, formatDate, formatSpan, plural } from "./format";
 import { cardTimes, coverOf, EstimateRing, EstimateTag, estimatedCount, markedDate, Marks, photoPosition, placeName, ShiftMark, thumbLabel, type Card } from "./log-parts";
-import type { MapPin, Preview } from "./map-parts";
+import type { LatLng, MapPin, Picked, Preview } from "./map-parts";
 import { PhotoViewer } from "./PhotoViewer";
 import { coverIndex, type ShownPhoto } from "./shown-photos";
 import { TripMap } from "./TripMap";
@@ -28,6 +28,13 @@ export interface ScreenControls {
   setPreview: (preview: Preview | undefined) => void;
   /** Makes a log current from the timeline: its card scrolls into view and the map pans to it. */
   goTo: (id: LogId) => void;
+  /**
+   * Whether a point can be picked on the map: only on the drawn base map, once it has loaded
+   * (spec/features/map.md, "Adding a place on the map").
+   */
+  canPick: boolean;
+  /** While given a callback, the next tap on the map picks a point or a place's marker for it; undefined stops picking. */
+  pick: (onPick: ((picked: Picked) => void) | undefined) => void;
 }
 
 type Arrangement = "row" | "list";
@@ -66,7 +73,7 @@ function useArrangement(screen: RefObject<HTMLElement | null>): Arrangement {
  * `tools` are the trip's actions, shown over the map. `back`, the way to the trip list, and `menu` sit beside the trip's title. `panel`, such as the to-do list, takes the
  * timeline's place while it is open: beside the map on a desktop, over everything on a phone.
  */
-export function TripScreen({ trip, tools, menu, panel, back, overlay }: {
+export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt }: {
   trip: TripView;
   tools?: ReactNode;
   menu?: ReactNode;
@@ -78,6 +85,8 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay }: {
    * covers the list on a desktop and the lower part of the map on a phone.
    */
   overlay?: ((controls: ScreenControls) => ReactNode) | undefined;
+  /** Offers the map's "Add a place here", which gives the point chosen; undefined where adding is not offered. */
+  onAddAt?: ((at: LatLng) => void) | undefined;
 }) {
   const days = useMemo(() => timeline(trip.logs), [trip.logs]);
   const placeById = useMemo(() => new Map(trip.places.map((p) => [p.id, p])), [trip.places]);
@@ -127,6 +136,11 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay }: {
   const [preview, setPreview] = useState<Preview | undefined>();
   const mapView = useRef<MapView | undefined>(undefined);
   const onView = useCallback((v: MapView) => { mapView.current = v; }, []);
+  const [canPick, setCanPick] = useState(false);
+  const onDrawn = useCallback((style: "base" | "plain") => { setCanPick(style === "base"); }, []);
+  const [picking, setPicking] = useState<((picked: Picked) => void) | undefined>();
+  // Held as a state's value, a function would be called as an updater, so it is wrapped.
+  const pick = useCallback((onPick: ((picked: Picked) => void) | undefined) => { setPicking(() => onPick); }, []);
   // A log to scroll the timeline to once it is rendered, as when it has just been added.
   const [scrollTo, setScrollTo] = useState<LogId | undefined>();
   const goTo = useCallback((id: LogId) => {
@@ -238,7 +252,20 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay }: {
         {menu}
       </header>
 
-      <TripMap pins={pins} segments={segments} current={(open ?? current)?.entry.log} follow={!chosenOnMap} compact={open !== undefined} onSelect={showPlace} onChooseVisit={showFromMap} preview={preview} onView={onView} />
+      <TripMap
+        pins={pins}
+        segments={segments}
+        current={(open ?? current)?.entry.log}
+        follow={!chosenOnMap}
+        compact={open !== undefined}
+        onSelect={showPlace}
+        onChooseVisit={showFromMap}
+        preview={preview}
+        onView={onView}
+        onAddHere={onAddAt}
+        picking={picking}
+        onDrawn={onDrawn}
+      />
 
       {tools && <div className="trip-tools">{tools}</div>}
 
@@ -267,7 +294,7 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay }: {
         ))}
       </div>}
 
-      {overlay?.({ arrangement, current: currentId, view: () => mapView.current, setPreview, goTo })}
+      {overlay?.({ arrangement, current: currentId, view: () => mapView.current, setPreview, goTo, canPick, pick })}
 
       {open && !panel && <LogSheet key={open.entry.log.id} card={open} onClose={() => { setOpenId(undefined); }} />}
       {viewed && viewedIndex !== undefined && viewedIndex >= 0 && <PhotoViewer card={viewed} index={viewedIndex} onShow={showInViewer} onClose={closeViewer} />}

@@ -37,11 +37,13 @@ more, it opens to the trip list.
   the trip menu does, so a trip can be exported or deleted without opening it. While a trip is
   being imported, the row menus and the Delete of a trip that cannot be read wait, as "Import a
   trip" and "New trip" do.
-- **Menus** (on a row, the trip menu, and the trip's add menu): one is open at a time. A menu
+- **Menus** (on a row, the trip menu, the trip's add menu, and the map's "Add a place here"): one
+  is open at a time. A menu
   closes when an item is chosen, when its button is tapped again, on a tap outside it, or on
   Escape; a tap outside only closes it, so a tap meant to dismiss never opens a trip. A dialog
   that opens over a menu, such as an import's summary, is the exception: a tap on it closes the
-  menu and acts on the dialog. Escape or choosing an item returns focus to the menu's button.
+  menu and acts on the dialog. Escape or choosing an item returns focus to where the menu was opened from: its
+  button, or the map for the map's menu.
 - **The address follows the open trip** (`?trip=<id>`, beside any other part of the address), so
   a reload stays in that trip and the browser's back returns to the list. A trip opened from a
   link goes back to the list, never out of the app. Opening, creating or importing a trip adds

@@ -85,7 +85,20 @@ export interface Preview {
   lat: number;
   lng: number;
   clearOf: Element | null;
+  /**
+   * Told where the preview was dragged to, on the drawn map (spec/features/map.md, "Moving the
+   * preview"). Without it the preview stays put, as while the place is being saved.
+   */
+  onMove?: ((to: LatLng) => void) | undefined;
 }
+
+export interface LatLng {
+  lat: number;
+  lng: number;
+}
+
+/** What a tap on the map picks while picking (spec/features/map.md, "Adding a place on the map", "From the panel"): a point, or a place's marker. */
+export type Picked = { kind: "point"; lat: number; lng: number } | { kind: "place"; id: PlaceId };
 
 /** Room left around a point placed on the map: a pin's width and some margin. */
 const PREVIEW_ROOM = 60;

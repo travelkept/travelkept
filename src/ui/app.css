@@ -55,6 +55,10 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 /* How many visits a place visited more than once has, on its pin's upper right. */
 .pin-count { position: absolute; top: -8px; right: -10px; min-width: 18px; height: 18px; padding: 0 4px; box-sizing: border-box; border: 2px solid #fff; border-radius: 9px; background: var(--ink); color: #fff; font-size: 11px; font-weight: 600; line-height: 14px; text-align: center; }
 .marker.current { z-index: 1; }
+/* A pin is round: the square corners of its marker are the map's, so a tap there reaches the pin
+   beneath, or the map, rather than nothing. */
+.maplibregl-marker.marker { pointer-events: none; }
+.marker .pin, .marker .preview-mark { pointer-events: auto; }
 /* The current place's marker pulses once when the map arrives at it, unless the device reduces motion. */
 @keyframes pin-pulse { 50% { transform: scale(1.35); } }
 .marker .pin.arrived { animation: pin-pulse 0.6s ease-out 1; }
@@ -375,3 +379,27 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
   .add-place { grid-area: strip; position: relative; z-index: 3; max-height: none; padding: 16px; border-radius: 0; box-shadow: none; border-right: 1px solid #e4e4e0; }
   .add-place .sheet-handle { display: none; }
 }
+/* Picking a point on the map from "Add a place" (spec/features/map.md, "Adding a place on the map", "From the panel"): the field
+   stays underneath, hidden, and one line says what to do. On a phone the sheet shrinks to that line
+   so the map can be tapped. */
+.add-place-find { display: contents; }
+.add-place-find[hidden] { display: none; }
+.add-place-picking { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.add-place-picking p { margin: 0; font-size: 15px; font-weight: 600; }
+.add-place-picking .secondary { min-height: 40px; }
+@media (max-width: 899px) {
+  .add-place.picking { padding-top: 12px; }
+  .add-place.picking > h2, .add-place.picking > .sheet-handle { display: none; }
+}
+.map.picking .maplibregl-canvas-container.maplibregl-interactive { cursor: crosshair; }
+/* What is near a picked or moved point, with its name to take; a failed lookup is said as quietly. */
+.add-place-near { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 14px; color: #35352f; }
+.add-place-near span { flex: 1 1 12em; }
+.add-place-near .secondary { min-height: 36px; padding: 0 14px; }
+.add-place-near.failed { color: var(--muted); }
+/* The map's menu, beside the spot it was opened on, on the side away from the nearer edge, so it
+   covers neither the spot nor the map below and right of it. */
+.map-menu { position: absolute; z-index: 3; width: max-content; transform: translateY(-50%); }
+.map-menu.end { transform: translate(-100%, -50%); }
+/* A long press on the map is the app's, not the browser's callout or text selection. */
+.map > .map-canvas { -webkit-touch-callout: none; user-select: none; }

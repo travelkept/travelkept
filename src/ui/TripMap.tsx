@@ -8,7 +8,8 @@ import type { BaseMap } from "../providers";
 import type { ErrorReport } from "./ErrorNotice";
 import { loadBaseMap, routeData, type Spot } from "./map-drawing";
 import { moveDuration } from "./map-motion";
-import { insetsClearOf, PinButton, PreviewMark, readInsets, visitText, type Insets, type MapPin, type Preview } from "./map-parts";
+import { insetsClearOf, PinButton, PreviewMark, readInsets, visitText, type Insets, type LatLng, type MapPin, type Picked, type Preview } from "./map-parts";
+import { MapMenu } from "./MapMenu";
 import { PlainMap } from "./PlainMap";
 
 // MapLibre looks for its worker beside its own module, where neither the development server nor
@@ -49,16 +50,42 @@ interface MapProps {
   preview?: Preview | undefined;
   /** Told where the map is each time it stops moving; the plain drawing has no view to tell. */
   onView?: ((view: MapView) => void) | undefined;
+  /**
+   * Offers the map's menu, "Add a place here", which tells it the point (spec/features/map.md,
+   * "Adding a place on the map"). Only on the drawn base map, once it has loaded.
+   */
+  onAddHere?: ((at: LatLng) => void) | undefined;
+  /** While set, the next tap on the map or a marker picks that point or place instead of anything else. */
+  picking?: ((picked: Picked) => void) | undefined;
+  /** Told each time a style has loaded: the base map, on which a point can be picked, or the plain background standing in for it. */
+  onDrawn?: ((style: "base" | "plain") => void) | undefined;
 }
 
 /** The trip's map: drawn with MapLibre, or the plain drawing where the browser cannot. */
-export function TripMap({ pins, segments, current, follow, compact, onSelect, onChooseVisit, preview, onView }: MapProps) {
+export function TripMap({ pins, segments, current, follow, compact, onSelect, onChooseVisit, preview, onView, onAddHere, picking, onDrawn }: MapProps) {
   const setup = useContext(MapContext);
   if (!setup) throw new Error("TripMap is used outside a MapContext");
   // A log whose place is not among the pins, such as one pointing at a deleted place, has none.
   const currentPlace = pins.find((p) => p.place.id === current?.placeId)?.place.id;
   return setup.canDraw
-    ? <LibreMap pins={pins} segments={segments} current={current} follow={follow} currentPlace={currentPlace} compact={compact} onSelect={onSelect} onChooseVisit={onChooseVisit} preview={preview} onView={onView} setup={setup} />
+    ? (
+      <LibreMap
+        pins={pins}
+        segments={segments}
+        current={current}
+        follow={follow}
+        currentPlace={currentPlace}
+        compact={compact}
+        onSelect={onSelect}
+        onChooseVisit={onChooseVisit}
+        preview={preview}
+        onView={onView}
+        onAddHere={onAddHere}
+        picking={picking}
+        onDrawn={onDrawn}
+        setup={setup}
+      />
+    )
     : <PlainMap pins={pins} segments={segments} currentPlace={currentPlace} compact={compact} onSelect={onSelect} preview={preview} />;
 }
 
@@ -125,7 +152,7 @@ function arrowImage(): ImageData | undefined {
  * The map drawn with MapLibre from the base map (spec/features/map.md). Pins are the same buttons
  * as the plain drawing, placed as MapLibre markers; the lines are a layer of the map's own.
  */
-function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSelect, onChooseVisit, preview, onView, setup }: MapProps & {
+function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSelect, onChooseVisit, preview, onView, onAddHere, picking, onDrawn, setup }: MapProps & {
   currentPlace: PlaceId | undefined;
   setup: MapEnv;
 }) {
@@ -143,8 +170,11 @@ function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSe
   const route = useMemo(() => routeData(segments, spots, current?.id), [segments, spots, current?.id]);
 
   // What the map's own event handlers read, kept current on every render.
-  const latest = useRef({ spots, route, currentPlace, onView });
-  useLayoutEffect(() => { latest.current = { spots, route, currentPlace, onView }; });
+  const latest = useRef({ spots, route, currentPlace, onView, picking, onDrawn, preview });
+  useLayoutEffect(() => { latest.current = { spots, route, currentPlace, onView, picking, onDrawn, preview }; });
+  // Which style is drawn: a point is picked only on the base map, never on the plain background
+  // that stands in for it (spec/features/map.md, "Adding a place on the map").
+  const [drawn, setDrawn] = useState<"base" | "plain">();
   // Whether the map still shows every place, as on opening, or has been flown to the current
   // place or moved by hand since.
   const framing = useRef<"all" | "moved">("all");
@@ -159,6 +189,11 @@ function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSe
       // MapLibre names its canvas "Map", which would make two; the region around it is the map.
       locale: { "Map.Title": "Streets and places" },
     });
+    // The map never turns: a right-drag would otherwise rotate it and could be taken for the
+    // right-click that opens the map's menu, and a north-up map is all a trip needs.
+    m.dragRotate.disable();
+    m.touchZoomRotate.disableRotation();
+    m.keyboard.disableRotation();
     // Credited as the base map's terms ask, readable at every size: MapLibre folds it behind a
     // button on a narrow map.
     m.addControl(new AttributionControl({ customAttribution: setup.base.attribution }));
@@ -182,10 +217,16 @@ function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSe
     // without one, so its own event says so.
     m.on("movestart", (e) => { if (e.originalEvent) framing.current = "moved"; });
     m.on("wheel", () => { framing.current = "moved"; });
-    // Tapping the map closes a pin's card. A tap on a pin is the pin's, not the map's.
+    // Tapping the map closes a pin's card, or while picking picks the point. A tap on a pin is the
+    // pin's, not the map's.
     m.on("click", (e) => {
       const target = e.originalEvent.target;
-      if (!(target instanceof Element && target.closest(".marker"))) setCard(undefined);
+      if (target instanceof Element && target.closest(".marker")) return;
+      const pick = latest.current.picking;
+      if (pick) {
+        const at = e.lngLat.wrap();
+        pick({ kind: "point", lat: at.lat, lng: at.lng });
+      } else setCard(undefined);
     });
     // A flight under way ends on the current place anyway; whether it is still in view is checked
     // once it lands.
@@ -222,7 +263,15 @@ function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSe
     m.on("resize", remeasureCard);
     m.on("move", remeasureCard);
 
-    void loadBaseMap(m, { ...setup, route: () => latest.current.route, arrow: arrowImage() });
+    void loadBaseMap(m, {
+      ...setup,
+      route: () => latest.current.route,
+      arrow: arrowImage(),
+      onDrawn: (style) => {
+        setDrawn(style);
+        latest.current.onDrawn?.(style);
+      },
+    });
     setMap(m);
     return () => { m.remove(); };
   }, [setup]);
@@ -253,28 +302,60 @@ function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSe
   }, [map, spots]);
 
   // A place being added: a marker at its point, which the map pans to, clear of the panel, unless
-  // it is already in view. The map stays where the preview left it once it goes.
-  const [previewAnchor, setPreviewAnchor] = useState<HTMLElement>();
+  // it is already in view. The map stays where the preview left it once it goes. The marker lives
+  // as long as there is a preview, and is moved rather than made again, so a drag of it ends where
+  // it was dropped (spec/features/map.md, "Moving the preview").
+  const [previewMarker, setPreviewMarker] = useState<Marker>();
+  // Where the preview was last dropped, so the point it reports coming back is not flown to.
+  const dropped = useRef<LatLng>(undefined);
+  const hasPreview = preview !== undefined;
   useEffect(() => {
-    const el = area.current;
-    if (!map || !el || !preview) return;
+    const start = latest.current.preview;
+    if (!map || !start) return;
     const anchor = document.createElement("div");
     anchor.className = "marker preview";
-    const centre = new LngLat(nearCentre(map, preview.lng), preview.lat);
     // A dropped pin's tip is on the point.
-    const marker = new Marker({ element: anchor, anchor: "bottom" }).setLngLat(centre).addTo(map);
-    setPreviewAnchor(anchor);
+    const marker = new Marker({ element: anchor, anchor: "bottom" }).setLngLat([nearCentre(map, start.lng), start.lat]).addTo(map);
+    marker.on("dragend", () => {
+      const to = marker.getLngLat().wrap();
+      dropped.current = { lat: to.lat, lng: to.lng };
+      latest.current.preview?.onMove?.(dropped.current);
+    });
+    setPreviewMarker(marker);
+    return () => {
+      marker.remove();
+      setPreviewMarker(undefined);
+    };
+  }, [map, hasPreview]);
+  const draggable = preview?.onMove !== undefined;
+  // Before the browser paints, so the marker is never draggable a moment longer than the preview says.
+  useLayoutEffect(() => {
+    if (!previewMarker) return;
+    previewMarker.setDraggable(draggable);
+    if (draggable) return;
+    // Held still, as while the place is being saved: a press on it is not a pan of the map under it
+    // either, so the pin stays where it is on screen too.
+    const el = previewMarker.getElement();
+    const hold = (e: Event) => { e.stopPropagation(); };
+    for (const type of MAP_GESTURES) el.addEventListener(type, hold);
+    return () => { for (const type of MAP_GESTURES) el.removeEventListener(type, hold); };
+  }, [previewMarker, draggable]);
+  useEffect(() => {
+    const el = area.current;
+    if (!map || !el || !previewMarker || !preview) return;
+    const centre = new LngLat(nearCentre(map, preview.lng), preview.lat);
+    previewMarker.setLngLat(centre);
+    // The map does not move for a drag: the point is where the user put it, in view.
+    const wasDropped = dropped.current?.lat === preview.lat && dropped.current.lng === preview.lng;
+    dropped.current = undefined;
+    if (wasDropped) return;
     const padding = insetsClearOf(el, readInsets(el), preview.clearOf);
     if (!inView(map, el, [preview.lng, preview.lat], padding)) {
       framing.current = "moved";
       const screens = map.project(centre).dist(map.project(map.getCenter())) / el.clientWidth;
       map.flyTo({ center: centre, zoom: map.getZoom(), offset: offsetFor(padding), duration: moveDuration(screens), essential: true });
     }
-    return () => {
-      marker.remove();
-      setPreviewAnchor(undefined);
-    };
-  }, [map, preview]);
+  }, [map, previewMarker, preview?.lat, preview?.lng]);
 
   useEffect(() => {
     void map?.getSource<GeoJSONSource>("route")?.setData(route);
@@ -287,6 +368,11 @@ function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSe
   const [card, setCard] = useState<{ id: PlaceId; lean: "start" | "middle" | "end"; room: number }>();
   // Selecting a pin shows its card, and selecting it again closes it.
   const select = (id: PlaceId) => {
+    // While picking, a marker picks its place (spec/features/map.md, "Adding a place on the map", "From the panel").
+    if (picking) {
+      picking({ kind: "place", id });
+      return;
+    }
     const spot = spots.get(id), el = area.current;
     if (card?.id === id || !map || !spot || !el) setCard(undefined);
     else {
@@ -338,7 +424,7 @@ function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSe
 
   const pinById = new Map(pins.map((p) => [p.place.id, p]));
   return (
-    <div className={compact ? "map compact" : "map"} aria-label="Map">
+    <div className={`map${compact ? " compact" : ""}${picking ? " picking" : ""}`} aria-label="Map">
       <div ref={area} className="map-canvas" />
       {anchors.map(([id, el]) => {
         const pin = pinById.get(id);
@@ -358,7 +444,8 @@ function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSe
           id,
         );
       })}
-      {previewAnchor && createPortal(<PreviewMark />, previewAnchor)}
+      {previewMarker && createPortal(<PreviewMark />, previewMarker.getElement())}
+      <MapMenu map={map} onAddHere={drawn === "base" ? onAddHere : undefined} />
     </div>
   );
 }
