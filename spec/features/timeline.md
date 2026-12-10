@@ -26,8 +26,8 @@ On a phone:
   scrolled sideways, oldest on the left.
 - Over the top of the map, the trip's name floats between a round back button on the left and a
   round trip menu button on the right, with no bar behind it; the to-do count sits under the menu
-  button. The map's attribution button sits faintly at the map's bottom left, just above the
-  cards ([map.md](map.md), "Map provider").
+  button. The map's attribution, folded to a faint button from the start, sits at the map's bottom
+  left, just above the cards ([map.md](map.md), "Map provider").
 - Each log is a card: its cover photo fills the card, with the title, time (from the first photo to
   the last when a log has several; an end on the next date is marked "+1", and the log stays in
   its first photo's day), date shift and photo count over it. A log without photos is a plain card with the same text.

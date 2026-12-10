@@ -281,8 +281,8 @@ never depends on which service drew it.
 - **The base map needs no key.** By default it is OpenFreeMap's map, drawn in the browser with
   MapLibre GL JS. OpenFreeMap's public service has no usage limits, needs no registration, keys
   or cookies, and promises nothing about staying (checked December 2026). The attribution it
-  asks for is shown on the map at every size; on a narrow map it folds behind the map's
-  attribution button, as MapLibre does, one tap away.
+  asks for is shown on the map at every size; on a narrow map it starts folded behind
+  the map's attribution button, one tap away.
 - **Labels in the device's language.** Place names show in the device's language where the map
   has a name in it, otherwise in the place's own name.
 - **Markers and lines never need the network.** They come from the trip. When the base map

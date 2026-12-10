@@ -204,6 +204,14 @@ function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSe
     // Credited as the base map's terms ask, readable at every size: MapLibre folds it behind a
     // button on a narrow map.
     m.addControl(new AttributionControl({ customAttribution: setup.base.attribution }));
+    // MapLibre opens the folded attribution at first; on a phone it starts folded instead, a faint
+    // button one tap away, so it covers as little of the map as it can (spec/features/timeline.md, "Layout").
+    const foldAttribution = () => {
+      const attribution = el.querySelector(".maplibregl-ctrl-attrib.maplibregl-compact");
+      attribution?.classList.remove("maplibregl-compact-show");
+      attribution?.removeAttribute("open");
+    };
+    m.once("idle", foldAttribution);
 
     const insets = () => readInsets(el);
     // When the map's space changes (spec/features/map.md, "Map and timeline together"), a map

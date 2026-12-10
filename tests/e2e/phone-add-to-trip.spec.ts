@@ -144,6 +144,19 @@ test("floats the trip's name between round back and menu buttons, the to-do coun
   await shot(page, "phone-top-of-map.png");
 });
 
+// "The map's attribution button sits faintly ...": on a phone it starts folded to its button, one tap away.
+test("starts the map's attribution folded to a faint button, and shows it on a tap", async ({ page }) => {
+  await openTrip(page);
+  const credit = page.getByLabel("Toggle attribution");
+  await expect(credit).toBeVisible();
+  const text = page.locator(".maplibregl-ctrl-attrib-inner");
+  await expect(text, "folded from the start").toBeHidden();
+  const faint = await page.locator(".maplibregl-ctrl-attrib").evaluate((el) => Number(getComputedStyle(el).opacity));
+  expect(faint, "faint").toBeLessThan(0.8);
+  await credit.click();
+  await expect(text, "shown on a tap").toBeVisible();
+});
+
 // "The phone's '+' steps aside while the map is being moved by a finger ... and comes back a moment after the map settles."
 test("hides the + while the map is moved by a finger, and shows it again once the map settles", async ({ page }) => {
   await openTrip(page);
