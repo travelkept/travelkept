@@ -15,7 +15,10 @@ if (!root) throw new Error("index.html has no #root element");
 const container = root;
 
 // Before anything else, since the browser can offer install as soon as the page loads.
-watchInstallOffers();
+// In development, "/?served-at=<address>" says where the site is served, so the Android app's
+// download can be tried on localhost; the build always uses the page's own address.
+const servedAt = import.meta.env.DEV ? new URLSearchParams(location.search).get("served-at") ?? location.href : location.href;
+watchInstallOffers(servedAt);
 
 // The service worker keeps the app for offline use, in the build only, so nothing is served stale
 // in development (spec/platform.md, "Working offline"). There, "/?update-ready" shows the update

@@ -141,6 +141,16 @@ used for 7 days, but keeps an installed app's storage.
 - **Saying how to install.** Until the app is installed, the new-trip form and the trip list say
   how, above the form or the list, and the trip menu has "Install app" inside a trip. What it says
   depends on what the browser can do:
+  - A browser on Android, outside the Android app, on a site whose address says where the app is
+    downloaded: a "Get the Android app" link to the download and one line, "Photo locations are
+    kept only in the app. Trips made here stay in this browser." The phone uses the app only, so
+    this replaces Chrome's own "Install app", even when Chrome offers its prompt. In the trip menu
+    the item is "Get the Android app" and opens the link and line. The download address is derived
+    from where the site is served: on `<owner>.github.io/<repo>/` it is
+    `https://github.com/<owner>/<repo>/releases/latest/download/TravelKept.apk`, and a root site
+    `<owner>.github.io` is the repository of that name. On any other address (a custom domain,
+    localhost) there is none, so Android browsers fall through to the cases below; this keeps a
+    fork right without configuration.
   - A browser that offers its own install prompt (Chrome, Edge): an "Install app" button that
     opens it. After the user accepts, or the browser reports the app installed, the button goes.
     After the user declines, it comes back only when the browser offers again.

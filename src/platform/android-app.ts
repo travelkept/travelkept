@@ -3,6 +3,11 @@
 // answers with strings. Every message here is JSON text. Without it, every browser lacks both
 // capabilities: saving a file to Downloads, and reading photo locations.
 
+/** Whether the page runs inside the Android app: its bridge is on the page. */
+export function inAndroidApp(): boolean {
+  return bridge !== undefined;
+}
+
 /** What importing photos can know of their locations here. */
 export type PhotoLocations =
   /** The app may read them: a photo without one lost it before it reached this phone. */

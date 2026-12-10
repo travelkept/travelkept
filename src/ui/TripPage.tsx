@@ -149,7 +149,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
         { label: "Export trip", onChoose: () => { void track(exportTrip()); } },
         { label: "Delete trip", disabled: busy, onChoose: () => { setConfirmDelete(true); } },
         ...(installHint
-          ? [{ label: "Install app", onChoose: () => { if (installHint === "prompt") void promptInstall(); else setInstallSteps(true); } }]
+          ? [{ label: installHint === "get-android-app" ? "Get the Android app" : "Install app", onChoose: () => { if (installHint === "prompt") void promptInstall(); else setInstallSteps(true); } }]
           : []),
       ]}
     />
