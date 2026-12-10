@@ -1,0 +1,39 @@
+# Throwaway test APK: can an Android app read GPS from photos the user picks?
+# (spec/platform.md, "Upgrade path: a native shell"). Builds android-spike/ only; the web app's
+# checks are in verify.yml.
+name: android-spike
+
+on:
+  push:
+    branches: [pm/order-2]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android-spike
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: android-spike/package-lock.json
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - run: npm run sync
+      - run: ./gradlew assembleDebug --no-daemon --stacktrace
+        working-directory: android-spike/android
+      - uses: actions/upload-artifact@v7
+        with:
+          name: travelkept-gps-test
+          path: android-spike/android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error

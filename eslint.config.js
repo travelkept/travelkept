@@ -69,7 +69,9 @@ const uiTextSyntax = ["JSXText[value=/;/]", "Literal[value=/; /]", "TemplateElem
 }));
 
 export default tseslint.config(
-  { ignores: ["dist", "tests/fixtures"] },
+  // android-spike is a throwaway test APK with its own package.json and generated Android
+  // project, built only by .github/workflows/android-spike.yml.
+  { ignores: ["dist", "tests/fixtures", "android-spike"] },
   js.configs.recommended,
   ...tseslint.configs.strictTypeChecked,
   comments.recommended,

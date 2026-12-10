@@ -1,0 +1,138 @@
+<!doctype html>
+<!--
+  Throwaway test APK (spec/platform.md, "Upgrade path: a native shell"): can an Android app read
+  the GPS inside photos the user picks? Three ways to pick, compared side by side. Look and EXIF
+  reading follow tools/exif-test.html. Nothing is uploaded.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Photo GPS test (app)</title>
+<style>
+  :root { --bg: #fff; --fg: #111; --muted: #666; --ok: #15803d; --bad: #b91c1c; --card: #f4f4f5; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #111; --fg: #eee; --muted: #999; --ok: #4ade80; --bad: #f87171; --card: #222; }
+  }
+  body { margin: 0; padding: 16px; padding-top: max(16px, env(safe-area-inset-top)); background: var(--bg); color: var(--fg); font: 16px/1.5 system-ui, sans-serif; }
+  h1 { font-size: 20px; margin: 0 0 8px; }
+  h2 { font-size: 16px; margin: 20px 0 4px; }
+  p { color: var(--muted); margin: 0 0 8px; }
+  label, button { display: block; width: 100%; box-sizing: border-box; padding: 12px; margin: 8px 0; background: var(--card); color: var(--fg); border: 0; border-radius: 8px; text-align: center; font: inherit; cursor: pointer; }
+  input[type=file] { display: none; }
+  #device { background: var(--card); border-radius: 8px; padding: 12px; }
+  #summary { margin: 16px 0 8px; font-weight: 600; }
+  .item { background: var(--card); border-radius: 8px; padding: 12px; margin: 8px 0; word-break: break-all; }
+  .ok { color: var(--ok); } .bad { color: var(--bad); }
+  small { color: var(--muted); }
+</style>
+</head>
+<body>
+<h1>Photo GPS test (app)</h1>
+<p>Pick the same photos each way and compare whether location survives. Photos are read on this phone and never uploaded.</p>
+
+<div id="device">Loading device info…</div>
+<button id="perm">Ask for photo and location permissions</button>
+
+<h2>1. Web input (baseline)</h2>
+<p>A plain file input inside the app's web view, read with exifr.</p>
+<label>Pick with web input<input type="file" multiple accept="image/*" id="web"></label>
+
+<h2>2. Android photo picker</h2>
+<p>The system photo picker, read natively with ExifInterface.</p>
+<button id="picker">Pick with photo picker</button>
+
+<h2>3. Files picker, then MediaStore original</h2>
+<p>Asks for permissions, then opens the files picker. Each photo is turned into a MediaStore URI and read as the original.</p>
+<button id="docs">Pick with files picker</button>
+<button id="latest">Read the latest 30 photos from MediaStore</button>
+
+<div id="summary"></div>
+<div id="list"></div>
+
+<script src="vendor/capacitor.js"></script>
+<script src="vendor/exifr.js"></script>
+<script>
+const GpsProbe = capacitorExports.registerPlugin('GpsProbe');
+const list = document.getElementById('list');
+const summary = document.getElementById('summary');
+const device = document.getElementById('device');
+
+const yes = (ok) => `<span class="${ok ? 'ok' : 'bad'}">${ok ? 'granted' : 'not granted'}</span>`;
+function showDevice(info) {
+  const p = info.permissions;
+  device.innerHTML = `
+    <div><b>Android ${info.release}</b> (API ${info.sdkInt}) · ${info.device}</div>
+    <div><small>Photo picker available: ${info.photoPickerAvailable ? 'yes' : 'no'}</small></div>
+    <div>READ_MEDIA_IMAGES: ${yes(p.READ_MEDIA_IMAGES)}</div>
+    <div>READ_MEDIA_VISUAL_USER_SELECTED: ${yes(p.READ_MEDIA_VISUAL_USER_SELECTED)}</div>
+    <div>ACCESS_MEDIA_LOCATION: ${yes(p.ACCESS_MEDIA_LOCATION)}</div>
+    ${info.sdkInt < 33 ? `<div>READ_EXTERNAL_STORAGE: ${yes(p.READ_EXTERNAL_STORAGE)}</div>` : ''}`;
+}
+
+const escape = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+function show(source, photos) {
+  list.innerHTML = '';
+  let withGps = 0;
+  for (const ph of photos) {
+    const hasGps = Number.isFinite(ph.lat) && Number.isFinite(ph.lng);
+    if (hasGps) withGps++;
+    const div = document.createElement('div');
+    div.className = 'item';
+    div.innerHTML = `
+      <div><b>${escape(ph.name)}</b> <small>via ${escape(source)}</small></div>
+      <div class="${hasGps ? 'ok' : 'bad'}">${hasGps ? `GPS: ${ph.lat.toFixed(6)}, ${ph.lng.toFixed(6)}` : 'no GPS'}</div>
+      ${ph.how ? `<div><small>read: ${escape(ph.how)}</small></div>` : ''}
+      ${ph.note ? `<div><small>${escape(ph.note)}</small></div>` : ''}
+      ${ph.error ? `<div class="bad">error: ${escape(ph.error)}</div>` : ''}
+      ${ph.uri ? `<div><small>${escape(ph.uri)}</small></div>` : ''}`;
+    list.appendChild(div);
+  }
+  summary.textContent = `${source}: ${photos.length} photos, ${withGps} with GPS, ${photos.length - withGps} without`;
+}
+function fail(source, e) {
+  summary.textContent = '';
+  list.innerHTML = `<div class="item bad">${escape(source)} failed: ${escape(e?.message || e)}</div>`;
+}
+async function run(source, fn) {
+  summary.textContent = `${source}: reading…`;
+  list.innerHTML = '';
+  try {
+    const res = await fn();
+    showDevice(res.android);
+    show(source, res.photos);
+  } catch (e) { fail(source, e); }
+}
+
+GpsProbe.info().then(showDevice, (e) => { device.textContent = `Native bridge unavailable: ${e?.message || e}`; });
+document.getElementById('perm').onclick = () => GpsProbe.requestMediaPermissions().then(showDevice, (e) => fail('Permissions', e));
+document.getElementById('picker').onclick = () => run('photo picker', () => GpsProbe.pickWithPhotoPicker());
+document.getElementById('docs').onclick = () => run('files picker + MediaStore', async () => {
+  showDevice(await GpsProbe.requestMediaPermissions());
+  return GpsProbe.pickWithDocuments();
+});
+document.getElementById('latest').onclick = () => run('latest 30 in MediaStore', async () => {
+  showDevice(await GpsProbe.requestMediaPermissions());
+  return GpsProbe.latestFromMediaStore();
+});
+
+document.getElementById('web').addEventListener('change', async (ev) => {
+  const files = [...ev.target.files];
+  const photos = [];
+  for (const f of files) {
+    const ph = { name: f.name, how: `web File, ${f.type || 'no type'}, ${(f.size / 1024 / 1024).toFixed(2)} MB` };
+    try {
+      // No `pick` option: it filters out the raw GPS tags exifr needs to compute latitude/longitude.
+      const exif = await exifr.parse(f);
+      if (Number.isFinite(exif?.latitude) && Number.isFinite(exif?.longitude)) { ph.lat = exif.latitude; ph.lng = exif.longitude; }
+      else if (exif?.GPSLatitude) ph.note = `GPS fields present but zeroed (raw ${exif.GPSLatitude})`;
+      else ph.note = 'no GPS fields';
+    } catch (e) { ph.error = String(e); }
+    photos.push(ph);
+  }
+  show('web input', photos);
+  ev.target.value = '';
+});
+</script>
+</body>
+</html>
