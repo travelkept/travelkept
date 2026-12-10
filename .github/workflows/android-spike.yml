@@ -5,7 +5,7 @@ name: android-spike
 
 on:
   push:
-    branches: [pm/order-2]
+    branches: [pm/android-gps-test]
   workflow_dispatch:
 
 permissions:
