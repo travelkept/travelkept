@@ -1,6 +1,7 @@
 ---
 name: implementer
 description: Implements an agreed plan until the tests written for it pass and npm run verify succeeds. Use after spec-reviewer has checked the plan and test-designer has written the tests.
+model: sonnet
 tools: Read, Grep, Glob, Write, Edit, Bash
 ---
 
