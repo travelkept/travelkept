@@ -3,7 +3,7 @@ import {
   addButton, answerSearches, holdWrites, installWriteGate, kiyomizu, kyotoAndTokyo, openAddPlace, panel, pasteIntoField, placeField, preview, releaseWrites, searchAndPick,
   suggestion, withPlace, type FakeResult, type Stored,
 } from "./add-place-helpers";
-import { fixturePaths, holdReads, installReadGate, releaseReads, savedTrip } from "./import-helpers";
+import { chooseImport, expectAddingWaits, fixturePaths, holdReads, installReadGate, releaseReads, savedTrip } from "./import-helpers";
 import { apart, bareMapPoint, centre, mapArea, openStoredTrip, pin, settledCentre, tapMap, zoomInAt } from "./map-helpers";
 import {
   answerWhatIsAt, arashiyamaUdon, coordinates, dragBy, failWhatIsAt, focusOnMap, gestures, longPressAt, mapMenuItem, nameInput, openMapMenuAt, pickButton, relativeTo,
@@ -268,11 +268,8 @@ test("offers no map menu while photos are being imported", async ({ page }) => {
   await openTrip(page);
   await menuWorks(page);
   await holdReads(page);
-  await page.getByRole("button", { name: "Add to this trip" }).click();
-  const chooser = page.waitForEvent("filechooser");
-  await page.getByText("Import photos", { exact: true }).click();
-  await (await chooser).setFiles(fixturePaths(["gps-and-zone.jpg"]));
-  await expect(page.getByRole("button", { name: "Add to this trip" })).toBeDisabled();
+  await chooseImport(page, fixturePaths(["gps-and-zone.jpg"]));
+  await expectAddingWaits(page);
 
   await rightClickAt(page, await bareMapPoint(page));
 

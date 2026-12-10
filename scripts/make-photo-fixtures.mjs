@@ -30,6 +30,17 @@
 //   10:01  visit-a-burst.jpg      56 m north of spot A    placed          joins log A: a second burst a
 //                                                                         little more than one step of a
 //                                                                         visit away, at the same place
+//
+// Three more files are left out of the whole set, for choosing photos (spec/features/photo-import.md,
+// "Choosing photos"): a file is a photo when the browser calls it an image or its first bytes name
+// an image format, and anything else is skipped and counted, never read.
+//
+//   18:00  photo-without-extension  spot B, no file extension, so no type   placed: told by its JPEG signature
+//          clip.mp4               a video's first box (ISO-BMFF, brand isom)   not a photo: skipped
+//          notes.txt              a few lines of text                         not a photo: skipped
+//
+// The video starts as a HEIC does, with an ftyp box; only its brand tells it apart, so a reader that
+// takes every ftyp box for a photo is caught.
 import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -104,6 +115,30 @@ function heicSignature() {
   box.writeUInt32BE(0, 12); // minor version
   brands.slice(1).forEach((b, i) => box.write(b, 16 + i * 4, "latin1"));
   return Buffer.concat([box, Buffer.from("not the rest of a HEIC file. ".repeat(8))]);
+}
+
+/** The start of an MP4 video: an ftyp box of brand isom, then bytes that are not a picture. */
+function mp4Signature() {
+  const brands = ["isom", "isom", "iso2", "avc1", "mp41"];
+  const box = Buffer.alloc(8 + 4 + 4 + (brands.length - 1) * 4);
+  box.writeUInt32BE(box.length, 0);
+  box.write("ftyp", 4, "latin1");
+  box.write(brands[0], 8, "latin1");
+  box.writeUInt32BE(512, 12); // minor version
+  brands.slice(1).forEach((b, i) => box.write(b, 16 + i * 4, "latin1"));
+  return Buffer.concat([box, Buffer.from("free", "latin1"), Buffer.from("not the rest of a video. ".repeat(8))]);
+}
+
+/** Whether `bytes` start with the signature of an image format (spec/features/photo-import.md, "Choosing photos"). */
+function hasImageSignature(bytes) {
+  const head = bytes.subarray(0, 12).toString("latin1");
+  return (
+    (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) || // JPEG
+    head.startsWith("\x89PNG") || head.startsWith("GIF8") || head.startsWith("BM") ||
+    (head.startsWith("RIFF") && head.slice(8, 12) === "WEBP") ||
+    head.startsWith("II*\0") || head.startsWith("MM\0*") ||
+    (head.slice(4, 8) === "ftyp" && ["heic", "heix", "mif1", "msf1", "avif", "avis"].includes(head.slice(8, 12)))
+  );
 }
 
 // A JPEG start marker, then bytes no decoder can make a picture of.
@@ -238,6 +273,15 @@ const cases = [
   { file: "unsupported.tiff", bytes: smallTiff(), outcome: "unsupported", format: "TIFF" },
   { file: "unsupported.heic", bytes: heicSignature(), outcome: "unsupported", format: "HEIC" },
   { file: "damaged.jpg", bytes: damagedJpeg, outcome: "unreadable" },
+  {
+    // No extension, so neither a picker nor a drop gives it an image type: only its signature says it is a JPEG.
+    file: "photo-without-extension",
+    bytes: withExif(blankJpeg, { GPS: spotB, Exif: takenWithZone("18:00:00") }),
+    coords: "present", captureTime: true, zoneOffset: true, wholeSet: false,
+    outcome: "placed", todo: [], localTime: "2026-10-01 18:00:00", zone: "+08:00", zoneSource: "metadata", spot: "B", log: "no-extension",
+  },
+  { file: "clip.mp4", bytes: mp4Signature(), wholeSet: false, outcome: "not-a-photo" },
+  { file: "notes.txt", bytes: Buffer.from("Day 1: the temple, then noodles.\nDay 2: the market.\n"), wholeSet: false, outcome: "not-a-photo" },
 ];
 
 mkdirSync(outDir, { recursive: true });
@@ -248,9 +292,12 @@ for (const { file, bytes, ...expected } of cases) {
   written.set(file, bytes);
 
   // Check the file really is what the manifest claims, so the manifest cannot drift.
+  assert.equal(hasImageSignature(bytes), expected.outcome !== "not-a-photo", `${file}: an image signature exactly when it is a photo`);
   if (expected.outcome === "unsupported") {
     if (expected.format === "TIFF") assert.equal(bytes.subarray(0, 4).toString("latin1"), "II*\0", `${file}: TIFF signature`);
     else assert.equal(bytes.subarray(4, 12).toString("latin1"), "ftypheic", `${file}: HEIC signature`);
+  } else if (expected.outcome === "not-a-photo") {
+    assert.ok(!hasImageSignature(bytes), `${file}: no image signature`);
   } else if (expected.outcome === "unreadable") {
     assert.deepEqual([...bytes.subarray(0, 3)], [0xff, 0xd8, 0xff], `${file}: JPEG start marker`);
     assert.throws(() => jpeg.decode(bytes), `${file}: must not decode`);

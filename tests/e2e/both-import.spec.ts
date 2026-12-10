@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { selectLog, shownImage } from "./card-helpers";
 import { isPhone } from "./map-helpers";
-import { copyName, count, createTrip, createTripAndImport, expectCardMeta, expectedLogs, fixture, fixtureBytes, fixturePaths, imported, importFiles, logCard, logOf, spots, storedTripIds, tripName } from "./import-helpers";
+import { chooseImport, copyName, count, createTrip, emptyImport, createTripAndImport, expectCardMeta, expectedLogs, fixture, fixtureBytes, fixturePaths, imported, importFiles, logCard, logOf, spots, storedTripIds, tripName } from "./import-helpers";
 
 // Importing the fixture set (tests/fixtures/photos/manifest.json) through the file picker, as a
 // user would: spec/features/photo-import.md, "After import", "When something fails", "Duplicates".
@@ -118,10 +118,7 @@ test("shows the error when saving the import fails, and keeps the trip as it was
   await createTrip(page);
   await page.evaluate(() => Object.assign(window, { failSaving: true }));
 
-  await page.getByRole("button", { name: "Add to this trip" }).click();
-  const chooser = page.waitForEvent("filechooser");
-  await page.getByText("Import photos", { exact: true }).click();
-  await (await chooser).setFiles(fixturePaths());
+  await chooseImport(page, fixturePaths());
 
   const notice = page.getByRole("alert");
   await expect(notice).toContainText("Couldn't save the imported photos", { timeout: 30_000 });
@@ -133,7 +130,7 @@ test("shows the error when saving the import fails, and keeps the trip as it was
   // After a reload (which writes normally again) the trip has none of the photos.
   await page.reload();
   await expect(page.getByRole("heading", { name: tripName })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Add to this trip" })).toBeVisible();
+  await expect(emptyImport(page)).toBeVisible();
   await expect(page.locator("[data-log-id]")).toHaveCount(0);
 });
 
