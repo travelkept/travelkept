@@ -370,6 +370,18 @@ test("adds nothing when the same photos are imported again, and says they were a
   await expect(page.locator("[data-log-id]")).toHaveCount(logs.length);
 });
 
+// "It closes, or, when this import left something on it, opens the to-do list": to-dos an earlier
+// import left are reached from the trip page, not offered by a summary that added none.
+test("offers no to-do list after an import that added nothing to it, though the trip has some", async ({ page }) => {
+  await createTripAndImport(page);
+  await summary(page).getByRole("button", { name: "Close" }).click();
+  await expect(page.getByRole("button", { name: /^To do · / })).toBeVisible();
+
+  await importFiles(page, fixturePaths(["notes.txt"]));
+  await expect(summary(page)).toContainText("1 file skipped: not a photo");
+  await expect(summary(page)).not.toContainText("Open to-do list");
+});
+
 test("offers no to-do list when nothing needs a look", async ({ page }) => {
   await createTrip(page);
   await importFiles(page, placedPaths());

@@ -393,7 +393,10 @@ function EmptyPanel({ add }: { add: AddActions | undefined }) {
       <h2>No photos yet</h2>
       {add && (
         <>
-          <button type="button" className="primary" disabled={add.waiting} onClick={add.onImport}>Import photos</button>
+          <button type="button" className="primary" disabled={add.waiting} onClick={add.onImport}>
+            <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+            Import photos
+          </button>
           <button type="button" className="link" disabled={add.waiting} onClick={add.onAddPlace}>Add a place by hand</button>
         </>
       )}

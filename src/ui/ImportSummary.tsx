@@ -8,7 +8,8 @@ const photos = (n: number) => `${String(n)} ${plural(n, "photo", "photos")}`;
 
 /**
  * What an import did, opened by itself when it ends (spec/features/photo-import.md, "After
- * import"). `todo` is the trip's to-do count; the list is offered only when it has something.
+ * import"). `todo` is the trip's to-do count, or 0 when this import added nothing to the list, which
+ * is then not offered.
  */
 export function ImportSummary({ outcome, todo, onClose, onOpenTodo }: {
   outcome: ImportOutcome;

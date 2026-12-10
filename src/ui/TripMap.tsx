@@ -11,6 +11,7 @@ import { moveDuration } from "./map-motion";
 import { insetsClearOf, PinButton, PreviewMark, readInsets, visitText, type Insets, type LatLng, type MapPin, type Picked, type Preview } from "./map-parts";
 import { MapMenu } from "./MapMenu";
 import { PlainMap } from "./PlainMap";
+import { MapEmpty } from "./MapEmpty";
 
 // MapLibre looks for its worker beside its own module, where neither the development server nor
 // the build puts it, so it is told the address the build gave the file.
@@ -449,7 +450,7 @@ function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSe
       })}
       {previewMarker && createPortal(<PreviewMark />, previewMarker.getElement())}
       <MapMenu map={map} onAddHere={drawn === "base" ? onAddHere : undefined} />
-      {empty && <p className="map-empty">Your places will appear here</p>}
+      {empty && <MapEmpty />}
     </div>
   );
 }

@@ -15,7 +15,7 @@ import { Menu, MoreIcon } from "./Menu";
 import { downloadTrip, type OpenTrip, type TripUrls } from "./open-trip";
 import { runImport, type ImportOutcome } from "./run-import";
 import { photosByLog } from "./shown-photos";
-import { TodoList, todoCount } from "./TodoList";
+import { TodoList, addsTodo, todoCount } from "./TodoList";
 import { DeleteTripDialog } from "./TripDialogs";
 import { TripScreen, type ScreenControls } from "./TripScreen";
 import type { Track } from "./UpdateNotice";
@@ -227,7 +227,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
       {outcome && (
         <ImportSummary
           outcome={outcome}
-          todo={todo}
+          todo={addsTodo(outcome.contents.logs, outcome.contents.photos, (id) => outcome.copies.has(id)) ? todo : 0}
           onClose={() => { setOutcome(undefined); }}
           onOpenTodo={() => {
             setOutcome(undefined);

@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { timeline, type Log, type LogId, type TodoReason } from "../domain";
+import { timeline, type Log, type LogId, type Photo, type PhotoId, type TodoReason } from "../domain";
 import { dayColor, formatDate, formatTime, formatTimes, plural } from "./format";
 import type { ShownPhoto } from "./shown-photos";
 
@@ -31,6 +31,12 @@ function why(reason: TodoReason, photos: readonly ShownPhoto[]): string[] {
 }
 
 const onList = (log: Log) => (log.todo ?? []).length > 0;
+
+/** Whether an import put any of the photos it added, those `isNew` names, on the list. */
+export function addsTodo(logs: readonly Log[], photos: readonly Photo[], isNew: (id: PhotoId) => boolean): boolean {
+  const listed = new Set(logs.filter(onList).map((l) => l.id));
+  return photos.some((p) => isNew(p.id) && listed.has(p.logId));
+}
 
 /**
  * How many photos `logs` put on the list: counts of things to do count photos

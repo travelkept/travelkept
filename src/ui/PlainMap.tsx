@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { PlaceId, RouteSegment } from "../domain";
 import { fitToBox, type Box } from "./map-fit";
 import { insetsClearOf, PinButton, PreviewMark, readInsets, type MapPin, type Preview } from "./map-parts";
+import { MapEmpty } from "./MapEmpty";
 
 /**
  * The trip's places on a plain background, for a browser that cannot draw the map
@@ -66,7 +67,7 @@ export function PlainMap({ pins, segments, currentPlace, compact, onSelect, prev
       })}
       {previewAt && <PreviewMark style={{ left: `${String(previewAt.x)}px`, top: `${String(previewAt.y)}px` }} />}
       <p className="map-note">This browser can't draw the map, so places are shown on a plain background.</p>
-      {empty && <p className="map-empty">Your places will appear here</p>}
+      {empty && <MapEmpty />}
     </div>
   );
 }

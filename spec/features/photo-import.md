@@ -160,7 +160,8 @@ Import ends by saying what happened, not with a silent result.
   the import also placed photos left on the to-do list by an earlier import, it says how many. When
   coordinates were stripped by the device, it says so, with the suggestion to import from a
   desktop ("Platform limits"). When photos are left to place, it offers importing location
-  history, once that exists. It closes, or opens the to-do list.
+  history, once that exists. It closes, or, when this import left something on the to-do list,
+  opens it; what earlier imports left is reached from the trip page.
 - **A to-do list**, reachable at any time from the trip page, of what the user should look at:
   - photos with no place, where the app could not estimate one;
   - photos whose time came from the file rather than the photo;
