@@ -1,6 +1,7 @@
 ---
 name: test-designer
 description: Writes the tests for a feature from spec/ alone, before it is implemented. Use after a plan is agreed and before implementation starts.
+model: opus
 tools: Read, Grep, Glob, Write, Edit, Bash
 ---
 

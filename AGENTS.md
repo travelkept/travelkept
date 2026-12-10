@@ -58,6 +58,10 @@ Every change that ends in a pull request follows `/feature-flow <what to build>`
 whose description `pr-reviewer` checks until no finding remains that the main session agrees with. Small changes run only the last
 steps. The agents are in `.claude/agents/`.
 
+What to build next is settled with `/pm` (`.claude/skills/pm/SKILL.md`): it keeps the list in
+the Alpha issue, has `designer` prototype what the user will see, asks the user a few questions
+on the prototype, and hands each settled line to `/feature-flow`.
+
 ## Commands
 
 | Command | Does |

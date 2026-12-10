@@ -1,6 +1,7 @@
 ---
 name: pr-reviewer
 description: Reads an open pull request's title and description as a reviewer would, and checks every line is true, clear and short, the description follows the skimmable shape in AGENTS.md, the Tested list covers the tests, and changed screens have screenshots. Use after a pull request is opened or its description changes. Never edits.
+model: sonnet
 tools: Read, Grep, Glob, Bash
 ---
 

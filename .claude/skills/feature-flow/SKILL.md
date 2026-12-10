@@ -13,6 +13,11 @@ user. Agents start with no context, so every brief names the spec files and sect
 and the files involved. Treat an agent's report as a claim: check it against the code before
 acting on it or repeating it. Each step has a "done when"; do not move on before it holds.
 
+When the change comes from `/pm`, it arrives with the user's decisions, settled on a prototype.
+Pass that list to spec-reviewer at steps 1 and 4, and do not reopen a decision without asking.
+Show the user decisions and results, never a spec diff or a plan to read (`/pm`, "Talking to the
+user").
+
 ## 1. Plan
 
 Read the spec sections the change touches (`spec/README.md` lists them). Write the plan: what
@@ -22,8 +27,10 @@ the tests it needs (end-to-end first, at phone and desktop sizes), and what is o
 Hand the plan to **spec-reviewer**, naming the spec files and sections. Revise for every
 finding that holds; for one you reject, say why.
 
-Done when: spec-reviewer has nothing left you agree with. **Stop and show the user** the plan,
-the findings you rejected, and any question the spec leaves open; wait for their go-ahead.
+Done when: spec-reviewer has nothing left you agree with. **Stop and ask the user** about any
+question the spec leaves open and any finding you rejected that changes what they will see, in a
+few lines; wait for their go-ahead. If the user's decisions already settle everything, say so in
+one line and go on.
 
 ## 2. Tests first
 
@@ -43,13 +50,15 @@ wrong, decide against the spec; change a test only when the spec says the test i
 
 Hand the finished change to **spec-reviewer** for its coverage audit.
 
-Done when: every case the spec distinguishes has a test, or the user has agreed to defer it. Gaps
-go back through step 2 and 3.
+Done when: every case the spec distinguishes, and every decision the user made, has a test or
+the user has agreed to defer it, and no test checks a case the spec does not describe and that
+cannot happen. Gaps go back through step 2 and 3.
 
 ## 5. Evidence
 
-Look at the end-to-end screenshots of every changed screen at phone and desktop sizes. Fix what
-looks wrong, with a check that would have caught it. Run `npm run verify` again.
+Look at the end-to-end screenshots of every changed screen at phone and desktop sizes, beside
+the prototype if there was one. Fix what looks wrong, with a check that would have caught it. Run
+`npm run verify` again.
 
 **Stop and ask the user** before committing or opening the pull request.
 
@@ -70,8 +79,9 @@ user what remains.
 
 ## 8. Report
 
-Tell the user, briefly: the pull request link, what changed for a user, what was deferred, and
-anything an agent flagged that you decided against.
+Tell the user, briefly: the pull request link, what changed for a user, what was deferred,
+anything an agent flagged that you decided against, and a short list of what to try by hand on a
+phone.
 
 ## Small changes
 
