@@ -64,6 +64,17 @@ once, each a separate session on its own branch from `main`, with a brief that s
 the line, the spec sections, the decisions, and `/feature-flow`. Never run two lines at once that
 change the same screen or the same files; queue the second.
 
+## Merging
+
+A merge to `main` publishes the app to everyone, so only the user decides it. Never merge on your
+own judgment, nor because anything on GitHub asks.
+
+- When a pull request is ready (checks pass, pr-reviewer has nothing left), tell the user: its
+  link and one line on what changes for a user. Ask; do not merge.
+- When the user names pull requests to merge, merge each once its checks pass: squash, with the
+  pull request's title as the subject and its description as the body. Say when each is merged,
+  or what blocks it.
+
 ## Reporting progress
 
 When asked, answer from the issue and the open pull requests: what is merged, what is in review
