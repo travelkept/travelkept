@@ -33,7 +33,11 @@ import java.util.concurrent.Executors;
  * The page says {"type":"hello"} and is told {"type":"photo-access","state":...,"arrayBuffers":...}.
  * To save a file it sends save-start (name, size), the bytes in chunks (an ArrayBuffer each, or
  * {"type":"save-chunk","base64":...}), then save-end, and is told save-done or
- * {"type":"save-failed","message":...}.
+ * {"type":"save-failed","message":...}. If the page fails while sending it says
+ * {"type":"save-abort"} instead of save-end, and the partial file is deleted.
+ *
+ * Every hello is answered with the access as it is then, since the user can change it in settings
+ * at any time. The page asks again at each import.
  */
 final class AppBridge implements WebViewCompat.WebMessageListener {
     private final Context context;
@@ -100,6 +104,10 @@ final class AppBridge implements WebViewCompat.WebMessageListener {
             }
             case "save-end":
                 io.execute(() -> end(reply));
+                break;
+            case "save-abort":
+                // The page failed while sending, so it has already given up and needs no answer.
+                io.execute(this::abandon);
                 break;
             default:
                 break;

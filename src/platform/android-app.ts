@@ -14,9 +14,6 @@ export type PhotoLocations =
 
 /** The most file bytes in one chunk, which keeps each message small whatever the file's size. */
 const CHUNK_LIMIT = 512 * 1024;
-/** How long the app has to answer the page's hello before the page goes on without it. */
-const HELLO_TIMEOUT_MS = 3000;
-
 /** The object `WebViewCompat.addWebMessageListener` puts on the page. */
 interface Bridge extends EventTarget {
   postMessage: (message: string | ArrayBuffer) => void;
@@ -33,22 +30,28 @@ type Reply = { type: "photo-access"; state: "granted" | "limited" | "refused"; a
 // Other areas' unit tests load this module where there is no page, hence no app.
 const bridge = typeof window === "undefined" ? undefined : window.TravelKeptAndroid;
 
-interface Greeting {
+interface Access {
   locations: PhotoLocations;
   arrayBuffers: boolean;
 }
 
-/** An app that never answers is treated as one that can do nothing, so the page is never stuck on it. */
-const unanswered: Greeting = { locations: "lost-on-this-device", arrayBuffers: false };
-
+/** Everyone waiting on an answer to a request, oldest first, since the app answers in order. */
+const waiting: ((access: Access) => void)[] = [];
 let settleSave: { resolve: () => void; reject: (e: Error) => void } | undefined;
-let greeted: Promise<Greeting> = Promise.resolve(unanswered);
+
+/** Asks the app what it may do with photo locations now: the user can change it in settings at any time. */
+function askAccess(app: Bridge): Promise<Access> {
+  return new Promise<Access>((resolve) => {
+    waiting.push(resolve);
+    app.postMessage(JSON.stringify({ type: "hello" }));
+  });
+}
+
+// Asked once as the page starts, which also tells the page how the app takes file bytes. The app
+// always answers, so nothing waits on a timeout.
+let startup: Promise<Access> | undefined;
 
 if (bridge) {
-  let greet: (g: Greeting) => void = () => undefined;
-  greeted = new Promise<Greeting>((resolve) => { greet = resolve; });
-  const timer = setTimeout(() => { greet(unanswered); }, HELLO_TIMEOUT_MS);
-
   bridge.addEventListener("message", (event) => {
     const data: unknown = (event as MessageEvent).data;
     if (typeof data !== "string") return;
@@ -60,20 +63,23 @@ if (bridge) {
       return;
     }
     if (reply.type === "photo-access") {
-      clearTimeout(timer);
-      greet({ locations: reply.state === "granted" ? "kept" : "allow-in-settings", arrayBuffers: reply.arrayBuffers });
+      waiting.shift()?.({ locations: reply.state === "granted" ? "kept" : "allow-in-settings", arrayBuffers: reply.arrayBuffers });
     } else if (reply.type === "save-done") {
       settleSave?.resolve();
     } else {
       settleSave?.reject(new Error(reply.message));
     }
   });
-  bridge.postMessage(JSON.stringify({ type: "hello" }));
+  startup = askAccess(bridge);
 }
 
-/** What importing photos can know of their locations on this device (spec/platform.md, "The Android app"). */
+/**
+ * What importing photos can know of their locations on this device, asked afresh each time so a
+ * change made in Android's settings shows at the next import (spec/platform.md, "The Android app").
+ */
 export async function photoLocations(): Promise<PhotoLocations> {
-  return (await greeted).locations;
+  if (!bridge) return "lost-on-this-device";
+  return (await askAccess(bridge)).locations;
 }
 
 const toBase64 = (bytes: Uint8Array): string => {
@@ -82,19 +88,29 @@ const toBase64 = (bytes: Uint8Array): string => {
   return btoa(binary);
 };
 
-/** Hands the file to the app in chunks, and resolves when the app says it is saved. */
+/**
+ * Hands the file to the app in chunks, and resolves when the app says it is saved. When the page
+ * itself fails while sending, the app is told to throw the partial file away, and the failure is
+ * the one thrown.
+ */
 async function saveThroughApp(app: Bridge, name: string, blob: Blob): Promise<void> {
-  const { arrayBuffers } = await greeted;
+  const arrayBuffers = (await startup)?.arrayBuffers ?? false;
   const saved = new Promise<void>((resolve, reject) => { settleSave = { resolve, reject }; });
-  // Never left unhandled if posting fails before anything awaits it.
+  // Never left unhandled if sending fails before anything awaits it.
   saved.catch(() => undefined);
-  app.postMessage(JSON.stringify({ type: "save-start", name, size: blob.size }));
-  for (let at = 0; at < blob.size; at += CHUNK_LIMIT) {
-    const chunk = await blob.slice(at, at + CHUNK_LIMIT).arrayBuffer();
-    if (arrayBuffers) app.postMessage(chunk);
-    else app.postMessage(JSON.stringify({ type: "save-chunk", base64: toBase64(new Uint8Array(chunk)) }));
+  try {
+    app.postMessage(JSON.stringify({ type: "save-start", name, size: blob.size }));
+    for (let at = 0; at < blob.size; at += CHUNK_LIMIT) {
+      const chunk = await blob.slice(at, at + CHUNK_LIMIT).arrayBuffer();
+      if (arrayBuffers) app.postMessage(chunk);
+      else app.postMessage(JSON.stringify({ type: "save-chunk", base64: toBase64(new Uint8Array(chunk)) }));
+    }
+    app.postMessage(JSON.stringify({ type: "save-end" }));
+  } catch (e) {
+    settleSave = undefined;
+    app.postMessage(JSON.stringify({ type: "save-abort" }));
+    throw e;
   }
-  app.postMessage(JSON.stringify({ type: "save-end" }));
   await saved;
 }
 

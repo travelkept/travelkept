@@ -218,6 +218,25 @@ test("disables Reload until the app says the export is saved", async ({ page }) 
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
+// spec/features/trips.md, "Deleting a trip": a trip with an export running cannot be deleted, and
+// an export in the app runs until the app says the file is saved.
+test("does not offer Delete while the app's save is pending, and does again once it is saved", async ({ page }) => {
+  const deleteItem = page.getByRole("button", { name: "Delete trip", exact: true });
+  await runInApp(page, { save: "hold" });
+  await openTrip(page);
+  await exportFromTripMenu(page);
+  await savedFile(page);
+
+  await page.getByRole("button", { name: "Trip menu" }).click();
+  await expect(deleteItem).toBeVisible();
+  await expect(deleteItem).toBeDisabled();
+  await page.keyboard.press("Escape");
+
+  await releaseSave(page);
+  await page.getByRole("button", { name: "Trip menu" }).click();
+  await expect(deleteItem).toBeEnabled();
+});
+
 // The existing browser path stays as it was: a plain page with no bridge still downloads.
 test("still downloads the export in a browser, with no bridge", async ({ page }) => {
   await openTrip(page);

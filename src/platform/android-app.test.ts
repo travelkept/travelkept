@@ -127,15 +127,17 @@ describe("photoLocations", () => {
     await expect(platform.photoLocations()).resolves.toBe(answer);
   });
 
-  test("asks the app once, however often it is asked", async () => {
-    const bridge = app({ state: "granted" });
+  test("asks the app at each import, so a change made in Android's settings shows at the next one", async () => {
+    const bridge = app({ state: "refused" });
     const platform = await load(bridge);
 
-    await platform.photoLocations();
-    await platform.photoLocations();
+    await expect(platform.photoLocations()).resolves.toBe("allow-in-settings");
+    bridge.options.state = "granted";
+    await expect(platform.photoLocations()).resolves.toBe("kept");
     await platform.saveDownload("a.zip", new Blob([bytes(10)]));
 
-    expect(bridge.types().filter((t) => t === "hello")).toEqual(["hello"]);
+    // Once as the page started, then once for each question, and none for a save.
+    expect(bridge.types().filter((t) => t === "hello")).toEqual(["hello", "hello", "hello"]);
   });
 });
 
@@ -231,5 +233,22 @@ describe("saveDownload in the app", () => {
 
     bridge.options.save = "done";
     await expect(platform.saveDownload("b.zip", new Blob([bytes(100, 3)]))).resolves.toBeUndefined();
+  });
+
+  test("tells the app to drop the partial file when the page fails while sending, and rejects with that failure", async () => {
+    const bridge = app();
+    const platform = await load(bridge);
+    class Unreadable extends Blob {
+      override slice(): Blob {
+        const failing = new Blob([]);
+        failing.arrayBuffer = () => Promise.reject(new Error("read failed (test)"));
+        return failing;
+      }
+    }
+
+    await expect(platform.saveDownload("a.zip", new Unreadable([bytes(2000)]))).rejects.toThrow("read failed (test)");
+
+    const types = bridge.types().filter((t) => t !== "hello");
+    expect(types).toEqual(["save-start", "save-abort"]);
   });
 });

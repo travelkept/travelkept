@@ -11,8 +11,8 @@ final class PhotoAccess {
 
     /**
      * "granted" when photos come with their locations, "limited" when only some access is given
-     * (selected photos only, or photos without locations), and "refused" when none is. Read at the
-     * time of asking, since the user can change it in settings at any time.
+     * (selected photos only, or photos without locations), and "refused" when none is. Read afresh at
+     * each request, since the user can change it in settings at any time.
      */
     static String state(Context context) {
         boolean location = granted(context, Manifest.permission.ACCESS_MEDIA_LOCATION);

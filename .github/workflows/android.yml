@@ -29,17 +29,21 @@ jobs:
           distribution: temurin
           java-version: 21
       # The runner's own Android SDK is used. The site the app opens is the repository's variable
-      # ANDROID_SITE_URL when set, so a fork's app opens the fork's copy.
+      # ANDROID_SITE_URL when set, else this repository's own Pages address, so a fork's app opens
+      # the fork's copy and never the main project's. The host is lowercased as browsers do.
       - name: Build the debug app
         working-directory: android
         env:
-          SITE_URL: ${{ vars.ANDROID_SITE_URL }}
-        run: ./gradlew assembleDebug ${SITE_URL:+-PsiteUrl="$SITE_URL"}
+          SITE_VARIABLE: ${{ vars.ANDROID_SITE_URL }}
+          OWNER: ${{ github.repository_owner }}
+          REPOSITORY: ${{ github.event.repository.name }}
+        run: ./gradlew assembleDebug -PsiteUrl="${SITE_VARIABLE:-https://${OWNER,,}.github.io/${REPOSITORY}/}"
 
   # Secrets cannot be read in a job's `if`, so a step reads one into its environment and reports
   # only whether it is set.
   signing:
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    # Only main publishes. A manual run from another branch builds the debug app only.
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     outputs:
       present: ${{ steps.check.outputs.present }}
@@ -71,12 +75,14 @@ jobs:
       - name: Build the signed app
         working-directory: android
         env:
-          SITE_URL: ${{ vars.ANDROID_SITE_URL }}
+          SITE_VARIABLE: ${{ vars.ANDROID_SITE_URL }}
+          OWNER: ${{ github.repository_owner }}
+          REPOSITORY: ${{ github.event.repository.name }}
           ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/release.jks
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: ./gradlew assembleRelease -PversionCode=${{ github.run_number }} ${SITE_URL:+-PsiteUrl="$SITE_URL"}
+        run: ./gradlew assembleRelease -PversionCode=${{ github.run_number }} -PsiteUrl="${SITE_VARIABLE:-https://${OWNER,,}.github.io/${REPOSITORY}/}"
       # The file keeps one name, so the latest release always has the same download link:
       # https://github.com/<owner>/<repository>/releases/latest/download/TravelKept.apk
       - name: Publish the release

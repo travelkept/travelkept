@@ -52,7 +52,7 @@ export interface BridgeRecord {
 declare global {
   interface Window {
     /** The fake bridge's record and controls, for the test to read back. */
-    fakeBridge?: BridgeRecord & { release: () => void };
+    fakeBridge?: BridgeRecord & { release: () => void; setState: (state: BridgeOptions["state"]) => void };
   }
 }
 
@@ -135,6 +135,10 @@ export async function runInApp(page: Page, options: Partial<BridgeOptions> = {})
 
       Object.defineProperty(window, "TravelKeptAndroid", { value: new Bridge(), configurable: true });
       window.fakeBridge = Object.assign(record as BridgeRecord, {
+        /** The user changes the permission in Android's settings; the page is not reloaded. */
+        setState: (state: "granted" | "limited" | "refused") => {
+          settings.state = state;
+        },
         release: () => {
           const reply = held;
           held = undefined;

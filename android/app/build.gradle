@@ -2,7 +2,8 @@ plugins {
     id 'com.android.application'
 }
 
-// The site the app opens. A fork builds its own with -PsiteUrl=https://<its-pages-address>/.
+// The site the app opens, for a local build. CI always passes its own repository's address with
+// -PsiteUrl, so a fork's app never opens the main project's copy.
 def siteUrl = (findProperty('siteUrl') ?: 'https://travelkept.github.io/travelkept/').toString()
 
 android {

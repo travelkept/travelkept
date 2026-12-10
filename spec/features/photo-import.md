@@ -174,7 +174,9 @@ Import ends by saying what happened, not with a silent result.
   together. Each row is a log: its photos large enough to recognise (up to four tiles in one square, the
   fourth saying "+N" when there are more, so every row is the same height), its day and time, and why it is
   there in words, never only as a badge, in the words of the group it is in (a log on the list for two reasons shows in both groups, each with its own reason): photos whose
-  coordinates the device stripped say so in the "no place" group. Counts of things to do, on the
+  coordinates the device stripped say so in the "no place" group, in the words of the summary's
+  note: "Location removed by the phone", or, in the Android app with access to all photos,
+  "Location removed before it reached this phone". Counts of things to do, on the
   trip page and in the summary, count photos, whether or not their copies have loaded; a log on
   the list with no photos (one a newer app wrote) counts as one. A reason this version of the app does not know, written by a newer one,
   shows in a plain "to do" group. Within a group, rows run in time order. Once location history exists,
@@ -252,7 +254,9 @@ is kept as well is the user's choice, from two modes:
     locations from browsers. Import them from a computer to keep theirs."
   - **In the Android app with access to all photos:** "Location was removed from 2 photos before
     they reached this phone." The app can read locations, so these photos lost theirs earlier,
-    such as in a chat app.
+    such as in a chat app. The to-do list says "Location removed before it reached this phone".
+    The app is asked at each import, and again when the to-do list opens, so a change made in
+    Android's settings applies at once.
   - **In the Android app with access refused or limited to chosen photos:** "Location was
     removed from 2 photos. Allow TravelKept to access all photos in Android settings, then
     import again."

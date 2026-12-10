@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import type { PhotoLocations } from "../platform";
 import { timeline, type Log, type LogId, type Photo, type PhotoId, type TodoReason } from "../domain";
 import { dayColor, formatDate, formatTime, formatTimes, plural } from "./format";
 import type { ShownPhoto } from "./shown-photos";
@@ -16,12 +17,12 @@ const groups: { reason: TodoReason; title: string }[] = [
  * Why a log is on the list, in words, never only as a badge: one line per reason its photos have.
  * Photos without a place say whether the device removed their location or they never had one.
  */
-function why(reason: TodoReason, photos: readonly ShownPhoto[]): string[] {
+function why(reason: TodoReason, photos: readonly ShownPhoto[], locations: PhotoLocations): string[] {
   switch (reason) {
     case "no-place": {
       const stripped = photos.some((p) => p.coords === "stripped");
       const absent = photos.length === 0 || photos.some((p) => p.coords !== "stripped");
-      return [...(stripped ? ["Location removed by the phone"] : []), ...(absent ? ["No location"] : [])];
+      return [...(stripped ? [locations === "kept" ? "Location removed before it reached this phone" : "Location removed by the phone"] : []), ...(absent ? ["No location"] : [])];
     }
     case "time-from-file":
       return ["No time in the photo, so the time the file was saved is used"];
@@ -55,10 +56,12 @@ export const todoCount = (logs: readonly Log[], photos: PhotosByLog) => photoCou
  * user, one row per log with all its photos, grouped by reason, each group in time order. For
  * reading until editing exists.
  */
-export function TodoList({ tripName, logs, photos, onBack }: {
+export function TodoList({ tripName, logs, photos, locations, onBack }: {
   tripName: string;
   logs: Log[];
   photos: PhotosByLog;
+  /** What this device lets an import know of locations, which words the reason for a removed one. */
+  locations: PhotoLocations;
   onBack: () => void;
 }) {
   // Days are numbered over the whole trip, so a row says the same day as the timeline.
@@ -92,7 +95,7 @@ export function TodoList({ tripName, logs, photos, onBack }: {
                   const own = photos[log.id] ?? [];
                   // Only this group's reason: each group answers why the row is in it, and a log on
                   // the list for two reasons already shows in both groups.
-                  const reasons = why(reason, own);
+                  const reasons = why(reason, own, locations);
                   return (
                     <li key={log.id} className="todo-row">
                       <PhotoMosaic photos={own} />

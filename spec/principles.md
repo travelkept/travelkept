@@ -81,8 +81,8 @@ change; otherwise it goes on a to-do list.
 ### Web first, native optional
 
 The app is a web app, installed to the home screen. A native app exists only to reach capabilities
-a browser cannot (today, reading photo location on Android, and saving a file to the phone's
-Downloads). It wraps the same app and adds nothing else; a feature that works only in the native
+a browser cannot (today, reading photo location on Android), and what its own page cannot do
+inside it (saving a file to the phone's Downloads). It wraps the same app and adds nothing else; a feature that works only in the native
 app is a bug. See [platform.md](platform.md).
 
 Example: bulk photo import works in any browser. On Android the browser cannot see photo

@@ -74,15 +74,39 @@ test("keeps the browser's wording, suggesting a computer, when there is no app a
   await expect(summary(page)).not.toContainText("TravelKept");
 });
 
-// The bridge protocol: the page says hello once, whatever the user does after.
-test("greets the app once when it opens, not again on importing", async ({ page }) => {
+// The to-do list words a removed location as the summary does, by what the app may read.
+test("says on the to-do list that the location was removed before it reached the phone, when the app may read them", async ({ page }) => {
   await runInApp(page, { state: "granted" });
+  await createTrip(page);
+  await importFiles(page, strippedPhotos());
+
+  await summary(page).getByRole("button", { name: /^Open to-do list/ }).click();
+
+  const todo = page.getByRole("heading", { name: "To do", exact: true }).locator("xpath=ancestor::section[1]");
+  await expect(todo).toContainText("Location removed before it reached this phone");
+  await expect(todo).not.toContainText("by the phone");
+  await page.screenshot({ path: test.info().outputPath("app-todo-kept.png"), animations: "disabled" });
+});
+
+// The bridge protocol: the page greets the app as it starts, then asks again at each import, so a
+// grant made in Android's settings shows at the next import with no reload.
+test("asks the app again at each import and uses the newer answer", async ({ page }) => {
+  await runInApp(page, { state: "refused" });
   await createTrip(page);
   await expect(page.getByRole("heading", { name: tripName })).toBeVisible();
   await expect.poll(() => postedTypes(page)).toEqual(["hello"]);
 
   await importFiles(page, strippedPhotos());
+  await expect(note(page)).toContainText("Allow TravelKept to access all photos in Android settings");
+  expect(await postedTypes(page)).toEqual(["hello", "hello"]);
+  await summary(page).getByRole("button", { name: "Close" }).click();
 
-  await expect(note(page)).toBeVisible();
-  expect(await postedTypes(page)).toEqual(["hello"]);
+  // The user allows all photos in settings and comes back to the page, which is not reloaded.
+  await page.evaluate(() => { window.fakeBridge?.setState("granted"); });
+  const another = test.info().outputPath("gps-zeroed-third.jpg");
+  writeFileSync(another, Buffer.concat([fixtureBytes("gps-zeroed.jpg"), Buffer.from("a third photo")]));
+  await importFiles(page, [another]);
+
+  await expect(note(page)).toHaveText("Location was removed from 1 photo before it reached this phone.");
+  expect(await postedTypes(page)).toEqual(["hello", "hello", "hello"]);
 });

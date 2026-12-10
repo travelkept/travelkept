@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { addPlaceLog, timeline, type LogId, type Photo, type PlaceId } from "../domain";
 import { promptInstall, type PhotoLocations } from "../platform";
 import type { ReadPhoto } from "../providers";
@@ -60,7 +60,9 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
   const [trip, setTrip] = useState(opened);
   const [progress, setProgress] = useState<{ done: number; total: number } | undefined>();
   const [outcome, setOutcome] = useState<ImportOutcome | undefined>();
-  const [locations, setLocations] = useState<PhotoLocations>("lost-on-this-device");
+  // What this device lets an import know of locations: asked at each import and each opening of
+  // the to-do list, never remembered, so a change in Android's settings shows at once.
+  const [locations, setLocations] = useState<PhotoLocations | undefined>();
   const [showTodo, setShowTodo] = useState(false);
   const installHint = useInstallHint();
   const [installSteps, setInstallSteps] = useState(false);
@@ -77,6 +79,11 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
   const shown = useMemo(() => photosByLog(contents.photos, trip.photos), [contents.photos, trip.photos]);
   const view = useMemo(() => ({ name: contents.trip.name, places: contents.places, logs: contents.logs, photos: shown }), [contents, shown]);
   const todo = todoCount(contents.logs, shown);
+
+  useEffect(() => {
+    if (!showTodo) return;
+    void services.photoLocations().then(setLocations);
+  }, [showTodo, services]);
 
   const importFiles = async (files: File[], readErrors: unknown[] = []) => {
     // A drop with no files goes straight to the summary, with no count to show.
@@ -195,8 +202,10 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
     </button>
   );
 
-  const panel = showTodo ? (
-    <TodoList tripName={contents.trip.name} logs={contents.logs} photos={shown} onBack={() => { setShowTodo(false); }} />
+  // Shown once the device has said what it lets the import know, since the list's words for a
+  // removed location depend on it.
+  const panel = showTodo && locations ? (
+    <TodoList tripName={contents.trip.name} logs={contents.logs} photos={shown} locations={locations} onBack={() => { setShowTodo(false); setLocations(undefined); }} />
   ) : undefined;
 
   return (
@@ -235,7 +244,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
       {outcome && (
         <ImportSummary
           outcome={outcome}
-          locations={locations}
+          locations={locations ?? "lost-on-this-device"}
           todo={addsTodo(outcome.contents.logs, outcome.contents.photos, (id) => outcome.copies.has(id)) ? todo : 0}
           onClose={() => { setOutcome(undefined); }}
           onOpenTodo={() => {

@@ -74,8 +74,8 @@ Consequences:
 
 ## The Android app
 
-A native Android app around the site, for phone-side bulk import with coordinates and for saving
-files, which a browser on Android cannot do. It is the way to use the app on an Android phone.
+A native Android app around the site, for phone-side bulk import with coordinates, which a
+browser on Android cannot do, and for saving files, which the app's own page cannot do. It is the way to use the app on an Android phone.
 
 - **What it is.** One screen showing the live site full screen, with no browser bar. Pages of the
   site stay in the app. Links to other sites, such as map attribution and place links, open in
@@ -92,16 +92,18 @@ files, which a browser on Android cannot do. It is the way to use the app on an 
   Afterwards the user changes it in Android's settings. "Allow all" is what gives locations;
   choosing only some photos, or refusing, does not.
 - **Its capabilities.** The page reaches the app through one bridge, and only the site's own
-  pages may. The bridge has two capabilities, each of which a browser lacks:
+  pages may. The bridge has two capabilities, one a browser lacks and one the app's page lacks:
   - **Reporting photo-location access**: whether the app may read photo locations, may not, or
-    may only for some photos. A browser has no such permission and cannot be granted one
-    ("The Android photo-location limit"), so every browser answers that locations are lost on
-    this device. The import summary words its note by the answer
+    may only for some photos, read at each import so a change made in Android's settings shows at
+    the next one. A browser has no such permission and cannot be granted one ("The Android
+    photo-location limit"), so every browser answers that locations are lost on this device. The
+    import summary and the to-do list word their notes by the answer
     ([photo-import.md](features/photo-import.md), "Platform limits").
   - **Saving a file to Downloads**: the app saves an export under its name and Android says
-    "Saved to Downloads". A browser's download does not work inside an app's embedded page. The
-    page sends the file in pieces, so a large export neither freezes the page nor must fit in one
-    message, and learns whether the save succeeded, so a failure is shown
+    "Saved to Downloads". In the app this replaces the browser's download, which does nothing
+    inside an app's embedded page. The page sends the file in pieces, so a large export neither
+    freezes the page nor must fit in one message, and learns whether the save succeeded, so a
+    failure is shown. A save the page abandons part-way leaves no partial file
     ([trips.md](features/trips.md), "Exporting a trip").
 - **Its own storage.** The app keeps its trips apart from Chrome's, so trips move over once, by
   export in the browser and import in the app. No trip is moved automatically.
@@ -204,7 +206,10 @@ way, at its own address; it is a first-class way to run the app.
 - **The address is where the trips are.** Trips stay with the origin they were made on, so a
   copy that moves to a new address leaves them behind, and the Android app keeps its own storage
   too. Export and import move trips between them ([trips.md](features/trips.md), "Exporting a trip").
-  The app opens the address its build names, which a fork sets to its own copy. The address is settled before the app is
+  The app opens the address its build names. A build in a fork's continuous integration names
+  that fork's own copy, which is `https://<owner>.github.io/<repository>/` unless the fork sets
+  its own address, and never the main project's. Only a build on the developer's own machine
+  defaults to the main project's. The address is settled before the app is
   announced widely.
 - **Any path works.** The app refers to its own files by relative paths, so it runs at an
   origin's root or in a folder of it, without knowing which.
