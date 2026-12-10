@@ -78,6 +78,10 @@ test("puts the empty trip's panel in the timeline column, beside the map and und
   expect(panel.y, "under the title").toBeGreaterThanOrEqual(heading.y + heading.height);
   // It fills the column down to the window's bottom, so no map shows under it, and its button keeps its size.
   expect(panel.y + panel.height, "down to the bottom").toBeGreaterThanOrEqual((page.viewportSize()?.height ?? 0) - 1);
-  expect((await box(emptyImport(page))).height, "a button, not a block").toBeLessThan(80);
+  const button = await box(emptyImport(page));
+  expect(button.height, "a button, not a block").toBeLessThan(80);
+  // Its button sits in the middle of the column, as the design shows, not at its top.
+  expect(Math.abs(button.y + button.height / 2 - (panel.y + panel.height / 2)), "in the middle").toBeLessThan(panel.height / 6);
+  expect(button.width, "a pill, not the column's width").toBeLessThan(panel.width / 2);
   await expect(addControl(page)).toBeHidden();
 });

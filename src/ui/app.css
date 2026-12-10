@@ -199,7 +199,7 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 .map-empty { position: absolute; left: 50%; top: 40%; transform: translateX(-50%); margin: 0; padding: 6px 14px; border-radius: 14px; background: rgba(255, 255, 255, 0.85); color: var(--muted); font-size: 14px; pointer-events: none; }
 /* The trip with no logs: one place to start, where the cards would be. */
 .empty-panel { position: absolute; z-index: 2; left: 0; right: 0; bottom: 0; box-sizing: border-box; display: flex; flex-direction: column; align-items: stretch; gap: 12px; padding: 20px 16px 24px; border-radius: 20px 20px 0 0; background: var(--surface); box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.12); }
-.empty-panel h2 { font-size: 20px; }
+.empty-panel h2 { font-size: 20px; text-align: center; }
 .empty-panel .link { align-self: center; min-height: 44px; padding: 0 12px; border: 0; background: transparent; color: var(--current); font-weight: 600; text-decoration: underline; cursor: pointer; }
 .empty-panel .link:disabled { color: var(--muted); cursor: default; opacity: 0.55; }
 /* Over the whole window while files are dragged over a trip that can take them. */
@@ -278,8 +278,9 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 
 @media (min-width: 900px) {
   .trip-tools { top: 16px; right: 16px; }
-  .empty-panel { grid-area: strip; position: static; z-index: auto; align-self: stretch; justify-content: flex-start; border-radius: 0; box-shadow: none; border-right: 1px solid #e4e4e0; padding: 16px; }
+  .empty-panel { grid-area: strip; position: static; z-index: auto; align-self: stretch; justify-content: center; border-radius: 0; box-shadow: none; border-right: 1px solid #e4e4e0; padding: 16px; }
   .empty-panel > * { flex: none; }
+  .empty-panel .primary { align-self: center; padding: 0 32px; }
   .map-empty { top: 50%; }
   /* Beside the map, in the timeline's place. */
   .todo { grid-area: strip; position: static; z-index: auto; padding: 16px 16px 0; border-right: 1px solid #e4e4e0; }
