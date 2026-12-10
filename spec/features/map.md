@@ -163,8 +163,8 @@ in for it ("Map provider"); if that happens while picking, picking stops and say
 where only the areas seen before are kept, an area never seen shows blank, and the user sees it.
 Like "Add a place", it is not offered in the read-only view or the demo, or while the trip has
 work running. The map's menu is not offered while the "Add a place" panel is open: on its
-confirm step the preview pin is dragged instead. The map never rotates (neither a right-drag nor a
-two-finger turn), so a right-drag cannot be mistaken for a right-click.
+confirm step the preview pin is dragged instead. The map never rotates (not by a right-drag, a
+two-finger turn or Shift and an arrow key), so a right-drag cannot be mistaken for a right-click.
 
 - **From the map**: a right-click, or a long press on a touch screen, on the map (not on a
   marker) opens a small menu at that spot with "Add a place here". A plain click or tap stays
