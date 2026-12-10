@@ -85,7 +85,9 @@ test("imports photos dropped on an empty trip's map, as Import photos would", as
   await expect(summary(page)).toContainText("4 on the map");
   await expect(summary(page)).not.toContainText("skipped");
   await expect(dropOverlay(page)).toBeHidden();
-  expect((await progressSeen(page)).every((p) => p.endsWith(" of 4"))).toBe(true);
+  const counts = await progressSeen(page);
+  expect(counts.length, "the import showed its progress").toBeGreaterThan(0);
+  expect(counts.every((p) => p.endsWith(" of 4"))).toBe(true);
   await summary(page).getByRole("button", { name: "Close" }).click();
   await expect(cards(page)).toHaveCount(2);
   await expect(emptyPanel(page)).toHaveCount(0);
@@ -210,20 +212,6 @@ test("ignores a drop while Add a place is open, keeping what was typed in it", a
   expect((await savedTrip(page)).tripJson.logs).toHaveLength(kyotoAndTokyo.logs.length);
 });
 
-test("ignores a drop on the map while Add a place is open", async ({ page }) => {
-  await openTrip(page);
-  await openAddPlace(page);
-  await placeField(page).fill("清水");
-
-  const cancelled = await dropFiles(page, mapArea(page), ["gps-and-zone.jpg"]);
-
-  expect(cancelled).toEqual({ over: true, drop: true });
-  await expect(dropOverlay(page)).toBeHidden();
-  await settle(page);
-  await expect(summary(page)).toHaveCount(0);
-  await expect(placeField(page)).toHaveValue("清水");
-});
-
 test("ignores a drop while an import runs, importing only what was chosen first", async ({ page }) => {
   await installReadGate(page);
   await createTrip(page);
@@ -259,6 +247,38 @@ test("ignores a drop while the import's summary is open", async ({ page }) => {
   await settle(page);
   await expect(summary(page)).toHaveCount(0);
   expect((await savedTrip(page)).tripJson.photos).toHaveLength(1);
+});
+
+test("ignores a drop while the delete confirm is open", async ({ page }) => {
+  await openTrip(page);
+  await page.getByRole("button", { name: "Trip menu" }).click();
+  await page.getByRole("button", { name: "Delete trip" }).click();
+  const confirm = page.getByRole("dialog");
+  await expect(confirm).toBeVisible();
+
+  const cancelled = await dropFiles(page, confirm, ["gps-and-zone.jpg"]);
+
+  expect(cancelled).toEqual({ over: true, drop: true });
+  await expect(dropOverlay(page)).toBeHidden();
+  await settle(page);
+  await expect(summary(page)).toHaveCount(0);
+  await expect(confirm).toBeVisible();
+  expect((await savedTrip(page)).tripJson.photos).toHaveLength(0);
+});
+
+// A file dropped where the app takes none must not make the browser open it and leave the app.
+test("cancels a drop on the trip list, importing nothing and showing no overlay", async ({ page }) => {
+  await createTrip(page);
+  await page.getByRole("button", { name: "Back to trips" }).click();
+  await expect(page.getByRole("heading", { name: "Trips", exact: true })).toBeVisible();
+
+  const cancelled = await dropFiles(page, page.locator("body"), ["gps-and-zone.jpg"]);
+
+  expect(cancelled).toEqual({ over: true, drop: true });
+  await expect(dropOverlay(page)).toBeHidden();
+  await settle(page);
+  await expect(summary(page)).toHaveCount(0);
+  expect((await savedTrip(page)).tripJson.photos).toHaveLength(0);
 });
 
 test("ignores a drop in the demo, where nothing can be saved, without letting the browser open it", async ({ page }) => {

@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { addButton, answerSearches, kiyomizu, kyotoAndTokyo, panel, searchAndPick, type Stored } from "./add-place-helpers";
 import {
-  addControl, chooseImport, createTrip, emptyAddPlace, emptyImport, emptyPanel, expectAddingWaits, fixturePaths, holdReads, importFiles, installReadGate, releaseReads, spots,
+  addControl, chooseImport, createTrip, emptyAddPlace, emptyImport, emptyPanel, fixturePaths, holdReads, importFiles, installReadGate, releaseReads, spots,
 } from "./import-helpers";
 import { bareMapPoint, expectInView, isPhone, mapArea, openStoredTrip, pin } from "./map-helpers";
 import { gestures, mapMenuItem, openMapMenuAt, shot, type Point } from "./pick-helpers";
@@ -240,18 +240,4 @@ test("keeps the empty trip's Import photos and Add a place by hand waiting while
   await panel(page).getByRole("button", { name: "Cancel" }).click();
   await expect(emptyImport(page)).toBeEnabled();
   await expect(emptyAddPlace(page)).toBeEnabled();
-});
-
-// The phone hides its "+" and the desktop's Add waits (the size-specific specs check each in turn);
-// this is the same wait seen from either size, so it holds wherever the trip is shown.
-test("keeps adding waiting while an import into a trip with logs runs", async ({ page }) => {
-  await installReadGate(page);
-  await openTrip(page);
-
-  await holdReads(page);
-  await chooseImport(page, fixturePaths(["gps-and-zone.jpg"]));
-
-  await expectAddingWaits(page);
-  await releaseReads(page);
-  await expect(summary(page)).toBeVisible({ timeout: 30_000 });
 });

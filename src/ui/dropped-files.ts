@@ -72,3 +72,15 @@ export async function filesFromDrop(items: ArrayLike<DroppedItem>): Promise<Drop
   }
   return found;
 }
+
+/**
+ * The files of a drop, as `filesFromDrop` gives them, except that a read that fails outright is
+ * an error of the drop, to be shown, rather than a rejection nobody handles.
+ */
+export async function readDrop(items: ArrayLike<DroppedItem>, read: (items: ArrayLike<DroppedItem>) => Promise<DroppedFiles> = filesFromDrop): Promise<DroppedFiles> {
+  try {
+    return await read(items);
+  } catch (error) {
+    return { files: [], errors: [error] };
+  }
+}

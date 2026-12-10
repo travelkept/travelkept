@@ -76,7 +76,7 @@ describe("readPhoto, telling photos from other files", () => {
     expect(await verdict(fileOf(fixture("photo-without-extension"), "photo-without-extension", ""))).toBe("read on");
   });
 
-  it("takes the fixtures the browser cannot open, HEIC and TIFF, for photos, so they are named as not supported", async () => {
+  it("does not skip the fixtures the browser cannot open, HEIC and TIFF, so they are named as not supported", async () => {
     expect(await verdict(fileOf(fixture("unsupported.heic"), "unsupported.heic", ""))).toBe("read on");
     expect(await verdict(fileOf(fixture("unsupported.tiff"), "unsupported.tiff", ""))).toBe("read on");
   });

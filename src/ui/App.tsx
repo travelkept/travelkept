@@ -7,6 +7,7 @@ import { ErrorNotice, errorReport, type ErrorReport } from "./ErrorNotice";
 import { MapContext, type MapSetup } from "./TripMap";
 import { TripScreen, type TripView } from "./TripScreen";
 import { UpdateNotice, type Track } from "./UpdateNotice";
+import { useCancelFileDrops } from "./use-file-drop";
 
 /** What the app opens on; the composition root decides it. */
 export type Start =
@@ -19,6 +20,7 @@ export type Start =
   | { kind: "device"; services: DeviceServices; trips: ListedTrip[] };
 
 export function App({ start, updates, map }: { start: Start; updates: UpdateSource; map: MapSetup }) {
+  useCancelFileDrops();
   const [later, setLater] = useState<ErrorReport[]>([]);
   const add = useCallback((r: ErrorReport) => { setLater((rs) => [...rs, r]); }, []);
   const mapEnv = useMemo(() => ({ ...map, onError: add }), [map, add]);

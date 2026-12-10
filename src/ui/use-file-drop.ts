@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { filesFromDrop } from "./dropped-files";
+import type { DroppedItem } from "./dropped-files";
 
 /** Whether the drag carries files, not text or a link, which the page leaves to the browser. */
 const carriesFiles = (e: DragEvent) => e.dataTransfer?.types.includes("Files") ?? false;
@@ -9,16 +9,14 @@ const carriesFiles = (e: DragEvent) => e.dataTransfer?.types.includes("Files") ?
  * for on the window, so a drop counts anywhere, a dialog's scrim included.
  *
  * Returns whether files are being dragged over a screen that can take them, for the overlay.
- * While `onFiles` is undefined a drop is ignored, yet still cancelled, since a browser would open
+ * While `onDrop` is undefined a drop is ignored, yet still cancelled, since a browser would open
  * a file that the page did not cancel in place of the app.
  */
-export function useFileDrop(onFiles: ((files: File[], errors: unknown[]) => void) | undefined): boolean {
+export function useFileDrop(onDrop: ((items: ArrayLike<DroppedItem>) => void) | undefined): boolean {
   const [dragging, setDragging] = useState(false);
-  const handler = useRef(onFiles);
-  handler.current = onFiles;
-  // Walking folders takes a while, and a second drop meanwhile would start a second import.
-  const reading = useRef(false);
-  const canTake = onFiles !== undefined;
+  const handler = useRef(onDrop);
+  handler.current = onDrop;
+  const canTake = onDrop !== undefined;
 
   useEffect(() => {
     // Enter and leave come for every element crossed, so the drag is over while they balance.
@@ -27,12 +25,12 @@ export function useFileDrop(onFiles: ((files: File[], errors: unknown[]) => void
       if (!carriesFiles(e)) return;
       e.preventDefault();
       depth += 1;
-      if (handler.current && !reading.current) setDragging(true);
+      if (handler.current) setDragging(true);
     };
     const over = (e: DragEvent) => {
       if (!carriesFiles(e)) return;
       e.preventDefault();
-      if (e.dataTransfer) e.dataTransfer.dropEffect = handler.current && !reading.current ? "copy" : "none";
+      if (e.dataTransfer) e.dataTransfer.dropEffect = handler.current ? "copy" : "none";
     };
     const leave = (e: DragEvent) => {
       if (!carriesFiles(e)) return;
@@ -45,13 +43,8 @@ export function useFileDrop(onFiles: ((files: File[], errors: unknown[]) => void
       depth = 0;
       setDragging(false);
       const take = handler.current;
-      if (!take || reading.current || !e.dataTransfer) return;
-      reading.current = true;
-      // Taken now: the list is empty once this handler has returned.
-      void filesFromDrop(e.dataTransfer.items).then(({ files, errors }) => {
-        reading.current = false;
-        take(files, errors);
-      });
+      // The items go on at once: the list is empty once this handler has returned.
+      if (take && e.dataTransfer) take(e.dataTransfer.items);
     };
     window.addEventListener("dragenter", enter);
     window.addEventListener("dragover", over);
@@ -71,4 +64,22 @@ export function useFileDrop(onFiles: ((files: File[], errors: unknown[]) => void
   }, [canTake]);
 
   return dragging && canTake;
+}
+
+/**
+ * Cancels every drag of files on the page, so a file dropped where the app takes none is not
+ * opened by the browser in place of the app.
+ */
+export function useCancelFileDrops(): void {
+  useEffect(() => {
+    const cancel = (e: DragEvent) => {
+      if (carriesFiles(e)) e.preventDefault();
+    };
+    window.addEventListener("dragover", cancel);
+    window.addEventListener("drop", cancel);
+    return () => {
+      window.removeEventListener("dragover", cancel);
+      window.removeEventListener("drop", cancel);
+    };
+  }, []);
 }

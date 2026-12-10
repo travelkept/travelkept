@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { isMarkedShown, logById, mainPhoto, shownImage, storeTrip, thumbnails, titleButton, viewer, type StoredPhoto } from "./card-helpers";
+import { dropFiles, dropOverlay } from "./drop-helpers";
 import { apart, expectInView, inView, mapArea, pin, zoomInAt } from "./map-helpers";
 
 // On a desktop every log is a card shown in full, with a main photo, previous and next, a row of
@@ -261,6 +262,23 @@ test("keeps the current card when the list is scrolled", async ({ page }) => {
 });
 
 // ---- The photo viewer.
+
+// photo-import.md, "Choosing photos": a drop does nothing while the photo viewer is open, and the
+// browser still never gets it.
+test("ignores a file dropped while the photo viewer is open", async ({ page }) => {
+  await openTempleDay(page);
+  await mainPhoto(logById(page, "visit")).click();
+  const shown = viewer(page, "Temple");
+  await expect(shown).toBeVisible();
+
+  const cancelled = await dropFiles(page, shown, ["gps-and-zone.jpg"]);
+
+  expect(cancelled).toEqual({ over: true, drop: true });
+  await expect(dropOverlay(page)).toBeHidden();
+  await page.waitForTimeout(1000);
+  await expect(page.getByRole("dialog", { name: /photos? imported$/ })).toHaveCount(0);
+  await expect(shown).toBeVisible();
+});
 
 test("opens the viewer on the card's photo, with the log's title, day, date, time and position", async ({ page }) => {
   await openTempleDay(page);

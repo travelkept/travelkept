@@ -2,6 +2,7 @@ import { plural } from "./format";
 import { useEffect, useId, useRef } from "react";
 import { ErrorDetails, errorReport } from "./ErrorNotice";
 import type { ImportOutcome } from "./run-import";
+import { asideLines } from "./summary-lines";
 
 const photos = (n: number) => `${String(n)} ${plural(n, "photo", "photos")}`;
 
@@ -34,13 +35,7 @@ export function ImportSummary({ outcome, todo, onClose, onOpenTodo }: {
     { count: summary.estimated, title: "estimated", detail: "Placed where the adjacent photos were", kind: "estimated" },
     { count: summary.toPlace, title: "not placed", detail: "Please check the to-do list for more details", kind: "to-place" },
   ].filter((r) => r.count > 0);
-  const aside = [
-    summary.duplicates > 0 && `${String(summary.duplicates)} ${plural(summary.duplicates, "was", "were")} already in this trip`,
-    notImported.length > 0 && `${String(notImported.length)} not imported`,
-    outcome.skipped > 0 && `${String(outcome.skipped)} ${plural(outcome.skipped, "file skipped: not a photo", "files skipped: not photos")}`,
-    // Photos this import did not bring but did place, so their change is not silent.
-    summary.estimatedEarlier > 0 && `${String(summary.estimatedEarlier)} earlier ${plural(summary.estimatedEarlier, "photo", "photos")} placed by estimate`,
-  ].filter(Boolean);
+  const aside = asideLines(outcome);
 
   return (
     <div className="scrim">
@@ -68,6 +63,16 @@ export function ImportSummary({ outcome, todo, onClose, onOpenTodo }: {
           <p className="summary-note">
             {`Location was removed from ${photos(strippedCount)} by the phone. Android hides photo locations from browsers. Import ${plural(strippedCount, "it", "them")} from a computer to keep ${plural(strippedCount, "its location", "theirs")}.`}
           </p>
+        )}
+        {outcome.readErrors.length > 0 && (
+          <div className="not-imported">
+            {outcome.readErrors.map((error, i) => (
+              <div key={i}>
+                <p>{errorReport("Couldn't read a dropped folder", error).summary}</p>
+                <ErrorDetails report={errorReport("Couldn't read a dropped folder", error)} />
+              </div>
+            ))}
+          </div>
         )}
         {notImported.length > 0 && (
           <div className="not-imported">

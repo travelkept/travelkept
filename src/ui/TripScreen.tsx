@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { routeSegments, timeline, type Log, type LogId, type MapView, type Place, type PlaceId } from "../domain";
 import { DesktopCard } from "./DesktopCard";
+import type { DroppedItem } from "./dropped-files";
 import { Menu } from "./Menu";
 import { dayColor, formatDate, formatSpan, plural } from "./format";
 import { cardTimes, coverOf, EstimateRing, EstimateTag, estimatedCount, markedDate, Marks, photoPosition, placeName, ShiftMark, thumbLabel, type Card } from "./log-parts";
@@ -51,7 +52,7 @@ export interface AddActions {
    * Takes files dropped on the screen; undefined while something else has it (a dialog, work,
    * "Add a place"), when a drop is ignored.
    */
-  onDrop: ((files: File[], errors: unknown[]) => void) | undefined;
+  onDrop: ((items: ArrayLike<DroppedItem>) => void) | undefined;
 }
 
 /**

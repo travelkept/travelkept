@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { kyotoAndTokyo, openAddPlace, panel, type Stored } from "./add-place-helpers";
-import { addControl, chooseImport, fixturePaths, holdReads, installReadGate, releaseReads } from "./import-helpers";
-import { openStoredTrip } from "./map-helpers";
+import { addControl, chooseImport, createTrip, emptyPanel, fixturePaths, holdReads, installReadGate, releaseReads } from "./import-helpers";
+import { mapArea, openStoredTrip } from "./map-helpers";
 import { shot } from "./pick-helpers";
 
 // The desktop's way of adding to a trip: spec/features/timeline.md, "Layout", "Adding to a trip".
@@ -66,4 +66,15 @@ test("keeps Add waiting while Add a place is open, and offers it again once the 
   await panel(page).getByRole("button", { name: "Cancel" }).click();
   await expect(panel(page)).toHaveCount(0);
   await expect(addControl(page)).toBeEnabled();
+});
+
+// "On a desktop it sits in the timeline column": left of the map, under the title bar.
+test("puts the empty trip's panel in the timeline column, beside the map and under the title", async ({ page }) => {
+  await createTrip(page);
+  await expect(emptyPanel(page)).toBeVisible();
+
+  const [panel, map, heading] = [await box(emptyPanel(page)), await box(mapArea(page)), await box(page.getByRole("heading", { name: "Taipei day" }))];
+  expect(panel.x + panel.width, "left of the map").toBeLessThanOrEqual(map.x + 1);
+  expect(panel.y, "under the title").toBeGreaterThanOrEqual(heading.y + heading.height);
+  await expect(addControl(page)).toBeHidden();
 });
