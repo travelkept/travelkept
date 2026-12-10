@@ -29,17 +29,23 @@ Import starts from the trip's add menu, or the empty trip's "Import photos" ([ti
 - **"Import photos"** opens the device's picker for photos, several at once. A browser's picker
   chooses files or a folder, never both, so it chooses photos; a folder's photos are chosen by
   selecting all of them inside it. There is no separate way to choose a folder.
-- **On a desktop, photos and folders can be dragged** onto the trip screen, anywhere on it, and
-  together. While they are over it the whole screen shows "Drop photos to import"; dropping starts
+- **Photos and folders can be dragged** onto the trip screen, anywhere on it, and together.
+  Dragging files in is a desktop's way, so it works whichever arrangement the window shows. While they are over it the whole screen shows "Drop photos to import"; dropping starts
   the import as "Import photos" would. A folder brings its photos and those of every folder inside
   it, however deep.
 - **Files that are not photos** (a folder's videos, sidecar files, notes) are skipped, and the
   summary says how many. A file is a photo when the browser calls it an image, or its signature
-  names an image format the app knows; one it cannot open yet is "not supported yet" ("When
-  something fails").
+  names an image format: JPEG, PNG, WebP, GIF, AVIF or BMP, which the browser opens, or HEIC or
+  TIFF, which are "not supported yet" ("When something fails"). This is decided from the file's
+  type and first bytes, so a video is skipped without being read. A folder that cannot be read
+  shows its error, and what was read from the rest still imports.
 - A drop does nothing, and the screen shows no "Drop photos to import", while the trip has work
-  running, while "Add a place" is open, and where nothing can be saved (the read-only view and the
-  demo).
+  running, while "Add a place" or a dialog (an import's summary, a confirm, the photo viewer) is
+  open, and where nothing can be saved (the read-only view and the demo). A drop it ignores never
+  reaches the browser, which would otherwise open the file in place of the app.
+- A drop with no photos in it, such as an empty folder, still ends with the summary, saying that
+  nothing was imported and how many files were skipped.
+- The progress ("Importing 3 of 12") counts every file chosen or dropped, skipped ones too.
 
 ## Reading metadata
 

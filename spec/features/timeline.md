@@ -64,7 +64,9 @@ On a desktop:
 - **An empty trip** (no logs) shows, where the timeline would be, "No photos yet", an "Import
   photos" button and an "Add a place by hand" link, with no other text; the map shows "Your places
   will appear here". On a phone this is a panel along the bottom, where the cards would be. While
-  the trip is empty nothing else offers adding, so there is one place to start.
+  the trip is empty nothing else on screen offers adding, so there is one place to start; the
+  map's "Add a place here" ([map.md](map.md), "Adding a place on the map") and dropping photos
+  still work, as they are not on screen.
 - **Once the trip has a log**, the empty panel goes and the add control appears: on a phone a
   round "+" at the bottom right, above the cards; on a desktop an "Add" button at the right of the
   title bar. Either opens the trip's add menu, "Import photos" and "Add a place". The phone's "+"
@@ -72,8 +74,13 @@ On a desktop:
 - The phone's "+" stays while the map is moved. It is hidden while a log's sheet is open, while
   "Add a place" is open or a point is being picked on the map, and while the trip has work running
   ([trips.md](trips.md), "Deleting a trip"); the desktop's Add button waits instead, as the add
-  menu does ([map.md](map.md), "Adding a place"). While the trip has work running, the empty
+  menu does ([map.md](map.md), "Adding a place"). The phone's "+" is hidden too while the to-do
+  list covers the screen. While the trip has work running or "Add a place" is open, the empty
   trip's button and link wait too.
+- Choosing from the menu moves focus to what the choice opened: the "Add a place" panel, or the
+  import's summary once the import ends, since the button it was opened from is hidden or waits.
+- When an import ends the empty state, the first log becomes current, as when a trip opens
+  ("Following the map").
 - Neither is offered where nothing can be saved: the read-only view and the demo.
 
 ## Days
