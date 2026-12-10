@@ -4,7 +4,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import type { LogId, PlaceId, TripId } from "./domain";
 import {
-  browserUpdates, canDrawMap, deviceLanguage, deviceStorageTop, deviceZone, isOnline, keepStorage, labelLanguages, noUpdates, readyUpdates, watchInstallOffers,
+  browserUpdates, canDrawMap, deviceLanguage, deviceStorageTop, deviceZone, isOnline, keepStorage, labelLanguages, noUpdates, photoLocations, readyUpdates, saveDownload, watchInstallOffers,
 } from "./platform";
 import { fakePlaceSearch, fakeReverseGeocoder, openFreeMap, photon, photonReverse, plainMap, readPhoto, writeCopy, zoneAt } from "./providers";
 import { TripStore, deviceFolder } from "./storage";
@@ -67,6 +67,8 @@ async function load(): Promise<Start> {
       store,
       readPhoto,
       writeCopy,
+      saveDownload,
+      photoLocations,
       deviceZone: deviceZone(),
       newTripId: () => crypto.randomUUID() as TripId,
       newIds: () => ({ place: crypto.randomUUID() as PlaceId, log: crypto.randomUUID() as LogId }),

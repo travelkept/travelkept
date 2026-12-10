@@ -21,7 +21,7 @@ implementation choices and can change without changing what the app is.
 |---|---|
 | [`principles.md`](principles.md) | Why the app exists, its goals and non-goals, and the principles that settle design questions |
 | [`concepts.md`](concepts.md) | The domain model: trips, places, logs and photos, and how they relate |
-| [`platform.md`](platform.md) | Where the app runs, why it is web-first, and the path to a native shell |
+| [`platform.md`](platform.md) | Where the app runs, why it is web-first, and the Android app around it |
 | `features/` | What each user-facing feature does, its edge cases, and what it deliberately does not do |
 | [`features/map.md`](features/map.md) | Pinning places, searching by name, connecting places with lines |
 | [`features/timeline.md`](features/timeline.md) | The day-by-day timeline and how it moves with the map |

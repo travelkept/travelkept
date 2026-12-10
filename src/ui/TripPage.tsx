@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { addPlaceLog, timeline, type LogId, type Photo, type PlaceId } from "../domain";
-import { promptInstall } from "../platform";
+import { promptInstall, type PhotoLocations } from "../platform";
 import type { ReadPhoto } from "../providers";
 import type { TripStore } from "../storage";
 import { AddPlace, type AddedPlace, type PlaceServices } from "./AddPlace";
@@ -12,7 +12,7 @@ import { ImportSummary } from "./ImportSummary";
 import { InstallDialog, useInstallHint } from "./Install";
 import type { LatLng } from "./map-parts";
 import { Menu, MoreIcon } from "./Menu";
-import { downloadTrip, type OpenTrip, type TripUrls } from "./open-trip";
+import { downloadTrip, type OpenTrip, type SaveDownload, type TripUrls } from "./open-trip";
 import { runImport, type ImportOutcome } from "./run-import";
 import { photosByLog } from "./shown-photos";
 import { TodoList, addsTodo, todoCount } from "./TodoList";
@@ -27,6 +27,10 @@ export interface TripServices extends PlaceServices {
   store: TripStore;
   readPhoto: (file: File) => Promise<ReadPhoto>;
   writeCopy: (pixels: Blob, photo: Photo) => Promise<Blob>;
+  /** Saves an export where this device keeps downloads. */
+  saveDownload: SaveDownload;
+  /** What this device lets photo imports know of locations, for the summary's note. */
+  photoLocations: () => Promise<PhotoLocations>;
 }
 
 /**
@@ -56,6 +60,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
   const [trip, setTrip] = useState(opened);
   const [progress, setProgress] = useState<{ done: number; total: number } | undefined>();
   const [outcome, setOutcome] = useState<ImportOutcome | undefined>();
+  const [locations, setLocations] = useState<PhotoLocations>("lost-on-this-device");
   const [showTodo, setShowTodo] = useState(false);
   const installHint = useInstallHint();
   const [installSteps, setInstallSteps] = useState(false);
@@ -90,6 +95,8 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
       const photos = { ...trip.photos };
       for (const [id, copy] of result.copies) photos[id] = urls.make(copy);
       setTrip({ file: { ...trip.file, contents: result.contents }, photos });
+      // An import takes far longer than the app's answer, so this does not hold the summary back.
+      setLocations(await services.photoLocations());
       setOutcome(result);
     } catch (e) {
       // The trip as saved is unchanged, so the screen keeps showing it as it was.
@@ -114,10 +121,11 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
     controls.goTo(result.log.id);
   };
 
-  // spec/features/trips.md, "Exporting a trip": the browser's download saves the file.
+  // spec/features/trips.md, "Exporting a trip": the device's way of saving downloads saves the file,
+  // and the export is work until it says the file is saved.
   const exportTrip = async () => {
     try {
-      await downloadTrip(services.store, contents.trip.id, exportFileName(contents.trip.name, timeline(contents.logs)[0]?.date));
+      await downloadTrip(services.store, contents.trip.id, exportFileName(contents.trip.name, timeline(contents.logs)[0]?.date), services.saveDownload);
     } catch (e) {
       onError(errorReport("Couldn't export the trip", e));
     }
@@ -227,6 +235,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
       {outcome && (
         <ImportSummary
           outcome={outcome}
+          locations={locations}
           todo={addsTodo(outcome.contents.logs, outcome.contents.photos, (id) => outcome.copies.has(id)) ? todo : 0}
           onClose={() => { setOutcome(undefined); }}
           onOpenTodo={() => {

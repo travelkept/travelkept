@@ -341,6 +341,7 @@ export function Device({ services, initialTrips, checkForUpdate, onError, track 
               busy={importing}
               busyTrip={(id) => work.has(id)}
               trackTrip={trackTrip}
+              saveDownload={services.saveDownload}
               onOpen={openFromList}
               onNew={() => {
                 setMissing(false);

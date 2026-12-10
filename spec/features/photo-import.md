@@ -158,8 +158,11 @@ Import ends by saying what happened, not with a silent result.
   estimate, left for the user to place, already in the trip, not imported (with why), and
   files skipped as not photos (how many). When
   the import also placed photos left on the to-do list by an earlier import, it says how many. When
-  coordinates were stripped by the device, it says so, with the suggestion to import from a
-  desktop ("Platform limits"). When photos are left to place, it offers importing location
+  coordinates were stripped by the device, it says so, in words that depend on where the import
+  runs ("Platform limits"): in a browser on Android, with the suggestion to import from a
+  desktop; in the Android app with access to all photos, that the location was removed before the
+  photos reached the phone; in the app without that access, to allow it in Android's settings
+  and import again. When photos are left to place, it offers importing location
   history, once that exists. It closes, or, when this import left something on the to-do list,
   opens it; what earlier imports left is reached from the trip page.
 - **A to-do list**, reachable at any time from the trip page, of what the user should look at:
@@ -242,9 +245,17 @@ is kept as well is the user's choice, from two modes:
 
 - **Android browsers never receive photo coordinates.** The operating system zeroes them for any
   app without a media-location permission that browsers cannot hold. The app detects the zeroed
-  pattern and tells the user that location was stripped by the device, with the suggestion to
-  import from a desktop. Capture time is unaffected. Details and the upgrade path in
-  [platform.md](../platform.md).
+  pattern and tells the user that location was stripped by the device. Capture time is
+  unaffected. Details in [platform.md](../platform.md). The note has three wordings, by what the
+  device lets the import know:
+  - **In a browser:** "Location was removed from 2 photos by the phone. Android hides photo
+    locations from browsers. Import them from a computer to keep theirs."
+  - **In the Android app with access to all photos:** "Location was removed from 2 photos before
+    they reached this phone." The app can read locations, so these photos lost theirs earlier,
+    such as in a chat app.
+  - **In the Android app with access refused or limited to chosen photos:** "Location was
+    removed from 2 photos. Allow TravelKept to access all photos in Android settings, then
+    import again."
 - **Photos that passed through messaging apps or screenshots** usually have no metadata at all.
   They import as time-only logs at best.
 - **Desktop import keeps everything** the photo originally had, provided the photo reached the

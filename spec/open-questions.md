@@ -14,7 +14,7 @@ When an item is settled, remove it from here and record the outcome in that spec
   "Reading metadata".
 - [ ] **Web Share Target from Google Photos.** Whether a photo shared from the Google Photos app
   into the installed web app keeps its coordinates. If it does, it is a phone-side import path
-  that needs no native shell ([platform.md](platform.md), "Upgrade path").
+  that needs no native app ([platform.md](platform.md), "The Android app").
 - [ ] **Place search bias.** Whether biasing search to the trip's area resolves pasted names as
   well as Google Maps does ([map.md](features/map.md), "Adding a place"). Needs trying
   with real names copied during a trip.
@@ -71,18 +71,21 @@ When an item is settled, remove it from here and record the outcome in that spec
   case in [sync.md](features/sync.md). Record any lost edit here before building anything smarter.
 
 - [ ] **Saving an export on a phone.** That the archive download is saved, and can be found and
-  imported again, on a real Android phone and an iPhone, in the browser and the installed app
+  imported again, on a real Android phone and an iPhone, in the browser and the installed app,
+  and in the Android app, which saves it to Downloads through its bridge
   ([trips.md](features/trips.md), "Exporting a trip"). End-to-end tests check the download
-  only on a computer.
+  only on a computer, and the app's bridge only with a stand-in.
 - [ ] **Large exports.** The archive is built and read in memory. Check how large a trip a phone
-  can export and import before this needs streaming.
+  can export and import before this needs streaming, in the browser and in the Android app, whose
+  bridge sends the archive in chunks.
 
 - [ ] **Installing on real devices.** Install from an iPhone; that the iPhone shows
   "TravelKept" under the icon; that an iPhone home-screen app's storage is apart from Safari's and is not cleared after 7
   days ([platform.md](platform.md), "Installing").
 
 - [ ] **Offline on real devices.** An installed app on Android and an iPhone home-screen app open
-  and import photos in airplane mode ([platform.md](platform.md), "Working offline").
+  and import photos in airplane mode, and so does the Android app, including its storage and
+  service worker keeping trips across a restart ([platform.md](platform.md), "Working offline").
 
 - [ ] **The real map.** End-to-end tests draw a plain stand-in or fixture tiles, never
   OpenFreeMap's own. Check by hand that the real OpenFreeMap map renders with its attribution,
@@ -222,6 +225,9 @@ When an item is settled, remove it from here and record the outcome in that spec
 - [ ] **How near "near in time" is for placing by neighbours.** One hour between the two
   neighbours is a guess
   ([photo-import.md](features/photo-import.md), "Placing photos"). Tune it on a real trip.
-- [ ] **Native shell trigger.** What has to be true before building the shell in
-  [platform.md](platform.md): a verified desktop route being too inconvenient, or user demand for
-  phone-side import. Decide so the shell is not built out of habit.
+- [ ] **Drive sign-in in the app.** Google blocks sign-in inside an embedded web view, so sync
+  in the Android app needs a native sign-in, handed to the page. Until then the app has no sync
+  ([platform.md](platform.md), "The Android app"; [sync.md](features/sync.md)).
+- [ ] **First open offline.** The Android app opened for the first time with no network shows the
+  system's own error page, since nothing is kept yet. Decide whether to show something better
+  ([platform.md](platform.md), "The Android app").

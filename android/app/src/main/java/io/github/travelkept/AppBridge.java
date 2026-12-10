@@ -1,0 +1,233 @@
+package io.github.travelkept;
+
+import android.content.ContentResolver;
+import android.content.ContentValues;
+import android.content.Context;
+import android.net.Uri;
+import android.os.Environment;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.MediaStore;
+import android.util.Base64;
+import android.webkit.WebView;
+import android.widget.Toast;
+
+import androidx.annotation.NonNull;
+import androidx.webkit.JavaScriptReplyProxy;
+import androidx.webkit.WebMessageCompat;
+import androidx.webkit.WebViewCompat;
+import androidx.webkit.WebViewFeature;
+
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.io.IOException;
+import java.io.OutputStream;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * The page's one way to reach the app, the object `TravelKeptAndroid`. Every message is JSON text,
+ * except file bytes, which are ArrayBuffers where the WebView takes them.
+ *
+ * The page says {"type":"hello"} and is told {"type":"photo-access","state":...,"arrayBuffers":...}.
+ * To save a file it sends save-start (name, size), the bytes in chunks (an ArrayBuffer each, or
+ * {"type":"save-chunk","base64":...}), then save-end, and is told save-done or
+ * {"type":"save-failed","message":...}.
+ */
+final class AppBridge implements WebViewCompat.WebMessageListener {
+    private final Context context;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    // One thread, so chunks are written in the order they arrived and the page is never stalled by disk.
+    private final ExecutorService io = Executors.newSingleThreadExecutor();
+    // The file being written. Only the io thread touches it.
+    private Session session;
+
+    private static final class Session {
+        Uri uri;
+        OutputStream out;
+        long size;
+        long written;
+        String failure;
+    }
+
+    AppBridge(Context context) {
+        this.context = context.getApplicationContext();
+    }
+
+    @Override
+    public void onPostMessage(
+            @NonNull WebView view,
+            @NonNull WebMessageCompat message,
+            @NonNull Uri sourceOrigin,
+            boolean isMainFrame,
+            @NonNull JavaScriptReplyProxy reply) {
+        if (!isMainFrame) return;
+        if (message.getType() == WebMessageCompat.TYPE_ARRAY_BUFFER) {
+            final byte[] bytes = message.getArrayBuffer();
+            io.execute(() -> write(bytes));
+            return;
+        }
+        String text = message.getData();
+        if (text == null) return;
+        final JSONObject json;
+        try {
+            json = new JSONObject(text);
+        } catch (JSONException e) {
+            // Not a message of ours, so there is nobody to tell.
+            return;
+        }
+        switch (json.optString("type")) {
+            case "hello":
+                answerHello(reply);
+                break;
+            case "save-start": {
+                final String name = json.optString("name", "TravelKept.zip");
+                final long size = json.optLong("size", -1);
+                io.execute(() -> start(name, size));
+                break;
+            }
+            case "save-chunk": {
+                final String base64 = json.optString("base64");
+                io.execute(() -> {
+                    try {
+                        write(Base64.decode(base64, Base64.DEFAULT));
+                    } catch (IllegalArgumentException e) {
+                        fail(e);
+                    }
+                });
+                break;
+            }
+            case "save-end":
+                io.execute(() -> end(reply));
+                break;
+            default:
+                break;
+        }
+    }
+
+    void close() {
+        io.execute(this::abandon);
+        io.shutdown();
+    }
+
+    private void answerHello(JavaScriptReplyProxy reply) {
+        try {
+            reply.postMessage(new JSONObject()
+                    .put("type", "photo-access")
+                    .put("state", PhotoAccess.state(context))
+                    .put("arrayBuffers", WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_ARRAY_BUFFER))
+                    .toString());
+        } catch (JSONException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private void start(String name, long size) {
+        abandon();
+        Session s = new Session();
+        s.size = size;
+        session = s;
+        ContentResolver resolver = context.getContentResolver();
+        try {
+            ContentValues values = new ContentValues();
+            // A name with a slash would put the file in a folder of its own.
+            values.put(MediaStore.Downloads.DISPLAY_NAME, name.replace('/', '_'));
+            values.put(MediaStore.Downloads.MIME_TYPE, "application/zip");
+            values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+            // Hidden from other apps until it is whole.
+            values.put(MediaStore.Downloads.IS_PENDING, 1);
+            s.uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+            if (s.uri == null) throw new IOException("Android would not make a file in Downloads");
+            s.out = resolver.openOutputStream(s.uri);
+            if (s.out == null) throw new IOException("Android would not open the file in Downloads");
+        } catch (IOException | RuntimeException e) {
+            s.failure = describe(e);
+        }
+    }
+
+    private void write(byte[] bytes) {
+        Session s = session;
+        if (s == null || s.failure != null) return;
+        try {
+            s.out.write(bytes);
+            s.written += bytes.length;
+        } catch (IOException | RuntimeException e) {
+            s.failure = describe(e);
+        }
+    }
+
+    private void fail(Exception e) {
+        if (session != null && session.failure == null) session.failure = describe(e);
+    }
+
+    /** Finishes the file and tells the page, deleting what was written if it could not be kept whole. */
+    private void end(JavaScriptReplyProxy reply) {
+        Session s = session;
+        session = null;
+        if (s == null) {
+            answer(reply, "save-failed", "No file was started");
+            return;
+        }
+        ContentResolver resolver = context.getContentResolver();
+        if (s.failure == null) {
+            try {
+                s.out.close();
+                if (s.written != s.size) {
+                    throw new IOException("The file came through incomplete");
+                }
+                ContentValues done = new ContentValues();
+                done.put(MediaStore.Downloads.IS_PENDING, 0);
+                resolver.update(s.uri, done, null, null);
+            } catch (IOException | RuntimeException e) {
+                s.failure = describe(e);
+            }
+        }
+        if (s.failure != null) {
+            discard(s);
+            answer(reply, "save-failed", s.failure);
+            return;
+        }
+        main.post(() -> Toast.makeText(context, "Saved to Downloads", Toast.LENGTH_SHORT).show());
+        answer(reply, "save-done", null);
+    }
+
+    /** Throws away a file that was started and never finished. */
+    private void abandon() {
+        Session s = session;
+        session = null;
+        if (s != null) discard(s);
+    }
+
+    private void discard(Session s) {
+        try {
+            if (s.out != null) s.out.close();
+        } catch (IOException e) {
+            // Being thrown away anyway.
+        }
+        if (s.uri != null) {
+            try {
+                context.getContentResolver().delete(s.uri, null, null);
+            } catch (RuntimeException e) {
+                // Nothing more can be done about a partial file the system will not delete.
+            }
+        }
+    }
+
+    private void answer(JavaScriptReplyProxy reply, String type, String message) {
+        final String text;
+        try {
+            JSONObject json = new JSONObject().put("type", type);
+            if (message != null) json.put("message", message);
+            text = json.toString();
+        } catch (JSONException e) {
+            throw new IllegalStateException(e);
+        }
+        main.post(() -> reply.postMessage(text));
+    }
+
+    private static String describe(Exception e) {
+        String message = e.getMessage();
+        return message == null || message.isEmpty() ? e.getClass().getSimpleName() : message;
+    }
+}

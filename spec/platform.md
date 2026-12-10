@@ -5,7 +5,8 @@ Where the app runs, why, and how that may change.
 ## The app is a web app
 
 The app is a progressive web app: a static site served over HTTPS, installed to the home screen on
-a phone or used in a browser on a desktop, working offline once loaded.
+a phone or used in a browser on a desktop, working offline once loaded. On Android there is also
+a native app around the same site, for the two things a browser cannot do there ("The Android app").
 
 Why:
 
@@ -13,10 +14,11 @@ Why:
   tries it, with no extra work per platform.
 - **No server.** Static hosting is free and needs no maintenance. The project ships code; the
   user's devices and Google Drive hold the data ([principles.md](principles.md), "Own your data").
-- **No store, no signing, no installer.** A URL is the distribution. Anyone can fork the repository
-  and host their own copy.
+- **No store, no installer for the web app.** A URL is the distribution. Anyone can fork the
+  repository and host their own copy. The Android app is the one thing that is installed as a
+  file ("The Android app").
 - **The product is web-shaped.** Maps, place search, photo metadata and Drive are all things a
-  browser does well. The one thing it cannot do is covered below.
+  browser does well. What it cannot do on Android is covered below.
 
 The alternatives were considered and set aside:
 
@@ -28,19 +30,21 @@ The alternatives were considered and set aside:
 
 ## Device roles
 
-Both devices run the same app with the same features. They differ only in which input paths are
+Every device runs the same app with the same features. They differ only in which input paths are
 available to them.
 
-| | Android phone | Mac |
-|---|---|---|
-| View timeline and map | yes | yes |
-| Pin places, write logs | yes | yes |
-| Add a single photo | yes, place confirmed by hand | yes |
-| Bulk photo import with coordinates | **no** (see below) | yes |
-| Sync | yes | yes |
+| | Android phone, browser | Android phone, app | Mac |
+|---|---|---|---|
+| View timeline and map | yes | yes | yes |
+| Pin places, write logs | yes | yes | yes |
+| Add a single photo | yes, place confirmed by hand | yes | yes |
+| Bulk photo import with coordinates | **no** (see below) | yes, once all photos are allowed | yes |
+| Save an export | yes, as a download | yes, to Downloads | yes |
+| Sync | yes | **no**, until native Google sign-in exists ([open-questions.md](open-questions.md), "Drive sign-in in the app") | yes |
 
-The expected workflow is: log and pin on the phone during the trip; afterwards send the trip's
-photos to the Mac with Quick Share and import them there; review the result on either.
+The expected workflow is: on the phone, use the Android app, which logs and pins during the trip
+and imports the trip's photos afterwards with their locations. Without the app, send the trip's
+photos to the Mac with Quick Share and import them there. Review the result on any device.
 
 ## The Android photo-location limit
 
@@ -52,9 +56,11 @@ through a photo uploaded by the Google Drive app.
 
 Consequences:
 
-- Bulk import on an Android browser can read capture time but never coordinates. The app must say
-  so plainly rather than report "no location" as if the photo had none.
-- The primary import path is a desktop browser, from photos that reached the desktop without
+- Bulk import on an Android browser can read capture time but never coordinates. Every browser
+  says so plainly rather than report "no location" as if the photo had none
+  ([photo-import.md](features/photo-import.md), "Platform limits").
+- The Android app holds the permission, so import there keeps coordinates ("The Android app").
+  The other import path is a desktop browser, from photos that reached the desktop without
   passing through an unprivileged Android app. Verified route: Quick Share from the phone's
   gallery to the Mac keeps coordinates, capture time and zone intact (Galaxy S25+, November
   2026). Other routes that hand the file over from a system app (cable transfer, a photo
@@ -64,26 +70,63 @@ Consequences:
   consent, but only for apps that adopt it. Chrome had not as of November 2026: no prompt
   appears and coordinates are still zeroed. If Chrome adopts it, phone-side import works in the
   browser and this limit goes away; re-test with `tools/exif-test.html`.
-- Phone-side bulk import with coordinates requires the native shell below.
+- Phone-side bulk import with coordinates requires the Android app below.
 
-## Upgrade path: a native shell
+## The Android app
 
-When phone-side bulk import matters enough, the web app is wrapped in a native shell that holds the
-media-location permission and exposes the photo library to the app through a small bridge.
+A native Android app around the site, for phone-side bulk import with coordinates and for saving
+files, which a browser on Android cannot do. It is the way to use the app on an Android phone.
 
-Rules for the shell:
+- **What it is.** One screen showing the live site full screen, with no browser bar. Pages of the
+  site stay in the app. Links to other sites, such as map attribution and place links, open in
+  the phone's browser. The back button goes back within the app and closes it at the trip list.
+- **How it is installed and updated.** It is a file downloaded from the repository's Releases
+  page, at one link that always gives the latest
+  (`https://github.com/travelkept/travelkept/releases/latest/download/TravelKept.apk`), with no
+  sign-in and no store. Because it shows the live site, a merged change reaches it the way it
+  reaches a browser, through the update notice ("Working offline"), and only a change to the app
+  itself needs a new file. Every release is signed with the same key, which must never change:
+  with another key an update can only be installed after uninstalling, which deletes the app's
+  trips.
+- **Permissions.** On first open the app asks for access to photos and their locations, once.
+  Afterwards the user changes it in Android's settings. "Allow all" is what gives locations;
+  choosing only some photos, or refusing, does not.
+- **Its capabilities.** The page reaches the app through one bridge, and only the site's own
+  pages may. The bridge has two capabilities, each of which a browser lacks:
+  - **Reporting photo-location access**: whether the app may read photo locations, may not, or
+    may only for some photos. A browser has no such permission and cannot be granted one
+    ("The Android photo-location limit"), so every browser answers that locations are lost on
+    this device. The import summary words its note by the answer
+    ([photo-import.md](features/photo-import.md), "Platform limits").
+  - **Saving a file to Downloads**: the app saves an export under its name and Android says
+    "Saved to Downloads". A browser's download does not work inside an app's embedded page. The
+    page sends the file in pieces, so a large export neither freezes the page nor must fit in one
+    message, and learns whether the save succeeded, so a failure is shown
+    ([trips.md](features/trips.md), "Exporting a trip").
+- **Its own storage.** The app keeps its trips apart from Chrome's, so trips move over once, by
+  export in the browser and import in the app. No trip is moved automatically.
+- **Sync.** None until native Google sign-in exists, since Google blocks sign-in inside an
+  embedded page ([open-questions.md](open-questions.md), "Drive sign-in in the app").
+- **Offline.** It opens offline once it has been opened online, as the site does. Opened for the
+  first time offline, it shows the system's own error page.
 
-- It wraps the same built web app. No feature is implemented twice.
-- It adds exactly the capabilities the browser lacks, each behind a check the web app already
-  performs ("can this platform read photo coordinates?"). Everything else keeps using the web path.
-- The web app stays complete without it. The shell is a better input device, not a different
+Rules for the app:
+
+- It shows the same web app. No feature is implemented twice, and the photo import is the web
+  app's own.
+- It adds exactly the two capabilities above, each behind a check the web app already performs
+  ("what can this platform do with photo locations?"). Everything else keeps using the web path.
+- The web app stays complete without it. The app is a better input device, not a different
   product.
 - Builds happen in continuous integration, not on a maintainer's machine, so contributing to the
-  web app never requires native toolchains.
+  web app never requires native toolchains. What it cannot test, such as permissions and saving to
+  Downloads, is on a hand checklist ([implementation-guidelines.md](implementation-guidelines.md),
+  "Verification by running").
 
 ## Installing
 
-The app is installed from the browser, as "TravelKept", with a web app manifest and icons. Installing matters less for the window it opens in than for keeping the
+On Android the app is downloaded from the Releases link in "The Android app". Elsewhere it is
+installed from the browser, as "TravelKept", with a web app manifest and icons. Installing matters less for the window it opens in than for keeping the
 user's trips: a browser may clear a site's storage to free space, and Safari clears a site not
 used for 7 days, but keeps an installed app's storage.
 
@@ -106,6 +149,8 @@ used for 7 days, but keeps an installed app's storage.
     app added to the Dock also keeps its own storage, apart from Safari's (checked on Safari 26,
     December 2026), so these steps say the same.
   - Anything else: nothing, and the menu has no "Install app".
+- **In the Android app** there is nothing to install: no "Install app" button, steps or menu
+  item show.
 - **Installed** means the app runs in its own window (display mode standalone, or the iPhone's
   home-screen flag), whatever the browser offers.
 - Chrome on Android offers to install the app with the manifest alone, with or without a service
@@ -157,8 +202,9 @@ way, at its own address; it is a first-class way to run the app.
   organization's. Users of a copy trust everything served from its origin, and everyone who can
   push to its `main`.
 - **The address is where the trips are.** Trips stay with the origin they were made on, so a
-  copy that moves to a new address leaves them behind. Export and import move them
-  ([trips.md](features/trips.md), "Exporting a trip"). The address is settled before the app is
+  copy that moves to a new address leaves them behind, and the Android app keeps its own storage
+  too. Export and import move trips between them ([trips.md](features/trips.md), "Exporting a trip").
+  The app opens the address its build names, which a fork sets to its own copy. The address is settled before the app is
   announced widely.
 - **Any path works.** The app refers to its own files by relative paths, so it runs at an
   origin's root or in a folder of it, without knowing which.

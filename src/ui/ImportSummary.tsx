@@ -1,4 +1,5 @@
 import { plural } from "./format";
+import type { PhotoLocations } from "../platform";
 import { useEffect, useId, useRef } from "react";
 import { ErrorDetails, errorReport } from "./ErrorNotice";
 import type { ImportOutcome } from "./run-import";
@@ -6,13 +7,27 @@ import { asideLines } from "./summary-lines";
 
 const photos = (n: number) => `${String(n)} ${plural(n, "photo", "photos")}`;
 
+/** The note on photos whose location was removed, by what this device lets an import know (spec/features/photo-import.md, "After import"). */
+function strippedNote(locations: PhotoLocations, count: number): string {
+  switch (locations) {
+    case "kept":
+      return `Location was removed from ${photos(count)} before ${plural(count, "it", "they")} reached this phone.`;
+    case "allow-in-settings":
+      return `Location was removed from ${photos(count)}. Allow TravelKept to access all photos in Android settings, then import again.`;
+    case "lost-on-this-device":
+      return `Location was removed from ${photos(count)} by the phone. Android hides photo locations from browsers. Import ${plural(count, "it", "them")} from a computer to keep ${plural(count, "its location", "theirs")}.`;
+  }
+}
+
 /**
  * What an import did, opened by itself when it ends (spec/features/photo-import.md, "After
  * import"). `todo` is the trip's to-do count, or 0 when this import added nothing to the list, which
  * is then not offered.
  */
-export function ImportSummary({ outcome, todo, onClose, onOpenTodo }: {
+export function ImportSummary({ outcome, locations, todo, onClose, onOpenTodo }: {
   outcome: ImportOutcome;
+  /** What this device lets an import know of locations, which words the note on removed ones. */
+  locations: PhotoLocations;
   todo: number;
   onClose: () => void;
   onOpenTodo: () => void;
@@ -62,7 +77,7 @@ export function ImportSummary({ outcome, todo, onClose, onOpenTodo }: {
         {strippedCount > 0 && (
           // One plain paragraph, so the whole note reads as one text.
           <p className="summary-note">
-            {`Location was removed from ${photos(strippedCount)} by the phone. Android hides photo locations from browsers. Import ${plural(strippedCount, "it", "them")} from a computer to keep ${plural(strippedCount, "its location", "theirs")}.`}
+            {strippedNote(locations, strippedCount)}
           </p>
         )}
         {outcome.readErrors.length > 0 && (
