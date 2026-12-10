@@ -24,7 +24,12 @@
   run, and a short "Tested" list saying what a user would see. No test names, tools or code.
   Upload screenshots with GitHub CLI 2.106 or later: reference each as `![caption](./shot.png)`
   in a body file, then `gh pr edit <number> --body-file body.md --attach ./shot.png ...`. Only
-  that markdown form is rewritten to the uploaded image; an `<img>` tag is not.
+  that markdown form is rewritten to the uploaded image; an `<img>` tag is not. Where `gh pr edit`
+  cannot run (a cloud session allows no GitHub GraphQL), commit the screenshots to the pull
+  request's branch under `pr-shots/<number>/`, link each by that commit's id
+  (`https://github.com/<owner>/<repo>/raw/<commit>/pr-shots/<number>/shot.png`), then delete them
+  in the next commit: the squash merge leaves them out of `main`, and GitHub keeps the pull
+  request's commits, so the links last. Never rewrite the branch's history afterwards.
 - **A pull request description is read by skimming.** In this order:
   - one or two sentences on what it does;
   - the screenshots, as one table with a row per screen and phone and desktop side by side;
