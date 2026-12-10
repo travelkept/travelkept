@@ -24,6 +24,10 @@ On a phone:
 
 - The map fills the upper part of the screen. The timeline is a row of cards along the bottom,
   scrolled sideways, oldest on the left.
+- Over the top of the map, the trip's name floats between a round back button on the left and a
+  round trip menu button on the right, with no bar behind it; the to-do count sits under the menu
+  button. The map's attribution button sits faintly at the map's bottom left, just above the
+  cards ([map.md](map.md), "Map provider").
 - Each log is a card: its cover photo fills the card, with the title, time (from the first photo to
   the last when a log has several; an end on the next date is marked "+1", and the log stays in
   its first photo's day), date shift and photo count over it. A log without photos is a plain card with the same text.
@@ -71,7 +75,8 @@ On a desktop:
   round "+" at the bottom right, above the cards; on a desktop an "Add" button at the right of the
   title bar. Either opens the trip's add menu, "Import photos" and "Add a place". The phone's "+"
   shows "×" while its menu is open, and a tap anywhere else closes it.
-- The phone's "+" stays while the map is moved. It is hidden while a log's sheet is open, while
+- The phone's "+" steps aside while the map is being moved by a finger, so it never covers what
+  is being looked at, and comes back a moment after the map settles. It is hidden while a log's sheet is open, while
   "Add a place" is open or a point is being picked on the map, and while the trip has work running
   ([trips.md](trips.md), "Deleting a trip"); the desktop's Add button waits instead, as the add
   menu does ([map.md](map.md), "Adding a place"). The phone's "+" is hidden too while the to-do

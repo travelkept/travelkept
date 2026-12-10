@@ -11,6 +11,9 @@ import { coverIndex, type ShownPhoto } from "./shown-photos";
 import { TripMap } from "./TripMap";
 import { useFileDrop } from "./use-file-drop";
 
+/** How long the map stays still before the phone's "+" comes back. */
+const HAND_MOVE_SETTLE_MS = 600;
+
 /** What the trip screen shows: each log's photos in time order. */
 export interface TripView {
   name: string;
@@ -154,6 +157,16 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
   const mapView = useRef<MapView | undefined>(undefined);
   const onView = useCallback((v: MapView) => { mapView.current = v; }, []);
   const [canPick, setCanPick] = useState(false);
+  // The phone's "+" steps aside while a hand moves the map, and comes back a moment after it settles
+  // (spec/features/timeline.md, "Adding to a trip").
+  const [handMoved, setHandMoved] = useState(false);
+  const handBack = useRef<number | undefined>(undefined);
+  const handMove = useCallback((moving: boolean) => {
+    window.clearTimeout(handBack.current);
+    if (moving) setHandMoved(true);
+    else handBack.current = window.setTimeout(() => { setHandMoved(false); }, HAND_MOVE_SETTLE_MS);
+  }, []);
+  useEffect(() => () => { window.clearTimeout(handBack.current); }, []);
   const onDrawn = useCallback((style: "base" | "plain") => { setCanPick(style === "base"); }, []);
   const [picking, setPicking] = useState<((picked: Picked) => void) | undefined>();
   // Held as a state's value, a function would be called as an updater, so it is wrapped.
@@ -255,18 +268,20 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
     if (currentId === undefined && firstId !== undefined) setCurrentId(firstId);
   }, [currentId, firstId]);
 
-  // The phone's add control floats just above the row of cards, whatever height the row has.
-  const showsStrip = panel === undefined && cards.length > 0;
+  // The phone's add control and the map's attribution float just above the row of cards, or the
+  // empty trip's panel, whatever height it has.
+  const showsStrip = panel === undefined;
+  const isEmpty = cards.length === 0;
   useLayoutEffect(() => {
-    const row = strip.current;
     const root = screen.current;
+    const row = isEmpty ? root?.querySelector<HTMLElement>(".empty-panel") : strip.current;
     if (!showsStrip || !row || !root) return;
     const measure = () => { root.style.setProperty("--strip-height", `${String(row.offsetHeight)}px`); };
     measure();
     const watch = new ResizeObserver(measure);
     watch.observe(row);
     return () => { watch.disconnect(); };
-  }, [showsStrip]);
+  }, [showsStrip, isEmpty]);
 
   // A drop is ignored while a dialog of the screen's own is open, as well as when the caller says so.
   const dragging = useFileDrop(viewing === undefined ? add?.onDrop : undefined);
@@ -318,6 +333,7 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
         picking={picking}
         onDrawn={onDrawn}
         empty={cards.length === 0}
+        onHandMove={handMove}
       />
 
       {tools && <div className="trip-tools">{tools}</div>}
@@ -351,7 +367,7 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
         <Menu
           label="Add to this trip"
           icon={(isOpen) => (isOpen ? "×" : "+")}
-          className="add-fab"
+          className={handMoved ? "add-fab away" : "add-fab"}
           buttonClassName="add-fab-button"
           itemsClassName="add-menu add-fab-items"
           items={addItems(add)}

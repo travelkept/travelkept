@@ -8,7 +8,7 @@ import { mapMenuItem, shot, startPicking, type Point } from "./pick-helpers";
 // The empty trip's panel lies along the bottom, where the cards would be; once the trip has a log
 // a round "+" sits at the bottom right, above the cards, shows "×" while its menu is open, and is
 // hidden while a log's sheet, "Add a place" (picking on the map too), the to-do list or an import
-// has the screen. It stays while the map is moved.
+// has the screen. It steps aside while the map is moved, and comes back after.
 test.use({ timezoneId: "Asia/Taipei" });
 
 const duringTrip = new Date("2026-10-22T05:30:00Z");
@@ -45,6 +45,10 @@ test("lays the empty trip's panel along the bottom, where the cards would be, un
   expect(p.width, "the panel spans the screen").toBeGreaterThanOrEqual(v.width * 0.85);
   expect(p.y, "the panel is in the lower part").toBeGreaterThan(v.height / 2);
   expect(map.y, "the map is above it").toBeLessThan(p.y);
+  // The map's attribution sits just above the panel, as it sits just above the cards.
+  const credit = await box(page.getByLabel("Toggle attribution"));
+  expect(p.y - (credit.y + credit.height), "attribution just above the panel").toBeLessThan(40);
+  expect(p.y - (credit.y + credit.height), "not under it").toBeGreaterThanOrEqual(0);
 });
 
 test("shows a round + at the bottom right, above the cards, once the trip has a log", async ({ page }) => {
@@ -109,8 +113,39 @@ test("closes the add menu on a tap on a card, without opening the card's sheet",
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
-// "The phone's '+' stays while the map is moved."
-test("keeps the + on screen while the map is moved by a finger, and after", async ({ page }) => {
+// "Over the top of the map, the trip's name floats between a round back button on the left and a
+// round trip menu button on the right, with no bar behind it; the to-do count sits under the menu
+// button. The map's attribution button sits faintly at the map's bottom left, just above the cards."
+test("floats the trip's name between round back and menu buttons, the to-do count under the menu, the attribution at the bottom left", async ({ page }) => {
+  await createTripAndImport(page);
+  await summary(page).getByRole("button", { name: "Close" }).click();
+  const back = await box(page.getByRole("button", { name: "Back to trips" }));
+  const menu = await box(page.getByRole("button", { name: "Trip menu" }));
+  const name = await box(page.getByRole("heading", { level: 1 }));
+  const todo = await box(page.getByRole("button", { name: /^To do · / }));
+  const strip = await box(cards(page));
+  const v = viewport(page);
+
+  for (const [what, b] of [["back", back], ["menu", menu]] as const) {
+    expect(b.width, `${what} is round and big enough to tap`).toBeGreaterThanOrEqual(40);
+    expect(Math.abs(b.width - b.height), `${what} is round`).toBeLessThan(2);
+  }
+  expect(back.x, "back at the left").toBeLessThan(v.width / 4);
+  expect(menu.x + menu.width, "menu at the right").toBeGreaterThan((v.width * 3) / 4);
+  expect(Math.abs(name.x + name.width / 2 - v.width / 2), "name in the middle").toBeLessThan(24);
+  await expect(page.locator("header").first(), "no bar behind the name").toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  expect(todo.y, "to-do under the menu").toBeGreaterThanOrEqual(menu.y + menu.height);
+  expect(Math.abs(todo.x + todo.width - (menu.x + menu.width)), "to-do lined up with the menu").toBeLessThan(4);
+
+  const credit = await box(page.getByLabel("Toggle attribution"));
+  expect(credit.x, "attribution at the left").toBeLessThan(v.width / 4);
+  expect(strip.y - (credit.y + credit.height), "just above the cards").toBeLessThan(40);
+  expect(strip.y - (credit.y + credit.height), "not under them").toBeGreaterThanOrEqual(0);
+  await shot(page, "phone-top-of-map.png");
+});
+
+// "The phone's '+' steps aside while the map is being moved by a finger ... and comes back a moment after the map settles."
+test("hides the + while the map is moved by a finger, and shows it again once the map settles", async ({ page }) => {
   await openTrip(page);
   await expect(addControl(page)).toBeVisible();
 
@@ -122,13 +157,11 @@ test("keeps the + on screen while the map is moved by a finger, and after", asyn
     await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: touch({ x: from.x + 6 * i, y: from.y + 4 * i }) });
     await page.waitForTimeout(16);
   }
-  await expect(addControl(page), "while the finger is still on the map").toBeVisible();
+  await expect(addControl(page), "while the finger is still on the map").toBeHidden();
   await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   await cdp.detach();
 
-  await expect(addControl(page)).toBeVisible();
-  await page.waitForTimeout(500);
-  await expect(addControl(page), "once the map has settled").toBeVisible();
+  await expect(addControl(page), "once the map has settled").toBeVisible({ timeout: 3000 });
 });
 
 // ---- Hidden while something else has the screen.

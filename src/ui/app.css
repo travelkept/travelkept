@@ -33,9 +33,10 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 .trip-menu-button svg { fill: var(--ink); }
 .trip-menu-items { position: absolute; z-index: 5; top: calc(100% + 6px); right: 0; width: 180px; }
 
-.map { position: absolute; inset: 0 0 auto; height: calc(100% - 290px); color: var(--route); transition: height 0.25s;
-  /* Space the map keeps clear when fitting places: below the trip name and the To do and + buttons, and inside the edges for pins. */
-  --fit-top: 176px; --fit-side: 40px; --fit-bottom: 36px; }
+.map { position: absolute; inset: 0 0 auto; height: 100%; color: var(--route); transition: height 0.25s;
+  /* Space the map keeps clear when fitting places: below the trip name and the To do button, above
+     the cards and the + that float over its lower part, and inside the edges for pins. */
+  --fit-top: 176px; --fit-side: 40px; --fit-bottom: 330px; }
 /* With a log open on a phone the map is a strip between the title and the sheet, which overlaps its last 20px. */
 .map.compact { height: 32%; --fit-top: 72px; --fit-bottom: 40px; }
 .map > .route { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -187,8 +188,9 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 .add-menu button:hover { background: #f4f4f1; }
 /* Adding to the trip (spec/features/timeline.md, "Adding to a trip"): a round "+" over the map above
    the cards on a phone; "+ Add" at the right of the title bar on a desktop. */
-.add-fab { position: absolute; z-index: 2; right: 16px; bottom: calc(var(--strip-height, 240px) + 100px); }
-.add-fab-button { display: grid; place-items: center; width: 56px; height: 56px; padding: 0; border: 0; border-radius: 50%; background: var(--current); color: #fff; font-size: 30px; line-height: 1; box-shadow: 0 3px 10px rgba(0, 0, 0, 0.3); cursor: pointer; }
+.add-fab { position: absolute; z-index: 2; right: 16px; bottom: calc(var(--strip-height, 240px) + 28px); transition: opacity 0.2s, transform 0.2s, visibility 0.2s; }
+.add-fab.away { opacity: 0; visibility: hidden; transform: scale(0.6); }
+.add-fab-button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: var(--current); color: #fff; font-size: 26px; line-height: 1; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25); cursor: pointer; }
 .add-fab-items { position: absolute; right: 0; bottom: calc(100% + 8px); }
 .trip-bar-actions { display: flex; align-items: center; gap: 8px; }
 .add-bar { position: relative; }
@@ -426,3 +428,20 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 .map-menu.end { transform: translate(-100%, -50%); }
 /* A long press on the map is the app's, not the browser's callout or text selection. */
 .map > .map-canvas { -webkit-touch-callout: none; user-select: none; }
+
+/* The phone's top of the map: the trip's name floats between round back and menu buttons, the
+   to-do count under the menu, and the map's attribution faint at the bottom left
+   (spec/features/timeline.md, "Layout"). */
+@media (max-width: 899px) {
+  .trip-bar { left: 12px; right: 12px; transform: none; justify-content: space-between; padding: 0; border-radius: 0; background: transparent; }
+  .trip-title { flex: 1; min-width: 0; text-align: center; text-shadow: 0 0 4px #fff, 0 0 8px #fff, 0 0 12px #fff; }
+  .trip-title h1 { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .trip-bar .back-button, .trip-bar .trip-menu-button { width: 44px; height: 44px; border-radius: 22px; background: var(--surface); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18); }
+  .trip-tools { top: 68px; }
+  .map:not(.compact) .maplibregl-ctrl-bottom-right { right: auto; left: 0; }
+  /* The map runs under the cards, so its attribution sits just above them. */
+  .map:not(.compact) .maplibregl-ctrl-bottom-right { bottom: calc(var(--strip-height, 240px) + 16px); }
+  .trip:has(.empty-panel) .map .maplibregl-ctrl-bottom-right { bottom: var(--strip-height, 240px); }
+  .strip .day-head, .strip h2 { text-shadow: 0 0 4px #fff, 0 0 8px #fff; }
+  .map .maplibregl-ctrl-attrib.maplibregl-compact:not(.maplibregl-compact-show) { background: transparent; opacity: 0.45; }
+}

@@ -62,10 +62,12 @@ interface MapProps {
   empty?: boolean | undefined;
   /** Told each time a style has loaded: the base map, on which a point can be picked, or the plain background standing in for it. */
   onDrawn?: ((style: "base" | "plain") => void) | undefined;
+  /** Told when a finger or the mouse starts moving the map (true) and when that move ends (false). */
+  onHandMove?: ((moving: boolean) => void) | undefined;
 }
 
 /** The trip's map: drawn with MapLibre, or the plain drawing where the browser cannot. */
-export function TripMap({ pins, segments, current, follow, compact, onSelect, onChooseVisit, preview, onView, onAddHere, picking, onDrawn, empty }: MapProps) {
+export function TripMap({ pins, segments, current, follow, compact, onSelect, onChooseVisit, preview, onView, onAddHere, picking, onDrawn, empty, onHandMove }: MapProps) {
   const setup = useContext(MapContext);
   if (!setup) throw new Error("TripMap is used outside a MapContext");
   // A log whose place is not among the pins, such as one pointing at a deleted place, has none.
@@ -87,6 +89,7 @@ export function TripMap({ pins, segments, current, follow, compact, onSelect, on
         picking={picking}
         onDrawn={onDrawn}
         empty={empty}
+        onHandMove={onHandMove}
         setup={setup}
       />
     )
@@ -156,7 +159,7 @@ function arrowImage(): ImageData | undefined {
  * The map drawn with MapLibre from the base map (spec/features/map.md). Pins are the same buttons
  * as the plain drawing, placed as MapLibre markers; the lines are a layer of the map's own.
  */
-function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSelect, onChooseVisit, preview, onView, onAddHere, picking, onDrawn, empty, setup }: MapProps & {
+function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSelect, onChooseVisit, preview, onView, onAddHere, picking, onDrawn, empty, onHandMove, setup }: MapProps & {
   currentPlace: PlaceId | undefined;
   setup: MapEnv;
 }) {
@@ -174,8 +177,8 @@ function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSe
   const route = useMemo(() => routeData(segments, spots, current?.id), [segments, spots, current?.id]);
 
   // What the map's own event handlers read, kept current on every render.
-  const latest = useRef({ spots, route, currentPlace, onView, picking, onDrawn, preview });
-  useLayoutEffect(() => { latest.current = { spots, route, currentPlace, onView, picking, onDrawn, preview }; });
+  const latest = useRef({ spots, route, currentPlace, onView, picking, onDrawn, preview, onHandMove });
+  useLayoutEffect(() => { latest.current = { spots, route, currentPlace, onView, picking, onDrawn, preview, onHandMove }; });
   // Which style is drawn: a point is picked only on the base map, never on the plain background
   // that stands in for it (spec/features/map.md, "Adding a place on the map").
   const [drawn, setDrawn] = useState<"base" | "plain">();
@@ -219,7 +222,13 @@ function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSe
     };
     // Moved by hand: a drag or a pinch starts its move with the input event; a wheel zoom starts
     // without one, so its own event says so.
-    m.on("movestart", (e) => { if (e.originalEvent) framing.current = "moved"; });
+    let handMoving = false;
+    m.on("movestart", (e) => {
+      if (!e.originalEvent) return;
+      framing.current = "moved";
+      handMoving = true;
+      latest.current.onHandMove?.(true);
+    });
     m.on("wheel", () => { framing.current = "moved"; });
     // Tapping the map closes a pin's card, or while picking picks the point. A tap on a pin is the
     // pin's, not the map's.
@@ -250,6 +259,10 @@ function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSe
     m.once("load", tellView);
     m.on("moveend", () => {
       tellView();
+      if (handMoving) {
+        handMoving = false;
+        latest.current.onHandMove?.(false);
+      }
       if (!resizedInFlight) return;
       resizedInFlight = false;
       keepInView();
