@@ -9,11 +9,13 @@ import { zoneAt } from "./zone-lookup";
 
 /**
  * A photo as read, or the format it is in when the browser could not open it and its signature
- * names one. Any other failure is thrown: the photo "could not be read".
+ * names one, or a file that is not a photo at all. Any other failure is thrown: the photo "could
+ * not be read".
  */
 export type ReadPhoto =
   | { kind: "read"; reading: PhotoReading; pixels: Blob }
-  | { kind: "unsupported"; format: string };
+  | { kind: "unsupported"; format: string }
+  | { kind: "not-a-photo" };
 
 /** The long edge of a stored copy (spec/trip-format.md, "Layout"). */
 const LONG_EDGE = 2048;
@@ -29,6 +31,11 @@ interface Exif {
 
 /** `pixels` is a JPEG with no metadata; the stored copy's metadata is written from the photo record. */
 export async function readPhoto(file: File): Promise<ReadPhoto> {
+  // Decided from the type and the first bytes alone, so a video is skipped without being read
+  // (spec/features/photo-import.md, "Choosing photos").
+  if (!file.type.startsWith("image/") && !hasImageSignature(new Uint8Array(await file.slice(0, SIGNATURE_BYTES).arrayBuffer()))) {
+    return { kind: "not-a-photo" };
+  }
   const bytes = new Uint8Array(await file.arrayBuffer());
 
   // Whether a photo can be opened is found by trying, never by asking which browser this is.
@@ -81,14 +88,39 @@ async function reduced(bitmap: ImageBitmap): Promise<Blob> {
   return canvas.convertToBlob({ type: "image/jpeg", quality: QUALITY });
 }
 
+/** How many first bytes tell the formats apart: an "ftyp" box's brand ends at the twelfth. */
+const SIGNATURE_BYTES = 12;
+
+const ascii = (bytes: Uint8Array, from: number, to: number) => String.fromCharCode(...bytes.subarray(from, to));
+
+/** The brand of an ISO base media file ("ftyp" box), which videos have too, so only image brands count. */
+const brandOf = (bytes: Uint8Array) => (ascii(bytes, 4, 8) === "ftyp" ? ascii(bytes, 8, 12) : undefined);
+
+const HEIC_BRANDS = ["heic", "heix", "hevc", "hevx", "heim", "heis", "mif1", "msf1"];
+const AVIF_BRANDS = ["avif", "avis"];
+
 /** The name of an image format the file's first bytes announce, among those browsers may not open. */
 function unsupportedFormat(bytes: Uint8Array): string | undefined {
-  const ascii = (from: number, to: number) => String.fromCharCode(...bytes.subarray(from, to));
-  const start = ascii(0, 4);
+  const start = ascii(bytes, 0, 4);
   if (start === "II*\0" || start === "MM\0*") return "TIFF";
-  // HEIF files start with an "ftyp" box naming their brand.
-  if (ascii(4, 8) === "ftyp" && ["heic", "heix", "hevc", "hevx", "heim", "heis", "mif1", "msf1"].includes(ascii(8, 12))) return "HEIC";
+  const brand = brandOf(bytes);
+  if (brand !== undefined && HEIC_BRANDS.includes(brand)) return "HEIC";
   return undefined;
+}
+
+/** Whether the first bytes name an image format: the ones browsers open, or those not supported yet. */
+function hasImageSignature(head: Uint8Array): boolean {
+  const start = ascii(head, 0, 4);
+  const brand = brandOf(head);
+  return (
+    (head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff) ||
+    start === "\x89PNG" ||
+    start === "GIF8" ||
+    ascii(head, 0, 2) === "BM" ||
+    (start === "RIFF" && ascii(head, 8, 12) === "WEBP") ||
+    (brand !== undefined && AVIF_BRANDS.includes(brand)) ||
+    unsupportedFormat(head) !== undefined
+  );
 }
 
 /** The SHA-256 of the file as 64 lowercase hexadecimal characters (spec/trip-format.md, "trip.json"). */

@@ -419,9 +419,11 @@ test("keeps pins clear of the map's buttons and marks clear of card titles", asy
   const overlap = (a: { x: number; y: number; width: number; height: number } | null, b: typeof a) =>
     !!a && !!b && a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
+  // A button that is not on screen (the phone's + while a sheet is open) covers nothing.
   const buttons = [page.getByRole("button", { name: /^To do · / }), page.getByRole("button", { name: "Add to this trip" })];
+  const boxOf = async (l: Locator) => ((await l.count()) === 0 ? null : l.boundingBox());
   for (const pin of await page.locator(".map .pin").all()) {
-    for (const button of buttons) expect(overlap(await pin.boundingBox(), await button.boundingBox())).toBe(false);
+    for (const button of buttons) expect(overlap(await pin.boundingBox(), await boxOf(button))).toBe(false);
   }
 
   // With a log open on a phone, or current on a desktop, pins stay inside the map and clear of its buttons.
@@ -432,7 +434,7 @@ test("keeps pins clear of the map's buttons and marks clear of card titles", asy
     for (const pin of await page.locator(".map .pin").all()) {
       const p = await pin.boundingBox();
       if (!box || !p || p.x < box.x || p.x + p.width > box.x + box.width) return false;
-      for (const button of buttons) if (overlap(p, await button.boundingBox())) return false;
+      for (const button of buttons) if (overlap(p, await boxOf(button))) return false;
     }
     return true;
   }).toBe(true);

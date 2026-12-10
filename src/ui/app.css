@@ -182,14 +182,29 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 /* The trip's actions, over the map: the to-do list and adding to the trip. */
 .trip-tools { position: absolute; z-index: 2; top: 76px; right: 12px; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
 .todo-button { min-height: 40px; padding: 0 14px; border: 1px solid #fdba74; border-radius: 20px; background: #fff7ed; color: var(--shift-ink); font-size: 13px; font-weight: 600; cursor: pointer; }
-.add { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 22px; background: var(--surface); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2); cursor: pointer; }
-.add svg { fill: none; stroke: var(--ink); stroke-width: 2; }
-.add:disabled { cursor: progress; opacity: 0.6; }
 .add-menu { display: flex; flex-direction: column; width: 220px; padding: 6px; border-radius: 12px; background: var(--surface); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18); }
 .add-menu button { min-height: 44px; padding: 0 12px; border: 0; border-radius: 8px; background: var(--surface); text-align: left; font-size: 14px; font-weight: 500; cursor: pointer; }
 .add-menu button:hover { background: #f4f4f1; }
-/* The add button and its menu, stacked in the trip tools as the tools themselves are. */
-.add-menu-wrap { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+/* Adding to the trip (spec/features/timeline.md, "Adding to a trip"): a round "+" over the map above
+   the cards on a phone; "+ Add" at the right of the title bar on a desktop. */
+.add-fab { position: absolute; z-index: 2; right: 16px; bottom: calc(var(--strip-height, 240px) + 28px); }
+.add-fab-button { display: grid; place-items: center; width: 56px; height: 56px; padding: 0; border: 0; border-radius: 50%; background: var(--current); color: #fff; font-size: 30px; line-height: 1; box-shadow: 0 3px 10px rgba(0, 0, 0, 0.3); cursor: pointer; }
+.add-fab-items { position: absolute; right: 0; bottom: calc(100% + 8px); }
+.trip-bar-actions { display: flex; align-items: center; gap: 8px; }
+.add-bar { position: relative; }
+.add-bar-button { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 0; border-radius: 18px; background: var(--current); color: #fff; font-weight: 600; cursor: pointer; }
+.add-bar-button svg { fill: none; stroke: currentColor; stroke-width: 2.5; }
+.add-bar-button:disabled { cursor: progress; opacity: 0.6; }
+.add-bar-items { position: absolute; z-index: 5; top: calc(100% + 6px); right: 0; }
+.map-empty { position: absolute; left: 50%; top: 40%; transform: translateX(-50%); margin: 0; padding: 6px 14px; border-radius: 14px; background: rgba(255, 255, 255, 0.85); color: var(--muted); font-size: 14px; pointer-events: none; }
+/* The trip with no logs: one place to start, where the cards would be. */
+.empty-panel { position: absolute; z-index: 2; left: 0; right: 0; bottom: 0; box-sizing: border-box; display: flex; flex-direction: column; align-items: stretch; gap: 12px; padding: 20px 16px 24px; border-radius: 20px 20px 0 0; background: var(--surface); box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.12); }
+.empty-panel h2 { font-size: 20px; }
+.empty-panel .link { align-self: center; min-height: 44px; padding: 0 12px; border: 0; background: transparent; color: var(--current); font-weight: 600; text-decoration: underline; cursor: pointer; }
+.empty-panel .link:disabled { color: var(--muted); cursor: default; opacity: 0.55; }
+/* Over the whole window while files are dragged over a trip that can take them. */
+.drop-overlay { position: fixed; z-index: 10; inset: 0; display: grid; place-content: center; box-sizing: border-box; border: 4px dashed var(--current); background: rgba(13, 148, 136, 0.85); color: #fff; font-size: 24px; font-weight: 600; }
+.summary:focus { outline: none; }
 .progress { margin: 0; padding: 6px 12px; border-radius: 14px; background: rgba(255, 255, 255, 0.92); font-size: 13px; }
 
 /* The to-do list (spec/features/photo-import.md, "After import"): over everything on a phone. */
@@ -262,6 +277,8 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 
 @media (min-width: 900px) {
   .trip-tools { top: 16px; right: 16px; }
+  .empty-panel { grid-area: strip; position: static; z-index: auto; align-self: start; border-radius: 0; box-shadow: none; border-right: 1px solid #e4e4e0; padding: 16px; }
+  .map-empty { top: 50%; }
   /* Beside the map, in the timeline's place. */
   .todo { grid-area: strip; position: static; z-index: auto; padding: 16px 16px 0; border-right: 1px solid #e4e4e0; }
   .todo-photos { width: 80px; height: 80px; }

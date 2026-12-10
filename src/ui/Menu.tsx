@@ -92,7 +92,8 @@ export function useMenuSlot(id: string): { isOpen: boolean; open: (root: () => E
 export function Menu({ label, icon, items, disabled = false, className, buttonClassName, itemsClassName }: {
   /** The button's accessible name. */
   label: string;
-  icon: ReactNode;
+  /** What the button shows; given whether the menu is open, for a button that changes then. */
+  icon: ReactNode | ((open: boolean) => ReactNode);
   items: MenuItem[];
   disabled?: boolean;
   className: string;
@@ -135,7 +136,7 @@ export function Menu({ label, icon, items, disabled = false, className, buttonCl
           else slot.open(() => root.current);
         }}
       >
-        {icon}
+        {typeof icon === "function" ? icon(isOpen) : icon}
       </button>
       {isOpen && (
         <div className={itemsClassName}>

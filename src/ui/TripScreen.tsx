@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { routeSegments, timeline, type Log, type LogId, type MapView, type Place, type PlaceId } from "../domain";
 import { DesktopCard } from "./DesktopCard";
+import { Menu } from "./Menu";
 import { dayColor, formatDate, formatSpan, plural } from "./format";
 import { cardTimes, coverOf, EstimateRing, EstimateTag, estimatedCount, markedDate, Marks, photoPosition, placeName, ShiftMark, thumbLabel, type Card } from "./log-parts";
 import type { LatLng, MapPin, Picked, Preview } from "./map-parts";
 import { PhotoViewer } from "./PhotoViewer";
 import { coverIndex, type ShownPhoto } from "./shown-photos";
 import { TripMap } from "./TripMap";
+import { useFileDrop } from "./use-file-drop";
 
 /** What the trip screen shows: each log's photos in time order. */
 export interface TripView {
@@ -38,6 +40,19 @@ export interface ScreenControls {
 }
 
 type Arrangement = "row" | "list";
+
+/** How the trip is added to (spec/features/timeline.md, "Adding to a trip"); absent where nothing can be saved. */
+export interface AddActions {
+  onImport: () => void;
+  onAddPlace: () => void;
+  /** Work is running or "Add a place" is open: a phone hides the add control, a desktop disables it. */
+  waiting: boolean;
+  /**
+   * Takes files dropped on the screen; undefined while something else has it (a dialog, work,
+   * "Add a place"), when a drop is ignored.
+   */
+  onDrop: ((files: File[], errors: unknown[]) => void) | undefined;
+}
 
 /**
  * Which arrangement of the timeline is shown (spec/features/timeline.md, "Layout"): a row of cards
@@ -73,8 +88,9 @@ function useArrangement(screen: RefObject<HTMLElement | null>): Arrangement {
  * `tools` are the trip's actions, shown over the map. `back`, the way to the trip list, and `menu` sit beside the trip's title. `panel`, such as the to-do list, takes the
  * timeline's place while it is open: beside the map on a desktop, over everything on a phone.
  */
-export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt }: {
+export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, add }: {
   trip: TripView;
+  add?: AddActions | undefined;
   tools?: ReactNode;
   menu?: ReactNode;
   panel?: ReactNode;
@@ -232,6 +248,28 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt }:
       ?.scrollIntoView(isList ? { behavior: "smooth", block: "center" } : { behavior: "smooth", inline: "center", block: "nearest" });
   }, [scrollTo, isList]);
 
+  // The first log is current when the trip gains its first, as when a trip is opened with logs.
+  const firstId = cards[0]?.entry.log.id;
+  useEffect(() => {
+    if (currentId === undefined && firstId !== undefined) setCurrentId(firstId);
+  }, [currentId, firstId]);
+
+  // The phone's add control floats just above the row of cards, whatever height the row has.
+  const showsStrip = panel === undefined && cards.length > 0;
+  useLayoutEffect(() => {
+    const row = strip.current;
+    const root = screen.current;
+    if (!showsStrip || !row || !root) return;
+    const measure = () => { root.style.setProperty("--strip-height", `${String(row.offsetHeight)}px`); };
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(row);
+    return () => { watch.disconnect(); };
+  }, [showsStrip]);
+
+  // A drop is ignored while a dialog of the screen's own is open, as well as when the caller says so.
+  const dragging = useFileDrop(viewing === undefined ? add?.onDrop : undefined);
+
   const current = cards.find((c) => c.entry.log.id === currentId);
   const open = cards.find((c) => c.entry.log.id === openId);
   const viewed = cards.find((c) => c.entry.log.id === viewing?.id);
@@ -249,7 +287,20 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt }:
             {` · ${String(trip.logs.length)} ${plural(trip.logs.length, "log", "logs")}`}
           </span>
         </div>
-        {menu}
+        <div className="trip-bar-actions">
+          {isList && add && cards.length > 0 && (
+            <Menu
+              label="Add to this trip"
+              icon={<AddLabel />}
+              disabled={add.waiting}
+              className="add-bar"
+              buttonClassName="add-bar-button"
+              itemsClassName="add-menu add-bar-items"
+              items={addItems(add)}
+            />
+          )}
+          {menu}
+        </div>
       </header>
 
       <TripMap
@@ -265,11 +316,12 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt }:
         onAddHere={onAddAt}
         picking={picking}
         onDrawn={onDrawn}
+        empty={cards.length === 0}
       />
 
       {tools && <div className="trip-tools">{tools}</div>}
 
-      {panel ?? <div ref={strip} className="strip" role="region" aria-label="Logs by day" onScroll={onScroll} onScrollEnd={release} onWheel={release} onTouchStart={release} onKeyDown={release}>
+      {panel ?? (cards.length === 0 ? <EmptyPanel add={add} /> : <div ref={strip} className="strip" role="region" aria-label="Logs by day" onScroll={onScroll} onScrollEnd={release} onWheel={release} onTouchStart={release} onKeyDown={release}>
         {days.map((day) => (
           <section key={day.number} className="day" aria-labelledby={`day-${String(day.number)}`}>
             <div className="day-head">
@@ -292,13 +344,59 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt }:
             </div>
           </section>
         ))}
-      </div>}
+      </div>)}
+
+      {!isList && add && cards.length > 0 && !add.waiting && open === undefined && !panel && (
+        <Menu
+          label="Add to this trip"
+          icon={(isOpen) => (isOpen ? "×" : "+")}
+          className="add-fab"
+          buttonClassName="add-fab-button"
+          itemsClassName="add-menu add-fab-items"
+          items={addItems(add)}
+        />
+      )}
 
       {overlay?.({ arrangement, current: currentId, view: () => mapView.current, setPreview, goTo, canPick, pick })}
 
       {open && !panel && <LogSheet key={open.entry.log.id} card={open} onClose={() => { setOpenId(undefined); }} />}
       {viewed && viewedIndex !== undefined && viewedIndex >= 0 && <PhotoViewer card={viewed} index={viewedIndex} onShow={showInViewer} onClose={closeViewer} />}
+      {dragging && <div className="drop-overlay">Drop photos to import</div>}
     </div>
+  );
+}
+
+const addItems = (add: AddActions) => [
+  { label: "Import photos", onChoose: add.onImport },
+  { label: "Add a place", onChoose: add.onAddPlace },
+];
+
+/** The desktop's "+ Add ⌄"; its name for assistive technology is the button's label. */
+function AddLabel() {
+  return (
+    <>
+      <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+      Add
+      <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+    </>
+  );
+}
+
+/**
+ * Where the timeline would be for a trip with no logs: the one place to start adding
+ * (spec/features/timeline.md, "Adding to a trip").
+ */
+function EmptyPanel({ add }: { add: AddActions | undefined }) {
+  return (
+    <section className="empty-panel">
+      <h2>No photos yet</h2>
+      {add && (
+        <>
+          <button type="button" className="primary" disabled={add.waiting} onClick={add.onImport}>Import photos</button>
+          <button type="button" className="link" disabled={add.waiting} onClick={add.onAddPlace}>Add a place by hand</button>
+        </>
+      )}
+    </section>
   );
 }
 

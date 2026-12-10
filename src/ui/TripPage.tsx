@@ -11,7 +11,7 @@ import { InstallDialog, useInstallHint } from "./Install";
 import type { LatLng } from "./map-parts";
 import { Menu, MoreIcon } from "./Menu";
 import { downloadTrip, type OpenTrip, type TripUrls } from "./open-trip";
-import { runImport, type ImportOutcome } from "./run-import";
+import { runImport, type ImportOutcome, type NotImported } from "./run-import";
 import { photosByLog } from "./shown-photos";
 import { TodoList, todoCount } from "./TodoList";
 import { DeleteTripDialog } from "./TripDialogs";
@@ -69,7 +69,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
   const view = useMemo(() => ({ name: contents.trip.name, places: contents.places, logs: contents.logs, photos: shown }), [contents, shown]);
   const todo = todoCount(contents.logs, shown);
 
-  const importFiles = async (files: File[]) => {
+  const importFiles = async (files: File[], readErrors: unknown[] = []) => {
     setProgress({ done: 0, total: files.length });
     try {
       const result = await runImport(files, {
@@ -84,7 +84,11 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
       const photos = { ...trip.photos };
       for (const [id, copy] of result.copies) photos[id] = urls.make(copy);
       setTrip({ file: { ...trip.file, contents: result.contents }, photos });
-      setOutcome(result);
+      // A folder that could not be read is shown with the summary; the rest was imported.
+      setOutcome({
+        ...result,
+        notImported: [...readErrors.map((error): NotImported => ({ name: "A dropped folder or file", reason: "unreadable", error })), ...result.notImported],
+      });
     } catch (e) {
       // The trip as saved is unchanged, so the screen keeps showing it as it was.
       onError(errorReport("Couldn't save the imported photos", e));
@@ -139,19 +143,6 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
       {todo > 0 && (
         <button type="button" className="todo-button" onClick={() => { setShowTodo(true); }}>{`To do · ${String(todo)}`}</button>
       )}
-      <Menu
-        label="Add to this trip"
-        icon={<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>}
-        // While a place is being added nothing else is, so the two never save over each other.
-        disabled={busy || addingPlace !== undefined}
-        className="add-menu-wrap"
-        buttonClassName="add"
-        itemsClassName="add-menu"
-        items={[
-          { label: "Import photos", onChoose: () => { picker.current?.click(); } },
-          { label: "Add a place", onChoose: () => { setAddingPlace({}); } },
-        ]}
-      />
       <input
         ref={picker}
         type="file"
@@ -168,6 +159,17 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
       {progress && <p className="progress" role="status">{`Importing ${String(progress.done)} of ${String(progress.total)}`}</p>}
     </>
   );
+
+  const waiting = busy || progress !== undefined || addingPlace !== undefined;
+  // Nothing is dropped while work runs, "Add a place" is open or a dialog covers the screen.
+  const dialogOpen = outcome !== undefined || confirmDelete || installSteps;
+  const add = {
+    onImport: () => { picker.current?.click(); },
+    onAddPlace: () => { setAddingPlace({}); },
+    // While a place is being added nothing else is, so the two never save over each other.
+    waiting,
+    onDrop: waiting || dialogOpen ? undefined : (files: File[], errors: unknown[]) => { void track(importFiles(files, errors)); },
+  };
 
   const back = (
     <button type="button" className="back-button" aria-label="Back to trips" onClick={onBack}>
@@ -187,6 +189,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
         menu={menu}
         panel={panel}
         back={back}
+        add={add}
         overlay={addingPlace ? (controls) => (
           <AddPlace
             contents={contents}

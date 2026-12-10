@@ -14,6 +14,8 @@ export type NotImported =
 export interface ImportOutcome {
   summary: ImportResult["summary"];
   notImported: NotImported[];
+  /** Files that are not photos, which the import skipped (spec/features/photo-import.md, "Choosing photos"). */
+  skipped: number;
   /** New photos whose coordinates the device removed (spec/platform.md). */
   strippedCount: number;
   /** The trip as saved. */
@@ -44,17 +46,24 @@ export async function runImport(files: File[], deps: ImportDeps): Promise<Import
   const readings: PhotoReading[] = [];
   const pixels = new Map<string, Blob>();
   const notImported: NotImported[] = [];
+  let skipped = 0;
   // One at a time, so only one full-size photo is decoded in memory at once.
   for (const [i, file] of files.entries()) {
     deps.onProgress?.(i + 1, files.length);
     try {
       const read = await deps.readPhoto(file);
-      if (read.kind === "unsupported") {
-        notImported.push({ name: file.name, reason: "unsupported", format: read.format });
-        continue;
+      switch (read.kind) {
+        case "not-a-photo":
+          skipped += 1;
+          break;
+        case "unsupported":
+          notImported.push({ name: file.name, reason: "unsupported", format: read.format });
+          break;
+        case "read":
+          readings.push(read.reading);
+          pixels.set(read.reading.contentHash, read.pixels);
+          break;
       }
-      readings.push(read.reading);
-      pixels.set(read.reading.contentHash, read.pixels);
     } catch (error) {
       notImported.push({ name: file.name, reason: "unreadable", error });
     }
@@ -79,6 +88,7 @@ export async function runImport(files: File[], deps: ImportDeps): Promise<Import
   return {
     summary: result.summary,
     notImported,
+    skipped,
     strippedCount: added.filter((p) => p.coords.kind === "stripped").length,
     contents: result.contents,
     copies,

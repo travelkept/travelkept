@@ -57,12 +57,14 @@ interface MapProps {
   onAddHere?: ((at: LatLng) => void) | undefined;
   /** While set, the next tap on the map or a marker picks that point or place instead of anything else. */
   picking?: ((picked: Picked) => void) | undefined;
+  /** The trip has no logs, so the map says where its places will appear. */
+  empty?: boolean | undefined;
   /** Told each time a style has loaded: the base map, on which a point can be picked, or the plain background standing in for it. */
   onDrawn?: ((style: "base" | "plain") => void) | undefined;
 }
 
 /** The trip's map: drawn with MapLibre, or the plain drawing where the browser cannot. */
-export function TripMap({ pins, segments, current, follow, compact, onSelect, onChooseVisit, preview, onView, onAddHere, picking, onDrawn }: MapProps) {
+export function TripMap({ pins, segments, current, follow, compact, onSelect, onChooseVisit, preview, onView, onAddHere, picking, onDrawn, empty }: MapProps) {
   const setup = useContext(MapContext);
   if (!setup) throw new Error("TripMap is used outside a MapContext");
   // A log whose place is not among the pins, such as one pointing at a deleted place, has none.
@@ -83,10 +85,11 @@ export function TripMap({ pins, segments, current, follow, compact, onSelect, on
         onAddHere={onAddHere}
         picking={picking}
         onDrawn={onDrawn}
+        empty={empty}
         setup={setup}
       />
     )
-    : <PlainMap pins={pins} segments={segments} currentPlace={currentPlace} compact={compact} onSelect={onSelect} preview={preview} />;
+    : <PlainMap pins={pins} segments={segments} currentPlace={currentPlace} compact={compact} onSelect={onSelect} preview={preview} empty={empty} />;
 }
 
 /** The closest the map fits places on opening, a few streets around a place. */
@@ -152,7 +155,7 @@ function arrowImage(): ImageData | undefined {
  * The map drawn with MapLibre from the base map (spec/features/map.md). Pins are the same buttons
  * as the plain drawing, placed as MapLibre markers; the lines are a layer of the map's own.
  */
-function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSelect, onChooseVisit, preview, onView, onAddHere, picking, onDrawn, setup }: MapProps & {
+function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSelect, onChooseVisit, preview, onView, onAddHere, picking, onDrawn, empty, setup }: MapProps & {
   currentPlace: PlaceId | undefined;
   setup: MapEnv;
 }) {
@@ -446,6 +449,7 @@ function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSe
       })}
       {previewMarker && createPortal(<PreviewMark />, previewMarker.getElement())}
       <MapMenu map={map} onAddHere={drawn === "base" ? onAddHere : undefined} />
+      {empty && <p className="map-empty">Your places will appear here</p>}
     </div>
   );
 }
