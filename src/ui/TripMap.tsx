@@ -199,7 +199,7 @@ function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSe
     m.keyboard.disableRotation();
     // Credited as the base map's terms ask, readable at every size: MapLibre folds it behind a
     // button on a narrow map.
-    m.addControl(new AttributionControl({ customAttribution: setup.base.attribution }));
+    m.addControl(new AttributionControl({ customAttribution: setup.base.attribution }), "bottom-left");
 
     const insets = () => readInsets(el);
     // When the map's space changes (spec/features/map.md, "Map and timeline together"), a map

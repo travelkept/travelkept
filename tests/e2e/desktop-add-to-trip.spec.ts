@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { kyotoAndTokyo, openAddPlace, panel, type Stored } from "./add-place-helpers";
-import { addControl, chooseImport, createTrip, emptyPanel, fixturePaths, holdReads, installReadGate, releaseReads } from "./import-helpers";
+import { addControl, chooseImport, createTrip, emptyImport, emptyPanel, fixturePaths, holdReads, installReadGate, releaseReads } from "./import-helpers";
 import { mapArea, openStoredTrip } from "./map-helpers";
 import { shot } from "./pick-helpers";
 
@@ -76,5 +76,8 @@ test("puts the empty trip's panel in the timeline column, beside the map and und
   const [panel, map, heading] = [await box(emptyPanel(page)), await box(mapArea(page)), await box(page.getByRole("heading", { name: "Taipei day" }))];
   expect(panel.x + panel.width, "left of the map").toBeLessThanOrEqual(map.x + 1);
   expect(panel.y, "under the title").toBeGreaterThanOrEqual(heading.y + heading.height);
+  // It fills the column down to the window's bottom, so no map shows under it, and its button keeps its size.
+  expect(panel.y + panel.height, "down to the bottom").toBeGreaterThanOrEqual((page.viewportSize()?.height ?? 0) - 1);
+  expect((await box(emptyImport(page))).height, "a button, not a block").toBeLessThan(80);
   await expect(addControl(page)).toBeHidden();
 });

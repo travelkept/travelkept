@@ -277,7 +277,8 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 
 @media (min-width: 900px) {
   .trip-tools { top: 16px; right: 16px; }
-  .empty-panel { grid-area: strip; position: static; z-index: auto; align-self: start; border-radius: 0; box-shadow: none; border-right: 1px solid #e4e4e0; padding: 16px; }
+  .empty-panel { grid-area: strip; position: static; z-index: auto; align-self: stretch; justify-content: flex-start; border-radius: 0; box-shadow: none; border-right: 1px solid #e4e4e0; padding: 16px; }
+  .empty-panel > * { flex: none; }
   .map-empty { top: 50%; }
   /* Beside the map, in the timeline's place. */
   .todo { grid-area: strip; position: static; z-index: auto; padding: 16px 16px 0; border-right: 1px solid #e4e4e0; }

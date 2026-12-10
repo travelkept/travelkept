@@ -425,6 +425,9 @@ test("keeps pins clear of the map's buttons and marks clear of card titles", asy
   for (const pin of await page.locator(".map .pin").all()) {
     for (const button of buttons) expect(overlap(await pin.boundingBox(), await boxOf(button))).toBe(false);
   }
+  // The map's attribution must stay readable: no floating button covers it.
+  const attribution = page.locator(".maplibregl-ctrl-attrib");
+  for (const button of buttons) expect(overlap(await attribution.boundingBox(), await boxOf(button))).toBe(false);
 
   // With a log open on a phone, or current on a desktop, pins stay inside the map and clear of its buttons.
   await selectLog(logCard(page, logOf("no-gps.jpg")));
