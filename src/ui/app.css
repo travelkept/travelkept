@@ -187,7 +187,7 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 .add-menu button:hover { background: #f4f4f1; }
 /* Adding to the trip (spec/features/timeline.md, "Adding to a trip"): a round "+" over the map above
    the cards on a phone; "+ Add" at the right of the title bar on a desktop. */
-.add-fab { position: absolute; z-index: 2; right: 16px; bottom: calc(var(--strip-height, 240px) + 28px); }
+.add-fab { position: absolute; z-index: 2; right: 16px; bottom: calc(var(--strip-height, 240px) + 100px); }
 .add-fab-button { display: grid; place-items: center; width: 56px; height: 56px; padding: 0; border: 0; border-radius: 50%; background: var(--current); color: #fff; font-size: 30px; line-height: 1; box-shadow: 0 3px 10px rgba(0, 0, 0, 0.3); cursor: pointer; }
 .add-fab-items { position: absolute; right: 0; bottom: calc(100% + 8px); }
 .trip-bar-actions { display: flex; align-items: center; gap: 8px; }
@@ -203,7 +203,8 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 .empty-panel .link { align-self: center; min-height: 44px; padding: 0 12px; border: 0; background: transparent; color: var(--current); font-weight: 600; text-decoration: underline; cursor: pointer; }
 .empty-panel .link:disabled { color: var(--muted); cursor: default; opacity: 0.55; }
 /* Over the whole window while files are dragged over a trip that can take them. */
-.drop-overlay { position: fixed; z-index: 10; inset: 0; display: grid; place-content: center; box-sizing: border-box; border: 4px dashed var(--current); background: rgba(13, 148, 136, 0.85); color: #fff; font-size: 24px; font-weight: 600; }
+.drop-overlay { position: fixed; z-index: 10; inset: 0; display: grid; place-content: center; box-sizing: border-box; border: 3px dashed var(--current); background: rgba(13, 148, 136, 0.15); }
+.drop-overlay span { padding: 14px 22px; border-radius: 14px; background: var(--surface); color: var(--ink); font-size: 18px; font-weight: 600; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18); }
 .summary:focus { outline: none; }
 .progress { margin: 0; padding: 6px 12px; border-radius: 14px; background: rgba(255, 255, 255, 0.92); font-size: 13px; }
 

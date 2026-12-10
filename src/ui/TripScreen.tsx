@@ -362,7 +362,7 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
 
       {open && !panel && <LogSheet key={open.entry.log.id} card={open} onClose={() => { setOpenId(undefined); }} />}
       {viewed && viewedIndex !== undefined && viewedIndex >= 0 && <PhotoViewer card={viewed} index={viewedIndex} onShow={showInViewer} onClose={closeViewer} />}
-      {dragging && <div className="drop-overlay">Drop photos to import</div>}
+      {dragging && <div className="drop-overlay"><span>Drop photos to import</span></div>}
     </div>
   );
 }
