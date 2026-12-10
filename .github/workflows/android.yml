@@ -5,7 +5,7 @@ name: android
 # repository holds the signing key.
 on:
   push:
-    branches: [main]
+    branches: [main, pm/android-app]
     paths:
       - "android/**"
       - ".github/workflows/android.yml"
