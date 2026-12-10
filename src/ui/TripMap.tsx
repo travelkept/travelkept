@@ -193,6 +193,7 @@ function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSe
     // right-click that opens the map's menu, and a north-up map is all a trip needs.
     m.dragRotate.disable();
     m.touchZoomRotate.disableRotation();
+    m.keyboard.disableRotation();
     // Credited as the base map's terms ask, readable at every size: MapLibre folds it behind a
     // button on a narrow map.
     m.addControl(new AttributionControl({ customAttribution: setup.base.attribution }));

@@ -856,6 +856,22 @@ test("a right-drag on the map neither turns it nor opens the menu", async ({ pag
   expect(Math.abs((await bearing()) - before), "radians the map turned").toBeLessThan(0.01);
 });
 
+// "The map never rotates": nor from the keyboard, where Shift and an arrow would turn it.
+test("the keyboard does not turn the map", async ({ page }) => {
+  await openTrip(page);
+  await menuWorks(page);
+  const bearing = async () => {
+    const [temple, tower] = [await centre(pin(page, "Temple")), await centre(pin(page, "Tokyo Tower"))];
+    return Math.atan2(tower.y - temple.y, tower.x - temple.x);
+  };
+  const before = await bearing();
+  await page.locator(".maplibregl-canvas").focus();
+  for (let i = 0; i < 6; i++) await page.keyboard.press("Shift+ArrowLeft");
+
+  await settle(page);
+  expect(Math.abs((await bearing()) - before), "radians the map turned").toBeLessThan(0.01);
+});
+
 // A pin is round: inside its marker's square but outside the circle is the map's, so a click there
 // closes a pin's card and a right-click there opens the map's menu.
 test("a click or right-click just outside a round pin, inside its square, reaches the map", async ({ page }) => {
