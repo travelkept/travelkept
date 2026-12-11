@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { installWriteGate, holdWrites, releaseWrites } from "./add-place-helpers";
-import { logById, selectLog, storeTrip, type StoredTripJson } from "./card-helpers";
+import { logById, storeTrip, type StoredTripJson } from "./card-helpers";
 import { dragEvent, dragOver, dropOverlay, filesToDrop } from "./drop-helpers";
 import {
   cancelButton, choice, choices, chooser, dateField, descriptionField, editButton, editTrip, firstPhotoTime, followsHint, isMarkedCurrent, onPhone, openEdit, openEditTrip,
@@ -502,15 +502,16 @@ test("a save that fails shows the error and keeps the form as it was", async ({ 
   await expect.poll(async () => (await savedLog(page, "morning"))?.description).toBe("Worth keeping");
 });
 
-// "While the trip has work running, Edit and Save wait."
-test("Edit waits while an import runs on the trip", async ({ page }) => {
+// "While the trip has work running, Edit and Save wait." While photos import, their progress takes
+// the timeline's place ("Layout"), so no log is there to edit until the import ends.
+test("Edit is not offered while an import runs on the trip, and is again once it ends", async ({ page }) => {
   await installReadGate(page);
   await openEditTrip(page);
   await holdReads(page);
   await chooseImport(page, fixturePaths(["gps-and-zone.jpg"]));
-  await selectLog(card(page, "morning"));
 
-  await expect(editButton(surface(page, "morning", "Temple"))).toBeDisabled();
+  await expect(page.getByRole("heading", { name: "Importing photos" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Edit", exact: true })).toHaveCount(0);
   await releaseReads(page);
   const summary = page.getByRole("dialog", { name: /photos? imported$/ });
   await expect(summary).toBeVisible({ timeout: 30_000 });

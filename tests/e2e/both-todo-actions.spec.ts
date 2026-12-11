@@ -198,21 +198,20 @@ test("the import summary's to-do figure counts estimated photos, as the trip's c
   await expect(todoButton(page)).toHaveText(`To do · ${String(onList + estimated)}`);
 });
 
-// "all of it waits while the trip has work running".
-test("the list's actions and the gap wait while an import runs on the trip", async ({ page }) => {
+// "all of it waits while the trip has work running". While photos import, the to-do list is not
+// reachable at all (photo-import.md, "After import"), so none of its actions can be used.
+test("the list and its actions are not offered while an import runs on the trip", async ({ page }) => {
   await installReadGate(page);
   await openEditTrip(page);
   await holdReads(page);
   await chooseImport(page, fixturePaths(["gps-and-zone.jpg"]));
-  await openTodo(page);
 
-  for (const name of ["Off", "5 min", "30 min"]) await expect(radio(page, name)).toBeDisabled();
-  const give = noPlace(page).getByRole("button", { name: "Give it a place", exact: true });
-  await expect(give).toHaveCount(2);
-  for (const b of await give.all()) await expect(b).toBeDisabled();
-  await expect(timeMayBeWrong(page).getByRole("button", { name: "Time is right", exact: true })).toBeDisabled();
-  await expect(estimatedPlace(page).getByRole("button", { name: "Confirm Temple", exact: true })).toBeDisabled();
-  await expect(timeMayBeWrong(page).getByRole("button", { name: "Edit time", exact: true })).toBeDisabled();
+  await expect(page.getByRole("heading", { name: "Importing photos" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^To do · / })).toHaveCount(0);
+  for (const name of ["Give it a place", "Time is right", "Edit time", "Confirm Temple"]) {
+    await expect(page.getByRole("button", { name, exact: true })).toHaveCount(0);
+  }
+  await expect(page.getByRole("radiogroup", { name: "Group photos taken within" })).toHaveCount(0);
   await releaseReads(page);
   await expect(page.getByRole("dialog", { name: /photos? imported$/ })).toBeVisible({ timeout: 30_000 });
 });
