@@ -1,0 +1,64 @@
+import { expect, test } from "@playwright/test";
+import { logById } from "./card-helpers";
+import { cancelButton, descriptionField, openEdit, openEditTrip, pickBar, pickCancel, pickPoint, placeButton, save, saveButton, savedLog, shot, timeField } from "./edit-helpers";
+import { bareMapPoint, mapArea } from "./map-helpers";
+import { coordinates, tapAt } from "./pick-helpers";
+
+// The phone's sheet while editing: spec/features/timeline.md, "Editing a log" ("On a phone the
+// sheet rises for the form but keeps a strip of map above it, does not close by dragging, and
+// shows Cancel and Save in place of Close"; "On a phone the sheet hides while a point is being
+// picked and comes back with the form as it was"). A desktop's card stays beside the map, so this
+// exists on a phone only. The trip is edit-helpers.ts's editTrip.
+test.use({ timezoneId: "Asia/Taipei" });
+
+const sheet = (page: import("@playwright/test").Page, title: string) => page.getByRole("dialog", { name: title, exact: true });
+
+test("the sheet rises for the form, keeps a strip of map above it, and shows Cancel and Save in place of Close", async ({ page }) => {
+  await openEditTrip(page);
+  const form = await openEdit(page, "morning", "Temple");
+  await expect(cancelButton(form)).toBeVisible();
+  await expect(saveButton(form)).toBeVisible();
+  await expect(form.getByRole("button", { name: "Close", exact: true })).toHaveCount(0);
+  await expect(form.getByRole("button", { name: "Edit", exact: true })).toHaveCount(0);
+
+  const [map, box] = [await mapArea(page).boundingBox(), await form.boundingBox()];
+  expect(map && box && box.y - map.y, "pixels of map above the sheet").toBeGreaterThan(40);
+});
+
+test("the sheet hides while a point is picked and comes back with the form as it was", async ({ page }) => {
+  await openEditTrip(page);
+  const form = await openEdit(page, "burst", "Note");
+  await descriptionField(form).fill("Typed before picking");
+  await timeField(form).fill("14:55");
+  await placeButton(form).click();
+  await expect(pickPoint(page)).toBeVisible({ timeout: 15_000 });
+  await pickPoint(page).click();
+
+  await expect(pickBar(page)).toBeVisible();
+  await expect(sheet(page, "Note")).toBeHidden();
+  await shot(page, "phone-edit-picking.png");
+  await tapAt(page, await bareMapPoint(page));
+
+  await expect(sheet(page, "Note")).toBeVisible();
+  await expect(descriptionField(form)).toHaveValue("Typed before picking");
+  await expect(timeField(form)).toHaveValue("14:55");
+  await expect(placeButton(form)).toContainText(coordinates);
+  await save(form);
+  await expect(logById(page, "burst")).toContainText(coordinates);
+  await expect.poll(async () => (await savedLog(page, "burst"))?.description).toBe("Typed before picking");
+});
+
+test("Cancel while picking brings the sheet back with the form as it was", async ({ page }) => {
+  await openEditTrip(page);
+  const form = await openEdit(page, "morning", "Temple");
+  await descriptionField(form).fill("Kept through a cancelled pick");
+  await placeButton(form).click();
+  await expect(pickPoint(page)).toBeVisible({ timeout: 15_000 });
+  await pickPoint(page).click();
+  await expect(sheet(page, "Temple")).toBeHidden();
+  await pickCancel(page).click();
+
+  await expect(sheet(page, "Temple")).toBeVisible();
+  await expect(placeButton(form)).toContainText("Temple");
+  await expect(descriptionField(form)).toHaveValue("Kept through a cancelled pick");
+});

@@ -235,6 +235,66 @@ describe("a place's provider identifier", () => {
   });
 });
 
+// spec/trip-format.md, "trip.json": a log records what the user set by hand, each written only
+// when true; the trip records the gap that groups photos that cannot be placed, if the user chose
+// one (0 is off; absent is five minutes).
+describe("what the user set by hand", () => {
+  const worked: TripContents = {
+    ...contents,
+    trip: { ...contents.trip, unplacedGapMinutes: 30 },
+    logs: [
+      { ...(contents.logs[0] as TripContents["logs"][number]), timeSetByUser: true, placeSetByUser: true, photosSetByUser: true },
+      contents.logs[1] as TripContents["logs"][number],
+    ],
+  };
+  const workedFile: TripFile = { contents: worked, unknown: new Map() };
+  const written = (f: TripFile) => JSON.parse(writeTripFile(f)) as Json;
+
+  it("is written and read back", () => {
+    const json = written(workedFile);
+    expect(first(json, "logs")).toMatchObject({ timeSetByUser: true, placeSetByUser: true, photosSetByUser: true });
+    expect((json.trip as Json).unplacedGapMinutes).toBe(30);
+    expect(readTripFile(writeTripFile(workedFile))).toEqual({ ok: true, file: workedFile });
+  });
+
+  it("is not written for a log the user did not set anything on, nor a gap the user did not choose", () => {
+    const json = written(file);
+    for (const l of json.logs as Json[]) {
+      expect(l).not.toHaveProperty("timeSetByUser");
+      expect(l).not.toHaveProperty("placeSetByUser");
+      expect(l).not.toHaveProperty("photosSetByUser");
+    }
+    expect(json.trip).not.toHaveProperty("unplacedGapMinutes");
+  });
+
+  it("writes a gap turned off as 0 and reads it back as off, not as the default", () => {
+    const off: TripFile = { contents: { ...contents, trip: { ...contents.trip, unplacedGapMinutes: 0 } }, unknown: new Map() };
+    expect((written(off).trip as Json).unplacedGapMinutes).toBe(0);
+    const read = readTripFile(writeTripFile(off));
+    expect(read.ok && read.file.contents.trip.unplacedGapMinutes).toBe(0);
+  });
+
+  // A newer app may offer other gaps (photo-import.md, "Dealing with the to-do list").
+  it("reads a gap other than the ones this app offers as it is", () => {
+    const read = roundTrip((j) => Object.assign(j.trip as Json, { unplacedGapMinutes: 10 }));
+    expect(read.ok && read.file.contents.trip.unplacedGapMinutes).toBe(10);
+  });
+
+  it.each<[string, (json: Json) => void, string]>([
+    ["a time set by hand that is false", (j) => Object.assign(first(j, "logs"), { timeSetByUser: false }), "logs[0].timeSetByUser"],
+    ["a time set by hand that is text", (j) => Object.assign(first(j, "logs"), { timeSetByUser: "yes" }), "logs[0].timeSetByUser"],
+    ["a place set by hand that is a number", (j) => Object.assign(first(j, "logs"), { placeSetByUser: 1 }), "logs[0].placeSetByUser"],
+    ["photos set by hand that are null", (j) => Object.assign(first(j, "logs"), { photosSetByUser: null }), "logs[0].photosSetByUser"],
+    ["a negative gap", (j) => Object.assign(j.trip as Json, { unplacedGapMinutes: -5 }), "trip.unplacedGapMinutes"],
+    ["a gap that is not whole minutes", (j) => Object.assign(j.trip as Json, { unplacedGapMinutes: 2.5 }), "trip.unplacedGapMinutes"],
+    ["a gap that is text", (j) => Object.assign(j.trip as Json, { unplacedGapMinutes: "5" }), "trip.unplacedGapMinutes"],
+  ])("refuses %s, naming the field", (_, edit, field) => {
+    const result = roundTrip(edit);
+    expect(result).toMatchObject({ ok: false, reason: "invalid" });
+    expect(result.ok ? "" : result.detail).toContain(field);
+  });
+});
+
 describe("photo file names", () => {
   it("start with the local time and end with the start of the hash", () => {
     expect(photoBaseName(photo)).toBe("2026-10-22_13-21-19_3f9a1c2e04d7");
@@ -277,6 +337,7 @@ const tripContents: fc.Arbitrary<TripContents> = fc
   .record({
     name: fc.string(),
     homeZone: zone,
+    unplacedGapMinutes: fc.option(fc.nat({ max: 600 }), { nil: undefined }),
     places: fc.uniqueArray(fc.record({ id: identifier, lat, lng, name: fc.option(fc.string(), { nil: undefined }), source: fc.constantFrom("search" as const, "manual" as const, "inferred" as const) }), { selector: (p) => p.id, maxLength: 4 }),
     logs: fc.uniqueArray(
       fc.record({
@@ -286,6 +347,9 @@ const tripContents: fc.Arbitrary<TripContents> = fc
         description: fc.option(fc.string(), { nil: undefined }),
         placeIndex: fc.nat(),
         todo: fc.option(fc.subarray(["no-place" as const, "time-from-file" as const], { minLength: 1 }), { nil: undefined }),
+        timeSetByUser: fc.boolean(),
+        placeSetByUser: fc.boolean(),
+        photosSetByUser: fc.boolean(),
       }),
       { selector: (l) => l.id, maxLength: 4 },
     ),
@@ -302,10 +366,10 @@ const tripContents: fc.Arbitrary<TripContents> = fc
       { selector: (p) => p.contentHash, maxLength: 4 },
     ),
   })
-  .map(({ name, homeZone, places, logs, photos }) => ({
-    trip: { id: tripId, name, homeZone },
+  .map(({ name, homeZone, unplacedGapMinutes, places, logs, photos }) => ({
+    trip: { id: tripId, name, homeZone, ...(unplacedGapMinutes !== undefined && { unplacedGapMinutes }) },
     places: places.map(({ name: placeName, ...p }) => ({ ...p, id: p.id as PlaceId, tripId, ...(placeName !== undefined && { name: placeName }) })),
-    logs: logs.map(({ placeIndex, description, todo, ...l }) => {
+    logs: logs.map(({ placeIndex, description, todo, timeSetByUser, placeSetByUser, photosSetByUser, ...l }) => {
       const place = places.length > 0 ? places[placeIndex % places.length] : undefined;
       return {
         ...l,
@@ -314,6 +378,9 @@ const tripContents: fc.Arbitrary<TripContents> = fc
         ...(place && { placeId: place.id as PlaceId }),
         ...(description !== undefined && { description }),
         ...(todo !== undefined && { todo }),
+        ...(timeSetByUser && { timeSetByUser: true as const }),
+        ...(placeSetByUser && place && { placeSetByUser: true as const }),
+        ...(photosSetByUser && { photosSetByUser: true as const }),
       };
     }),
     // Photo ids must be unique too; a photo needs a log.
