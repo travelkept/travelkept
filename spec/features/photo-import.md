@@ -48,7 +48,7 @@ Import starts from the trip's add menu, or the empty trip's "Import photos" ([ti
 - While the import runs, the trip screen it was started from shows its progress where the
   timeline would be ([timeline.md](timeline.md), "Adding to a trip"): "Importing photos", how many
   files are done ("3 of 12") and a bar, then "Placing photos…" while the photos are placed and
-  saved. The count counts every file chosen or dropped, skipped ones too. A few photos are read at
+  saved, then "Naming places…" while names are looked up for the new places ("Placing photos"). The count counts every file chosen or dropped, skipped ones too. A few photos are read at
   once, each reduced as it is decoded, so large photos import quickly without holding many in
   memory.
 
@@ -87,14 +87,32 @@ point with an address is the fallback, not the goal.
   place already in the trip, the visit's log points at that place. Two visits to the same hotel
   share its place.
 - **Otherwise a new place**, marked as inferred so the user can tell it from a place they chose.
-  The points-of-interest service is asked for points of interest near the visit, such as sights,
-  restaurants and shops ([map.md](map.md), "Map provider"):
-  - When exactly one candidate is close and clearly the likely one, the place takes its name.
-  - Otherwise the place stays unnamed and the to-do list offers the nearest few candidates, nearest
-    first, with their kind and distance. Photo coordinates are often tens of meters off, and a
+  Once the import is saved, the points-of-interest service is asked, one new place at a time, for
+  named points of interest near the place's point, such as sights, restaurants, shops and
+  stations ([map.md](map.md), "Map provider"). A candidate's distance is from the place's point to
+  the nearest edge of the point of interest, and zero when the point lies inside its area, such as
+  a temple's grounds. Candidates are looked for within 75 m. What the app learns is saved as a
+  second change, so an import cut short while names are looked up is kept, its places unnamed.
+  - When exactly one candidate is within 30 m, it is clearly the likely one and the place takes its
+    name (a first rule, [open-questions.md](../open-questions.md), "When one nearby candidate is
+    clearly the likely one"), and keeps its provider identifier. Its source stays inferred: its
+    point still came from the photos, and naming, by the app or the user, keeps a place's source
+    as a rename does ([map.md](map.md), "Editing a place").
+  - Otherwise, when there are candidates, the place stays unnamed and keeps the nearest five,
+    nearest first (a tie by name), each with its kind and distance, and it is on the to-do list to
+    be named ("Dealing with the to-do list"). Photo coordinates are often tens of meters off, and a
     busy street has many candidates within that, so the app does not guess between them.
-  - With no provider available, the place stays unnamed and shows its coordinates until the user
-    names it or matches it later.
+  - With no candidates, the place stays unnamed and shows its coordinates until the user names it.
+  - Names are in the device's language when the data has a name in it, otherwise the place's own
+    name, as the map's labels are ([map.md](map.md), "Labels in the device's language").
+  - Offline, nothing is asked and the new places stay unnamed; the summary says so. A service that
+    fails or does not answer leaves the place it was asked about, and the new places after it,
+    unnamed, and the summary shows the error beside what was named before it; nothing more is
+  asked in that import. Asking again
+    for places an import left unnamed is for later ([open-questions.md](../open-questions.md),
+    "Naming places left unnamed").
+  - Only places the import made are named. A place the import reuses is never renamed, so a name
+    the user gave is never overwritten.
   - The place keeps the visit's own coordinates, not the candidate's. They came from the user's
     photos, so they are the user's data.
 - **One log per visit.** A visit is one moment of the trip ([concepts.md](../concepts.md), "Log"):
@@ -167,14 +185,16 @@ Import ends by saying what happened, not with a silent result.
 - **A summary** that opens by itself: photos placed from their own coordinates, placed by
   estimate, left for the user to place, already in the trip, not imported (with why), and
   files skipped as not photos (how many). When
-  the import also placed photos left on the to-do list by an earlier import, it says how many. When
+  the import also placed photos left on the to-do list by an earlier import, it says how many. It
+  says how many new places it named from points of interest and how many it left to name; offline,
+  that new places were left unnamed; when the lookup failed, the error, in full a click away. When
   coordinates were stripped by the device, it says so, in words that depend on where the import
   runs ("Platform limits"): in a browser on Android, with the suggestion to import from a
   desktop; in the Android app with access to all photos, that the location was removed before the
   photos reached the phone; in the app without that access, to allow it in Android's settings
   and import again. When photos are left to place, it offers importing location
   history, once that exists. It closes, or, when this import left photos on the to-do list with no place or a time from
-  the file, opens it; what earlier imports left is reached from the trip page.
+  the file, or places to name, opens it; what earlier imports left is reached from the trip page.
 - **The map shows the import.** When the summary opens, the map behind it frames the places this
   import placed photos at: the places of the logs holding its new photos, whether placed from
   their own coordinates or by estimate, and of the logs that gained photos an earlier import had
@@ -193,10 +213,12 @@ Import ends by saying what happened, not with a silent result.
   - photos with no place, where the app could not estimate one;
   - photos whose time came from the file rather than the photo;
   - photos whose place was estimated, until the user confirms it;
-  - once the map provider exists, visits with several candidate places to choose from.
+  - places an import made that have candidates to choose a name from, until the place has a name.
 
   The list is grouped by reason, so photos that need the same kind of fix are dealt with
-  together. Each row is a log: its photos large enough to recognise (up to four tiles in one square, the
+  together. Each row is a log, except in "Name places", where each row is a place, asked about
+  once however many visits it has, with the photos of all its logs and its first visit's day and
+  time. A row shows its photos large enough to recognise (up to four tiles in one square, the
   fourth saying "+N" when there are more, so every row is the same height), its day and time, and why it is
   there in words, never only as a badge, in the words of the group it is in (a log on the list for two reasons shows in both groups, each with its own reason): photos whose
   coordinates the device stripped say so in the "no place" group, in the words of the summary's
@@ -251,6 +273,19 @@ where the list is for reading, and all of it waits while the trip has work runni
   for its place at its own time in later imports. Such a log carries no "to do" mark in the
   timeline; it keeps "1 of 4 estimated" until confirmed. Its photos count in the to-do count, on the trip page and in the summary alike, so the two
   agree; but an import that only estimated does not open the list by itself ("After import").
+- **Name places.** One row per place an import made that has no name and has candidates, saying
+  "Several places nearby", with the candidates as buttons, nearest first, each with its kind and
+  distance ("Arashiyama Station · Station · 18 m"), and "Type a name". Choosing a candidate saves
+  at once: the place takes its name and provider identifier, keeping its source, and the row
+  goes, for every log at the place. "Type a name" closes the list and opens the edit form of the place's first log, where
+  "Rename <place>" names it ([timeline.md](timeline.md), "Editing a log"). Whether a place is on
+  the list is worked out from the place, never recorded on its logs: once it has a name, however
+  it got one, its candidates no longer count and are dropped when the app next saves it; moving
+  logs to or from it changes only which photos the row shows. Only logs holding photos count: they
+  carry the "to do" mark, and each of their photos counts once in the to-do count, on the trip
+  page and in the summary alike, whatever other reasons the log is on the list for. A log written
+  by hand at such a place is never marked ("Marks in the timeline"), and a place to name with no
+  photos at it is not on the list.
 - A log on the list for two reasons still shows in both groups, and dealing with one leaves the
   other.
 
