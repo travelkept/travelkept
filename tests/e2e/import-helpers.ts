@@ -17,7 +17,7 @@ export interface Fixture {
   localTime?: string;
   zone?: string;
   zoneSource?: string;
-  spot?: "A" | "B";
+  spot?: "A" | "B" | "K";
   /** The log it ends up in: fixtures with the same `log` share one. */
   log?: string;
   duplicateOf?: string;
@@ -81,8 +81,8 @@ export async function expectCardMeta(card: Locator, log: ExpectedLog) {
   await expect(card.locator(".photo-count"), `log ${log.name}: photos`).toHaveText(several ? `${String(log.files.length)} photos` : "1 photo");
 }
 
-/** Where spot A and spot B of the fixtures are. */
-export const spots = { A: { lat: 25 + 2 / 60, lng: 121.5 }, B: { lat: 25 + 4 / 60, lng: 121.5 } };
+/** Where spot A and spot B of the fixtures are, in Taipei, and spot K, in Kaohsiung. */
+export const spots = { A: { lat: 25 + 2 / 60, lng: 121.5 }, B: { lat: 25 + 4 / 60, lng: 121.5 }, K: { lat: 22 + 37 / 60, lng: 120.3 } };
 
 export const sha256 = (file: string) => createHash("sha256").update(fixtureBytes(file)).digest("hex");
 

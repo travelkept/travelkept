@@ -11,3 +11,4 @@ export { addPlaceLog, defaultLogTime, matchingPlace, outsideTrip, type PlaceCand
 export { gcj02ToWgs84 } from "./gcj02";
 export { readPlaceInput, type PlaceInput } from "./map-links";
 export { searchBias, type MapView } from "./search-bias";
+export { importFrame, type ImportFrame } from "./import-frame";

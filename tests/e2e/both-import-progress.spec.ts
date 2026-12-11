@@ -199,7 +199,7 @@ test("counts every file chosen, skipped ones too, and only files that are done",
 
 // ---- A trip with logs.
 
-test("shows the import's progress in place of the cards, keeps adding waiting, and brings the cards back with the current one in view", async ({ page }) => {
+test("shows the import's progress in place of the cards, keeps adding waiting, and brings the cards back with the import's first log current and in view", async ({ page }) => {
   await installDecodeGate(page);
   await installWriteGate(page);
   await openTrip(page);
@@ -243,8 +243,10 @@ test("shows the import's progress in place of the cards, keeps adding waiting, a
   await expect(cardsShown(page)).toHaveCount(kyotoAndTokyo.logs.length + 2);
   await summary(page).getByRole("button", { name: "Close" }).click();
 
-  // The same log is current, and its card is in view: on a phone in the middle of the row.
-  await expectCurrentInView(page, "tower", "Tokyo Tower");
+  // The import placed photos, so its first log is current (photo-import.md, "After import"), and
+  // its card is in view: on a phone in the middle of the row.
+  const first = page.locator("[data-log-id]").filter({ hasText: "25.033, 121.500" }).first();
+  await expectCurrentInView(page, (await first.getAttribute("data-log-id")) ?? "", "25.033, 121.500");
   if (isPhone()) await expect(addControl(page)).toBeVisible();
   else await expect(addControl(page)).toBeEnabled();
   expect(await oldProgressSeen(page)).toEqual([]);
@@ -338,8 +340,28 @@ test("closes an open to-do list when an import starts, and offers To do again wh
 });
 
 // timeline.md, "Adding to a trip": a log's sheet open when an import starts (photos dropped on a
-// narrow window) gives way to the progress, and is back when the import ends.
-test("hides an open log's sheet while photos import, and shows it again after", async ({ page }) => {
+// narrow window) gives way to the progress, and is back when the import ends, unless the import
+// placed photos (photo-import.md, "After import"). This photo has no place.
+test("hides an open log's sheet while photos import, and shows it again after an import that placed nothing", async ({ page }) => {
+  test.skip(!isPhone(), "the sheet is the phone's way of opening a log");
+  await installDecodeGate(page);
+  await openTrip(page);
+  await page.locator('[data-log-id="tower"]').click();
+  const sheet = page.getByRole("dialog", { name: "Tokyo Tower" });
+  await expect(sheet).toBeVisible();
+
+  await holdDecodes(page);
+  expect(await dropFiles(page, sheet, ["no-gps-moved.jpg"]), "the app takes the drop").toEqual({ over: true, drop: true });
+  await expect(importingHeading(page)).toBeVisible();
+  await expect(sheet).toHaveCount(0);
+
+  await releaseDecodes(page);
+  await expect(summary(page)).toBeVisible({ timeout: 30_000 });
+  await summary(page).getByRole("button", { name: "Close" }).click();
+  await expect(sheet).toBeVisible();
+});
+
+test("shows the import's first log instead of the sheet open before, when the import placed photos", async ({ page }) => {
   test.skip(!isPhone(), "the sheet is the phone's way of opening a log");
   await installDecodeGate(page);
   await openTrip(page);
@@ -355,7 +377,9 @@ test("hides an open log's sheet while photos import, and shows it again after", 
   await releaseDecodes(page);
   await expect(summary(page)).toBeVisible({ timeout: 30_000 });
   await summary(page).getByRole("button", { name: "Close" }).click();
-  await expect(sheet).toBeVisible();
+  await expect(sheet).toHaveCount(0);
+  await expect(page.getByLabel("Map", { exact: true }).getByRole("button", { name: "25.033, 121.500", exact: true })).toHaveAttribute("aria-current", "location");
+  await expect(page.getByRole("region", { name: "Logs by day" })).toBeVisible();
 });
 
 // timeline.md, "Layout": when the cards come back after the to-do list, the current log is in view.

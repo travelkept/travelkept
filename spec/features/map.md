@@ -266,9 +266,11 @@ The map and the timeline are two views of the same ordered logs:
   Other markers stay as they are. The segment leading to the current log is highlighted (for a
   place visited twice, the segment to this visit). A log without a place leaves the map where it
   is.
-- Panning or zooming by hand is kept until the current log changes.
-- When places are added (by "Adding a place" or an import), the map refits every place only while
-  it still shows every place; once the user, or a preview, has moved it, it stays where it is.
+- Panning or zooming by hand is kept until the current log changes, or an import's summary
+  frames what it placed ([photo-import.md](photo-import.md), "After import").
+- When a place is added by "Adding a place", the map refits every place only while it still shows
+  every place; once the user, or a preview, has moved it, it stays where it is. An import frames
+  what it placed instead ([photo-import.md](photo-import.md), "After import").
 - Opening a trip fits every place in view, clear of what overlaps the map. When the map's space
   changes (the window is resized, the phone sheet opens), the current log's place stays in
   view. While the map still shows every place (nothing flown to, nothing moved by hand), it

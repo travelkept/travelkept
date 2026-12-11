@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
-import { localDate, routeSegments, timeline, type Log, type LogEdit, type LogId, type MapView, type Place, type PlaceId, type TripContents } from "../domain";
+import { localDate, routeSegments, timeline, type ImportFrame, type Log, type LogEdit, type LogId, type MapView, type Place, type PlaceId, type TripContents } from "../domain";
 import { DesktopCard } from "./DesktopCard";
 import type { DroppedItem } from "./dropped-files";
 import { pickedChoice, startDraft, logEditOf, withPlace, type Draft } from "./edit-draft";
@@ -124,11 +124,13 @@ function useArrangement(screen: RefObject<HTMLElement | null>): Arrangement {
  * `tools` are the trip's actions, shown over the map. `back`, the way to the trip list, and `menu` sit beside the trip's title. `panel`, such as the to-do list, takes the
  * timeline's place while it is open: beside the map on a desktop, over everything on a phone.
  */
-export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, add, edit, rename }: {
+export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, add, edit, rename, frame }: {
   trip: TripView;
   add?: AddActions | undefined;
   edit?: EditActions | undefined;
   rename?: PinRename | undefined;
+  /** What an import just left: the map frames its places and its first log becomes current. */
+  frame?: ImportFrame | undefined;
   tools?: ReactNode;
   menu?: ReactNode;
   panel?: ReactNode | ((controls: ScreenControls) => ReactNode);
@@ -278,6 +280,10 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
   // A log to scroll the timeline to once it is rendered, as when it has just been added.
   const [scrollTo, setScrollTo] = useState<LogId | undefined>();
   const goTo = useCallback((id: LogId) => {
+    // Held at once, not only once the scroll starts: a scroll of the row already on its way, as
+    // when an import has just added cards, would otherwise make the card it reaches current
+    // instead.
+    holding.current = true;
     setCurrentId(id);
     setChosenOnMap(false);
     setOpenId(undefined);
@@ -382,6 +388,16 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
     if (currentId === undefined && firstId !== undefined) setCurrentId(firstId);
   }, [currentId, firstId]);
 
+  // A new frame makes its log current as from the timeline: the map is already fitted to it, so
+  // it stays put (spec/features/timeline.md, "Following the map"). Declared after the effect above,
+  // so when an import ends the empty state in the same render, the frame's log is the one kept.
+  const framed = useRef<ImportFrame | undefined>(undefined);
+  useEffect(() => {
+    if (!frame || framed.current === frame) return;
+    framed.current = frame;
+    goTo(frame.log);
+  }, [frame, goTo]);
+
   // The phone's add control and the map's attribution float just above the row of cards, or the
   // empty trip's panel or an import's progress, whatever height it has. Looked for after each
   // render, since the panel in view changes without this component knowing which it is.
@@ -483,6 +499,7 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
 
       <TripMap
         pins={pins}
+        frame={frame?.places}
         segments={segments}
         current={(open ?? current)?.entry.log}
         follow={!chosenOnMap}
