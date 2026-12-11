@@ -274,13 +274,14 @@ where the list is for reading, and all of it waits while the trip has work runni
   timeline; it keeps "1 of 4 estimated" until confirmed. Its photos count in the to-do count, on the trip page and in the summary alike, so the two
   agree; but an import that only estimated does not open the list by itself ("After import").
 - **Name places.** One row per place an import made that has no name and has candidates, saying
-  "Several places nearby", with the candidates as buttons, nearest first, each with its kind and
+  "Several places nearby", or, with a single candidate farther than 30 m, "A place nearby, not
+  close enough to be sure", with the candidates as buttons, nearest first, each with its kind and
   distance ("Arashiyama Station · Station · 18 m"), and "Type a name". Choosing a candidate saves
   at once: the place takes its name and provider identifier, keeping its source, and the row
   goes, for every log at the place. "Type a name" closes the list and opens the edit form of the place's first log, where
   "Rename <place>" names it ([timeline.md](timeline.md), "Editing a log"). Whether a place is on
   the list is worked out from the place, never recorded on its logs: once it has a name, however
-  it got one, its candidates no longer count and are dropped when the app next saves it; moving
+  it got one, its candidates no longer count, and are dropped the next time the app names or renames it; moving
   logs to or from it changes only which photos the row shows. Only logs holding photos count: they
   carry the "to do" mark, and each of their photos counts once in the to-do count, on the trip
   page and in the summary alike, whatever other reasons the log is on the list for. A log written
@@ -300,6 +301,8 @@ where the list is for reading, and all of it waits while the trip has work runni
   `trip.json`, so the trip as saved is unchanged; copies already written stay in `photos/`
   unused, and importing the same photos again reuses them, since their names come from their
   content.
+- **Saving the names that fails** ("Placing photos") leaves the import as first saved, its new
+  places unnamed, and the summary shows that error as a failed save, not a failed lookup.
 
 ## Duplicates
 
