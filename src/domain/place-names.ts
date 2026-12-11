@@ -11,6 +11,8 @@ import type { Log, Place, PlaceId, PoiCandidate } from "./model";
  * clearly the likely one"): exactly one candidate this close names the place.
  */
 const CLEAR_METERS = 30;
+/** Whether a candidate is close enough to name a place if it is the only one that close. */
+export const isCloseEnough = (c: PoiCandidate) => c.distanceMeters <= CLEAR_METERS;
 /** How many candidates an unnamed place keeps to choose from. */
 const KEPT = 5;
 
@@ -22,7 +24,7 @@ type NameChoice = { kind: "named"; candidate: PoiCandidate } | { kind: "choose";
  */
 export function chooseName(candidates: readonly PoiCandidate[]): NameChoice {
   if (candidates.length === 0) return { kind: "none" };
-  const close = candidates.filter((c) => c.distanceMeters <= CLEAR_METERS);
+  const close = candidates.filter(isCloseEnough);
   const [only] = close;
   if (only && close.length === 1) return { kind: "named", candidate: only };
   const nearest = [...candidates].sort((a, b) => a.distanceMeters - b.distanceMeters || compare(a.name, b.name));

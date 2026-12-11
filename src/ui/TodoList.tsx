@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useState } from "react";
 import type { PhotoLocations } from "../platform";
-import { placeChoices, timeline, type Log, type LogId, type Photo, type PhotoId, type Place, type PlaceChoice, type PlaceId, type TodoReason, type TripContents } from "../domain";
+import { isCloseEnough, placeChoices, timeline, type Log, type LogId, type Photo, type PhotoId, type Place, type PlaceChoice, type PlaceId, type TodoReason, type TripContents } from "../domain";
 import { dayColor, formatDate, formatTime, formatTimes, plural } from "./format";
 import { gapHint, gapOptions } from "./gap-options";
 import { placeName } from "./log-parts";
@@ -228,7 +228,7 @@ export function TodoList({ tripName, logs, places, toName, photos, locations, ac
                         {`Day ${String(first.day)} · ${first.date}`}
                       </span>
                       <span className="todo-time">{formatTimes(first.log.time, own[own.length - 1]?.time ?? first.log.time)}</span>
-                      <span className="todo-why">Several places nearby</span>
+                      <span className="todo-why">{place.candidates?.length === 1 && place.candidates.every((c) => !isCloseEnough(c)) ? "A place nearby, not close enough to be sure" : "Several places nearby"}</span>
                       {actions && (
                         <span className="todo-actions">
                           {(place.candidates ?? []).map((c) => (

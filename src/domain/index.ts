@@ -12,4 +12,4 @@ export { gcj02ToWgs84 } from "./gcj02";
 export { readPlaceInput, type PlaceInput } from "./map-links";
 export { searchBias, type MapView } from "./search-bias";
 export { importFrame, type ImportFrame } from "./import-frame";
-export { awaitsName, chooseName, nameFromCandidate, nameImportedPlaces, placesMadeBy, placesToName } from "./place-names";
+export { awaitsName, chooseName, isCloseEnough, nameFromCandidate, nameImportedPlaces, placesMadeBy, placesToName } from "./place-names";

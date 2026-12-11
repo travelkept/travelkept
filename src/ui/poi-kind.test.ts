@@ -25,7 +25,7 @@ describe("poiKind", () => {
 
 describe("candidateLabel", () => {
   it("reads name, kind and whole metres", () => {
-    expect(candidateLabel({ name: "Ximen Station", tag: "railway=station", distanceMeters: 18.4 })).toBe("Ximen Station · Station · 18 m");
-    expect(candidateLabel({ name: "Garden", tag: "leisure=garden", distanceMeters: 0 })).toBe("Garden · Garden · 0 m");
+    expect(candidateLabel({ name: "Ximen Station", tag: "railway=station", distanceMeters: 18.4 })).toBe("Ximen Station · Station · 18\u00a0m");
+    expect(candidateLabel({ name: "Garden", tag: "leisure=garden", distanceMeters: 0 })).toBe("Garden · Garden · 0\u00a0m");
   });
 });

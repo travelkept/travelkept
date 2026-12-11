@@ -31,3 +31,14 @@ export function namingLines({ named, toName, offline }: NamingOutcome): string[]
   ];
   return lines.filter((l): l is string => l !== false);
 }
+
+/**
+ * What went wrong with naming the new places, to show as errors: a lookup that failed and names
+ * that could not be saved are different failures, the second leaving the import as first saved.
+ */
+export function namingFailures({ error, saveError }: NamingOutcome): { what: string; error: unknown }[] {
+  return [
+    ...(error !== undefined ? [{ what: "Couldn't look up names for new places", error }] : []),
+    ...(saveError !== undefined ? [{ what: "Couldn't save the names of new places", error: saveError }] : []),
+  ];
+}

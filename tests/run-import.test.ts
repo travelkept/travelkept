@@ -511,6 +511,28 @@ describe("runImport naming the places it made", () => {
     expect(saved.places.map((p) => p.name)).toEqual([undefined, undefined]);
   });
 
+  // "Saving the names that fails": the import stays as first saved, its places unnamed, and the
+  // outcome says the save failed, not the lookup.
+  it("keeps the import as first saved, reporting a failed save of the names as a save error", async () => {
+    let tripJsonWrites = 0;
+    const { folder, inner } = await folderFailing((path) => path.endsWith("trip.json") && (tripJsonWrites += 1) === 2);
+    const store = new TripStore(folder);
+    const { poi } = answeringByPoint([{ at: spotA, found: [ximen] }, { at: spotB, found: [ximen, fongDa, market] }]);
+    const { files, readPhoto } = photoFiles(twoSpots);
+
+    const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => true, language: "en-GB" });
+
+    expect(tripJsonWrites).toBe(2);
+    expect(outcome.naming.error).toBeUndefined();
+    expect(String(outcome.naming.saveError)).toMatch(/disk full/);
+    expect(outcome.naming).toMatchObject({ named: 0, toName: 0 });
+    expect(outcome.contents.places.map((p) => p.name)).toEqual([undefined, undefined]);
+    const loaded = await new TripStore(inner).load(tripId);
+    if (!loaded?.ok) throw new Error("no trip saved");
+    expect(loaded.file.contents).toEqual(outcome.contents);
+    expect(loaded.file.contents.photos).toHaveLength(2);
+  });
+
   // map.md, "Map provider": a service that does not answer is given up on, which counts as a failure.
   it("counts a service that does not answer as a failure", async () => {
     const { store, savedContents } = await seededStore();

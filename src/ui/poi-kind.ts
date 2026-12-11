@@ -19,7 +19,10 @@ export function poiKind(tag: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-/** "Ximen Station · Station · 18 m": a candidate as its button reads. */
+/**
+ * "Ximen Station · Station · 18 m": a candidate as its button reads. The distance and its unit are
+ * joined by a no-break space, so a long name wrapping never leaves "m" alone on a line.
+ */
 export function candidateLabel(c: { name: string; tag: string; distanceMeters: number }): string {
-  return `${c.name} · ${poiKind(c.tag)} · ${String(Math.round(c.distanceMeters))} m`;
+  return `${c.name} · ${poiKind(c.tag)} · ${String(Math.round(c.distanceMeters))}\u00a0m`;
 }

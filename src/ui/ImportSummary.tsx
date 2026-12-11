@@ -3,7 +3,7 @@ import type { PhotoLocations } from "../platform";
 import { useEffect, useId, useRef } from "react";
 import { ErrorDetails, errorReport } from "./ErrorNotice";
 import type { ImportOutcome } from "./run-import";
-import { asideLines, namingLines } from "./summary-lines";
+import { asideLines, namingFailures, namingLines } from "./summary-lines";
 
 const photos = (n: number) => `${String(n)} ${plural(n, "photo", "photos")}`;
 
@@ -80,12 +80,12 @@ export function ImportSummary({ outcome, locations, todo, onClose, onOpenTodo }:
             {strippedNote(locations, strippedCount)}
           </p>
         )}
-        {outcome.naming.error !== undefined && (
-          <div className="not-imported">
-            <p>{errorReport("Couldn't look up names for new places", outcome.naming.error).summary}</p>
-            <ErrorDetails report={errorReport("Couldn't look up names for new places", outcome.naming.error)} />
+        {namingFailures(outcome.naming).map(({ what, error }) => (
+          <div key={what} className="not-imported">
+            <p>{errorReport(what, error).summary}</p>
+            <ErrorDetails report={errorReport(what, error)} />
           </div>
-        )}
+        ))}
         {outcome.readErrors.length > 0 && (
           <div className="not-imported">
             {outcome.readErrors.map((error, i) => (

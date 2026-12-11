@@ -518,7 +518,7 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 
 /* The to-do list's actions (spec/features/photo-import.md, "Dealing with the to-do list"). */
 .todo-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
-.todo-actions .primary, .todo-actions .secondary { flex: none; min-height: 36px; padding: 0 14px; font-size: 13px; }
+.todo-actions .primary, .todo-actions .secondary { flex: 0 1 auto; max-width: 100%; height: auto; overflow-wrap: anywhere; text-align: left; min-height: 36px; padding: 6px 14px; font-size: 13px; }
 .gap-box { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: #f9f9f7; }
 .gap-label { font-size: 13px; font-weight: 600; color: var(--ink); }
 .segmented { display: inline-flex; align-self: flex-start; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--surface); }

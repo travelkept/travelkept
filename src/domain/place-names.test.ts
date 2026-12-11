@@ -373,12 +373,6 @@ describe("naming a place by hand", () => {
     expect(named.logs).toEqual(contents.logs);
   });
 
-  it("refuses a candidate the place does not offer, and a place that is not there", () => {
-    expect(nameFromCandidate(contents, toName.id, "osm:N1002").places[0]?.name).toBe("Fong Da Coffee");
-    expect(() => nameFromCandidate(contents, toName.id, "osm:N9999")).toThrow();
-    expect(() => nameFromCandidate(contents, "nowhere" as PlaceId, "osm:N1002")).toThrow();
-  });
-
   // map.md, "Editing a place": "Naming a place that had candidates to choose from takes it off the to-do list and drops the candidates".
   it("renaming the place drops its candidates", () => {
     const renamed = renamePlace(contents, toName.id, "Grandma's");

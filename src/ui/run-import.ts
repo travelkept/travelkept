@@ -17,6 +17,11 @@ export interface NamingOutcome {
   toName: number;
   offline?: true;
   error?: unknown;
+  /**
+   * Saving the names failed, though the lookup did not: the import stays as first saved, its places
+   * unnamed (spec/features/photo-import.md, "Saving the names that fails").
+   */
+  saveError?: unknown;
 }
 
 /** A selected file that did not become a photo of the trip, and why. */
@@ -166,7 +171,7 @@ export async function runImport(files: File[], deps: ImportDeps): Promise<Import
       await store.save({ contents: named, unknown });
     } catch (error) {
       // The photos are saved; only the names are not, so the outcome shows the trip as saved.
-      return outcome({ named: 0, toName: 0, error }, result.contents);
+      return outcome({ named: 0, toName: 0, saveError: error }, result.contents);
     }
   }
   return outcome(naming, named);

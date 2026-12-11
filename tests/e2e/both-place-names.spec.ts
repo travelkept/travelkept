@@ -80,9 +80,10 @@ const poiCalls = (page: Page): Promise<PoiCall[]> =>
 const ximen: Candidate = { name: "Ximen Station", tag: "railway=station", distanceMeters: 18.4, providerId: "osm:N1001" };
 const fongDa: Candidate = { name: "Fong Da Coffee", tag: "amenity=cafe", distanceMeters: 22, providerId: "osm:N1002" };
 // A kind the app has no word of its own for: the tag's value, put into words.
-const fitness: Candidate = { name: "Riverside Fitness", tag: "leisure=fitness_station", distanceMeters: 41, providerId: "osm:N1003" };
+// Its name is long on purpose: a button for it must wrap inside its row at a phone's width.
+const fitness: Candidate = { name: "Riverside Fitness and Wellness Centre of Taipei", tag: "leisure=fitness_station", distanceMeters: 41, providerId: "osm:N1003" };
 const several = [ximen, fongDa, fitness];
-const buttonNames = ["Ximen Station · Station · 18 m", "Fong Da Coffee · Café · 22 m", "Riverside Fitness · Fitness station · 41 m"];
+const buttonNames = ["Ximen Station · Station · 18 m", "Fong Da Coffee · Café · 22 m", "Riverside Fitness and Wellness Centre of Taipei · Fitness station · 41 m"];
 
 const summary = (page: Page) => page.getByRole("dialog", { name: /photos? imported$/ });
 const closeSummary = (page: Page) => summary(page).getByRole("button", { name: "Close" }).click();
@@ -92,6 +93,35 @@ const candidateButtons = (where: Locator) => where.getByRole("button", { name: /
 const typeAName = (where: Locator) => where.getByRole("button", { name: "Type a name", exact: true });
 /** A log card in the timeline, by the time it shows. */
 const cardAt = (page: Page, hhmm: string) => page.locator("[data-log-id]").filter({ hasText: hhmm });
+/** Every candidate button, and "Type a name", lies within its row's box: none runs past the card. */
+async function expectButtonsInside(row: Locator): Promise<void> {
+  const rowBox = await row.boundingBox();
+  if (!rowBox) throw new Error("the row has no box");
+  const buttons = row.getByRole("button");
+  expect(await buttons.count()).toBeGreaterThan(1);
+  for (const button of await buttons.all()) {
+    const box = await button.boundingBox();
+    if (!box) throw new Error("a button has no box");
+    expect(box.x).toBeGreaterThanOrEqual(rowBox.x - 0.5);
+    expect(box.x + box.width).toBeLessThanOrEqual(rowBox.x + rowBox.width + 0.5);
+  }
+}
+/** Makes writing trip.json wait while the page has `holdSaving`, or fail while it has `failSaving`. */
+async function installSaveControl(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    type Create = (this: FileSystemFileHandle, options?: FileSystemCreateWritableOptions) => Promise<FileSystemWritableFileStream>;
+    type Control = { holdSaving?: boolean; failSaving?: boolean; releaseSaving?: () => void };
+    const control = window as unknown as Control;
+    const create = Object.getOwnPropertyDescriptor(FileSystemFileHandle.prototype, "createWritable")?.value as Create;
+    FileSystemFileHandle.prototype.createWritable = async function (this: FileSystemFileHandle, options?: FileSystemCreateWritableOptions) {
+      if (this.name === "trip.json" && control.failSaving === true) throw new DOMException("The disk is full (test)", "QuotaExceededError");
+      if (this.name === "trip.json" && control.holdSaving === true) {
+        await new Promise<void>((resolve) => { control.releaseSaving = resolve; });
+      }
+      return create.call(this, options);
+    };
+  });
+}
 const shot = (page: Page, name: string) => page.screenshot({ path: test.info().outputPath(name), animations: "disabled" });
 const nearPoint = (a: { lat: number; lng: number }, b: { lat: number; lng: number }) => Math.abs(a.lat - b.lat) < 1e-4 && Math.abs(a.lng - b.lng) < 1e-4;
 
@@ -166,6 +196,7 @@ test("several points of interest leave the place to name: coordinates and a to-d
   // Nearest first, each with its kind and distance; a kind with no word of its own is its tag's value in words.
   await expect(candidateButtons(row)).toHaveText(buttonNames);
   await expect(typeAName(row)).toBeVisible();
+  await expectButtonsInside(row);
   await shot(page, "place-names-todo.png");
 });
 
@@ -329,7 +360,7 @@ const photo = (id: string, logId: string, hhmm: string, fields: Record<string, u
  * - evening, back at the unnamed place, 19:00: one photo;
  * - note, at the unnamed place, 20:00: written by hand, "Tea", no photos;
  * - walk, at another unnamed place with candidates, 21:00: written by hand, no photos.
- * The place by the temple offers Ximen Station, Fong Da Coffee and Riverside Fitness. Its three
+ * The place by the temple offers Ximen Station, Fong Da Coffee and Riverside Fitness and Wellness Centre of Taipei. Its three
  * photos are the trip's whole to-do count.
  */
 interface NamesTrip extends Omit<EditTrip, "places" | "photos"> {
@@ -489,7 +520,7 @@ test("each photo of a log at a place to name counts once, however many other rea
 
 // "None of it is offered in the read-only view or the demo ... and all of it waits while the
 // trip has work running": while photos import, the list is not reachable at all.
-test("the candidates are not offered while an import runs on the trip", async ({ page }) => {
+test("the to-do list is not reachable, and so offers no candidates, while an import runs on the trip", async ({ page }) => {
   await installReadGate(page);
   await openNamesTrip(page);
   // Offered before the import starts.
@@ -504,6 +535,56 @@ test("the candidates are not offered while an import runs on the trip", async ({
   for (const name of [...buttonNames, "Type a name"]) await expect(page.getByRole("button", { name, exact: true })).toHaveCount(0);
   await releaseReads(page);
   await expect(summary(page)).toBeVisible({ timeout: 30_000 });
+});
+
+// "all of it waits while the trip has work running": with the list open, a save in flight
+// disables the candidates and "Type a name" until it is done.
+test("with the list open, the candidates and 'Type a name' wait while a save is in flight", async ({ page }) => {
+  await installSaveControl(page);
+  await openNamesTrip(page);
+  await openTodo(page);
+  const row = placeRows(page).first();
+  await expect(candidateButtons(row).first()).toBeEnabled();
+
+  await page.evaluate(() => Object.assign(window, { holdSaving: true }));
+  await row.getByRole("button", { name: "Fong Da Coffee · Café · 22 m", exact: true }).click();
+
+  await expect(candidateButtons(row)).toHaveCount(3);
+  for (const button of await candidateButtons(row).all()) await expect(button).toBeDisabled();
+  await expect(typeAName(row)).toBeDisabled();
+
+  await page.evaluate(() => { (window as unknown as { releaseSaving: () => void }).releaseSaving(); });
+  await expect(page.getByRole("heading", { name: /^Name places/ })).toHaveCount(0);
+  await expect.poll(async () => (await savedSpot(page))?.name).toBe("Fong Da Coffee");
+});
+
+// "A failed save leaves the row in place and shows the error".
+test("a failed save of a chosen candidate leaves the row in place and shows the error", async ({ page }) => {
+  await installSaveControl(page);
+  await openNamesTrip(page);
+  await openTodo(page);
+  await page.evaluate(() => Object.assign(window, { failSaving: true }));
+
+  await placeRows(page).first().getByRole("button", { name: "Fong Da Coffee · Café · 22 m", exact: true }).click();
+
+  await expect(page.getByRole("alert")).toContainText("Couldn't save the name");
+  await expect(placeRows(page)).toHaveCount(1);
+  await expect(candidateButtons(placeRows(page).first())).toHaveText(buttonNames);
+  await page.evaluate(() => Object.assign(window, { failSaving: false }));
+  const place = await savedSpot(page);
+  expect(place?.name).toBeUndefined();
+  expect(place?.candidates).toHaveLength(3);
+});
+
+// "Name places": a row whose only candidate is farther than 30 m is not several places.
+test("a row whose only candidate is farther than 30 m says so, and still offers it", async ({ page }) => {
+  const far = { ...ximen, distanceMeters: 55 };
+  await openNamesTrip(page, { ...namesTrip, places: namesTrip.places.map((p) => (p.id === "spot" ? { ...p, candidates: [far] } : p)) });
+  await openTodo(page);
+  const row = placeRows(page).first();
+  await expect(row).toContainText("A place nearby, not close enough to be sure");
+  await expect(row).not.toContainText("Several places nearby");
+  await expect(candidateButtons(row)).toHaveText(["Ximen Station · Station · 55 m"]);
 });
 
 // ---- Steps.
