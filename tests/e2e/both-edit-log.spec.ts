@@ -363,6 +363,10 @@ test("while a form is open, other logs' Edit, adding, the to-do list and the pin
   if (!onPhone()) await expect(editButton(card(page, "lunch"))).toBeDisabled();
   await expectAddingWaits(page);
   await expect(page.locator("button:enabled").filter({ hasText: /^To do · / }).filter({ visible: true })).toHaveCount(0);
+  // A button that waits looks it, not only to assistive technology.
+  for (const waiting of await page.locator("button:disabled").filter({ hasText: /^To do · / }).filter({ visible: true }).all()) {
+    await expect(waiting).toHaveCSS("opacity", "0.6");
+  }
   if (!onPhone()) {
     await pin(page, "Garden, 2 visits").click();
     await expect(mapArea(page).getByRole("button", { name: "Rename", exact: true })).toHaveCount(0);
