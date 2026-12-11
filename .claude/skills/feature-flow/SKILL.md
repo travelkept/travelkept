@@ -60,7 +60,8 @@ Look at the end-to-end screenshots of every changed screen at phone and desktop 
 the prototype if there was one. Fix what looks wrong, with a check that would have caught it. Run
 `npm run verify` again.
 
-**Stop and ask the user** before committing or opening the pull request.
+Then commit and open the pull request. When the change comes from `/pm`, the PM decides this
+without asking; otherwise **stop and ask the user** first.
 
 ## 6. Pull request
 
