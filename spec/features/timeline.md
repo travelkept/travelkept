@@ -158,7 +158,10 @@ log is split by moving its later photos to a new log.
 - **Photos**: the log's photos with their times. Tapping selects them, several at once. "Move to…"
   offers "A new log" at the same place and the logs nearest in time to this one; the moved photos
   leave the form and move on Save. A new log made this way is at the log's place, carries its "to
-  do" mark for no place if it had one, and takes its time from its earliest photo. A log keeps at
+  do" mark for no place if it had one, keeps that the user set or confirmed the place if they had,
+  and takes its time from its earliest photo. A log written by hand that photos move into keeps its
+  time as the user's, shown "set by you", and keeps vouching for its place
+  ([photo-import.md](photo-import.md), "No coordinates"). A log keeps at
   least one photo: with all of its photos selected, Move waits and says so. Merging and deleting
   logs are not part of editing yet.
 - Marks clear as the user deals with them ([photo-import.md](photo-import.md), "Dealing with the
