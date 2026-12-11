@@ -107,6 +107,8 @@ export class TripStore {
    * Files no record names are left alone.
    */
   async correctNames(contents: TripContents): Promise<void> {
+    // TODO: when Drive keeps originals, correct `originals/` the same way, keeping each file's own
+    // extension (spec/trip-format.md, "Layout"); the device never holds them.
     const dir = `${contents.trip.id}/photos`;
     // NOTE: a listing, rename or removal that fails is left for the next open. The name is only
     // stale, the photo is still found by its hash, so it must not turn a loaded trip into a failed open.
