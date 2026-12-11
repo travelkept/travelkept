@@ -39,6 +39,12 @@
 //          clip.mp4               a video's first box (ISO-BMFF, brand isom)   not a photo: skipped
 //          notes.txt              a few lines of text                         not a photo: skipped
 //
+// One more, left out of the whole set, for what the map frames after an import
+// (spec/features/photo-import.md, "After import"): a second day about 300 km south of spot A, so an
+// import with it spans more than 100 km and the map frames only its first day.
+//
+//   2 Oct 09:00  kaohsiung-day-2.jpg  Kaohsiung, about 300 km from spot A   placed   log kaohsiung
+//
 // The video starts as a HEIC does, with an ftyp box; only its brand tells it apart, so a reader that
 // takes every ftyp box for a photo is caught.
 import assert from "node:assert/strict";
@@ -157,6 +163,8 @@ const spotA = gps([25, 2], [121, 30]);
 // within the 100 m of spot A's place.
 const nearSpotA = { ...spotA, [piexif.GPSIFD.GPSLatitude]: [[25, 1], [2, 1], [181, 100]] };
 const spotB = gps([25, 4], [121, 30]);
+// Kaohsiung, about 300 km south-west of spots A and B.
+const kaohsiung = gps([22, 37], [120, 18]);
 // What Android leaves when it redacts location: the fields remain, every rational is 0/0.
 const zeroed = {
   [piexif.GPSIFD.GPSLatitudeRef]: "",
@@ -170,6 +178,7 @@ piexif.TAGS.Exif[OFFSET_TIME_ORIGINAL] = { name: "OffsetTimeOriginal", type: "As
 
 const taken = (time) => ({ [piexif.ExifIFD.DateTimeOriginal]: `2026:10:01 ${time}` });
 const takenWithZone = (time) => ({ ...taken(time), [OFFSET_TIME_ORIGINAL]: "+08:00" });
+const takenOnDay2 = (time) => ({ [piexif.ExifIFD.DateTimeOriginal]: `2026:10:02 ${time}`, [OFFSET_TIME_ORIGINAL]: "+08:00" });
 
 /** The JPEG `base` with `exif` inserted. */
 function withExif(base, exif) {
@@ -279,6 +288,12 @@ const cases = [
     bytes: withExif(blankJpeg, { GPS: spotB, Exif: takenWithZone("18:00:00") }),
     coords: "present", captureTime: true, zoneOffset: true, wholeSet: false,
     outcome: "placed", todo: [], localTime: "2026-10-01 18:00:00", zone: "+08:00", zoneSource: "metadata", spot: "B", log: "no-extension",
+  },
+  {
+    file: "kaohsiung-day-2.jpg",
+    bytes: withExif(blankJpeg, { GPS: kaohsiung, Exif: takenOnDay2("09:00:00") }),
+    coords: "present", captureTime: true, zoneOffset: true, wholeSet: false,
+    outcome: "placed", todo: [], localTime: "2026-10-02 09:00:00", zone: "+08:00", zoneSource: "metadata", spot: "K", log: "kaohsiung",
   },
   { file: "clip.mp4", bytes: mp4Signature(), wholeSet: false, outcome: "not-a-photo" },
   { file: "notes.txt", bytes: Buffer.from("Day 1: the temple, then noodles.\nDay 2: the market.\n"), wholeSet: false, outcome: "not-a-photo" },

@@ -205,6 +205,20 @@
     "log": "no-extension"
   },
   {
+    "file": "kaohsiung-day-2.jpg",
+    "coords": "present",
+    "captureTime": true,
+    "zoneOffset": true,
+    "wholeSet": false,
+    "outcome": "placed",
+    "todo": [],
+    "localTime": "2026-10-02 09:00:00",
+    "zone": "+08:00",
+    "zoneSource": "metadata",
+    "spot": "K",
+    "log": "kaohsiung"
+  },
+  {
     "file": "clip.mp4",
     "wholeSet": false,
     "outcome": "not-a-photo"

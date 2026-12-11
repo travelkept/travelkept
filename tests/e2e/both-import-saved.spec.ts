@@ -35,7 +35,7 @@ test("records each photo's time, zone, log, place and marks, and what is left fo
 
   // Two new places, one per spot, unnamed and marked as inferred.
   expect(tripJson.places).toHaveLength(2);
-  const placeAt = (spot: "A" | "B") => {
+  const placeAt = (spot: keyof typeof spots) => {
     const p = tripJson.places.find((x) => Math.abs(x.lat - spots[spot].lat) < 0.001 && Math.abs(x.lng - spots[spot].lng) < 0.001);
     if (!p) throw new Error(`no place at spot ${spot}`);
     return p;

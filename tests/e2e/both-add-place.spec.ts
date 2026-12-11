@@ -4,7 +4,7 @@ import {
   releaseWrites, searchAndPick, searchCalls, suggestion, withPlace, type Stored,
 } from "./add-place-helpers";
 import { fixturePaths, importFiles, savedTrip } from "./import-helpers";
-import { dragMap, expectInView, isPhone, makeCurrent, mapArea, openStoredTrip, pin, settledCentre } from "./map-helpers";
+import { apart, dragMap, expectInView, inView, isPhone, makeCurrent, mapArea, openStoredTrip, pin, settledCentre } from "./map-helpers";
 
 // Adding a place by name, from what a map app shares, or from coordinates: spec/features/map.md,
 // "Adding a place" (the confirm step, the same place not added twice, nothing created until the
@@ -661,9 +661,11 @@ test.describe("in a browser that cannot draw the map", () => {
   });
 });
 
-// ---- spec/features/map.md, "Map and timeline together": "When places are added (by Adding a place
-// or an import), the map refits every place only while it still shows every place; once the user,
-// or a preview, has moved it, it stays where it is." The import's place is in Taipei.
+// ---- spec/features/map.md, "Map and timeline together": "When a place is added by Adding a place,
+// the map refits every place only while it still shows every place; once the user, or a preview,
+// has moved it, it stays where it is. An import frames what it placed instead"
+// (spec/features/photo-import.md, "After import"). The import's place is in Taipei; the frame's
+// other cases are in both-import-frame.spec.ts.
 
 const taipeiPin = "25.033, 121.500";
 
@@ -672,25 +674,44 @@ async function importTaipeiPhoto(page: Page): Promise<void> {
   await page.getByRole("dialog", { name: /photos? imported$/ }).getByRole("button", { name: "Close" }).click();
 }
 
-test("refits every place when an import adds one while the map still shows every place", async ({ page }) => {
+test("keeps the zoom of a map moved by hand when Adding a place adds one", async ({ page }) => {
+  await openTrip(page);
+  await dragMap(page, -80, 40);
+  await openAddPlace(page);
+
+  // Fukuoka is outside the box of the trip's places: a refit to every place would zoom out.
+  await pasteIntoField(page, fukuoka);
+  await expect(preview(page)).toBeVisible();
+  await settledCentre(pin(page, "Temple"));
+  const spread = await apart(page, "Temple", "Tokyo Tower");
+  await addButton(page).click();
+
+  await expect(panel(page)).toHaveCount(0);
+  await expect(mapArea(page).getByRole("button", { name: /^33\.590, 130\.40/ })).toBeVisible();
+  await settledCentre(pin(page, "Temple"));
+  expect((await apart(page, "Temple", "Tokyo Tower")) / spread, "the zoom is kept").toBeCloseTo(1, 2);
+});
+
+test("frames an import's own place, not every place, when the map still showed every place", async ({ page }) => {
   await openTrip(page);
 
   await importTaipeiPhoto(page);
 
   await expectInView(page, taipeiPin);
-  await expectInView(page, "Tokyo Tower");
+  await settledCentre(pin(page, taipeiPin));
+  expect(await inView(page, "Tokyo Tower"), "the rest of the trip is left out of the frame").toBe(false);
 });
 
-test("leaves a map moved by hand where it is when an import adds a place", async ({ page }) => {
+test("frames an import's own place even when the map was moved by hand", async ({ page }) => {
   await openTrip(page);
   await dragMap(page, -80, 40);
-  const before = await settledCentre(pin(page, "Temple"));
+  await settledCentre(pin(page, "Temple"));
 
   await importTaipeiPhoto(page);
 
-  await expect(pin(page, taipeiPin)).toHaveCount(1);
-  const after = await settledCentre(pin(page, "Temple"));
-  expect(Math.hypot(after.x - before.x, after.y - before.y)).toBeLessThan(2);
+  await expectInView(page, taipeiPin);
+  await settledCentre(pin(page, taipeiPin));
+  expect(await inView(page, "Temple"), "the map left where it was moved").toBe(false);
 });
 
 // ---- Saving: "Nothing is created until the user confirms ... Adding is work the update notice
