@@ -54,6 +54,25 @@ async function expectCurrentInView(page: Page, logId: string, placeName: string)
   }
 }
 
+/** The share of the element's pixels drawn in a saturated colour, as the bar's filled part is. */
+async function colouredShare(page: Page, element: Locator): Promise<number> {
+  const png = (await element.screenshot({ animations: "disabled" })).toString("base64");
+  return page.evaluate(async (data) => {
+    const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
+    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("no 2d context");
+    context.drawImage(bitmap, 0, 0);
+    const pixels = context.getImageData(0, 0, bitmap.width, bitmap.height).data;
+    let coloured = 0;
+    for (let i = 0; i < pixels.length; i += 4) {
+      const [r = 0, g = 0, b = 0] = [pixels[i], pixels[i + 1], pixels[i + 2]];
+      if (Math.max(r, g, b) - Math.min(r, g, b) > 60) coloured += 1;
+    }
+    return coloured / (pixels.length / 4);
+  }, png);
+}
+
 /** How full the bar is, 0 to 1, or undefined when it shows no amount. */
 const barFilled = (bar: Locator) =>
   bar.evaluate((el) => {
@@ -209,8 +228,11 @@ test("shows the import's progress in place of the cards, keeps adding waiting, a
   await holdWrites(page);
   await releaseDecodes(page);
   await expect(placingHeading(page)).toBeVisible({ timeout: 30_000 });
-  // The bar is named as the panel's heading reads.
-  await expect(importProgress(page).getByRole("progressbar", { name: "Placing photos…", exact: true })).toBeVisible();
+  // The bar is named as the panel's heading reads, and shows it is working: some of it is
+  // coloured, not an empty track.
+  const placingBar = importProgress(page).getByRole("progressbar", { name: "Placing photos…", exact: true });
+  await expect(placingBar).toBeVisible();
+  expect(await colouredShare(page, placingBar), "the bar shows it is working").toBeGreaterThan(0.1);
   await expect(cardsShown(page)).toHaveCount(0);
   await shot(page, "import-progress-cards-placing.png");
   await releaseWrites(page);

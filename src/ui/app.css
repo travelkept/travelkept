@@ -218,6 +218,8 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 .import-progress progress::-webkit-progress-value { background: var(--current); border-radius: 4px; }
 .import-progress progress::-moz-progress-bar { background: var(--current); }
 .import-progress progress:indeterminate { background: linear-gradient(90deg, #e4e4e0 0 30%, var(--current) 30% 60%, #e4e4e0 60%) 0 0 / 200% 100%; animation: import-placing 1.2s linear infinite; }
+/* Chromium draws its own track over the element's background unless told not to. */
+.import-progress progress:indeterminate::-webkit-progress-bar { background: transparent; }
 @keyframes import-placing { to { background-position: -200% 0; } }
 @media (prefers-reduced-motion: reduce) { .import-progress progress:indeterminate { animation: none; } }
 
