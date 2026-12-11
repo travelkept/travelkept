@@ -420,7 +420,7 @@ describe("runImport naming the places it made", () => {
 
     const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => true, language: "en-GB" });
 
-    expect(outcome.naming).toEqual({ named: 1, toName: 1 });
+    expect(outcome.naming).toEqual({ named: 1, toName: 1, toNamePhotos: 1 });
     expect(placeAt(outcome.contents, spotA)).toMatchObject({ name: "Ximen Station", providerId: "osm:N1001", source: "inferred", ...spotA });
     const several = placeAt(outcome.contents, spotB);
     expect(several?.name).toBeUndefined();
@@ -625,7 +625,7 @@ describe("runImport naming the places it made", () => {
     };
     const expected = await once(Object.keys(byName));
     expect(expected.asked).toEqual([spotA, spotB, spotC]);
-    expect(expected.naming).toEqual({ named: 1, toName: 1 });
+    expect(expected.naming).toEqual({ named: 1, toName: 1, toNamePhotos: 1 });
 
     await fc.assert(
       fc.asyncProperty(fc.shuffledSubarray(Object.keys(byName), { minLength: 3, maxLength: 3 }), async (order) => {

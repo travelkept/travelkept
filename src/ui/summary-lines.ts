@@ -19,14 +19,16 @@ export function asideLines({ summary, notImported, readErrors, skipped }: Pick<I
 
 /**
  * What naming the new places came to, one line each (spec/features/photo-import.md, "After
- * import"): how many were named from nearby points of interest and how many are left to name, or
+ * import"): how many were named from nearby points of interest and how many are left to name, with
+ * their photos, or
  * that the device was offline. A failed lookup is not a line: it is shown as an error, in full a
  * click away.
  */
-export function namingLines({ named, toName, offline }: NamingOutcome): string[] {
+export function namingLines({ named, toName, toNamePhotos = 0, offline }: NamingOutcome): string[] {
   const lines = [
     named > 0 && `Named ${String(named)} new ${plural(named, "place", "places")} from nearby points of interest`,
-    toName > 0 && `${String(toName)} ${plural(toName, "place", "places")} to name`,
+    // The photos too, in the unit of the to-do count beside it (spec/features/photo-import.md, "After import").
+    toName > 0 && `${String(toName)} ${plural(toName, "place", "places")} to name · ${String(toNamePhotos)} ${plural(toNamePhotos, "photo", "photos")}`,
     offline === true && "You were offline, so new places were left unnamed",
   ];
   return lines.filter((l): l is string => l !== false);

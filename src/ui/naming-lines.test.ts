@@ -10,8 +10,8 @@ describe("namingLines", () => {
   });
 
   it("counts named places and places to name, in the singular and the plural", () => {
-    expect(namingLines({ named: 1, toName: 1 })).toEqual(["Named 1 new place from nearby points of interest", "1 place to name"]);
-    expect(namingLines({ named: 2, toName: 3 })).toEqual(["Named 2 new places from nearby points of interest", "3 places to name"]);
+    expect(namingLines({ named: 1, toName: 1, toNamePhotos: 1 })).toEqual(["Named 1 new place from nearby points of interest", "1 place to name · 1 photo"]);
+    expect(namingLines({ named: 2, toName: 3, toNamePhotos: 7 })).toEqual(["Named 2 new places from nearby points of interest", "3 places to name · 7 photos"]);
   });
 
   it("says the device was offline", () => {

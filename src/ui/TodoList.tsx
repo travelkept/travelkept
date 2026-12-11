@@ -215,7 +215,8 @@ export function TodoList({ tripName, logs, places, toName, photos, locations, ac
         })}
         {nameRows.length > 0 && (
           <section className="todo-group">
-            <h3>{`Name places · ${String(nameRows.reduce((n, r) => n + r.shown.length, 0))}`}</h3>
+            {/* Counts its rows, which are places; their photos count in the to-do count (spec/features/photo-import.md, "Name places"). */}
+            <h3>{`Name places · ${String(nameRows.length)}`}</h3>
             <ul>
               {nameRows.map(({ place, first, shown }) => {
                 const own = photos[first.log.id] ?? [];

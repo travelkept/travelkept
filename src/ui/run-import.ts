@@ -15,6 +15,8 @@ import type { TripFile, TripStore } from "../storage";
 export interface NamingOutcome {
   named: number;
   toName: number;
+  /** How many photos are at the places left to name; written only when there are places to name. */
+  toNamePhotos?: number;
   offline?: true;
   error?: unknown;
   /**
@@ -198,10 +200,14 @@ async function nameNewPlaces(before: TripContents, after: TripContents, deps: Im
       break;
     }
   }
-  for (const candidates of found.values()) {
+  const logPlace = new Map(after.logs.map((l) => [l.id, l.placeId]));
+  for (const [placeId, candidates] of found) {
     const choice = chooseName(candidates).kind;
     if (choice === "named") naming.named += 1;
-    if (choice === "choose") naming.toName += 1;
+    if (choice === "choose") {
+      naming.toName += 1;
+      naming.toNamePhotos = (naming.toNamePhotos ?? 0) + after.photos.filter((ph) => logPlace.get(ph.logId) === placeId).length;
+    }
   }
   const contents = nameImportedPlaces(after, found);
   const changed = contents.places.some((p, i) => p !== after.places[i]);

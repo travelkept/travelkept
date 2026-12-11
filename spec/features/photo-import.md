@@ -186,7 +186,8 @@ Import ends by saying what happened, not with a silent result.
   estimate, left for the user to place, already in the trip, not imported (with why), and
   files skipped as not photos (how many). When
   the import also placed photos left on the to-do list by an earlier import, it says how many. It
-  says how many new places it named from points of interest and how many it left to name; offline,
+  says how many new places it named from points of interest and how many it left to name, with
+  how many photos those hold, in the unit of the to-do count ("1 place to name · 2 photos"); offline,
   that new places were left unnamed; when the lookup failed, the error, in full a click away. When
   coordinates were stripped by the device, it says so, in words that depend on where the import
   runs ("Platform limits"): in a browser on Android, with the suggestion to import from a
@@ -273,7 +274,9 @@ where the list is for reading, and all of it waits while the trip has work runni
   for its place at its own time in later imports. Such a log carries no "to do" mark in the
   timeline; it keeps "1 of 4 estimated" until confirmed. Its photos count in the to-do count, on the trip page and in the summary alike, so the two
   agree; but an import that only estimated does not open the list by itself ("After import").
-- **Name places.** One row per place an import made that has no name and has candidates, saying
+- **Name places.** The group's heading counts its rows, which are places ("Name places · 1"),
+  while their photos count in the to-do count like any other. One row per place an import made
+  that has no name and has candidates, saying
   "Several places nearby", or, with a single candidate farther than 30 m, "A place nearby, not
   close enough to be sure", with the candidates as buttons, nearest first, each with its kind and
   distance ("Arashiyama Station · Station · 18 m"), and "Type a name". Choosing a candidate saves

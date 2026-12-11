@@ -24,7 +24,7 @@ import { unnamedPin } from "./pick-helpers";
 //   …"), "1 place to name" ("2 places to name"), offline "You were offline, so new places were
 //   left unnamed", and, when the lookup failed, "Couldn't look up names for new places" with its
 //   "View details"; with places to name it offers "Open to-do list (N)";
-// - the to-do list has a group headed "Name places · N" (N its photos), one row (a list item) per
+// - the to-do list has a group headed "Name places · N" (N its rows, which are places), one row (a list item) per
 //   place, saying "Several places nearby", with one button per candidate, nearest first, named
 //   "<name> · <Kind> · <distance> m" ("Ximen Station · Station · 18 m"), and a button "Type a name";
 // - a log holding photos at a place to name carries the "To do" mark on its card.
@@ -172,7 +172,8 @@ test("several points of interest leave the place to name: coordinates and a to-d
   await answerPoi(page, several);
   await importFiles(page, fixturePaths(["gps-and-zone.jpg", "visit-a-second.jpg"]));
 
-  await expect(summary(page)).toContainText("1 place to name");
+  // The summary names both units, so its count reads beside the button's, which counts photos.
+  await expect(summary(page)).toContainText("1 place to name · 2 photos");
   await expect(summary(page)).not.toContainText("Named");
   // Both photos of the log at the place count.
   const open = summary(page).getByRole("button", { name: "Open to-do list (2)", exact: true });
@@ -189,7 +190,8 @@ test("several points of interest leave the place to name: coordinates and a to-d
   await shot(page, "place-names-marked.png");
 
   await openTodo(page);
-  await expect(page.getByRole("heading", { name: "Name places · 2", exact: true })).toBeVisible();
+  // The heading counts its rows, the places to name.
+  await expect(page.getByRole("heading", { name: "Name places · 1", exact: true })).toBeVisible();
   await expect(placeRows(page)).toHaveCount(1);
   const row = placeRows(page).first();
   await expect(row).toContainText("Several places nearby");
@@ -425,7 +427,7 @@ test("logs holding photos at a place to name are marked to do; notes written by 
 test("a place visited twice is one row, with the photos of both visits and the first visit's time", async ({ page }) => {
   await openNamesTrip(page);
   await openTodo(page);
-  await expect(page.getByRole("heading", { name: "Name places · 3", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Name places · 1", exact: true })).toBeVisible();
   await expect(placeRows(page)).toHaveCount(1);
   const row = placeRows(page).first();
   await expect(row).toContainText("10:00");
@@ -468,7 +470,7 @@ test("moving a log off a place to name changes the row's photos, and the row goe
   await openNamesTrip(page);
   await moveLogTo(page, "evening", "Garden");
   await openTodo(page);
-  await expect(page.getByRole("heading", { name: "Name places · 2", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Name places · 1", exact: true })).toBeVisible();
   await expect(placeRows(page).first().locator("img")).toHaveCount(2);
   await backToTrip(page);
   await expect(card(page, "evening")).not.toContainText("To do");
@@ -516,7 +518,7 @@ test("each photo of a log at a place to name counts once, however many other rea
   // m1, m2, e1 and e2: four photos, each once.
   await expect(todoButton(page)).toHaveText("To do · 4");
   await openTodo(page);
-  await expect(page.getByRole("heading", { name: "Name places · 4", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Name places · 1", exact: true })).toBeVisible();
 });
 
 // "None of it is offered in the read-only view or the demo ... and all of it waits while the
