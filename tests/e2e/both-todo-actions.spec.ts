@@ -185,14 +185,14 @@ test("the trip's to-do count counts estimated photos still marked, until they ar
   await expect(todoButton(page)).toHaveText("To do · 4");
 });
 
-// S6: "The summary keeps them in its own 'placed by estimate' line and leaves them out of its to-do figure."
-test("the import summary leaves estimated photos out of its to-do figure, the trip's count has them", async ({ page }) => {
+// "Its photos count in the to-do count, on the trip page and in the summary alike, so the two agree."
+test("the import summary's to-do figure counts estimated photos, as the trip's count does", async ({ page }) => {
   const onList = imported.filter((f) => (f.todo ?? []).length > 0).length;
   const estimated = imported.filter((f) => f.outcome === "estimated").length;
   expect(estimated).toBeGreaterThan(0);
   await createTripAndImport(page);
   const summary = page.getByRole("dialog", { name: /photos? imported$/ });
-  await expect(summary.getByRole("button", { name: `Open to-do list (${String(onList)})`, exact: true })).toBeVisible();
+  await expect(summary.getByRole("button", { name: `Open to-do list (${String(onList + estimated)})`, exact: true })).toBeVisible();
   await summary.getByRole("button", { name: "Close" }).click();
 
   await expect(todoButton(page)).toHaveText(`To do · ${String(onList + estimated)}`);

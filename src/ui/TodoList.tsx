@@ -73,9 +73,6 @@ function photoCount(logs: readonly Log[], photos: PhotosByLog): number {
   return logs.reduce((n, l) => n + Math.max(1, photos[l.id]?.length ?? 0), 0);
 }
 
-/** How many photos an import left for the user to deal with: no place or a file time, not those it estimated. */
-export const importTodoCount = (logs: readonly Log[], photos: PhotosByLog) => photoCount(logs.filter(onList), photos);
-
 /** How many photos are on the to-do list: those, and the estimated ones not yet confirmed. */
 export const todoCount = (logs: readonly Log[], photos: PhotosByLog) =>
   logs.reduce((n, l) => n + (onList(l) ? Math.max(1, photos[l.id]?.length ?? 0) : estimatedIn(photos[l.id] ?? []).length), 0);

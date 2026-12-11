@@ -230,9 +230,8 @@ where the list is for reading, and all of it waits while the trip has work runni
   those photos, saying how many of its photos were placed by estimate and where, with
   "Confirm <place>". Confirming clears the marks of that log's estimated photos, and the log vouches
   for its place at its own time in later imports. Such a log carries no "to do" mark in the
-  timeline; it keeps "1 of 4 estimated" until confirmed. Its photos count in the trip page's to-do count. The summary keeps them in its own "placed by
-  estimate" line and leaves them out of its to-do figure, and an import that only estimated does not
-  open the list by itself ("After import").
+  timeline; it keeps "1 of 4 estimated" until confirmed. Its photos count in the to-do count, on the trip page and in the summary alike, so the two
+  agree; but an import that only estimated does not open the list by itself ("After import").
 - A log on the list for two reasons still shows in both groups, and dealing with one leaves the
   other.
 

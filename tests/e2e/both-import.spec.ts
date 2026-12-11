@@ -11,7 +11,7 @@ test.use({ timezoneId: "Asia/Taipei" });
 const summary = (page: Page) => page.getByRole("dialog", { name: /photos? imported$/ });
 // "After import": counts of things to do count photos, not logs.
 const onList = imported.filter((f) => (f.todo ?? []).length > 0);
-// The trip page's count also holds estimated photos still marked; the summary's does not
+// The to-do count holds estimated photos still marked, on the trip page and in the summary alike
 // (spec/features/photo-import.md, "Dealing with the to-do list").
 const tripTodo = onList.length + count("estimated");
 const logs = expectedLogs();
@@ -44,7 +44,7 @@ test("says what the import did, in a summary that opens by itself", async ({ pag
   // The explanation must hold for every reason a photo is left: not only "no location".
   await expect(dialog).toContainText("Please check the to-do list for more details");
   await expect(dialog).not.toContainText("nothing nearby in time");
-  await expect(dialog.getByRole("button", { name: `Open to-do list (${String(onList.length)})` })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: `Open to-do list (${String(tripTodo)})` })).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Close" })).toBeVisible();
   // Progress counts every file selected.
   expect(progress.length).toBeGreaterThan(0);
@@ -251,7 +251,7 @@ test("shows the unnamed places photos were put at by their coordinates", async (
 
 test("lists what needs a look, one row per log, grouped by reason, in time order, with the reason in words", async ({ page }) => {
   await createTripAndImport(page);
-  await summary(page).getByRole("button", { name: `Open to-do list (${String(onList.length)})` }).click();
+  await summary(page).getByRole("button", { name: `Open to-do list (${String(tripTodo)})` }).click();
 
   const todo = todoList(page);
   await expect(todo).toBeVisible();
