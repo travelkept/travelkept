@@ -100,8 +100,15 @@ test("shows the import's progress in place of the empty trip's panel, then Placi
   await expect(importingHeading(page)).toBeVisible();
   await expect(progressCount(page)).toHaveText(new RegExp(`^[1-9]\\d* of ${String(total)}$`));
   await expect(progressBar(page)).toBeVisible();
-  const done = Number(/^(\d+)/.exec((await progressCount(page).textContent()) ?? "")?.[1]);
-  expect(await barFilled(progressBar(page)), "the bar shows how many are done").toBeCloseTo(done / total, 2);
+  // Read again until the count and the bar are from the same moment: a held file can finish
+  // between the two reads.
+  await expect
+    .poll(async () => {
+      const done = Number(/^(\d+)/.exec((await progressCount(page).textContent()) ?? "")?.[1]);
+      const filled = await barFilled(progressBar(page));
+      return filled === undefined ? Number.NaN : Math.abs(filled - done / total);
+    }, { message: "the bar shows how many are done" })
+    .toBeLessThan(0.005);
   // In place of the empty panel; the map stays as it was.
   await expect(page.getByText("No photos yet", { exact: true })).toBeHidden();
   await expect(page.getByRole("button", { name: "Import photos", exact: true })).toBeHidden();

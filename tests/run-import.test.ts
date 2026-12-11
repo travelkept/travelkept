@@ -12,7 +12,7 @@ import { runImport } from "../src/ui";
 
 // `onPlacing` is said once every file is read, before the photos are placed and saved
 // (spec/features/photo-import.md, "Choosing photos"); spelled out here until ImportDeps has it.
-type Deps = Parameters<typeof runImport>[1] & { onPlacing?: () => void };
+type Deps = Parameters<typeof runImport>[1];
 type ReadPhoto = Awaited<ReturnType<Deps["readPhoto"]>>;
 
 const tripId = "trip-1" as TripId;
