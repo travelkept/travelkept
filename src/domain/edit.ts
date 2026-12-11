@@ -89,6 +89,8 @@ export function editLog(contents: TripContents, edit: LogEdit, ids: { newPlace: 
         time: earliest(own.filter((p) => move.photoIds.includes(p.id))).time,
         createdAt: now,
         ...(placeId !== undefined && { placeId }),
+        // The user's decision about the place goes with the photos split off.
+        ...(placeId !== undefined && next.placeSetByUser && { placeSetByUser: true as const }),
         ...(placeId === undefined && (source.todo ?? []).includes("no-place") && { todo: ["no-place" as const] }),
         photosSetByUser: true,
       });

@@ -57,7 +57,7 @@ export function logEditOf(draft: Draft, log: Log): LogEdit | undefined {
   if (draft.timeMode === "user") {
     const instant = instantOf(draft.date, draft.time, log.time.zone);
     if (instant === undefined) return undefined;
-    time = { kind: "user", time: { instant, zone: log.time.zone, zoneSource: "user" } };
+    time = { kind: "user", time: { instant, zone: log.time.zone, zoneSource: log.time.zoneSource } };
   } else time = { kind: draft.timeMode };
   return { logId: log.id, time, place: draft.place, ...(draft.placeName && { placeName: draft.placeName }), description: draft.description, moves: draft.moves };
 }

@@ -134,11 +134,16 @@ const MIN_CARD_HEIGHT = 96;
  * How tall the card above the pin at `spot` may grow so its top stays on the map, clear of what
  * covers the map's top.
  */
-function cardRoom(map: MapLibre, el: HTMLElement, spot: Spot): number {
+function cardRoom(map: MapLibre, el: HTMLElement, spot: Spot): { room: number; below: boolean } {
   const at = map.project([nearCentre(map, spot[0]), spot[1]]);
-  // NOTE: with less room than MIN_CARD_HEIGHT above the pin, the card is given that height anyway
-  // and its top reaches under what covers the map, so a list of visits stays usable at all.
-  return Math.max(MIN_CARD_HEIGHT, at.y - CARD_OFFSET - readInsets(el).top);
+  const above = at.y - CARD_OFFSET - readInsets(el).top;
+  // With too little room above the pin, such as a pin under the floating title, the card opens
+  // below it when there is more room there.
+  const under = el.clientHeight - at.y - CARD_OFFSET - readInsets(el).bottom;
+  const below = above < MIN_CARD_HEIGHT && under > above;
+  // NOTE: with less room than MIN_CARD_HEIGHT on either side, the card is given that height anyway
+  // and reaches under what covers the map, so a list of visits stays usable at all.
+  return { room: Math.max(MIN_CARD_HEIGHT, below ? under : above), below };
 }
 
 /** A small chevron, pointing along the line, drawn here so the direction needs nothing fetched. */
@@ -284,8 +289,8 @@ function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSe
       setCard((c) => {
         const spot = c && latest.current.spots.get(c.id);
         if (!c || !spot) return c;
-        const room = cardRoom(m, el, spot);
-        return room === c.room ? c : { ...c, room };
+        const { room, below } = cardRoom(m, el, spot);
+        return room === c.room && below === c.below ? c : { ...c, room, below };
       });
     };
     m.on("resize", remeasureCard);
@@ -393,7 +398,7 @@ function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSe
   // card leans so a pin near a side of the map keeps its card inside it, set when it opens; and
   // how tall it may grow (cardRoom), measured when it opens and again whenever the map resizes or
   // moves. A long list of visits scrolls inside that height.
-  const [card, setCard] = useState<{ id: PlaceId; lean: "start" | "middle" | "end"; room: number }>();
+  const [card, setCard] = useState<{ id: PlaceId; lean: "start" | "middle" | "end"; room: number; below: boolean }>();
   // Selecting a pin shows its card, and selecting it again closes it.
   const select = (id: PlaceId) => {
     // While picking, a marker picks its place (spec/features/map.md, "Adding a place on the map", "From the panel").
@@ -405,7 +410,7 @@ function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSe
     if (card?.id === id || !map || !spot || !el) setCard(undefined);
     else {
       const x = map.project([nearCentre(map, spot[0]), spot[1]]).x / el.clientWidth;
-      setCard({ id, lean: x < 1 / 3 ? "start" : x > 2 / 3 ? "end" : "middle", room: cardRoom(map, el, spot) });
+      setCard({ id, lean: x < 1 / 3 ? "start" : x > 2 / 3 ? "end" : "middle", ...cardRoom(map, el, spot) });
     }
     onSelect(id);
   };
@@ -459,7 +464,7 @@ function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSe
         return pin && createPortal(
           <>
             <PinButton pin={pin} current={id === currentPlace} pulse={id === arrived} onSelect={select} />
-            {id === card?.id && <PinCard pin={pin} lean={card.lean} room={card.room} current={current?.id} onChoose={onChooseVisit} rename={rename} />}
+            {id === card?.id && <PinCard pin={pin} lean={card.lean} room={card.room} below={card.below} current={current?.id} onChoose={onChooseVisit} rename={rename} />}
           </>,
           el,
           id,
@@ -487,9 +492,11 @@ const MAP_GESTURES = ["pointerdown", "mousedown", "touchstart", "touchmove", "wh
  * current one marked, and choosing one leaves the card open so the user can move between visits; a
  * long list scrolls inside it. Either has "Rename" where renaming is offered.
  */
-function PinCard({ pin, lean, room, current, onChoose, rename }: {
+function PinCard({ pin, lean, room, below, current, onChoose, rename }: {
   pin: MapPin;
   lean: "start" | "middle" | "end";
+  /** The card opens under its pin, where there is no room above. */
+  below: boolean;
   /** The most height the card may take, in pixels. */
   room: number;
   current: LogId | undefined;
@@ -513,7 +520,7 @@ function PinCard({ pin, lean, room, current, onChoose, rename }: {
   );
   if (pin.visits.length === 1) {
     return (
-      <div ref={el} className={`pin-card ${lean}${rename ? " acts" : ""}`}>
+      <div ref={el} className={`pin-card ${lean}${below ? " below" : ""}${rename ? " acts" : ""}`}>
         <span>{`Day ${String(pin.day)} · ${pin.date}`}</span>
         <strong>{pin.name}</strong>
         {renameButton}
@@ -521,7 +528,7 @@ function PinCard({ pin, lean, room, current, onChoose, rename }: {
     );
   }
   return (
-    <div ref={el} className={`pin-card visits ${lean}`} style={{ maxHeight: `${String(room)}px` }}>
+    <div ref={el} className={`pin-card visits ${lean}${below ? " below" : ""}`} style={{ maxHeight: `${String(room)}px` }}>
       <strong>{pin.name}</strong>
       <ul aria-label={pin.name}>
         {pin.visits.map((v) => (

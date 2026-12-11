@@ -453,8 +453,7 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 .sheet-actions { display: flex; flex-shrink: 0; gap: 8px; }
 .close.save { border-color: var(--current); background: var(--current); color: #fff; font-weight: 600; }
 .close:disabled { cursor: default; opacity: 0.55; }
-/* A tall sheet that still leaves a strip of map above it. */
-.sheet.editing { top: 88px; }
+/* The sheet keeps its height while a form is open: the map strip above it, where the pins are fitted, stays usable. */
 .card-head { align-self: stretch; display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
 .edit-button { flex: none; min-height: 32px; padding: 0 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); font-size: 13px; cursor: pointer; }
 .edit-button:disabled { cursor: default; opacity: 0.55; }
@@ -521,3 +520,5 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 .pin-rename { align-self: flex-start; min-height: 28px; margin-top: 2px; padding: 0 10px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); font-size: 12px; cursor: pointer; }
 .pin-rename:disabled { cursor: default; opacity: 0.55; }
 .pin-card.visits .pin-rename { display: inline-block; width: auto; padding: 0 10px; border: 1px solid var(--line); background: var(--surface); }
+/* Under its pin when the pin is too near the top of the map for a card above it. */
+.pin-card.below { bottom: auto; top: calc(100% + 12px); }
