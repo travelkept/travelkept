@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { addButton, answerSearches, kiyomizu, kyotoAndTokyo, panel, searchAndPick, type Stored } from "./add-place-helpers";
 import {
-  addControl, chooseImport, createTrip, emptyAddPlace, emptyImport, emptyPanel, fixturePaths, holdReads, importFiles, installReadGate, releaseReads, spots,
+  addControl, chooseImport, createTrip, emptyAddPlace, emptyImport, emptyPanel, fixturePaths, holdReads, importFiles, importProgress, installReadGate, releaseReads, spots,
 } from "./import-helpers";
 import { bareMapPoint, expectInView, isPhone, mapArea, openStoredTrip, pin } from "./map-helpers";
 import { gestures, mapMenuItem, openMapMenuAt, shot, type Point } from "./pick-helpers";
@@ -211,18 +211,21 @@ test("moves the focus to the import's summary when an import from the empty trip
   await expect.poll(() => focusInside(summary(page)), { message: "the focus is in the summary" }).toBe(true);
 });
 
-// ---- Waiting: "While the trip has work running or 'Add a place' is open, the empty trip's button
-// and link wait too."
+// ---- Waiting: "While the trip has other work running ... or 'Add a place' is open, the empty
+// trip's button and link wait too." An import is not such work: "While photos import, the
+// import's progress takes the place of the empty panel" (both-import-progress.spec.ts).
 
-test("keeps the empty trip's Import photos and Add a place by hand waiting while an import runs", async ({ page }) => {
+test("offers neither Import photos nor Add a place by hand while an import runs, the import's progress having their place", async ({ page }) => {
   await installReadGate(page);
   await createTrip(page);
 
   await holdReads(page);
   await chooseImport(page, fixturePaths(["gps-and-zone.jpg"]));
 
-  await expect(emptyImport(page)).toBeDisabled();
-  await expect(emptyAddPlace(page)).toBeDisabled();
+  await expect(importProgress(page)).toBeVisible();
+  await expect(emptyImport(page)).toBeHidden();
+  await expect(emptyAddPlace(page)).toBeHidden();
+  await expect(page.getByText("No photos yet", { exact: true })).toBeHidden();
   await shot(page, "empty-trip-importing.png");
   await releaseReads(page);
   await expect(summary(page)).toBeVisible({ timeout: 30_000 });

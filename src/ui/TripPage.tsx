@@ -19,6 +19,7 @@ import { downloadTrip, type OpenTrip, type SaveDownload, type TripUrls } from ".
 import { runImport, type ImportOutcome } from "./run-import";
 import { photosByLog } from "./shown-photos";
 import { RenamePlace } from "./PlaceDialogs";
+import { ImportProgress, type ImportStage } from "./ImportProgress";
 import { TodoList, addsTodo, todoCount } from "./TodoList";
 import { DeleteTripDialog } from "./TripDialogs";
 import { TripScreen, type ScreenControls } from "./TripScreen";
@@ -62,7 +63,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
   onDelete: () => Promise<void>;
 }) {
   const [trip, setTrip] = useState(opened);
-  const [progress, setProgress] = useState<{ done: number; total: number } | undefined>();
+  const [progress, setProgress] = useState<ImportStage | undefined>();
   const [outcome, setOutcome] = useState<ImportOutcome | undefined>();
   // What this device lets an import know of locations: asked at each import and each opening of
   // the to-do list, never remembered, so a change in Android's settings shows at once.
@@ -95,7 +96,12 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
 
   const importFiles = async (files: File[], readErrors: unknown[] = []) => {
     // A drop with no files goes straight to the summary, with no count to show.
-    if (files.length > 0) setProgress({ done: 0, total: files.length });
+    // An import closes the to-do list, which is not offered until the summary opens.
+    if (files.length > 0) {
+      setShowTodo(false);
+      setLocations(undefined);
+      setProgress({ kind: "reading", done: 0, total: files.length });
+    }
     try {
       const result = await runImport(files, {
         contents,
@@ -105,7 +111,8 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
         writeCopy: services.writeCopy,
         now: Date.now(),
         readErrors,
-        onProgress: (done, total) => { setProgress({ done, total }); },
+        onProgress: (done, total) => { setProgress({ kind: "reading", done, total }); },
+        onPlacing: () => { setProgress({ kind: "placing" }); },
       });
       const photos = { ...trip.photos };
       for (const [id, copy] of result.copies) photos[id] = urls.make(copy);
@@ -181,7 +188,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
 
   const tools = (
     <>
-      {todo > 0 && (
+      {todo > 0 && progress === undefined && (
         <button type="button" className="todo-button" disabled={editing} onClick={() => { setShowTodo(true); }}>{`To do · ${String(todo)}`}</button>
       )}
       <input
@@ -197,7 +204,6 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
           if (files.length > 0) void track(importFiles(files));
         }}
       />
-      {progress && <p className="progress" role="status">{`Importing ${String(progress.done)} of ${String(progress.total)}`}</p>}
     </>
   );
 
@@ -230,7 +236,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
 
   // Shown once the device has said what it lets the import know, since the list's words for a
   // removed location depend on it.
-  const panel = showTodo && locations ? (controls: ScreenControls) => (
+  const panel = progress ? <ImportProgress stage={progress} /> : showTodo && locations ? (controls: ScreenControls) => (
     <TodoList
       tripName={contents.trip.name}
       logs={contents.logs}

@@ -95,6 +95,12 @@ When an item is settled, remove it from here and record the outcome in that spec
 
 ## To decide
 
+- [ ] **An import's progress after leaving the trip.** The progress shows on the trip screen the
+  import was started from ([photo-import.md](features/photo-import.md), "Choosing photos"). Going
+  back to the list and opening the trip again while it runs shows the trip with its work running
+  and its add controls waiting, but not the count. Decide whether the count should follow the
+  trip, as the work does.
+
 - [ ] **A split the user can drag on a desktop.** The list takes about two fifths of the window
   ([timeline.md](features/timeline.md), "Layout"). Whether to let the user drag the split, and
   remember it.
