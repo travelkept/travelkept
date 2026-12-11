@@ -4,7 +4,7 @@
  */
 import { copyName, tripSummary, type Photo, type Trip, type TripContents, type TripId, type TripSummary } from "../domain";
 import type { Folder } from "./folder";
-import { findPhotoFile, photoBaseName } from "./photo-names";
+import { findPhotoFile, findPhotoFiles, photoBaseName } from "./photo-names";
 import { exportArchive, readArchive, writeNewTrip, writeOverTrip, type CheckedArchive, type Refusal } from "./trip-archive";
 import { readTripIn, writeTripFile, type ReadResult, type TripFile } from "./trip-file";
 
@@ -99,6 +99,31 @@ export class TripStore {
     return name === undefined ? undefined : this.folder.read(`${dir}/${name}`);
   }
 
+  /**
+   * Gives each photo's reduced copy the name its record asks for (spec/trip-format.md, "Names
+   * follow edits"): an interrupted rename, or an archive imported with its own names, leaves names
+   * that disagree with trip.json, and the hash still finds the files. A stale twin of a correctly
+   * named file is removed, since `photo` takes the first match and export copies every file.
+   * Files no record names are left alone.
+   */
+  async correctNames(contents: TripContents): Promise<void> {
+    for (const photo of contents.photos) {
+      const dir = `${photo.tripId}/photos`;
+      const want = `${photoBaseName(photo)}.jpg`;
+      // NOTE: a rename or removal that fails is left for the next open. The name is only stale, the
+      // photo is still found by its hash, so it must not turn a loaded trip into a failed open.
+      try {
+        const found = findPhotoFiles(await this.folder.list(dir), photo).filter((n) => n.endsWith(".jpg"));
+        const keep = found.includes(want) ? want : found[0];
+        if (keep === undefined) continue;
+        if (keep !== want) await this.folder.rename(`${dir}/${keep}`, `${dir}/${want}`);
+        for (const name of found) if (name !== keep) await this.folder.remove(`${dir}/${name}`);
+      } catch {
+        continue;
+      }
+    }
+  }
+
   /** The trip's folder as one zip (spec/trip-format.md, "Where the folders live"). */
   exportArchive(id: TripId): Promise<Blob> {
     return exportArchive(this.folder, id);
@@ -182,6 +207,14 @@ export function fakeFolder(): Folder {
     },
     remove(path) {
       for (const p of [...files.keys()]) if (p === path || p.startsWith(`${path}/`)) files.delete(p);
+      return Promise.resolve();
+    },
+    rename(from, to) {
+      const data = files.get(from);
+      if (data) {
+        files.delete(from);
+        files.set(to, data);
+      }
       return Promise.resolve();
     },
   };

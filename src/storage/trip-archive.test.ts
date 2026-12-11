@@ -84,6 +84,7 @@ function watched(failOn?: number): { folder: Folder; writes: string[] } {
     list: (dir) => inner.list(dir),
     read: (path) => inner.read(path),
     remove: (path) => inner.remove(path),
+    rename: (from, to) => inner.rename(from, to),
     async write(path, data) {
       writes.push(path);
       if (writes.length === failOn) throw new Error("The disk is full (test)");
@@ -436,6 +437,7 @@ function logged() {
   const folder: Folder = {
     list: (dir) => inner.list(dir),
     read: (path) => inner.read(path),
+    rename: (from, to) => inner.rename(from, to),
     async write(path, data) {
       ops.push(`write ${path}`);
       writes++;
