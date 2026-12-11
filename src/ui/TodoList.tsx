@@ -1,16 +1,40 @@
-import { useMemo } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import type { PhotoLocations } from "../platform";
-import { timeline, type Log, type LogId, type Photo, type PhotoId, type TodoReason } from "../domain";
+import { placeChoices, timeline, type Log, type LogId, type Photo, type PhotoId, type Place, type PlaceChoice, type TodoReason, type TripContents } from "../domain";
 import { dayColor, formatDate, formatTime, formatTimes, plural } from "./format";
+import { gapHint, gapOptions } from "./gap-options";
+import { placeName } from "./log-parts";
+import { pickedChoice } from "./edit-draft";
+import { ChoosePlace } from "./PlaceDialogs";
 import type { ShownPhoto } from "./shown-photos";
+import type { ScreenControls } from "./TripScreen";
 
 type PhotosByLog = Partial<Record<LogId, readonly ShownPhoto[]>>;
 
-/** The groups of the list, in the order shown; a reason a newer app wrote goes in the plain one. */
-const groups: { reason: TodoReason; title: string }[] = [
-  { reason: "no-place", title: "No place" },
-  { reason: "time-from-file", title: "Time may be wrong" },
-  { reason: "other", title: "To do" },
+/** What the list's rows can do; absent where the list is only for reading. */
+export interface TodoActions {
+  contents: TripContents;
+  controls: ScreenControls;
+  /** The trip has work running: every action waits. */
+  waiting: boolean;
+  onGap: (minutes: number) => void;
+  onPlace: (logId: LogId, choice: PlaceChoice) => void;
+  onConfirmTime: (logId: LogId) => void;
+  onConfirmEstimates: (logId: LogId) => void;
+  onEditTime: (logId: LogId) => void;
+}
+
+/**
+ * The groups of the list, in the order shown; a reason a newer app wrote goes in the plain one. The
+ * "Estimated place" group is not a reason an import leaves but photos it placed by estimate that
+ * the user has not confirmed.
+ */
+type GroupKey = TodoReason | "estimated";
+const groups: { key: GroupKey; title: string }[] = [
+  { key: "no-place", title: "No place" },
+  { key: "time-from-file", title: "Time may be wrong" },
+  { key: "estimated", title: "Estimated place" },
+  { key: "other", title: "To do" },
 ];
 
 /**
@@ -32,6 +56,7 @@ function why(reason: TodoReason, photos: readonly ShownPhoto[], locations: Photo
 }
 
 const onList = (log: Log) => (log.todo ?? []).length > 0;
+const estimatedIn = (photos: readonly ShownPhoto[]) => photos.filter((p) => p.estimated !== undefined);
 
 /** Whether an import put any of the photos it added, those `isNew` names, on the list. */
 export function addsTodo(logs: readonly Log[], photos: readonly Photo[], isNew: (id: PhotoId) => boolean): boolean {
@@ -48,20 +73,27 @@ function photoCount(logs: readonly Log[], photos: PhotosByLog): number {
   return logs.reduce((n, l) => n + Math.max(1, photos[l.id]?.length ?? 0), 0);
 }
 
-/** How many photos are on the to-do list. */
-export const todoCount = (logs: readonly Log[], photos: PhotosByLog) => photoCount(logs.filter(onList), photos);
+/** How many photos an import left for the user to deal with: no place or a file time, not those it estimated. */
+export const importTodoCount = (logs: readonly Log[], photos: PhotosByLog) => photoCount(logs.filter(onList), photos);
+
+/** How many photos are on the to-do list: those, and the estimated ones not yet confirmed. */
+export const todoCount = (logs: readonly Log[], photos: PhotosByLog) =>
+  logs.reduce((n, l) => n + (onList(l) ? Math.max(1, photos[l.id]?.length ?? 0) : estimatedIn(photos[l.id] ?? []).length), 0);
 
 /**
- * The to-do list (spec/features/photo-import.md, "After import"): what the import left for the
- * user, one row per log with all its photos, grouped by reason, each group in time order. For
- * reading until editing exists.
+ * The to-do list (spec/features/photo-import.md, "After import", "Dealing with the to-do list"):
+ * what the import left for the user, one row per log with all its photos, grouped by reason, each
+ * group in time order, and the photos it placed by estimate. With `actions` each row has what to
+ * do about it; without, the list is for reading.
  */
-export function TodoList({ tripName, logs, photos, locations, onBack }: {
+export function TodoList({ tripName, logs, places, photos, locations, actions, onBack }: {
   tripName: string;
   logs: Log[];
+  places: readonly Place[];
   photos: PhotosByLog;
   /** What this device lets an import know of locations, which words the reason for a removed one. */
   locations: PhotoLocations;
+  actions?: TodoActions | undefined;
   onBack: () => void;
 }) {
   // Days are numbered over the whole trip, so a row says the same day as the timeline.
@@ -69,8 +101,22 @@ export function TodoList({ tripName, logs, photos, locations, onBack }: {
     () => timeline(logs).flatMap((day) => day.entries.map(({ log, dateShift }) => ({ log, day: day.number, date: formatDate(day.date, dateShift) }))),
     [logs],
   );
-  const listed = rows.filter((r) => onList(r.log));
-  const total = photoCount(listed.map((r) => r.log), photos);
+  const placeById = useMemo(() => new Map(places.map((p) => [p.id, p])), [places]);
+  const total = todoCount(logs, photos);
+  // The log a place is being chosen for, from "Give it a place".
+  const [placing, setPlacing] = useState<LogId>();
+  const pick = actions?.controls.pick;
+  // Closing the list while picking for it stops the pick.
+  useEffect(() => () => { pick?.(undefined); }, [pick]);
+
+  const startPick = (logId: LogId) => {
+    if (!actions || !pick) return;
+    setPlacing(undefined);
+    pick((picked) => {
+      pick(undefined);
+      actions.onPlace(logId, pickedChoice(actions.contents, picked));
+    }, { text: "Tap the map to pick a point", onCancel: () => { pick(undefined); } });
+  };
 
   return (
     <section className="todo" aria-labelledby="todo-title">
@@ -84,21 +130,29 @@ export function TodoList({ tripName, logs, photos, locations, onBack }: {
         <p>{`${String(total)} ${plural(total, "photo", "photos")} · ${tripName}`}</p>
       </div>
       <div className="todo-groups">
-        {groups.map(({ reason, title }) => {
-          const inGroup = listed.filter((r) => r.log.todo?.includes(reason));
+        {groups.map(({ key, title }) => {
+          const inGroup = rows.filter((r) => (key === "estimated" ? estimatedIn(photos[r.log.id] ?? []).length > 0 : onList(r.log) && r.log.todo?.includes(key)));
           if (inGroup.length === 0) return null;
+          const count = key === "estimated"
+            ? inGroup.reduce((n, r) => n + estimatedIn(photos[r.log.id] ?? []).length, 0)
+            : photoCount(inGroup.map((r) => r.log), photos);
           return (
-            <section key={reason} className="todo-group">
-              <h3>{`${title} · ${String(photoCount(inGroup.map((r) => r.log), photos))}`}</h3>
+            <section key={key} className="todo-group">
+              <h3>{`${title} · ${String(count)}`}</h3>
+              {key === "no-place" && actions && <GapControl minutes={actions.contents.trip.unplacedGapMinutes} waiting={actions.waiting} onGap={actions.onGap} />}
               <ul>
                 {inGroup.map(({ log, day, date }) => {
                   const own = photos[log.id] ?? [];
+                  const shown = key === "estimated" ? estimatedIn(own) : own;
+                  const place = log.placeId ? placeById.get(log.placeId) : undefined;
                   // Only this group's reason: each group answers why the row is in it, and a log on
                   // the list for two reasons already shows in both groups.
-                  const reasons = why(reason, own, locations);
+                  const reasons = key === "estimated"
+                    ? [`${String(shown.length)} of ${String(own.length)} photos placed at ${placeName(place)} by estimate, from the photos before and after.`]
+                    : why(key, own, locations);
                   return (
                     <li key={log.id} className="todo-row">
-                      <PhotoMosaic photos={own} />
+                      <PhotoMosaic photos={shown} />
                       <span className="todo-text">
                         <span className="todo-day">
                           <span className="day-dot" style={{ background: dayColor(day) }} aria-hidden="true" />
@@ -108,6 +162,22 @@ export function TodoList({ tripName, logs, photos, locations, onBack }: {
                         {reasons.map((line) => (
                           <span key={line} className="todo-why">{line}</span>
                         ))}
+                        {actions && (
+                          <span className="todo-actions">
+                            {key === "no-place" && (
+                              <button type="button" className="primary" disabled={actions.waiting} onClick={() => { setPlacing(log.id); }}>Give it a place</button>
+                            )}
+                            {key === "time-from-file" && (
+                              <>
+                                <button type="button" className="primary" disabled={actions.waiting} onClick={() => { actions.onConfirmTime(log.id); }}>Time is right</button>
+                                <button type="button" className="secondary" disabled={actions.waiting} onClick={() => { actions.onEditTime(log.id); }}>Edit time</button>
+                              </>
+                            )}
+                            {key === "estimated" && (
+                              <button type="button" className="primary" disabled={actions.waiting} onClick={() => { actions.onConfirmEstimates(log.id); }}>{`Confirm ${placeName(place)}`}</button>
+                            )}
+                          </span>
+                        )}
                       </span>
                     </li>
                   );
@@ -117,7 +187,40 @@ export function TodoList({ tripName, logs, photos, locations, onBack }: {
           );
         })}
       </div>
+      {actions && placing !== undefined && (
+        <ChoosePlace
+          choices={placeChoices(actions.contents, placing)}
+          current={undefined}
+          onChoose={(id) => {
+            setPlacing(undefined);
+            actions.onPlace(placing, { kind: "existing", id });
+          }}
+          onPick={actions.controls.canPick ? () => { startPick(placing); } : undefined}
+          onClose={() => { setPlacing(undefined); }}
+        />
+      )}
     </section>
+  );
+}
+
+/** "Group photos taken within": Off, 5 min, 30 min, chosen for the trip, with what that does. */
+function GapControl({ minutes, waiting, onGap }: { minutes: number | undefined; waiting: boolean; onGap: (minutes: number) => void }) {
+  const name = useId();
+  const options = gapOptions(minutes);
+  const chosen = options.find((o) => o.selected)?.minutes ?? 5;
+  return (
+    <div className="gap-box">
+      <span className="gap-label" id={`${name}-label`}>Group photos taken within</span>
+      <div className="segmented" role="radiogroup" aria-labelledby={`${name}-label`}>
+        {options.map((o) => (
+          <label key={o.minutes} className={o.selected ? "segment on" : "segment"}>
+            <input type="radio" name={name} checked={o.selected} disabled={waiting} onChange={() => { onGap(o.minutes); }} />
+            {o.label}
+          </label>
+        ))}
+      </div>
+      <p className="gap-hint">{gapHint(chosen)}</p>
+    </div>
   );
 }
 

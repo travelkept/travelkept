@@ -106,7 +106,8 @@ test("moving a photo into a log written by hand keeps that log's time, marked 's
   await save(form);
 
   await expect(card(page, "note")).toContainText("19:00");
-  await expect(card(page, "note")).not.toContainText("10:20");
+  // The card's own time line, not the shown photo's time beside its position.
+  await expect(card(page, "note").locator(".card-meta")).not.toContainText("10:20");
   await expect(card(page, "note")).toContainText("1 photo");
   await expect(card(page, "note")).toContainText("set by you");
   await expect.poll(async () => (await savedLog(page, "note"))?.timeSetByUser).toBe(true);

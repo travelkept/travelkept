@@ -11,6 +11,9 @@ test.use({ timezoneId: "Asia/Taipei" });
 const summary = (page: Page) => page.getByRole("dialog", { name: /photos? imported$/ });
 // "After import": counts of things to do count photos, not logs.
 const onList = imported.filter((f) => (f.todo ?? []).length > 0);
+// The trip page's count also holds estimated photos still marked; the summary's does not
+// (spec/features/photo-import.md, "Dealing with the to-do list").
+const tripTodo = onList.length + count("estimated");
 const logs = expectedLogs();
 const placedOnly = imported.filter((f) => f.outcome === "placed");
 const unnamed = (spot: { lat: number; lng: number }) => `${spot.lat.toFixed(3)}, ${spot.lng.toFixed(3)}`;
@@ -197,7 +200,8 @@ test("moves photos an earlier import left unplaced into the log they are estimat
   await expect(earlier).toContainText(unnamed(spots.A));
   await expect(cards.filter({ hasText: "10:40" }).locator(".photo-count")).toHaveText("1 photo");
   await expect(cards.filter({ hasText: "To do" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /^To do · / })).toHaveCount(0);
+  // Only the estimated photo, waiting to be confirmed, is left to do.
+  await expect(page.getByRole("button", { name: "To do · 1" })).toBeVisible();
 
   // The emptied to-do log stays gone once saved.
   await page.reload();
@@ -293,7 +297,7 @@ test("opens the to-do list from the trip page at any time", async ({ page }) => 
   await createTripAndImport(page);
   await summary(page).getByRole("button", { name: "Close" }).click();
 
-  await page.getByRole("button", { name: `To do · ${String(onList.length)}` }).click();
+  await page.getByRole("button", { name: `To do · ${String(tripTodo)}` }).click();
   await expect(todoList(page)).toBeVisible();
   await expect(group(todoList(page), "No place · 4")).toHaveCount(3);
 });
@@ -314,7 +318,7 @@ test("counts a photo on the to-do list whose copy could not be loaded", async ({
   );
   await page.reload();
 
-  await page.getByRole("button", { name: `To do · ${String(onList.length)}` }).click();
+  await page.getByRole("button", { name: `To do · ${String(tripTodo)}` }).click();
   await expect(group(todoList(page), "No place · 4")).toHaveCount(3);
 });
 
@@ -353,7 +357,7 @@ test("keeps the imported logs, places and marks after a reload", async ({ page }
   await expectCardMeta(logCard(page, logOf("no-gps-burst.jpg")), logOf("no-gps-burst.jpg"));
   await expect(logCard(page, logOf("gps-zeroed.jpg"))).toContainText("To do");
   await expect.poll(() => shownImage(visitA)).toMatch(/^blob:/);
-  await expect(page.getByRole("button", { name: `To do · ${String(onList.length)}` })).toBeVisible();
+  await expect(page.getByRole("button", { name: `To do · ${String(tripTodo)}` })).toBeVisible();
 });
 
 // "Duplicates": importing the same photos twice creates one log, not two.

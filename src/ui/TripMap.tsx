@@ -64,10 +64,12 @@ interface MapProps {
   onDrawn?: ((style: "base" | "plain") => void) | undefined;
   /** Told when a finger or the mouse starts moving the map (true) and when that move ends (false). */
   onHandMove?: ((moving: boolean) => void) | undefined;
+  /** Offers "Rename" on a pin's card (spec/features/map.md, "Editing a place"); `waiting` while work runs on the trip. */
+  rename?: { onRename: (id: PlaceId) => void; waiting: boolean } | undefined;
 }
 
 /** The trip's map: drawn with MapLibre, or the plain drawing where the browser cannot. */
-export function TripMap({ pins, segments, current, follow, compact, onSelect, onChooseVisit, preview, onView, onAddHere, picking, onDrawn, empty, onHandMove }: MapProps) {
+export function TripMap({ pins, segments, current, follow, compact, onSelect, onChooseVisit, preview, onView, onAddHere, picking, onDrawn, empty, onHandMove, rename }: MapProps) {
   const setup = useContext(MapContext);
   if (!setup) throw new Error("TripMap is used outside a MapContext");
   // A log whose place is not among the pins, such as one pointing at a deleted place, has none.
@@ -90,6 +92,7 @@ export function TripMap({ pins, segments, current, follow, compact, onSelect, on
         onDrawn={onDrawn}
         empty={empty}
         onHandMove={onHandMove}
+        rename={rename}
         setup={setup}
       />
     )
@@ -159,7 +162,7 @@ function arrowImage(): ImageData | undefined {
  * The map drawn with MapLibre from the base map (spec/features/map.md). Pins are the same buttons
  * as the plain drawing, placed as MapLibre markers; the lines are a layer of the map's own.
  */
-function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSelect, onChooseVisit, preview, onView, onAddHere, picking, onDrawn, empty, onHandMove, setup }: MapProps & {
+function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSelect, onChooseVisit, preview, onView, onAddHere, picking, onDrawn, empty, onHandMove, rename, setup }: MapProps & {
   currentPlace: PlaceId | undefined;
   setup: MapEnv;
 }) {
@@ -456,14 +459,7 @@ function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSe
         return pin && createPortal(
           <>
             <PinButton pin={pin} current={id === currentPlace} pulse={id === arrived} onSelect={select} />
-            {id === card?.id && (pin.visits.length > 1
-              ? <VisitsCard pin={pin} lean={card.lean} room={card.room} current={current?.id} onChoose={onChooseVisit} />
-              : (
-                <div className={`pin-card ${card.lean}`}>
-                  <span>{`Day ${String(pin.day)} · ${pin.date}`}</span>
-                  <strong>{pin.name}</strong>
-                </div>
-              ))}
+            {id === card?.id && <PinCard pin={pin} lean={card.lean} room={card.room} current={current?.id} onChoose={onChooseVisit} rename={rename} />}
           </>,
           el,
           id,
@@ -486,21 +482,23 @@ function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSe
 const MAP_GESTURES = ["pointerdown", "mousedown", "touchstart", "touchmove", "wheel", "dblclick"] as const;
 
 /**
- * The card of a place visited more than once (spec/features/map.md, "Map and timeline together"):
- * its name and every visit, the current one marked. Choosing one leaves the card open so the user
- * can move between visits; a long list scrolls inside it.
+ * The card a pin shows above it (spec/features/map.md, "Map and timeline together"): a place
+ * visited once shows its first day and its name; one visited more than once lists every visit, the
+ * current one marked, and choosing one leaves the card open so the user can move between visits; a
+ * long list scrolls inside it. Either has "Rename" where renaming is offered.
  */
-function VisitsCard({ pin, lean, room, current, onChoose }: {
+function PinCard({ pin, lean, room, current, onChoose, rename }: {
   pin: MapPin;
   lean: "start" | "middle" | "end";
   /** The most height the card may take, in pixels. */
   room: number;
   current: LogId | undefined;
   onChoose: (id: LogId) => void;
+  rename: { onRename: (id: PlaceId) => void; waiting: boolean } | undefined;
 }) {
   const el = useRef<HTMLDivElement>(null);
   // MapLibre listens on the map's own element, which the native event reaches before React's root
-  // does, so a drag or wheel meant for the list is stopped here, natively, or it would pan or zoom
+  // does, so a drag or wheel meant for the card is stopped here, natively, or it would pan or zoom
   // the map. A click is left to bubble: React handles it at the root and the map's click handler
   // already ignores one on a marker.
   useEffect(() => {
@@ -510,6 +508,18 @@ function VisitsCard({ pin, lean, room, current, onChoose }: {
     for (const type of MAP_GESTURES) card.addEventListener(type, stop);
     return () => { for (const type of MAP_GESTURES) card.removeEventListener(type, stop); };
   }, []);
+  const renameButton = rename && (
+    <button type="button" className="pin-rename" disabled={rename.waiting} onClick={() => { rename.onRename(pin.place.id); }}>Rename</button>
+  );
+  if (pin.visits.length === 1) {
+    return (
+      <div ref={el} className={`pin-card ${lean}${rename ? " acts" : ""}`}>
+        <span>{`Day ${String(pin.day)} · ${pin.date}`}</span>
+        <strong>{pin.name}</strong>
+        {renameButton}
+      </div>
+    );
+  }
   return (
     <div ref={el} className={`pin-card visits ${lean}`} style={{ maxHeight: `${String(room)}px` }}>
       <strong>{pin.name}</strong>
@@ -522,6 +532,7 @@ function VisitsCard({ pin, lean, room, current, onChoose }: {
           </li>
         ))}
       </ul>
+      {renameButton}
     </div>
   );
 }

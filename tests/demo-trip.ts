@@ -1,7 +1,7 @@
 // A made-up trip for developing and testing the screens: Nara, Kyoto, Tokyo, then a flight east
 // across the date line to Honolulu, a day with no logs, and the North Shore. It exercises day
 // numbering, the "-1" date shift, a log without photos, and a gap in days (spec/features/timeline.md).
-import type { Log, LogId, Place, PlaceId, TripId, Zone } from "../src/domain";
+import type { Log, LogId, PhotoId, Place, PlaceId, TripId, Zone } from "../src/domain";
 import type { ShownPhoto, TripView } from "../src/ui";
 
 const trip = "demo-trip" as TripId;
@@ -56,7 +56,7 @@ const tones = ["#c9d3cc", "#d8cfc4", "#c7cfd9", "#d6d0dc"].map(swatch);
 function shots(logId: string, n: number, offset = 0): ShownPhoto[] {
   const at = logs.find((l) => l.id === logId);
   if (!at) throw new Error(`no demo log ${logId}`);
-  return Array.from({ length: n }, (_, i) => ({ url: tones[(i + offset) % tones.length] ?? "", time: at.time, coords: "present" }));
+  return Array.from({ length: n }, (_, i) => ({ id: `${logId}-${String(i)}` as PhotoId, url: tones[(i + offset) % tones.length] ?? "", time: at.time, coords: "present" }));
 }
 
 export const demoTrip: TripView = {

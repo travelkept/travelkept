@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
-import { routeSegments, timeline, type Log, type LogId, type MapView, type Place, type PlaceId } from "../domain";
+import { localDate, routeSegments, timeline, type Log, type LogEdit, type LogId, type MapView, type Place, type PlaceId, type TripContents } from "../domain";
 import { DesktopCard } from "./DesktopCard";
 import type { DroppedItem } from "./dropped-files";
+import { pickedChoice, startDraft, logEditOf, withPlace, type Draft } from "./edit-draft";
+import { LogEditForm } from "./LogEditForm";
 import { Menu } from "./Menu";
 import { dayColor, formatDate, formatSpan, plural } from "./format";
-import { cardTimes, coverOf, EstimateRing, EstimateTag, estimatedCount, markedDate, Marks, photoPosition, placeName, ShiftMark, thumbLabel, type Card } from "./log-parts";
+import { cardTimes, coverOf, EstimateRing, EstimateTag, estimatedCount, markedDate, Marks, photoPosition, placeName, SetByYou, ShiftMark, thumbLabel, type Card } from "./log-parts";
 import type { LatLng, MapPin, Picked, Preview } from "./map-parts";
 import { PhotoViewer } from "./PhotoViewer";
+import type { MoveTarget } from "./PlaceDialogs";
 import { coverIndex, type ShownPhoto } from "./shown-photos";
 import { TripMap } from "./TripMap";
 import { useFileDrop } from "./use-file-drop";
@@ -39,8 +42,37 @@ export interface ScreenControls {
    * (spec/features/map.md, "Adding a place on the map").
    */
   canPick: boolean;
-  /** While given a callback, the next tap on the map picks a point or a place's marker for it; undefined stops picking. */
-  pick: (onPick: ((picked: Picked) => void) | undefined) => void;
+  /**
+   * While given a callback, the next tap on the map picks a point or a place's marker for it;
+   * undefined stops picking. With a prompt the screen shows its bar, "Tap the map to pick a point"
+   * with Cancel, and a phone hides the sheet or list that asked until the pick ends.
+   */
+  pick: (onPick: ((picked: Picked) => void) | undefined, prompt?: PickPrompt) => void;
+  /** Makes a log current and opens its edit form; the caller has closed whatever covered the timeline. */
+  startEdit: (id: LogId) => void;
+}
+
+/** The bar shown while a point is picked for a form or the to-do list. */
+export interface PickPrompt {
+  text: string;
+  onCancel: () => void;
+}
+
+/** What editing a log needs from the page; absent where nothing can be saved (the demo). */
+export interface EditActions {
+  contents: TripContents;
+  /** The trip has work running or "Add a place" is open: Edit and Save wait. */
+  waiting: boolean;
+  /** Applies the form and saves the trip once; false when the save failed, which the page has reported. */
+  onSave: (edit: LogEdit) => Promise<boolean>;
+  /** Told when a form opens or closes, so the page can make what must wait wait. */
+  onEditing: (editing: boolean) => void;
+}
+
+/** Renaming a place from its pin's card; absent where it is not offered. */
+export interface PinRename {
+  onRename: (id: PlaceId) => void;
+  waiting: boolean;
 }
 
 type Arrangement = "row" | "list";
@@ -92,12 +124,14 @@ function useArrangement(screen: RefObject<HTMLElement | null>): Arrangement {
  * `tools` are the trip's actions, shown over the map. `back`, the way to the trip list, and `menu` sit beside the trip's title. `panel`, such as the to-do list, takes the
  * timeline's place while it is open: beside the map on a desktop, over everything on a phone.
  */
-export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, add }: {
+export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, add, edit, rename }: {
   trip: TripView;
   add?: AddActions | undefined;
+  edit?: EditActions | undefined;
+  rename?: PinRename | undefined;
   tools?: ReactNode;
   menu?: ReactNode;
-  panel?: ReactNode;
+  panel?: ReactNode | ((controls: ScreenControls) => ReactNode);
   back?: ReactNode;
   /**
    * Open over the trip, given what it may ask of the screen. The timeline stays rendered under it,
@@ -170,7 +204,77 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
   const onDrawn = useCallback((style: "base" | "plain") => { setCanPick(style === "base"); }, []);
   const [picking, setPicking] = useState<((picked: Picked) => void) | undefined>();
   // Held as a state's value, a function would be called as an updater, so it is wrapped.
-  const pick = useCallback((onPick: ((picked: Picked) => void) | undefined) => { setPicking(() => onPick); }, []);
+  const [prompt, setPrompt] = useState<PickPrompt | undefined>();
+  // Picking for the form or the to-do list stopped because the base map gave way to the plain background.
+  const [pickLost, setPickLost] = useState(false);
+  const pick = useCallback((onPick: ((picked: Picked) => void) | undefined, asked?: PickPrompt) => {
+    setPicking(() => onPick);
+    setPrompt(onPick ? asked : undefined);
+    if (onPick) setPickLost(false);
+  }, []);
+  // A point is not picked on the plain background: picking stops and says why (spec/features/map.md,
+  // "Adding a place on the map"). "Add a place" watches for this itself.
+  useEffect(() => {
+    if (!prompt || canPick) return;
+    pick(undefined);
+    setPickLost(true);
+  }, [prompt, canPick, pick]);
+  useEffect(() => {
+    if (!prompt) return;
+    const stop = (e: KeyboardEvent) => { if (e.key === "Escape") prompt.onCancel(); };
+    document.addEventListener("keydown", stop);
+    return () => { document.removeEventListener("keydown", stop); };
+  }, [prompt]);
+
+  // The log being edited and what the form holds until Save. It is kept here, keyed by the log, so
+  // it moves with the log between the phone's sheet and the desktop's card.
+  const [editing, setEditing] = useState<{ id: LogId; draft: Draft } | undefined>();
+  const [saving, setSaving] = useState(false);
+  const editingNow = useRef(editing);
+  useLayoutEffect(() => { editingNow.current = editing; });
+  const isEditing = editing !== undefined;
+  const onEditing = edit?.onEditing;
+  useEffect(() => { onEditing?.(isEditing); }, [isEditing, onEditing]);
+  const logs = trip.logs;
+  const startEdit = useCallback((id: LogId) => {
+    const log = logs.find((l) => l.id === id);
+    if (!log) return;
+    setEditing({ id, draft: startDraft(log) });
+    setCurrentId(id);
+    setChosenOnMap(false);
+    setScrollTo(id);
+  }, [logs]);
+  const updateDraft = useCallback((change: (draft: Draft) => Draft) => {
+    setEditing((e) => e && { ...e, draft: change(e.draft) });
+  }, []);
+  const stopPicking = useCallback(() => { pick(undefined); }, [pick]);
+  const endEdit = () => {
+    stopPicking();
+    setEditing(undefined);
+  };
+  const pickForForm = () => {
+    if (!edit) return;
+    pick((picked) => {
+      stopPicking();
+      updateDraft((d) => withPlace(d, pickedChoice(edit.contents, picked)));
+    }, { text: "Tap the map to pick a point", onCancel: stopPicking });
+  };
+  const save = async () => {
+    const log = editing && logs.find((l) => l.id === editing.id);
+    const logEdit = editing && log && logEditOf(editing.draft, log);
+    if (!edit || !logEdit) return;
+    setSaving(true);
+    try {
+      if (await edit.onSave(logEdit)) {
+        endEdit();
+        // A saved log goes back to its card in the row, which shows what changed.
+        setOpenId(undefined);
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+  const canSave = editing !== undefined && !saving && edit?.waiting === false && logs.some((l) => l.id === editing.id && logEditOf(editing.draft, l) !== undefined);
   // A log to scroll the timeline to once it is rendered, as when it has just been added.
   const [scrollTo, setScrollTo] = useState<LogId | undefined>();
   const goTo = useCallback((id: LogId) => {
@@ -182,11 +286,18 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
 
   const arrangement = useArrangement(screen);
   const isList = arrangement === "list";
+  const controls: ScreenControls = { arrangement, current: currentId, view: () => mapView.current, setPreview, goTo, canPick, pick, startEdit };
+  const panelNode = typeof panel === "function" ? panel(controls) : panel;
   // A sheet open on a phone has no place on a desktop, whose card shows the same; its log, made
   // current when it opened, stays current. The viewer covers the window in both, so it stays.
   useEffect(() => {
     if (isList) setOpenId(undefined);
   }, [isList]);
+  // The form moves with its log: a phone opens the sheet on it, in edit mode.
+  const editingId = editing?.id;
+  useEffect(() => {
+    if (editingId !== undefined && !isList) setOpenId(editingId);
+  }, [editingId, isList]);
 
   // On a phone the current log is the card nearest the middle of the row. On a desktop the list
   // sits beside the map, so scrolling it leaves the current log alone; clicking a card or
@@ -195,7 +306,7 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
     const row = strip.current;
     // Read afresh: a window widening past a phone's width scrolls the row as it turns into the
     // list, before the rendered arrangement has caught up, and that is no choice of the user's.
-    if (!row || holding.current || arrangementOf(screen.current) === "list") return;
+    if (!row || holding.current || editingNow.current || arrangementOf(screen.current) === "list") return;
     const box = row.getBoundingClientRect();
     let best: { id: string; distance: number } | undefined;
     for (const el of row.querySelectorAll<HTMLElement>("[data-log-id]")) {
@@ -212,6 +323,8 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
   // A log chosen on the map, from its pin or from the pin's list of visits, becomes current and
   // the timeline scrolls to it; the map stays where it is.
   const showFromMap = (id: LogId) => {
+    // The log being edited stays current (spec/features/timeline.md, "Editing a log").
+    if (editingNow.current) return;
     holding.current = true;
     strip.current
       ?.querySelector(`[data-log-id="${id}"]`)
@@ -231,6 +344,7 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
 
   // Stable, so a desktop card re-renders only when its own log or its being current changes.
   const select = useCallback((id: LogId) => {
+    if (editingNow.current) return;
     setCurrentId(id);
     setChosenOnMap(false);
   }, []);
@@ -270,7 +384,7 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
 
   // The phone's add control and the map's attribution float just above the row of cards, or the
   // empty trip's panel, whatever height it has.
-  const showsStrip = panel === undefined;
+  const showsStrip = panelNode === undefined;
   const isEmpty = cards.length === 0;
   useLayoutEffect(() => {
     const root = screen.current;
@@ -288,12 +402,42 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
 
   const current = cards.find((c) => c.entry.log.id === currentId);
   const open = cards.find((c) => c.entry.log.id === openId);
+
+  // Edit is offered where something can be saved; it waits while work runs, and while another
+  // form is open (one at a time).
+  const editState: EditState = !edit ? "none" : edit.waiting || editing ? "wait" : "ready";
+  const editingCard = editing && cards.find((c) => c.entry.log.id === editing.id);
+  // The logs nearest in time to the one edited, in time order, which photos may move into.
+  const moveTargets = useMemo((): MoveTarget[] => {
+    const at = editingCard?.entry.log.time.instant;
+    if (at === undefined) return [];
+    return cards
+      .flatMap((c, i) => (c === editingCard ? [] : [{ c, i, apart: Math.abs(c.entry.log.time.instant - at) }]))
+      .sort((a, b) => a.apart - b.apart || a.i - b.i)
+      .slice(0, 6)
+      .sort((a, b) => a.i - b.i)
+      .map(({ c }) => ({ id: c.entry.log.id, title: placeName(c.place), date: formatDate(localDate(c.entry.log.time)), times: cardTimes(c), photos: c.photos.length }));
+  }, [cards, editingCard]);
+  const form = editing && editingCard && edit && (
+    <LogEditForm
+      card={editingCard}
+      contents={edit.contents}
+      draft={editing.draft}
+      update={updateDraft}
+      picking={prompt !== undefined}
+      onPick={canPick ? pickForForm : undefined}
+      moveTargets={moveTargets}
+      actions={isList ? { saving, canSave, onSave: () => { void save(); } } : undefined}
+      onCancel={endEdit}
+    />
+  );
+
   const viewed = cards.find((c) => c.entry.log.id === viewing?.id);
   // An import can take photos away from the viewed log while the viewer is open.
   const viewedIndex = viewed && viewing ? Math.min(viewing.index, viewed.photos.length - 1) : undefined;
 
   return (
-    <div ref={screen} className="trip">
+    <div ref={screen} className={prompt ? "trip pick-away" : "trip"}>
       <header className="trip-bar">
         {back}
         <div className="trip-title">
@@ -324,12 +468,13 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
         segments={segments}
         current={(open ?? current)?.entry.log}
         follow={!chosenOnMap}
-        compact={open !== undefined}
+        compact={open !== undefined && !prompt}
         onSelect={showPlace}
         onChooseVisit={showFromMap}
         preview={preview}
         onView={onView}
-        onAddHere={onAddAt}
+        onAddHere={editing ? undefined : onAddAt}
+        rename={editing ? undefined : rename}
         picking={picking}
         onDrawn={onDrawn}
         empty={cards.length === 0}
@@ -338,7 +483,7 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
 
       {tools && <div className="trip-tools">{tools}</div>}
 
-      {panel ?? (cards.length === 0 ? <EmptyPanel add={add} /> : <div ref={strip} className="strip" role="region" aria-label="Logs by day" onScroll={onScroll} onScrollEnd={release} onWheel={release} onTouchStart={release} onKeyDown={release}>
+      {panelNode ?? (cards.length === 0 ? <EmptyPanel add={add} /> : <div ref={strip} className="strip" role="region" aria-label="Logs by day" onScroll={onScroll} onScrollEnd={release} onWheel={release} onTouchStart={release} onKeyDown={release}>
         {days.map((day) => (
           <section key={day.number} className="day" aria-labelledby={`day-${String(day.number)}`}>
             <div className="day-head">
@@ -355,7 +500,7 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
                 .map((card) => {
                   const id = card.entry.log.id;
                   return isList
-                    ? <DesktopCard key={id} card={card} current={id === currentId} viewedIndex={id === viewing?.id ? viewedIndex : undefined} onSelect={select} onView={view} />
+                    ? <DesktopCard key={id} card={card} current={id === currentId} viewedIndex={id === viewing?.id ? viewedIndex : undefined} onSelect={select} onView={view} edit={editState} onEdit={startEdit} form={id === editing?.id ? form : undefined} />
                     : <LogCard key={id} card={card} current={id === currentId} onOpen={() => { setOpenId(id); select(id); }} />;
                 })}
             </div>
@@ -363,7 +508,7 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
         ))}
       </div>)}
 
-      {!isList && add && cards.length > 0 && !add.waiting && open === undefined && !panel && (
+      {!isList && add && cards.length > 0 && !add.waiting && open === undefined && !panelNode && (
         <Menu
           label="Add to this trip"
           icon={(isOpen) => (isOpen ? "×" : "+")}
@@ -374,9 +519,31 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
         />
       )}
 
-      {overlay?.({ arrangement, current: currentId, view: () => mapView.current, setPreview, goTo, canPick, pick })}
+      {overlay?.(controls)}
 
-      {open && !panel && <LogSheet key={open.entry.log.id} card={open} onClose={() => { setOpenId(undefined); }} />}
+      {prompt && (
+        <div className="pick-bar">
+          <p>{prompt.text}</p>
+          <button type="button" className="secondary" autoFocus onClick={prompt.onCancel}>Cancel</button>
+        </div>
+      )}
+      {pickLost && (
+        <div className="pick-bar">
+          <p>The map couldn't load, so a point can't be picked on it.</p>
+          <button type="button" className="secondary" onClick={() => { setPickLost(false); }}>OK</button>
+        </div>
+      )}
+
+      {open && !panelNode && (
+        <LogSheet
+          key={open.entry.log.id}
+          card={open}
+          edit={editState}
+          onEdit={() => { startEdit(open.entry.log.id); }}
+          form={editing?.id === open.entry.log.id ? { node: form, saving, canSave, onSave: () => { void save(); }, onCancel: endEdit } : undefined}
+          onClose={() => { setOpenId(undefined); }}
+        />
+      )}
       {viewed && viewedIndex !== undefined && viewedIndex >= 0 && <PhotoViewer card={viewed} index={viewedIndex} onShow={showInViewer} onClose={closeViewer} />}
       {dragging && <div className="drop-overlay"><span>Drop photos to import</span></div>}
     </div>
@@ -435,6 +602,7 @@ function LogCard({ card, current, onOpen }: { card: Card; current: boolean; onOp
         <span className="card-title">{placeName(card.place)}</span>
         <span className="card-meta">
           <span>{cardTimes(card)}</span>
+          <SetByYou card={card} />
           <ShiftMark card={card} />
           {card.photos.length > 0 && <span className="photo-count">{`${String(card.photos.length)} ${plural(card.photos.length, "photo", "photos")}`}</span>}
         </span>
@@ -443,24 +611,37 @@ function LogCard({ card, current, onOpen }: { card: Card; current: boolean; onOp
   );
 }
 
-function LogSheet({ card, onClose }: { card: Card; onClose: () => void }) {
+/** Whether a log can be edited now: not at all, wait, or yes. */
+export type EditState = "none" | "wait" | "ready";
+
+function LogSheet({ card, edit, onEdit, form, onClose }: {
+  card: Card;
+  edit: EditState;
+  onEdit: () => void;
+  /** The open edit form and what its Save and Cancel do, in the sheet's head in place of Close. */
+  form: { node: ReactNode; saving: boolean; canSave: boolean; onSave: () => void; onCancel: () => void } | undefined;
+  onClose: () => void;
+}) {
   // It opens on the cover, the photo the card showed.
   const [shown, setShown] = useState(() => coverIndex(card.photos));
   const titleId = `log-${card.entry.log.id}`;
 
+  // While a form is open Escape is the form's to answer.
+  const editing = form !== undefined;
   useEffect(() => {
+    if (editing) return;
     const close = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
     document.addEventListener("keydown", close);
     return () => { document.removeEventListener("keydown", close); };
-  }, [onClose]);
+  }, [onClose, editing]);
 
   const photo = card.photos[shown];
   const estimated = estimatedCount(card);
   return (
-    <section className="sheet" role="dialog" aria-labelledby={titleId}>
+    <section className={editing ? "sheet editing" : "sheet"} role="dialog" aria-labelledby={titleId}>
       <div className="sheet-handle" aria-hidden="true" />
       <div className="sheet-body">
-        {photo && (
+        {photo && !editing && (
           <div className="cover" style={{ backgroundImage: photo.url ? `url("${photo.url}")` : undefined }}>
             {photo.estimated !== undefined && <EstimateTag key={shown} kind={photo.estimated} />}
             <span className="day-tag" style={{ background: dayColor(card.day.number) }}>{`Day ${String(card.day.number)}`}</span>
@@ -472,13 +653,25 @@ function LogSheet({ card, onClose }: { card: Card; onClose: () => void }) {
             <h2 id={titleId}>{placeName(card.place)}</h2>
             <p className="when">
               {`${cardTimes(card)} · ${formatDate(card.day.date, card.entry.dateShift)}${estimated ? ` · ${estimated}` : ""}`}
+              <SetByYou card={card} />
               <ShiftMark card={card} long />
             </p>
           </div>
-          <button type="button" className="close" onClick={onClose}>Close</button>
+          {form ? (
+            <div className="sheet-actions">
+              <button type="button" className="close" disabled={form.saving} onClick={form.onCancel}>Cancel</button>
+              <button type="button" className="close save" disabled={!form.canSave} onClick={form.onSave}>Save</button>
+            </div>
+          ) : (
+            <div className="sheet-actions">
+              {edit !== "none" && <button type="button" className="close" disabled={edit === "wait"} onClick={onEdit}>Edit</button>}
+              <button type="button" className="close" onClick={onClose}>Close</button>
+            </div>
+          )}
         </div>
-        {card.entry.log.description && <p className="note">{card.entry.log.description}</p>}
-        {card.photos.length > 1 && (
+        {form?.node}
+        {!editing && card.entry.log.description && <p className="note">{card.entry.log.description}</p>}
+        {!editing && card.photos.length > 1 && (
           <div className="thumbs">
             {card.photos.map((p, i) => (
               <button

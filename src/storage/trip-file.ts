@@ -53,7 +53,7 @@ export function writeTripFile({ contents, unknown }: TripFile): string {
   const file = {
     ...extra("file"),
     schemaVersion: SCHEMA_VERSION,
-    trip: { ...extra("trip"), id: trip.id, name: trip.name, homeZone: zoneText(trip.homeZone) },
+    trip: { ...extra("trip"), id: trip.id, name: trip.name, homeZone: zoneText(trip.homeZone), ...(trip.unplacedGapMinutes !== undefined && { unplacedGapMinutes: trip.unplacedGapMinutes }) },
     places: contents.places.map((p) => ({
       ...extra(`place:${p.id}`),
       id: p.id,
@@ -70,6 +70,9 @@ export function writeTripFile({ contents, unknown }: TripFile): string {
       createdAt: instantText(l.createdAt),
       ...(l.placeId !== undefined && { placeId: l.placeId }),
       ...text("description", l.description),
+      ...(l.timeSetByUser && { timeSetByUser: true }),
+      ...(l.placeSetByUser && { placeSetByUser: true }),
+      ...(l.photosSetByUser && { photosSetByUser: true }),
       ...grownTodo(unknown.get(`log:${l.id}.values`), l),
     })),
     photos: contents.photos.map((p) => ({
@@ -165,9 +168,12 @@ class Reader {
     this.keep("file", file, ["schemaVersion", "trip", "places", "logs", "photos"]);
 
     const t = object(file.trip, "trip");
-    this.keep("trip", t, ["id", "name", "homeZone"]);
+    this.keep("trip", t, ["id", "name", "homeZone", "unplacedGapMinutes"]);
     const tripId = id(t, "trip") as TripId;
-    const trip = { id: tripId, name: text(t, "name", "trip") ?? "", homeZone: zone(t.homeZone, "trip.homeZone") };
+    const gap = t.unplacedGapMinutes;
+    // Any whole number of minutes is kept, since a newer app may offer other gaps.
+    if (gap !== undefined && (typeof gap !== "number" || !Number.isInteger(gap) || gap < 0)) throw new Invalid("trip.unplacedGapMinutes: expected a whole number of minutes, 0 or more");
+    const trip = { id: tripId, name: text(t, "name", "trip") ?? "", homeZone: zone(t.homeZone, "trip.homeZone"), ...(gap !== undefined && { unplacedGapMinutes: gap }) };
 
     const places = list(file.places, "places", (o, at): Place => {
       const placeId = id(o, at);
@@ -188,11 +194,12 @@ class Reader {
 
     const logs = list(file.logs, "logs", (o, at): Log => {
       const logId = id(o, at);
-      this.keep(`log:${logId}`, o, ["id", "time", "createdAt", "placeId", "description", "todo"]);
+      this.keep(`log:${logId}`, o, ["id", "time", "createdAt", "placeId", "description", "todo", "timeSetByUser", "placeSetByUser", "photosSetByUser"]);
       const placeId = o.placeId === undefined ? undefined : id(o, at, "placeId");
       if (placeId !== undefined && !placeIds.has(placeId)) throw new Invalid(`${at}.placeId: no place "${placeId}"`);
       const description = text(o, "description", at);
       const todo = this.todo(o, at, `log:${logId}.values`);
+      const [timeSetByUser, placeSetByUser, photosSetByUser] = ["timeSetByUser", "placeSetByUser", "photosSetByUser"].map((k) => setByUser(o, k, at));
       return {
         id: logId as LogId,
         tripId,
@@ -201,6 +208,9 @@ class Reader {
         ...(placeId !== undefined && { placeId: placeId as PlaceId }),
         ...(description !== undefined && { description }),
         ...(todo !== undefined && { todo }),
+        ...(timeSetByUser && { timeSetByUser }),
+        ...(placeSetByUser && { placeSetByUser }),
+        ...(photosSetByUser && { photosSetByUser }),
       };
     });
     const logIds = new Set<string>(logs.map((l) => l.id));
@@ -278,6 +288,14 @@ class Reader {
         return { kind };
     }
   }
+}
+
+/** A mark the user's edits leave on a log: written only when true, so false is not a valid value. */
+function setByUser(o: Json, key: string, at: string): true | undefined {
+  const v = o[key];
+  if (v === undefined) return undefined;
+  if (v !== true) throw new Invalid(`${at}.${key}: expected true, or leave it out`);
+  return true;
 }
 
 function todoReason(v: unknown): TodoReason {

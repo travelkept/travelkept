@@ -1,0 +1,61 @@
+import { describe, expect, it } from "vitest";
+import type { Log, LogId, Place, PlaceId, TripContents, TripId, Zone } from "../domain";
+import { draftPlace, logEditOf, pickedChoice, startDraft, timeIsSet, withPlace, withTimeInputs } from "./edit-draft";
+
+// What the edit form holds until Save (spec/features/timeline.md, "Editing a log"). How a saved
+// edit changes the trip is tested in the domain; what a user sees is in tests/e2e/both-edit-log.spec.ts.
+
+const zone: Zone = { kind: "offset", minutes: 480 };
+const tripId = "trip" as TripId;
+const temple: Place = { id: "temple" as PlaceId, tripId, lat: 25.0333, lng: 121.5, name: "Temple", source: "search" };
+const log: Log = { id: "morning" as LogId, tripId, time: { instant: Date.UTC(2026, 9, 1, 2), zone, zoneSource: "metadata" }, createdAt: 0, placeId: temple.id };
+const other: Log = { ...log, id: "note" as LogId };
+const contents: TripContents = { trip: { id: tripId, name: "Taipei", homeZone: zone }, places: [temple], logs: [log, other], photos: [] };
+
+describe("the draft's time", () => {
+  it("follows the log until the inputs differ from what it has", () => {
+    const draft = startDraft(log);
+    expect(draft).toMatchObject({ date: "2026-10-01", time: "10:00", timeMode: "kept" });
+    expect(withTimeInputs(draft, log, "2026-10-01", "09:30").timeMode).toBe("user");
+    expect(withTimeInputs(withTimeInputs(draft, log, "2026-10-01", "09:30"), log, "2026-10-01", "10:00").timeMode).toBe("kept");
+  });
+
+  it("is set by the user once typed, or when the log already had it set", () => {
+    expect(timeIsSet(startDraft(log), log)).toBe(false);
+    expect(timeIsSet(startDraft(log), { ...log, timeSetByUser: true })).toBe(true);
+    expect(timeIsSet({ ...startDraft(log), timeMode: "photos" }, { ...log, timeSetByUser: true })).toBe(false);
+  });
+
+  it("makes no edit while the date or time is incomplete", () => {
+    expect(logEditOf(withTimeInputs(startDraft(log), log, "", "09:30"), log)).toBeUndefined();
+    expect(logEditOf(withTimeInputs(startDraft(log), log, "2026-10-01", "09:30"), log)?.time).toEqual({
+      kind: "user",
+      time: { instant: Date.UTC(2026, 9, 1, 1, 30), zone, zoneSource: "user" },
+    });
+  });
+});
+
+describe("the draft's place", () => {
+  it("names the place the log will be at, by coordinates while it has no name", () => {
+    expect(draftPlace(startDraft(log), log, contents)).toMatchObject({ name: "Temple", own: "Temple", id: temple.id, logs: 2 });
+    const point = withPlace(startDraft(log), { kind: "point", lat: 25.1, lng: 121.6 });
+    expect(draftPlace(point, log, contents)).toMatchObject({ name: "25.100, 121.600", own: undefined, id: undefined, logs: 1 });
+    expect(draftPlace({ ...point, placeName: { name: "Night market" } }, log, contents)).toMatchObject({ name: "Night market", own: "Night market" });
+  });
+
+  it("drops a rename when another place is chosen", () => {
+    const renamed = { ...startDraft(log), placeName: { name: "Grand" } };
+    expect(withPlace(renamed, { kind: "existing", id: temple.id }).placeName).toBeUndefined();
+  });
+
+  it("counts the log itself when it moves to a place with others", () => {
+    const moved = withPlace(startDraft(other), { kind: "existing", id: temple.id });
+    expect(draftPlace(moved, { id: other.id, tripId, time: other.time, createdAt: 0 }, contents).logs).toBe(3);
+  });
+
+  it("takes a point within a few meters of a place that has a log as that place", () => {
+    expect(pickedChoice(contents, { kind: "point", lat: temple.lat + 0.00005, lng: temple.lng })).toEqual({ kind: "existing", id: temple.id });
+    expect(pickedChoice(contents, { kind: "point", lat: 25.1, lng: 121.6 })).toEqual({ kind: "point", lat: 25.1, lng: 121.6 });
+    expect(pickedChoice(contents, { kind: "place", id: temple.id })).toEqual({ kind: "existing", id: temple.id });
+  });
+});

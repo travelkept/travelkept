@@ -1,7 +1,7 @@
-import { memo, useEffect, useRef, useState, type MouseEvent, type RefObject } from "react";
+import { memo, useEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
 import type { LogId } from "../domain";
 import { dayColor, plural } from "./format";
-import { cardTimes, EstimateRing, EstimateTag, Marks, photoLabel, photoPosition, placeName, ShiftMark, thumbLabel, type Card } from "./log-parts";
+import { cardTimes, EstimateRing, EstimateTag, Marks, photoLabel, photoPosition, placeName, SetByYou, ShiftMark, thumbLabel, type Card } from "./log-parts";
 import { coverIndex, type ShownPhoto } from "./shown-photos";
 
 /** A photo shown large, or a plain tile saying so when its copy did not load; it still counts. */
@@ -72,12 +72,17 @@ export function PhotoSteps({ photos, index, onShow }: { photos: readonly ShownPh
  * re-renders that card alone; it is memoized for the same reason, since a trip can hold many.
  * `viewedIndex` is the photo the viewer shows while it is open on this log, which the card follows.
  */
-export const DesktopCard = memo(function DesktopCard({ card, current, viewedIndex, onSelect, onView }: {
+export const DesktopCard = memo(function DesktopCard({ card, current, viewedIndex, onSelect, onView, edit, onEdit, form }: {
   card: Card;
   current: boolean;
   viewedIndex: number | undefined;
   onSelect: (id: LogId) => void;
   onView: (id: LogId, index: number) => void;
+  /** Whether Edit is offered, and whether it waits. */
+  edit: "none" | "wait" | "ready";
+  onEdit: (id: LogId) => void;
+  /** The edit form, while this card's log is being edited: it takes the card's place of reading. */
+  form: ReactNode;
 }) {
   const id = card.entry.log.id;
   const photos = card.photos;
@@ -92,7 +97,7 @@ export const DesktopCard = memo(function DesktopCard({ card, current, viewedInde
   // A click anywhere on the card makes it current, except on its photo controls, which act on the
   // photos alone, and on its buttons, which do their own thing.
   const onClick = (e: MouseEvent) => {
-    if (e.target instanceof Element && e.target.closest("button, .log-photos")) return;
+    if (e.target instanceof Element && e.target.closest("button, .log-photos, .edit-form")) return;
     onSelect(id);
   };
 
@@ -106,14 +111,21 @@ export const DesktopCard = memo(function DesktopCard({ card, current, viewedInde
       onClick={onClick}
     >
       <Marks card={card} />
-      <button type="button" className="card-title" onClick={() => { onSelect(id); }}>{placeName(card.place)}</button>
-      <span className="card-meta">
-        <span>{cardTimes(card)}</span>
-        <ShiftMark card={card} />
-        {photos.length > 0 && <span className="photo-count">{`${String(photos.length)} ${plural(photos.length, "photo", "photos")}`}</span>}
-      </span>
-      {card.entry.log.description && <p className="log-note">{card.entry.log.description}</p>}
-      {photo && (
+      <div className="card-head">
+        <button type="button" className="card-title" onClick={() => { onSelect(id); }}>{placeName(card.place)}</button>
+        {!form && edit !== "none" && <button type="button" className="edit-button" disabled={edit === "wait"} onClick={() => { onEdit(id); }}>Edit</button>}
+      </div>
+      {!form && (
+        <span className="card-meta">
+          <span>{cardTimes(card)}</span>
+          <SetByYou card={card} />
+          <ShiftMark card={card} />
+          {photos.length > 0 && <span className="photo-count">{`${String(photos.length)} ${plural(photos.length, "photo", "photos")}`}</span>}
+        </span>
+      )}
+      {form}
+      {!form && card.entry.log.description && <p className="log-note">{card.entry.log.description}</p>}
+      {!form && photo && (
         <div className="log-photos">
           <div className="log-photo">
             <LargePhoto photos={photos} index={shown} near={near} onOpen={() => { onView(id, shown); }} />

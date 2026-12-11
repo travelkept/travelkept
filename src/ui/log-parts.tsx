@@ -17,10 +17,18 @@ export interface Card {
 /** The card's cover photo, if it has any. */
 export const coverOf = (card: Card): ShownPhoto | undefined => card.photos[coverIndex(card.photos)];
 
-/** "12:12 – 12:25" from the first photo to the last, or the log's own time without photos. */
+/**
+ * "12:12 – 12:25" from the log's time to its last photo when that is later, else the log's own
+ * time: a time the user set after the last photo is not shown as a range running backwards.
+ */
 export function cardTimes(card: Card): string {
   const last = card.photos.at(-1);
-  return last ? formatTimes(card.entry.log.time, last.time) : formatTime(card.entry.log);
+  return last && last.time.instant > card.entry.log.time.instant ? formatTimes(card.entry.log.time, last.time) : formatTime(card.entry.log);
+}
+
+/** "set by you" beside the time of a log with photos whose time the user set; a log without photos has only the user's time. */
+export function SetByYou({ card }: { card: Card }) {
+  return card.photos.length > 0 && card.entry.log.timeSetByUser ? <span className="set-by-you">set by you</span> : null;
 }
 
 /** "1 of 4 estimated", when the log holds photos placed by estimate. */

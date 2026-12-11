@@ -4,7 +4,7 @@ import type { ReadArchive } from "../storage";
 import { formatTripSpan, plural } from "./format";
 
 /** A sheet from the bottom on a phone and a box in the middle on a desktop, as the import summary is. */
-function Dialog({ title, children, actions, onClose }: { title: string; children: ReactNode; actions: ReactNode; onClose: () => void }) {
+export function Dialog({ title, children, actions, onClose }: { title: string; children: ReactNode; actions: ReactNode; onClose: () => void }) {
   const titleId = useId();
 
   useEffect(() => {

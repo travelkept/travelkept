@@ -10,6 +10,8 @@ export type PhotoUrls = Partial<Record<PhotoId, string>>;
  * "After import").
  */
 export interface ShownPhoto {
+  /** The photo record's identifier, so the edit form can say which photos to move. */
+  id: PhotoId;
   url: string | undefined;
   time: LocalTime;
   coords: PhotoCoords["kind"];
@@ -21,7 +23,7 @@ export function photosByLog(photos: readonly Photo[], urls: PhotoUrls): Partial<
   const byLog: Partial<Record<LogId, ShownPhoto[]>> = {};
   const ordered = [...photos].sort((a, b) => a.time.instant - b.time.instant || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   for (const p of ordered) {
-    (byLog[p.logId] ??= []).push({ url: urls[p.id], time: p.time, coords: p.coords.kind, estimated: p.estimated });
+    (byLog[p.logId] ??= []).push({ id: p.id, url: urls[p.id], time: p.time, coords: p.coords.kind, estimated: p.estimated });
   }
   return byLog;
 }

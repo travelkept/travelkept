@@ -447,3 +447,77 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
   .strip .day-head, .strip h2 { text-shadow: 0 0 4px #fff, 0 0 8px #fff; }
   .map .maplibregl-ctrl-attrib.maplibregl-compact:not(.maplibregl-compact-show) { background: transparent; opacity: 0.45; }
 }
+
+/* Editing a log (spec/features/timeline.md, "Editing a log"): one form in the desktop's card or the
+   phone's sheet. Labels are small capitals. */
+.sheet-actions { display: flex; flex-shrink: 0; gap: 8px; }
+.close.save { border-color: var(--current); background: var(--current); color: #fff; font-weight: 600; }
+.close:disabled { cursor: default; opacity: 0.55; }
+/* A tall sheet that still leaves a strip of map above it. */
+.sheet.editing { top: 88px; }
+.card-head { align-self: stretch; display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.edit-button { flex: none; min-height: 32px; padding: 0 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); font-size: 13px; cursor: pointer; }
+.edit-button:disabled { cursor: default; opacity: 0.55; }
+/* A time the user set, on a card, the sheet and the form's neighbours. */
+.set-by-you { font-size: 11px; font-weight: 600; color: #0f766e; background: #ccfbf1; border-radius: 6px; padding: 1px 6px; }
+.edit-form { align-self: stretch; display: flex; flex-direction: column; gap: 14px; min-width: 0; cursor: auto; }
+.field { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
+.field-label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+.field .field-note { margin: 0; }
+.when-inputs { display: flex; flex-wrap: wrap; gap: 10px; }
+.when-inputs > div { display: flex; flex-direction: column; gap: 4px; }
+.edit-form input, .edit-form textarea { box-sizing: border-box; min-height: 40px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); font: inherit; }
+.edit-form textarea { width: 100%; resize: vertical; }
+.place-button { display: flex; align-items: center; justify-content: space-between; gap: 12px; box-sizing: border-box; width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); text-align: left; cursor: pointer; }
+.place-name { font-weight: 600; overflow-wrap: anywhere; }
+.place-change { flex: none; color: var(--current); font-weight: 600; }
+.link-button { padding: 0; border: 0; background: none; color: var(--current); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+.pick-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 8px; align-self: stretch; }
+.pick-photo { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; }
+.pick-thumb { position: relative; display: grid; place-items: center; box-sizing: border-box; width: 100%; height: 64px; padding: 0; border: 3px solid #fff; border-radius: 8px; background: #e8e8e4 center / cover; box-shadow: 0 0 0 1px var(--line); cursor: pointer; }
+.pick-thumb.on { border-color: var(--current); }
+.pick-thumb svg { fill: none; stroke: #fff; stroke-width: 3; padding: 3px; border-radius: 50%; background: var(--current); }
+.pick-time { font-size: 12px; color: var(--muted); }
+.move-button { align-self: flex-start; min-height: 40px; }
+.form-actions { align-self: stretch; justify-content: flex-end; }
+.form-actions .primary { flex: none; order: 1; }
+
+/* The steps that choose a place or photos' new log: full-width choices, a dashed one for what is new. */
+.choices { display: flex; flex-direction: column; gap: 8px; max-height: 50vh; overflow-y: auto; }
+.choice { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; box-sizing: border-box; width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); text-align: left; cursor: pointer; }
+.choice:hover { background: #f4f4f1; }
+.choice.dashed { border: 1px dashed var(--current); color: var(--current); font-weight: 600; }
+.choice[aria-current] { border-color: var(--current); background: #f0fdfa; }
+.choice-title { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+.choice-meta { font-size: 13px; color: var(--muted); }
+
+/* While a point is picked for the form or the to-do list. */
+.pick-bar { position: absolute; z-index: 3; top: 64px; left: 12px; right: 12px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 8px 8px 16px; border-radius: 16px; background: rgba(255, 255, 255, 0.96); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2); }
+.pick-bar p { margin: 0; font-size: 15px; font-weight: 600; }
+.pick-bar .secondary { min-height: 40px; }
+@media (max-width: 899px) {
+  /* The sheet or list that asked steps aside so the whole map can be tapped. */
+  .trip.pick-away .sheet, .trip.pick-away .todo { display: none; }
+}
+@media (min-width: 900px) {
+  .pick-bar { top: 16px; left: calc(clamp(360px, 40%, 600px) + 16px); right: auto; }
+}
+
+/* The to-do list's actions (spec/features/photo-import.md, "Dealing with the to-do list"). */
+.todo-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.todo-actions .primary, .todo-actions .secondary { flex: none; min-height: 36px; padding: 0 14px; font-size: 13px; }
+.gap-box { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: #f9f9f7; }
+.gap-label { font-size: 13px; font-weight: 600; color: var(--ink); }
+.segmented { display: inline-flex; align-self: flex-start; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--surface); }
+.segment { position: relative; padding: 8px 14px; font-size: 13px; font-weight: 600; cursor: pointer; }
+.segment + .segment { border-left: 1px solid var(--line); }
+.segment.on { background: var(--current); color: #fff; }
+.segment input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.segment input:disabled { cursor: default; }
+.gap-hint { margin: 0; font-size: 13px; color: var(--muted); }
+
+/* A pin's card with a button takes input. */
+.pin-card.acts { pointer-events: auto; }
+.pin-rename { align-self: flex-start; min-height: 28px; margin-top: 2px; padding: 0 10px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); font-size: 12px; cursor: pointer; }
+.pin-rename:disabled { cursor: default; opacity: 0.55; }
+.pin-card.visits .pin-rename { display: inline-block; width: auto; padding: 0 10px; border: 1px solid var(--line); background: var(--surface); }
