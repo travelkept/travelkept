@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import exifr from "exifr";
-import { copyName, createTripAndImport, expectedLogs, fixture, fixturePaths, imported, importFiles, savedTrip, sha256, spots, tripName, type Saved } from "./import-helpers";
+import { copyName, createTrip, createTripAndImport, expectedLogs, fixture, fixturePaths, imported, importFiles, savedTrip, sha256, spots, tripName, type Saved } from "./import-helpers";
 
 // What an import leaves in the trip's folder, read straight from the browser's file storage:
 // spec/trip-format.md, "Layout" and "trip.json"; spec/features/photo-import.md, "Reading metadata".
@@ -147,6 +147,37 @@ test("stores copies upright and at most 2048 pixels on the long edge", async ({ 
   expect(largeRotated.width).toBeLessThanOrEqual(1366);
   expect(largeRotated.topRightRed).toBe(true);
   expect(largeRotated.topLeftRed).toBe(false);
+});
+
+// photo-import.md, "Choosing photos": a photo larger than a stored copy is reduced as it is
+// decoded, along its upright long edge, so the full-size picture is never made; a smaller one is
+// decoded as it is.
+test("decodes a large photo at the stored copy's size along its upright long edge", async ({ page }) => {
+  await page.addInitScript(() => {
+    const asked: { name: string; options: unknown }[] = [];
+    const original = window.createImageBitmap.bind(window) as (...args: unknown[]) => Promise<ImageBitmap>;
+    Object.assign(window, {
+      decodesAsked: asked,
+      createImageBitmap: (...args: unknown[]) => {
+        const [source, options] = args;
+        if (source instanceof File) asked.push({ name: source.name, options: options ?? {} });
+        return original(...args);
+      },
+    });
+  });
+  await createTrip(page);
+  await importFiles(page, fixturePaths(["large.jpg", "rotated.jpg", "large-rotated.jpg"]));
+  const asked = await page.evaluate(() => (window as unknown as { decodesAsked: { name: string; options: Record<string, unknown> }[] }).decodesAsked);
+  const optionsOf = (name: string) => asked.find((a) => a.name === name)?.options;
+
+  // Stored 3000x2000: landscape, so its width is the long edge.
+  expect(optionsOf("large.jpg")).toMatchObject({ imageOrientation: "from-image", resizeWidth: 2048, resizeQuality: "high" });
+  expect(optionsOf("large.jpg")).not.toHaveProperty("resizeHeight");
+  // Stored 3000x2000 with orientation 6: upright it is portrait, so its height is the long edge.
+  expect(optionsOf("large-rotated.jpg")).toMatchObject({ imageOrientation: "from-image", resizeHeight: 2048, resizeQuality: "high" });
+  expect(optionsOf("large-rotated.jpg")).not.toHaveProperty("resizeWidth");
+  // 300x200: no larger than a stored copy, so decoded as it is.
+  expect(optionsOf("rotated.jpg")).toEqual({ imageOrientation: "from-image" });
 });
 
 // trip-format.md, "Changing the format": fields this app does not know, at any depth, are kept

@@ -14,7 +14,7 @@ export function ImportProgress({ stage }: { stage: ImportStage }) {
       <h2 id="import-progress-title" aria-live="polite">{reading ? "Importing photos" : "Placing photos…"}</h2>
       {reading && <p className="import-count">{`${String(stage.done)} of ${String(stage.total)}`}</p>}
       {/* No value while placing: how long that takes is not known. */}
-      <progress aria-label="Importing photos" max={reading ? stage.total : undefined} value={reading ? stage.done : undefined} />
+      <progress aria-labelledby="import-progress-title" max={reading ? stage.total : undefined} value={reading ? stage.done : undefined} />
     </section>
   );
 }

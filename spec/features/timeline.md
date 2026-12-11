@@ -62,7 +62,9 @@ On a desktop:
   photo with it, keeps focus inside while open, and returns focus to the card's title. Notices
   stay above it. The phone has no viewer: its sheet already shows photos large.
 - Editing, when it comes, lives in the card on a desktop and in the sheet on a phone.
-- The to-do list takes the list's place, at the same width.
+- The to-do list takes the list's place, at the same width. When the cards come back, after the
+  to-do list or an import's progress, the current log is in view again, on a phone in the middle
+  of the row.
 
 ### Adding to a trip
 
@@ -90,8 +92,9 @@ On a desktop:
   bar filling up, then "Placing photos…" while the photos are placed and saved, until the import's
   summary opens ([photo-import.md](photo-import.md), "Choosing photos"). The map stays as it was.
   An open to-do list closes when an import starts, and "To do" is not offered while it runs; it
-  comes back when the summary opens, and the summary's "Open to-do list" is a second way back. When the cards come back, the current log is in view again, on a phone
-  in the middle of the row.
+  comes back when the summary opens, and the summary's "Open to-do list" is a second way back.
+  An open log's sheet gives way to the progress too, and is back when the import ends. When the
+  cards come back, the current log is in view again ("Layout").
 - Choosing from the menu moves focus to what the choice opened: the "Add a place" panel, or the
   import's summary once the import ends, since the button it was opened from is hidden or waits.
 - When an import ends the empty state, the first log becomes current, as when a trip opens

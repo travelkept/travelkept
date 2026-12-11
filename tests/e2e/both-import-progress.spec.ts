@@ -42,6 +42,18 @@ async function box(l: Locator) {
   return b;
 }
 
+/** The log is current and its card in view: on a phone in the middle of the row. */
+async function expectCurrentInView(page: Page, logId: string, placeName: string) {
+  const card = page.locator(`[data-log-id="${logId}"]`);
+  await expect(pin(page, placeName)).toHaveAttribute("aria-current", "location");
+  if (!isPhone()) await expect(card).toHaveAttribute("aria-current", "true");
+  await expect(card).toBeInViewport();
+  if (isPhone()) {
+    const [shown, width] = [await box(card), page.viewportSize()?.width ?? 0];
+    expect(Math.abs(shown.x + shown.width / 2 - width / 2), "in the middle of the row").toBeLessThan(shown.width / 2);
+  }
+}
+
 /** How full the bar is, 0 to 1, or undefined when it shows no amount. */
 const barFilled = (bar: Locator) =>
   bar.evaluate((el) => {
@@ -197,6 +209,8 @@ test("shows the import's progress in place of the cards, keeps adding waiting, a
   await holdWrites(page);
   await releaseDecodes(page);
   await expect(placingHeading(page)).toBeVisible({ timeout: 30_000 });
+  // The bar is named as the panel's heading reads.
+  await expect(importProgress(page).getByRole("progressbar", { name: "Placing photos…", exact: true })).toBeVisible();
   await expect(cardsShown(page)).toHaveCount(0);
   await shot(page, "import-progress-cards-placing.png");
   await releaseWrites(page);
@@ -208,14 +222,7 @@ test("shows the import's progress in place of the cards, keeps adding waiting, a
   await summary(page).getByRole("button", { name: "Close" }).click();
 
   // The same log is current, and its card is in view: on a phone in the middle of the row.
-  const tower = page.locator('[data-log-id="tower"]');
-  await expect(pin(page, "Tokyo Tower")).toHaveAttribute("aria-current", "location");
-  if (!isPhone()) await expect(tower).toHaveAttribute("aria-current", "true");
-  await expect(tower).toBeInViewport();
-  if (isPhone()) {
-    const [card, width] = [await box(tower), page.viewportSize()?.width ?? 0];
-    expect(Math.abs(card.x + card.width / 2 - width / 2), "in the middle of the row").toBeLessThan(card.width / 2);
-  }
+  await expectCurrentInView(page, "tower", "Tokyo Tower");
   if (isPhone()) await expect(addControl(page)).toBeVisible();
   else await expect(addControl(page)).toBeEnabled();
   expect(await oldProgressSeen(page)).toEqual([]);
@@ -259,6 +266,8 @@ test("shows the error and the empty trip again when saving fails while photos ar
 test("shows the error and the cards as they were when saving fails while photos are placed", async ({ page }) => {
   await installSaveFailure(page);
   await openTrip(page);
+  await makeCurrent(page, "tower");
+  await expect(pin(page, "Tokyo Tower")).toHaveAttribute("aria-current", "location");
   await failSaving(page);
   await watchProgress(page);
 
@@ -269,6 +278,7 @@ test("shows the error and the cards as they were when saving fails while photos 
   await expect(importProgress(page)).toHaveCount(0);
   await expect(cardsShown(page)).toHaveCount(kyotoAndTokyo.logs.length);
   await expect(summary(page)).toHaveCount(0);
+  await expectCurrentInView(page, "tower", "Tokyo Tower");
   if (isPhone()) await expect(addControl(page)).toBeVisible();
   else await expect(addControl(page)).toBeEnabled();
 });
@@ -303,4 +313,40 @@ test("closes an open to-do list when an import starts, and offers To do again wh
   await summary(page).getByRole("button", { name: "Close" }).click();
   await expect(todoButton(page)).toBeVisible();
   expect(await progressSeen(page)).not.toEqual([]);
+});
+
+// timeline.md, "Adding to a trip": a log's sheet open when an import starts (photos dropped on a
+// narrow window) gives way to the progress, and is back when the import ends.
+test("hides an open log's sheet while photos import, and shows it again after", async ({ page }) => {
+  test.skip(!isPhone(), "the sheet is the phone's way of opening a log");
+  await installDecodeGate(page);
+  await openTrip(page);
+  await page.locator('[data-log-id="tower"]').click();
+  const sheet = page.getByRole("dialog", { name: "Tokyo Tower" });
+  await expect(sheet).toBeVisible();
+
+  await holdDecodes(page);
+  expect(await dropFiles(page, sheet, ["gps-and-zone.jpg"]), "the app takes the drop").toEqual({ over: true, drop: true });
+  await expect(importingHeading(page)).toBeVisible();
+  await expect(sheet).toHaveCount(0);
+
+  await releaseDecodes(page);
+  await expect(summary(page)).toBeVisible({ timeout: 30_000 });
+  await summary(page).getByRole("button", { name: "Close" }).click();
+  await expect(sheet).toBeVisible();
+});
+
+// timeline.md, "Layout": when the cards come back after the to-do list, the current log is in view.
+test("brings the current card back into view when the to-do list closes", async ({ page }) => {
+  const withTodo: Stored = { ...kyotoAndTokyo, logs: kyotoAndTokyo.logs.map((l) => (l.id === "temple" ? { ...l, todo: ["choose-between-candidates"] } : l)) };
+  await openTrip(page, withTodo);
+  await makeCurrent(page, "tower");
+  await expect(pin(page, "Tokyo Tower")).toHaveAttribute("aria-current", "location");
+
+  await todoButton(page).click();
+  await expect(todoHeading(page)).toBeVisible();
+  await page.getByRole("button", { name: "Back to the trip" }).click();
+  await expect(todoHeading(page)).toHaveCount(0);
+
+  await expectCurrentInView(page, "tower", "Tokyo Tower");
 });
