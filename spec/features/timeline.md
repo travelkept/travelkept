@@ -18,7 +18,9 @@ The same timeline is arranged for the screen it is on. In both arrangements the 
 timeline are on screen together, including while a log is open on a phone. The one exception is
 the desktop's photo viewer, which covers both while it is open. Which arrangement is shown is
 decided by the window's width, in one place; when the width crosses it, an open phone sheet
-closes and its log stays current, and the photo viewer stays open.
+closes and its log stays current, and the photo viewer stays open. An open edit form is the
+exception: it moves with its log, into the desktop's card or into a phone sheet opened on that log
+("Editing a log").
 
 On a phone:
 
@@ -128,9 +130,11 @@ log is split by moving its later photos to a new log.
   in the form. Escape cancels, or closes the form's own dialog first when one is open. A save that
   fails shows the error and keeps the form as it was.
 - One form is open at a time. While it is, Edit on other logs waits, adding to the trip waits as it
-  does while "Add a place" is open, and the to-do list and the pin card's Rename are not offered. On
-  a phone the sheet rises for the form but keeps a strip of map above it, and does not close by
-  dragging. When the window's width crosses between the arrangements, the form moves with its log
+  does while "Add a place" is open, and the to-do list and the pin card's Rename are not offered.
+  The edited log stays current: scrolling the row and choosing a marker or a visit on the map do not
+  change it, except a marker tapped to pick a place. On a phone the sheet rises for the form but
+  keeps a strip of map above it, does not close by dragging, and shows Cancel and Save in place of
+  Close. When the window's width crosses between the arrangements, the form moves with its log
   into the card or the sheet, its values kept.
 - **Time**: a date and a time, read and written as the clock showed them in the log's own zone,
   by the same rule as a photo's time ([concepts.md](../concepts.md), "Time"). Until the user sets
@@ -143,8 +147,10 @@ log is split by moving its later photos to a new log.
   with how many logs it has, the current one marked. Removing a log's place is not offered. A point
   is picked as in "Add a place" ([map.md](map.md), "Adding a place on the map"): only on the drawn
   base map, a marker picks its place, and a point within a few meters of one of the trip's places
-  is that place. Otherwise it is a new hand-placed place, unnamed, showing its coordinates until
-  named. It is made only when the form is saved. On a phone the sheet hides while a point is being
+  that has a log is that place, its name shown before Save. The form does not offer "Add as a new
+  place" there, as "Add a place" does: a log is moved to where it was, and a separate place a few
+  steps away is made with "Add a place". Otherwise the point is a new hand-placed place, unnamed,
+  showing its coordinates until named. It is made only when the form is saved. On a phone the sheet hides while a point is being
   picked and comes back with the form as it was.
 - **Renaming the place**: "Rename <place>" under the place renames it in every log there, and says
   how many logs that is. In the form it applies on Save.
@@ -193,8 +199,8 @@ tapping the pin jumps to that part of the story.
 Logs created by photo import ([photo-import.md](photo-import.md)) arrive in the timeline in time
 order like any other. A log holding photos whose place was estimated says how many ("1 of 4
 estimated"), and one on the import's to-do list (no place, or a time from the file) carries a
-"to do" mark, until the user confirms or
-edits it, so a freshly imported trip can be reviewed by scrolling it once. Marks come from the
+"to do" mark, until the user deals with it ([photo-import.md](photo-import.md), "Dealing with the
+to-do list"), so a freshly imported trip can be reviewed by scrolling it once. Marks come from the
 import; a log written by hand without a place is a note and is never marked.
 
 ## Read-only view

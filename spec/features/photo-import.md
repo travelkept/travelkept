@@ -196,7 +196,8 @@ Import ends by saying what happened, not with a silent result.
   carries a small "Estimated" tag that explains, when tapped, why it was placed there. The card's
   cover, which is also what the place's map pin shows, is the log's earliest photo placed from its
   own coordinates, or its earliest photo when it has none. The marks of a log's estimated photos
-  clear when the user confirms its place ("Dealing with the to-do list"). Map pins carry no estimate mark: a visit's
+  clear when the user confirms or changes its place, or moves the photo to another log
+  ("Dealing with the to-do list"; [timeline.md](timeline.md), "Editing a log"). Map pins carry no estimate mark: a visit's
   place always comes from photos that had coordinates. A log on the to-do list shows a "to do"
   mark ([timeline.md](timeline.md), "Reviewing imported logs"). Marks are recorded at import
   ([trip-format.md](../trip-format.md), "trip.json"), so a log written by hand is never marked,
@@ -229,8 +230,9 @@ where the list is for reading, and all of it waits while the trip has work runni
   those photos, saying how many of its photos were placed by estimate and where, with
   "Confirm <place>". Confirming clears the marks of that log's estimated photos, and the log vouches
   for its place at its own time in later imports. Such a log carries no "to do" mark in the
-  timeline; it keeps "1 of 4 estimated" until confirmed. Its photos count in the trip's to-do count,
-  but an import that only estimated does not open the list by itself ("After import").
+  timeline; it keeps "1 of 4 estimated" until confirmed. Its photos count in the trip page's to-do count. The summary keeps them in its own "placed by
+  estimate" line and leaves them out of its to-do figure, and an import that only estimated does not
+  open the list by itself ("After import").
 - A log on the list for two reasons still shows in both groups, and dealing with one leaves the
   other.
 
