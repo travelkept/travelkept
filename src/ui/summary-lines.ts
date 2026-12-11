@@ -1,5 +1,5 @@
 import { plural } from "./format";
-import type { ImportOutcome } from "./run-import";
+import type { ImportOutcome, NamingOutcome } from "./run-import";
 
 /**
  * The summary's short facts beside its title, each its own line of the " · "-joined text. A folder
@@ -15,4 +15,32 @@ export function asideLines({ summary, notImported, readErrors, skipped }: Pick<I
     summary.estimatedEarlier > 0 && `${String(summary.estimatedEarlier)} earlier ${plural(summary.estimatedEarlier, "photo", "photos")} placed by estimate`,
   ];
   return lines.filter((l): l is string => l !== false);
+}
+
+/**
+ * What naming the new places came to, one line each (spec/features/photo-import.md, "After
+ * import"): how many were named from nearby points of interest and how many are left to name, with
+ * their photos, or
+ * that the device was offline. A failed lookup is not a line: it is shown as an error, in full a
+ * click away.
+ */
+export function namingLines({ named, toName, toNamePhotos = 0, offline }: NamingOutcome): string[] {
+  const lines = [
+    named > 0 && `Named ${String(named)} new ${plural(named, "place", "places")} from nearby points of interest`,
+    // The photos too, in the unit of the to-do count beside it (spec/features/photo-import.md, "After import").
+    toName > 0 && `${String(toName)} ${plural(toName, "place", "places")} to name · ${String(toNamePhotos)} ${plural(toNamePhotos, "photo", "photos")}`,
+    offline === true && "You were offline, so new places were left unnamed",
+  ];
+  return lines.filter((l): l is string => l !== false);
+}
+
+/**
+ * What went wrong with naming the new places, to show as errors: a lookup that failed and names
+ * that could not be saved are different failures, the second leaving the import as first saved.
+ */
+export function namingFailures({ error, saveError }: NamingOutcome): { what: string; error: unknown }[] {
+  return [
+    ...(error !== undefined ? [{ what: "Couldn't look up names for new places", error }] : []),
+    ...(saveError !== undefined ? [{ what: "Couldn't save the names of new places", error: saveError }] : []),
+  ];
 }

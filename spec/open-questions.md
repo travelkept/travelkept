@@ -38,19 +38,27 @@ When an item is settled, remove it from here and record the outcome in that spec
   apart, never to join them. Visits within the visit's gap join by distance, as now. A later
   visit near an existing place gets a place of its own when both have one clear nearest point of
   interest and they differ; otherwise the distance rule holds. The place keeps the photos'
-  coordinates and takes its name from the point of interest. Open: how sure "clear" must be on a
-  busy street where photo coordinates are tens of meters off, what an import without the network
-  does (it falls back to distance, and later imports never undo it), and saying in "Map
-  provider" that a visit's coordinates are sent. Until then, the user fixes such a place by
-  editing (moving a log to another place).
+  coordinates and takes its name from the point of interest. Points of interest now name the
+  places an import makes ([photo-import.md](features/photo-import.md), "Placing photos"), and
+  "Map provider" says that their points are sent. Still open: how sure "clear" must be on a
+  busy street where photo coordinates are tens of meters off, and what an import without the
+  network does (it falls back to distance, and later imports never undo it). Until then, the user
+  fixes such a place by editing (moving a log to another place).
 - [ ] **A view by place.** The timeline shows each visit as its own log, so a restaurant visited
   on the first and the last day is two logs at one place, one marker. A view listing places,
   each with all its visits together, may help looking back. A marker showing how many visits its
   place has, with its card listing them, now exists; decide on a view by place after using that
   on a real trip.
 - [ ] **When one nearby candidate is "clearly the likely one".** The rule for naming an inferred
-  place without asking ([photo-import.md](features/photo-import.md), "Placing photos"). Tune it
-  on a real trip's photos against the points-of-interest service.
+  place without asking ([photo-import.md](features/photo-import.md), "Placing photos"). The first
+  rule is exactly one candidate within 30 m, out of those within 75 m, with a point inside an
+  area at 0 m. A visit inside a park and a temple within it then has two candidates at 0 m and
+  is asked about. Tune it on a real trip's photos against Overpass. The Overpass query was
+  written from its documentation; check it against the live service on the first real import.
+- [ ] **Naming places left unnamed.** An import offline, or one whose lookup failed, leaves its
+  new places unnamed with no candidates ([photo-import.md](features/photo-import.md), "Placing
+  photos"). Whether a later import, or a button, should ask again for those places. Decide after
+  a real trip shows how often it happens.
 - [ ] **Writing files in Safari.** Device storage writes through a writable file stream on the main
   thread ([trip-format.md](trip-format.md), "Where the folders live"); end-to-end tests run in
   Chromium only. Check on the Mac which Safari versions support it, and whether a worker is
@@ -120,11 +128,6 @@ When an item is settled, remove it from here and record the outcome in that spec
   device never keeps ([trip-format.md](trip-format.md), "Where the folders live"). Whether
   importing one should say they were left out.
 
-- [ ] **Default points of interest.** Search is Photon, with map links for what it misses
-  ([map.md](features/map.md), "Adding a place", "Map provider"); tried December 2026, names in
-  the place's own language were found (清水寺, 東京タワー, 台北101, 一蘭 渋谷), another language's name
-  (東京鐵塔) and full addresses were not. For points of interest near a point, the candidate
-  without a key is Overpass.
 - [ ] **Short map links.** What the Google Maps and Amap apps share is a short link, which the
   browser does not let the app open (neither service allows another site to read where it leads;
   checked December 2026), so the app searches for the name shared beside it, or the
@@ -146,8 +149,9 @@ When an item is settled, remove it from here and record the outcome in that spec
   "Adding a place"). Apple Maps' links may carry a point (`ll=`); what its app shares today, and
   whether to read it, is to be checked on an iPhone.
 - [ ] **Keeping names from OpenStreetMap.** A place picked from search keeps its name from
-  OpenStreetMap's data (ODbL). Whether keeping and exporting such names needs attribution beyond
-  the map's own ([map.md](features/map.md), "Map provider").
+  OpenStreetMap's data (ODbL), and so does a place named from points of interest at import, whose
+  unchosen candidates are kept too until it is named. Whether keeping and exporting such names
+  needs attribution beyond the map's own ([map.md](features/map.md), "Map provider").
 - [ ] **A trip spanning more than half the globe.** Places are unwrapped to the smallest arc
   that holds them all, so on a trip around the world one segment between its far ends can run
   the long way ([map.md](features/map.md), "Map and timeline together").
@@ -173,10 +177,13 @@ When an item is settled, remove it from here and record the outcome in that spec
 - [ ] **Google Maps terms of use.** The Places policies page
   (developers.google.com/maps/documentation/places/web-service/policies, read November 2026)
   allows place identifiers indefinitely, coordinates for 30 days, and forbids saving business
-  names and addresses. Still to read: the Service Specific Terms' Places section, on whether a
-  name or point the user picked from a result and confirmed may be kept, and on showing results
-  on a map that is not Google's ([map.md](features/map.md), "Map provider"). Settle before the
-  Google map provider is built.
+  names and addresses. The Service Specific Terms' Places section (read December 2026) says
+  Places content must not be used with a map that is not Google's (15.2), and that latitude and
+  longitude may be cached for 30 days at most (15.3); place identifiers may be kept (section 3).
+  So names from Google, shown on this app's map and kept in `trip.json`, go against both, even
+  with the user's own key. Decided (December 2026): points of interest use open data only, and
+  Google is deferred until a way within its terms is found ([map.md](features/map.md), "Map
+  provider").
 - [ ] **A backend run by the project.** Deferred. Keeping data in the user's own storage comes
   first ([principles.md](principles.md), "Own your data"). A hosted backend would fix three
   known costs of Drive: sign-in that expires about hourly in a browser-only app, share links
@@ -207,9 +214,13 @@ When an item is settled, remove it from here and record the outcome in that spec
   imported yet ([photo-import.md](features/photo-import.md), "Reading metadata"). Converting HEIC
   needs a decoder of about 1 to 1.5 MB loaded on demand. Decide when iPhone users ask for it.
 - [ ] **Grouping and naming places from photos.** Whether photos taken while walking belong to
-  any point of interest, when nearby photos merge into one place, and when a place should stay
-  unnamed ([photo-import.md](features/photo-import.md), "Placing photos"). Design it with the map
-  provider, on a real trip's photos.
+  any point of interest, and when nearby photos merge into one place
+  ([photo-import.md](features/photo-import.md), "Placing photos"); when a place is named without
+  asking is "When one nearby candidate is clearly the likely one". Two places more than a short
+  walk apart inside one large site, such as a temple's grounds, can each be named after it with
+  the same provider identifier, while a place picked from search with that identifier would be
+  taken as one place ([map.md](features/map.md), "The same place is not added twice"). Design it
+  on a real trip's photos.
 - [ ] **Camera photos with a wrong clock.** A camera's clock is set by hand and is often in the
   wrong zone or simply wrong, unlike a phone's; most cameras also record no coordinates. Mixed with
   phone photos, a camera an hour off puts logs in the wrong order, and makes placing by

@@ -1,0 +1,75 @@
+{
+  "version": 0.6,
+  "generator": "Overpass API 0.7.62.5 1bd436f1",
+  "osm3s": {
+    "timestamp_osm_base": "2026-12-11T06:00:00Z",
+    "timestamp_areas_base": "2026-12-11T05:00:00Z",
+    "copyright": "The data included in this document is from www.openstreetmap.org. The data is made available under ODbL."
+  },
+  "elements": [
+    {
+      "type": "node",
+      "id": 1001,
+      "lat": 35.0171619,
+      "lon": 135.678,
+      "tags": {
+        "name": "嵐山駅",
+        "name:en": "Arashiyama Station",
+        "name:zh": "岚山站",
+        "name:zh-Hant": "嵐山站",
+        "public_transport": "station",
+        "railway": "station"
+      }
+    },
+    {
+      "type": "node",
+      "id": 1002,
+      "lat": 35.017,
+      "lon": 135.6782416,
+      "tags": {
+        "amenity": "cafe",
+        "name": "% Arabica 京都嵐山",
+        "name:en": "% Arabica Kyoto Arashiyama",
+        "name:zh": "% Arabica 京都岚山"
+      }
+    },
+    {
+      "type": "node",
+      "id": 1003,
+      "lat": 35.017,
+      "lon": 135.6773411,
+      "tags": {
+        "name": "ローソン 嵐山駅前店",
+        "shop": "convenience"
+      }
+    },
+    {
+      "type": "way",
+      "id": 2001,
+      "bounds": { "minlat": 35.015741, "minlon": 135.677451, "maxlat": 35.0166403, "maxlon": 135.678549 },
+      "geometry": [
+        { "lat": 35.0166403, "lon": 135.677451 },
+        { "lat": 35.0166403, "lon": 135.678549 },
+        { "lat": 35.015741, "lon": 135.678549 },
+        { "lat": 35.015741, "lon": 135.677451 },
+        { "lat": 35.0166403, "lon": 135.677451 }
+      ],
+      "tags": {
+        "leisure": "park",
+        "name": "嵐山公園",
+        "name:en": "Arashiyama Park"
+      }
+    },
+    {
+      "type": "area",
+      "id": 3600003001,
+      "tags": {
+        "admin_level": "7",
+        "boundary": "administrative",
+        "name": "右京区",
+        "name:en": "Ukyo Ward",
+        "type": "boundary"
+      }
+    }
+  ]
+}

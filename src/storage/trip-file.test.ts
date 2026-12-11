@@ -235,6 +235,58 @@ describe("a place's provider identifier", () => {
   });
 });
 
+// spec/trip-format.md, "trip.json": the places row keeps, "for an unnamed place an import made,
+// the points of interest offered to name it (`candidates`: each one's name, kind as the
+// provider's tag, distance in metres, provider identifier)"; spec/features/photo-import.md,
+// "Placing photos", "Dealing with the to-do list", "Name places".
+describe("a place's candidates to name it from", () => {
+  const candidates = [
+    { name: "Ximen Station", tag: "railway=station", distanceMeters: 18, providerId: "osm:N1001" },
+    { name: "Fong Da Coffee", tag: "amenity=cafe", distanceMeters: 22.5, providerId: "osm:N1002" },
+  ];
+  const toName: TripContents = {
+    ...contents,
+    places: [{ id: "place-1" as PlaceId, tripId, lat: 25.0333, lng: 121.5, source: "inferred", candidates }],
+  };
+
+  it("are written with the place, each with its name, tag, distance and identifier, and read back", () => {
+    const text = writeTripFile({ contents: toName, unknown: new Map() });
+    expect(first(JSON.parse(text) as Json, "places").candidates).toEqual(candidates);
+    expect(readTripFile(text)).toEqual({ ok: true, file: { contents: toName, unknown: new Map() } });
+  });
+
+  it("are not written for a place without any", () => {
+    expect(first(JSON.parse(writeTripFile(file)) as Json, "places")).not.toHaveProperty("candidates");
+  });
+
+  it("keep what a newer app added to a candidate when written back", () => {
+    const json = JSON.parse(writeTripFile({ contents: toName, unknown: new Map() })) as Json;
+    const [firstCandidate] = first(json, "places").candidates as Json[];
+    Object.assign(firstCandidate ?? {}, { openingHours: "Mo-Su 06:00-24:00" });
+    const read = readTripFile(JSON.stringify(json));
+    expect(read.ok).toBe(true);
+    if (!read.ok) return;
+    expect(read.file.contents).toEqual(toName);
+    const again = JSON.parse(writeTripFile(read.file)) as Json;
+    expect((first(again, "places").candidates as Json[])[0]).toMatchObject({ openingHours: "Mo-Su 06:00-24:00" });
+  });
+
+  it.each<[string, (place: Json) => void, string]>([
+    ["candidates that are not a list", (p) => (p.candidates = "Ximen Station"), "places[0].candidates"],
+    ["a candidate with no name", (p) => delete (p.candidates as Json[])[0]?.name, "places[0].candidates[0].name"],
+    ["a candidate whose tag is not text", (p) => Object.assign((p.candidates as Json[])[1] ?? {}, { tag: 3 }), "places[0].candidates[1].tag"],
+    ["a candidate's distance that is not a number", (p) => Object.assign((p.candidates as Json[])[0] ?? {}, { distanceMeters: "18 m" }), "places[0].candidates[0].distanceMeters"],
+    ["a negative distance", (p) => Object.assign((p.candidates as Json[])[0] ?? {}, { distanceMeters: -1 }), "places[0].candidates[0].distanceMeters"],
+    ["a candidate's identifier that is not text", (p) => Object.assign((p.candidates as Json[])[0] ?? {}, { providerId: 1001 }), "places[0].candidates[0].providerId"],
+  ])("refuses %s, naming the field", (_, edit, field) => {
+    const json = JSON.parse(writeTripFile({ contents: toName, unknown: new Map() })) as Json;
+    edit(first(json, "places"));
+    const result = readTripFile(JSON.stringify(json));
+    expect(result).toMatchObject({ ok: false, reason: "invalid" });
+    expect(result.ok ? "" : result.detail).toContain(field);
+  });
+});
+
 // spec/trip-format.md, "trip.json": a log records what the user set by hand, each written only
 // when true; the trip records the gap that groups photos that cannot be placed, if the user chose
 // one (0 is off; absent is five minutes).

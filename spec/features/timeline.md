@@ -94,8 +94,8 @@ On a desktop:
 - **While photos import**, the import's progress takes the place of the empty panel, or of the
   cards on a trip that has logs: on a phone the same panel along the bottom, on a desktop the
   timeline's column. It reads "Importing photos" with how many files are done ("58 of 100") and a
-  bar filling up, then "Placing photos…" while the photos are placed and saved, until the import's
-  summary opens ([photo-import.md](photo-import.md), "Choosing photos"). The map stays as it was.
+  bar filling up, then "Placing photos…" while the photos are placed and saved, then "Naming
+  places…" while names are looked up for the places it made, until the import's summary opens ([photo-import.md](photo-import.md), "Choosing photos"). The map stays as it was.
   An open to-do list closes when an import starts, and "To do" is not offered while it runs; it
   comes back when the summary opens, and the summary's "Open to-do list" is a second way back.
   An open log's sheet gives way to the progress too, and is back when the import ends, unless
@@ -225,7 +225,7 @@ tapping the pin jumps to that part of the story.
 
 Logs created by photo import ([photo-import.md](photo-import.md)) arrive in the timeline in time
 order like any other. A log holding photos whose place was estimated says how many ("1 of 4
-estimated"), and one on the import's to-do list (no place, or a time from the file) carries a
+estimated"), and one on the import's to-do list (no place, a time from the file, or at a place to name) carries a
 "to do" mark, until the user deals with it ([photo-import.md](photo-import.md), "Dealing with the
 to-do list"), so a freshly imported trip can be reviewed by scrolling it once. Marks come from the
 import; a log written by hand without a place is a note and is never marked.

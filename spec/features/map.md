@@ -216,7 +216,10 @@ being saved the pin does not move.
 - Renaming is offered on the pin card ("Rename", saved at once) and in a log's edit form
   ([timeline.md](timeline.md), "Editing a log"). It says how many logs it renames the place in. An
   empty name leaves the place unnamed, shown by its coordinates. A rename keeps the place's source,
-  and an import only ever names a place that has no name, so it never overwrites the user's. Not
+  and an import only ever names a place it made, so it never overwrites the user's. Naming a place
+  that had candidates to choose from takes it off the to-do list and drops the candidates
+  ([photo-import.md](photo-import.md), "Dealing with the to-do list"); so does moving the place,
+  since the candidates' distances were from where it was. Not
   offered in the read-only view or the demo, while the trip has work running, or while a log's edit
   form is open.
 - A place left with no logs, after its logs moved to other places, stays in the trip but, as on the
@@ -313,7 +316,10 @@ never depends on which service drew it.
   device's IP address and the app's address. Once a point is picked on the map, or the preview
   moved, the app asks what is there without the user asking: that sends the exact point where
   the user is putting the place, the language asked for and how far to look, with the same
-  addresses. Nothing
+  addresses. After a photo import, looking up names for the places it made
+  ([photo-import.md](photo-import.md), "Placing photos") sends each new place's point (taken from
+  the user's photos) and how far to look, one place at a time, with the same addresses; the
+  points-of-interest service learns where those photos were taken. Nothing
   else about the trip is sent. What a map app shares, and coordinates, are read on the device and
   sent nowhere.
 - **A service that does not answer** is given up on after about 8 seconds, and that counts as a
@@ -330,8 +336,12 @@ never depends on which service drew it.
   point on the map, covers those ("Adding a place"). Google's search, with the user's own key, is an
   option once its terms are read ([open-questions.md](../open-questions.md), "Google Maps terms
   of use").
-- **Points of interest** are not settled ([open-questions.md](../open-questions.md), "Default
-  points of interest").
+- **Points of interest need no key.** By default they are Overpass (overpass-api.de), which
+  answers questions over OpenStreetMap's data: named sights, restaurants, cafés, shops, parks,
+  historic sites and stations within a distance of a point, and the areas the point lies in.
+  Its public service asks for fair use and promises nothing about staying. A point of interest's
+  kind is kept as OpenStreetMap's tag (`amenity=cafe`) and put into words on the screen. Google's
+  Places is deferred ([open-questions.md](../open-questions.md), "Google Maps terms of use").
 
 What a place keeps from a provider is limited by the provider's terms. Google's Places policies
 (checked November 2026) allow its place identifiers to be kept indefinitely, allow its

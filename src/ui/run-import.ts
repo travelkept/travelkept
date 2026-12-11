@@ -2,9 +2,29 @@
  * Importing selected photos into a trip, from reading to saving (spec/features/photo-import.md):
  * read each file, place the photos, write their reduced copies, then `trip.json` last.
  */
-import { importPhotos, type ImportResult, type Photo, type PhotoId, type PhotoReading, type TripContents } from "../domain";
-import type { ReadPhoto } from "../providers";
+import { chooseName, importPhotos, nameImportedPlaces, placesMadeBy, type ImportResult, type Photo, type PhotoId, type PhotoReading, type PlaceId, type PoiCandidate, type TripContents } from "../domain";
+import type { PointsOfInterest, ReadPhoto } from "../providers";
 import type { TripFile, TripStore } from "../storage";
+
+/**
+ * What looking up names for the new places came to (spec/features/photo-import.md, "Placing
+ * photos", "After import"): how many were named from a point of interest and how many were left
+ * with candidates to choose from. `offline` says nothing was asked for being offline, and `error`
+ * what the lookup failed with, beside what it had named before that.
+ */
+export interface NamingOutcome {
+  named: number;
+  toName: number;
+  /** How many photos are at the places left to name; written only when there are places to name. */
+  toNamePhotos?: number;
+  offline?: true;
+  error?: unknown;
+  /**
+   * Saving the names failed, though the lookup did not: the import stays as first saved, its places
+   * unnamed (spec/features/photo-import.md, "Saving the names that fails").
+   */
+  saveError?: unknown;
+}
 
 /** A selected file that did not become a photo of the trip, and why. */
 export type NotImported =
@@ -20,6 +40,7 @@ export interface ImportOutcome {
   skipped: number;
   /** New photos whose coordinates the device removed (spec/platform.md). */
   strippedCount: number;
+  naming: NamingOutcome;
   /** The trip as saved. */
   contents: TripContents;
   /** The stored copy of each new photo. */
@@ -42,6 +63,14 @@ export interface ImportDeps {
   onProgress?: (done: number, total: number) => void;
   /** Said once, after the last file is read and before the photos are placed and saved. */
   onPlacing?: () => void;
+  /** Said once, when names start being looked up for the new places; not said when none is asked. */
+  onNaming?: () => void;
+  /** Asked, one new place at a time, for points of interest near it. */
+  pointsOfInterest: PointsOfInterest;
+  /** Whether the device says it has a network: offline, nothing is asked. */
+  isOnline: () => boolean;
+  /** The device's language, which names are asked for in. */
+  language: string;
 }
 
 /** How many files are read at once. */
@@ -119,16 +148,68 @@ export async function runImport(files: File[], deps: ImportDeps): Promise<Import
     copies.set(photo.id, copy);
   }
 
-  await store.save({ contents: result.contents, unknown: deps.unknown ?? new Map<string, never>() });
+  const unknown = deps.unknown ?? new Map<string, never>();
+  await store.save({ contents: result.contents, unknown });
 
-  return {
-    summary: result.summary,
-    notImported,
-    skipped,
-    readErrors: deps.readErrors ?? [],
-    strippedCount: added.filter((p) => p.coords.kind === "stripped").length,
-    contents: result.contents,
-    copies,
-    newPhotoIds: result.newPhotoIds,
+  const outcome = (namingOutcome: NamingOutcome, saved: TripContents): ImportOutcome => {
+    return {
+      summary: result.summary,
+      notImported,
+      skipped,
+      readErrors: deps.readErrors ?? [],
+      strippedCount: added.filter((p) => p.coords.kind === "stripped").length,
+      naming: namingOutcome,
+      contents: saved,
+      copies,
+      newPhotoIds: result.newPhotoIds,
+    };
   };
+
+  // Names are what the app learns afterwards and saves as a second change, so an import cut short
+  // while they are looked up is kept, its places unnamed.
+  const { contents: named, naming } = await nameNewPlaces(contents, result.contents, deps);
+  if (named !== result.contents) {
+    try {
+      await store.save({ contents: named, unknown });
+    } catch (error) {
+      // The photos are saved; only the names are not, so the outcome shows the trip as saved.
+      return outcome({ named: 0, toName: 0, saveError: error }, result.contents);
+    }
+  }
+  return outcome(naming, named);
+}
+
+/**
+ * Asks for points of interest near each place the import made, one at a time in time order, and
+ * stops at the first failure, since the next ask would most likely fail too. Offline nothing is
+ * asked. Only places the import made are asked about, so a place the user named is never renamed.
+ */
+async function nameNewPlaces(before: TripContents, after: TripContents, deps: ImportDeps): Promise<{ contents: TripContents; naming: NamingOutcome }> {
+  const made = placesMadeBy(before, after);
+  if (made.length === 0) return { contents: after, naming: { named: 0, toName: 0 } };
+  if (!deps.isOnline()) return { contents: after, naming: { named: 0, toName: 0, offline: true } };
+  deps.onNaming?.();
+  const found = new Map<PlaceId, PoiCandidate[]>();
+  const naming: NamingOutcome = { named: 0, toName: 0 };
+  const signal = new AbortController().signal;
+  for (const place of made) {
+    try {
+      found.set(place.id, await deps.pointsOfInterest.near({ lat: place.lat, lng: place.lng }, { language: deps.language }, signal));
+    } catch (error) {
+      naming.error = error;
+      break;
+    }
+  }
+  const logPlace = new Map(after.logs.map((l) => [l.id, l.placeId]));
+  for (const [placeId, candidates] of found) {
+    const choice = chooseName(candidates).kind;
+    if (choice === "named") naming.named += 1;
+    if (choice === "choose") {
+      naming.toName += 1;
+      naming.toNamePhotos = (naming.toNamePhotos ?? 0) + after.photos.filter((ph) => logPlace.get(ph.logId) === placeId).length;
+    }
+  }
+  const contents = nameImportedPlaces(after, found);
+  const changed = contents.places.some((p, i) => p !== after.places[i]);
+  return { contents: changed ? contents : after, naming };
 }

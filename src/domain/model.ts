@@ -41,6 +41,23 @@ export interface Place {
    */
   providerId?: string;
   source: PlaceSource;
+  /**
+   * For an unnamed place an import made: the nearest points of interest to choose a name from
+   * (spec/features/photo-import.md, "Placing photos"). Ignored once the place has a name, and
+   * dropped when the app next saves it.
+   */
+  candidates?: PoiCandidate[];
+}
+
+/** A named point of interest near a place, as a provider found it. */
+export interface PoiCandidate {
+  name: string;
+  /** What kind it is, as the provider's tag ("amenity=cafe"); the screens put it into words. */
+  tag: string;
+  /** From the place's point to the nearest edge of the point of interest; 0 inside its area. */
+  distanceMeters: number;
+  /** The provider's identifier, naming the provider and the object ("osm:N123"). */
+  providerId: string;
 }
 
 /** One moment of a trip. It always has a time; that is what the timeline depends on. */

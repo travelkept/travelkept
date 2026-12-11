@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  addPlaceLog, confirmEstimates, importFrame, confirmTime, editLog, logsAtPlace, placeLog, regroupUnplaced, renamePlace, timeline,
+  addPlaceLog, confirmEstimates, importFrame, confirmTime, editLog, logsAtPlace, nameFromCandidate, placeLog, placesToName, regroupUnplaced, renamePlace, timeline,
   type ImportFrame, type LogEdit, type LogId, type Photo, type PlaceChoice, type PlaceId, type TripContents,
 } from "../domain";
 import { promptInstall, type PhotoLocations } from "../platform";
-import type { ReadPhoto } from "../providers";
+import type { PointsOfInterest, ReadPhoto } from "../providers";
 import type { TripStore } from "../storage";
 import { AddPlace, type AddedPlace, type PlaceServices } from "./AddPlace";
 import { createDropFlow } from "./drop-flow";
@@ -36,6 +36,8 @@ export interface TripServices extends PlaceServices {
   saveDownload: SaveDownload;
   /** What this device lets photo imports know of locations, for the summary's note. */
   photoLocations: () => Promise<PhotoLocations>;
+  /** Names the places an import makes (spec/features/photo-import.md, "Placing photos"). */
+  pointsOfInterest: PointsOfInterest;
 }
 
 /**
@@ -89,7 +91,9 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
   // Every record is in it, loaded or not, so counts are of the trip's photos.
   const shown = useMemo(() => photosByLog(contents.photos, trip.photos), [contents.photos, trip.photos]);
   const view = useMemo(() => ({ name: contents.trip.name, places: contents.places, logs: contents.logs, photos: shown }), [contents, shown]);
-  const todo = todoCount(contents.logs, shown);
+  const toName = useMemo(() => placesToName(contents), [contents]);
+  const toNameIds = useMemo(() => new Set(toName.map((p) => p.id)), [toName]);
+  const todo = todoCount(contents.logs, shown, toNameIds);
 
   useEffect(() => {
     if (!showTodo) return;
@@ -115,6 +119,10 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
         readErrors,
         onProgress: (done, total) => { setProgress({ kind: "reading", done, total }); },
         onPlacing: () => { setProgress({ kind: "placing" }); },
+        onNaming: () => { setProgress({ kind: "naming" }); },
+        pointsOfInterest: services.pointsOfInterest,
+        isOnline: services.isOnline,
+        language: services.language,
       });
       const photos = { ...trip.photos };
       for (const [id, copy] of result.copies) photos[id] = urls.make(copy);
@@ -244,6 +252,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
       tripName={contents.trip.name}
       logs={contents.logs}
       places={contents.places}
+      toName={toName}
       photos={shown}
       locations={locations}
       actions={{
@@ -254,7 +263,8 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
         onPlace: (logId: LogId, choice: PlaceChoice) => { void persist((c) => placeLog(c, logId, choice, services.newIds().place), "Couldn't save the place"); },
         onConfirmTime: (logId) => { void persist((c) => confirmTime(c, logId), "Couldn't save the change"); },
         onConfirmEstimates: (logId) => { void persist((c) => confirmEstimates(c, logId), "Couldn't save the change"); },
-        onEditTime: (logId) => {
+        onNameFromCandidate: (placeId, providerId) => { void persist((c) => nameFromCandidate(c, placeId, providerId), "Couldn't save the name"); },
+        onEditLog: (logId) => {
           setShowTodo(false);
           setLocations(undefined);
           controls.startEdit(logId);
@@ -316,7 +326,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
         <ImportSummary
           outcome={outcome}
           locations={locations ?? "lost-on-this-device"}
-          todo={addsTodo(outcome.contents.logs, outcome.contents.photos, (id) => outcome.copies.has(id)) ? todo : 0}
+          todo={addsTodo(outcome.contents.logs, outcome.contents.photos, (id) => outcome.copies.has(id)) || outcome.naming.toName > 0 ? todo : 0}
           onClose={() => { setOutcome(undefined); setFrame(undefined); }}
           onOpenTodo={() => {
             setOutcome(undefined);
