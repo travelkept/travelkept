@@ -26,7 +26,7 @@ On a phone:
   scrolled sideways, oldest on the left.
 - Over the top of the map, the trip's name floats between a round back button on the left and a
   round trip menu button on the right, with no bar behind it; the to-do count sits under the menu
-  button. The name and its dates sit on a faint frosted backing the size of the text, as does each
+  button. The name and its dates sit on a light frosted backing the size of the text, as does each
   day's heading in the row of cards, so they stay readable over the map's own labels while the map
   still fills the screen. The map's attribution, folded to a faint button from the start, sits at the map's bottom
   left, just above the cards ([map.md](map.md), "Map provider").
