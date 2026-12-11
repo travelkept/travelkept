@@ -5,7 +5,7 @@ import { ErrorDetails, ErrorNotice, errorReport, type ErrorReport } from "./Erro
 import { exportFileName, formatTripSpan, plural } from "./format";
 import { InstallNote, useInstallHint } from "./Install";
 import { Menu, MoreIcon } from "./Menu";
-import { downloadTrip } from "./open-trip";
+import { downloadTrip, type SaveDownload } from "./open-trip";
 import { refusalReport } from "./refusal";
 import { DeleteTripDialog } from "./TripDialogs";
 
@@ -16,7 +16,7 @@ import { DeleteTripDialog } from "./TripDialogs";
  * trip without opening it. Above the list: an import's error, a notice for an address naming no trip here,
  * and until the app is installed, how to install it (spec/platform.md, "Installing").
  */
-export function TripList({ trips, store, importError, missing, busy, busyTrip, trackTrip, onOpen, onNew, onImport, onDelete, onError }: {
+export function TripList({ trips, store, importError, missing, busy, busyTrip, trackTrip, saveDownload, onOpen, onNew, onImport, onDelete, onError }: {
   trips: ListedTrip[];
   store: TripStore;
   importError: ErrorReport | undefined;
@@ -28,6 +28,8 @@ export function TripList({ trips, store, importError, missing, busy, busyTrip, t
   busyTrip: (id: TripId) => boolean;
   /** Counts work on a trip toward `busyTrip`, and holds the update notice's Reload while it runs. */
   trackTrip: (id: TripId, work: Promise<void>) => Promise<void>;
+  /** Saves an export where this device keeps downloads. */
+  saveDownload: SaveDownload;
   onOpen: (id: TripId) => void;
   onNew: () => void;
   onImport: (zip: File) => void;
@@ -52,7 +54,7 @@ export function TripList({ trips, store, importError, missing, busy, busyTrip, t
 
   // spec/features/trips.md, "Exporting a trip": tracked as the trip's work, as from the trip menu.
   const exportTrip = (id: TripId, file: string) => {
-    void trackTrip(id, downloadTrip(store, id, file)).catch((e: unknown) => { onError(errorReport("Couldn't export the trip", e)); });
+    void trackTrip(id, downloadTrip(store, id, file, saveDownload)).catch((e: unknown) => { onError(errorReport("Couldn't export the trip", e)); });
   };
 
   return (

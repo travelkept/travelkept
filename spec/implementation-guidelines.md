@@ -41,6 +41,11 @@ restricted and enforced mechanically.
 A single composition point at startup chooses implementations and wires the areas together. It is
 the only place that may depend on everything.
 
+The Android app ([platform.md](platform.md), "The Android app") is a separate project in
+`android/`, outside these areas and outside the web app's checks. It is built by its own
+continuous-integration workflow, and the web app never depends on it: the web side of its bridge
+is in the platform area, which answers as a browser does when no app is there.
+
 - **The domain is pure.** No network, no storage, no clock, no browser globals. Time and
   identifiers are passed in. This is what makes the rules in [concepts.md](concepts.md) and
   [sync.md](features/sync.md) testable exhaustively and fast.
@@ -55,7 +60,7 @@ the only place that may depend on everything.
   must be able to be a third without changing the interface.
 - **Code asks about capabilities, never about platforms.** "Can this environment read photo
   coordinates?" is answered in one place. No other code checks which device or browser it is on.
-  Adding the native shell ([platform.md](platform.md)) then changes one answer, not many branches.
+  The Android app ([platform.md](platform.md)) changes those answers in one place, not in many branches.
 - **Fakes are first-class.** Every provider interface that needs the network or a key has an
   in-memory implementation kept beside it, and the same contract tests run against the fake and
   the real one so the fake cannot drift. A provider that runs entirely on the device, such as
@@ -115,7 +120,8 @@ the only place that may depend on everything.
   looks at this evidence and at the checks' results first, and at the code where those raise a
   question.
 - **What cannot be automated is listed and short.** Real map and Drive credentials, and a real
-  Android device, are checked by hand from a written checklist. The page used to establish the
+  Android device, are checked by hand from a written checklist, which for the Android app is
+  [`android/CHECKLIST.md`](../android/CHECKLIST.md). The page used to establish the
   Android limit stays in the repository, under `tools/`, for re-testing it.
 
 ## Errors

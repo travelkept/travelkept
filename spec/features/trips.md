@@ -78,7 +78,10 @@ more, it opens to the trip list.
 
 - **Export trip** is in the trip menu, beside the trip's title, and in the trip's row menu on the
   list. It saves the trip as one archive ([trip-format.md](../trip-format.md), "Where the
-  folders live") where the browser saves downloads.
+  folders live") where the browser saves downloads. In the Android app, which cannot use a
+  browser download, the archive is saved to the phone's Downloads folder under the same name, and
+  Android says "Saved to Downloads". A save that fails is an error shown as other export
+  failures are, and the export is work in progress until the save ends.
 - The file is named by the trip's name and its first day, `Japan & Hawaii 2026-10-20.zip`. The
   first day is the first log's local date, as the timeline shows it; a trip with no logs uses its
   name alone. Characters a file name cannot hold (`/ \ : * ? " < > |` and control characters)

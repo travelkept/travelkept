@@ -80,13 +80,14 @@ change; otherwise it goes on a to-do list.
 
 ### Web first, native optional
 
-The app is a web app, installed to the home screen. Native shells exist only to reach capabilities
-a browser cannot (today, reading photo location on Android). A native shell wraps the same app and
-adds nothing else; a feature that works only in the shell is a bug. See [platform.md](platform.md).
+The app is a web app, installed to the home screen. A native app exists only to reach capabilities
+a browser cannot (today, reading photo location on Android), and what its own page cannot do
+inside it (saving a file to the phone's Downloads). It wraps the same app and adds nothing else; a feature that works only in the native
+app is a bug. See [platform.md](platform.md).
 
 Example: bulk photo import works in any browser. On Android the browser cannot see photo
-coordinates, so the primary import path is a desktop browser, and a native shell is a later
-upgrade for phone-side import, not a prerequisite.
+coordinates, so there the Android app is the import path that keeps them, and a desktop browser is
+the other. Neither is a prerequisite for using the web app.
 
 ### Keys belong to the user
 

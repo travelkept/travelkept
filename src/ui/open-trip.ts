@@ -2,6 +2,9 @@ import type { TripId } from "../domain";
 import type { TripFile, TripStore } from "../storage";
 import type { PhotoUrls } from "./shown-photos";
 
+/** Saves a file where the device keeps downloads; the composition root chooses how. */
+export type SaveDownload = (name: string, blob: Blob) => Promise<void>;
+
 /** A trip kept on the device, as opened. */
 export interface OpenTrip {
   file: TripFile;
@@ -44,13 +47,10 @@ export async function openTrip(store: TripStore, id: TripId, urls: TripUrls): Pr
   return { trip: { file: result.file, photos } };
 }
 
-/** Saves the trip as one zip where the browser saves downloads (spec/features/trips.md, "Exporting a trip"). */
-export async function downloadTrip(store: TripStore, id: TripId, fileName: string): Promise<void> {
-  const zip = await store.exportArchive(id);
-  const link = document.createElement("a");
-  link.href = URL.createObjectURL(zip);
-  link.download = fileName;
-  link.click();
-  // The download has its own copy once started, so the object URL can go on the next turn.
-  setTimeout(() => { URL.revokeObjectURL(link.href); });
+/**
+ * Saves the trip as one zip, by `save`, which puts it where this device keeps downloads
+ * (spec/features/trips.md, "Exporting a trip"). Resolves when `save` does.
+ */
+export async function downloadTrip(store: TripStore, id: TripId, fileName: string, save: SaveDownload): Promise<void> {
+  await save(fileName, await store.exportArchive(id));
 }

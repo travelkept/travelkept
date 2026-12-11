@@ -1,7 +1,11 @@
 // Installing the app and keeping its storage (spec/platform.md, "Installing").
+import { inAndroidApp } from "./android-app";
 
-/** How the app can be installed here: the browser's own prompt, or steps the user follows. */
-export type InstallHint = "prompt" | "share-to-home-screen" | "add-to-dock";
+/**
+ * How the app can be installed here: the browser's own prompt, steps the user follows, or the
+ * Android app's download.
+ */
+export type InstallHint = "prompt" | "share-to-home-screen" | "add-to-dock" | "get-android-app";
 
 /** What deciding the hint needs from the environment, as plain values so it can be tested. */
 export interface InstallEnv {
@@ -11,11 +15,42 @@ export interface InstallEnv {
   canPrompt: boolean;
   userAgent: string;
   maxTouchPoints: number;
+  /** The Android app's download address, when this site's address says where it is. */
+  apkUrl?: string | undefined;
+  /** The page runs inside the Android app, which is already the app. */
+  inApp?: boolean;
+}
+
+const GITHUB_PAGES = ".github.io";
+
+/**
+ * Where the Android app is downloaded from, derived from the address the page is served at
+ * (spec/platform.md, "Installing"): GitHub Pages serves `<owner>.github.io/<repo>/`, and the app is
+ * that repository's latest release. A root site, `<owner>.github.io`, is the repository of that
+ * name. Anywhere else the address says nothing, so there is none; this keeps a fork right without
+ * configuration.
+ */
+export function apkAddress(pageAddress: string): string | undefined {
+  let url: URL;
+  try {
+    url = new URL(pageAddress);
+  } catch {
+    return undefined;
+  }
+  if (url.protocol !== "https:" || !url.hostname.endsWith(GITHUB_PAGES)) return undefined;
+  const owner = url.hostname.slice(0, -GITHUB_PAGES.length);
+  if (owner === "" || owner.includes(".")) return undefined;
+  // A file name such as a root site's "/index.html" is not a repository.
+  const first = url.pathname.split("/")[1] ?? "";
+  const repo = first !== "" && !(url.pathname === `/${first}` && first.includes(".")) ? first : `${owner}${GITHUB_PAGES}`;
+  return `https://github.com/${owner}/${repo}/releases/latest/download/TravelKept.apk`;
 }
 
 /** How to install the app here, or undefined when it is installed or cannot be. */
 export function installHint(env: InstallEnv): InstallHint | undefined {
-  if (env.standalone) return undefined;
+  if (env.standalone || env.inApp) return undefined;
+  // The phone uses the app only: it replaces Chrome's own install, which would keep photo locations out.
+  if (env.apkUrl !== undefined && /Android/.test(env.userAgent)) return "get-android-app";
   if (env.canPrompt) return "prompt";
   // Every browser on an iPhone or iPad can add to the home screen through Share. An iPad asking
   // for desktop sites reports itself as a Mac, and a Mac has no touch screen, so touch tells them apart.
@@ -34,14 +69,17 @@ interface InstallPromptEvent extends Event {
 }
 
 let offer: InstallPromptEvent | undefined;
+let servedAt = "";
 const listeners = new Set<() => void>();
 const changed = () => { for (const listener of listeners) listener(); };
 
 /**
  * Starts holding the browser's install offer. Called once at start, before anything renders,
- * since the browser can offer as soon as the page loads.
+ * since the browser can offer as soon as the page loads. `pageAddress` is where the site is
+ * served, which says where the Android app is downloaded.
  */
-export function watchInstallOffers(): void {
+export function watchInstallOffers(pageAddress: string): void {
+  servedAt = pageAddress;
   window.addEventListener("beforeinstallprompt", (e) => {
     // Keeps the browser from showing its own banner, so the offer waits for the app's button.
     e.preventDefault();
@@ -68,7 +106,14 @@ export function currentInstallHint(): InstallHint | undefined {
     canPrompt: offer !== undefined,
     userAgent: navigator.userAgent,
     maxTouchPoints: navigator.maxTouchPoints,
+    apkUrl: apkAddress(servedAt),
+    inApp: inAndroidApp(),
   });
+}
+
+/** The Android app's download address for this site, if it has one. */
+export function currentApkAddress(): string | undefined {
+  return apkAddress(servedAt);
 }
 
 /**

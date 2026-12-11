@@ -1,0 +1,57 @@
+# Hand checklist for the Android app
+
+The app is a native Android app around the site. Continuous integration only checks that it builds,
+so anything that changes the app is tried by hand on a phone before it is released
+([spec/platform.md](../spec/platform.md), "The Android app"). Use a phone with Android 14 or later
+and a few photos that have locations. Start from a clean install, so uninstall the app first.
+
+## Installing
+
+- [ ] Download `TravelKept.apk` from the repository's latest release, open it, and allow
+      installing from the browser when Android asks. The app is called "TravelKept" and has the
+      teal pin icon.
+- [ ] Installing a newer release over an older one keeps the trips.
+
+## Permissions on first open
+
+- [ ] On first open, Android asks for access to photos before the app shows. Choose "Allow all".
+      Android may ask separately to allow locations: allow that too.
+- [ ] Uninstall, reopen, and choose "Select photos" instead. Import some photos: the summary says
+      to allow access to all photos in Android settings.
+- [ ] Uninstall, reopen, and refuse. The summary says the same. Open Android's settings for the app,
+      allow all photos, and import again: locations are kept.
+- [ ] Closing and reopening the app does not ask again.
+
+## Photos
+
+- [ ] Import photos that have locations from the trip's menu. They are placed on the map from their
+      own locations.
+- [ ] Import a photo that lost its location before reaching the phone, such as one saved from a
+      chat app. The summary says its location was removed before it reached the phone.
+
+## Trips
+
+- [ ] Export a trip from Chrome on this phone. Open the app and import that file from "Import a
+      trip": the trip opens with its places and photos.
+- [ ] Create a trip, force-stop the app in Android's settings, and reopen it: the trip is there and
+      no error shows.
+- [ ] Export a trip in the app. Android shows "Saved to Downloads", and the file is in the Files
+      app under Downloads with the name the browser would give it. Importing it again works.
+- [ ] Export a large trip (over 50 MB of photos). The app stays responsive while it saves, and the
+      file opens.
+- [ ] Export from a trip's menu on the list as well as from inside the trip.
+
+## Moving around
+
+- [ ] The back button goes back through the app's screens, and closes the app at the trip list.
+- [ ] Turning the phone does not reload the page or lose what was typed.
+- [ ] A link to another site, such as the map's attribution, opens in the phone's browser, and
+      the back button returns to the app.
+- [ ] There is no "Install app" hint anywhere.
+
+## Offline and updates
+
+- [ ] After opening the app once online, turn on airplane mode and reopen the app: the trips open.
+      (Opening it for the first time offline shows Android's own error page. That is known.)
+- [ ] After a change is merged to the site, open the app online: "A new version is ready" appears,
+      and Reload applies it.

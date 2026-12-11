@@ -278,6 +278,8 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 /* How to install the app, above the form until it is installed (spec/platform.md, "Installing"). */
 .install-note { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; width: 100%; max-width: 380px; box-sizing: border-box; padding: 12px 14px; border: 1px solid #99f6e4; border-radius: 12px; background: #f0fdfa; }
 .install-steps { margin: 0; font-size: 14px; line-height: 1.5; color: #134e4a; }
+.install-steps p { margin: 6px 0 0; }
+.install-steps a { font-weight: 600; }
 .install-note .secondary { min-height: 40px; }
 .summary .install-steps { color: #35352f; }
 

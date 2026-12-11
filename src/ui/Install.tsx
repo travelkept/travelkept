@@ -1,5 +1,5 @@
 import { useEffect, useId, useSyncExternalStore } from "react";
-import { currentInstallHint, onInstallChange, promptInstall, type InstallHint } from "../platform";
+import { currentApkAddress, currentInstallHint, onInstallChange, promptInstall, type InstallHint } from "../platform";
 
 /** How to install the app here, kept current as the browser offers or the user answers. */
 export function useInstallHint(): InstallHint | undefined {
@@ -11,7 +11,15 @@ export function useInstallHint(): InstallHint | undefined {
  * paragraph so it reads as one text. An app added to an iPhone's home screen or a Mac's Dock keeps
  * its own storage, so the steps say that trips made in the browser stay there.
  */
-function Steps({ hint }: { hint: "share-to-home-screen" | "add-to-dock" }) {
+function Steps({ hint }: { hint: Exclude<InstallHint, "prompt"> }) {
+  if (hint === "get-android-app") {
+    return (
+      <div className="install-steps">
+        <a href={currentApkAddress()}>Get the Android app</a>
+        <p>Photo locations are kept only in the app. Trips made here stay in this browser.</p>
+      </div>
+    );
+  }
   return hint === "share-to-home-screen" ? (
     <p className="install-steps">
       Add this app to your home screen to keep your trips. Tap Share, then Add to Home Screen. Trips made here in the browser stay in the browser.
@@ -40,7 +48,7 @@ export function InstallNote({ hint }: { hint: InstallHint }) {
 }
 
 /** The steps opened from the trip menu, for a user who already has a trip. */
-export function InstallDialog({ hint, onClose }: { hint: "share-to-home-screen" | "add-to-dock"; onClose: () => void }) {
+export function InstallDialog({ hint, onClose }: { hint: Exclude<InstallHint, "prompt">; onClose: () => void }) {
   const titleId = useId();
 
   useEffect(() => {

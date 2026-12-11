@@ -1,0 +1,58 @@
+plugins {
+    id 'com.android.application'
+}
+
+// The site the app opens, for a local build. CI always passes its own repository's address with
+// -PsiteUrl, so a fork's app never opens the main project's copy.
+def siteUrl = (findProperty('siteUrl') ?: 'https://travelkept.github.io/travelkept/').toString()
+
+android {
+    namespace 'io.github.travelkept'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'io.github.travelkept'
+        minSdk 29
+        targetSdk 36
+        // CI passes the run number, so each release installs over the last.
+        versionCode((findProperty('versionCode') ?: '1').toString().toInteger())
+        versionName '1.0'
+        buildConfigField 'String', 'SITE_URL', "\"${siteUrl}\""
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    // Release signing comes from the environment, set by CI from repository secrets. Without them
+    // the release build is unsigned, and the debug build never needs them.
+    signingConfigs {
+        release {
+            def path = System.getenv('ANDROID_KEYSTORE_PATH')
+            if (path) {
+                storeFile file(path)
+                storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('ANDROID_KEY_ALIAS')
+                keyPassword System.getenv('ANDROID_KEY_PASSWORD')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            if (System.getenv('ANDROID_KEYSTORE_PATH')) {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+}
+
+dependencies {
+    implementation 'androidx.webkit:webkit:1.14.0'
+    implementation 'androidx.core:core:1.16.0'
+}

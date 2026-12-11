@@ -69,7 +69,8 @@ const uiTextSyntax = ["JSXText[value=/;/]", "Literal[value=/; /]", "TemplateElem
 }));
 
 export default tseslint.config(
-  { ignores: ["dist", "tests/fixtures"] },
+  // android/ is the native app, built by Gradle and holding no code these rules apply to.
+  { ignores: ["dist", "tests/fixtures", "android"] },
   js.configs.recommended,
   ...tseslint.configs.strictTypeChecked,
   comments.recommended,
