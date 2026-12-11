@@ -176,6 +176,10 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
   // A log to scroll the timeline to once it is rendered, as when it has just been added.
   const [scrollTo, setScrollTo] = useState<LogId | undefined>();
   const goTo = useCallback((id: LogId) => {
+    // Held at once, not only once the scroll starts: a scroll of the row already on its way, as
+    // when an import has just added cards, would otherwise make the card it reaches current
+    // instead.
+    holding.current = true;
     setCurrentId(id);
     setChosenOnMap(false);
     setOpenId(undefined);

@@ -342,6 +342,9 @@ function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSe
     if (!map || !el || !frame) return;
     const inFrame = frame.map((id) => latest.current.spots.get(id)).filter((spot) => spot !== undefined);
     if (inFrame.length === 0) return;
+    // A flight still under way, as to a card the row passed while the import added its cards,
+    // would otherwise carry on past the frame and end where it was going.
+    map.stop();
     // The summary opening can have just resized the map, before MapLibre noticed.
     measuring.current = true;
     map.resize();
@@ -433,6 +436,8 @@ function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSe
   // The place the map last arrived at, whose pin pulses once.
   const [arrived, setArrived] = useState<PlaceId>();
   const moves = useRef(0);
+  // A flight to a log's place is under way.
+  const flying = useRef(false);
 
   // A log made current from the timeline pans the map to its place at the zoom it has, as a travel
   // app's map does (spec/features/map.md, "Map and timeline together"): a place well in view is left
@@ -460,6 +465,8 @@ function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSe
     const padding = readInsets(el);
     if (framing.current === "all") fitPlaces(map, spots.values(), padding);
     if (inView(map, el, spot, padding)) {
+      // A flight to the log current before, already left, would carry the place out of view.
+      if (flying.current) map.stop();
       arrive();
       return;
     }
@@ -467,8 +474,15 @@ function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSe
     const centre = new LngLat(nearCentre(map, spot[0]), spot[1]);
     const screens = map.project(centre).dist(map.project(map.getCenter())) / el.clientWidth;
     map.flyTo({ center: centre, zoom: map.getZoom(), offset: offsetFor(padding), duration: moveDuration(screens), essential: true });
-    if (map.isMoving()) map.once("moveend", arrive);
-    else arrive();
+    if (!map.isMoving()) {
+      arrive();
+      return;
+    }
+    flying.current = true;
+    map.once("moveend", () => {
+      flying.current = false;
+      arrive();
+    });
   }, [map, current, currentPlace, spots, follow]);
 
   const pinById = new Map(pins.map((p) => [p.place.id, p]));
