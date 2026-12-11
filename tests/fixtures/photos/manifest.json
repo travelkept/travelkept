@@ -139,6 +139,23 @@
     "log": "B"
   },
   {
+    "file": "large-rotated.jpg",
+    "coords": "present",
+    "captureTime": true,
+    "zoneOffset": true,
+    "width": 3000,
+    "height": 2000,
+    "orientation": 6,
+    "wholeSet": false,
+    "outcome": "placed",
+    "todo": [],
+    "localTime": "2026-10-01 17:00:00",
+    "zone": "+08:00",
+    "zoneSource": "metadata",
+    "spot": "B",
+    "log": "large-rotated"
+  },
+  {
     "file": "gps-zeroed.jpg",
     "coords": "stripped",
     "captureTime": true,

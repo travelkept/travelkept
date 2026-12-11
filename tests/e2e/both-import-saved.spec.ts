@@ -137,6 +137,16 @@ test("stores copies upright and at most 2048 pixels on the long edge", async ({ 
   expect([rotated.width, rotated.height]).toEqual([200, 300]);
   expect(rotated.topRightRed).toBe(true);
   expect(rotated.topLeftRed).toBe(false);
+
+  // Stored 3000x2000 with its red quarter top left, and orientation 6: reduced as it is decoded
+  // and turned upright, 2048 high and as wide as its shape allows, red at its top right.
+  await importFiles(page, fixturePaths(["large-rotated.jpg"]));
+  const largeRotated = await measure((await savedTrip(page)).photos[copyName(fixture("large-rotated.jpg"))] ?? "");
+  expect(largeRotated.height).toBe(2048);
+  expect(largeRotated.width).toBeGreaterThanOrEqual(1365);
+  expect(largeRotated.width).toBeLessThanOrEqual(1366);
+  expect(largeRotated.topRightRed).toBe(true);
+  expect(largeRotated.topLeftRed).toBe(false);
 });
 
 // trip-format.md, "Changing the format": fields this app does not know, at any depth, are kept
