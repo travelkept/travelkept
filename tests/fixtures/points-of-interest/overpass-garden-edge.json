@@ -1,0 +1,37 @@
+{
+  "version": 0.6,
+  "generator": "Overpass API 0.7.62.5 1bd436f1",
+  "osm3s": {
+    "timestamp_osm_base": "2026-12-11T06:00:00Z",
+    "timestamp_areas_base": "2026-12-11T05:00:00Z",
+    "copyright": "The data included in this document is from www.openstreetmap.org. The data is made available under ODbL."
+  },
+  "elements": [
+    {
+      "type": "way",
+      "id": 6001,
+      "bounds": { "minlat": 35.0117805, "minlon": 135.6766412, "maxlat": 35.0125899, "maxlon": 135.6779588 },
+      "geometry": [
+        { "lat": 35.0125899, "lon": 135.6766412 },
+        { "lat": 35.0125899, "lon": 135.6779588 },
+        { "lat": 35.0117805, "lon": 135.6779588 },
+        { "lat": 35.0117805, "lon": 135.6766412 },
+        { "lat": 35.0125899, "lon": 135.6766412 }
+      ],
+      "tags": {
+        "leisure": "garden",
+        "name": "大河内山荘庭園",
+        "name:en": "Okochi Sanso Garden"
+      }
+    },
+    {
+      "type": "area",
+      "id": 2400006001,
+      "tags": {
+        "leisure": "garden",
+        "name": "大河内山荘庭園",
+        "name:en": "Okochi Sanso Garden"
+      }
+    }
+  ]
+}

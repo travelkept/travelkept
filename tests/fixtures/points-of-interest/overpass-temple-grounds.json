@@ -1,0 +1,43 @@
+{
+  "version": 0.6,
+  "generator": "Overpass API 0.7.62.5 1bd436f1",
+  "osm3s": {
+    "timestamp_osm_base": "2026-12-11T06:00:00Z",
+    "timestamp_areas_base": "2026-12-11T05:00:00Z",
+    "copyright": "The data included in this document is from www.openstreetmap.org. The data is made available under ODbL."
+  },
+  "elements": [
+    {
+      "type": "node",
+      "id": 5101,
+      "lat": 35.0158698,
+      "lon": 135.6738,
+      "tags": {
+        "name": "曹源池庭園",
+        "name:en": "Sogenchi Garden",
+        "tourism": "attraction"
+      }
+    },
+    {
+      "type": "area",
+      "id": 2400004001,
+      "tags": {
+        "amenity": "place_of_worship",
+        "name": "天龍寺",
+        "name:en": "Tenryū-ji",
+        "religion": "buddhist"
+      }
+    },
+    {
+      "type": "area",
+      "id": 3600005001,
+      "tags": {
+        "boundary": "protected_area",
+        "historic": "district",
+        "name": "嵐山",
+        "name:en": "Arashiyama",
+        "type": "multipolygon"
+      }
+    }
+  ]
+}
