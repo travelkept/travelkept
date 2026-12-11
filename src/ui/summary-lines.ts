@@ -1,5 +1,5 @@
 import { plural } from "./format";
-import type { ImportOutcome } from "./run-import";
+import type { ImportOutcome, NamingOutcome } from "./run-import";
 
 /**
  * The summary's short facts beside its title, each its own line of the " · "-joined text. A folder
@@ -13,6 +13,21 @@ export function asideLines({ summary, notImported, readErrors, skipped }: Pick<I
     skipped > 0 && `${String(skipped)} ${plural(skipped, "file skipped: not a photo", "files skipped: not photos")}`,
     // Photos this import did not bring but did place, so their change is not silent.
     summary.estimatedEarlier > 0 && `${String(summary.estimatedEarlier)} earlier ${plural(summary.estimatedEarlier, "photo", "photos")} placed by estimate`,
+  ];
+  return lines.filter((l): l is string => l !== false);
+}
+
+/**
+ * What naming the new places came to, one line each (spec/features/photo-import.md, "After
+ * import"): how many were named from nearby points of interest and how many are left to name, or
+ * that the device was offline. A failed lookup is not a line: it is shown as an error, in full a
+ * click away.
+ */
+export function namingLines({ named, toName, offline }: NamingOutcome): string[] {
+  const lines = [
+    named > 0 && `Named ${String(named)} new ${plural(named, "place", "places")} from nearby points of interest`,
+    toName > 0 && `${String(toName)} ${plural(toName, "place", "places")} to name`,
+    offline === true && "You were offline, so new places were left unnamed",
   ];
   return lines.filter((l): l is string => l !== false);
 }

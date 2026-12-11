@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { Day, EstimateKind, Entry, Place } from "../domain";
+import { awaitsName, type Day, type EstimateKind, type Entry, type Place } from "../domain";
 import { formatDate, formatTime, formatTimes } from "./format";
 import { coverIndex, type ShownPhoto } from "./shown-photos";
 
@@ -81,11 +81,12 @@ export function EstimateRing() {
 
 /**
  * What the import left on a log (spec/features/timeline.md, "Reviewing imported logs"): how many
- * of its photos were estimated, and whether it is on the to-do list. Marks are recorded at import,
- * so a log written by hand never has one.
+ * of its photos were estimated, and whether it is on the to-do list. Marks come from the import, so
+ * a log written by hand never has one.
  */
 export function Marks({ card }: { card: Card }) {
-  const todo = (card.entry.log.todo ?? []).length > 0;
+  // A log holding photos at a place to name is on the list too; one written by hand there is not.
+  const todo = (card.entry.log.todo ?? []).length > 0 || (card.place !== undefined && awaitsName(card.place) && card.photos.length > 0);
   const estimated = estimatedCount(card);
   if (estimated === undefined && !todo) return null;
   return (

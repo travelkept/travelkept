@@ -593,7 +593,7 @@ describe("runImport naming the places it made", () => {
 
   it("asks about the same places in the same order, and names them alike, whatever order the photos were chosen in", async () => {
     const byName = { "a.jpg": readingAt("a", 10, spotA), "b.jpg": readingAt("b", 14, spotB), "c.jpg": readingAt("c", 18, spotC) };
-    const answers = [{ at: spotA, found: [ximen] }, { at: spotB, found: [fongDa, market] }, { at: spotC, found: [] }];
+    const answers = [{ at: spotA, found: [ximen] }, { at: spotB, found: [ximen, fongDa, market] }, { at: spotC, found: [] }];
     const once = async (names: string[]) => {
       const { store } = await seededStore();
       const { poi, calls } = answeringByPoint(answers);

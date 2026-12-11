@@ -14,6 +14,7 @@ import {
   type Place,
   type PlaceId,
   type PlaceSource,
+  type PoiCandidate,
   type LocalTime,
   type TripContents,
   type TripId,
@@ -62,6 +63,11 @@ export function writeTripFile({ contents, unknown }: TripFile): string {
       ...text("name", p.name),
       ...text("providerId", p.providerId),
       source: p.source,
+      // Unknown fields of a candidate are kept by its position; candidates are only ever dropped
+      // all at once (when the place is named), never reordered, so a position keeps its meaning.
+      ...(p.candidates && p.candidates.length > 0 && {
+        candidates: p.candidates.map((c, i) => ({ ...extra(`place:${p.id}.candidate:${String(i)}`), name: c.name, tag: c.tag, distanceMeters: c.distanceMeters, providerId: c.providerId })),
+      }),
     })),
     logs: contents.logs.map((l) => ({
       ...extra(`log:${l.id}`),
@@ -177,9 +183,10 @@ class Reader {
 
     const places = list(file.places, "places", (o, at): Place => {
       const placeId = id(o, at);
-      this.keep(`place:${placeId}`, o, ["id", "lat", "lng", "name", "providerId", "source"]);
+      this.keep(`place:${placeId}`, o, ["id", "lat", "lng", "name", "providerId", "source", "candidates"]);
       const name = text(o, "name", at);
       const providerId = text(o, "providerId", at);
+      const candidates = this.candidates(o.candidates, `${at}.candidates`, `place:${placeId}`);
       return {
         id: placeId as PlaceId,
         tripId,
@@ -188,6 +195,7 @@ class Reader {
         ...(name !== undefined && { name }),
         ...(providerId !== undefined && { providerId }),
         source: oneOf<PlaceSource>(o, "source", at, ["search", "manual", "inferred"]),
+        ...(candidates.length > 0 && { candidates }),
       };
     });
     const placeIds = new Set<string>(places.map((p) => p.id));
@@ -241,6 +249,19 @@ class Reader {
     });
 
     return { contents: { trip, places, logs, photos }, unknown: this.unknown };
+  }
+
+  private candidates(v: unknown, at: string, key: string): PoiCandidate[] {
+    if (v === undefined) return [];
+    if (!Array.isArray(v)) throw new Invalid(`${at}: expected a list`);
+    return (v as unknown[]).map((item, i): PoiCandidate => {
+      const itemAt = `${at}[${String(i)}]`;
+      const o = object(item, itemAt);
+      this.keep(`${key}.candidate:${String(i)}`, o, ["name", "tag", "distanceMeters", "providerId"]);
+      const distance = o.distanceMeters;
+      if (typeof distance !== "number" || !Number.isFinite(distance) || distance < 0) throw new Invalid(`${itemAt}.distanceMeters: expected a number of metres, 0 or more`);
+      return { name: required(o, "name", itemAt), tag: required(o, "tag", itemAt), distanceMeters: distance, providerId: required(o, "providerId", itemAt) };
+    });
   }
 
   /** Keeps a value this app does not know, to write back as it was. */
@@ -334,6 +355,13 @@ function text(o: Json, key: string, at: string): string | undefined {
   const v = o[key];
   if (v === undefined || v === "") return undefined;
   if (typeof v !== "string") throw new Invalid(`${at}.${key}: expected text`);
+  return v;
+}
+
+/** Text that must be there. */
+function required(o: Json, key: string, at: string): string {
+  const v = text(o, key, at);
+  if (v === undefined) throw new Invalid(`${at}.${key}: expected text`);
   return v;
 }
 

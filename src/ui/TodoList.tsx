@@ -1,11 +1,12 @@
 import { useEffect, useId, useMemo, useState } from "react";
 import type { PhotoLocations } from "../platform";
-import { placeChoices, timeline, type Log, type LogId, type Photo, type PhotoId, type Place, type PlaceChoice, type TodoReason, type TripContents } from "../domain";
+import { placeChoices, timeline, type Log, type LogId, type Photo, type PhotoId, type Place, type PlaceChoice, type PlaceId, type TodoReason, type TripContents } from "../domain";
 import { dayColor, formatDate, formatTime, formatTimes, plural } from "./format";
 import { gapHint, gapOptions } from "./gap-options";
 import { placeName } from "./log-parts";
 import { pickedChoice } from "./edit-draft";
 import { ChoosePlace } from "./PlaceDialogs";
+import { candidateLabel } from "./poi-kind";
 import type { ShownPhoto } from "./shown-photos";
 import type { ScreenControls } from "./TripScreen";
 
@@ -21,7 +22,10 @@ export interface TodoActions {
   onPlace: (logId: LogId, choice: PlaceChoice) => void;
   onConfirmTime: (logId: LogId) => void;
   onConfirmEstimates: (logId: LogId) => void;
-  onEditTime: (logId: LogId) => void;
+  /** Closes the list and opens the log's edit form: for its time, or to name its place by typing. */
+  onEditLog: (logId: LogId) => void;
+  /** Names a place after one of its candidates, by the provider's identifier. */
+  onNameFromCandidate: (placeId: PlaceId, providerId: string) => void;
 }
 
 /**
@@ -65,6 +69,14 @@ export function addsTodo(logs: readonly Log[], photos: readonly Photo[], isNew: 
 }
 
 /**
+ * Whether a log is at a place to name and holds photos: only such logs count for a place's row, are
+ * marked, and have their photos counted (spec/features/photo-import.md, "Dealing with the to-do
+ * list", "Name places"). A log written by hand there never is.
+ */
+const atPlaceToName = (log: Log, toName: ReadonlySet<PlaceId>, photos: PhotosByLog) =>
+  log.placeId !== undefined && toName.has(log.placeId) && (photos[log.id]?.length ?? 0) > 0;
+
+/**
  * How many photos `logs` put on the list: counts of things to do count photos
  * (spec/features/photo-import.md, "After import"). A listed log without photos counts once, so
  * the list stays reachable.
@@ -73,9 +85,16 @@ function photoCount(logs: readonly Log[], photos: PhotosByLog): number {
   return logs.reduce((n, l) => n + Math.max(1, photos[l.id]?.length ?? 0), 0);
 }
 
-/** How many photos are on the to-do list: those, and the estimated ones not yet confirmed. */
-export const todoCount = (logs: readonly Log[], photos: PhotosByLog) =>
-  logs.reduce((n, l) => n + (onList(l) ? Math.max(1, photos[l.id]?.length ?? 0) : estimatedIn(photos[l.id] ?? []).length), 0);
+/**
+ * How many photos are on the to-do list: those, the estimated ones not yet confirmed, and those at
+ * places to name. A photo counts once, whatever else its log is listed for.
+ */
+export const todoCount = (logs: readonly Log[], photos: PhotosByLog, toName: ReadonlySet<PlaceId>) =>
+  logs.reduce((n, l) => {
+    const own = photos[l.id] ?? [];
+    if (atPlaceToName(l, toName, photos)) return n + own.length;
+    return n + (onList(l) ? Math.max(1, own.length) : estimatedIn(own).length);
+  }, 0);
 
 /**
  * The to-do list (spec/features/photo-import.md, "After import", "Dealing with the to-do list"):
@@ -83,10 +102,12 @@ export const todoCount = (logs: readonly Log[], photos: PhotosByLog) =>
  * group in time order, and the photos it placed by estimate. With `actions` each row has what to
  * do about it; without, the list is for reading.
  */
-export function TodoList({ tripName, logs, places, photos, locations, actions, onBack }: {
+export function TodoList({ tripName, logs, places, toName, photos, locations, actions, onBack }: {
   tripName: string;
   logs: Log[];
   places: readonly Place[];
+  /** The places that wait for a name, in the order of their first visits. */
+  toName: readonly Place[];
   photos: PhotosByLog;
   /** What this device lets an import know of locations, which words the reason for a removed one. */
   locations: PhotoLocations;
@@ -99,7 +120,16 @@ export function TodoList({ tripName, logs, places, photos, locations, actions, o
     [logs],
   );
   const placeById = useMemo(() => new Map(places.map((p) => [p.id, p])), [places]);
-  const total = todoCount(logs, photos);
+  const toNameIds = useMemo(() => new Set(toName.map((p) => p.id)), [toName]);
+  const total = todoCount(logs, photos, toNameIds);
+  // One row per place, with the photos of every log at it and its first visit's day and time.
+  const nameRows = toName.flatMap((place) => {
+    const visits = rows.filter((r) => r.log.placeId === place.id && (photos[r.log.id]?.length ?? 0) > 0);
+    const [first] = visits;
+    if (!first) return [];
+    const shown = visits.flatMap((r) => photos[r.log.id] ?? []).sort((a, b) => a.time.instant - b.time.instant);
+    return [{ place, first, shown }];
+  });
   // The log a place is being chosen for, from "Give it a place".
   const [placing, setPlacing] = useState<LogId>();
   const pick = actions?.controls.pick;
@@ -167,7 +197,7 @@ export function TodoList({ tripName, logs, places, photos, locations, actions, o
                             {key === "time-from-file" && (
                               <>
                                 <button type="button" className="primary" disabled={actions.waiting} onClick={() => { actions.onConfirmTime(log.id); }}>Time is right</button>
-                                <button type="button" className="secondary" disabled={actions.waiting} onClick={() => { actions.onEditTime(log.id); }}>Edit time</button>
+                                <button type="button" className="secondary" disabled={actions.waiting} onClick={() => { actions.onEditLog(log.id); }}>Edit time</button>
                               </>
                             )}
                             {key === "estimated" && (
@@ -183,6 +213,37 @@ export function TodoList({ tripName, logs, places, photos, locations, actions, o
             </section>
           );
         })}
+        {nameRows.length > 0 && (
+          <section className="todo-group">
+            <h3>{`Name places · ${String(nameRows.reduce((n, r) => n + r.shown.length, 0))}`}</h3>
+            <ul>
+              {nameRows.map(({ place, first, shown }) => {
+                const own = photos[first.log.id] ?? [];
+                return (
+                  <li key={place.id} className="todo-row">
+                    <PhotoMosaic photos={shown} />
+                    <span className="todo-text">
+                      <span className="todo-day">
+                        <span className="day-dot" style={{ background: dayColor(first.day) }} aria-hidden="true" />
+                        {`Day ${String(first.day)} · ${first.date}`}
+                      </span>
+                      <span className="todo-time">{formatTimes(first.log.time, own[own.length - 1]?.time ?? first.log.time)}</span>
+                      <span className="todo-why">Several places nearby</span>
+                      {actions && (
+                        <span className="todo-actions">
+                          {(place.candidates ?? []).map((c) => (
+                            <button key={c.providerId} type="button" className="secondary" disabled={actions.waiting} onClick={() => { actions.onNameFromCandidate(place.id, c.providerId); }}>{candidateLabel(c)}</button>
+                          ))}
+                          <button type="button" className="primary" disabled={actions.waiting} onClick={() => { actions.onEditLog(first.log.id); }}>Type a name</button>
+                        </span>
+                      )}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        )}
       </div>
       {actions && placing !== undefined && (
         <ChoosePlace

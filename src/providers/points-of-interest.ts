@@ -1,0 +1,240 @@
+/**
+ * Points of interest (spec/features/map.md, "Map provider", "Points of interest need no key";
+ * spec/features/photo-import.md, "Placing photos"): the named sights, shops, parks and stations near
+ * a point, which name the places an import makes. One role behind one interface: Overpass is the
+ * real one, the fake stands in for it in the end-to-end tests, and the same contract tests run on
+ * both. A second source, such as Google's Places once its terms allow it, is another implementation.
+ */
+import type { PoiCandidate } from "../domain";
+import { giveUpAfter, SERVICE_TIMEOUT_MS } from "./give-up";
+
+export interface PoiOptions {
+  /** The device's language, as a locale such as "en-GB" or "zh-TW". */
+  language: string;
+}
+
+export interface PointsOfInterest {
+  /**
+   * Named points of interest within 75 m of `point`, and the areas the point lies in (at 0 m); an
+   * empty list when there are none. Rejects with an error named "AbortError" once `signal` aborts,
+   * and with an error when the service fails or does not answer.
+   */
+  near(point: { lat: number; lng: number }, options: PoiOptions, signal: AbortSignal): Promise<PoiCandidate[]>;
+}
+
+const OVERPASS = "https://overpass-api.de/api/interpreter";
+/** How far from the point to look, in metres. */
+const RADIUS_METERS = 75;
+/** Tag keys that make a named thing a point of interest, in the order its kind is read from them. */
+const KIND_KEYS = ["amenity", "tourism", "shop", "leisure", "historic"] as const;
+/** Tags that make a thing one by their value: stations, which have no key of their own. */
+const KIND_TAGS = [["railway", "station"], ["public_transport", "station"]] as const;
+
+/**
+ * One query for what is near and what the point lies in. Only the point and the distance are sent:
+ * names are chosen on the device, so the query is the same in any language.
+ */
+function query({ lat, lng }: { lat: number; lng: number }): string {
+  const filters = [...KIND_KEYS.map((k) => `["${k}"]`), ...KIND_TAGS.map(([k, v]) => `["${k}"="${v}"]`)];
+  const near = filters.map((f) => `  nwr(around:${String(RADIUS_METERS)},${String(lat)},${String(lng)})["name"]${f};`);
+  const within = filters.map((f) => `  area.here["name"]${f};`);
+  // `out tags geom` gives the shape of each way and relation, which the distance is measured to.
+  return [
+    "[out:json][timeout:8];",
+    "(", ...near, ");",
+    "out tags geom;",
+    `is_in(${String(lat)},${String(lng)})->.here;`,
+    "(", ...within, ");",
+    "out tags;",
+  ].join("\n");
+}
+
+type Json = Record<string, unknown>;
+const isObject = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v);
+const text = (o: Json, key: string): string | undefined => (typeof o[key] === "string" && o[key] !== "" ? o[key] : undefined);
+const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+
+/** The tag that says what kind of point of interest a thing is, or undefined when it is none. */
+function kindOf(tags: Json): string | undefined {
+  for (const key of KIND_KEYS) {
+    const value = text(tags, key);
+    if (value !== undefined) return `${key}=${value}`;
+  }
+  const station = KIND_TAGS.find(([k, v]) => tags[k] === v);
+  return station && `${station[0]}=${station[1]}`;
+}
+
+/**
+ * The name in the device's language when the data has one, otherwise the thing's own, as the map's
+ * labels are (spec/features/map.md, "Labels in the device's language"): the locale's own tag, for
+ * Chinese its script's, then the language's, then `name`.
+ */
+function nameIn(tags: Json, locale: string): string | undefined {
+  const [primary = ""] = locale.split("-");
+  const keys = [`name:${locale}`, ...(primary.toLowerCase() === "zh" ? [`name:zh-${scriptOf(locale) ?? ""}`] : []), `name:${primary}`, "name"];
+  for (const key of keys) {
+    const name = text(tags, key);
+    if (name !== undefined) return name;
+  }
+  return undefined;
+}
+
+/** "Hant" for "zh-TW", "Hans" for "zh-CN": the script the locale is written in. */
+function scriptOf(locale: string): string | undefined {
+  try {
+    return new Intl.Locale(locale).maximize().script;
+  } catch {
+    return undefined;
+  }
+}
+
+interface Spot {
+  lat: number;
+  lon: number;
+}
+
+/** Every vertex of a way's `geometry`, or of the ways of a relation's members, as lines of points. */
+function linesOf(element: Json): Spot[][] {
+  const line = (geometry: unknown): Spot[] =>
+    Array.isArray(geometry) ? (geometry as unknown[]).flatMap((g) => (isObject(g) && finite(g.lat) && finite(g.lon) ? [{ lat: g.lat, lon: g.lon }] : [])) : [];
+  if (Array.isArray(element.members)) {
+    return (element.members as unknown[]).flatMap((m) => {
+      if (!isObject(m)) return [];
+      const own = m.type === "node" && finite(m.lat) && finite(m.lon) ? [[{ lat: m.lat, lon: m.lon }]] : [];
+      return [...own, line(m.geometry)];
+    });
+  }
+  if (element.geometry !== undefined) return [line(element.geometry)];
+  return finite(element.lat) && finite(element.lon) ? [[{ lat: element.lat, lon: element.lon }]] : [];
+}
+
+const METERS_PER_DEGREE = 111_195;
+
+/** Metres from `from` to the nearest point of any line, reading a line of one point as that point. */
+function distanceTo(from: { lat: number; lng: number }, lines: Spot[][]): number | undefined {
+  // Flat, around the point: right to well under a metre over a few dozen metres.
+  const east = Math.cos((from.lat * Math.PI) / 180) * METERS_PER_DEGREE;
+  const flat = (s: Spot) => ({ x: (s.lon - from.lng) * east, y: (s.lat - from.lat) * METERS_PER_DEGREE });
+  let best: number | undefined;
+  for (const line of lines) {
+    const points = line.map(flat);
+    for (const [i, a] of points.entries()) {
+      const b = points[i + 1] ?? a;
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const length = dx * dx + dy * dy;
+      const t = length === 0 ? 0 : Math.max(0, Math.min(1, -(a.x * dx + a.y * dy) / length));
+      const meters = Math.hypot(a.x + t * dx, a.y + t * dy);
+      if (best === undefined || meters < best) best = meters;
+    }
+  }
+  return best;
+}
+
+/** Overpass numbers the area of a way from 2 400 000 000 and of a relation from 3 600 000 000. */
+function areaOwner(id: number): string | undefined {
+  if (id >= 3_600_000_000) return `R${String(id - 3_600_000_000)}`;
+  if (id >= 2_400_000_000) return `W${String(id - 2_400_000_000)}`;
+  return undefined;
+}
+
+const OBJECT_LETTERS: Record<string, string> = { node: "N", way: "W", relation: "R" };
+
+/** "N123", "W45", "R6": an element's type and number, as the identifier writes them. */
+function objectId(type: unknown, id: number): string | undefined {
+  const letter = typeof type === "string" ? OBJECT_LETTERS[type] : undefined;
+  return letter && `${letter}${String(id)}`;
+}
+
+/**
+ * The candidates in Overpass's answer. The answer comes from outside the app, so its shape is
+ * checked, not trusted; an answer that says its query failed on Overpass's side is a failure, not
+ * what had been found by then.
+ */
+function candidatesIn(body: unknown, point: { lat: number; lng: number }, language: string): PoiCandidate[] {
+  if (!isObject(body) || !Array.isArray(body.elements)) throw new Error("Overpass's answer has no list of elements");
+  if (typeof body.remark === "string") throw new Error(`Overpass: ${body.remark}`);
+  const found = new Map<string, PoiCandidate>();
+  for (const element of body.elements as unknown[]) {
+    if (!isObject(element) || !isObject(element.tags) || !finite(element.id)) continue;
+    const kind = kindOf(element.tags);
+    const name = nameIn(element.tags, language);
+    if (kind === undefined || name === undefined) continue;
+    // An area is one the point lies in: its owner's identifier, at 0 m.
+    const owner = element.type === "area" ? areaOwner(element.id) : objectId(element.type, element.id);
+    const meters = element.type === "area" ? 0 : distanceTo(point, linesOf(element));
+    if (owner === undefined || meters === undefined) continue;
+    const providerId = `osm:${owner}`;
+    // A way the point lies in comes twice, as itself and as its area: the nearer, which is 0, stands.
+    const seen = found.get(providerId);
+    if (!seen || meters < seen.distanceMeters) found.set(providerId, { name, tag: kind, distanceMeters: meters, providerId });
+  }
+  return [...found.values()];
+}
+
+/**
+ * Overpass (overpass-api.de), which needs no key. Its public service asks for fair use. `send` is
+ * the browser's fetch, given so tests can answer for it.
+ */
+export function overpass(send: typeof globalThis.fetch = fetch, timeoutMs = SERVICE_TIMEOUT_MS): PointsOfInterest {
+  return {
+    async near(point, options, signal) {
+      const body = await giveUpAfter("Overpass", timeoutMs, signal, async (giveUp) => {
+        const response = await send(OVERPASS, { method: "POST", body: new URLSearchParams({ data: query(point) }), signal: giveUp });
+        if (!response.ok) throw new Error(`Overpass answered ${String(response.status)}: ${(await response.text()).slice(0, 200)}`);
+        return (await response.json()) as unknown;
+      });
+      return candidatesIn(body, point, options.language);
+    },
+  };
+}
+
+interface FakePointsOfInterest extends PointsOfInterest {
+  /** Every ask made, in order. */
+  readonly calls: readonly { point: { lat: number; lng: number }; options: PoiOptions }[];
+  /**
+   * What every later ask finds, answered `afterMs` later. Each ask keeps what was set when it was
+   * made, so a test can make an older one answer after a newer one.
+   */
+  answer(candidates: PoiCandidate[], afterMs?: number): void;
+  /** Every later ask rejects with it; undefined undoes that. */
+  fail(error: Error | undefined): void;
+}
+
+/**
+ * Points of interest with no network, answering what they were told; they find nothing until told
+ * otherwise. They answer on a later turn, never at once, so an ask aborted just after it is made
+ * still rejects, as a real one would.
+ */
+export function fakePointsOfInterest(timeoutMs = SERVICE_TIMEOUT_MS): FakePointsOfInterest {
+  let answer = { candidates: [] as PoiCandidate[], afterMs: 0 };
+  let failure: Error | undefined;
+  const calls: { point: { lat: number; lng: number }; options: PoiOptions }[] = [];
+  return {
+    calls,
+    answer(candidates, afterMs = 0) {
+      answer = { candidates: [...candidates], afterMs };
+    },
+    fail(error) {
+      failure = error;
+    },
+    near(point, options, outer) {
+      calls.push({ point: { lat: point.lat, lng: point.lng }, options });
+      const given = answer, failing = failure;
+      // Given up on as the real one is, so a test can make the service seem not to answer.
+      return giveUpAfter("The lookup", timeoutMs, outer, (signal) => new Promise<PoiCandidate[]>((resolve, reject) => {
+        const aborted = () => { reject(new DOMException("The lookup was aborted.", "AbortError")); };
+        if (signal.aborted) {
+          aborted();
+          return;
+        }
+        signal.addEventListener("abort", aborted, { once: true });
+        setTimeout(() => {
+          signal.removeEventListener("abort", aborted);
+          if (signal.aborted) return;
+          if (failing) reject(failing);
+          else resolve(given.candidates.map((c) => ({ ...c })));
+        }, given.afterMs);
+      }));
+    },
+  };
+}

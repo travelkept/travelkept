@@ -1,9 +1,10 @@
 /** What an import is doing, shown where the timeline would be (spec/features/timeline.md, "Adding to a trip"). */
-export type ImportStage = { kind: "reading"; done: number; total: number } | { kind: "placing" };
+export type ImportStage = { kind: "reading"; done: number; total: number } | { kind: "placing" } | { kind: "naming" };
 
 /**
  * Takes the empty panel's place, or the cards', while photos import: how many files are done, then
- * "Placing photos…" while the photos are placed and saved. Styled as the empty panel, so the screen
+ * "Placing photos…" while the photos are placed and saved, then "Naming places…" while names are
+ * looked up for the new places. Styled as the empty panel, so the screen
  * measures and places it as it does that. The heading is the polite live region, so the change of
  * phase is announced without every count being.
  */
@@ -11,7 +12,7 @@ export function ImportProgress({ stage }: { stage: ImportStage }) {
   const reading = stage.kind === "reading";
   return (
     <section className="empty-panel import-progress">
-      <h2 id="import-progress-title" aria-live="polite">{reading ? "Importing photos" : "Placing photos…"}</h2>
+      <h2 id="import-progress-title" aria-live="polite">{{ reading: "Importing photos", placing: "Placing photos…", naming: "Naming places…" }[stage.kind]}</h2>
       {reading && <p className="import-count">{`${String(stage.done)} of ${String(stage.total)}`}</p>}
       {/* No value while placing: how long that takes is not known. */}
       <progress aria-labelledby="import-progress-title" max={reading ? stage.total : undefined} value={reading ? stage.done : undefined} />

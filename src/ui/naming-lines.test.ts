@@ -1,0 +1,24 @@
+import { describe, expect, it } from "vitest";
+import { namingLines } from "./summary-lines";
+
+// spec/features/photo-import.md, "After import": the summary says how many new places it named from
+// points of interest and how many it left to name; offline, that new places were left unnamed.
+
+describe("namingLines", () => {
+  it("says nothing when no place was asked about", () => {
+    expect(namingLines({ named: 0, toName: 0 })).toEqual([]);
+  });
+
+  it("counts named places and places to name, in the singular and the plural", () => {
+    expect(namingLines({ named: 1, toName: 1 })).toEqual(["Named 1 new place from nearby points of interest", "1 place to name"]);
+    expect(namingLines({ named: 2, toName: 3 })).toEqual(["Named 2 new places from nearby points of interest", "3 places to name"]);
+  });
+
+  it("says the device was offline", () => {
+    expect(namingLines({ named: 0, toName: 0, offline: true })).toEqual(["You were offline, so new places were left unnamed"]);
+  });
+
+  it("leaves a failure to the error notice, keeping what was named before it", () => {
+    expect(namingLines({ named: 1, toName: 0, error: new Error("down") })).toEqual(["Named 1 new place from nearby points of interest"]);
+  });
+});

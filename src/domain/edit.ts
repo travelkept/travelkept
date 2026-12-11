@@ -204,7 +204,8 @@ function renamed(places: Place[], placeId: PlaceId, name: string | undefined): P
   return places.map((p) => {
     if (p.id !== placeId) return p;
     const rest = omit(p, "name");
-    return text ? { ...rest, name: text } : rest;
+    // Naming a place takes it off the to-do list; an empty name leaves it as it was, still to name.
+    return text ? { ...omit(rest, "candidates"), name: text } : rest;
   });
 }
 

@@ -3,7 +3,7 @@ import type { PhotoLocations } from "../platform";
 import { useEffect, useId, useRef } from "react";
 import { ErrorDetails, errorReport } from "./ErrorNotice";
 import type { ImportOutcome } from "./run-import";
-import { asideLines } from "./summary-lines";
+import { asideLines, namingLines } from "./summary-lines";
 
 const photos = (n: number) => `${String(n)} ${plural(n, "photo", "photos")}`;
 
@@ -51,7 +51,7 @@ export function ImportSummary({ outcome, locations, todo, onClose, onOpenTodo }:
     { count: summary.estimated, title: "estimated", detail: "Placed where the adjacent photos were", kind: "estimated" },
     { count: summary.toPlace, title: "not placed", detail: "Please check the to-do list for more details", kind: "to-place" },
   ].filter((r) => r.count > 0);
-  const aside = asideLines(outcome);
+  const aside = [...asideLines(outcome), ...namingLines(outcome.naming)];
 
   return (
     <div className="scrim">
@@ -79,6 +79,12 @@ export function ImportSummary({ outcome, locations, todo, onClose, onOpenTodo }:
           <p className="summary-note">
             {strippedNote(locations, strippedCount)}
           </p>
+        )}
+        {outcome.naming.error !== undefined && (
+          <div className="not-imported">
+            <p>{errorReport("Couldn't look up names for new places", outcome.naming.error).summary}</p>
+            <ErrorDetails report={errorReport("Couldn't look up names for new places", outcome.naming.error)} />
+          </div>
         )}
         {outcome.readErrors.length > 0 && (
           <div className="not-imported">

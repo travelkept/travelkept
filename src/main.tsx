@@ -6,7 +6,7 @@ import type { LogId, PlaceId, TripId } from "./domain";
 import {
   browserUpdates, canDrawMap, deviceLanguage, deviceStorageTop, deviceZone, isOnline, keepStorage, labelLanguages, noUpdates, photoLocations, readyUpdates, saveDownload, watchInstallOffers,
 } from "./platform";
-import { fakePlaceSearch, fakeReverseGeocoder, openFreeMap, photon, photonReverse, plainMap, readPhoto, writeCopy, zoneAt } from "./providers";
+import { fakePlaceSearch, fakePointsOfInterest, fakeReverseGeocoder, openFreeMap, overpass, photon, photonReverse, plainMap, readPhoto, writeCopy, zoneAt } from "./providers";
 import { TripStore, deviceFolder } from "./storage";
 import { App, errorReport, type MapSetup, type Start } from "./ui";
 
@@ -47,7 +47,10 @@ const map: MapSetup = {
 const E2E_TIMEOUT_MS = 3000;
 const placeSearch = e2e ? fakePlaceSearch([], E2E_TIMEOUT_MS) : photon();
 const reverseGeocoder = e2e ? fakeReverseGeocoder(undefined, E2E_TIMEOUT_MS) : photonReverse();
-if (e2e) Object.assign(window, { placeSearch, reverseGeocoder });
+// Points of interest, which name the places an import makes, are Overpass's, and in e2e mode a
+// fake the same way.
+const pointsOfInterest = e2e ? fakePointsOfInterest(E2E_TIMEOUT_MS) : overpass();
+if (e2e) Object.assign(window, { placeSearch, reverseGeocoder, pointsOfInterest });
 
 async function load(): Promise<Start> {
   // Development builds show the demo trip at "/?demo", leaving "/" to the device's own trips so
@@ -77,6 +80,7 @@ async function load(): Promise<Start> {
       newIds: () => ({ place: crypto.randomUUID() as PlaceId, log: crypto.randomUUID() as LogId }),
       placeSearch,
       reverseGeocoder,
+      pointsOfInterest,
       language: deviceLanguage(),
       isOnline,
       zoneAt,
