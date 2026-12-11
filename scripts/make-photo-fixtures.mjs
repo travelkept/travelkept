@@ -31,6 +31,12 @@
 //                                                                         little more than one step of a
 //                                                                         visit away, at the same place
 //
+// One more is left out for reading a large photo (spec/features/photo-import.md, "Reading
+// metadata"): its long edge is over 2048 and it is turned by its orientation, so the copy is
+// reduced and turned upright together, 1365 or 1366 wide and 2048 high, red at its top right.
+//
+//   17:00  large-rotated.jpg      spot B, 3000x2000, orientation 6        placed: its own log when selected alone
+//
 // Three more files are left out of the whole set, for choosing photos (spec/features/photo-import.md,
 // "Choosing photos"): a file is a photo when the browser calls it an image or its first bytes name
 // an image format, and anything else is skipped and counted, never read.
@@ -249,6 +255,12 @@ const cases = [
     bytes: withExif(quarteredJpeg(300, 200), { "0th": { [piexif.ImageIFD.Orientation]: 6 }, GPS: spotB, Exif: takenWithZone("16:10:00") }),
     coords: "present", captureTime: true, zoneOffset: true, width: 300, height: 200, orientation: 6,
     outcome: "placed", todo: [], localTime: "2026-10-01 16:10:00", zone: "+08:00", zoneSource: "metadata", spot: "B", log: "B",
+  },
+  {
+    file: "large-rotated.jpg",
+    bytes: withExif(quarteredJpeg(3000, 2000), { "0th": { [piexif.ImageIFD.Orientation]: 6 }, GPS: spotB, Exif: takenWithZone("17:00:00") }),
+    coords: "present", captureTime: true, zoneOffset: true, width: 3000, height: 2000, orientation: 6, wholeSet: false,
+    outcome: "placed", todo: [], localTime: "2026-10-01 17:00:00", zone: "+08:00", zoneSource: "metadata", spot: "B", log: "large-rotated",
   },
   {
     file: "gps-zeroed.jpg",
