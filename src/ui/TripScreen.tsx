@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
-import { routeSegments, timeline, type Log, type LogId, type MapView, type Place, type PlaceId } from "../domain";
+import { routeSegments, timeline, type ImportFrame, type Log, type LogId, type MapView, type Place, type PlaceId } from "../domain";
 import { DesktopCard } from "./DesktopCard";
 import type { DroppedItem } from "./dropped-files";
 import { Menu } from "./Menu";
@@ -92,9 +92,11 @@ function useArrangement(screen: RefObject<HTMLElement | null>): Arrangement {
  * `tools` are the trip's actions, shown over the map. `back`, the way to the trip list, and `menu` sit beside the trip's title. `panel`, such as the to-do list, takes the
  * timeline's place while it is open: beside the map on a desktop, over everything on a phone.
  */
-export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, add }: {
+export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, add, frame }: {
   trip: TripView;
   add?: AddActions | undefined;
+  /** What an import just left: the map frames its places and its first log becomes current. */
+  frame?: ImportFrame | undefined;
   tools?: ReactNode;
   menu?: ReactNode;
   panel?: ReactNode;
@@ -179,6 +181,15 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
     setOpenId(undefined);
     setScrollTo(id);
   }, []);
+
+  // A new frame makes its log current as from the timeline: the map is already fitted to it, so
+  // it stays put (spec/features/timeline.md, "Following the map").
+  const framed = useRef<ImportFrame | undefined>(undefined);
+  useEffect(() => {
+    if (!frame || framed.current === frame) return;
+    framed.current = frame;
+    goTo(frame.log);
+  }, [frame, goTo]);
 
   const arrangement = useArrangement(screen);
   const isList = arrangement === "list";
@@ -321,6 +332,7 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
 
       <TripMap
         pins={pins}
+        frame={frame?.places}
         segments={segments}
         current={(open ?? current)?.entry.log}
         follow={!chosenOnMap}

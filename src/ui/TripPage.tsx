@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { addPlaceLog, timeline, type LogId, type Photo, type PlaceId } from "../domain";
+import { addPlaceLog, importFrame, timeline, type ImportFrame, type LogId, type Photo, type PlaceId } from "../domain";
 import { promptInstall, type PhotoLocations } from "../platform";
 import type { ReadPhoto } from "../providers";
 import type { TripStore } from "../storage";
@@ -60,6 +60,8 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
   const [trip, setTrip] = useState(opened);
   const [progress, setProgress] = useState<{ done: number; total: number } | undefined>();
   const [outcome, setOutcome] = useState<ImportOutcome | undefined>();
+  // What the map shows while the summary is open; one object per import, so it applies once.
+  const [frame, setFrame] = useState<ImportFrame | undefined>();
   // What this device lets an import know of locations: asked at each import and each opening of
   // the to-do list, never remembered, so a change in Android's settings shows at once.
   const [locations, setLocations] = useState<PhotoLocations | undefined>();
@@ -104,6 +106,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
       setTrip({ file: { ...trip.file, contents: result.contents }, photos });
       // An import takes far longer than the app's answer, so this does not hold the summary back.
       setLocations(await services.photoLocations());
+      setFrame(importFrame(contents, result.contents, result.newPhotoIds));
       setOutcome(result);
     } catch (e) {
       // The trip as saved is unchanged, so the screen keeps showing it as it was.
@@ -217,6 +220,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
         panel={panel}
         back={back}
         add={add}
+        frame={frame}
         overlay={addingPlace ? (controls) => (
           <AddPlace
             contents={contents}
@@ -246,9 +250,10 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
           outcome={outcome}
           locations={locations ?? "lost-on-this-device"}
           todo={addsTodo(outcome.contents.logs, outcome.contents.photos, (id) => outcome.copies.has(id)) ? todo : 0}
-          onClose={() => { setOutcome(undefined); }}
+          onClose={() => { setOutcome(undefined); setFrame(undefined); }}
           onOpenTodo={() => {
             setOutcome(undefined);
+            setFrame(undefined);
             setShowTodo(true);
           }}
         />

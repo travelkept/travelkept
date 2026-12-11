@@ -436,7 +436,9 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
    (spec/features/timeline.md, "Layout"). */
 @media (max-width: 899px) {
   .trip-bar { left: 12px; right: 12px; transform: none; justify-content: space-between; padding: 0; border-radius: 0; background: transparent; }
-  .trip-title { flex: 1; min-width: 0; text-align: center; text-shadow: 0 0 4px #fff, 0 0 8px #fff, 0 0 12px #fff; }
+  /* The name and dates sit on a faint frosted pill the size of the text, centred between the
+     buttons by auto margins, so the map still fills the screen. */
+  .trip-title { flex: 0 1 auto; min-width: 0; margin: 0 auto; padding: 4px 12px; text-align: center; border-radius: 14px; background: rgba(255, 255, 255, 0.78); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12); }
   .trip-title h1 { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
   .trip-bar .back-button, .trip-bar .trip-menu-button { width: 44px; height: 44px; border-radius: 22px; background: var(--surface); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18); }
   .trip-tools { top: 68px; }
@@ -444,6 +446,7 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
   /* The map runs under the cards, so its attribution sits just above them. */
   .map:not(.compact) .maplibregl-ctrl-bottom-right { bottom: calc(var(--strip-height, 240px) + 16px); }
   .trip:has(.empty-panel) .map .maplibregl-ctrl-bottom-right { bottom: var(--strip-height, 240px); }
-  .strip .day-head, .strip h2 { text-shadow: 0 0 4px #fff, 0 0 8px #fff; }
+  /* Each day's heading has the same pill, hugging its text. */
+  .strip .day-head { align-self: flex-start; padding: 3px 10px; border-radius: 12px; background: rgba(255, 255, 255, 0.78); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12); }
   .map .maplibregl-ctrl-attrib.maplibregl-compact:not(.maplibregl-compact-show) { background: transparent; opacity: 0.45; }
 }

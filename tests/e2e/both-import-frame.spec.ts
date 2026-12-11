@@ -185,8 +185,8 @@ test("pans to a log made current after the frame, at the zoom the frame chose", 
   await makeCurrent(page, "temple");
 
   await expectInView(page, "Temple");
-  await settledCentre(pin(page, "Temple"));
-  expect((await apart(page, spotA, spotB)) / framed, "the zoom is kept").toBeCloseTo(1, 1);
+  // Read until the flight has landed: a long flight eases out and back in to the same zoom.
+  await expect.poll(async () => (await apart(page, spotA, spotB)) / framed, { message: "the zoom is kept", timeout: 10_000 }).toBeCloseTo(1, 1);
 });
 
 test("keeps the framed current place in view when the window is resized", async ({ page }) => {

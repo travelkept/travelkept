@@ -24,6 +24,8 @@ export interface ImportOutcome {
   contents: TripContents;
   /** The stored copy of each new photo. */
   copies: Map<PhotoId, Blob>;
+  /** The photos the import added, as opposed to ones it moved or found already in the trip. */
+  newPhotoIds: PhotoId[];
 }
 
 export interface ImportDeps {
@@ -97,5 +99,6 @@ export async function runImport(files: File[], deps: ImportDeps): Promise<Import
     strippedCount: added.filter((p) => p.coords.kind === "stripped").length,
     contents: result.contents,
     copies,
+    newPhotoIds: result.newPhotoIds,
   };
 }
