@@ -107,13 +107,14 @@ export class TripStore {
    * Files no record names are left alone.
    */
   async correctNames(contents: TripContents): Promise<void> {
+    const dir = `${contents.trip.id}/photos`;
+    // NOTE: a listing, rename or removal that fails is left for the next open. The name is only
+    // stale, the photo is still found by its hash, so it must not turn a loaded trip into a failed open.
+    const names = await this.folder.list(dir).catch((): string[] => []);
     for (const photo of contents.photos) {
-      const dir = `${photo.tripId}/photos`;
       const want = `${photoBaseName(photo)}.jpg`;
-      // NOTE: a rename or removal that fails is left for the next open. The name is only stale, the
-      // photo is still found by its hash, so it must not turn a loaded trip into a failed open.
       try {
-        const found = findPhotoFiles(await this.folder.list(dir), photo).filter((n) => n.endsWith(".jpg"));
+        const found = findPhotoFiles(names, photo).filter((n) => n.endsWith(".jpg"));
         const keep = found.includes(want) ? want : found[0];
         if (keep === undefined) continue;
         if (keep !== want) await this.folder.rename(`${dir}/${keep}`, `${dir}/${want}`);
