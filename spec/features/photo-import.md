@@ -45,7 +45,12 @@ Import starts from the trip's add menu, or the empty trip's "Import photos" ([ti
   reaches the browser, which would otherwise open the file in place of the app.
 - A drop with no photos in it, such as an empty folder, still ends with the summary, saying that
   nothing was imported and how many files were skipped.
-- The progress ("Importing 3 of 12") counts every file chosen or dropped, skipped ones too.
+- While the import runs, the trip screen it was started from shows its progress where the
+  timeline would be ([timeline.md](timeline.md), "Adding to a trip"): "Importing photos", how many
+  files are done ("3 of 12") and a bar, then "Placing photos…" while the photos are placed and
+  saved. The count counts every file chosen or dropped, skipped ones too. A few photos are read at
+  once, each reduced as it is decoded, so large photos import quickly without holding many in
+  memory.
 
 ## Reading metadata
 
@@ -178,7 +183,8 @@ Import ends by saying what happened, not with a silent result.
   left to place, only duplicates, or nothing read) leaves the map and the current log as they
   were. The plain drawing shown without WebGL always shows every place, so it has nothing to
   frame.
-- **A to-do list**, reachable at any time from the trip page, of what the user should look at:
+- **A to-do list**, reachable at any time from the trip page except while photos import
+  ([timeline.md](timeline.md), "Adding to a trip"), of what the user should look at:
   - photos with no place, where the app could not estimate one;
   - photos whose time came from the file rather than the photo;
   - once the map provider exists, visits with several candidate places to choose from.

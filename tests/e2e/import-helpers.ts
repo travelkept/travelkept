@@ -160,36 +160,81 @@ export async function chooseImport(page: Page, paths: string[]): Promise<void> {
   await picker.setFiles(paths);
 }
 
+// ---- An import's progress (spec/features/timeline.md, "Adding to a trip"; photo-import.md,
+// "Choosing photos"). While photos import, a panel takes the place of the empty panel, or of the
+// cards: a heading "Importing photos", how many files are done ("58 of 100") and a bar, a
+// progressbar named "Importing photos"; then the heading "Placing photos…" until the summary opens.
+
+/** The import's progress: the block around its heading that holds its bar. */
+export const importProgress = (page: Page) =>
+  page
+    .getByRole("heading", { name: /^(Importing photos|Placing photos…)$/ })
+    .locator("xpath=ancestor::*[.//progress or .//*[@role='progressbar']][1]");
+/** The bar while files are read, named "Importing photos". */
+export const progressBar = (page: Page) => page.getByRole("progressbar", { name: "Importing photos" });
+/** "58 of 100" in the progress panel. */
+export const progressCount = (page: Page) => importProgress(page).getByText(/^\d+ of \d+$/);
+
 /**
  * Checks that adding waits while the trip has work running or "Add a place" is open: the empty
  * trip's button and link wait; with a log, the phone's "+" is hidden and the desktop's Add waits.
+ * While photos import into an empty trip, the import's progress has the empty panel's place and
+ * nothing else offers adding.
  */
 export async function expectAddingWaits(page: Page): Promise<void> {
-  if ((await emptyPanel(page).count()) > 0) {
-    await expect(emptyImport(page)).toBeDisabled();
-    await expect(emptyAddPlace(page)).toBeDisabled();
-  } else if (test.info().project.name === "phone") await expect(addControl(page)).toBeHidden();
-  else await expect(addControl(page)).toBeDisabled();
+  const phone = test.info().project.name === "phone";
+  const add = addControl(page);
+  await expect
+    .poll(
+      async () => {
+        if (await emptyPanel(page).isVisible()) return (await emptyImport(page).isDisabled()) && (await emptyAddPlace(page).isDisabled());
+        const addShown = (await add.count()) > 0 && (await add.isVisible());
+        if (phone) return !addShown;
+        if (!addShown) return await importProgress(page).isVisible();
+        return await add.isDisabled();
+      },
+      { message: "adding waits" },
+    )
+    .toBe(true);
 }
 
-/** Starts recording every "Importing N of M" text shown, which can be gone before a test could look for it. */
+/**
+ * Starts recording, in order, every state of the import's progress shown: "N of M" while files
+ * are read and "Placing photos…" after, since a step can be gone before a test could look for it.
+ * Also records any "Importing N of M" text anywhere, which no longer exists.
+ */
 export async function watchProgress(page: Page): Promise<void> {
   await page.evaluate(() => {
     const seen: string[] = [];
-    Object.assign(window, { progressSeen: seen });
-    new MutationObserver(() => {
-      const match = /Importing \d+ of \d+/.exec(document.body.innerText);
-      if (match && seen.at(-1) !== match[0]) seen.push(match[0]);
-    }).observe(document.body, { childList: true, subtree: true, characterData: true });
+    const chip: string[] = [];
+    Object.assign(window, { progressSeen: seen, progressChip: chip });
+    const look = () => {
+      const old = /Importing \d+ of \d+/.exec(document.body.innerText);
+      if (old && chip.at(-1) !== old[0]) chip.push(old[0]);
+      for (const bar of document.querySelectorAll("progress, [role=progressbar]")) {
+        let panel: Element | null = bar;
+        while (panel && !/Importing photos|Placing photos…/.test((panel as HTMLElement).innerText)) panel = panel.parentElement;
+        if (!panel) continue;
+        const text = (panel as HTMLElement).innerText;
+        const count = /(?:^|\s)(\d+ of \d+)(?:\s|$)/.exec(text);
+        const state = text.includes("Placing photos…") ? "Placing photos…" : count?.[1];
+        if (state !== undefined && seen.at(-1) !== state) seen.push(state);
+      }
+    };
+    new MutationObserver(look).observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true });
   });
 }
 
-/** Every "Importing N of M" seen since `watchProgress`. */
-export const progressSeen = (page: Page): Promise<string[]> => page.evaluate(() => (window as unknown as { progressSeen: string[] }).progressSeen);
+/** Every state of the progress seen since `watchProgress`: "N of M" and "Placing photos…", in order. */
+export const progressStates = (page: Page): Promise<string[]> => page.evaluate(() => (window as unknown as { progressSeen: string[] }).progressSeen);
+/** Every "N of M" seen since `watchProgress`. */
+export const progressSeen = async (page: Page): Promise<string[]> => (await progressStates(page)).filter((s) => s !== "Placing photos…");
+/** Every "Importing N of M" text, the small chip that is no more, seen since `watchProgress`. */
+export const oldProgressSeen = (page: Page): Promise<string[]> => page.evaluate(() => (window as unknown as { progressChip: string[] }).progressChip);
 
 /**
  * Imports `paths` through the file picker, from the empty trip's "Import photos" or the add menu,
- * and returns every "Importing N of M" text shown on the way.
+ * and returns every "N of M" the progress showed on the way.
  */
 export async function importFiles(page: Page, paths: string[]): Promise<string[]> {
   await watchProgress(page);
@@ -362,4 +407,61 @@ export const holdReads = (page: Page) =>
 export const releaseReads = (page: Page) =>
   page.evaluate(() => {
     (window as unknown as { releaseReads: () => void }).releaseReads();
+  });
+
+/**
+ * Holds the browser's decoding of pictures (createImageBitmap) once `holdDecodes` is called, as a
+ * slow device would, letting through as many as `allowDecodes` says, so an import stays at a
+ * count the test can look at. Reading files' bytes is not held. It stands in for the browser's
+ * decoder, not for any of the app's code.
+ */
+export async function installDecodeGate(page: Page) {
+  await page.addInitScript(() => {
+    let held = false;
+    let allowed = 0;
+    const waiters: (() => void)[] = [];
+    const wake = () => {
+      while (waiters.length > 0 && (!held || allowed > 0)) {
+        if (held) allowed -= 1;
+        waiters.shift()?.();
+      }
+    };
+    Object.assign(window, {
+      holdDecodes: () => {
+        held = true;
+        allowed = 0;
+      },
+      allowDecodes: (n: number) => {
+        allowed += n;
+        wake();
+      },
+      releaseDecodes: () => {
+        held = false;
+        wake();
+      },
+    });
+    const wait = () => {
+      if (!held) return Promise.resolve();
+      if (allowed > 0) {
+        allowed -= 1;
+        return Promise.resolve();
+      }
+      return new Promise<void>((resolve) => waiters.push(resolve));
+    };
+    const original = window.createImageBitmap.bind(window) as (...args: unknown[]) => Promise<ImageBitmap>;
+    Object.assign(window, { createImageBitmap: (...args: unknown[]) => wait().then(() => original(...args)) });
+  });
+}
+
+export const holdDecodes = (page: Page) =>
+  page.evaluate(() => {
+    (window as unknown as { holdDecodes: () => void }).holdDecodes();
+  });
+export const allowDecodes = (page: Page, n: number) =>
+  page.evaluate((count) => {
+    (window as unknown as { allowDecodes: (n: number) => void }).allowDecodes(count);
+  }, n);
+export const releaseDecodes = (page: Page) =>
+  page.evaluate(() => {
+    (window as unknown as { releaseDecodes: () => void }).releaseDecodes();
   });

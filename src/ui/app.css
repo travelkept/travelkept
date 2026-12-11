@@ -211,7 +211,17 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 .drop-overlay { position: fixed; z-index: 10; inset: 0; display: grid; place-content: center; box-sizing: border-box; border: 3px dashed var(--current); background: rgba(13, 148, 136, 0.15); }
 .drop-overlay span { padding: 14px 22px; border-radius: 14px; background: var(--surface); color: var(--ink); font-size: 18px; font-weight: 600; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18); }
 .summary:focus { outline: none; }
-.progress { margin: 0; padding: 6px 12px; border-radius: 14px; background: rgba(255, 255, 255, 0.92); font-size: 13px; }
+/* An import's progress, in the empty panel's place. */
+.import-count { margin: 0; text-align: center; font-size: 15px; color: var(--muted); }
+.import-progress progress { width: 100%; height: 8px; appearance: none; border: 0; border-radius: 4px; background: #e4e4e0; overflow: hidden; }
+.import-progress progress::-webkit-progress-bar { background: #e4e4e0; }
+.import-progress progress::-webkit-progress-value { background: var(--current); border-radius: 4px; }
+.import-progress progress::-moz-progress-bar { background: var(--current); }
+.import-progress progress:indeterminate { background: linear-gradient(90deg, #e4e4e0 0 30%, var(--current) 30% 60%, #e4e4e0 60%) 0 0 / 200% 100%; animation: import-placing 1.2s linear infinite; }
+/* Chromium draws its own track over the element's background unless told not to. */
+.import-progress progress:indeterminate::-webkit-progress-bar { background: transparent; }
+@keyframes import-placing { to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .import-progress progress:indeterminate { animation: none; } }
 
 /* The to-do list (spec/features/photo-import.md, "After import"): over everything on a phone. */
 .todo { position: absolute; z-index: 4; inset: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); align-content: start; gap: 8px; padding: 16px 16px 0; background: var(--surface); }

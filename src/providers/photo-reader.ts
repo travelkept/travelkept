@@ -22,6 +22,7 @@ const LONG_EDGE = 2048;
 const QUALITY = 0.85;
 
 interface Exif {
+  Orientation?: unknown;
   DateTimeOriginal?: unknown;
   OffsetTimeOriginal?: unknown;
   GPSLatitude?: unknown;
@@ -38,12 +39,26 @@ export async function readPhoto(file: File): Promise<ReadPhoto> {
   }
   const bytes = new Uint8Array(await file.arrayBuffer());
 
+  // Formats a browser may not open are named from the signature before anything else is read.
+  const format = unsupportedFormat(bytes);
+
+  // Read before decoding, for the photo's orientation. A failure here only means the size is
+  // unknown, so the photo is decoded whole as before; it surfaces below as it always did.
+  const parse = async () => ((await exifr.parse(bytes, { translateValues: false, reviveValues: false })) as Exif | undefined) ?? {};
+  let early: { exif: Exif } | { failure: unknown } | undefined;
+  if (format === undefined) {
+    try {
+      early = { exif: await parse() };
+    } catch (failure) {
+      early = { failure };
+    }
+  }
+
   // Whether a photo can be opened is found by trying, never by asking which browser this is.
   let bitmap: ImageBitmap;
   try {
-    bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+    bitmap = await createImageBitmap(file, decodeOptions(early && "exif" in early ? sizeToDecode(bytes, early.exif.Orientation) : undefined));
   } catch (e) {
-    const format = unsupportedFormat(bytes);
     if (format) return { kind: "unsupported", format };
     throw e;
   }
@@ -54,7 +69,8 @@ export async function readPhoto(file: File): Promise<ReadPhoto> {
     bitmap.close();
   }
 
-  const exif = ((await exifr.parse(bytes, { translateValues: false, reviveValues: false })) as Exif | undefined) ?? {};
+  if (early && "failure" in early) throw early.failure;
+  const exif = early && "exif" in early ? early.exif : await parse();
   const text = (v: unknown) => (typeof v === "string" ? v : undefined);
   const dateTime = text(exif.DateTimeOriginal);
   const offset = text(exif.OffsetTimeOriginal);
@@ -73,6 +89,103 @@ export async function readPhoto(file: File): Promise<ReadPhoto> {
     },
     pixels,
   };
+}
+
+/**
+ * What to ask the browser for when a photo is bigger than a stored copy: decoded at the reduced
+ * size at once, so the full-size bitmap is never made. Only the long edge is given, so the browser
+ * keeps the aspect ratio whatever the size read here. Chromium reads these sizes as upright ones.
+ * Undefined when the photo is not larger or its size is unknown: it is decoded whole.
+ */
+function sizeToDecode(bytes: Uint8Array, orientation: unknown): Pick<ImageBitmapOptions, "resizeWidth" | "resizeHeight"> | undefined {
+  const size = imageSize(bytes);
+  if (!size) return undefined;
+  const turned = typeof orientation === "number" && orientation >= 5 && orientation <= 8;
+  const [width, height] = turned ? [size.height, size.width] : [size.width, size.height];
+  if (Math.max(width, height) <= LONG_EDGE) return undefined;
+  return width >= height ? { resizeWidth: LONG_EDGE } : { resizeHeight: LONG_EDGE };
+}
+
+const decodeOptions = (resize: ReturnType<typeof sizeToDecode>): ImageBitmapOptions =>
+  resize ? { imageOrientation: "from-image", resizeQuality: "high", ...resize } : { imageOrientation: "from-image" };
+
+interface Size {
+  width: number;
+  height: number;
+}
+
+/** The pixel size the file's header gives, as stored (before any orientation), or undefined. Never throws. */
+function imageSize(bytes: Uint8Array): Size | undefined {
+  try {
+    return jpegSize(bytes) ?? pngSize(bytes) ?? gifSize(bytes) ?? webpSize(bytes) ?? bmpSize(bytes);
+  } catch {
+    return undefined;
+  }
+}
+
+const u16be = (b: Uint8Array, at: number) => ((b[at] ?? 0) << 8) | (b[at + 1] ?? 0);
+const u32be = (b: Uint8Array, at: number) => u16be(b, at) * 65536 + u16be(b, at + 2);
+const u16le = (b: Uint8Array, at: number) => (b[at] ?? 0) | ((b[at + 1] ?? 0) << 8);
+const u24le = (b: Uint8Array, at: number) => u16le(b, at) | ((b[at + 2] ?? 0) << 16);
+const u32le = (b: Uint8Array, at: number) => u16le(b, at) + u16le(b, at + 2) * 65536;
+const positive = (width: number, height: number): Size | undefined => (width > 0 && height > 0 ? { width, height } : undefined);
+
+/** Walks the segments by their lengths, so the thumbnail inside the EXIF segment is never taken for the photo. */
+function jpegSize(b: Uint8Array): Size | undefined {
+  if (b[0] !== 0xff || b[1] !== 0xd8) return undefined;
+  let at = 2;
+  while (at + 4 <= b.length) {
+    if (b[at] !== 0xff) return undefined;
+    const marker = b[at + 1] ?? 0;
+    if (marker === 0xff) {
+      at += 1;
+      continue;
+    }
+    // Markers without a length, then the start of the scan, after which there are no more headers.
+    if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd8)) {
+      at += 2;
+      continue;
+    }
+    if (marker === 0xd9 || marker === 0xda) return undefined;
+    // SOF0 to SOF15, except DHT, JPG and DAC, which share the range.
+    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+      return positive(u16be(b, at + 7), u16be(b, at + 5));
+    }
+    at += 2 + u16be(b, at + 2);
+  }
+  return undefined;
+}
+
+function pngSize(b: Uint8Array): Size | undefined {
+  return ascii(b, 1, 4) === "PNG" && ascii(b, 12, 16) === "IHDR" ? positive(u32be(b, 16), u32be(b, 20)) : undefined;
+}
+
+function gifSize(b: Uint8Array): Size | undefined {
+  return ascii(b, 0, 4) === "GIF8" ? positive(u16le(b, 6), u16le(b, 8)) : undefined;
+}
+
+function webpSize(b: Uint8Array): Size | undefined {
+  if (ascii(b, 0, 4) !== "RIFF" || ascii(b, 8, 12) !== "WEBP") return undefined;
+  switch (ascii(b, 12, 16)) {
+    case "VP8 ":
+      // After the frame tag and the start code 9d 01 2a, 14 bits each.
+      return positive(u16le(b, 26) & 0x3fff, u16le(b, 28) & 0x3fff);
+    case "VP8L": {
+      const bits = u32le(b, 21);
+      return positive((bits & 0x3fff) + 1, ((bits >>> 14) & 0x3fff) + 1);
+    }
+    case "VP8X":
+      return positive(u24le(b, 24) + 1, u24le(b, 27) + 1);
+    default:
+      return undefined;
+  }
+}
+
+function bmpSize(b: Uint8Array): Size | undefined {
+  if (ascii(b, 0, 2) !== "BM") return undefined;
+  // The height is negative in a top-down bitmap.
+  const height = u32le(b, 22) | 0;
+  return positive(u32le(b, 18) | 0, Math.abs(height));
 }
 
 /** The bitmap scaled to fit the long edge, as JPEG. A canvas writes no metadata, so no orientation either. */

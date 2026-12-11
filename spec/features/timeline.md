@@ -16,7 +16,8 @@ place. It is the primary view of a trip and the reason the other features exist
 
 The same timeline is arranged for the screen it is on. In both arrangements the map and the
 timeline are on screen together, including while a log is open on a phone. The one exception is
-the desktop's photo viewer, which covers both while it is open. Which arrangement is shown is
+the desktop's photo viewer, which covers both while it is open. While photos import, the import's
+progress takes the timeline's place, as the to-do list does ("Adding to a trip"). Which arrangement is shown is
 decided by the window's width, in one place; when the width crosses it, an open phone sheet
 closes and its log stays current, and the photo viewer stays open.
 
@@ -26,9 +27,10 @@ On a phone:
   scrolled sideways, oldest on the left.
 - Over the top of the map, the trip's name floats between a round back button on the left and a
   round trip menu button on the right, with no bar behind it; the to-do count sits under the menu
-  button. The name and its dates sit on a light frosted backing the size of the text, as does each
-  day's heading in the row of cards, so they stay readable over the map's own labels while the map
-  still fills the screen. The map's attribution, folded to a faint button from the start, sits at the map's bottom
+  button, except while photos import ("Adding to a trip"). The name and its dates sit on a light
+  frosted backing the size of the text, as does each day's heading in the row of cards, so they
+  stay readable over the map's own labels while the map still fills the screen. The map's
+  attribution, folded to a faint button from the start, sits at the map's bottom
   left, just above the cards ([map.md](map.md), "Map provider").
 - Each log is a card: its cover photo fills the card, with the title, time (from the first photo to
   the last when a log has several; an end on the next date is marked "+1", and the log stays in
@@ -63,7 +65,9 @@ On a desktop:
   photo with it, keeps focus inside while open, and returns focus to the card's title. Notices
   stay above it. The phone has no viewer: its sheet already shows photos large.
 - Editing, when it comes, lives in the card on a desktop and in the sheet on a phone.
-- The to-do list takes the list's place, at the same width.
+- The to-do list takes the list's place, at the same width. When the cards come back, after the
+  to-do list or an import's progress, the current log is in view again, on a phone in the middle
+  of the row.
 
 ### Adding to a trip
 
@@ -82,8 +86,20 @@ On a desktop:
   "Add a place" is open or a point is being picked on the map, and while the trip has work running
   ([trips.md](trips.md), "Deleting a trip"); the desktop's Add button waits instead, as the add
   menu does ([map.md](map.md), "Adding a place"). The phone's "+" is hidden too while the to-do
-  list covers the screen. While the trip has work running or "Add a place" is open, the empty
-  trip's button and link wait too.
+  list covers the screen. While the trip has other work running (an export, a delete, a place
+  being saved, a dropped folder being read) or "Add a place" is open, the empty trip's button and
+  link wait too.
+- **While photos import**, the import's progress takes the place of the empty panel, or of the
+  cards on a trip that has logs: on a phone the same panel along the bottom, on a desktop the
+  timeline's column. It reads "Importing photos" with how many files are done ("58 of 100") and a
+  bar filling up, then "Placing photos…" while the photos are placed and saved, until the import's
+  summary opens ([photo-import.md](photo-import.md), "Choosing photos"). The map stays as it was.
+  An open to-do list closes when an import starts, and "To do" is not offered while it runs; it
+  comes back when the summary opens, and the summary's "Open to-do list" is a second way back.
+  An open log's sheet gives way to the progress too, and is back when the import ends, unless
+  the import placed photos: the map then shows them and their first log is current instead
+  ([photo-import.md](photo-import.md), "After import"). When the
+  cards come back, the current log is in view again ("Layout").
 - Choosing from the menu moves focus to what the choice opened: the "Add a place" panel, or the
   import's summary once the import ends, since the button it was opened from is hidden or waits.
 - When an import ends the empty state, the map frames what the import placed and the first log in

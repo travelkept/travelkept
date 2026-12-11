@@ -38,8 +38,16 @@ export interface ImportDeps {
   now: number;
   /** What could not be read of a drop before the import, to show with its summary. */
   readErrors?: unknown[];
+  /** Says how many files are finished, of all chosen, each time one finishes. */
   onProgress?: (done: number, total: number) => void;
+  /** Said once, after the last file is read and before the photos are placed and saved. */
+  onPlacing?: () => void;
 }
+
+/** How many files are read at once. */
+const READ_AT_ONCE = 3;
+
+type Answer = { read: ReadPhoto } | { error: unknown };
 
 /**
  * A file that cannot be read is named in the outcome and the rest import. A failed write throws:
@@ -53,25 +61,47 @@ export async function runImport(files: File[], deps: ImportDeps): Promise<Import
   const pixels = new Map<string, Blob>();
   const notImported: NotImported[] = [];
   let skipped = 0;
-  // One at a time, so only one full-size photo is decoded in memory at once.
-  for (const [i, file] of files.entries()) {
-    deps.onProgress?.(i + 1, files.length);
-    try {
-      const read = await deps.readPhoto(file);
-      switch (read.kind) {
-        case "not-a-photo":
-          skipped += 1;
-          break;
-        case "unsupported":
-          notImported.push({ name: file.name, reason: "unsupported", format: read.format });
-          break;
-        case "read":
-          readings.push(read.reading);
-          pixels.set(read.reading.contentHash, read.pixels);
-          break;
+
+  // A few at once, which bounds the photos decoded in memory; each answer is kept at its file's
+  // place so the outcome is as if the files had been read one by one, whatever order they finish in.
+  const answers: Answer[] = new Array<Answer>(files.length);
+  let next = 0;
+  let done = 0;
+  const worker = async () => {
+    for (let i = next++; i < files.length; i = next++) {
+      const file = files[i];
+      if (!file) continue;
+      try {
+        answers[i] = { read: await deps.readPhoto(file) };
+      } catch (error) {
+        answers[i] = { error };
       }
-    } catch (error) {
-      notImported.push({ name: file.name, reason: "unreadable", error });
+      done += 1;
+      deps.onProgress?.(done, files.length);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(READ_AT_ONCE, files.length) }, worker));
+  deps.onPlacing?.();
+
+  for (const [i, file] of files.entries()) {
+    const answer = answers[i];
+    if (!answer) continue;
+    if ("error" in answer) {
+      notImported.push({ name: file.name, reason: "unreadable", error: answer.error });
+      continue;
+    }
+    const read = answer.read;
+    switch (read.kind) {
+      case "not-a-photo":
+        skipped += 1;
+        break;
+      case "unsupported":
+        notImported.push({ name: file.name, reason: "unsupported", format: read.format });
+        break;
+      case "read":
+        readings.push(read.reading);
+        pixels.set(read.reading.contentHash, read.pixels);
+        break;
     }
   }
 

@@ -285,19 +285,37 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
   }, [frame, goTo]);
 
   // The phone's add control and the map's attribution float just above the row of cards, or the
-  // empty trip's panel, whatever height it has.
-  const showsStrip = panel === undefined;
-  const isEmpty = cards.length === 0;
+  // empty trip's panel or an import's progress, whatever height it has. Looked for after each
+  // render, since the panel in view changes without this component knowing which it is.
+  const measured = useRef<{ row: HTMLElement; watch: ResizeObserver } | undefined>(undefined);
   useLayoutEffect(() => {
     const root = screen.current;
-    const row = isEmpty ? root?.querySelector<HTMLElement>(".empty-panel") : strip.current;
-    if (!showsStrip || !row || !root) return;
+    const row = root?.querySelector<HTMLElement>(":scope > .strip, :scope > .empty-panel") ?? undefined;
+    if (!root || measured.current?.row === row) return;
+    measured.current?.watch.disconnect();
+    measured.current = undefined;
+    if (!row) return;
     const measure = () => { root.style.setProperty("--strip-height", `${String(row.offsetHeight)}px`); };
     measure();
     const watch = new ResizeObserver(measure);
     watch.observe(row);
-    return () => { watch.disconnect(); };
-  }, [showsStrip, isEmpty]);
+    measured.current = { row, watch };
+  });
+  useEffect(() => () => { measured.current?.watch.disconnect(); }, []);
+
+  // The cards coming back after the panel took their place: the current one is brought into view
+  // at once, in the middle of the row on a phone.
+  const stripShown = panel === undefined && cards.length > 0;
+  const stripWas = useRef(stripShown);
+  useLayoutEffect(() => {
+    const returned = stripShown && !stripWas.current;
+    stripWas.current = stripShown;
+    if (!returned) return;
+    holding.current = true;
+    strip.current
+      ?.querySelector(`[data-log-id="${currentId ?? ""}"]`)
+      ?.scrollIntoView(isList ? { behavior: "instant", block: "center" } : { behavior: "instant", inline: "center", block: "nearest" });
+  }, [stripShown, currentId, isList]);
 
   // A drop is ignored while a dialog of the screen's own is open, as well as when the caller says so.
   const dragging = useFileDrop(viewing === undefined ? add?.onDrop : undefined);
