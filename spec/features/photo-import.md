@@ -170,6 +170,19 @@ Import ends by saying what happened, not with a silent result.
   and import again. When photos are left to place, it offers importing location
   history, once that exists. It closes, or, when this import left something on the to-do list,
   opens it; what earlier imports left is reached from the trip page.
+- **The map shows the import.** When the summary opens, the map behind it frames the places this
+  import placed photos at: the places of the logs holding its new photos, whether placed from
+  their own coordinates or by estimate, and of the logs that gained photos an earlier import had
+  left to place. It fits them clear of what overlaps the map, as opening a trip does (on a phone,
+  above the cards), whether or not the user had moved the map. When those places are more than
+  100 km apart, measured corner to corner across the box around them, the import spans more than
+  one area, such as several cities, and the map frames only the places of the import's first day
+  (the first day of the timeline, [timeline.md](timeline.md), "Days", holding one of those logs),
+  however far apart those are. The first log in the frame becomes current
+  ([timeline.md](timeline.md), "Following the map"). An import that placed nothing (every photo
+  left to place, only duplicates, or nothing read) leaves the map and the current log as they
+  were. The plain drawing shown without WebGL always shows every place, so it has nothing to
+  frame.
 - **A to-do list**, reachable at any time from the trip page except while photos import
   ([timeline.md](timeline.md), "Adding to a trip"), of what the user should look at:
   - photos with no place, where the app could not estimate one;

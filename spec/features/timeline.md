@@ -27,7 +27,10 @@ On a phone:
   scrolled sideways, oldest on the left.
 - Over the top of the map, the trip's name floats between a round back button on the left and a
   round trip menu button on the right, with no bar behind it; the to-do count sits under the menu
-  button, except while photos import ("Adding to a trip"). The map's attribution, folded to a faint button from the start, sits at the map's bottom
+  button, except while photos import ("Adding to a trip"). The name and its dates sit on a light
+  frosted backing the size of the text, as does each day's heading in the row of cards, so they
+  stay readable over the map's own labels while the map still fills the screen. The map's
+  attribution, folded to a faint button from the start, sits at the map's bottom
   left, just above the cards ([map.md](map.md), "Map provider").
 - Each log is a card: its cover photo fills the card, with the title, time (from the first photo to
   the last when a log has several; an end on the next date is marked "+1", and the log stays in
@@ -93,12 +96,16 @@ On a desktop:
   summary opens ([photo-import.md](photo-import.md), "Choosing photos"). The map stays as it was.
   An open to-do list closes when an import starts, and "To do" is not offered while it runs; it
   comes back when the summary opens, and the summary's "Open to-do list" is a second way back.
-  An open log's sheet gives way to the progress too, and is back when the import ends. When the
+  An open log's sheet gives way to the progress too, and is back when the import ends, unless
+  the import placed photos: the map then shows them and their first log is current instead
+  ([photo-import.md](photo-import.md), "After import"). When the
   cards come back, the current log is in view again ("Layout").
 - Choosing from the menu moves focus to what the choice opened: the "Add a place" panel, or the
   import's summary once the import ends, since the button it was opened from is hidden or waits.
-- When an import ends the empty state, the first log becomes current, as when a trip opens
-  ("Following the map").
+- When an import ends the empty state, the map frames what the import placed and the first log in
+  that frame becomes current ([photo-import.md](photo-import.md), "After import"), even when an
+  earlier log has no place. When it placed nothing, the first log becomes current, as when a trip
+  opens ("Following the map").
 - Neither is offered where nothing can be saved: the read-only view and the demo.
 
 ## Days
@@ -141,6 +148,10 @@ The map shows where the current log happened:
   they are.
 - When the current log has no place, the map keeps its previous position. The user is never left
   looking at nothing.
+- When an import's summary opens and the map frames what the import placed, the first log in that
+  frame becomes current and the timeline scrolls to it, so the current log is always on the map
+  ([photo-import.md](photo-import.md), "After import"). From there, scrolling or clicking moves the
+  map as above.
 - Selecting a marker on the map scrolls the first log at that place (or the current log, when it
   is at that place) to the middle of the timeline, as far as the timeline can scroll, and makes
   it current. It stays current while the timeline

@@ -62,12 +62,18 @@ interface MapProps {
   empty?: boolean | undefined;
   /** Told each time a style has loaded: the base map, on which a point can be picked, or the plain background standing in for it. */
   onDrawn?: ((style: "base" | "plain") => void) | undefined;
+  /**
+   * The places an import has just left, to fit in view; one array per import, which the map
+   * applies once (spec/features/photo-import.md, "After import"). The plain drawing shows every
+   * place already.
+   */
+  frame?: readonly PlaceId[] | undefined;
   /** Told when a finger or the mouse starts moving the map (true) and when that move ends (false). */
   onHandMove?: ((moving: boolean) => void) | undefined;
 }
 
 /** The trip's map: drawn with MapLibre, or the plain drawing where the browser cannot. */
-export function TripMap({ pins, segments, current, follow, compact, onSelect, onChooseVisit, preview, onView, onAddHere, picking, onDrawn, empty, onHandMove }: MapProps) {
+export function TripMap({ pins, segments, current, follow, compact, onSelect, onChooseVisit, preview, onView, onAddHere, picking, onDrawn, empty, onHandMove, frame }: MapProps) {
   const setup = useContext(MapContext);
   if (!setup) throw new Error("TripMap is used outside a MapContext");
   // A log whose place is not among the pins, such as one pointing at a deleted place, has none.
@@ -90,6 +96,7 @@ export function TripMap({ pins, segments, current, follow, compact, onSelect, on
         onDrawn={onDrawn}
         empty={empty}
         onHandMove={onHandMove}
+        frame={frame}
         setup={setup}
       />
     )
@@ -159,7 +166,7 @@ function arrowImage(): ImageData | undefined {
  * The map drawn with MapLibre from the base map (spec/features/map.md). Pins are the same buttons
  * as the plain drawing, placed as MapLibre markers; the lines are a layer of the map's own.
  */
-function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSelect, onChooseVisit, preview, onView, onAddHere, picking, onDrawn, empty, onHandMove, setup }: MapProps & {
+function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSelect, onChooseVisit, preview, onView, onAddHere, picking, onDrawn, empty, onHandMove, frame, setup }: MapProps & {
   currentPlace: PlaceId | undefined;
   setup: MapEnv;
 }) {
@@ -326,6 +333,26 @@ function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSe
     fitPlaces(map, spots.values(), readInsets(area.current));
   }, [map, spots]);
 
+  // An import's frame: fitted after the refit above, which an import's new places also trigger, so
+  // the frame is what stays. The map then counts as moved, and the pan to the current log, the
+  // frame's first, finds it in view (spec/features/photo-import.md, "After import"). It reads the
+  // places as last rendered, and runs only for a new frame, not when places change later.
+  useEffect(() => {
+    const el = area.current;
+    if (!map || !el || !frame) return;
+    const inFrame = frame.map((id) => latest.current.spots.get(id)).filter((spot) => spot !== undefined);
+    if (inFrame.length === 0) return;
+    // A flight still under way, as to a card the row passed while the import added its cards,
+    // would otherwise carry on past the frame and end where it was going.
+    map.stop();
+    // The summary opening can have just resized the map, before MapLibre noticed.
+    measuring.current = true;
+    map.resize();
+    measuring.current = false;
+    fitPlaces(map, inFrame, readInsets(el));
+    framing.current = "moved";
+  }, [map, frame]);
+
   // A place being added: a marker at its point, which the map pans to, clear of the panel, unless
   // it is already in view. The map stays where the preview left it once it goes. The marker lives
   // as long as there is a preview, and is moved rather than made again, so a drag of it ends where
@@ -409,6 +436,8 @@ function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSe
   // The place the map last arrived at, whose pin pulses once.
   const [arrived, setArrived] = useState<PlaceId>();
   const moves = useRef(0);
+  // A flight to a log's place is under way.
+  const flying = useRef(false);
 
   // A log made current from the timeline pans the map to its place at the zoom it has, as a travel
   // app's map does (spec/features/map.md, "Map and timeline together"): a place well in view is left
@@ -436,6 +465,8 @@ function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSe
     const padding = readInsets(el);
     if (framing.current === "all") fitPlaces(map, spots.values(), padding);
     if (inView(map, el, spot, padding)) {
+      // A flight to the log current before, already left, would carry the place out of view.
+      if (flying.current) map.stop();
       arrive();
       return;
     }
@@ -443,8 +474,15 @@ function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSe
     const centre = new LngLat(nearCentre(map, spot[0]), spot[1]);
     const screens = map.project(centre).dist(map.project(map.getCenter())) / el.clientWidth;
     map.flyTo({ center: centre, zoom: map.getZoom(), offset: offsetFor(padding), duration: moveDuration(screens), essential: true });
-    if (map.isMoving()) map.once("moveend", arrive);
-    else arrive();
+    if (!map.isMoving()) {
+      arrive();
+      return;
+    }
+    flying.current = true;
+    map.once("moveend", () => {
+      flying.current = false;
+      arrive();
+    });
   }, [map, current, currentPlace, spots, follow]);
 
   const pinById = new Map(pins.map((p) => [p.place.id, p]));
