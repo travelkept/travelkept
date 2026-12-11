@@ -213,6 +213,14 @@ being saved the pin does not move.
 
 - Name and coordinates are editable. Dragging a marker moves the place.
 - Moving or renaming a place affects every log that references it ([concepts.md](../concepts.md)).
+- Renaming is offered on the pin card ("Rename", saved at once) and in a log's edit form
+  ([timeline.md](timeline.md), "Editing a log"). It says how many logs it renames the place in. An
+  empty name leaves the place unnamed, shown by its coordinates. A rename keeps the place's source,
+  and an import only ever names a place that has no name, so it never overwrites the user's. Not
+  offered in the read-only view or the demo, while the trip has work running, or while a log's edit
+  form is open.
+- A place left with no logs, after its logs moved to other places, stays in the trip but, as on the
+  map, is not offered when choosing a place for a log.
 - Deleting a place does not delete its logs. They become logs without a place and stay in the
   timeline.
 

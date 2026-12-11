@@ -109,14 +109,16 @@ point with an address is the fallback, not the goal.
   them, the earlier on a tie; logs are never merged with each other, so a photo that would have
   bridged two earlier visits joins one of them.
   Adding photos never changes what the user wrote on a log or the place it is at. A log's time
-  follows its earliest photo; once editing exists, a time the user sets is kept instead.
+  follows its earliest photo; a time the user set is kept instead ([timeline.md](timeline.md),
+  "Editing a log"). A log the user placed or confirmed can still take in photos this way.
 - **No coordinates:** the app looks at the nearest photo before it and the nearest photo after it
   in time that can vouch for a place, skipping the others, so a burst of camera photos with no
   coordinates is judged as a whole. A photo vouches when it was placed from its own coordinates
   and its time came from the photo rather than the file; a log the user placed by hand, or whose
-  place the user confirmed, vouches at its own time. When both exist, share a place, and are at
+  place the user set or confirmed, vouches at its own time. When both exist, share a place, and are at
   most an hour apart from each other, the photo is placed there and marked as estimated. It joins
-  the log of the earlier neighbour, or of the later one when the earlier is a log the user wrote;
+  the log of the earlier neighbour, or of the later one when the earlier is a log the user wrote
+  (one with a place and no photos);
   when both are, it gets a log of its own at that place. An import never puts photos into a log
   the user wrote, so such a log keeps its own time and keeps vouching; the gap is what tells a stay at one place (photos 40 minutes apart) from leaving and
   coming back (the hotel in the morning and again at night). With a neighbour on one side only, or
@@ -124,12 +126,13 @@ point with an address is the fallback, not the goal.
   guessed ([open-questions.md](../open-questions.md), "Estimating from one side"). An estimated
   photo keeps its zone; it is not re-read from the place.
 - **Photos that cannot be placed** go into a log without a place, on the to-do list. They chain
-  in time, each within five minutes of the one before, and a chain shares one log, so a burst of
+  in time, each within the trip's gap of the one before (five minutes unless the user chose
+  otherwise, "Dealing with the to-do list"), and a chain shares one log, so a burst of
   screenshots is one item to deal with, not many. The gap is shorter than a visit's because these
   photos have no coordinates to keep apart photos taken while moving, on a train for instance.
-  The list will let the user change this gap, and split a row, once editing exists. A chain breaks at anything that can
+  With the gap off, each such photo is its own log. A chain breaks at anything that can
   vouch for a place in between: a photo placed from its own coordinates whose time came from the
-  photo, or a log the user placed by hand or whose place the user confirmed.
+  photo, or a log the user placed by hand or whose place the user set or confirmed.
 - **A photo whose time came from the file** is never estimated and never vouches for others, since
   its time is what an estimate would rest on. It is its own log, on the to-do list, placed from
   its own coordinates if it has them (an existing place nearby, or a new one), and it takes no
@@ -142,13 +145,15 @@ point with an address is the fallback, not the goal.
   placed photo. A log the import made that is left with no photos is removed. An import never
   undoes an earlier decision: what an earlier import placed, estimated or kept apart stays as it
   was, even where importing everything at once would have decided differently. Logs the user has
-  dealt with, or written a description on, are never taken photos from
+  dealt with (placed, confirmed, edited, split or moved photos in or out of), or written a
+  description on, are never taken photos from
   ([concepts.md](../concepts.md), "Invariants").
 - Location history the user imports can place such photos too, once that exists
   ([location-history.md](location-history.md)).
 
-The user can change any of this afterwards: move a log to a different place, rename or move an
-inferred place, or split a visit the app grouped into two.
+The user can change any of this afterwards ([timeline.md](timeline.md), "Editing a log"): move a
+log to a different place, rename or move an inferred place, or split a visit the app grouped into
+two by moving its later photos to a new log.
 
 ## After import
 
@@ -163,11 +168,12 @@ Import ends by saying what happened, not with a silent result.
   desktop; in the Android app with access to all photos, that the location was removed before the
   photos reached the phone; in the app without that access, to allow it in Android's settings
   and import again. When photos are left to place, it offers importing location
-  history, once that exists. It closes, or, when this import left something on the to-do list,
-  opens it; what earlier imports left is reached from the trip page.
+  history, once that exists. It closes, or, when this import left photos on the to-do list with no place or a time from
+  the file, opens it; what earlier imports left is reached from the trip page.
 - **A to-do list**, reachable at any time from the trip page, of what the user should look at:
   - photos with no place, where the app could not estimate one;
   - photos whose time came from the file rather than the photo;
+  - photos whose place was estimated, until the user confirms it;
   - once the map provider exists, visits with several candidate places to choose from.
 
   The list is grouped by reason, so photos that need the same kind of fix are dealt with
@@ -181,21 +187,52 @@ Import ends by saying what happened, not with a silent result.
   the list with no photos (one a newer app wrote) counts as one. A reason this version of the app does not know, written by a newer one,
   shows in a plain "to do" group. Within a group, rows run in time order. Once location history exists,
   the "no place" group offers importing it ([location-history.md](location-history.md)). On a
-  desktop the list sits beside the map. Placing, renaming and splitting are done from the list
-  once editing exists, and the map will then show where the photos around a selected one were;
-  until then the list is for reading.
+  desktop the list sits beside the map. What the list offers is in "Dealing with the to-do list".
+  Showing on the map where the photos around a selected one were is for later.
 - A photo placed from its own coordinates is not on the list: the map shows it, and it can be
   changed there. A new place with no name shows its coordinates until named.
 - **Marks in the timeline.** A log holding estimated photos shows how many on its card ("1 of 4
   estimated"); opened, its estimated photos are marked on their thumbnails, and the one shown
   carries a small "Estimated" tag that explains, when tapped, why it was placed there. The card's
   cover, which is also what the place's map pin shows, is the log's earliest photo placed from its
-  own coordinates, or its earliest photo when it has none. Clearing the marks of a log's estimated
-  photos comes with editing. Map pins carry no estimate mark: a visit's
+  own coordinates, or its earliest photo when it has none. The marks of a log's estimated photos
+  clear when the user confirms its place ("Dealing with the to-do list"). Map pins carry no estimate mark: a visit's
   place always comes from photos that had coordinates. A log on the to-do list shows a "to do"
   mark ([timeline.md](timeline.md), "Reviewing imported logs"). Marks are recorded at import
   ([trip-format.md](../trip-format.md), "trip.json"), so a log written by hand is never marked,
   and a mark clears when the user deals with it.
+
+## Dealing with the to-do list
+
+Each group of the list offers the fix its rows need, one tap per row where one tap is enough
+(the user's decision on the prototype). None of it is offered in the read-only view or the demo,
+where the list is for reading, and all of it waits while the trip has work running.
+
+- **No place.** The group starts with "Group photos taken within": Off, 5 min or 30 min, the trip's
+  gap for chaining photos that cannot be placed ("Placing photos"). Five minutes until the user
+  chooses; the choice is the trip's, kept in it, and used by later imports too. A gap a newer app
+  wrote that is none of the three shows as one more option, chosen, until the user picks another.
+  Changing it regroups the rows at once, the same way an import chains them again, but only rows
+  nobody has dealt with: a row the user placed, edited or split stays as it is, since a later
+  choice never undoes an earlier decision ([concepts.md](../concepts.md), "Invariants").
+  Regrouping only chains again; it estimates nothing. Each row has "Give it a place", which offers
+  the trip's places that have a log, nearest in time first, and "Pick a point on the map", picked as
+  in "Add a place" ([map.md](map.md), "Adding a place on the map"); on a phone the list hides while
+  the point is picked. Choosing saves at once: the log is at that place, its "no place" reason
+  clears, and it vouches for the place at its own time in later imports.
+- **Time may be wrong.** Each row has "Time is right", which clears the row's reason, and "Edit
+  time", which closes the list and opens the log's edit form ([timeline.md](timeline.md), "Editing a
+  log"). Confirming changes only the log's mark: the photo's time still came from the file, so it
+  still never vouches or chains, and its file name stays undated
+  ([open-questions.md](../open-questions.md), "A confirmed file time").
+- **Estimated place.** One row per log holding photos still marked estimated, its tiles showing
+  those photos, saying how many of its photos were placed by estimate and where, with
+  "Confirm <place>". Confirming clears the marks of that log's estimated photos, and the log vouches
+  for its place at its own time in later imports. Such a log carries no "to do" mark in the
+  timeline; it keeps "1 of 4 estimated" until confirmed. Its photos count in the trip's to-do count,
+  but an import that only estimated does not open the list by itself ("After import").
+- A log on the list for two reasons still shows in both groups, and dealing with one leaves the
+  other.
 
 ## When something fails
 

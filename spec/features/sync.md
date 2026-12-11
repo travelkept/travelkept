@@ -41,6 +41,11 @@ Two devices can edit the same trip while apart. The rule is **last edit wins, pe
 - A trip is never merged at the whole-trip level. Two devices adding different logs to the same
   trip both keep their logs.
 
+Edits change only the items they are about: renaming a place changes the place, not the logs at
+it; moving photos changes those photos and the logs they leave and join; the to-do list's gap
+changes the trip. A log's time that follows its photos needs care in a merge
+([open-questions.md](../open-questions.md), "A log's derived time under sync").
+
 This can lose an edit when the same field of the same log is changed on both devices within one
 sync gap. For one person with two devices that is rare, and the rule is one the user can predict
 ([principles.md](../principles.md), "Simple rules over clever ones"). If it proves wrong in
