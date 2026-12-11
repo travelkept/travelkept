@@ -186,6 +186,7 @@ test("several points of interest leave the place to name: coordinates and a to-d
   await expect(cardAt(page, "10:00")).toContainText("25.033, 121.500");
   await expect(unnamedPin(page)).toHaveCount(1);
   expect((await savedPlaceAt(page, spots.A))?.candidates).toEqual(several);
+  await shot(page, "place-names-marked.png");
 
   await openTodo(page);
   await expect(page.getByRole("heading", { name: "Name places · 2", exact: true })).toBeVisible();
