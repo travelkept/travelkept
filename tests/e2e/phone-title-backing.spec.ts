@@ -72,7 +72,7 @@ test("puts each day's heading in the row on a frosted backing the size of the te
 
 // Evidence for review: the name and headings over a map crowded with its own labels. The map in the
 // tests draws no labels, so dense dark label text is laid over its drawing, under the pins.
-test("keeps the name and day headings readable over a busy map", async ({ page }) => {
+test("shows the name and day headings on their backing over a busy map, for review", async ({ page }) => {
   await page.goto("/?demo");
   await expect(page.locator(".map-canvas canvas")).toBeVisible();
   await page.locator(".map-canvas").evaluate((map) => {

@@ -711,7 +711,7 @@ test("frames an import's own place even when the map was moved by hand", async (
 
   await expectInView(page, taipeiPin);
   await settledCentre(pin(page, taipeiPin));
-  expect(await inView(page, "Temple"), "the map left where it was moved").toBe(false);
+  expect(await inView(page, "Temple"), "the map no longer shows where it was moved to").toBe(false);
 });
 
 // ---- Saving: "Nothing is created until the user confirms ... Adding is work the update notice

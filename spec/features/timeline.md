@@ -86,9 +86,10 @@ On a desktop:
   trip's button and link wait too.
 - Choosing from the menu moves focus to what the choice opened: the "Add a place" panel, or the
   import's summary once the import ends, since the button it was opened from is hidden or waits.
-- When an import ends the empty state, the first log becomes current, as when a trip opens
-  ("Following the map"); the map frames what the import placed rather than every place
-  ([photo-import.md](photo-import.md), "After import").
+- When an import ends the empty state, the map frames what the import placed and the first log in
+  that frame becomes current ([photo-import.md](photo-import.md), "After import"), even when an
+  earlier log has no place. When it placed nothing, the first log becomes current, as when a trip
+  opens ("Following the map").
 - Neither is offered where nothing can be saved: the read-only view and the demo.
 
 ## Days

@@ -101,6 +101,18 @@ test("frames the import's places when the summary opens, even after the empty ma
   await page.screenshot({ path: test.info().outputPath("import-framed.png"), animations: "disabled" });
 });
 
+test("makes the frame's first log current when an import ends the empty state with a log that has no place first", async ({ page }) => {
+  await createTrip(page);
+
+  // 15:00 has no place and nothing before it to estimate from; spot B's visit follows at 16:00.
+  await importFiles(page, fixturePaths(["no-gps-moved.jpg", "large.jpg", "rotated.jpg"]));
+  await expect(pin(page, spotB)).toHaveAttribute("aria-current", "location");
+  await closeSummary(page);
+
+  await expectInView(page, spotB);
+  await expectCurrent(page, spotB);
+});
+
 test("frames only the first day's places when the import spans more than 100 km, its first log current", async ({ page }) => {
   await createTrip(page);
 
@@ -203,4 +215,30 @@ test("keeps the framed current place in view when the window is resized", async 
 
   await expectInView(page, spotA);
   await expect(pin(page, spotA)).toHaveAttribute("aria-current", "location");
+});
+
+// "The plain drawing shown without WebGL always shows every place, so it has nothing to frame." The
+// frame's first log still becomes current.
+test.describe("in a browser that cannot draw the map", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => {
+      const original = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, "getContext")?.value as (this: HTMLCanvasElement, id: string, ...rest: unknown[]) => RenderingContext | null;
+      Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
+        value(this: HTMLCanvasElement, id: string, ...rest: unknown[]) {
+          return /webgl/i.test(id) ? null : original.call(this, id, ...rest);
+        },
+      });
+    });
+  });
+
+  test("keeps every place in view after an import and makes the frame's first log current", async ({ page }) => {
+    await openStoredTrip(page, japanFirst);
+    await expect(page.getByText(/can.t draw the map/i)).toBeVisible();
+
+    await importFiles(page, fixturePaths(["gps-and-zone.jpg", "rotated.jpg"]));
+    await closeSummary(page);
+
+    for (const name of [spotA, spotB, "Temple", "Tokyo Tower"]) await expectInView(page, name);
+    await expectCurrent(page, spotA);
+  });
 });

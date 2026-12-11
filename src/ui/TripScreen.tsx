@@ -182,15 +182,6 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
     setScrollTo(id);
   }, []);
 
-  // A new frame makes its log current as from the timeline: the map is already fitted to it, so
-  // it stays put (spec/features/timeline.md, "Following the map").
-  const framed = useRef<ImportFrame | undefined>(undefined);
-  useEffect(() => {
-    if (!frame || framed.current === frame) return;
-    framed.current = frame;
-    goTo(frame.log);
-  }, [frame, goTo]);
-
   const arrangement = useArrangement(screen);
   const isList = arrangement === "list";
   // A sheet open on a phone has no place on a desktop, whose card shows the same; its log, made
@@ -278,6 +269,16 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
   useEffect(() => {
     if (currentId === undefined && firstId !== undefined) setCurrentId(firstId);
   }, [currentId, firstId]);
+
+  // A new frame makes its log current as from the timeline: the map is already fitted to it, so
+  // it stays put (spec/features/timeline.md, "Following the map"). Declared after the effect above,
+  // so when an import ends the empty state in the same render, the frame's log is the one kept.
+  const framed = useRef<ImportFrame | undefined>(undefined);
+  useEffect(() => {
+    if (!frame || framed.current === frame) return;
+    framed.current = frame;
+    goTo(frame.log);
+  }, [frame, goTo]);
 
   // The phone's add control and the map's attribution float just above the row of cards, or the
   // empty trip's panel, whatever height it has.
