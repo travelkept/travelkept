@@ -19,7 +19,9 @@ timeline are on screen together, including while a log is open on a phone. The o
 the desktop's photo viewer, which covers both while it is open. While photos import, the import's
 progress takes the timeline's place, as the to-do list does ("Adding to a trip"). Which arrangement is shown is
 decided by the window's width, in one place; when the width crosses it, an open phone sheet
-closes and its log stays current, and the photo viewer stays open.
+closes and its log stays current, and the photo viewer stays open. An open edit form is the
+exception: it moves with its log, into the desktop's card or into a phone sheet opened on that log
+("Editing a log").
 
 On a phone:
 
@@ -33,8 +35,8 @@ On a phone:
   attribution, folded to a faint button from the start, sits at the map's bottom
   left, just above the cards ([map.md](map.md), "Map provider").
 - Each log is a card: its cover photo fills the card, with the title, time (from the first photo to
-  the last when a log has several; an end on the next date is marked "+1", and the log stays in
-  its first photo's day), date shift and photo count over it. A log without photos is a plain card with the same text.
+  the last when a log has several, or from a time the user set, "Logs in the timeline"; an end on the next date is marked
+  "+1", and the log stays in the day of its own time), date shift and photo count over it. A log without photos is a plain card with the same text.
 - Each day starts with a divider in the row: a thin line and a heading with the day number, date
   and place. The divider does the job a day heading does in a list.
 - Opening a log raises a sheet from the bottom. A strip of map stays above it, showing the log's
@@ -64,7 +66,7 @@ On a desktop:
   arrow keys too), and Close (Escape, or a click on the dark area around the photo, too). It opens on the photo the card shows, moves the card's
   photo with it, keeps focus inside while open, and returns focus to the card's title. Notices
   stay above it. The phone has no viewer: its sheet already shows photos large.
-- Editing, when it comes, lives in the card on a desktop and in the sheet on a phone.
+- Editing lives in the card on a desktop and in the sheet on a phone (see "Editing a log").
 - The to-do list takes the list's place, at the same width. When the cards come back, after the
   to-do list or an import's progress, the current log is in view again, on a phone in the middle
   of the row.
@@ -132,7 +134,63 @@ On a desktop:
 - Consecutive logs at the same place are shown as separate logs, not merged. The user may delete
   or edit them.
 - On a phone, tapping a log opens it (see "Layout"); on a desktop the card already shows it all.
-  Either is where the user will edit its time, place, description and photos.
+  Either is where the user edits its time, place, description and photos (see "Editing a log").
+- A log's time is its earliest photo's unless the user set it ("Editing a log"). A card's time
+  runs from the log's time to its last photo when that is later, and is the log's time alone
+  otherwise. The log's day comes from its time, as for any log.
+
+## Editing a log
+
+The user's decisions on the prototype: editing is one form, photos move by selecting them, and a
+log is split by moving its later photos to a new log.
+
+- **Edit** sits in the phone's sheet head beside Close, and at the top right of a desktop card. It
+  turns the sheet or the card into one form: time, place, description and photos. **Save** applies
+  all of it in one save of the trip; **Cancel** undoes all of it, including moves and a rename made
+  in the form. Escape cancels, or closes the form's own dialog first when one is open. A save that
+  fails shows the error and keeps the form as it was.
+- One form is open at a time. While it is, Edit on other logs waits, adding to the trip waits as it
+  does while "Add a place" is open, and the to-do list and the pin card's Rename are not offered.
+  The edited log stays current: scrolling the row and choosing a marker or a visit on the map do not
+  change it, except a marker tapped to pick a place. On a phone the sheet rises for the form but
+  keeps a strip of map above it, does not close by dragging, and shows Cancel and Save in place of
+  Close. When the window's width crosses between the arrangements, the form moves with its log
+  into the card or the sheet, its values kept.
+- **Time**: a date and a time, read and written as the clock showed them in the log's own zone,
+  by the same rule as a photo's time ([concepts.md](../concepts.md), "Time"). Until the user sets
+  it, the form says the time follows the first photo. A time the user sets is kept when later
+  imports add photos, and the card and the sheet mark it "set by you" beside the time; the form
+  offers "Use the first photo's time" to go back. A log without photos has no such mark or link:
+  its time is always the user's.
+- **Place**: the place's name, or "No place", with Change. Change offers "Pick a point on the map"
+  and the trip's places that have a log, those visited nearest in time to this log first, each
+  with how many logs it has, the current one marked. Removing a log's place is not offered. A point
+  is picked as in "Add a place" ([map.md](map.md), "Adding a place on the map"): only on the drawn
+  base map, a marker picks its place, and a point within a few meters of one of the trip's places
+  that has a log is that place, its name shown before Save. The form does not offer "Add as a new
+  place" there, as "Add a place" does: a log is moved to where it was, and a separate place a few
+  steps away is made with "Add a place". Otherwise the point is a new hand-placed place, unnamed,
+  showing its coordinates until named. It is made only when the form is saved. On a phone the sheet hides while a point is being
+  picked and comes back with the form as it was.
+- **Renaming the place**: "Rename <place>" under the place renames it in every log there, and says
+  how many logs that is. In the form it applies on Save.
+- **Description**: a text area.
+- **Photos**: the log's photos with their times. Tapping selects them, several at once. "Move to…"
+  offers "A new log" at the same place and the logs nearest in time to this one; the moved photos
+  leave the form and move on Save. A new log made this way is at the log's place, carries its "to
+  do" mark for no place if it had one, keeps that the user set or confirmed the place if they had,
+  and takes its time from its earliest photo. A log written by hand that photos move into keeps its
+  time as the user's, shown "set by you", and keeps vouching for its place
+  ([photo-import.md](photo-import.md), "No coordinates"). A log keeps at
+  least one photo: with all of its photos selected, Move waits and says so. Merging and deleting
+  logs are not part of editing yet.
+- Marks clear as the user deals with them ([photo-import.md](photo-import.md), "Dealing with the
+  to-do list"): giving a log a place clears its "no place" reason, setting its time clears "time may
+  be wrong", and choosing a different place, or moving a photo to another log, clears the estimated
+  marks of the photos concerned.
+- A log the user has edited this way is never regrouped or taken photos from by a later import or
+  by a change of the to-do list's gap ([concepts.md](../concepts.md), "Invariants").
+- While the trip has work running, Edit and Save wait.
 
 ## Following the map
 
@@ -168,14 +226,15 @@ tapping the pin jumps to that part of the story.
 Logs created by photo import ([photo-import.md](photo-import.md)) arrive in the timeline in time
 order like any other. A log holding photos whose place was estimated says how many ("1 of 4
 estimated"), and one on the import's to-do list (no place, or a time from the file) carries a
-"to do" mark, until the user confirms or
-edits it, so a freshly imported trip can be reviewed by scrolling it once. Marks come from the
+"to do" mark, until the user deals with it ([photo-import.md](photo-import.md), "Dealing with the
+to-do list"), so a freshly imported trip can be reviewed by scrolling it once. Marks come from the
 import; a log written by hand without a place is a note and is never marked.
 
 ## Read-only view
 
 A shared trip ([sync.md](sync.md), "Read-only sharing") opens in the same timeline and map, with
-editing removed: no editing a log, no adding places, no import. A log still opens to be read on
+editing removed: no editing a log, no renaming a place, no adding places, no import, and the to-do
+list, where shown, only for reading. The demo trip is the same. A log still opens to be read on
 a phone, and on a desktop the cards and the photo viewer work as usual.
 Everything else, including the map following the current log, behaves the same.
 

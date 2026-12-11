@@ -17,6 +17,11 @@ export interface Trip {
   name: string;
   /** Fills in the zone of a time that carries none (spec/concepts.md, "Time"). */
   homeZone: Zone;
+  /**
+   * Minutes within which photos with no place share one row on the to-do list; 0 is off, one row
+   * per photo. Absent until the user chooses, which means five (spec/trip-format.md, "trip.json").
+   */
+  unplacedGapMinutes?: number;
 }
 
 /** Where a place came from, so a confirmed place can be told from a guessed one (spec/concepts.md). */
@@ -49,6 +54,14 @@ export interface Log {
   description?: string;
   /** Why the import left the log for the user to look at; absent when nothing is left. */
   todo?: TodoReason[];
+  /**
+   * What the user decided by hand, each written only when true. Later imports never undo these
+   * (spec/concepts.md, "Invariants"): a set time stays, a set place vouches at the log's own time,
+   * and a log whose photos the user moved gives up none.
+   */
+  timeSetByUser?: true;
+  placeSetByUser?: true;
+  photosSetByUser?: true;
 }
 
 /**

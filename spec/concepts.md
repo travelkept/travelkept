@@ -65,7 +65,7 @@ A photo is an image attached to a log.
 - Has a capture time and optional coordinates, both read from metadata at import and both
   editable afterwards ([principles.md](principles.md), "Never trust metadata").
 - Imported photos join the log of the visit they belong to; the log's time is its earliest
-  photo's (a time the user sets, once editing exists, is kept instead), and its place comes from its photos' coordinates ([photo-import.md](features/photo-import.md),
+  photo's (a time the user set is kept instead, [timeline.md](features/timeline.md), "Editing a log"), and its place comes from its photos' coordinates ([photo-import.md](features/photo-import.md),
   "Placing photos").
 - Always stored as a reduced-size copy suitable for the timeline. The original is kept too only
   if the user chooses to ([photo-import.md](features/photo-import.md), "Keeping originals");
@@ -91,4 +91,5 @@ Times are the backbone of the timeline, and the messiest input the app receives.
 - A log points at zero or one place; a photo belongs to exactly one log.
 - A place or log belongs to exactly one trip.
 - Any value the app inferred (place from coordinates, time zone, day) can be changed by the user
-  and, once changed, is never re-inferred.
+  and, once changed, is never re-inferred. A log records that the user set its time, set or
+  confirmed its place, or moved its photos, so no later import or regrouping undoes it.

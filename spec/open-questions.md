@@ -225,9 +225,19 @@ When an item is settled, remove it from here and record the outcome in that spec
   last photo, say) is not estimated today ([photo-import.md](features/photo-import.md), "Placing
   photos"). A short window, such as ten minutes after a placed photo with none following, might
   be safe. Decide after real trips show how often it happens.
-- [ ] **The gap that groups unplaceable photos.** Five minutes is a guess
-  ([photo-import.md](features/photo-import.md), "Placing photos"). The to-do list is to offer a
-  choice (off, five minutes, thirty minutes) per trip once editing exists.
+- [ ] **The gap that groups unplaceable photos.** Five minutes is a guess for the default
+  ([photo-import.md](features/photo-import.md), "Placing photos"); the to-do list lets the user
+  choose off, five or thirty minutes per trip ("Dealing with the to-do list"). Tune the default on a
+  real trip.
+- [ ] **A confirmed file time.** "Time is right" on the to-do list clears the log's mark only; the
+  photo's time still counts as from the file, so it never vouches, never chains and keeps an
+  undated file name ([photo-import.md](features/photo-import.md), "Dealing with the to-do list").
+  Decide whether a confirmed time should count as the photo's own, once file renames exist.
+- [ ] **A log's derived time under sync.** A log's time follows its earliest photo unless the user
+  set it, but it is stored on the log, while photos and logs win separately in a merge
+  ([sync.md](features/sync.md), "Conflicts"). A merge could pair one device's photo moves with the
+  other's log, leaving a time that no longer follows its photos. Decide, when sync is built,
+  whether a merge recomputes the time of every log the user did not time.
 - [ ] **How near "near in time" is for placing by neighbours.** One hour between the two
   neighbours is a guess
   ([photo-import.md](features/photo-import.md), "Placing photos"). Tune it on a real trip.

@@ -67,11 +67,12 @@ const NEARBY_METERS = 100;
  */
 const NEIGHBOURS_GAP_MS = 60 * 60_000;
 /**
- * Photos that cannot be placed and are this close in time share a log. Shorter than a visit's gap
- * since nothing tells apart photos taken while moving (spec/open-questions.md, "The gap that
- * groups unplaceable photos").
+ * Photos that cannot be placed and are this close in time share a log, unless the trip says
+ * otherwise. Shorter than a visit's gap since nothing tells apart photos taken while moving
+ * (spec/open-questions.md, "The gap that groups unplaceable photos").
  */
-const UNPLACED_GAP_MS = 5 * 60_000;
+const DEFAULT_UNPLACED_GAP_MINUTES = 5;
+const unplacedGapMs = (trip: Trip) => (trip.unplacedGapMinutes ?? DEFAULT_UNPLACED_GAP_MINUTES) * 60_000;
 
 /**
  * Adds photos to a trip (spec/features/photo-import.md, "Placing photos"): one log per visit, at
@@ -129,10 +130,7 @@ export function importPhotos(contents: TripContents, readings: PhotoReading[], n
     }
     plan.put(p, "logId" in estimate ? estimate.logId : betweenWritten.get(estimate.gap) ?? newBetween(p, estimate), "neighbours");
   }
-  for (const chain of chains(stillUnplaced, vouchers)) {
-    const logId = plan.earliestLogOf(chain) ?? plan.newLog(chain, { todo: ["no-place"] });
-    for (const p of chain) plan.put(p, logId);
-  }
+  plan.chain(stillUnplaced, vouchers);
 
   const after = plan.result();
   const isNew = new Set<PhotoId>(added.map((p) => p.id));
@@ -149,6 +147,20 @@ export function importPhotos(contents: TripContents, readings: PhotoReading[], n
       estimatedEarlier: contents.photos.filter((p) => p.estimated === undefined && plan.estimates(p)).length,
     },
   };
+}
+
+/**
+ * Sets the trip's gap and chains the photos with no place again, as an import with that gap would
+ * (spec/features/photo-import.md, "Dealing with the to-do list"). Only rows nobody has dealt with
+ * change. It places nothing and estimates nothing: that is an import's job, and a gap change must
+ * not move a photo anywhere but into another row with no place. `now` becomes the creation time of
+ * any row it has to make.
+ */
+export function regroupUnplaced(contents: TripContents, gapMinutes: number, now: number): TripContents {
+  const chosen: TripContents = { ...contents, trip: { ...contents.trip, unplacedGapMinutes: gapMinutes } };
+  const plan = new Plan(chosen, [], now);
+  plan.chain(contents.photos.filter((p) => plan.retried(p)).sort(byShotTime), plan.vouchers());
+  return plan.result();
 }
 
 /** A photo, new ones before this import gives them a log. */
@@ -234,23 +246,38 @@ class Plan {
       return placeId ? [{ instant: p.time.instant, placeId }] : [];
     });
     const added = placed.flatMap(({ visit, placeId }) => visit.map((p) => ({ instant: p.time.instant, placeId })));
-    const byHand = this.byHand().map((l) => ({ instant: l.time.instant, placeId: l.placeId }));
-    return new Stops([...existing, ...added, ...byHand]);
+    const byUser = this.userPlaced().map((l) => ({ instant: l.time.instant, placeId: l.placeId }));
+    return new Stops([...existing, ...added, ...byUser]);
   }
 
-  /** Logs with a place and no photos: the user placed them by hand, and no import adds to them. */
-  // TODO: a log whose place the user confirmed vouches too (spec/features/photo-import.md, "No
-  // coordinates"); add it once confirming a place exists.
-  private byHand(): (Log & { placeId: PlaceId })[] {
+  /**
+   * Logs that vouch for their place at their own time: ones with a place and no photos, which the
+   * user wrote by hand, and ones whose place the user set or confirmed (spec/features/photo-import.md,
+   * "No coordinates"). A written log never takes photos from an import, which is what keeps it
+   * vouching; one with photos can still take them, and keeps its place.
+   */
+  private userPlaced(): (Log & { placeId: PlaceId; written: boolean })[] {
     const withPhotos = new Set(this.before.photos.map((p) => p.logId));
-    return this.before.logs.flatMap((l) => (l.placeId && !withPhotos.has(l.id) ? [{ ...l, placeId: l.placeId }] : []));
+    return this.before.logs.flatMap((l) => {
+      const written = !withPhotos.has(l.id);
+      return l.placeId && (written || l.placeSetByUser) ? [{ ...l, placeId: l.placeId, written }] : [];
+    });
+  }
+
+  /** Puts photos that cannot be placed into logs, a chain each; `chains` says where a chain ends. */
+  chain(photos: Shot[], vouchers: Vouchers): void {
+    for (const chain of chains(photos, vouchers, unplacedGapMs(this.before.trip))) {
+      const logId = this.earliestLogOf(chain) ?? this.newLog(chain, { todo: ["no-place"] });
+      for (const p of chain) this.put(p, logId);
+    }
   }
 
   /** Whether `p` is a photo an earlier import left unplaced, in a log the user has not dealt with. */
   retried(p: Photo): boolean {
     const log = this.logById.get(p.logId);
     // A log without the "no-place" mark was dealt with by the user, and one with a description
-    // holds what they wrote (spec/concepts.md, "Invariants"); neither gives up photos.
+    // or any mark of their own holds what they decided (spec/concepts.md, "Invariants"); none
+    // gives up photos.
     return (
       p.coords.kind !== "present" &&
       p.timeSource === "metadata" &&
@@ -258,14 +285,17 @@ class Plan {
       log !== undefined &&
       log.placeId === undefined &&
       !log.description &&
+      !log.timeSetByUser &&
+      !log.placeSetByUser &&
+      !log.photosSetByUser &&
       (log.todo ?? []).includes("no-place")
     );
   }
 
   /**
    * Everything that vouches for a place at a time: photos placed from their own coordinates, this
-   * import's included, and logs with a place and no photos, which the user placed by hand. Since
-   * no import puts photos into such a log, it stays a voucher in every later import.
+   * import's included, and the logs the user placed (see `userPlaced`). Since no import puts
+   * photos into a log written by hand, it stays a voucher in every later import.
    */
   vouchers(): Vouchers {
     const fromPhotos = [...this.before.photos, ...this.added].filter(vouches).flatMap((p) => {
@@ -273,8 +303,8 @@ class Plan {
       const placeId = logId && this.logById.get(logId)?.placeId;
       return logId && placeId ? [{ instant: p.time.instant, key: p.contentHash, placeId, logId, written: false }] : [];
     });
-    const byHand = this.byHand().map((l) => ({ instant: l.time.instant, key: l.id, placeId: l.placeId, logId: l.id, written: true }));
-    return new Vouchers([...fromPhotos, ...byHand]);
+    const byUser = this.userPlaced().map((l) => ({ instant: l.time.instant, key: l.id, placeId: l.placeId, logId: l.id, written: l.written }));
+    return new Vouchers([...fromPhotos, ...byUser]);
   }
 
   /**
@@ -338,15 +368,15 @@ class Plan {
       const e = earliest.get(p.logId);
       if (!e || byShotTime(p, e) < 0) earliest.set(p.logId, p);
     }
-    // Until editing exists, a log's time is its earliest photo's (spec/concepts.md, "Photo").
+    // A log's time is its earliest photo's unless the user set it (spec/concepts.md, "Photo").
     const retimed = (l: Log): Log => {
       const first = earliest.get(l.id);
-      return changed.has(l.id) && first && first.time !== l.time ? { ...l, time: first.time } : l;
+      return changed.has(l.id) && !l.timeSetByUser && first && first.time !== l.time ? { ...l, time: first.time } : l;
     };
     // Only logs an earlier import made for photos it could not place give up photos, so a log
     // emptied here holds nothing the user wrote, and goes.
-    // TODO: once sync exists, a removed log needs a deletion record so other devices drop it too
-    // (spec/features/sync.md, "Conflicts").
+    // TODO: once sync exists, a removed log, here and when regrouping rows with no place, needs a
+    // deletion record so other devices drop it too (spec/features/sync.md, "Conflicts").
     const kept = this.before.logs.filter((l) => !changed.has(l.id) || earliest.has(l.id));
     const logs = [...kept, ...this.created.sort(byTime)].map(retimed);
     return { trip: this.before.trip, places: this.places, logs, photos };
@@ -437,14 +467,15 @@ const byVoucherOrder = (a: { instant: number; key: string }, b: { instant: numbe
 /**
  * Splits time-ordered photos that cannot be placed into chains, each within the gap of the one
  * before with nothing vouching between them (spec/features/photo-import.md, "Photos that cannot be
- * placed").
+ * placed"). The chain's gap is the trip's choice.
  */
-function chains(photos: Shot[], vouchers: Vouchers): Shot[][] {
+function chains(photos: Shot[], vouchers: Vouchers, gapMs: number): Shot[][] {
   const result: Shot[][] = [];
   let current: Shot[] = [];
   for (const p of photos) {
     const last = current.at(-1);
-    if (last && (p.time.instant - last.time.instant > UNPLACED_GAP_MS || vouchers.indexOf(p) !== vouchers.indexOf(last))) {
+    // A gap of nothing is "off": every photo is its own chain, even at the same instant.
+    if (last && (gapMs === 0 || p.time.instant - last.time.instant > gapMs || vouchers.indexOf(p) !== vouchers.indexOf(last))) {
       result.push(current);
       current = [];
     }

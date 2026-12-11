@@ -196,7 +196,8 @@ test("shows marks a newer app wrote as plain ones, and never marks a log written
   await expect(page.locator('[data-log-id="note"]')).not.toContainText(/estimated/i);
 
   // The newer app's to-do log has no photos; it still counts, so the list stays reachable.
-  await page.getByRole("button", { name: "To do · 1" }).click();
+  // The log with an unknown reason, and the photo with an unknown estimate, still marked.
+  await page.getByRole("button", { name: "To do · 2" }).click();
   const group = page.getByRole("heading", { name: "To do · 1", exact: true }).locator("xpath=ancestor::*[.//li][1]").getByRole("listitem");
   await expect(group).toHaveCount(1);
   await expect(group).toContainText("15:00");

@@ -1,0 +1,99 @@
+import { logsAtPlace, placeAtPoint, type Log, type LogEdit, type PhotoId, type Place, type PlaceChoice, type PlaceId, type TripContents } from "../domain";
+import type { Picked } from "./map-parts";
+import type { ShownPhoto } from "./shown-photos";
+import { inputsAt, instantOf } from "./wall-clock-inputs";
+
+/**
+ * What the edit form holds until Save (spec/features/timeline.md, "Editing a log"). It lives with
+ * the screen, keyed by the log, so it survives the form moving between the phone's sheet and the
+ * desktop's card; Cancel is dropping it.
+ */
+export interface Draft {
+  /** The inputs' values, read in the log's own zone. */
+  date: string;
+  time: string;
+  /** "kept" until the inputs differ from what the log has; "photos" after "Use the first photo's time". */
+  timeMode: "kept" | "photos" | "user";
+  place: LogEdit["place"];
+  /** A new name for the place the log will be at. */
+  placeName?: { name: string | undefined };
+  description: string;
+  moves: LogEdit["moves"];
+}
+
+export function startDraft(log: Log): Draft {
+  return { ...inputsAt(log.time.instant, log.time.zone), timeMode: "kept", place: { kind: "kept" }, description: log.description ?? "", moves: [] };
+}
+
+/** The draft with new date and time inputs; the time is the user's unless they show what the log has. */
+export function withTimeInputs(draft: Draft, log: Log, date: string, time: string): Draft {
+  const was = inputsAt(log.time.instant, log.time.zone);
+  return { ...draft, date, time, timeMode: date === was.date && time === was.time ? "kept" : "user" };
+}
+
+/** The draft following the first of `photos` again, whose time the inputs then show. */
+export function followingPhotos(draft: Draft, log: Log, photos: readonly ShownPhoto[]): Draft {
+  const first = photos[0];
+  return { ...draft, ...(first ? inputsAt(first.time.instant, log.time.zone) : {}), timeMode: "photos" };
+}
+
+/** Whether the form says the time was set by the user: until then it follows the first photo. */
+export const timeIsSet = (draft: Draft, log: Log): boolean => draft.timeMode === "user" || (draft.timeMode === "kept" && log.timeSetByUser === true);
+
+/** The draft with another place; a rename of the place left no longer applies. */
+export function withPlace(draft: Draft, place: Draft["place"]): Draft {
+  return { date: draft.date, time: draft.time, timeMode: draft.timeMode, place, description: draft.description, moves: draft.moves };
+}
+
+/** The photos still in the log once the draft's moves are made. */
+export const photosLeft = (photos: readonly ShownPhoto[], draft: Draft): ShownPhoto[] => {
+  const moved = new Set<PhotoId>(draft.moves.flatMap((m) => m.photoIds));
+  return photos.filter((p) => !moved.has(p.id));
+};
+
+/** The edit Save applies, or undefined while the date or time is incomplete. */
+export function logEditOf(draft: Draft, log: Log): LogEdit | undefined {
+  let time: LogEdit["time"];
+  if (draft.timeMode === "user") {
+    const instant = instantOf(draft.date, draft.time, log.time.zone);
+    if (instant === undefined) return undefined;
+    time = { kind: "user", time: { instant, zone: log.time.zone, zoneSource: log.time.zoneSource } };
+  } else time = { kind: draft.timeMode };
+  return { logId: log.id, time, place: draft.place, ...(draft.placeName && { placeName: draft.placeName }), description: draft.description, moves: draft.moves };
+}
+
+/** The place the log will be at once the draft is saved, as the form names it. */
+export interface DraftPlace {
+  /** The place's name, or its coordinates while it has none; undefined for no place. */
+  name: string | undefined;
+  /** The name alone, without the coordinates an unnamed place shows in its place. */
+  own: string | undefined;
+  /** The place the draft keeps or chooses, when it is one the trip has. */
+  id: PlaceId | undefined;
+  /** How many logs a rename would rename, this one included. */
+  logs: number;
+}
+
+const coordinates = (lat: number, lng: number) => `${lat.toFixed(3)}, ${lng.toFixed(3)}`;
+
+/** Where the draft puts the log, named as the card will name it, and how many logs that place will have. */
+export function draftPlace(draft: Draft, log: Log, contents: TripContents): DraftPlace {
+  const choice = draft.place;
+  let place: Place | undefined;
+  let point: { lat: number; lng: number } | undefined;
+  if (choice.kind === "kept") place = contents.places.find((p) => p.id === log.placeId);
+  else if (choice.kind === "existing") place = contents.places.find((p) => p.id === choice.id);
+  else point = choice;
+  const shown = place ?? point;
+  const named = draft.placeName ? draft.placeName.name : place?.name;
+  const name = shown === undefined ? undefined : named || coordinates(shown.lat, shown.lng);
+  const logs = place ? logsAtPlace(contents, place.id) + (place.id === log.placeId ? 0 : 1) : 1;
+  return { name, own: named || undefined, id: place?.id, logs };
+}
+
+/** What picking on the map gives the draft: a point within a few meters of a place that has a log is that place. */
+export function pickedChoice(contents: TripContents, picked: Picked): PlaceChoice {
+  if (picked.kind === "place") return { kind: "existing", id: picked.id };
+  const near = placeAtPoint(contents, picked);
+  return near ? { kind: "existing", id: near.id } : picked;
+}

@@ -3,7 +3,7 @@ import { expect, test, type Browser, type BrowserContextOptions, type Page } fro
 import { shownImage } from "./card-helpers";
 import { isPhone } from "./map-helpers";
 import { strToU8, unzipSync, zipSync } from "fflate";
-import { createTrip, createTripAndImport, expectCardMeta, expectedLogs, fixtureBytes, imported, logCard, logOf, storedTripIds, tripName } from "./import-helpers";
+import { count, createTrip, createTripAndImport, expectCardMeta, expectedLogs, fixtureBytes, imported, logCard, logOf, storedTripIds, tripName } from "./import-helpers";
 
 // Exporting a trip as one zip, and importing it on a device with none: spec/features/trips.md,
 // "Exporting a trip", and spec/trip-format.md, "Where the folders live". The many ways an
@@ -12,6 +12,8 @@ test.use({ timezoneId: "Asia/Taipei" });
 
 const logs = expectedLogs();
 const onList = imported.filter((f) => (f.todo ?? []).length > 0);
+// The trip page's count also holds estimated photos still marked.
+const tripTodo = onList.length + count("estimated");
 const summary = (page: Page) => page.getByRole("dialog", { name: /photos? imported$/ });
 
 /** Opens the trip menu beside the title and saves the export; gives the file's name and path. */
@@ -153,7 +155,7 @@ test("imports an exported trip on a device with no trip, as it was saved", async
     else await expect(card).not.toContainText("To do");
   }
   await expect.poll(() => shownImage(logCard(other, logOf("no-gps.jpg")))).toMatch(/^blob:/);
-  await expect(other.getByRole("button", { name: `To do · ${String(onList.length)}` })).toBeVisible();
+  await expect(other.getByRole("button", { name: `To do · ${String(tripTodo)}` })).toBeVisible();
   expect(await deviceFiles(other)).toEqual(await deviceFiles(page));
   await other.screenshot({ path: test.info().outputPath("imported-trip.png"), animations: "disabled" });
 

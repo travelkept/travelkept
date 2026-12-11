@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import {
-  defaultLogTime, instantFromWallClock, matchingPlace, outsideTrip, readPlaceInput, searchBias, timeline, wallClockAt,
+  defaultLogTime, matchingPlace, outsideTrip, readPlaceInput, searchBias, timeline,
   type LocalTime, type PlaceCandidate, type PlaceId, type TripContents, type Zone,
 } from "../domain";
 import type { PlaceResult, PlaceSearch, ReverseGeocoder } from "../providers";
@@ -9,6 +9,7 @@ import { formatZone, plural } from "./format";
 import { placeName } from "./log-parts";
 import type { LatLng, Picked } from "./map-parts";
 import { placeZone } from "./place-zone";
+import { inputsAt, instantOf } from "./wall-clock-inputs";
 import type { ScreenControls } from "./TripScreen";
 
 /** What "Add a place" needs from the rest of the app; the composition root supplies it. */
@@ -372,22 +373,6 @@ function Find({ contents, controls, services, input, pickLost, onInput, onChoose
  */
 function Warning({ children }: { children: ReactNode }) {
   return <div className="add-place-warning" role="alert">{children}</div>;
-}
-
-const pad = (n: number) => String(n).padStart(2, "0");
-
-/** The date and time inputs' values for an instant, read in `zone`. */
-function inputsAt(instant: number, zone: Zone): { date: string; time: string } {
-  const w = wallClockAt(instant, zone);
-  return { date: `${String(w.year).padStart(4, "0")}-${pad(w.month)}-${pad(w.day)}`, time: `${pad(w.hour)}:${pad(w.minute)}` };
-}
-
-/** The instant the inputs show in `zone`, read as a photo's time is; undefined while either is incomplete. */
-function instantOf(date: string, time: string, zone: Zone): number | undefined {
-  const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date), t = /^(\d{2}):(\d{2})/.exec(time);
-  if (!d || !t) return undefined;
-  const [year, month, day, hour, minute] = [d[1], d[2], d[3], t[1], t[2]].map(Number) as [number, number, number, number, number];
-  return instantFromWallClock({ year, month, day, hour, minute, second: 0 }, zone);
 }
 
 function Confirm({ chosen, contents, controls, panel, services, onAdd, onMove, onBack, onCancel }: {

@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { addPlaceLog, importFrame, timeline, type ImportFrame, type LogId, type Photo, type PlaceId } from "../domain";
+import {
+  addPlaceLog, confirmEstimates, importFrame, confirmTime, editLog, logsAtPlace, placeLog, regroupUnplaced, renamePlace, timeline,
+  type ImportFrame, type LogEdit, type LogId, type Photo, type PlaceChoice, type PlaceId, type TripContents,
+} from "../domain";
 import { promptInstall, type PhotoLocations } from "../platform";
 import type { ReadPhoto } from "../providers";
 import type { TripStore } from "../storage";
@@ -15,6 +18,7 @@ import { Menu, MoreIcon } from "./Menu";
 import { downloadTrip, type OpenTrip, type SaveDownload, type TripUrls } from "./open-trip";
 import { runImport, type ImportOutcome } from "./run-import";
 import { photosByLog } from "./shown-photos";
+import { RenamePlace } from "./PlaceDialogs";
 import { ImportProgress, type ImportStage } from "./ImportProgress";
 import { TodoList, addsTodo, todoCount } from "./TodoList";
 import { DeleteTripDialog } from "./TripDialogs";
@@ -74,6 +78,10 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
   const [reading, setReading] = useState(false);
   // "Add a place" while open, and the point it opened on when chosen on the map.
   const [addingPlace, setAddingPlace] = useState<{ at?: LatLng } | undefined>();
+  // A form for editing a log is open on the screen: adding and the to-do list wait for it.
+  const [editing, setEditing] = useState(false);
+  // The place whose name is being changed from its pin's card.
+  const [renaming, setRenaming] = useState<PlaceId>();
   const picker = useRef<HTMLInputElement>(null);
 
   const { contents } = trip.file;
@@ -140,6 +148,22 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
 
   // spec/features/trips.md, "Exporting a trip": the device's way of saving downloads saves the file,
   // and the export is work until it says the file is saved.
+  // One save of the trip for an edit: the work is tracked as any save of the trip is, and a failed
+  // save leaves the trip, on screen and as saved, as it was, reported as itself. False when it failed.
+  const persist = async (change: (contents: TripContents) => TripContents, what: string): Promise<boolean> => {
+    try {
+      const next = change(contents);
+      await track(services.store.save({ contents: next, unknown: trip.file.unknown }));
+      setTrip({ ...trip, file: { ...trip.file, contents: next } });
+      return true;
+    } catch (e) {
+      onError(errorReport(what, e));
+      return false;
+    }
+  };
+  const newIds = { newPlace: () => services.newIds().place, newLog: () => services.newIds().log };
+  const saveEdit = (edit: LogEdit) => persist((c) => editLog(c, edit, newIds, Date.now()), "Couldn't save the log");
+
   const exportTrip = async () => {
     try {
       await downloadTrip(services.store, contents.trip.id, exportFileName(contents.trip.name, timeline(contents.logs)[0]?.date), services.saveDownload);
@@ -168,7 +192,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
   const tools = (
     <>
       {todo > 0 && progress === undefined && (
-        <button type="button" className="todo-button" onClick={() => { setShowTodo(true); }}>{`To do · ${String(todo)}`}</button>
+        <button type="button" className="todo-button" disabled={editing} onClick={() => { setShowTodo(true); }}>{`To do · ${String(todo)}`}</button>
       )}
       <input
         ref={picker}
@@ -186,12 +210,14 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
     </>
   );
 
-  const waiting = busy || progress !== undefined || addingPlace !== undefined || reading;
+  // Work is running on the trip: what saves it waits.
+  const working = busy || progress !== undefined || reading;
+  const waiting = working || addingPlace !== undefined || editing;
   // Nothing is dropped while work runs, "Add a place" is open or a dialog covers the screen.
   const dialogOpen = outcome !== undefined || confirmDelete || installSteps;
   // Asked again once a drop's folders are read, by when the screen may have changed.
   const accepting = useRef(false);
-  accepting.current = !(busy || progress !== undefined || addingPlace !== undefined || dialogOpen);
+  accepting.current = !(busy || progress !== undefined || addingPlace !== undefined || editing || dialogOpen);
   const flow = useRef<ReturnType<typeof createDropFlow>>(undefined);
   const start = useRef<(found: DroppedFiles) => void>(() => undefined);
   start.current = ({ files, errors }) => { void track(importFiles(files, errors)); };
@@ -213,8 +239,29 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
 
   // Shown once the device has said what it lets the import know, since the list's words for a
   // removed location depend on it.
-  const panel = progress ? <ImportProgress stage={progress} /> : showTodo && locations ? (
-    <TodoList tripName={contents.trip.name} logs={contents.logs} photos={shown} locations={locations} onBack={() => { setShowTodo(false); setLocations(undefined); }} />
+  const panel = progress ? <ImportProgress stage={progress} /> : showTodo && locations ? (controls: ScreenControls) => (
+    <TodoList
+      tripName={contents.trip.name}
+      logs={contents.logs}
+      places={contents.places}
+      photos={shown}
+      locations={locations}
+      actions={{
+        contents,
+        controls,
+        waiting: working,
+        onGap: (minutes) => { void persist((c) => regroupUnplaced(c, minutes, Date.now()), "Couldn't save the change"); },
+        onPlace: (logId: LogId, choice: PlaceChoice) => { void persist((c) => placeLog(c, logId, choice, services.newIds().place), "Couldn't save the place"); },
+        onConfirmTime: (logId) => { void persist((c) => confirmTime(c, logId), "Couldn't save the change"); },
+        onConfirmEstimates: (logId) => { void persist((c) => confirmEstimates(c, logId), "Couldn't save the change"); },
+        onEditTime: (logId) => {
+          setShowTodo(false);
+          setLocations(undefined);
+          controls.startEdit(logId);
+        },
+      }}
+      onBack={() => { setShowTodo(false); setLocations(undefined); }}
+    />
   ) : undefined;
 
   return (
@@ -226,6 +273,8 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
         panel={panel}
         back={back}
         add={add}
+        edit={{ contents, waiting: working || addingPlace !== undefined, onSave: saveEdit, onEditing: setEditing }}
+        rename={{ onRename: setRenaming, waiting: working }}
         frame={frame}
         overlay={addingPlace ? (controls) => (
           <AddPlace
@@ -239,8 +288,20 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
         ) : undefined}
         // As "Add a place" from the add menu: not while other work runs or the panel is open, where
         // the preview is dragged instead (spec/features/map.md, "Adding a place on the map").
-        onAddAt={busy || addingPlace ? undefined : (at) => { setAddingPlace({ at }); }}
+        onAddAt={busy || addingPlace || editing ? undefined : (at) => { setAddingPlace({ at }); }}
       />
+      {renaming !== undefined && (
+        <RenamePlace
+          name={contents.places.find((p) => p.id === renaming)?.name ?? ""}
+          logs={logsAtPlace(contents, renaming)}
+          onRename={(name) => {
+            const id = renaming;
+            setRenaming(undefined);
+            void persist((c) => renamePlace(c, id, name), "Couldn't rename the place");
+          }}
+          onClose={() => { setRenaming(undefined); }}
+        />
+      )}
       {confirmDelete && (
         <DeleteTripDialog
           name={contents.trip.name}

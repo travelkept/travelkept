@@ -11,7 +11,7 @@ const logId = "log-1" as LogId;
 function record(id: string, minute: number, coords: Photo["coords"] = { kind: "present", lat: 0, lng: 0 }): Photo {
   return { id: id as PhotoId, tripId: "trip-1" as TripId, logId, contentHash: id, time: at(minute), timeSource: "metadata", coords };
 }
-const shown = (url: string | undefined, coords: ShownPhoto["coords"]): ShownPhoto => ({ url, time: at(0), coords });
+const shown = (url: string | undefined, coords: ShownPhoto["coords"]): ShownPhoto => ({ id: "p" as PhotoId, url, time: at(0), coords });
 
 describe("photosByLog", () => {
   it("keeps a photo whose copy did not load, in time order", () => {
