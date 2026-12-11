@@ -4,7 +4,7 @@ import {
   backToTrip, choice, chooser, editTrip, estimatedPlace, gapControl, noPlace, onPhone, openEditTrip, openTodo, pickBar, pickPoint, save, saveButton, saved, savedLog, savedPhoto, shot,
   surface, timeField, timeMayBeWrong, todoButton, todoHeading, withLogs,
 } from "./edit-helpers";
-import { chooseImport, createTripAndImport, fixturePaths, holdReads, imported, installReadGate, releaseReads } from "./import-helpers";
+import { chooseImport, createTrip, createTripAndImport, fixturePaths, holdReads, imported, importFiles, installReadGate, releaseReads } from "./import-helpers";
 import { bareMapPoint } from "./map-helpers";
 import { tapAt } from "./pick-helpers";
 
@@ -162,6 +162,8 @@ test("an Estimated place group offers 'Confirm <place>', which clears the log's 
   const row = estimatedPlace(page).getByRole("listitem");
   await expect(row).toHaveCount(1);
   await expect(row).toContainText("1 of 3 photos placed at Temple by estimate, from the photos before and after.");
+  // Its tiles show only the estimated photos: one of the log's three.
+  await expect(row.locator("img")).toHaveCount(1);
   await shot(page, "todo-estimated.png");
   await row.getByRole("button", { name: "Confirm Temple", exact: true }).click();
 
@@ -210,6 +212,22 @@ test("the list's actions and the gap wait while an import runs on the trip", asy
   for (const b of await give.all()) await expect(b).toBeDisabled();
   await expect(timeMayBeWrong(page).getByRole("button", { name: "Time is right", exact: true })).toBeDisabled();
   await expect(estimatedPlace(page).getByRole("button", { name: "Confirm Temple", exact: true })).toBeDisabled();
+  await expect(timeMayBeWrong(page).getByRole("button", { name: "Edit time", exact: true })).toBeDisabled();
   await releaseReads(page);
   await expect(page.getByRole("dialog", { name: /photos? imported$/ })).toBeVisible({ timeout: 30_000 });
+});
+
+// "an import that only estimated does not open the list by itself" (photo-import.md, "Estimated place").
+test("an import that only estimated offers no to-do list in its summary, while the trip's count has the photo", async ({ page }) => {
+  await createTrip(page);
+  await importFiles(page, fixturePaths(["gps-and-zone.jpg", "gps-no-zone.jpg"]));
+  const summary = page.getByRole("dialog", { name: /photos? imported$/ });
+  await summary.getByRole("button", { name: "Close" }).click();
+  await importFiles(page, fixturePaths(["no-gps.jpg"]));
+
+  await expect(summary).toContainText("1 estimated");
+  await expect(summary.getByRole("button", { name: /^Open to-do list/ })).toHaveCount(0);
+  await summary.getByRole("button", { name: "Close" }).click();
+  await expect(todoHeading(page)).toHaveCount(0);
+  await expect(todoButton(page)).toHaveText("To do · 1");
 });

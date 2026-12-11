@@ -62,3 +62,27 @@ test("Cancel while picking brings the sheet back with the form as it was", async
   await expect(placeButton(form)).toContainText("Temple");
   await expect(descriptionField(form)).toHaveValue("Kept through a cancelled pick");
 });
+
+// "On a phone the sheet ... does not close by dragging" while a form is open.
+test("dragging the sheet down by its handle keeps the form open, its values kept", async ({ page }) => {
+  await openEditTrip(page);
+  const form = await openEdit(page, "morning", "Temple");
+  await descriptionField(form).fill("Not dragged away");
+  const box = await form.boundingBox();
+  if (!box) throw new Error("the sheet is not rendered");
+  // The handle is at the sheet's top edge, in the middle.
+  const from = { x: box.x + box.width / 2, y: box.y + 10 };
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ ...from, id: 1 }] });
+  for (let i = 1; i <= 12; i++) {
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: from.x, y: from.y + (400 * i) / 12, id: 1 }] });
+    await page.waitForTimeout(16);
+  }
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await cdp.detach();
+  await page.waitForTimeout(500);
+
+  await expect(sheet(page, "Temple")).toBeVisible();
+  await expect(saveButton(form)).toBeVisible();
+  await expect(descriptionField(form)).toHaveValue("Not dragged away");
+});

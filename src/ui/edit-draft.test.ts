@@ -30,7 +30,8 @@ describe("the draft's time", () => {
     expect(logEditOf(withTimeInputs(startDraft(log), log, "", "09:30"), log)).toBeUndefined();
     expect(logEditOf(withTimeInputs(startDraft(log), log, "2026-10-01", "09:30"), log)?.time).toEqual({
       kind: "user",
-      time: { instant: Date.UTC(2026, 9, 1, 1, 30), zone, zoneSource: "user" },
+      // The log's zone source is kept: the user chose the time, not the zone.
+      time: { instant: Date.UTC(2026, 9, 1, 1, 30), zone, zoneSource: "metadata" },
     });
   });
 });
@@ -49,8 +50,12 @@ describe("the draft's place", () => {
   });
 
   it("counts the log itself when it moves to a place with others", () => {
-    const moved = withPlace(startDraft(other), { kind: "existing", id: temple.id });
-    expect(draftPlace(moved, { id: other.id, tripId, time: other.time, createdAt: 0 }, contents).logs).toBe(3);
+    // Two logs at the temple, and a note with no place that moves there.
+    const evening: Log = { ...log, id: "evening" as LogId };
+    const note: Log = { id: "note" as LogId, tripId, time: log.time, createdAt: 0 };
+    const three: TripContents = { ...contents, logs: [log, evening, note] };
+    const moved = withPlace(startDraft(note), { kind: "existing", id: temple.id });
+    expect(draftPlace(moved, note, three).logs).toBe(3);
   });
 
   it("takes a point within a few meters of a place that has a log as that place", () => {

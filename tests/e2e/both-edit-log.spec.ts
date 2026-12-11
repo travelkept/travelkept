@@ -1,14 +1,15 @@
 import { expect, test, type Page } from "@playwright/test";
 import { installWriteGate, holdWrites, releaseWrites } from "./add-place-helpers";
-import { logById, selectLog } from "./card-helpers";
+import { logById, selectLog, storeTrip, type StoredTripJson } from "./card-helpers";
+import { dragEvent, dragOver, dropOverlay, filesToDrop } from "./drop-helpers";
 import {
   cancelButton, choice, choices, chooser, dateField, descriptionField, editButton, editTrip, firstPhotoTime, followsHint, isMarkedCurrent, onPhone, openEdit, openEditTrip,
   pickBar, pickCancel, pickPoint, photoToggle, photoToggles, placeButton, renameButton, renameStep, renameTo, save, saveButton, saved, savedLog, savedPhoto, setHint, shot, surface,
-  timeField, todoButton, utc, withLogs, moveButton, moveDialog, type EditTrip,
+  timeField, todoButton, utc, withLogs, moveButton, moveDialog, openTodo, type EditTrip,
 } from "./edit-helpers";
 import { chooseImport, expectAddingWaits, fixturePaths, holdReads, installReadGate, releaseReads } from "./import-helpers";
 import { bareMapPoint, mapArea, pin } from "./map-helpers";
-import { coordinates, tapAt } from "./pick-helpers";
+import { coordinates, mapMenuItem, openMapMenuAt, tapAt } from "./pick-helpers";
 
 // Editing a log: spec/features/timeline.md, "Editing a log", "Logs in the timeline" (a time the
 // user set), "Layout" (the form moves with its log across the breakpoint), "Read-only view";
@@ -120,6 +121,8 @@ test("a log written by hand has no 'set by you' mark, no link to a photo's time 
   await expect(card(page, "note")).not.toContainText("set by you");
   const form = await openEdit(page, "note", "Temple");
   await expect(firstPhotoTime(form)).toHaveCount(0);
+  await expect(form).not.toContainText(followsHint);
+  await expect(form).not.toContainText(setHint);
   await expect(photoToggles(form)).toHaveCount(0);
   await expect(moveButton(form)).toHaveCount(0);
   await expect(descriptionField(form)).toHaveValue("Tea");
@@ -367,17 +370,99 @@ test("while a form is open, other logs' Edit, adding, the to-do list and the pin
 });
 
 // S2: "The edited log stays current: ... choosing a marker or a visit on the map do not change it."
-test("choosing another marker while a form is open keeps the edited log current and the form as it was", async ({ page }) => {
-  test.skip(onPhone(), "The phone's raised sheet leaves only a strip of map around the edited log's own place");
+// timeline.md, "Editing a log": the pin card's Rename is not offered while a form is open.
+test("choosing a visit on another marker's card while a form is open keeps the edited log current and the form as it was", async ({ page }) => {
   await openEditTrip(page);
   const form = await openEdit(page, "morning", "Temple");
   await descriptionField(form).fill("Typed before");
   await pin(page, "Garden, 2 visits").click();
+  const visits = mapArea(page).getByRole("list", { name: "Garden", exact: true }).getByRole("button");
+  await expect(visits).toHaveCount(2);
+  await expect(mapArea(page).getByRole("button", { name: "Rename", exact: true })).toHaveCount(0);
+  await visits.nth(1).click();
 
-  await expect(card(page, "morning")).toHaveAttribute("aria-current", "true");
-  await expect(card(page, "lunch")).not.toHaveAttribute("aria-current", "true");
+  if (onPhone()) await expect(page.getByRole("dialog", { name: "Temple", exact: true })).toBeVisible();
+  else {
+    await expect(card(page, "morning")).toHaveAttribute("aria-current", "true");
+    await expect(card(page, "filetime")).not.toHaveAttribute("aria-current", "true");
+  }
   await expect(descriptionField(form)).toHaveValue("Typed before");
   await expect(saveButton(form)).toBeVisible();
+  await expect(placeButton(form)).toContainText("Temple");
+});
+
+// "Adding to the trip waits as it does while 'Add a place' is open": no drop, no map menu.
+test("while a form is open, dropped photos are not taken and the map offers no Add a place here", async ({ page }) => {
+  await openEditTrip(page);
+  // The map's menu works here first, so its absence later is down to the form.
+  const gesture = onPhone() ? "long press" : "right-click";
+  await expect(async () => {
+    await openMapMenuAt(page, await bareMapPoint(page), gesture);
+    await expect(mapMenuItem(page)).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 15_000 });
+  await page.keyboard.press("Escape");
+  await expect(mapMenuItem(page)).toHaveCount(0);
+
+  const form = await openEdit(page, "morning", "Temple");
+  await descriptionField(form).fill("Still editing");
+  const transfer = await filesToDrop(page, ["gps-and-zone.jpg"]);
+  await dragOver(mapArea(page), transfer);
+  await expect(dropOverlay(page)).toHaveCount(0);
+  await dragEvent(mapArea(page), "drop", transfer);
+  await page.waitForTimeout(1000);
+  await expect(page.getByRole("dialog", { name: /photos? imported$/ })).toHaveCount(0);
+  await expect(page.locator("[data-log-id]")).toHaveCount(editTrip.logs.length);
+
+  await openMapMenuAt(page, await bareMapPoint(page), gesture);
+  await page.waitForTimeout(1000);
+  await expect(mapMenuItem(page)).toHaveCount(0);
+  await expect(descriptionField(form)).toHaveValue("Still editing");
+  expect((await saved(page)).photos).toHaveLength(editTrip.photos.length);
+});
+
+// "Logs in the timeline": a card's time runs to its last photo when that is later, and is the
+// log's time alone otherwise.
+test("a time set after the log's last photo shows alone on the card, with no range", async ({ page }) => {
+  await openEditTrip(page);
+  const form = await openEdit(page, "morning", "Temple");
+  await timeField(form).fill("11:00");
+  await save(form);
+
+  await expect(card(page, "morning")).toContainText("11:00");
+  await expect(card(page, "morning")).not.toContainText(/\d\d:\d\d – \d\d:\d\d/);
+  await expect(card(page, "morning")).toContainText("set by you");
+});
+
+// "In a browser that cannot draw the map": a point is picked only on the drawn base map.
+test.describe("in a browser that cannot draw the map", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => {
+      const original = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, "getContext")?.value as (this: HTMLCanvasElement, id: string, ...rest: unknown[]) => RenderingContext | null;
+      Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
+        value(this: HTMLCanvasElement, id: string, ...rest: unknown[]) {
+          return /webgl/i.test(id) ? null : original.call(this, id, ...rest);
+        },
+      });
+    });
+  });
+
+  test("Change offers no Pick a point on the map on the plain drawing", async ({ page }) => {
+    await storeTrip(page, editTrip as unknown as StoredTripJson, Object.fromEntries(editTrip.photos.map((p) => [p.id, "gps-and-zone.jpg"])));
+    await expect(page.getByText(/can.t draw the map/i)).toBeVisible();
+    const form = await openEdit(page, "burst", "Note");
+    await placeButton(form).click();
+    await expect(choice(page, "Garden")).toBeVisible();
+    await expect(pickPoint(page)).toHaveCount(0);
+  });
+
+  test("Give it a place offers no Pick a point on the map on the plain drawing", async ({ page }) => {
+    await storeTrip(page, editTrip as unknown as StoredTripJson, Object.fromEntries(editTrip.photos.map((p) => [p.id, "gps-and-zone.jpg"])));
+    await expect(page.getByText(/can.t draw the map/i)).toBeVisible();
+    await openTodo(page);
+    await page.getByRole("button", { name: "Give it a place", exact: true }).first().click();
+    await expect(choice(page, "Garden")).toBeVisible();
+    await expect(pickPoint(page)).toHaveCount(0);
+  });
 });
 
 test("a save that fails shows the error and keeps the form as it was", async ({ page }) => {

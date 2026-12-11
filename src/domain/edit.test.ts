@@ -41,8 +41,11 @@ const at = (hour: number, minute = 0, day = 1) => ({
   zone: plus9,
   zoneSource: "metadata" as const,
 });
-/** A time the user typed into the form, in the log's zone. */
-const typed = (hour: number, minute = 0, day = 1) => ({ ...at(hour, minute, day), zoneSource: "user" as const });
+/**
+ * A time the user typed into the form, in the log's zone. It keeps the log's zone source: the user
+ * chose the time, not the zone; `timeSetByUser` is what records that the time is the user's.
+ */
+const typed = (hour: number, minute = 0, day = 1) => at(hour, minute, day);
 
 // A hotel, a shop about 300 m north of it, and a pier a few km away that no log is at.
 const hotel: Place = { id: "hotel" as PlaceId, tripId, lat: 34.685, lng: 135.843, name: "Hotel", source: "search" };
@@ -143,6 +146,13 @@ describe("editLog", () => {
       const after = edited("morning", { time: { kind: "user", time: typed(8, 30) } });
       expect(logIn(after, "morning")).toMatchObject({ time: typed(8, 30), timeSetByUser: true });
       expect(after.photos).toEqual(trip.photos);
+    });
+
+    it("keeps the log's zone source when the user types a time", () => {
+      const fromCoords = withLog("morning", { time: { ...at(9), zoneSource: "coordinates" } });
+      const after = edited("morning", { time: { kind: "user", time: { ...typed(8, 30), zoneSource: "coordinates" } } }, fromCoords);
+      expect(logIn(after, "morning").time).toEqual({ ...typed(8, 30), zoneSource: "coordinates" });
+      expect(logIn(after, "morning").timeSetByUser).toBe(true);
     });
 
     it("keeps a time the user sets even when it is after the log's last photo", () => {
@@ -275,6 +285,24 @@ describe("editLog", () => {
       expect(photosOf(after, "new-log-1")).toEqual(["m2", "m3"]);
       expect(photosOf(after, "morning")).toEqual(["m1"]);
       expect(logIn(after, "morning")).toMatchObject({ time: at(9), photosSetByUser: true });
+    });
+
+    // timeline.md, "Editing a log", "Photos": a new log split off keeps that the user set or
+    // confirmed the place, if the log it came from had that.
+    it("gives a new log split from a log whose place the user set that it was set by the user", () => {
+      const placed = withLog("morning", { placeSetByUser: true });
+      const after = edited("morning", { moves: [{ photoIds: pids("m3"), to: { kind: "new" } }] }, placed);
+      expect(logIn(after, "new-log-1")).toMatchObject({ placeId: hotel.id, placeSetByUser: true });
+    });
+
+    it("gives a new log split off in the same edit that chose the place that the user set it", () => {
+      const after = edited("morning", { place: { kind: "existing", id: shop.id }, moves: [{ photoIds: pids("m3"), to: { kind: "new" } }] });
+      expect(logIn(after, "new-log-1")).toMatchObject({ placeId: shop.id, placeSetByUser: true });
+    });
+
+    it("does not mark the place of a new log split from a log whose place the user did not set", () => {
+      const after = edited("morning", { moves: [{ photoIds: pids("m3"), to: { kind: "new" } }] });
+      expect(logIn(after, "new-log-1").placeSetByUser).toBeUndefined();
     });
 
     it("retimes the log the photos left to its earliest photo left", () => {
