@@ -60,7 +60,11 @@ would be surprised. Write in the language the user writes in.
 
 ## Working in parallel
 
-While a worker builds one line, settle the next with the user. Run at most three workers at
+Keep everyone working. Opening a pull request is yours to decide; merging is the user's. While a
+pull request waits for review or merge, pick the next line from the issue's Order and start it,
+and while a worker builds one line, settle the next with the user. Ask the user only what only
+they can decide: what they will see, and merges. Name each branch after its work
+(`pm/android-app`), never after its place in the list. Run at most three workers at
 once, each a separate session on its own branch from `main`, with a brief that stands alone:
 the line, the spec sections, the decisions, and `/feature-flow`. Never run two lines at once that
 change the same screen or the same files; queue the second.
