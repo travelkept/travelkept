@@ -157,7 +157,7 @@ test("imports the same trip and copies on the page when the background worker fa
   await expect(line).toHaveText(new RegExp(`${startLine.source}\\S`));
   const block = line.locator("xpath=..");
   await block.getByRole("button", { name: "View details" }).click();
-  await expect(block.locator("pre")).toContainText("Couldn't start the background photo reader");
+  await expect(block.locator("pre")).toContainText("The background photo reader did not load");
   await expect(block.getByRole("button", { name: "Copy error" })).toBeVisible();
   await shot(page, "worker-load-failed-summary.png");
 

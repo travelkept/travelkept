@@ -4,7 +4,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import type { LogId, PlaceId, TripId } from "./domain";
 import {
-  browserUpdates, canDrawMap, deviceLanguage, deviceStorageTop, deviceZone, isOnline, keepStorage, labelLanguages, noUpdates, photoLocations, readyUpdates, saveDownload, watchInstallOffers,
+  browserUpdates, canDrawMap, canWorkInBackground, deviceLanguage, deviceStorageTop, deviceZone, isOnline, keepStorage, labelLanguages, noUpdates, photoLocations, readyUpdates, saveDownload, watchInstallOffers,
 } from "./platform";
 import { fakePlaceSearch, fakePointsOfInterest, fakeReverseGeocoder, openFreeMap, overpass, photon, photonReverse, photoWorkers, plainMap, zoneAt } from "./providers";
 import { TripStore, deviceFolder } from "./storage";
@@ -53,8 +53,9 @@ const pointsOfInterest = e2e ? fakePointsOfInterest(E2E_TIMEOUT_MS) : overpass()
 if (e2e) Object.assign(window, { placeSearch, reverseGeocoder, pointsOfInterest });
 
 // Photos are read and their copies written in background workers, so a large import keeps the
-// screen responding (spec/platform.md, "Work in the background").
-const photos = photoWorkers();
+// screen responding (spec/platform.md, "Work in the background"). A browser without them has the
+// page do it, saying nothing.
+const photos = photoWorkers(canWorkInBackground() ? {} : { makeWorker: null });
 
 async function load(): Promise<Start> {
   // Development builds show the demo trip at "/?demo", leaving "/" to the device's own trips so

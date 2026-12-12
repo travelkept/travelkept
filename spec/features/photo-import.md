@@ -202,6 +202,7 @@ Import ends by saying what happened, not with a silent result.
   says how many new places it named from points of interest and how many it left to name, with
   how many photos those hold, in the unit of the to-do count ("1 place to name · 2 photos"); offline,
   that new places were left unnamed; when the lookup failed, the error, in full a click away. When
+  the background photo reader did not start, it says so ("When something fails"). When
   coordinates were stripped by the device, it says so, in words that depend on where the import
   runs ("Platform limits"): in a browser on Android, with the suggestion to import from a
   desktop; in the Android app with access to all photos, that the location was removed before the
@@ -435,6 +436,10 @@ one camera's photos at once, by a fixed amount, and suggests the amount from the
   content.
 - **Saving the names that fails** ("Placing photos") leaves the import as first saved, its new
   places unnamed, and the summary shows that error as a failed save, not a failed lookup.
+- **The background photo reader that does not start** ([platform.md](../platform.md), "Work in
+  the background") does not stop the import: the page reads the photos instead, with the same
+  result, and the summary says "Couldn't start the background photo reader, so this import ran
+  more slowly", with the error a click away. An import that read no files says nothing of it.
 
 ## Duplicates
 

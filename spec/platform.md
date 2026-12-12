@@ -207,9 +207,10 @@ background workers, away from the screen, a few photos at once. The map, the pan
 import's progress keep responding while a large import runs, and the result is the same as if
 the page had done the work itself: the same files, names and trip.
 
-- **Where it is checked.** Chrome on a desktop and the engine of the Android app's embedded page
-  can decode and draw photos in a background worker (checked December 2026). Safari and Firefox
-  are not yet checked on a device ([open-questions.md](open-questions.md), "Background work in
+- **Where it is checked.** Chrome on a desktop can decode and draw photos in a background worker
+  (checked December 2026). The Android app's embedded page runs the same engine and is on its hand
+  checklist ([implementation-guidelines.md](implementation-guidelines.md), "Verification by
+  running"). Safari and Firefox are not yet checked on a device ([open-questions.md](open-questions.md), "Background work in
   Safari and Firefox").
 - **Without background workers** (a browser that has none), the page does the work as before,
   slower to respond but with the same result, and says nothing: that is a limit, not a failure.
@@ -217,7 +218,9 @@ the page had done the work itself: the same files, names and trip.
   error, shown as one ([implementation-guidelines.md](implementation-guidelines.md), "Errors"):
   the photos are still read on the page, with the same result, and the import's summary says
   "Couldn't start the background photo reader, so this import ran more slowly", with the error
-  a click away. It is said on each import until the app is opened again.
+  a click away. It is said on each import that reads files until the app is opened again. Adding
+  a photo to a log or rewriting stored copies, which use the same reader, fall back the same way
+  without a notice of their own: the next import's summary says it.
 
 ## Hosting and keys
 

@@ -114,7 +114,8 @@ export async function runImport(files: File[], deps: ImportDeps): Promise<Import
     }
   };
   await Promise.all(Array.from({ length: Math.min(READ_AT_ONCE, files.length) }, worker));
-  const startError = deps.startError?.();
+  // An import that read nothing, such as an empty folder's, was not slowed, so it says nothing.
+  const startError = files.length > 0 ? deps.startError?.() : undefined;
   deps.onPlacing?.();
 
   for (const [i, file] of files.entries()) {

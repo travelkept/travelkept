@@ -13,7 +13,7 @@ export interface WorkerLike {
 export interface PhotoWorkersOptions {
   /** How many workers at most; each does one photo at a time. */
   size?: number;
-  /** Makes a worker; null where the browser has none. Defaults to the app's photo worker. */
+  /** Makes a worker; null where the browser has none (src/platform says). Defaults to the app's photo worker. */
   makeWorker?: (() => WorkerLike) | null;
   /** The work done on the page, where a worker cannot be used. */
   here?: { readPhoto: (file: File) => Promise<ReadPhoto>; writeCopy: (pixels: Blob, photo: Photo) => Promise<Blob> };
@@ -54,7 +54,7 @@ function withStack(error: unknown, stack: string | undefined): unknown {
  */
 export function photoWorkers(options: PhotoWorkersOptions = {}) {
   const size = options.size ?? 3;
-  const makeWorker = options.makeWorker === undefined ? (typeof Worker === "undefined" ? null : appWorker) : options.makeWorker;
+  const makeWorker = options.makeWorker === undefined ? appWorker : options.makeWorker;
   const here = options.here ?? { readPhoto: readPhotoHere, writeCopy: writeCopyHere };
   const slots: Slot[] = [];
   const queue: Waiting[] = [];
@@ -115,7 +115,8 @@ export function photoWorkers(options: PhotoWorkersOptions = {}) {
     const slot: Slot = { worker, ready: false, gone: false, running: undefined };
     // A crashed worker's job fails with the worker's error and the next job gets a new worker.
     // NOTE: a worker the browser terminates silently (for memory, say) fires no event, so its job
-    // would not settle; that is not handled.
+    // would not settle; that is not handled. Nor is a worker file whose fetch stalls: photos wait
+    // until the browser gives up on it and says so, then run on the page.
     const crash = (error: unknown) => {
       const job = slot.running;
       retire(slot);

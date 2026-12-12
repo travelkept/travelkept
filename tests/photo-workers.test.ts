@@ -319,17 +319,6 @@ describe("photoWorkers falling back to the page", () => {
     expect(pool.startError()).toBeUndefined();
   });
 
-  it("works on the page, saying nothing, by default where there is no Worker", async () => {
-    // Node, which runs these tests, has no global Worker, as a browser without one would not.
-    expect(typeof (globalThis as { Worker?: unknown }).Worker).toBe("undefined");
-    const page = onThePage();
-    const pool = photoWorkers({ here: page.here });
-
-    expect(await pool.readPhoto(file("a.jpg"))).toEqual(readOf("a.jpg"));
-    expect(page.calls).toEqual(["read a.jpg"]);
-    expect(pool.startError()).toBeUndefined();
-  });
-
   it("works on the page, and says why, when a worker cannot be made", async () => {
     const page = onThePage();
     const refused = new DOMException("Workers are not allowed here (test)", "SecurityError");

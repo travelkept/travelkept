@@ -744,7 +744,7 @@ describe("runImport writing the copies of new photos", () => {
 // could not start, the import still completes on the page and its summary says so. What the
 // reader reports is asked once the files are read, and passed on with the outcome.
 describe("runImport passing on why the background photo reader did not start", () => {
-  it("gives the reader's start error with the outcome, asked once the files are read", async () => {
+  it("gives the reader's start error with the outcome, asked once every file was handed to the reader", async () => {
     const { store } = await seededStore();
     const { files, readPhoto } = photoFiles(readings);
     const failed = new Error("The background photo reader did not load (test)");
@@ -774,5 +774,15 @@ describe("runImport passing on why the background photo reader did not start", (
 
     expect(started.startError).toBeUndefined();
     expect(none.startError).toBeUndefined();
+  });
+
+  it("gives no start error for an import that read nothing, such as an empty folder's", async () => {
+    const { readPhoto } = photoFiles(readings);
+    const outcome = await runImport([], {
+      contents, store: (await seededStore()).store, readPhoto, writeCopy, now: 1_000, ...noNaming(),
+      startError: () => new Error("The background photo reader did not load (test)"),
+    });
+
+    expect(outcome.startError).toBeUndefined();
   });
 });
