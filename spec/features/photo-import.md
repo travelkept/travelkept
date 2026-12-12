@@ -18,8 +18,10 @@ map when it can, and puts everything it could not decide in front of the user.
    estimated; otherwise it goes into a log without a place, on the to-do list.
 5. The app says what happened (see "After import").
 
-A single photo added to a log by hand goes through the same reading, with the user choosing the
-place directly.
+Photos added to a log by hand go through the same reading, with the user choosing the place
+directly: each goes into the log the user added it to, keeping its own time and coordinates,
+and none of the placing below applies to it ([timeline.md](timeline.md), "Editing a log",
+"Adding photos").
 
 ## Choosing photos
 
@@ -311,6 +313,8 @@ where the list is for reading, and all of it waits while the trip has work runni
 
 Importing the same photo twice keeps one copy of it, not two. A photo is the same if its content
 matches a photo already in the trip, so re-running an import after adding a few photos is safe.
+Adding such a photo to a log by hand moves it there instead ([timeline.md](timeline.md), "Editing
+a log").
 
 ## Keeping originals
 
