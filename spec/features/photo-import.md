@@ -409,8 +409,8 @@ one camera's photos at once, by a fixed amount, and suggests the amount from the
   camera's new photos by it before placing them, so they line up with those already corrected.
 - **The photos' files.** A correction changes the photos' times, so their files' names and the
   reduced copies' metadata follow ([trip-format.md](../trip-format.md), "Names follow edits").
-  Until renaming exists, both keep the time the camera recorded
-  ([open-questions.md](../open-questions.md), "Files after a clock correction").
+  The correction is saved first; the files are renamed and the copies rewritten after it, so a
+  correction cut short leaves names the app corrects the next time it opens the trip.
 
 ## When something fails
 
