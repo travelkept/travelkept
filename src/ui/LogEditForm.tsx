@@ -1,6 +1,9 @@
-import { useEffect, useId, useState } from "react";
-import { placeChoices, type PhotoId, type TripContents } from "../domain";
-import { draftPlace, followingPhotos, photosLeft, timeIsSet, withPlace, withTimeInputs, type Draft } from "./edit-draft";
+import { useEffect, useId, useRef, useState } from "react";
+import { photoOf, placeChoices, timeline, type PhotoId, type TripContents } from "../domain";
+import type { ReadPhoto } from "../providers";
+import { addedLine } from "./added-lines";
+import { draftPlace, followingPhotos, photosLeft, timeIsSet, withAdded, withPlace, withTimeInputs, type AddedPhoto, type Draft, type RejectedFile } from "./edit-draft";
+import { errorReport, type ErrorReport } from "./ErrorNotice";
 import { formatTime } from "./format";
 import type { Card } from "./log-parts";
 import { ChoosePlace, MovePhotos, RenamePlace, type MoveTarget } from "./PlaceDialogs";
@@ -12,7 +15,7 @@ type Dialogs = "place" | "rename" | "move" | undefined;
  * description and photos. It holds nothing of its own that matters: the draft is the screen's, so
  * the form can move between a phone's sheet and a desktop's card with its values kept.
  */
-export function LogEditForm({ card, contents, draft, update, picking, onPick, moveTargets, actions, onCancel }: {
+export function LogEditForm({ card, contents, draft, update, picking, onPick, moveTargets, reader, actions, onCancel }: {
   card: Card;
   contents: TripContents;
   draft: Draft;
@@ -23,6 +26,8 @@ export function LogEditForm({ card, contents, draft, update, picking, onPick, mo
   onPick: (() => void) | undefined;
   /** Logs photos may move into, nearest in time first. */
   moveTargets: MoveTarget[];
+  /** How files chosen for "Add photo" are read, and where one that cannot be is reported. */
+  reader: { read: (file: File) => Promise<ReadPhoto>; makeUrl: (blob: Blob) => string; onError: (report: ErrorReport) => void };
   /** The card's own Cancel and Save; the phone's sheet has them in its head. */
   actions: { saving: boolean; canSave: boolean; onSave: () => void } | undefined;
   onCancel: () => void;
@@ -31,6 +36,7 @@ export function LogEditForm({ card, contents, draft, update, picking, onPick, mo
   const [dialog, setDialog] = useState<Dialogs>();
   const [selected, setSelected] = useState<ReadonlySet<PhotoId>>(new Set());
   const [dateId, timeId, descriptionId] = [useId(), useId(), useId()];
+  const picker = useRef<HTMLInputElement>(null);
 
   // Escape closes the form's own dialog first, which closes itself; with none open it cancels.
   useEffect(() => {
@@ -44,6 +50,27 @@ export function LogEditForm({ card, contents, draft, update, picking, onPick, mo
   const hasPhotos = card.photos.length > 0;
   const allSelected = selected.size > 0 && selected.size >= left.length;
   const isSet = timeIsSet(draft, log);
+
+  // Each file is read as an import reads it; the draft keeps what came of it, so it survives the
+  // form moving between a phone's sheet and a desktop's card.
+  const addFiles = async (files: File[]) => {
+    update((d) => ({ ...d, reading: d.reading + files.length }));
+    for (const file of files) {
+      const result = await readOne(file, reader);
+      update((d) => {
+        const done = { ...d, reading: d.reading - 1 };
+        if (result.kind === "photo") return withAdded(done, log, contents, [result.photo]);
+        return result.kind === "rejected" ? { ...done, rejected: [...done.rejected.filter((r) => r.name !== result.file.name), result.file] } : done;
+      });
+    }
+  };
+  const newPhotos = draft.added
+    .filter((a) => a.fate.kind === "new" || a.fate.kind === "moves")
+    // A photo moving in keeps the time the trip has for it, which is what its tile shows.
+    .map((a) => ({ a, time: (a.fate.kind === "moves" ? contents.photos.find((p) => p.contentHash === a.reading.contentHash)?.time : undefined) ?? photoOf(a.reading, contents.trip, log.id).time }))
+    .sort((x, y) => x.time.instant - y.time.instant);
+  const where = place.name;
+  const days = timeline(contents.logs);
 
   const toggle = (id: PhotoId) => {
     const next = new Set(selected);
@@ -96,9 +123,25 @@ export function LogEditForm({ card, contents, draft, update, picking, onPick, mo
         <textarea id={descriptionId} rows={3} value={draft.description} onChange={(e) => { const description = e.target.value; update((d) => ({ ...d, description })); }} />
       </div>
 
-      {hasPhotos && (
-        <div className="field">
+      <div className="field">
+        <div className="field-head">
           <span className="field-label">Photos</span>
+          <button type="button" className="secondary add-photo" onClick={() => { picker.current?.click(); }}>Add photo</button>
+          <input
+            ref={picker}
+            type="file"
+            accept="image/*"
+            multiple
+            hidden
+            onChange={(e) => {
+              const files = [...(e.target.files ?? [])];
+              // Cleared so choosing the same files again still adds them.
+              e.target.value = "";
+              if (files.length > 0) void addFiles(files);
+            }}
+          />
+        </div>
+        {(hasPhotos || newPhotos.length > 0) && (
           <div className="pick-photos">
             {card.photos.map((p, i) => {
               if (!left.includes(p)) return null;
@@ -120,13 +163,35 @@ export function LogEditForm({ card, contents, draft, update, picking, onPick, mo
                 </div>
               );
             })}
+            {newPhotos.map(({ a, time }) => (
+              <div key={a.reading.contentHash} className="pick-photo">
+                <div className="pick-thumb new-photo" role="img" aria-label={`New photo, ${formatTime({ time })}`} style={{ backgroundImage: `url("${a.url}")` }}>
+                  <span className="new-mark">new</span>
+                </div>
+                <span className="pick-time">{formatTime({ time })}</span>
+              </div>
+            ))}
           </div>
+        )}
+        {(draft.added.length > 0 || draft.rejected.length > 0) && (
+          <ul className="added-notes">
+            {draft.added.map((a) => (
+              <li key={a.reading.contentHash} className="field-note">{addedLine(a, where, contents, days, log.id)}</li>
+            ))}
+            {draft.rejected.map((r) => (
+              <li key={r.name} className="field-note">{`${r.name} can't be added: ${r.why}.`}</li>
+            ))}
+          </ul>
+        )}
+        {hasPhotos && (
+          <>
           {selected.size > 0 && (
             <button type="button" className="secondary move-button" disabled={allSelected} onClick={() => { setDialog("move"); }}>{`Move ${String(selected.size)} to…`}</button>
           )}
           {allSelected && <p className="field-note">A log keeps at least one photo.</p>}
-        </div>
-      )}
+          </>
+        )}
+      </div>
 
       {actions && (
         <div className="summary-actions form-actions">
@@ -174,4 +239,28 @@ export function LogEditForm({ card, contents, draft, update, picking, onPick, mo
       )}
     </div>
   );
+}
+
+type Read = { kind: "photo"; photo: Omit<AddedPhoto, "fate"> } | { kind: "rejected"; file: RejectedFile } | { kind: "failed" };
+
+/**
+ * One chosen file, told apart as an import tells them apart: a photo, a file that is not one, one
+ * in a format not supported yet, or one that cannot be read, which is shown as the error it is.
+ */
+async function readOne(file: File, reader: { read: (file: File) => Promise<ReadPhoto>; makeUrl: (blob: Blob) => string; onError: (report: ErrorReport) => void }): Promise<Read> {
+  let read: ReadPhoto;
+  try {
+    read = await reader.read(file);
+  } catch (e) {
+    reader.onError(errorReport(`Couldn't read ${file.name}`, e));
+    return { kind: "failed" };
+  }
+  switch (read.kind) {
+    case "not-a-photo":
+      return { kind: "rejected", file: { name: file.name, why: "not a photo" } };
+    case "unsupported":
+      return { kind: "rejected", file: { name: file.name, why: `${read.format}, a format not supported yet` } };
+    case "read":
+      return { kind: "photo", photo: { name: file.name, reading: read.reading, pixels: read.pixels, url: reader.makeUrl(read.pixels) } };
+  }
 }

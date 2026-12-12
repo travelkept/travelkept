@@ -556,6 +556,8 @@ test("with the list open, the candidates and 'Type a name' wait while a save is 
   for (const button of await candidateButtons(row).all()) await expect(button).toBeDisabled();
   await expect(typeAName(row)).toBeDisabled();
 
+  // The buttons wait as soon as the save starts, which can be before it reaches trip.json and is held.
+  await page.waitForFunction(() => typeof (window as unknown as { releaseSaving?: unknown }).releaseSaving === "function");
   await page.evaluate(() => { (window as unknown as { releaseSaving: () => void }).releaseSaving(); });
   await expect(page.getByRole("heading", { name: /^Name places/ })).toHaveCount(0);
   await expect.poll(async () => (await savedSpot(page))?.name).toBe("Fong Da Coffee");

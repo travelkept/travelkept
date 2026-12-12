@@ -1,4 +1,4 @@
-import { logsAtPlace, placeAtPoint, type Log, type LogEdit, type PhotoId, type Place, type PlaceChoice, type PlaceId, type TripContents } from "../domain";
+import { addedPhotoFate, logsAtPlace, placeAtPoint, type AddedFate, type Log, type LogEdit, type PhotoId, type PhotoReading, type Place, type PlaceChoice, type PlaceId, type TripContents } from "../domain";
 import type { Picked } from "./map-parts";
 import type { ShownPhoto } from "./shown-photos";
 import { inputsAt, instantOf } from "./wall-clock-inputs";
@@ -19,10 +19,60 @@ export interface Draft {
   placeName?: { name: string | undefined };
   description: string;
   moves: LogEdit["moves"];
+  /** Photos chosen to add, each once, with what Save will do with it. */
+  added: AddedPhoto[];
+  /** Files chosen that cannot be added, with why, for their lines. */
+  rejected: RejectedFile[];
+  /** How many chosen files are still being read: Save waits for them. */
+  reading: number;
+}
+
+/** An added photo's fate as the form shows it: a photo chosen twice is kept once, so none is "twice". */
+export type ShownFate = Exclude<AddedFate, { kind: "twice" }>;
+
+/** A photo chosen by hand, read, with its fate worked out from the trip as saved. */
+export interface AddedPhoto {
+  name: string;
+  reading: PhotoReading;
+  /** The reduced picture that becomes the stored copy; its URL shows the new photo's tile. */
+  pixels: Blob;
+  url: string;
+  fate: ShownFate;
+}
+
+/** A file chosen that did not become a photo: the words after "can't be added:" say why. */
+export interface RejectedFile {
+  name: string;
+  why: string;
 }
 
 export function startDraft(log: Log): Draft {
-  return { ...inputsAt(log.time.instant, log.time.zone), timeMode: "kept", place: { kind: "kept" }, description: log.description ?? "", moves: [] };
+  return { ...inputsAt(log.time.instant, log.time.zone), timeMode: "kept", place: { kind: "kept" }, description: log.description ?? "", moves: [], added: [], rejected: [], reading: 0 };
+}
+
+/**
+ * The draft with more photos chosen. A photo chosen again, in this pick or an earlier one, is kept
+ * once. Every fate is worked out again because a photo's fate depends on the others chosen with
+ * it: all of another log's photos chosen together would leave it empty.
+ */
+export function withAdded(draft: Draft, log: Log, contents: TripContents, more: Omit<AddedPhoto, "fate">[]): Draft {
+  const have = new Set(draft.added.map((a) => a.reading.contentHash));
+  const fresh = more.filter((a) => !have.has(a.reading.contentHash) && have.add(a.reading.contentHash));
+  const all = [...draft.added, ...fresh.map((a): AddedPhoto => ({ ...a, fate: { kind: "new" } }))];
+  const fates = addedPhotoFate(contents, log.id, all.map((a) => a.reading.contentHash));
+  return {
+    ...draft,
+    added: all.map((a, i) => {
+      const fate = fates[i];
+      if (!fate || fate.kind === "twice") throw new Error("a photo chosen twice reached the draft");
+      return { ...a, fate };
+    }),
+  };
+}
+
+/** The stored copy's source for each photo that Save will make new, by content. */
+export function pixelsToWrite(draft: Draft): Map<string, Blob> {
+  return new Map(draft.added.filter((a) => a.fate.kind === "new").map((a) => [a.reading.contentHash, a.pixels]));
 }
 
 /** The draft with new date and time inputs; the time is the user's unless they show what the log has. */
@@ -42,7 +92,7 @@ export const timeIsSet = (draft: Draft, log: Log): boolean => draft.timeMode ===
 
 /** The draft with another place; a rename of the place left no longer applies. */
 export function withPlace(draft: Draft, place: Draft["place"]): Draft {
-  return { date: draft.date, time: draft.time, timeMode: draft.timeMode, place, description: draft.description, moves: draft.moves };
+  return { date: draft.date, time: draft.time, timeMode: draft.timeMode, place, description: draft.description, moves: draft.moves, added: draft.added, rejected: draft.rejected, reading: draft.reading };
 }
 
 /** The photos still in the log once the draft's moves are made. */
@@ -59,7 +109,7 @@ export function logEditOf(draft: Draft, log: Log): LogEdit | undefined {
     if (instant === undefined) return undefined;
     time = { kind: "user", time: { instant, zone: log.time.zone, zoneSource: log.time.zoneSource } };
   } else time = { kind: draft.timeMode };
-  return { logId: log.id, time, place: draft.place, ...(draft.placeName && { placeName: draft.placeName }), description: draft.description, moves: draft.moves };
+  return { logId: log.id, time, place: draft.place, ...(draft.placeName && { placeName: draft.placeName }), description: draft.description, moves: draft.moves, add: draft.added.filter((a) => a.fate.kind !== "refused").map((a) => a.reading) };
 }
 
 /** The place the log will be at once the draft is saved, as the form names it. */

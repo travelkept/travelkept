@@ -104,10 +104,11 @@ export default tseslint.config(
   // the text files do not overlap.
   { files: ["src/**"], rules: { "no-restricted-syntax": ["error", ...envSyntax] } },
   { files: ["src/domain/**"], rules: { "no-restricted-syntax": ["error", ...envSyntax, ...impureSyntax] } },
-  // Text people read uses short sentences, not semicolons. Beyond the screens, that text is built in
+  // Text people read uses short sentences, not semicolons. Beyond the screens and the ui helpers that
+  // word it, that text is built in
   // the composition root and in the storage details an error shows.
   {
-    files: ["src/ui/**/*.tsx", "src/main.tsx", "src/storage/trip-file.ts", "src/storage/trip-archive.ts"],
+    files: ["src/ui/**/*.tsx", "src/ui/**/*.ts", "src/main.tsx", "src/storage/trip-file.ts", "src/storage/trip-archive.ts"],
     rules: { "no-restricted-syntax": ["error", ...envSyntax, ...uiTextSyntax] },
   },
   {
