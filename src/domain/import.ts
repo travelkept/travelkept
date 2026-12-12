@@ -20,6 +20,8 @@ export interface PhotoReading {
   coordsZone?: Zone | undefined;
   /** The file's modification instant; stands in for a missing capture time. */
   modifiedAt: number;
+  /** The camera its metadata names, make and model as one text (`cameraName`), if any. */
+  camera?: string | undefined;
 }
 
 /** What a trip holds. */

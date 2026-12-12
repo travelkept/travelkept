@@ -17,7 +17,7 @@ export interface Fixture {
   localTime?: string;
   zone?: string;
   zoneSource?: string;
-  spot?: "A" | "B" | "K";
+  spot?: "A" | "B" | "C" | "D" | "K";
   /** The log it ends up in: fixtures with the same `log` share one. */
   log?: string;
   duplicateOf?: string;
@@ -26,6 +26,8 @@ export interface Fixture {
   height?: number;
   /** False for a photo left out of the whole set, selected only by a test naming it. */
   wholeSet?: boolean;
+  /** The camera its metadata names, as one text ("SONY ILCE-6000"), when it names one. */
+  camera?: string;
 }
 
 const fixtureDir = new URL("../fixtures/photos/", import.meta.url);
@@ -81,8 +83,14 @@ export async function expectCardMeta(card: Locator, log: ExpectedLog) {
   await expect(card.locator(".photo-count"), `log ${log.name}: photos`).toHaveText(several ? `${String(log.files.length)} photos` : "1 photo");
 }
 
-/** Where spot A and spot B of the fixtures are, in Taipei, and spot K, in Kaohsiung. */
-export const spots = { A: { lat: 25 + 2 / 60, lng: 121.5 }, B: { lat: 25 + 4 / 60, lng: 121.5 }, K: { lat: 22 + 37 / 60, lng: 120.3 } };
+/** Where spots A to D of the fixtures are, in Taipei, and spot K, in Kaohsiung. */
+export const spots = {
+  A: { lat: 25 + 2 / 60, lng: 121.5 },
+  B: { lat: 25 + 4 / 60, lng: 121.5 },
+  C: { lat: 25 + 1 / 60, lng: 121.5 },
+  D: { lat: 25 + 1 / 60, lng: 121 + 31 / 60 },
+  K: { lat: 22 + 37 / 60, lng: 120.3 },
+};
 
 export const sha256 = (file: string) => createHash("sha256").update(fixtureBytes(file)).digest("hex");
 

@@ -1,7 +1,7 @@
 export { importPhotos, regroupUnplaced, type ImportResult, type PhotoReading, type TripContents } from "./import";
 export { confirmEstimates, confirmTime, editLog, logsAtPlace, placeAtPoint, placeChoices, placeLog, renamePlace, type LogEdit, type PlaceChoice } from "./edit";
 export { classifyCoords, type PhotoCoords } from "./photo-coords";
-export type { EstimateKind, Log, LogId, Photo, PhotoId, Place, PlaceId, PlaceSource, PoiCandidate, TodoReason, Trip, TripId } from "./model";
+export type { CameraClock, EstimateKind, Log, LogId, Photo, PhotoId, Place, PlaceId, PlaceSource, PoiCandidate, TodoReason, Trip, TripId } from "./model";
 export { instantFromWallClock, localDate, parseExifDateTime, parseExifOffset, wallClockAt, type LocalDate, type LocalTime, type Zone, type ZoneSource } from "./time";
 export { timeline, type Day, type Entry } from "./timeline";
 export { copyName, orderTrips, tripSummary, type TripSummary } from "./trip-summary";
@@ -13,3 +13,4 @@ export { readPlaceInput, type PlaceInput } from "./map-links";
 export { searchBias, type MapView } from "./search-bias";
 export { importFrame, type ImportFrame } from "./import-frame";
 export { awaitsName, chooseName, isCloseEnough, nameFromCandidate, nameImportedPlaces, placesMadeBy, placesToName } from "./place-names";
+export { cameraName, cameraTodos, cameras, correctClock, placeChange, referenceCamera, suggestCorrection, type CameraSummary, type CameraTodo, type PlaceChange } from "./camera-clock";

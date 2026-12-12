@@ -2,7 +2,7 @@
  * Trips kept as folders (spec/trip-format.md): `<trip id>/trip.json` and `<trip id>/photos/`.
  * The store works on any `Folder`, so the device, a test and later Drive share one layout.
  */
-import { copyName, tripSummary, type Photo, type Trip, type TripContents, type TripId, type TripSummary } from "../domain";
+import { copyName, tripSummary, type Photo, type PhotoId, type Trip, type TripContents, type TripId, type TripSummary } from "../domain";
 import type { Folder } from "./folder";
 import { findPhotoFile, findPhotoFiles, photoBaseName } from "./photo-names";
 import { exportArchive, readArchive, writeNewTrip, writeOverTrip, type CheckedArchive, type Refusal } from "./trip-archive";
@@ -125,6 +125,16 @@ export class TripStore {
         continue;
       }
     }
+  }
+
+  /**
+   * Saves the trip, then brings the files of the photos `photoIds` names into line with their
+   * records: each reduced copy renamed to its new time and its metadata rewritten by `rewrite`
+   * (spec/features/photo-import.md, "Correcting a camera's clock", "The photos' files").
+   * Signature only, written with the tests; not built yet.
+   */
+  async saveWithPhotoTimes(file: TripFile, photoIds: PhotoId[], rewrite: (copy: Blob, photo: Photo) => Promise<Blob>): Promise<void> {
+    await Promise.reject(new Error(`not built yet (${String(photoIds.length)} photos, ${file.contents.trip.id}, ${rewrite.name})`));
   }
 
   /** The trip's folder as one zip (spec/trip-format.md, "Where the folders live"). */

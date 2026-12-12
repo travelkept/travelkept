@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import fc from "fast-check";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readPhoto } from "./index";
 
 // spec/features/photo-import.md, "Choosing photos": "Files that are not photos (a folder's videos,
@@ -148,5 +148,45 @@ describe("readPhoto, telling photos from other files", () => {
       ),
       { numRuns: 100 },
     );
+  });
+});
+
+// spec/features/photo-import.md, "Reading metadata": "The camera that took the photo is read from
+// the metadata's make and model, kept as one text". Decoding needs a browser, which this is not, so
+// the browser's decoder and canvas are stood in for here; what is read from the metadata is the
+// reader's own work.
+describe("readPhoto, reading the camera", () => {
+  beforeEach(() => {
+    vi.stubGlobal("createImageBitmap", () => Promise.resolve({ width: 1, height: 1, close: () => undefined }));
+    vi.stubGlobal(
+      "OffscreenCanvas",
+      class {
+        getContext() {
+          return { imageSmoothingQuality: "low", drawImage: () => undefined };
+        }
+        convertToBlob() {
+          return Promise.resolve(new Blob([], { type: "image/jpeg" }));
+        }
+      },
+    );
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const cameraOf = async (name: string) => {
+    const result = await readPhoto(fileOf(fixture(name), name, "image/jpeg"));
+    if (result.kind !== "read") throw new Error(`${name} was not read: ${result.kind}`);
+    return result.reading.camera;
+  };
+
+  it("names the camera as its make, then its model", async () => {
+    expect(await cameraOf("clock-sony-1011.jpg")).toBe("SONY ILCE-6000");
+    expect(await cameraOf("clock-phone-c-0945.jpg")).toBe("Google Pixel 8");
+  });
+
+  it("names no camera for a photo whose metadata names none", async () => {
+    expect(await cameraOf("gps-and-zone.jpg")).toBeUndefined();
+    expect(await cameraOf("no-metadata.jpg")).toBeUndefined();
   });
 });

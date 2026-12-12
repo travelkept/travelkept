@@ -51,6 +51,29 @@
 //
 //   2 Oct 09:00  kaohsiung-day-2.jpg  Kaohsiung, about 300 km from spot A   placed   log kaohsiung
 //
+// Thirteen more, left out of the whole set, for correcting a camera's clock
+// (spec/features/photo-import.md, "Correcting a camera's clock"): a phone (Make "Google", Model
+// "Pixel 8") with coordinates and offsets at spot C, then at spot D about 1.7 km east, and a camera
+// (Make "SONY", Model "ILCE-6000") with neither, whose clock is one hour behind. Its photos were
+// taken at spot D at 11:11 - 11:23 but say 10:11 - 10:23, between the phone's photos at spot C, so
+// imported uncorrected they are estimated at C; corrected by +1 h 00 min they are estimated at D.
+// Only a shift of 58 to 62 minutes lines up all five with the phone's photos (within 5 minutes);
+// any other lines up at most four and no shift none, so the suggestion is +1 h 00 min.
+//
+//   3 Oct 09:45  clock-phone-c-0945.jpg  spot C, Google Pixel 8   placed   log clock-C: 09:45 - 10:45
+//   3 Oct 10:05  clock-phone-c-1005.jpg  spot C                   placed
+//   3 Oct 10:29  clock-phone-c-1029.jpg  spot C                   placed
+//   3 Oct 10:45  clock-phone-c-1045.jpg  spot C                   placed
+//   3 Oct 11:00  clock-phone-d-1100.jpg  spot D, Google Pixel 8   placed   log clock-D: 11:00 - 11:35
+//   3 Oct 11:14  clock-phone-d-1114.jpg  spot D                   placed
+//   3 Oct 11:20  clock-phone-d-1120.jpg  spot D                   placed
+//   3 Oct 11:35  clock-phone-d-1135.jpg  spot D                   placed
+//   3 Oct 10:11  clock-sony-1011.jpg     SONY ILCE-6000, no coordinates, no offset
+//   3 Oct 10:14  clock-sony-1014.jpg       (really 11:11 - 11:23)  estimated at C uncorrected, at D corrected
+//   3 Oct 10:17  clock-sony-1017.jpg
+//   3 Oct 10:20  clock-sony-1020.jpg
+//   3 Oct 10:23  clock-sony-1023.jpg
+//
 // The video starts as a HEIC does, with an ftyp box; only its brand tells it apart, so a reader that
 // takes every ftyp box for a photo is caught.
 import assert from "node:assert/strict";
@@ -169,6 +192,9 @@ const spotA = gps([25, 2], [121, 30]);
 // within the 100 m of spot A's place.
 const nearSpotA = { ...spotA, [piexif.GPSIFD.GPSLatitude]: [[25, 1], [2, 1], [181, 100]] };
 const spotB = gps([25, 4], [121, 30]);
+// Spot C, about 1.9 km south of spot A, and spot D, about 1.7 km east of spot C.
+const spotC = gps([25, 1], [121, 30]);
+const spotD = gps([25, 1], [121, 31]);
 // Kaohsiung, about 300 km south-west of spots A and B.
 const kaohsiung = gps([22, 37], [120, 18]);
 // What Android leaves when it redacts location: the fields remain, every rational is 0/0.
@@ -185,6 +211,11 @@ piexif.TAGS.Exif[OFFSET_TIME_ORIGINAL] = { name: "OffsetTimeOriginal", type: "As
 const taken = (time) => ({ [piexif.ExifIFD.DateTimeOriginal]: `2026:10:01 ${time}` });
 const takenWithZone = (time) => ({ ...taken(time), [OFFSET_TIME_ORIGINAL]: "+08:00" });
 const takenOnDay2 = (time) => ({ [piexif.ExifIFD.DateTimeOriginal]: `2026:10:02 ${time}`, [OFFSET_TIME_ORIGINAL]: "+08:00" });
+
+const takenOnDay3 = (time) => ({ [piexif.ExifIFD.DateTimeOriginal]: `2026:10:03 ${time}`, [OFFSET_TIME_ORIGINAL]: "+08:00" });
+// The camera's clock records no offset, as many cameras do: its zone is the trip's.
+const takenOnDay3NoZone = (time) => ({ [piexif.ExifIFD.DateTimeOriginal]: `2026:10:03 ${time}` });
+const madeBy = (make, model) => ({ [piexif.ImageIFD.Make]: make, [piexif.ImageIFD.Model]: model });
 
 /** The JPEG `base` with `exif` inserted. */
 function withExif(base, exif) {
@@ -307,6 +338,19 @@ const cases = [
     coords: "present", captureTime: true, zoneOffset: true, wholeSet: false,
     outcome: "placed", todo: [], localTime: "2026-10-02 09:00:00", zone: "+08:00", zoneSource: "metadata", spot: "K", log: "kaohsiung",
   },
+  ...[["c", "09:45"], ["c", "10:05"], ["c", "10:29"], ["c", "10:45"], ["d", "11:00"], ["d", "11:14"], ["d", "11:20"], ["d", "11:35"]].map(([spot, time]) => ({
+    file: `clock-phone-${spot}-${time.replace(":", "")}.jpg`,
+    bytes: withExif(blankJpeg, { "0th": madeBy("Google", "Pixel 8"), GPS: spot === "c" ? spotC : spotD, Exif: takenOnDay3(`${time}:00`) }),
+    coords: "present", captureTime: true, zoneOffset: true, wholeSet: false, make: "Google", model: "Pixel 8", camera: "Google Pixel 8",
+    outcome: "placed", todo: [], localTime: `2026-10-03 ${time}:00`, zone: "+08:00", zoneSource: "metadata", spot: spot.toUpperCase(), log: `clock-${spot.toUpperCase()}`,
+  })),
+  ...["10:11", "10:14", "10:17", "10:20", "10:23"].map((time) => ({
+    // What importing it with the phone's photos gives, before its clock is corrected.
+    file: `clock-sony-${time.replace(":", "")}.jpg`,
+    bytes: withExif(blankJpeg, { "0th": madeBy("SONY", "ILCE-6000"), Exif: takenOnDay3NoZone(`${time}:00`) }),
+    coords: "absent", captureTime: true, zoneOffset: false, wholeSet: false, make: "SONY", model: "ILCE-6000", camera: "SONY ILCE-6000",
+    outcome: "estimated", todo: [], localTime: `2026-10-03 ${time}:00`, zone: "Asia/Taipei", zoneSource: "trip", spot: "C", log: "clock-C",
+  })),
   { file: "clip.mp4", bytes: mp4Signature(), wholeSet: false, outcome: "not-a-photo" },
   { file: "notes.txt", bytes: Buffer.from("Day 1: the temple, then noodles.\nDay 2: the market.\n"), wholeSet: false, outcome: "not-a-photo" },
 ];
@@ -335,6 +379,8 @@ for (const { file, bytes, ...expected } of cases) {
     assert.equal("GPSLatitude" in read, expected.coords !== "absent", `${file}: GPS fields`);
     if (expected.coords === "stripped") assert.ok(Number.isNaN(read.latitude), `${file}: zeroed`);
     assert.equal(read.Orientation, expected.orientation, `${file}: orientation`);
+    assert.equal(read.Make, expected.make, `${file}: make`);
+    assert.equal(read.Model, expected.model, `${file}: model`);
     if (expected.metersNorthOfA !== undefined) {
       assert.equal(read.longitude, 121.5, `${file}: longitude of spot A`);
       assert.equal(Math.round((read.latitude - (25 + 2 / 60)) * 111_195), expected.metersNorthOfA, `${file}: meters north of spot A`);

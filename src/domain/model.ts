@@ -22,6 +22,18 @@ export interface Trip {
    * per photo. Absent until the user chooses, which means five (spec/trip-format.md, "trip.json").
    */
   unplacedGapMinutes?: number;
+  /**
+   * The cameras whose clock the user corrected or said was right, each at most once: its
+   * correction in whole minutes, positive when the camera was behind, 0 when its clock is right
+   * (spec/features/photo-import.md, "Correcting a camera's clock").
+   */
+  cameraClocks?: CameraClock[];
+}
+
+/** A camera's clock correction, the camera named as its photos name it ("SONY ILCE-6000"). */
+export interface CameraClock {
+  camera: string;
+  offsetMinutes: number;
 }
 
 /** Where a place came from, so a confirmed place can be told from a guessed one (spec/concepts.md). */
@@ -104,4 +116,6 @@ export interface Photo {
    * its log's: one visit's log can hold photos placed both ways (spec/features/photo-import.md).
    */
   estimated?: EstimateKind;
+  /** The camera that took it, its make and model as one text, when its metadata named one. */
+  camera?: string;
 }

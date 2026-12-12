@@ -347,6 +347,108 @@ describe("what the user set by hand", () => {
   });
 });
 
+// spec/trip-format.md, "trip.json": the trip keeps "the cameras whose clock the user corrected or
+// said was right (`cameraClocks`: each one's camera, as photos name it, and its correction in
+// whole minutes, positive when the camera was behind, `0` when its clock is right; a camera at
+// most once, and a correction beyond the 48 hours the app offers is read as written)"; each photo
+// keeps "the camera that took it if its metadata named one".
+describe("cameras and their clocks", () => {
+  const SONY = "SONY ILCE-6000";
+  const withCameras: TripContents = {
+    ...contents,
+    trip: { ...contents.trip, cameraClocks: [{ camera: SONY, offsetMinutes: 60 }, { camera: "Canon EOS R5", offsetMinutes: 0 }, { camera: "Google Pixel 8", offsetMinutes: -30 }] },
+    photos: [{ ...photo, camera: "Google Pixel 8" }, { ...(contents.photos[1] as Photo), camera: SONY }],
+  };
+  const camerasFile: TripFile = { contents: withCameras, unknown: new Map() };
+  const written = (f: TripFile) => JSON.parse(writeTripFile(f)) as Json;
+  /** Writes the trip with cameras, lets `edit` change the JSON, and reads it back. */
+  function roundTripCameras(edit: (json: Json) => void) {
+    const json = written(camerasFile);
+    edit(json);
+    return readTripFile(JSON.stringify(json));
+  }
+
+  it("are written and read back, a correction of none as 0", () => {
+    const json = written(camerasFile);
+    expect((json.trip as Json).cameraClocks).toEqual([
+      { camera: SONY, offsetMinutes: 60 },
+      { camera: "Canon EOS R5", offsetMinutes: 0 },
+      { camera: "Google Pixel 8", offsetMinutes: -30 },
+    ]);
+    expect(first(json, "photos").camera).toBe("Google Pixel 8");
+    expect(readTripFile(writeTripFile(camerasFile))).toEqual({ ok: true, file: camerasFile });
+  });
+
+  it("are not written for a trip with no corrections nor a photo with no camera", () => {
+    const json = written(file);
+    expect(json.trip).not.toHaveProperty("cameraClocks");
+    for (const p of json.photos as Json[]) expect(p).not.toHaveProperty("camera");
+    const none = written({ contents: { ...contents, trip: { ...contents.trip, cameraClocks: [] } }, unknown: new Map() });
+    expect(none.trip).not.toHaveProperty("cameraClocks");
+  });
+
+  it("read a correction beyond 48 hours as written", () => {
+    const read = roundTripCameras((j) => Object.assign(j.trip as Json, { cameraClocks: [{ camera: SONY, offsetMinutes: 5000 }] }));
+    expect(read.ok && read.file.contents.trip.cameraClocks).toEqual([{ camera: SONY, offsetMinutes: 5000 }]);
+  });
+
+  it("read a photo's empty camera as none", () => {
+    const read = roundTripCameras((j) => Object.assign(first(j, "photos"), { camera: "" }));
+    expect(read.ok).toBe(true);
+    expect(read.ok && read.file.contents.photos[0]?.camera).toBeUndefined();
+  });
+
+  it("keep what a newer app added to a camera's clock when written back", () => {
+    const read = roundTripCameras((j) => Object.assign(((j.trip as Json).cameraClocks as Json[])[0] ?? {}, { serial: "1234" }));
+    if (!read.ok) throw new Error(read.detail);
+    expect(read.file.contents).toEqual(withCameras);
+    expect((((written(read.file).trip as Json).cameraClocks as Json[])[0] ?? {}).serial).toBe("1234");
+  });
+
+  it("accept whatever they write, and write it again unchanged", () => {
+    const name = fc.stringMatching(/^[A-Za-z0-9](?:[A-Za-z0-9 -]{0,14}[A-Za-z0-9])?$/);
+    fc.assert(
+      fc.property(
+        fc.uniqueArray(fc.record({ camera: name, offsetMinutes: fc.integer({ min: -100_000, max: 100_000 }) }), { selector: (c) => c.camera, maxLength: 4 }),
+        fc.option(name, { nil: undefined }),
+        (cameraClocks, camera) => {
+          const generated: TripContents = {
+            ...contents,
+            trip: { ...contents.trip, ...(cameraClocks.length > 0 && { cameraClocks }) },
+            photos: [{ ...photo, ...(camera !== undefined && { camera }) }],
+          };
+          const text = writeTripFile({ contents: generated, unknown: new Map() });
+          const read = readTripFile(text);
+          if (!read.ok) throw new Error(read.detail);
+          expect(read.file.contents).toEqual(generated);
+          expect(writeTripFile(read.file)).toBe(text);
+        },
+      ),
+    );
+  });
+
+  it.each<[string, (json: Json) => void, string]>([
+    ["corrections that are not a list", (j) => Object.assign(j.trip as Json, { cameraClocks: { camera: SONY } }), "trip.cameraClocks"],
+    ["a correction that is not an object", (j) => Object.assign(j.trip as Json, { cameraClocks: [60] }), "trip.cameraClocks[0]"],
+    ["a correction with no camera", (j) => Object.assign(j.trip as Json, { cameraClocks: [{ offsetMinutes: 60 }] }), "trip.cameraClocks[0].camera"],
+    ["a correction whose camera is empty", (j) => Object.assign(j.trip as Json, { cameraClocks: [{ camera: "", offsetMinutes: 60 }] }), "trip.cameraClocks[0].camera"],
+    ["a correction whose camera is not text", (j) => Object.assign(j.trip as Json, { cameraClocks: [{ camera: 6000, offsetMinutes: 60 }] }), "trip.cameraClocks[0].camera"],
+    ["a correction with no minutes", (j) => Object.assign(j.trip as Json, { cameraClocks: [{ camera: SONY }] }), "trip.cameraClocks[0].offsetMinutes"],
+    ["a correction that is not whole minutes", (j) => Object.assign(j.trip as Json, { cameraClocks: [{ camera: SONY, offsetMinutes: 2.5 }] }), "trip.cameraClocks[0].offsetMinutes"],
+    ["a correction that is text", (j) => Object.assign(j.trip as Json, { cameraClocks: [{ camera: SONY, offsetMinutes: "60" }] }), "trip.cameraClocks[0].offsetMinutes"],
+    [
+      "one camera corrected twice",
+      (j) => Object.assign(j.trip as Json, { cameraClocks: [{ camera: SONY, offsetMinutes: 60 }, { camera: SONY, offsetMinutes: 0 }] }),
+      "trip.cameraClocks[1].camera",
+    ],
+    ["a photo's camera that is not text", (j) => Object.assign(first(j, "photos"), { camera: 6000 }), "photos[0].camera"],
+  ])("refuse %s, naming the field", (_, edit, field) => {
+    const result = roundTripCameras(edit);
+    expect(result).toMatchObject({ ok: false, reason: "invalid" });
+    expect(result.ok ? "" : result.detail).toContain(field);
+  });
+});
+
 describe("photo file names", () => {
   it("start with the local time and end with the start of the hash", () => {
     expect(photoBaseName(photo)).toBe("2026-10-22_13-21-19_3f9a1c2e04d7");

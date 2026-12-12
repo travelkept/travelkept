@@ -1073,3 +1073,67 @@ describe("importPhotos properties", () => {
     );
   });
 });
+
+// spec/features/photo-import.md, "Reading metadata" (the camera) and "Correcting a camera's clock"
+// ("later imports shift the camera's new photos by it before placing them"; photos with no camera,
+// and photos whose time came from the file, are never corrected).
+describe("importPhotos and a camera's clock", () => {
+  const SONY = "SONY ILCE-6000";
+  const sony = (hash: string, hour: number, minute: number, overrides: Partial<PhotoReading> = {}) => photo(hash, { camera: SONY, capturedAt: at(hour, minute), coords: absent, ...overrides });
+  const corrected = (offsetMinutes: number, camera = SONY): TripContents => ({ ...empty, trip: { ...empty.trip, cameraClocks: [{ camera, offsetMinutes }] } });
+  const placeAt = (c: TripContents, spot: { lat: number; lng: number }) => c.places.find((p) => Math.abs(p.lat - spot.lat) < 0.0005 && Math.abs(p.lng - spot.lng) < 0.0005)?.id;
+
+  it("keeps the camera the reading names on the photo, and none when it names none", () => {
+    const after = imported(empty, [photo("a", { camera: SONY }), photo("b", { capturedAt: at(13) })]);
+    expect(photoOf(after, "a").camera).toBe(SONY);
+    expect(photoOf(after, "b").camera).toBeUndefined();
+  });
+
+  it("shifts a new photo of a corrected camera by its correction, keeping the zone it recorded", () => {
+    const after = imported(corrected(60), [sony("s", 10, 0, { coords: nara })]);
+    expect(photoOf(after, "s").time).toEqual({ instant: instantAt(11), zone: plus9, zoneSource: "metadata" });
+    expect(logOf(after, "s").time.instant).toBe(instantAt(11));
+  });
+
+  it("shifts a camera that was ahead back by its correction", () => {
+    expect(photoOf(imported(corrected(-30), [sony("s", 10, 0, { coords: nara })]), "s").time.instant).toBe(instantAt(9, 30));
+  });
+
+  it("does not shift photos of another camera, with no camera, or whose time came from the file", () => {
+    const after = imported(corrected(60), [
+      photo("other", { camera: "Canon EOS R5", capturedAt: at(10) }),
+      photo("none", { capturedAt: at(10, 5) }),
+      sony("file", 10, 10, { capturedAt: undefined, offset: undefined, modifiedAt: instantAt(10, 10) }),
+    ]);
+    expect(photoOf(after, "other").time.instant).toBe(instantAt(10));
+    expect(photoOf(after, "none").time.instant).toBe(instantAt(10, 5));
+    expect(photoOf(after, "file").time.instant).toBe(instantAt(10, 10));
+  });
+
+  it("places a corrected camera's photo by its corrected time", () => {
+    // The phone was at Todai-ji around 10:00 and in Nara Park around 11:00; the camera, an hour behind, says 10:00.
+    const readings = [
+      photo("t1", { capturedAt: at(9, 50), coords: todaiji }),
+      photo("t2", { capturedAt: at(10, 10), coords: todaiji }),
+      photo("n1", { capturedAt: at(10, 50), coords: nara }),
+      photo("n2", { capturedAt: at(11, 10), coords: nara }),
+      sony("s", 10, 0),
+    ];
+    const uncorrected = imported(empty, readings);
+    expect(outcome(uncorrected, "s")).toEqual(estimatedAt(placeAt(uncorrected, todaiji)));
+    const after = imported(corrected(60), readings);
+    expect(outcome(after, "s")).toEqual(estimatedAt(placeAt(after, nara)));
+    expect(together(after, "n1", "s")).toBe(true);
+  });
+
+  it("keeps the trip's corrections as they were", () => {
+    expect(imported(corrected(60), [sony("s", 10, 0)]).trip.cameraClocks).toEqual([{ camera: SONY, offsetMinutes: 60 }]);
+  });
+
+  // spec/implementation-guidelines.md, "Properties": importing the same photos twice changes nothing.
+  it("changes nothing when a corrected camera's photos are imported again", () => {
+    const readings = [photo("n1", { capturedAt: at(10, 50), coords: nara }), photo("n2", { capturedAt: at(11, 10), coords: nara }), sony("s", 10, 0)];
+    const once = imported(corrected(60), readings);
+    expect(imported(once, readings, NOW + 1)).toEqual(once);
+  });
+});
