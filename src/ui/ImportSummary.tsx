@@ -3,7 +3,7 @@ import type { PhotoLocations } from "../platform";
 import { useEffect, useId, useRef } from "react";
 import { ErrorDetails, errorReport } from "./ErrorNotice";
 import type { ImportOutcome } from "./run-import";
-import { asideLines, namingFailures, namingLines } from "./summary-lines";
+import { asideLines, namingFailures, namingLines, startFailure } from "./summary-lines";
 
 const photos = (n: number) => `${String(n)} ${plural(n, "photo", "photos")}`;
 
@@ -80,7 +80,7 @@ export function ImportSummary({ outcome, locations, todo, onClose, onOpenTodo }:
             {strippedNote(locations, strippedCount)}
           </p>
         )}
-        {namingFailures(outcome.naming).map(({ what, error }) => (
+        {[...startFailure(outcome.startError), ...namingFailures(outcome.naming)].map(({ what, error }) => (
           <div key={what} className="not-imported">
             <p>{errorReport(what, error).summary}</p>
             <ErrorDetails report={errorReport(what, error)} />

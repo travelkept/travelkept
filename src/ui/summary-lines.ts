@@ -44,3 +44,8 @@ export function namingFailures({ error, saveError }: NamingOutcome): { what: str
     ...(saveError !== undefined ? [{ what: "Couldn't save the names of new places", error: saveError }] : []),
   ];
 }
+
+/** The background photo reader could not start, so the import ran on the page (spec/platform.md, "Work in the background"). */
+export function startFailure(startError: unknown): { what: string; error: unknown }[] {
+  return startError === undefined ? [] : [{ what: "Couldn't start the background photo reader, so this import ran more slowly", error: startError }];
+}

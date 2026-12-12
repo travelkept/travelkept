@@ -1,6 +1,6 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "entry": ["scripts/*.mjs"],
+  "entry": ["scripts/*.mjs", "src/providers/photo-worker.ts"],
   "project": ["src/**", "tests/**", "scripts/**"],
   "ignoreExportsUsedInFile": { "interface": true, "type": true }
 }

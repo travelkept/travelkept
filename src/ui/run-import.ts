@@ -47,6 +47,8 @@ export interface ImportOutcome {
   copies: Map<PhotoId, Blob>;
   /** The photos the import added, as opposed to ones it moved or found already in the trip. */
   newPhotoIds: PhotoId[];
+  /** Why the background photo reader could not start, so this import ran on the page (spec/platform.md). */
+  startError?: unknown;
 }
 
 export interface ImportDeps {
@@ -56,6 +58,8 @@ export interface ImportDeps {
   store: TripStore;
   readPhoto: (file: File) => Promise<ReadPhoto>;
   writeCopy: (pixels: Blob, photo: Photo) => Promise<Blob>;
+  /** Asked once the files are read: why the background photo reader did not start, if it did not. */
+  startError?: () => unknown;
   now: number;
   /** What could not be read of a drop before the import, to show with its summary. */
   readErrors?: unknown[];
@@ -110,6 +114,7 @@ export async function runImport(files: File[], deps: ImportDeps): Promise<Import
     }
   };
   await Promise.all(Array.from({ length: Math.min(READ_AT_ONCE, files.length) }, worker));
+  const startError = deps.startError?.();
   deps.onPlacing?.();
 
   for (const [i, file] of files.entries()) {
@@ -140,12 +145,29 @@ export async function runImport(files: File[], deps: ImportDeps): Promise<Import
   const copies = new Map<PhotoId, Blob>();
   // Only new photos need copies: photos the import moved between logs keep the copy they have,
   // its name coming from their content (spec/trip-format.md, "Layout").
-  for (const photo of added) {
+  // Written a few at once, like the reads, but saved one by one in order, so a failure leaves the
+  // copies before it saved and none after. A copy started ahead is marked handled, since it may
+  // fail after the import has stopped.
+  const copyOf = async (photo: Photo) => {
     const source = pixels.get(photo.contentHash);
     if (!source) throw new Error(`no pixels read for photo ${photo.id}`);
-    const copy = await deps.writeCopy(source, photo);
+    return deps.writeCopy(source, photo);
+  };
+  const started: Promise<Blob>[] = [];
+  const startCopy = (i: number) => {
+    const photo = added[i];
+    if (!photo) return;
+    const copy = copyOf(photo);
+    copy.catch(() => undefined);
+    started[i] = copy;
+  };
+  for (let i = 0; i < READ_AT_ONCE; i++) startCopy(i);
+  for (const [i, photo] of added.entries()) {
+    const copy = await started[i];
+    if (!copy) throw new Error(`no copy written for photo ${photo.id}`);
     await store.savePhoto(photo, copy);
     copies.set(photo.id, copy);
+    startCopy(i + READ_AT_ONCE);
   }
 
   const unknown = deps.unknown ?? new Map<string, never>();
@@ -162,6 +184,7 @@ export async function runImport(files: File[], deps: ImportDeps): Promise<Import
       contents: saved,
       copies,
       newPhotoIds: result.newPhotoIds,
+      ...(startError !== undefined && { startError }),
     };
   };
 

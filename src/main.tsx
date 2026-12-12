@@ -6,7 +6,7 @@ import type { LogId, PlaceId, TripId } from "./domain";
 import {
   browserUpdates, canDrawMap, deviceLanguage, deviceStorageTop, deviceZone, isOnline, keepStorage, labelLanguages, noUpdates, photoLocations, readyUpdates, saveDownload, watchInstallOffers,
 } from "./platform";
-import { fakePlaceSearch, fakePointsOfInterest, fakeReverseGeocoder, openFreeMap, overpass, photon, photonReverse, plainMap, readPhoto, writeCopy, zoneAt } from "./providers";
+import { fakePlaceSearch, fakePointsOfInterest, fakeReverseGeocoder, openFreeMap, overpass, photon, photonReverse, photoWorkers, plainMap, zoneAt } from "./providers";
 import { TripStore, deviceFolder } from "./storage";
 import { App, errorReport, type MapSetup, type Start } from "./ui";
 
@@ -52,6 +52,10 @@ const reverseGeocoder = e2e ? fakeReverseGeocoder(undefined, E2E_TIMEOUT_MS) : p
 const pointsOfInterest = e2e ? fakePointsOfInterest(E2E_TIMEOUT_MS) : overpass();
 if (e2e) Object.assign(window, { placeSearch, reverseGeocoder, pointsOfInterest });
 
+// Photos are read and their copies written in background workers, so a large import keeps the
+// screen responding (spec/platform.md, "Work in the background").
+const photos = photoWorkers();
+
 async function load(): Promise<Start> {
   // Development builds show the demo trip at "/?demo", leaving "/" to the device's own trips so
   // creating and importing can be tried there too.
@@ -71,8 +75,9 @@ async function load(): Promise<Start> {
     kind: "device",
     services: {
       store,
-      readPhoto,
-      writeCopy,
+      readPhoto: photos.readPhoto,
+      writeCopy: photos.writeCopy,
+      photoStartError: photos.startError,
       saveDownload,
       photoLocations,
       deviceZone: deviceZone(),
