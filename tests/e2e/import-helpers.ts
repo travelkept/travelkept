@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { copyFileSync, mkdirSync, readFileSync, utimesSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { standInForPhotoWorker, type WorkerGate } from "./worker-helpers";
 
 /** One fixture and what importing it should give (scripts/make-photo-fixtures.mjs). */
 export interface Fixture {
@@ -360,13 +361,17 @@ export const fixture = (file: string): Fixture => {
 /**
  * Holds every read of a file's bytes until `releaseReads` is called, as a slow disk would, so an
  * import or export is still running while the test looks at the notice. It stands in for the
- * browser's file reading, not for any of the app's code.
+ * browser's file reading, not for any of the app's code, on the page and in the photo worker
+ * (worker-helpers.ts).
  */
 export async function installReadGate(page: Page) {
+  await standInForPhotoWorker(page);
   await page.addInitScript(() => {
     let held = false;
     let waiters: (() => void)[] = [];
     const wait = () => (held ? new Promise<void>((resolve) => waiters.push(resolve)) : Promise.resolve());
+    const w = window as unknown as { e2eWorkerGate?: WorkerGate };
+    (w.e2eWorkerGate ??= { decode: [], read: [], decodes: [] }).read.push(wait);
     Object.assign(window, {
       holdReads: () => {
         held = true;
@@ -427,9 +432,11 @@ export const releaseReads = (page: Page) =>
  * Holds the browser's decoding of pictures (createImageBitmap) once `holdDecodes` is called, as a
  * slow device would, letting through as many as `allowDecodes` says, so an import stays at a
  * count the test can look at. Reading files' bytes is not held. It stands in for the browser's
- * decoder, not for any of the app's code.
+ * decoder, not for any of the app's code, on the page and in the photo worker (worker-helpers.ts):
+ * `allowDecodes` counts decodes wherever they run.
  */
 export async function installDecodeGate(page: Page) {
+  await standInForPhotoWorker(page);
   await page.addInitScript(() => {
     let held = false;
     let allowed = 0;
@@ -462,6 +469,8 @@ export async function installDecodeGate(page: Page) {
       }
       return new Promise<void>((resolve) => waiters.push(resolve));
     };
+    const w = window as unknown as { e2eWorkerGate?: WorkerGate };
+    (w.e2eWorkerGate ??= { decode: [], read: [], decodes: [] }).decode.push(wait);
     const original = window.createImageBitmap.bind(window) as (...args: unknown[]) => Promise<ImageBitmap>;
     Object.assign(window, { createImageBitmap: (...args: unknown[]) => wait().then(() => original(...args)) });
   });

@@ -635,3 +635,144 @@ describe("runImport naming the places it made", () => {
     );
   });
 });
+
+// photo-import.md, "Choosing photos": "A few photos are read at once"; the stored copies of new
+// photos are written a few at once too, in the background, so a large import keeps the screen
+// responding. "When something fails": reduced copies are written before trip.json, so a copy
+// that fails leaves the trip as saved unchanged, and copies already written stay.
+
+/** Five photos chosen in time order, each a new photo of the trip. */
+const fiveByTime: Record<string, PhotoReading> = Object.fromEntries(["a", "b", "c", "d", "e"].map((h, i) => [`${h}.jpg`, reading(h, 10 + i)]));
+
+/**
+ * Runs an import of `fiveByTime` whose copies finish only when the test says, the oldest running
+ * one first, or fail as `fails(photo hash letter)` says. Records how many ran at once.
+ */
+async function heldCopies(fails: (letter: string) => boolean = () => false) {
+  const { files, readPhoto } = photoFiles(fiveByTime);
+  const running: { letter: string; settle: () => void }[] = [];
+  let mostAtOnce = 0;
+  const writeCopyHeld: Deps["writeCopy"] = (pixels, photo) =>
+    new Promise<Blob>((resolve, reject) => {
+      const letter = photo.contentHash.slice(0, 1);
+      running.push({
+        letter,
+        settle: () => {
+          if (fails(letter)) reject(new Error(`disk full at ${letter} (test)`));
+          else resolve(new Blob([`copy of ${letter}`]));
+        },
+      });
+      mostAtOnce = Math.max(mostAtOnce, running.length);
+    });
+  const { folder, inner, tripJson } = await folderFailing(() => false);
+  const before = await tripJson();
+  const state = { ended: false };
+  const result = runImport(files, { contents, store: new TripStore(folder), readPhoto, writeCopy: writeCopyHeld, now: 1_000, ...noNaming() });
+  const ended = result.then(
+    () => undefined,
+    (error: unknown) => error,
+  ).finally(() => (state.ended = true));
+  const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+  for (let i = 0; i < 20; i++) await flush();
+  const atOnceBeforeAnyFinished = running.length;
+  while (!state.ended) {
+    running.shift()?.settle();
+    for (let i = 0; i < 5; i++) await flush();
+  }
+  // Copies started ahead of a failure finish too; let them.
+  while (running.length > 0) running.shift()?.settle();
+  for (let i = 0; i < 5; i++) await flush();
+  return { error: await ended, mostAtOnce, atOnceBeforeAnyFinished, inner, before, tripJson };
+}
+
+const copyText = async (inner: Awaited<ReturnType<typeof folderFailing>>["inner"], path: string) => (await inner.read(path))?.text();
+
+describe("runImport writing the copies of new photos", () => {
+  it("writes the copies of new photos three at once, never more", async () => {
+    const { error, mostAtOnce, atOnceBeforeAnyFinished, inner } = await heldCopies();
+
+    expect(error).toBeUndefined();
+    expect(atOnceBeforeAnyFinished).toBe(3);
+    expect(mostAtOnce).toBe(3);
+    expect(await inner.list(`${tripId}/photos`)).toHaveLength(5);
+  });
+
+  it("saves each new photo's own copy, whatever order the copies were written in", async () => {
+    const { inner } = await heldCopies();
+    const names = await inner.list(`${tripId}/photos`);
+    const saved = await Promise.all(names.map((n) => copyText(inner, `${tripId}/photos/${n}`)));
+
+    expect(saved.sort()).toEqual(["a", "b", "c", "d", "e"].map((l) => `copy of ${l}`));
+    for (const n of names) {
+      const letter = (await copyText(inner, `${tripId}/photos/${n}`))?.slice(-1) ?? "?";
+      // A copy's name ends in its photo's content hash (spec/trip-format.md, "Layout").
+      expect(n, `${n} holds the copy of ${letter}`).toContain(letter.repeat(12));
+    }
+  });
+
+  // "When something fails": "Saving that fails stops the import and shows the error. Reduced
+  // copies are written before trip.json, so the trip as saved is unchanged; copies already
+  // written stay in photos/ unused."
+  it("stops with the error and leaves trip.json as it was when a copy cannot be made, keeping the copies already saved", async () => {
+    const { error, inner, before, tripJson } = await heldCopies((letter) => letter === "c");
+
+    expect(String(error)).toMatch(/disk full at c \(test\)/);
+    expect(await tripJson()).toBe(before);
+    // The photos before it, in order, were saved; nothing of the failed one or after it.
+    const saved = await Promise.all((await inner.list(`${tripId}/photos`)).map((n) => copyText(inner, `${tripId}/photos/${n}`)));
+    expect(saved.sort()).toEqual(["copy of a", "copy of b"]);
+  });
+
+  it("leaves no failure unheard when copies made ahead fail after the import has stopped", async () => {
+    const unheard: unknown[] = [];
+    const listen = (reason: unknown) => unheard.push(reason);
+    process.on("unhandledRejection", listen);
+    try {
+      const { error, tripJson, before } = await heldCopies((letter) => letter === "b" || letter === "c" || letter === "d");
+      await new Promise<void>((resolve) => setTimeout(resolve, 20));
+
+      expect(String(error)).toMatch(/disk full at b \(test\)/);
+      expect(await tripJson()).toBe(before);
+    } finally {
+      process.off("unhandledRejection", listen);
+    }
+    expect(unheard).toEqual([]);
+  });
+});
+
+// spec/platform.md and photo-import.md, "When something fails": when the background photo reader
+// could not start, the import still completes on the page and its summary says so. What the
+// reader reports is asked once the files are read, and passed on with the outcome.
+describe("runImport passing on why the background photo reader did not start", () => {
+  it("gives the reader's start error with the outcome, asked once the files are read", async () => {
+    const { store } = await seededStore();
+    const { files, readPhoto } = photoFiles(readings);
+    const failed = new Error("The background photo reader did not load (test)");
+    let reads = 0;
+    let readsWhenAsked = -1;
+    const counting: Deps["readPhoto"] = (f) => {
+      reads += 1;
+      return readPhoto(f);
+    };
+
+    const outcome = await runImport(files, {
+      contents, store, readPhoto: counting, writeCopy, now: 1_000, ...noNaming(),
+      startError: () => {
+        readsWhenAsked = reads;
+        return failed;
+      },
+    });
+
+    expect(outcome.startError).toBe(failed);
+    expect(readsWhenAsked).toBe(files.length);
+  });
+
+  it("gives no start error when the reader started, or when there is none to ask", async () => {
+    const { files, readPhoto } = photoFiles(readings);
+    const started = await runImport(files, { contents, store: (await seededStore()).store, readPhoto, writeCopy, now: 1_000, ...noNaming(), startError: () => undefined });
+    const none = await runImport(files, { contents, store: (await seededStore()).store, readPhoto, writeCopy, now: 1_000, ...noNaming() });
+
+    expect(started.startError).toBeUndefined();
+    expect(none.startError).toBeUndefined();
+  });
+});
