@@ -438,3 +438,107 @@ describe("TripStore.correctNames", () => {
     );
   });
 });
+
+// spec/features/photo-import.md, "Correcting a camera's clock", "The photos' files": "A correction
+// changes the photos' times, so their files' names and the reduced copies' metadata follow. The
+// correction is saved first; the files are renamed and the copies rewritten after it, so a
+// correction cut short leaves names the app corrects the next time it opens the trip."
+// spec/trip-format.md, "Names follow edits", "The reduced copy carries its own metadata".
+// Rewriting a copy's metadata is the photo provider's (`writeCopy`); the store is given it.
+describe("TripStore.saveWithPhotoTimes", () => {
+  const recordedTime = "2026-10-22_13-21-19_3f9a1c2e04d7.jpg";
+  const correctedTime = "2026-10-22_14-21-19_3f9a1c2e04d7.jpg";
+  const otherPhoto: Photo = { ...photo, id: "photo-2" as PhotoId, contentHash: "b".repeat(64) };
+  const otherName = "2026-10-22_13-21-19_bbbbbbbbbbbb.jpg";
+  const before: TripContents = { ...contents, photos: [photo, otherPhoto] };
+  /** The trip after its camera's clock was corrected by +1 h for photo-1 only. */
+  const after: TripContents = {
+    ...before,
+    trip: { ...before.trip, cameraClocks: [{ camera: "SONY ILCE-6000", offsetMinutes: 60 }] },
+    photos: [{ ...photo, camera: "SONY ILCE-6000", time: { ...photo.time, instant: photo.time.instant + 3_600_000 } }, otherPhoto],
+  };
+  const photos = (name: string) => `trip-1/photos/${name}`;
+  /** Stands in for `writeCopy`: the copy with the photo's time written into it. */
+  const rewrite = async (copy: Blob, p: Photo) => new Blob([`${await copy.text()}+${new Date(p.time.instant).toISOString()}`]);
+
+  async function stored(folder: Folder = fakeFolder()): Promise<{ folder: Folder; store: TripStore }> {
+    const store = new TripStore(folder);
+    await store.save({ contents: before, unknown: new Map() });
+    await folder.write(photos(recordedTime), new Blob(["jpeg"]));
+    await folder.write(photos(otherName), new Blob(["other"]));
+    return { folder, store };
+  }
+  const photoFiles = async (folder: Folder) => Object.fromEntries(Object.entries(await filesOf(folder)).filter(([path]) => path.startsWith("trip-1/photos/")));
+
+  it("saves the trip, renames each named photo's copy to its new time and rewrites its metadata", async () => {
+    const { folder, store } = await stored();
+
+    await store.saveWithPhotoTimes({ contents: after, unknown: new Map() }, [photo.id], rewrite);
+
+    expect(await store.load(tripId)).toMatchObject({ ok: true, file: { contents: after } });
+    expect(await photoFiles(folder)).toEqual({
+      [photos(correctedTime)]: "jpeg+2026-10-22T05:21:19.000Z",
+      [photos(otherName)]: "other",
+    });
+    expect(await (await store.photo(after.photos[0] as Photo))?.text()).toBe("jpeg+2026-10-22T05:21:19.000Z");
+  });
+
+  it("writes trip.json before touching any photo file", async () => {
+    const inner = fakeFolder();
+    const order: string[] = [];
+    const watched: Folder = {
+      list: (dir) => inner.list(dir),
+      read: (path) => inner.read(path),
+      write: (path, data) => (order.push(`write ${path}`), inner.write(path, data)),
+      remove: (path) => (order.push(`remove ${path}`), inner.remove(path)),
+      rename: (from, to) => (order.push(`rename ${from}`), inner.rename(from, to)),
+    };
+    const { store } = await stored(watched);
+    order.length = 0;
+
+    await store.saveWithPhotoTimes({ contents: after, unknown: new Map() }, [photo.id], rewrite);
+
+    expect(order[0]).toBe("write trip-1/trip.json");
+    expect(order.length).toBeGreaterThan(1);
+  });
+
+  it("leaves photos it is not given as they are", async () => {
+    const { folder, store } = await stored();
+    await store.saveWithPhotoTimes({ contents: after, unknown: new Map() }, [], rewrite);
+    expect(await photoFiles(folder)).toEqual({ [photos(recordedTime)]: "jpeg", [photos(otherName)]: "other" });
+  });
+
+  it("does nothing for a named photo with no file", async () => {
+    const folder = fakeFolder();
+    const store = new TripStore(folder);
+    await store.save({ contents: before, unknown: new Map() });
+    await expect(store.saveWithPhotoTimes({ contents: after, unknown: new Map() }, [photo.id], rewrite)).resolves.toBeUndefined();
+    expect(await photoFiles(folder)).toEqual({});
+  });
+
+  it("keeps the saved correction when the files cannot be renamed, and the next open's correction names them", async () => {
+    const inner = fakeFolder();
+    let broken = true;
+    const flaky: Folder = {
+      list: (dir) => inner.list(dir),
+      read: (path) => inner.read(path),
+      write: (path, data) => (broken && path.includes("/photos/") ? Promise.reject(new DOMException("No space (test)", "QuotaExceededError")) : inner.write(path, data)),
+      remove: (path) => (broken ? Promise.reject(new DOMException("Busy (test)", "NoModificationAllowedError")) : inner.remove(path)),
+      rename: (from, to) => (broken ? Promise.reject(new DOMException("Busy (test)", "NoModificationAllowedError")) : inner.rename(from, to)),
+    };
+    const store = new TripStore(flaky);
+    broken = false;
+    await store.save({ contents: before, unknown: new Map() });
+    await inner.write(photos(recordedTime), new Blob(["jpeg"]));
+    broken = true;
+
+    await store.saveWithPhotoTimes({ contents: after, unknown: new Map() }, [photo.id], rewrite).catch(() => undefined);
+
+    expect(await store.load(tripId)).toMatchObject({ ok: true, file: { contents: after } });
+    // Found by its hash under the old name meanwhile.
+    expect(await (await store.photo(after.photos[0] as Photo))?.text()).toContain("jpeg");
+    broken = false;
+    await store.correctNames(after);
+    expect(Object.keys(await photoFiles(inner))).toContain(photos(correctedTime));
+  });
+});

@@ -40,7 +40,7 @@ One folder per trip:
   when and where each photo was taken. Editing a photo's time or coordinates rewrites the reduced
   copy's metadata, the only case in which the copy changes after it is written. It holds only
   what the photo itself said: its capture time when the time came from the photo (never a
-  file's date), its offset only when the photo recorded one (never a zone the app inferred from
+  file's date, and with its camera's clock correction applied), its offset only when the photo recorded one (never a zone the app inferred from
   coordinates or the trip), and its coordinates when present (never the zeros of stripped ones).
   It holds no orientation, since its pixels are already upright.
 - **The reduced copy is at most 2048 pixels on its long edge**, JPEG at quality 0.85, about a
@@ -60,10 +60,10 @@ Plain JSON, indented, readable in a text editor. One object:
 | Field | Holds |
 |---|---|
 | `schemaVersion` | The version of this format, `1`. Named as in other JSON formats that version their own structure, and not plain `version`, which would read as the trip's own revision |
-| `trip` | Identifier, name, home zone, and the gap that groups photos that cannot be placed, in minutes, if the user chose one (`0` is off; absent is five minutes) |
+| `trip` | Identifier, name, home zone, the gap that groups photos that cannot be placed, in minutes, if the user chose one (`0` is off; absent is five minutes), and the cameras whose clock the user corrected or said was right (`cameraClocks`: each one's camera, as photos name it, and its correction in whole minutes, positive when the camera was behind, `0` when its clock is right; a camera at most once, and a correction beyond the 48 hours the app offers is read as written) |
 | `places` | Each place: identifier, coordinates, name if any, source (`search`, `manual`, `inferred`), the map provider's identifier for it if any, and, for an unnamed place an import made, the points of interest offered to name it (`candidates`: each one's name, kind as the provider's tag, distance in metres, provider identifier) |
 | `logs` | Each log: identifier, time, creation time, place identifier if any, description if any, why it is on the to-do list, if the import left it there, and what the user set by hand: its time, its place (set or confirmed), its photos (moved in or out), each written only when true |
-| `photos` | Each photo: identifier, content hash, log identifier, time, where the time came from, coordinates as read (`present` with values, `absent`, `stripped`), and how its place was estimated, if it was |
+| `photos` | Each photo: identifier, content hash, log identifier, time (with the clock correction of its camera applied), where the time came from, the camera that took it if its metadata named one, coordinates as read (`present` with values, `absent`, `stripped`), and how its place was estimated, if it was |
 
 The fields follow [concepts.md](concepts.md); the code's types are the precise definition.
 

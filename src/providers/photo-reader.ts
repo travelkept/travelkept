@@ -4,7 +4,7 @@
  * Nothing leaves the device.
  */
 import exifr from "exifr";
-import { classifyCoords, parseExifDateTime, parseExifOffset, type PhotoCoords, type PhotoReading } from "../domain";
+import { cameraName, classifyCoords, parseExifDateTime, parseExifOffset, type PhotoCoords, type PhotoReading } from "../domain";
 import { zoneAt } from "./zone-lookup";
 
 /**
@@ -25,6 +25,8 @@ interface Exif {
   Orientation?: unknown;
   DateTimeOriginal?: unknown;
   OffsetTimeOriginal?: unknown;
+  Make?: unknown;
+  Model?: unknown;
   GPSLatitude?: unknown;
   latitude?: number;
   longitude?: number;
@@ -86,6 +88,7 @@ export async function readPhoto(file: File): Promise<ReadPhoto> {
       coords,
       coordsZone: coords.kind === "present" ? zoneAt(coords.lat, coords.lng) : undefined,
       modifiedAt: file.lastModified,
+      camera: cameraName(text(exif.Make), text(exif.Model)),
     },
     pixels,
   };

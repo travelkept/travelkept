@@ -6,10 +6,8 @@ import { wallClockAt, type Photo } from "../domain";
 
 const HASH_CHARS = 12;
 
-// TODO: camera clock correction, the first edit to change a photo's own time or coordinates, must
-// rename the photo's files on save and rewrite the reduced copy's metadata (spec/trip-format.md,
-// "The reduced copy carries its own metadata"; `writeCopy` in src/providers/photo-copy.ts already
-// takes the record). Until then only opening a trip corrects names (`TripStore.correctNames`).
+// A photo's own time or coordinates changing (a camera's clock corrected) renames its files on
+// save (`TripStore.saveWithPhotoTimes`); opening a trip corrects names an interrupted save left.
 export function photoBaseName(photo: Photo): string {
   const hash = photo.contentHash.slice(0, HASH_CHARS);
   // A time read from the file's modification date is usually the copy time, so it is not shown.

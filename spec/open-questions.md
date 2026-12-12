@@ -221,13 +221,34 @@ When an item is settled, remove it from here and record the outcome in that spec
   the same provider identifier, while a place picked from search with that identifier would be
   taken as one place ([map.md](features/map.md), "The same place is not added twice"). Design it
   on a real trip's photos.
-- [ ] **Camera photos with a wrong clock.** A camera's clock is set by hand and is often in the
-  wrong zone or simply wrong, unlike a phone's; most cameras also record no coordinates. Mixed with
-  phone photos, a camera an hour off puts logs in the wrong order, and makes placing by
-  neighbours ([photo-import.md](features/photo-import.md), "Placing photos") or by location
-  history pick the wrong place. Likely answer: shifting all of one camera's photos by a fixed
-  amount, estimated from phone photos taken at the same moments. Decide when camera photos are
-  first imported.
+- [ ] **Telling a camera's clock is wrong.** A camera's photos line up with the phone's within
+  5 minutes, a suggestion needs 3 such photos and a fifth of the camera's, more than twice as many
+  as no shift, and at least 10 minutes; shifts are tried up to 48 hours either way
+  ([photo-import.md](features/photo-import.md), "Correcting a camera's clock"). All first
+  guesses: a camera used at sights and a phone used only an hour later at lunch could be
+  suggested a shift that is wrong, which "Clock is right" answers. Tune on a real trip.
+- [ ] **Two cameras of one model.** Cameras are told apart by make and model, so two of one model
+  share one correction ([photo-import.md](features/photo-import.md), "Correcting a camera's
+  clock"). A body serial number, where the metadata has one, would tell them apart. Decide if two
+  travellers with the same camera ever share a trip.
+- [ ] **A camera clock off by more than two days.** A correction is at most 48 hours either way,
+  enough for a wrong zone and a wrong day ([photo-import.md](features/photo-import.md),
+  "Correcting a camera's clock"). A camera whose clock was reset to its factory date is years off.
+  Decide whether to allow it when one is met.
+- [ ] **A copy's time after an interrupted correction.** A correction saves `trip.json` first,
+  then renames the photos' files and rewrites the reduced copies' time
+  ([photo-import.md](features/photo-import.md), "Correcting a camera's clock"). A stop in between
+  leaves names the next open corrects, but a copy not yet rewritten keeps the time its camera
+  recorded. Decide whether opening a trip should also rewrite a copy whose time differs from its
+  record.
+- [ ] **A clock correction under sync.** A photo's stored time has its camera's correction applied,
+  and the correction is stored once for the trip ([trip-format.md](trip-format.md), "trip.json").
+  A merge pairing one device's photos with another's correction could shift photos twice or not
+  at all. Decide when sync is built, perhaps by recording on each photo the correction applied.
+- [ ] **The camera of photos imported earlier.** Photos imported before the app read the camera
+  have none, and importing them again changes nothing, as for any duplicate
+  ([photo-import.md](features/photo-import.md), "Duplicates"). Filling in the camera of a
+  duplicate would let their clock be corrected. Decide if a trip from before this needs it.
 - [ ] **A log placed by location history.** A photo placed from location history may start a log
   of its own, whose place then comes from the history, not from photo coordinates
   ([location-history.md](features/location-history.md)). Decide how such a log and its map pin

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { UpdateSource } from "../platform";
 import type { ListedTrip } from "../storage";
 import "./app.css";
+import { ReadOnlyCameraClocks } from "./CameraClock";
 import { Device, type DeviceServices } from "./Device";
 import { ErrorNotice, errorReport, type ErrorReport } from "./ErrorNotice";
 import { MapContext, type MapSetup } from "./TripMap";
@@ -77,7 +78,8 @@ export function App({ start, updates, map }: { start: Start; updates: UpdateSour
     case "demo":
       return (
         <MapContext value={mapEnv}>
-          <TripScreen trip={start.trip} />
+          {/* The demo's made-up photos name no camera, so its list of cameras is empty. */}
+          <TripScreen trip={start.trip} menu={<ReadOnlyCameraClocks cameras={[]} />} />
           {notices}
         </MapContext>
       );

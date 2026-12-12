@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useState } from "react";
 import type { PhotoLocations } from "../platform";
 import { isCloseEnough, placeChoices, timeline, type Log, type LogId, type Photo, type PhotoId, type Place, type PlaceChoice, type PlaceId, type TodoReason, type TripContents } from "../domain";
+import type { CameraRow } from "./camera-rows";
 import { dayColor, formatDate, formatTime, formatTimes, plural } from "./format";
 import { gapHint, gapOptions } from "./gap-options";
 import { placeName } from "./log-parts";
@@ -26,6 +27,10 @@ export interface TodoActions {
   onEditLog: (logId: LogId) => void;
   /** Names a place after one of its candidates, by the provider's identifier. */
   onNameFromCandidate: (placeId: PlaceId, providerId: string) => void;
+  /** Opens a camera's correction, at the suggestion. */
+  onCorrectClock: (camera: string) => void;
+  /** Records that a camera's clock is right, a correction of none. */
+  onClockIsRight: (camera: string) => void;
 }
 
 /**
@@ -86,15 +91,21 @@ function photoCount(logs: readonly Log[], photos: PhotosByLog): number {
 }
 
 /**
- * How many photos are on the to-do list: those, the estimated ones not yet confirmed, and those at
- * places to name. A photo counts once, whatever else its log is listed for.
+ * How many photos are on the to-do list: those, the estimated ones not yet confirmed, those at
+ * places to name, and the photos of the cameras whose clock may be wrong, `cameraPhotos`. A photo
+ * counts once, whatever else it is listed for.
  */
-export const todoCount = (logs: readonly Log[], photos: PhotosByLog, toName: ReadonlySet<PlaceId>) =>
-  logs.reduce((n, l) => {
+export function todoCount(logs: readonly Log[], photos: PhotosByLog, toName: ReadonlySet<PlaceId>, cameraPhotos: ReadonlySet<PhotoId>): number {
+  const counted = new Set<PhotoId>(cameraPhotos);
+  let withoutPhotos = 0;
+  for (const l of logs) {
     const own = photos[l.id] ?? [];
-    if (atPlaceToName(l, toName, photos)) return n + own.length;
-    return n + (onList(l) ? Math.max(1, own.length) : estimatedIn(own).length);
-  }, 0);
+    // A log on the list with no photos (one a newer app wrote) counts as one.
+    if (onList(l) && own.length === 0) withoutPhotos += 1;
+    for (const p of atPlaceToName(l, toName, photos) || onList(l) ? own : estimatedIn(own)) counted.add(p.id);
+  }
+  return counted.size + withoutPhotos;
+}
 
 /**
  * The to-do list (spec/features/photo-import.md, "After import", "Dealing with the to-do list"):
@@ -102,13 +113,15 @@ export const todoCount = (logs: readonly Log[], photos: PhotosByLog, toName: Rea
  * group in time order, and the photos it placed by estimate. With `actions` each row has what to
  * do about it; without, the list is for reading.
  */
-export function TodoList({ tripName, logs, places, toName, photos, locations, actions, onBack }: {
+export function TodoList({ tripName, logs, places, toName, photos, cameraRows, locations, actions, onBack }: {
   tripName: string;
   logs: Log[];
   places: readonly Place[];
   /** The places that wait for a name, in the order of their first visits. */
   toName: readonly Place[];
   photos: PhotosByLog;
+  /** The cameras whose clock may be wrong, in the order of their first photos. */
+  cameraRows: readonly CameraRow[];
   /** What this device lets an import know of locations, which words the reason for a removed one. */
   locations: PhotoLocations;
   actions?: TodoActions | undefined;
@@ -121,7 +134,8 @@ export function TodoList({ tripName, logs, places, toName, photos, locations, ac
   );
   const placeById = useMemo(() => new Map(places.map((p) => [p.id, p])), [places]);
   const toNameIds = useMemo(() => new Set(toName.map((p) => p.id)), [toName]);
-  const total = todoCount(logs, photos, toNameIds);
+  const cameraPhotoIds = useMemo(() => new Set(cameraRows.flatMap((r) => r.photos.map((p) => p.id))), [cameraRows]);
+  const total = todoCount(logs, photos, toNameIds, cameraPhotoIds);
   // One row per place, with the photos of every log at it and its first visit's day and time.
   const nameRows = toName.flatMap((place) => {
     const visits = rows.filter((r) => r.log.placeId === place.id && (photos[r.log.id]?.length ?? 0) > 0);
@@ -242,6 +256,30 @@ export function TodoList({ tripName, logs, places, toName, photos, locations, ac
                   </li>
                 );
               })}
+            </ul>
+          </section>
+        )}
+        {cameraRows.length > 0 && (
+          <section className="todo-group">
+            {/* Counts its rows, which are cameras; their photos count in the to-do count (spec/features/photo-import.md, "Correcting a camera's clock"). */}
+            <h3>{`Camera clock may be wrong · ${String(cameraRows.length)}`}</h3>
+            <ul>
+              {cameraRows.map((row) => (
+                <li key={row.camera} className="todo-row">
+                  <PhotoMosaic photos={row.photos} />
+                  <span className="todo-text">
+                    <span className="todo-time">{row.camera}</span>
+                    <span className="todo-day">{`${String(row.photos.length)} ${plural(row.photos.length, "photo", "photos")}`}</span>
+                    <span className="todo-why">{row.reason}</span>
+                    {actions && (
+                      <span className="todo-actions">
+                        <button type="button" className="primary" disabled={actions.waiting} onClick={() => { actions.onCorrectClock(row.camera); }}>Correct clock…</button>
+                        <button type="button" className="secondary" disabled={actions.waiting} onClick={() => { actions.onClockIsRight(row.camera); }}>Clock is right</button>
+                      </span>
+                    )}
+                  </span>
+                </li>
+              ))}
             </ul>
           </section>
         )}
