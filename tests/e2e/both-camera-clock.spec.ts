@@ -204,6 +204,9 @@ test("'Correct clock…' opens the correction at the suggestion, says what it mo
   // With a suggestion there is nothing to type.
   await expect(dialog).not.toContainText("Type the real time of one of its photos");
   await shot(page, "camera-clock-dialog.png");
+  // The suggested amount reads as one, never split across two lines.
+  const suggested = dialog.getByText("1 h 00 min", { exact: true }).first();
+  expect(await suggested.evaluate((el) => el.getClientRects().length)).toBe(1);
 
   // Less than 10 minutes from the suggestion: no warning yet.
   await stepper(dialog, "More minutes").click();

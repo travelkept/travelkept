@@ -552,3 +552,8 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 .clock-moves { margin: 0; font-size: 14px; line-height: 1.45; }
 .clock-choice { width: 100%; box-sizing: border-box; flex-direction: column; align-items: flex-start; gap: 2px; background: var(--surface); text-align: left; font: inherit; color: inherit; cursor: pointer; }
 .clock-choice:disabled { cursor: default; }
+
+/* An amount reads as one, never split across lines ("1 h 00 min"). */
+.clock-amount-text {
+  white-space: nowrap;
+}

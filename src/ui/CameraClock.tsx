@@ -124,7 +124,7 @@ export function CorrectClockDialog({ contents, camera, waiting, onMove, onClose 
       <p className="clock-camera">{camera}</p>
       {suggestion !== undefined && suggests && (
         <div className="clock-suggest">
-          <p>{`Phone photos taken at the same places suggest this camera is ${amountText(suggestion)} ${suggestion >= 0 ? "behind" : "ahead"}.`}</p>
+          <p>Phone photos taken at the same places suggest this camera is <span className="clock-amount-text">{amountText(suggestion)}</span>{` ${suggestion >= 0 ? "behind" : "ahead"}.`}</p>
           <button type="button" className="secondary" onClick={() => { setAmount(amountOf(suggestion)); }}>{`Use ${formatCorrection(suggestion)}`}</button>
         </div>
       )}
