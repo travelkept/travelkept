@@ -19,6 +19,14 @@ export async function copyText(text: string): Promise<void> {
   await navigator.clipboard.writeText(text);
 }
 
+/**
+ * Whether the browser can run work in background workers (spec/platform.md, "Work in the
+ * background"). Without them the page does that work itself.
+ */
+export function canWorkInBackground(): boolean {
+  return typeof Worker === "function";
+}
+
 /** The zone this device's clock is set to, as a zone name ("Asia/Taipei"). */
 export function deviceZone(): { kind: "iana"; name: string } {
   return { kind: "iana", name: Intl.DateTimeFormat().resolvedOptions().timeZone };

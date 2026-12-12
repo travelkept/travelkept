@@ -34,6 +34,8 @@ export interface TripServices extends PlaceServices {
   store: TripStore;
   readPhoto: (file: File) => Promise<ReadPhoto>;
   writeCopy: (pixels: Blob, photo: Photo) => Promise<Blob>;
+  /** Why the background photo reader could not start, if it could not (spec/platform.md, "Work in the background"). */
+  photoStartError: () => unknown;
   /** Saves an export where this device keeps downloads. */
   saveDownload: SaveDownload;
   /** What this device lets photo imports know of locations, for the summary's note. */
@@ -126,6 +128,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
         store: services.store,
         readPhoto: services.readPhoto,
         writeCopy: services.writeCopy,
+        startError: services.photoStartError,
         now: Date.now(),
         readErrors,
         onProgress: (done, total) => { setProgress({ kind: "reading", done, total }); },

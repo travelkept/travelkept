@@ -9,6 +9,10 @@ When an item is settled, remove it from here and record the outcome in that spec
   `tools/exif-test.html`. If a consent prompt appears and coordinates survive, phone-side import
   works in the browser and [platform.md](platform.md), "The Android photo-location limit", is
   rewritten. Last checked November 2026: no prompt, coordinates zeroed.
+- [ ] **Background work in Safari and Firefox.** Whether photos are read in a background worker
+  there, which keeps the page responding during a large import, or on the page as the fallback
+  ([platform.md](platform.md), "Work in the background"). Import a few dozen photos on a Mac in
+  each and see that the map still moves. Either way the result is the same.
 - [ ] **iOS Safari photo behavior.** Whether HEIC photos arrive as HEIC or converted to JPEG, and
   whether coordinates survive either way. Affects [photo-import.md](features/photo-import.md),
   "Reading metadata".

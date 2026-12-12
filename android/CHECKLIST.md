@@ -28,6 +28,8 @@ and a few photos that have locations. Start from a clean install, so uninstall t
       own locations.
 - [ ] Import a photo that lost its location before reaching the phone, such as one saved from a
       chat app. The summary says its location was removed before it reached the phone.
+- [ ] Import about 100 photos from the camera. While they import, the map can be moved and the
+      count rises smoothly, and the summary has no "Couldn't start the background photo reader".
 
 ## Trips
 

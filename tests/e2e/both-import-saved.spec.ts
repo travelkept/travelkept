@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import exifr from "exifr";
+import { photoWork, watchPhotoWork } from "./worker-helpers";
 import { copyName, createTrip, createTripAndImport, expectedLogs, fixture, fixturePaths, imported, importFiles, savedTrip, sha256, spots, tripName, type Saved } from "./import-helpers";
 
 // What an import leaves in the trip's folder, read straight from the browser's file storage:
@@ -153,21 +154,12 @@ test("stores copies upright and at most 2048 pixels on the long edge", async ({ 
 // decoded, along its upright long edge, so the full-size picture is never made; a smaller one is
 // decoded as it is.
 test("decodes a large photo at the stored copy's size along its upright long edge", async ({ page }) => {
-  await page.addInitScript(() => {
-    const asked: { name: string; options: unknown }[] = [];
-    const original = window.createImageBitmap.bind(window) as (...args: unknown[]) => Promise<ImageBitmap>;
-    Object.assign(window, {
-      decodesAsked: asked,
-      createImageBitmap: (...args: unknown[]) => {
-        const [source, options] = args;
-        if (source instanceof File) asked.push({ name: source.name, options: options ?? {} });
-        return original(...args);
-      },
-    });
-  });
+  // Decodes are recorded wherever the photo work runs: on the page or in its background worker.
+  await watchPhotoWork(page);
   await createTrip(page);
   await importFiles(page, fixturePaths(["large.jpg", "rotated.jpg", "large-rotated.jpg"]));
-  const asked = await page.evaluate(() => (window as unknown as { decodesAsked: { name: string; options: Record<string, unknown> }[] }).decodesAsked);
+  const work = await photoWork(page);
+  const asked = [...work.page, ...work.worker];
   const optionsOf = (name: string) => asked.find((a) => a.name === name)?.options;
 
   // Stored 3000x2000: landscape, so its width is the long edge.
