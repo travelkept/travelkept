@@ -203,18 +203,22 @@ log is split by moving its later photos to a new log.
     written by hand keeps its time as the user's and keeps vouching for its place, as when photos
     move into it.
   - A photo with no capture time shows its file's time, and its line says "no time in the photo;
-    it shows the file's time". When the log's time then follows such a photo, the log is on the
-    to-do list for "time may be wrong"; when it follows a photo with a time of its own, that
-    reason clears ([photo-import.md](photo-import.md), "Dealing with the to-do list"). A time the
-    user set is never on the list for it.
+    it shows the file's time". Whenever adding photos changes a log's photos, this log's and the
+    log a photo leaves, and the log's time follows its photos, the log is on the to-do list for
+    "time may be wrong" exactly when its time follows a photo whose time came from the file, so
+    the reason comes or clears with it ([photo-import.md](photo-import.md), "Dealing with the to-do
+    list"). A time the user set is never on the list for it.
   - A photo already in the trip (the same content, [photo-import.md](photo-import.md),
     "Duplicates") is moved, not copied: its line says "IMG_2231.jpg is already in this trip, at
     Nara Park on Day 2; it will move to Kasuga-taisha" ("in a log without a place" for one with
     none), and Save moves it as "Move to…" does: its estimated mark clears, the log it leaves
     counts as one whose photos the user moved and its time follows its earliest photo left unless
-    the user set it. When it is the only photo of its log, it is not added, and its line says so:
-    a log keeps at least one photo, so it is moved from that log's own form. One already in this
+    the user set it. When it would leave its log with no photos (it is that log's only photo, or
+    every photo of that log is chosen), it is not added, and its line says so: a log keeps at least
+    one photo, so it is moved from that log's own form. One already in this
     log says "is already in this log" and changes nothing; one chosen twice is added once.
+  - Each line is worked out from the trip as saved, before the form's other changes: a photo of
+    this log selected to move is "already in this log", and Move still takes it.
   - A file that is not a photo, or a photo the app cannot open yet, is not added and its line
     says why, in the words of an import's summary; one that cannot be read shows its error as
     itself ([implementation-guidelines.md](../implementation-guidelines.md), "Errors").
@@ -223,7 +227,7 @@ log is split by moving its later photos to a new log.
     that fails keeps the form, its new photos included.
 - Marks clear as the user deals with them ([photo-import.md](photo-import.md), "Dealing with the
   to-do list"): giving a log a place clears its "no place" reason, setting its time clears "time may
-  be wrong", and choosing a different place, or moving a photo to another log, clears the estimated
+  be wrong" (as does adding a photo with a time of its own that the log's time then follows), and choosing a different place, or moving a photo to another log, clears the estimated
   marks of the photos concerned.
 - A log the user has edited this way is never regrouped or taken photos from by a later import or
   by a change of the to-do list's gap ([concepts.md](../concepts.md), "Invariants").
