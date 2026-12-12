@@ -54,7 +54,9 @@ Import starts from the trip's add menu, or the empty trip's "Import photos" ([ti
   files are done ("3 of 12") and a bar, then "Placing photos…" while the photos are placed and
   saved, then "Naming places…" while names are looked up for the new places ("Placing photos"). The count counts every file chosen or dropped, skipped ones too. A few photos are read at
   once, each reduced as it is decoded, so large photos import quickly without holding many in
-  memory.
+  memory. Reading them and writing their stored copies happens in the background, away from the
+  screen, so the map, the panel and the progress keep responding during a large import
+  ([platform.md](../platform.md), "Work in the background").
 
 ## Reading metadata
 

@@ -200,6 +200,25 @@ the map needs none beyond the base map it was picked on ([map.md](features/map.m
   and says nothing. A service worker that fails to register is an error, shown as one
   ([implementation-guidelines.md](implementation-guidelines.md), "Errors").
 
+## Work in the background
+
+Reading photos and writing their stored copies is the heaviest work the app does, so it runs in
+background workers, away from the screen, a few photos at once. The map, the panel and an
+import's progress keep responding while a large import runs, and the result is the same as if
+the page had done the work itself: the same files, names and trip.
+
+- **Where it is checked.** Chrome on a desktop and the engine of the Android app's embedded page
+  can decode and draw photos in a background worker (checked December 2026). Safari and Firefox
+  are not yet checked on a device ([open-questions.md](open-questions.md), "Background work in
+  Safari and Firefox").
+- **Without background workers** (a browser that has none), the page does the work as before,
+  slower to respond but with the same result, and says nothing: that is a limit, not a failure.
+- **A background worker that does not start**, such as one whose file did not load, is an
+  error, shown as one ([implementation-guidelines.md](implementation-guidelines.md), "Errors"):
+  the photos are still read on the page, with the same result, and the import's summary says
+  "Couldn't start the background photo reader, so this import ran more slowly", with the error
+  a click away. It is said on each import until the app is opened again.
+
 ## Hosting and keys
 
 The project hosts a public copy that anyone opens from a link and installs. It is built and
