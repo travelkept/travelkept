@@ -1,5 +1,8 @@
+import fc from "fast-check";
+import { unzipSync } from "fflate";
 import { describe, expect, it } from "vitest";
-import { tripSummary, type Log, type LogId, type Photo, type PhotoId, type TripId } from "../domain";
+import { tripSummary, type Log, type LogId, type Photo, type PhotoId, type TripContents, type TripId } from "../domain";
+import { photoBaseName } from "./photo-names";
 import { TripStore, fakeFolder, type Folder } from "./trip-store";
 
 const tripId = "trip-1" as TripId;
@@ -179,6 +182,10 @@ function recorded(failRemove?: string): { folder: Folder; ops: string[] } {
         if (path === failRemove) throw new Error("The folder could not be removed (test)");
         await inner.remove(path);
       },
+      rename: async (from, to) => {
+        ops.push(`rename ${from} ${to}`);
+        await inner.rename(from, to);
+      },
     },
   };
 }
@@ -257,5 +264,177 @@ describe("TripStore.delete", () => {
     await new TripStore(folder).delete("broken" as TripId);
 
     expect(await folder.list("")).toEqual([]);
+  });
+});
+
+// spec/trip-format.md, "Layout": "The name is the photo's local time, then its hash", and "Names
+// follow edits": "If a rename is interrupted, the hash still finds the files and the app corrects
+// the name the next time it opens the trip." A name can also disagree with trip.json because a
+// trip archive was imported with the names it held ("Where the folders live").
+describe("TripStore.correctNames", () => {
+  const right = "2026-10-22_13-21-19_3f9a1c2e04d7.jpg";
+  const photos = (name: string) => `trip-1/photos/${name}`;
+
+  /** The trip saved, with `files` (name in photos/ to text) written straight into its folder. */
+  async function stored(files: Record<string, string>, folder: Folder = fakeFolder(), of: TripContents = contents): Promise<{ folder: Folder; store: TripStore }> {
+    const store = new TripStore(folder);
+    await store.save({ contents: of, unknown: new Map() });
+    for (const [name, text] of Object.entries(files)) await folder.write(photos(name), new Blob([text]));
+    return { folder, store };
+  }
+
+  const photoFiles = async (folder: Folder) => Object.fromEntries(Object.entries(await filesOf(folder)).filter(([path]) => path.startsWith("trip-1/photos/")));
+
+  it("renames a file whose name has a stale time to the photo's time, keeping its content", async () => {
+    const { folder, store } = await stored({ "2026-10-22_12-21-19_3f9a1c2e04d7.jpg": "jpeg" });
+
+    await store.correctNames(contents);
+
+    expect(await photoFiles(folder)).toEqual({ [photos(right)]: "jpeg" });
+    expect(await (await store.photo(photo))?.text()).toBe("jpeg");
+  });
+
+  it("gives an undated name a dated one once the photo has a capture time", async () => {
+    const { folder, store } = await stored({ "undated_3f9a1c2e04d7.jpg": "jpeg" });
+
+    await store.correctNames(contents);
+
+    expect(await photoFiles(folder)).toEqual({ [photos(right)]: "jpeg" });
+  });
+
+  // "A time taken from the file's modification date does not count."
+  it("names a photo whose time came from the file's date undated", async () => {
+    const undated: Photo = { ...photo, timeSource: "file" };
+    const of = { ...contents, photos: [undated] };
+    const { folder, store } = await stored({ [right]: "jpeg" }, fakeFolder(), of);
+
+    await store.correctNames(of);
+
+    expect(await photoFiles(folder)).toEqual({ [photos("undated_3f9a1c2e04d7.jpg")]: "jpeg" });
+  });
+
+  it("leaves a file already named as its record says untouched", async () => {
+    const { folder, ops } = recorded();
+    const { store } = await stored({ [right]: "jpeg" }, folder);
+    ops.length = 0;
+
+    await store.correctNames(contents);
+
+    expect(ops).toEqual([]);
+    expect(await photoFiles(folder)).toEqual({ [photos(right)]: "jpeg" });
+  });
+
+  // A rename that stopped after the new name was written, or a replaced trip that brought the same
+  // picture under an old name, leaves two files for one photo; export copies every file in photos/.
+  it("removes a stale twin of a correctly named file, keeping the correct one's content", async () => {
+    const { folder, store } = await stored({ [right]: "kept", "2026-10-22_12-21-19_3f9a1c2e04d7.jpg": "twin", "undated_3f9a1c2e04d7.jpg": "another twin" });
+
+    await store.correctNames(contents);
+
+    expect(await photoFiles(folder)).toEqual({ [photos(right)]: "kept" });
+    const exported = unzipSync(new Uint8Array(await (await store.exportArchive(tripId)).arrayBuffer()));
+    expect(Object.keys(exported).filter((path) => path.includes("/photos/") && !path.endsWith("/"))).toEqual([`trip-1/photos/${right}`]);
+  });
+
+  it("keeps one file, correctly named, of several stale ones for one photo", async () => {
+    const { folder, store } = await stored({ "2026-10-22_12-21-19_3f9a1c2e04d7.jpg": "jpeg", "undated_3f9a1c2e04d7.jpg": "jpeg" });
+
+    await store.correctNames(contents);
+
+    expect(Object.keys(await photoFiles(folder))).toEqual([photos(right)]);
+  });
+
+  it("renames every photo of the trip whose name is stale", async () => {
+    const second: Photo = { ...photo, id: "photo-2" as PhotoId, contentHash: "b".repeat(64), time: { ...photo.time, instant: Date.UTC(2026, 9, 22, 6, 0, 0) } };
+    const of = { ...contents, photos: [photo, second] };
+    const { folder, store } = await stored({ "2026-10-21_00-00-00_3f9a1c2e04d7.jpg": "first", "undated_bbbbbbbbbbbb.jpg": "second" }, fakeFolder(), of);
+
+    await store.correctNames(of);
+
+    expect(await photoFiles(folder)).toEqual({ [photos(right)]: "first", [photos("2026-10-22_15-00-00_bbbbbbbbbbbb.jpg")]: "second" });
+  });
+
+  // "Either may leave photo files no record names, which are ignored."
+  it("leaves files no photo record names as they are", async () => {
+    const unrelated = { "2026-01-01_00-00-00_ffffffffffff.jpg": "no record", "undated_eeeeeeeeeeee.jpg": "no record either", "notes.txt": "a note" };
+    const { folder, store } = await stored({ "2026-10-22_12-21-19_3f9a1c2e04d7.jpg": "jpeg", ...unrelated });
+
+    await store.correctNames(contents);
+
+    expect(await photoFiles(folder)).toEqual({ [photos(right)]: "jpeg", ...Object.fromEntries(Object.entries(unrelated).map(([name, text]) => [photos(name), text])) });
+  });
+
+  it("does nothing for a photo with no file", async () => {
+    const { folder, store } = await stored({});
+
+    await store.correctNames(contents);
+
+    expect(await photoFiles(folder)).toEqual({});
+  });
+
+  // concepts.md, "Trip": nothing is shared between trips, even the same picture.
+  it("leaves another trip's file for the same picture as it is", async () => {
+    const { folder, store } = await stored({ "2026-10-22_12-21-19_3f9a1c2e04d7.jpg": "jpeg" });
+    await folder.write("trip-2/photos/2026-10-22_12-21-19_3f9a1c2e04d7.jpg", new Blob(["other trip"]));
+
+    await store.correctNames(contents);
+
+    expect(await (await folder.read("trip-2/photos/2026-10-22_12-21-19_3f9a1c2e04d7.jpg"))?.text()).toBe("other trip");
+    expect(await folder.list("trip-2/photos")).toEqual(["2026-10-22_12-21-19_3f9a1c2e04d7.jpg"]);
+  });
+
+  // A failed rename leaves the stale name, which the hash still finds; it is tried again on the
+  // next open, and is never a failed open.
+  it("does not fail when a rename fails, and the photo is still found by its hash", async () => {
+    const inner = fakeFolder();
+    const failing: Folder = {
+      list: (dir) => inner.list(dir),
+      read: (path) => inner.read(path),
+      write: (path, data) => inner.write(path, data),
+      remove: (path) => inner.remove(path),
+      rename: () => Promise.reject(new DOMException("The file could not be renamed (test)", "NoModificationAllowedError")),
+    };
+    const { store } = await stored({ "2026-10-22_12-21-19_3f9a1c2e04d7.jpg": "jpeg" }, failing);
+
+    await expect(store.correctNames(contents)).resolves.toBeUndefined();
+
+    expect(await (await store.photo(photo))?.text()).toBe("jpeg");
+  });
+
+  it("does not fail when removing a stale twin fails", async () => {
+    const stale = "2026-10-22_12-21-19_3f9a1c2e04d7.jpg";
+    const { folder } = recorded(photos(stale));
+    const { store } = await stored({ [right]: "kept", [stale]: "twin" }, folder);
+
+    await expect(store.correctNames(contents)).resolves.toBeUndefined();
+
+    expect(await (await folder.read(photos(right)))?.text()).toBe("kept");
+  });
+
+  // Any time, zone and source, under any stale name: afterwards the photo has one file, named
+  // from its record, with its content; and correcting again changes nothing.
+  it("leaves each photo one file named from its record, and a second pass does nothing", async () => {
+    const offsets = fc.integer({ min: -12 * 60, max: 14 * 60 });
+    const instants = fc.integer({ min: Date.UTC(1990, 0, 1), max: Date.UTC(2100, 0, 1) }).map((ms) => Math.floor(ms / 1000) * 1000);
+    const staleNames = fc.oneof(
+      fc.constant("undated_"),
+      fc.date({ min: new Date(Date.UTC(1990, 0, 1)), max: new Date(Date.UTC(2100, 0, 1)), noInvalidDate: true }).map((d) => `${d.toISOString().slice(0, 19).replace("T", "_").replaceAll(":", "-")}_`),
+    );
+    await fc.assert(
+      fc.asyncProperty(instants, offsets, fc.constantFrom("metadata" as const, "file" as const), staleNames, async (instant, minutes, timeSource, prefix) => {
+        const p: Photo = { ...photo, time: { instant, zone: { kind: "offset", minutes }, zoneSource: "metadata" }, timeSource };
+        const of = { ...contents, photos: [p] };
+        const { folder, ops } = recorded();
+        const { store } = await stored({ [`${prefix}3f9a1c2e04d7.jpg`]: "jpeg" }, folder, of);
+
+        await store.correctNames(of);
+
+        expect(await photoFiles(folder)).toEqual({ [photos(`${photoBaseName(p)}.jpg`)]: "jpeg" });
+        ops.length = 0;
+        await store.correctNames(of);
+        expect(ops).toEqual([]);
+      }),
+      { numRuns: 50 },
+    );
   });
 });

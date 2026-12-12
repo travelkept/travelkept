@@ -39,6 +39,7 @@ export async function openTrip(store: TripStore, id: TripId, urls: TripUrls): Pr
   const result = await store.load(id);
   if (!result) return undefined;
   if (!result.ok) return { refused: result };
+  await store.correctNames(result.file.contents);
   const photos: PhotoUrls = {};
   for (const photo of result.file.contents.photos) {
     const blob = await store.photo(photo);

@@ -1,5 +1,8 @@
 import type { Folder } from "./folder";
 
+/** `FileSystemFileHandle.move` is in all three engines for private storage but not in TypeScript's DOM lib. */
+type MovableFileHandle = FileSystemFileHandle & { move(newName: string): Promise<void> };
+
 /**
  * A folder in the browser's private file storage for the app. The platform hands over the top
  * directory; this only walks paths inside it.
@@ -48,6 +51,18 @@ export function deviceFolder(top: FileSystemDirectoryHandle): Folder {
       const stream = await (await d.getFileHandle(name, { create: true })).createWritable();
       await stream.write(data);
       await stream.close();
+    },
+    async rename(from, to) {
+      const { parents, name } = split(from);
+      try {
+        const handle = await (await dir(parents, false))?.getFileHandle(name);
+        // No copy fallback: renaming moves no data (spec/trip-format.md). A browser without `move`
+        // throws, and the caller leaves the name stale, which the hash still finds.
+        await (handle as MovableFileHandle | undefined)?.move(split(to).name);
+      } catch (e) {
+        if (e instanceof DOMException && e.name === "NotFoundError") return;
+        throw e;
+      }
     },
     async remove(path) {
       const { parents, name } = split(path);
