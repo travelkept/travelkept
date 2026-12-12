@@ -324,7 +324,8 @@ one camera's photos at once, by a fixed amount, and suggests the amount from the
   clocks…", and a later import can make a corrected camera the reference.
 - **Which photos count.** Lining up, the counts on a row and in the dialog, and a camera's first
   photo use only its photos with a time from the photo; "Camera clocks…" counts all the photos
-  naming the camera. Times are compared and corrected to the minute.
+  naming the camera. A camera all of whose photos have a time from the file is still
+  listed, but has no first photo and nothing to move. Times are compared and corrected to the minute.
 - **When a clock looks wrong.** The app compares a camera's photos, at the times they show now,
   with the reference's photos placed from their own coordinates. A camera photo lines up when a
   reference photo was taken within 5 minutes of it, and, when the camera photo has coordinates
@@ -342,7 +343,8 @@ one camera's photos at once, by a fixed amount, and suggests the amount from the
   - it is 10 minutes or more;
   - shifts that tie with it all lie within 30 minutes of one another; otherwise the photos could
     line up in more than one way, and nothing is suggested.
-- **The to-do list's "Camera clock may be wrong" group.** One row per camera with a suggestion
+- **The to-do list's "Camera clock may be wrong" group.** Its heading counts its rows, which
+  are cameras ("Camera clock may be wrong · 1"). One row per camera with a suggestion
   whose clock the user has not dealt with (no correction is recorded for it), in the order of
   the cameras' first photos. A row shows the camera's name, its photos as other rows do, how
   many photos it has ("120 photos") and why in words: "Its photos sit about 1 hour before the
@@ -376,7 +378,7 @@ one camera's photos at once, by a fixed amount, and suggests the amount from the
   - the amount: "Behind" or "Ahead" (behind adds time to the photos, ahead takes it away), and
     hours and minutes, each with − and +. Minutes step by 5, from the amount shown to the next
     multiple of 5 that way, and carry into the hours. The amount is at most 48 hours either way;
-    a + that would pass it is disabled, and so is a − at 0 h 00 min. Behind or Ahead does not
+    a + that would pass it is disabled, and so is a − that would go below 0 h 00 min. Behind or Ahead does not
     matter at 0. It opens at the suggestion when there is one and the
     camera has no correction yet, otherwise at the camera's correction (none for a camera never
     corrected);
