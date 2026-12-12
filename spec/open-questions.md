@@ -235,6 +235,14 @@ When an item is settled, remove it from here and record the outcome in that spec
   enough for a wrong zone and a wrong day ([photo-import.md](features/photo-import.md),
   "Correcting a camera's clock"). A camera whose clock was reset to its factory date is years off.
   Decide whether to allow it when one is met.
+- [ ] **Files after a clock correction.** A correction should rename the photos' files and
+  rewrite the reduced copies' time ([trip-format.md](trip-format.md), "Names follow edits"). Until
+  renaming exists, a corrected photo keeps the file name and copy metadata of the time its camera
+  recorded. Built with renaming on edit.
+- [ ] **A clock correction under sync.** A photo's stored time has its camera's correction applied,
+  and the correction is stored once for the trip ([trip-format.md](trip-format.md), "trip.json").
+  A merge pairing one device's photos with another's correction could shift photos twice or not
+  at all. Decide when sync is built, perhaps by recording on each photo the correction applied.
 - [ ] **The camera of photos imported earlier.** Photos imported before the app read the camera
   have none, and importing them again changes nothing, as for any duplicate
   ([photo-import.md](features/photo-import.md), "Duplicates"). Filling in the camera of a

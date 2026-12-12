@@ -174,7 +174,9 @@ point with an address is the fallback, not the goal.
   undoes an earlier decision: what an earlier import placed, estimated or kept apart stays as it
   was, even where importing everything at once would have decided differently. Logs the user has
   dealt with (placed, confirmed, edited, split or moved photos in or out of), or written a
-  description on, are never taken photos from
+  description on, are never taken photos from. Correcting a camera's clock is the one thing that
+  places again photos an import estimated, since their estimate rested on a wrong time
+  ("Correcting a camera's clock")
   ([concepts.md](../concepts.md), "Invariants").
 - Location history the user imports can place such photos too, once that exists
   ([location-history.md](location-history.md)).
@@ -227,7 +229,7 @@ Import ends by saying what happened, not with a silent result.
   The list is grouped by reason, so photos that need the same kind of fix are dealt with
   together. Each row is a log, except in "Name places", where each row is a place, asked about
   once however many visits it has, with the photos of all its logs and its first visit's day and
-  time. A row shows its photos large enough to recognise (up to four tiles in one square, the
+  time, and in "Camera clock may be wrong", where each row is a camera. A row shows its photos large enough to recognise (up to four tiles in one square, the
   fourth saying "+N" when there are more, so every row is the same height), its day and time, and why it is
   there in words, never only as a badge, in the words of the group it is in (a log on the list for two reasons shows in both groups, each with its own reason): photos whose
   coordinates the device stripped say so in the "no place" group, in the words of the summary's
@@ -317,14 +319,21 @@ one camera's photos at once, by a fixed amount, and suggests the amount from the
   with a time from the photo is the clock the others are compared to: nearly always the phone,
   which sets its own clock and records where it was, so the app calls it "the phone" in words.
   A tie goes to the name first in alphabetical order. A trip with no such photo has no
-  reference clock, and nothing is suggested. The reference itself is never offered a correction.
+  reference clock, and nothing is suggested.
+  The reference is offered no suggestion, but its clock can still be corrected from "Camera
+  clocks…", and a later import can make a corrected camera the reference.
+- **Which photos count.** Lining up, the counts on a row and in the dialog, and a camera's first
+  photo use only its photos with a time from the photo; "Camera clocks…" counts all the photos
+  naming the camera. Times are compared and corrected to the minute.
 - **When a clock looks wrong.** The app compares a camera's photos, at the times they show now,
   with the reference's photos placed from their own coordinates. A camera photo lines up when a
   reference photo was taken within 5 minutes of it, and, when the camera photo has coordinates
   too, within 100 m of it. The app tries shifting all of the camera's photos by every whole
   number of minutes up to 48 hours either way and finds the shift that lines up the most photos;
   when several shifts tie, and they all lie within 30 minutes of one another, it takes the one in
-  the middle (the earlier of two). It suggests that shift when all of these hold
+  the middle (the earlier of the two middle ones, for an even number). The suggested correction
+  is the camera's correction (none counts as 0) plus that shift. It is suggested when all of
+  these hold
   ([open-questions.md](../open-questions.md), "Telling a camera's clock is wrong"):
   - it lines up at least 3 photos, and at least a fifth of the camera's photos that have a time
     from the photo;
@@ -338,12 +347,14 @@ one camera's photos at once, by a fixed amount, and suggests the amount from the
   many photos it has ("120 photos") and why in words: "Its photos sit about 1 hour before the
   phone's photos at the same places, so 12 of them are in Nara Park instead of Kasuga-taisha."
   "Before" is a camera whose clock is behind, so the correction moves its photos later; "after"
-  is one ahead. The amount is in hours and minutes ("about 1 hour 25 minutes", "about
+  is one ahead. Logs holding the camera's photos get no "to do" mark in the timeline for it. The
+  amount is in hours and minutes ("about 1 hour 25 minutes", "about
   25 minutes"). What follows "so" says what the suggestion would change: when it moves photos to
   other places and all of them from one place to one other, "so 12 of them are in <place now>
   instead of <place then>", with "have no place" for photos that have none now ("so 12 of them
-  have no place instead of Kasuga-taisha"); when it moves photos between other places, "so 12 of
-  them are at the wrong place"; when it moves none, "so they are out of order with the phone's
+  have no place instead of Kasuga-taisha") and "instead of having no place" for photos that would
+  have none ("so 12 of them are in Nara Park instead of having no place"); otherwise, when it
+  moves photos, "so 12 of them are at the wrong place"; when it moves none, "so they are out of order with the phone's
   photos". A place with no name is named by its coordinates, as elsewhere. Each of the camera's
   photos counts once in the to-do count, whatever else is on the list. The row offers "Correct
   clock…", which opens the correction with the suggestion, and "Clock is right", which records a
@@ -352,33 +363,36 @@ one camera's photos at once, by a fixed amount, and suggests the amount from the
   reference first, then the others in the order of their first photos, each with its name and
   how many photos it took. The reference says "the clock the others are compared to"; another
   camera says "clock not corrected", "clock is right" (a correction of none), or its correction
-  ("+1 h 00 min", "−0 h 30 min"). Choosing another camera opens its correction, so a correction
+  ("+1 h 00 min", "−0 h 30 min"); the reference shows its correction too, when it has one.
+  Choosing a camera opens its correction, so a correction
   can be changed later. Photos with no camera are not listed; a trip with none of its photos
   naming a camera says "No photo in this trip says which camera took it."
 - **The correction**, "Correct a camera's clock", names the camera and offers:
-  - when there is a suggestion that differs from the camera's correction by 10 minutes or more,
+  - when there is a suggested correction that differs from the camera's correction by 10 minutes
+    or more,
     a box saying "Phone photos taken at the same places suggest this camera is 1 h 00 min
     behind" (or "ahead"), with "Use +1 h 00 min", which sets the amount below to it;
   - the amount: "Behind" or "Ahead" (behind adds time to the photos, ahead takes it away), and
     hours and minutes, each with − and +. Minutes step by 5, from the amount shown to the next
     multiple of 5 that way, and carry into the hours. The amount is at most 48 hours either way;
-    a + that would pass it is disabled. It opens at the suggestion when there is one and the
+    a + that would pass it is disabled, and so is a − at 0 h 00 min. Behind or Ahead does not
+    matter at 0. It opens at the suggestion when there is one and the
     camera has no correction yet, otherwise at the camera's correction (none for a camera never
     corrected);
   - when there is no suggestion, "Type the real time of one of its photos": the camera's first
-    photo, its time as shown, and a date and a time to type, prefilled with it. The amount
-    becomes the difference, added to the camera's correction, read on the clock of the photo's
+    photo, its time as shown to the minute, and a date and a time to type, prefilled with it.
+    The amount becomes the difference, in whole minutes, added to the camera's correction, read on the clock of the photo's
     zone. A time more than 48 hours from what the camera recorded says "A clock can be corrected
     by 48 hours at most" and leaves the amount as it was;
   - what the amount moves, as it changes: the camera's first photo, its day and time now and
     after ("Tue 20 Oct 09:40 → 10:40", with the day again when it changes), and, when photos would
     change place, the same words as the to-do row's after "so", as what happens: "12 photos move
     from Nara Park to Kasuga-taisha", "12 photos have no place now and move to Kasuga-taisha",
-    "12 photos change place";
-  - a warning when there is a suggestion and the amount is more than 10 minutes from it: "At
+    "12 photos leave Nara Park and have no place", "12 photos change place";
+  - a warning when there is a suggested correction and the amount is 10 minutes or more from it: "At
     this amount its photos still don't line up with the phone's photos at the same places.";
   - "Cancel", and "Move N photos", N being the camera's photos with a time from the photo;
-    disabled while the amount is the camera's correction.
+    disabled while the amount is the camera's correction (none counts as 0).
 
   None of it is offered in the read-only view or the demo, where the list and the to-do group are
   for reading, and all of it waits while the trip has work running.
@@ -395,6 +409,8 @@ one camera's photos at once, by a fixed amount, and suggests the amount from the
   camera's new photos by it before placing them, so they line up with those already corrected.
 - **The photos' files.** A correction changes the photos' times, so their files' names and the
   reduced copies' metadata follow ([trip-format.md](../trip-format.md), "Names follow edits").
+  Until renaming exists, both keep the time the camera recorded
+  ([open-questions.md](../open-questions.md), "Files after a clock correction").
 
 ## When something fails
 
