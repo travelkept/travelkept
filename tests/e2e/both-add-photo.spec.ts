@@ -296,6 +296,7 @@ test("a photo already in another log says where it is and moves on Save, not cop
   await addPhotos(page, form, ["visit-a-fourth.jpg"]);
   await expect(line(form, "visit-a-fourth.jpg is already in this trip, at Temple on Day 1. It will move to Garden.")).toBeVisible();
   await expect(form).not.toContainText("will be added");
+  await line(form, "visit-a-fourth.jpg is already in this trip, at Temple on Day 1. It will move to Garden.").scrollIntoViewIfNeeded();
   await shot(page, "add-photo-duplicate.png");
   await save(form);
 
