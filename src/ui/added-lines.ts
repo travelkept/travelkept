@@ -25,15 +25,13 @@ export function addedLine(a: AddedPhoto, where: string | undefined, contents: Tr
     }
     case "here":
       return `${a.name} is already in this log.`;
-    case "twice":
-      return `${a.name} is chosen twice, so it is added once.`;
     case "moves": {
       const { day, place } = there(fate.from);
       return `${a.name} is already in this trip, ${place === undefined ? "in a log without a place" : `at ${place}`} on Day ${String(day)}. It will move to ${here}.`;
     }
     case "refused": {
       const { day, place } = there(fate.from);
-      return `${a.name} is the only photo left in its log, ${place === undefined ? "a log without a place" : `at ${place}`} on Day ${String(day)}. A log keeps at least one photo, so move it from there.`;
+      return `${a.name} would leave its log ${place === undefined ? "without a place" : `at ${place}`} on Day ${String(day)} with no photos. A log keeps at least one photo, so move it from there.`;
     }
   }
 }

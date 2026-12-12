@@ -188,8 +188,9 @@ log is split by moving its later photos to a new log.
   label, in a log with photos or without. It opens the device's picker for photos, the same one
   "Import photos" opens, so in the Android app it keeps locations; several can be chosen at once.
   Each photo chosen is read as an import reads it ([photo-import.md](photo-import.md), "Reading
-  metadata") and appears in the form's photos marked "new", with a note under them saying what
-  Save will do, one line per photo: "IMG_2231.jpg will be added to Kasuga-taisha (place chosen by
+  metadata"). Each photo Save will add or move here appears in the form's photos marked "new",
+  with a note under them saying what Save will do, one line per photo, naming the place the form
+  will save the log at, so one changed in the form is the one named: "IMG_2231.jpg will be added to Kasuga-taisha (place chosen by
   you). It keeps its own time 13:50." A log without a place says "to this log" instead. Save adds
   them; Cancel, Escape included, discards them. A new photo cannot be selected to move, nor taken
   out on its own before Save. "A log keeps at least one photo" counts only the photos it had.
@@ -214,9 +215,10 @@ log is split by moving its later photos to a new log.
     none), and Save moves it as "Move to…" does: its estimated mark clears, the log it leaves
     counts as one whose photos the user moved and its time follows its earliest photo left unless
     the user set it. When it would leave its log with no photos (it is that log's only photo, or
-    every photo of that log is chosen), it is not added, and its line says so: a log keeps at least
-    one photo, so it is moved from that log's own form. One already in this
-    log says "is already in this log" and changes nothing; one chosen twice is added once.
+    every photo of that log is chosen), it is not added and shows no tile, and its line, the same
+    for either case, says "IMG_2231.jpg would leave its log at Nara Park on Day 2 with no photos.
+    A log keeps at least one photo, so move it from there" ("its log without a place on Day 2" for
+    one with none). One already in this log says "is already in this log" and changes nothing; one chosen twice is added once.
   - Each line is worked out from the trip as saved, before the form's other changes: a photo of
     this log selected to move is "already in this log", and Move still takes it.
   - A file that is not a photo, or a photo the app cannot open yet, is not added and its line

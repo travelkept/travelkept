@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { logById, shownImage, widthOf } from "./card-helpers";
 import {
-  cancelButton, editButton, editTrip, onPhone, openEdit, openEditTrip, photoToggles, save, saveButton, saved, savedLog, shot, surface, todoButton, utc, withLogs, type EditPhoto, type EditTrip,
+  cancelButton, choice, editButton, editTrip, moveButton, moveDialog, onPhone, openEdit, openEditTrip, photoToggle, photoToggles, placeButton, save, saveButton, saved, savedLog, shot, surface, todoButton, utc, withLogs, type EditPhoto, type EditTrip,
 } from "./edit-helpers";
 import { copyName, fixturePaths, holdReads, installReadGate, releaseReads, savedTrip, sha256, type Fixture } from "./import-helpers";
 
@@ -328,7 +328,7 @@ test("the only photo of another log is not added, and its line says to move it f
   await openEditTrip(page, dupTrip);
   const form = await openEdit(page, "morning", "Temple");
   await addPhotos(page, form, ["large.jpg"]);
-  await expect(line(form, "large.jpg is the only photo left in its log, at Garden on Day 1. A log keeps at least one photo, so move it from there.")).toBeVisible();
+  await expect(line(form, "large.jpg would leave its log at Garden on Day 1 with no photos. A log keeps at least one photo, so move it from there.")).toBeVisible();
   await expect(newTiles(form)).toHaveCount(0);
   await shot(page, "add-photo-refused.png");
   await save(form);
@@ -336,6 +336,81 @@ test("the only photo of another log is not added, and its line says to move it f
   await expect(card(page, "lunch")).toContainText("1 photo");
   await expect(card(page, "morning")).toContainText("3 photos");
   expect(await saved(page)).toEqual(dupTrip);
+});
+
+/** `dupTrip` with every photo of the morning, and the burst's and the late log's, a fixture's content. */
+const allDup: EditTrip = {
+  ...dupTrip,
+  photos: dupTrip.photos.map((p): EditPhoto => ({ ...p, ...(({ m2: "gps-no-zone.jpg", b1: "no-gps.jpg", z1: "no-gps-moved.jpg" } as Record<string, string>)[p.id] && { contentHash: sha256(({ m2: "gps-no-zone.jpg", b1: "no-gps.jpg", z1: "no-gps-moved.jpg" } as Record<string, string>)[p.id] ?? "") }) })),
+};
+
+test("every photo of a log chosen together is refused, each line saying so", async ({ page }) => {
+  await openEditTrip(page, allDup);
+  const form = await openEdit(page, "lunch", "Garden");
+  await addPhotos(page, form, ["gps-and-zone.jpg", "gps-no-zone.jpg", "visit-a-fourth.jpg"]);
+  for (const file of ["gps-and-zone.jpg", "gps-no-zone.jpg", "visit-a-fourth.jpg"]) {
+    await expect(line(form, `${file} would leave its log at Temple on Day 1 with no photos. A log keeps at least one photo, so move it from there.`)).toBeVisible();
+  }
+  await expect(newTiles(form)).toHaveCount(0);
+  await save(form);
+  expect(await saved(page)).toEqual(allDup);
+});
+
+test("a photo that would empty a log with no place says so without a place", async ({ page }) => {
+  await openEditTrip(page, allDup);
+  const form = await openEdit(page, "morning", "Temple");
+  await addPhotos(page, form, ["no-gps-moved.jpg", "no-gps.jpg", "no-gps-burst.jpg"]);
+  await expect(line(form, "no-gps-moved.jpg would leave its log without a place on Day 1 with no photos. A log keeps at least one photo, so move it from there.")).toBeVisible();
+  // The burst's two photos were chosen together, so both are refused.
+  await expect(line(form, "no-gps.jpg would leave its log without a place on Day 1 with no photos. A log keeps at least one photo, so move it from there.")).toBeVisible();
+  await expect(line(form, "no-gps-burst.jpg would leave its log without a place on Day 1 with no photos. A log keeps at least one photo, so move it from there.")).toBeVisible();
+  await expect(newTiles(form)).toHaveCount(0);
+});
+
+test("with new photos in the form, selecting every photo the log had still disables Move", async ({ page }) => {
+  await openEditTrip(page);
+  const form = await openEdit(page, "morning", "Temple");
+  await addPhotos(page, form, ["visit-a-second.jpg"]);
+  await expect(newTile(form, "10:10")).toBeVisible();
+  for (const hhmm of ["10:00", "10:10", "10:20"]) await photoToggle(form, hhmm).click();
+  await expect(moveButton(form)).toBeDisabled();
+  await expect(form.getByText("A log keeps at least one photo.", { exact: true })).toBeVisible();
+});
+
+test("a photo of this log selected to move, then chosen again, is already in this log, and Save sends it where Move did", async ({ page }) => {
+  await openEditTrip(page, dupTrip);
+  const form = await openEdit(page, "morning", "Temple");
+  await photoToggle(form, "10:20").click();
+  await moveButton(form).click();
+  await moveDialog(page, 1).getByRole("button").filter({ hasText: "12:00" }).click();
+  await addPhotos(page, form, ["visit-a-fourth.jpg"]);
+  await expect(line(form, "visit-a-fourth.jpg is already in this log.")).toBeVisible();
+  await expect(newTiles(form)).toHaveCount(0);
+  await save(form);
+
+  await expect.poll(async () => (await saved(page)).photos.find((p) => p.id === "m3")?.logId).toBe("lunch");
+  await expect(card(page, "morning")).toContainText("2 photos");
+  await expect(card(page, "lunch")).toContainText("2 photos");
+});
+
+test("a photo moving in from another log shows a tile marked new, and no tile holds a button", async ({ page }) => {
+  await openEditTrip(page, dupTrip);
+  const form = await openEdit(page, "lunch", "Garden");
+  await addPhotos(page, form, ["visit-a-fourth.jpg", "visit-a-second.jpg"]);
+  await expect(newTile(form, "10:20")).toBeVisible();
+  await expect(newTile(form, "10:10")).toBeVisible();
+  await expect(newMarks(form)).toHaveCount(2);
+  await expect(newTile(form, "10:20").getByRole("button")).toHaveCount(0);
+  await expect(newTile(form, "10:10").getByRole("button")).toHaveCount(0);
+});
+
+test("a line names the place the form will save the log at, so changing the place first changes it", async ({ page }) => {
+  await openEditTrip(page);
+  const form = await openEdit(page, "lunch", "Garden");
+  await placeButton(form).click();
+  await choice(page, "Temple").click();
+  await addPhotos(page, form, ["visit-a-second.jpg"]);
+  await expect(line(form, "visit-a-second.jpg will be added to Temple (place chosen by you). It keeps its own time 10:10.")).toBeVisible();
 });
 
 test("a photo already in this log says so, and Save changes nothing", async ({ page }) => {

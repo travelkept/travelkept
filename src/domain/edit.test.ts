@@ -984,7 +984,7 @@ describe("addedPhotoFate", () => {
     expect(fate("lunch", h("f1"), h("f1"))).toEqual([{ kind: "refused", from: "copied" }, { kind: "twice" }]);
   });
 
-  it("is worked out from the trip as saved, the same for a log with photos or written by hand", () => {
+  it("gives a log written by hand the fates of new and moving photos", () => {
     expect(fate("note", "new-a", h("m1"))).toEqual([{ kind: "new" }, { kind: "moves", from: "morning" }]);
   });
 });

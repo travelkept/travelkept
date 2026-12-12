@@ -65,8 +65,9 @@ export function LogEditForm({ card, contents, draft, update, picking, onPick, mo
     }
   };
   const newPhotos = draft.added
-    .filter((a) => a.fate.kind === "new")
-    .map((a) => ({ a, time: photoOf(a.reading, contents.trip, log.id).time }))
+    .filter((a) => a.fate.kind === "new" || a.fate.kind === "moves")
+    // A photo moving in keeps the time the trip has for it, which is what its tile shows.
+    .map((a) => ({ a, time: (a.fate.kind === "moves" ? contents.photos.find((p) => p.contentHash === a.reading.contentHash)?.time : undefined) ?? photoOf(a.reading, contents.trip, log.id).time }))
     .sort((x, y) => x.time.instant - y.time.instant);
   const where = place.name;
   const days = timeline(contents.logs);

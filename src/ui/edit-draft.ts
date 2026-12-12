@@ -27,6 +27,9 @@ export interface Draft {
   reading: number;
 }
 
+/** An added photo's fate as the form shows it: a photo chosen twice is kept once, so none is "twice". */
+export type ShownFate = Exclude<AddedFate, { kind: "twice" }>;
+
 /** A photo chosen by hand, read, with its fate worked out from the trip as saved. */
 export interface AddedPhoto {
   name: string;
@@ -34,7 +37,7 @@ export interface AddedPhoto {
   /** The reduced picture that becomes the stored copy; its URL shows the new photo's tile. */
   pixels: Blob;
   url: string;
-  fate: AddedFate;
+  fate: ShownFate;
 }
 
 /** A file chosen that did not become a photo: the words after "can't be added:" say why. */
@@ -57,7 +60,14 @@ export function withAdded(draft: Draft, log: Log, contents: TripContents, more: 
   const fresh = more.filter((a) => !have.has(a.reading.contentHash) && have.add(a.reading.contentHash));
   const all = [...draft.added, ...fresh.map((a): AddedPhoto => ({ ...a, fate: { kind: "new" } }))];
   const fates = addedPhotoFate(contents, log.id, all.map((a) => a.reading.contentHash));
-  return { ...draft, added: all.map((a, i) => ({ ...a, fate: fates[i] ?? a.fate })) };
+  return {
+    ...draft,
+    added: all.map((a, i) => {
+      const fate = fates[i];
+      if (!fate || fate.kind === "twice") throw new Error("a photo chosen twice reached the draft");
+      return { ...a, fate };
+    }),
+  };
 }
 
 /** The stored copy's source for each photo that Save will make new, by content. */
