@@ -1003,10 +1003,11 @@ describe("adding photos properties", () => {
   ];
   const target = fc.constantFrom(...trip.logs.map((l) => l.id));
   const chosen = fc.array(fc.constantFrom(...pool), { maxLength: 8 });
-  /** The chosen photos the form passes to Save: those its lines do not refuse. */
+  /** The chosen photos the form passes to Save: none of a photo its lines refuse, chosen once or twice. */
   const offered = (logId: LogId, rs: PhotoReading[]) => {
     const fates = addedPhotoFate(trip, logId, rs.map((r) => r.contentHash));
-    return rs.filter((_, i) => fates[i]?.kind !== "refused");
+    const refused = new Set(rs.filter((_, i) => fates[i]?.kind === "refused").map((r) => r.contentHash));
+    return rs.filter((r) => !refused.has(r.contentHash));
   };
   const sortedPhotos = (c: TripContents) => ({ ...c, photos: [...c.photos].sort((a, b) => a.id.localeCompare(b.id)) });
 

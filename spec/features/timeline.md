@@ -190,7 +190,7 @@ log is split by moving its later photos to a new log.
   Each photo chosen is read as an import reads it ([photo-import.md](photo-import.md), "Reading
   metadata") and appears in the form's photos marked "new", with a note under them saying what
   Save will do, one line per photo: "IMG_2231.jpg will be added to Kasuga-taisha (place chosen by
-  you); it keeps its own time 13:50." A log without a place says "to this log" instead. Save adds
+  you). It keeps its own time 13:50." A log without a place says "to this log" instead. Save adds
   them; Cancel, Escape included, discards them. A new photo cannot be selected to move, nor taken
   out on its own before Save. "A log keeps at least one photo" counts only the photos it had.
   - The photo keeps its own time, its zone as an import reads it, and its own coordinates, even
@@ -202,15 +202,15 @@ log is split by moving its later photos to a new log.
   - The log's time follows its earliest photo unless the user set it, as "Time" says. A log
     written by hand keeps its time as the user's and keeps vouching for its place, as when photos
     move into it.
-  - A photo with no capture time shows its file's time, and its line says "no time in the photo;
-    it shows the file's time". Whenever adding photos changes a log's photos, this log's and the
+  - A photo with no capture time shows its file's time, and its line says "No time in the photo,
+    so it shows the file's time". Whenever adding photos changes a log's photos, this log's and the
     log a photo leaves, and the log's time follows its photos, the log is on the to-do list for
     "time may be wrong" exactly when its time follows a photo whose time came from the file, so
     the reason comes or clears with it ([photo-import.md](photo-import.md), "Dealing with the to-do
     list"). A time the user set is never on the list for it.
   - A photo already in the trip (the same content, [photo-import.md](photo-import.md),
     "Duplicates") is moved, not copied: its line says "IMG_2231.jpg is already in this trip, at
-    Nara Park on Day 2; it will move to Kasuga-taisha" ("in a log without a place" for one with
+    Nara Park on Day 2. It will move to Kasuga-taisha" ("in a log without a place" for one with
     none), and Save moves it as "Move to…" does: its estimated mark clears, the log it leaves
     counts as one whose photos the user moved and its time follows its earliest photo left unless
     the user set it. When it would leave its log with no photos (it is that log's only photo, or

@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { localDate, routeSegments, timeline, type ImportFrame, type Log, type LogEdit, type LogId, type MapView, type Place, type PlaceId, type TripContents } from "../domain";
+import type { ReadPhoto } from "../providers";
 import { DesktopCard } from "./DesktopCard";
 import type { DroppedItem } from "./dropped-files";
-import { pickedChoice, startDraft, logEditOf, withPlace, type Draft } from "./edit-draft";
+import { pickedChoice, pixelsToWrite, startDraft, logEditOf, withPlace, type Draft } from "./edit-draft";
+import type { ErrorReport } from "./ErrorNotice";
 import { LogEditForm } from "./LogEditForm";
 import { Menu } from "./Menu";
 import { dayColor, formatDate, formatSpan, plural } from "./format";
@@ -63,8 +65,17 @@ export interface EditActions {
   contents: TripContents;
   /** The trip has work running or "Add a place" is open: Edit and Save wait. */
   waiting: boolean;
-  /** Applies the form and saves the trip once; false when the save failed, which the page has reported. */
-  onSave: (edit: LogEdit) => Promise<boolean>;
+  /**
+   * Applies the form and saves the trip once, after writing the copies of the new photos from
+   * `pixels` (by content); false when the save failed, which the page has reported.
+   */
+  onSave: (edit: LogEdit, pixels: Map<string, Blob>) => Promise<boolean>;
+  /** Reads a file chosen for "Add photo" as an import reads one. */
+  readPhoto: (file: File) => Promise<ReadPhoto>;
+  /** A URL showing a new photo before it is saved, kept until the trip is left. */
+  makeUrl: (blob: Blob) => string;
+  /** Reports a file that could not be read, as itself. */
+  onError: (report: ErrorReport) => void;
   /** Told when a form opens or closes, so the page can make what must wait wait. */
   onEditing: (editing: boolean) => void;
 }
@@ -230,7 +241,10 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
 
   // The log being edited and what the form holds until Save. It is kept here, keyed by the log, so
   // it moves with the log between the phone's sheet and the desktop's card.
-  const [editing, setEditing] = useState<{ id: LogId; draft: Draft } | undefined>();
+  // `form` tells one opening of a form from the next, so a photo still being read when a form
+  // closes never lands in the next one.
+  const [editing, setEditing] = useState<{ id: LogId; draft: Draft; form: number } | undefined>();
+  const forms = useRef(0);
   const [saving, setSaving] = useState(false);
   const editingNow = useRef(editing);
   useLayoutEffect(() => { editingNow.current = editing; });
@@ -241,13 +255,14 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
   const startEdit = useCallback((id: LogId) => {
     const log = logs.find((l) => l.id === id);
     if (!log) return;
-    setEditing({ id, draft: startDraft(log) });
+    forms.current += 1;
+    setEditing({ id, draft: startDraft(log), form: forms.current });
     setCurrentId(id);
     setChosenOnMap(false);
     setScrollTo(id);
   }, [logs]);
-  const updateDraft = useCallback((change: (draft: Draft) => Draft) => {
-    setEditing((e) => e && { ...e, draft: change(e.draft) });
+  const updateDraft = useCallback((change: (draft: Draft) => Draft, form?: number) => {
+    setEditing((e) => e && (form === undefined || e.form === form) ? { ...e, draft: change(e.draft) } : e);
   }, []);
   const stopPicking = useCallback(() => { pick(undefined); }, [pick]);
   const endEdit = () => {
@@ -267,7 +282,7 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
     if (!edit || !logEdit) return;
     setSaving(true);
     try {
-      if (await edit.onSave(logEdit)) {
+      if (await edit.onSave(logEdit, pixelsToWrite(editing.draft))) {
         endEdit();
         // A saved log goes back to its card in the row, which shows what changed.
         setOpenId(undefined);
@@ -276,7 +291,7 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
       setSaving(false);
     }
   };
-  const canSave = editing !== undefined && !saving && edit?.waiting === false && logs.some((l) => l.id === editing.id && logEditOf(editing.draft, l) !== undefined);
+  const canSave = editing !== undefined && !saving && edit?.waiting === false && editing.draft.reading === 0 && logs.some((l) => l.id === editing.id && logEditOf(editing.draft, l) !== undefined);
   // A log to scroll the timeline to once it is rendered, as when it has just been added.
   const [scrollTo, setScrollTo] = useState<LogId | undefined>();
   const goTo = useCallback((id: LogId) => {
@@ -457,10 +472,11 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
       card={editingCard}
       contents={edit.contents}
       draft={editing.draft}
-      update={updateDraft}
+      update={(change) => { updateDraft(change, editing.form); }}
       picking={prompt !== undefined}
       onPick={canPick ? pickForForm : undefined}
       moveTargets={moveTargets}
+      reader={{ read: edit.readPhoto, makeUrl: edit.makeUrl, onError: edit.onError }}
       actions={isList ? { saving, canSave, onSave: () => { void save(); } } : undefined}
       onCancel={endEdit}
     />

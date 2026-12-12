@@ -75,13 +75,13 @@ test("adds a new photo to a log: it shows marked new with what Save will do, and
 
   await expect(newTile(form, "10:10")).toBeVisible();
   await expect(newMarks(form)).toHaveCount(1);
-  await expect(line(form, "visit-a-second.jpg will be added to Garden (place chosen by you); it keeps its own time 10:10.")).toBeVisible();
+  await expect(line(form, "visit-a-second.jpg will be added to Garden (place chosen by you). It keeps its own time 10:10.")).toBeVisible();
   // A new photo cannot be selected to move: the log's one photo stays the only toggle.
   await expect(photoToggles(form)).toHaveCount(1);
   await expect(form.getByRole("checkbox", { name: /New photo/ })).toHaveCount(0);
   await shot(page, "add-photo-new.png");
   // Nothing is saved until Save.
-  await expect(card(page, "lunch")).toContainText("1 photo");
+  expect((await saved(page)).photos.length).toBe(editTrip.photos.length);
   await save(form);
 
   // The log's time follows its earliest photo, now the one added.
@@ -149,7 +149,7 @@ test("a photo taken far from the log's place goes into that log, which keeps its
   const form = await openEdit(page, "morning", "Temple");
   // rotated.jpg was taken at the Garden, about 3.7 km from the Temple.
   await addPhotos(page, form, ["rotated.jpg"]);
-  await expect(line(form, "rotated.jpg will be added to Temple (place chosen by you); it keeps its own time 16:10.")).toBeVisible();
+  await expect(line(form, "rotated.jpg will be added to Temple (place chosen by you). It keeps its own time 16:10.")).toBeVisible();
   await save(form);
 
   await expect(card(page, "morning")).toContainText("Temple");
@@ -170,8 +170,8 @@ test("in a log with no place, a new photo's line says it will be added to this l
   const form = await openEdit(page, "late", "Note");
   await addPhotos(page, form, ["visit-a-second.jpg", "visit-a-fourth.jpg"]);
 
-  await expect(line(form, "visit-a-second.jpg will be added to this log; it keeps its own time 10:10.")).toBeVisible();
-  await expect(line(form, "visit-a-fourth.jpg is already in this trip, at Temple on Day 1; it will move to this log.")).toBeVisible();
+  await expect(line(form, "visit-a-second.jpg will be added to this log. It keeps its own time 10:10.")).toBeVisible();
+  await expect(line(form, "visit-a-fourth.jpg is already in this trip, at Temple on Day 1. It will move to this log.")).toBeVisible();
   await save(form);
 
   await expect(card(page, "late")).toContainText("3 photos");
@@ -188,14 +188,14 @@ test("a log written by hand offers Add photo, and keeps its time, then marked 's
   await expect(photoToggles(form)).toHaveCount(0);
   await addPhotos(page, form, ["visit-a-second.jpg"]);
   await expect(newTile(form, "10:10")).toBeVisible();
-  await expect(line(form, "visit-a-second.jpg will be added to Temple (place chosen by you); it keeps its own time 10:10.")).toBeVisible();
+  await expect(line(form, "visit-a-second.jpg will be added to Temple (place chosen by you). It keeps its own time 10:10.")).toBeVisible();
   await save(form);
 
   await expect(card(page, "note")).toContainText("19:00");
   await expect(card(page, "note")).toContainText("1 photo");
   await expect(card(page, "note")).toContainText("set by you");
-  await expect(card(page, "note")).toContainText("Tea");
   await expect.poll(async () => (await savedLog(page, "note"))?.timeSetByUser).toBe(true);
+  expect((await savedLog(page, "note"))?.description).toBe("Tea");
   expect(await savedLog(page, "note")).toMatchObject({ time: { instant: utc("19:00") }, placeId: "temple", placeSetByUser: true, photosSetByUser: true });
 });
 
@@ -222,7 +222,7 @@ test("several photos chosen at once each show marked new with their own line, an
   await expect(newMarks(form)).toHaveCount(3);
   for (const [file, hhmm] of [["visit-a-second.jpg", "10:10"], ["visit-a-fourth.jpg", "10:30"], ["rotated.jpg", "16:10"]] as const) {
     await expect(newTile(form, hhmm)).toBeVisible();
-    await expect(line(form, `${file} will be added to Garden (place chosen by you); it keeps its own time ${hhmm}.`)).toBeVisible();
+    await expect(line(form, `${file} will be added to Garden (place chosen by you). It keeps its own time ${hhmm}.`)).toBeVisible();
   }
   await save(form);
 
@@ -238,7 +238,7 @@ test("a photo chosen twice gets one line and is added once", async ({ page }) =>
   await expect(newTile(form, "10:10")).toBeVisible();
   await addPhotos(page, form, ["visit-a-second.jpg"]);
 
-  const text = "visit-a-second.jpg will be added to Garden (place chosen by you); it keeps its own time 10:10.";
+  const text = "visit-a-second.jpg will be added to Garden (place chosen by you). It keeps its own time 10:10.";
   await expect(line(form, text)).toHaveCount(1);
   await expect(newTiles(form)).toHaveCount(1);
   await save(form);
@@ -261,7 +261,7 @@ test("a photo with no time of its own shows its file's time, and the log it lead
   // no-metadata.jpg has no capture time; its file was saved at 20:03 in Taipei.
   await addPhotos(page, form, ["no-metadata.jpg"]);
   await expect(newTile(form, "20:03")).toBeVisible();
-  await expect(line(form, "no-metadata.jpg will be added to Temple (place chosen by you); no time in the photo; it shows the file's time 20:03.")).toBeVisible();
+  await expect(line(form, "no-metadata.jpg will be added to Temple (place chosen by you). No time in the photo, so it shows the file's time 20:03.")).toBeVisible();
   await save(form);
 
   await expect(card(page, "night")).toContainText("20:03 – 21:00");
@@ -280,7 +280,7 @@ test("a photo with its own time added before a file time clears the log's 'time 
   await expect(card(page, "filetime")).toContainText("To do");
   const form = await openEdit(page, "filetime", "Garden");
   await addPhotos(page, form, ["rotated.jpg"]);
-  await expect(line(form, "rotated.jpg will be added to Garden (place chosen by you); it keeps its own time 16:10.")).toBeVisible();
+  await expect(line(form, "rotated.jpg will be added to Garden (place chosen by you). It keeps its own time 16:10.")).toBeVisible();
   await save(form);
 
   await expect(card(page, "filetime")).toContainText("16:10 – 18:00");
@@ -294,7 +294,7 @@ test("a photo already in another log says where it is and moves on Save, not cop
   await openEditTrip(page, dupTrip);
   const form = await openEdit(page, "lunch", "Garden");
   await addPhotos(page, form, ["visit-a-fourth.jpg"]);
-  await expect(line(form, "visit-a-fourth.jpg is already in this trip, at Temple on Day 1; it will move to Garden.")).toBeVisible();
+  await expect(line(form, "visit-a-fourth.jpg is already in this trip, at Temple on Day 1. It will move to Garden.")).toBeVisible();
   await expect(form).not.toContainText("will be added");
   await shot(page, "add-photo-duplicate.png");
   await save(form);
@@ -315,7 +315,7 @@ test("a photo already in a log with no place says so, and moves on Save", async 
   await openEditTrip(page, dupTrip);
   const form = await openEdit(page, "lunch", "Garden");
   await addPhotos(page, form, ["no-gps-burst.jpg"]);
-  await expect(line(form, "no-gps-burst.jpg is already in this trip, in a log without a place on Day 1; it will move to Garden.")).toBeVisible();
+  await expect(line(form, "no-gps-burst.jpg is already in this trip, in a log without a place on Day 1. It will move to Garden.")).toBeVisible();
   await save(form);
 
   await expect(card(page, "burst")).toContainText("1 photo");
@@ -328,7 +328,7 @@ test("the only photo of another log is not added, and its line says to move it f
   await openEditTrip(page, dupTrip);
   const form = await openEdit(page, "morning", "Temple");
   await addPhotos(page, form, ["large.jpg"]);
-  await expect(line(form, "large.jpg is the only photo left in its log, at Garden on Day 1; a log keeps at least one photo, so move it from there.")).toBeVisible();
+  await expect(line(form, "large.jpg is the only photo left in its log, at Garden on Day 1. A log keeps at least one photo, so move it from there.")).toBeVisible();
   await expect(newTiles(form)).toHaveCount(0);
   await shot(page, "add-photo-refused.png");
   await save(form);
@@ -420,7 +420,7 @@ test("a save that fails keeps the form with its new photos, and saving again add
   await expect(page.getByRole("alert")).toBeVisible();
   await expect(saveButton(form)).toBeVisible();
   await expect(newTile(form, "10:10")).toBeVisible();
-  await expect(line(form, "visit-a-second.jpg will be added to Garden (place chosen by you); it keeps its own time 10:10.")).toBeVisible();
+  await expect(line(form, "visit-a-second.jpg will be added to Garden (place chosen by you). It keeps its own time 10:10.")).toBeVisible();
   expect(await saved(page)).toEqual(editTrip);
 
   await page.evaluate(() => Object.assign(window, { failSaving: false }));
@@ -441,7 +441,7 @@ test("new photos stay in the form when the window crosses between phone and desk
   const moved = startedOnPhone ? card(page, "lunch") : page.getByRole("dialog", { name: "Garden", exact: true });
   await expect(saveButton(moved)).toBeVisible();
   await expect(newTile(moved, "10:10")).toBeVisible();
-  await expect(line(moved, "visit-a-second.jpg will be added to Garden (place chosen by you); it keeps its own time 10:10.")).toBeVisible();
+  await expect(line(moved, "visit-a-second.jpg will be added to Garden (place chosen by you). It keeps its own time 10:10.")).toBeVisible();
 
   await save(moved);
   await expect.poll(async () => (await saved(page)).photos.find((p) => p.contentHash === sha256("visit-a-second.jpg"))?.logId).toBe("lunch");

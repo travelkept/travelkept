@@ -496,6 +496,14 @@ function newShot(r: PhotoReading, trip: Trip): Shot {
   };
 }
 
+/**
+ * The photo a reading makes in a log the user chose, built as an import builds it so a photo added
+ * by hand reads exactly as an imported one does; it is never estimated, as the user said where it is.
+ */
+export function photoOf(r: PhotoReading, trip: Trip, logId: LogId): Photo {
+  return { ...newShot(r, trip), logId };
+}
+
 function timeOf(r: PhotoReading, homeZone: Zone): LocalTime {
   const { zone, zoneSource } = resolveZone({ metadata: r.offset, coordinates: r.coordsZone, trip: homeZone });
   const instant = r.capturedAt ? instantFromWallClock(r.capturedAt, zone) : r.modifiedAt;
