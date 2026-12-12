@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  addPlaceLog, confirmEstimates, importFrame, confirmTime, editLog, logsAtPlace, nameFromCandidate, placeLog, placesToName, regroupUnplaced, renamePlace, timeline,
-  type ImportFrame, type LogEdit, type LogId, type Photo, type PlaceChoice, type PlaceId, type TripContents,
+  addPlaceLog, cameraTodos, cameras, confirmEstimates, correctClock, importFrame, confirmTime, editLog, logsAtPlace, nameFromCandidate, placeLog, placesToName, regroupUnplaced, renamePlace, timeline,
+  type ImportFrame, type LogEdit, type LogId, type Photo, type PhotoId, type PlaceChoice, type PlaceId, type TripContents,
 } from "../domain";
 import { promptInstall, type PhotoLocations } from "../platform";
 import type { PointsOfInterest, ReadPhoto } from "../providers";
 import type { TripStore } from "../storage";
 import { AddPlace, type AddedPlace, type PlaceServices } from "./AddPlace";
+import { CameraClocksDialog, CorrectClockDialog } from "./CameraClock";
+import { cameraRows } from "./camera-rows";
 import { createDropFlow } from "./drop-flow";
 import type { DroppedFiles } from "./dropped-files";
 import { errorReport, type ErrorReport } from "./ErrorNotice";
@@ -84,6 +86,10 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
   const [editing, setEditing] = useState(false);
   // The place whose name is being changed from its pin's card.
   const [renaming, setRenaming] = useState<PlaceId>();
+  // "Camera clocks…" while its list is open, or the correction of one camera.
+  const [clocks, setClocks] = useState<{ kind: "list" } | { kind: "correct"; camera: string } | undefined>();
+  // The import's summary opens the to-do list for a camera that was not on it before the import.
+  const [newCamera, setNewCamera] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
 
   const { contents } = trip.file;
@@ -93,7 +99,12 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
   const view = useMemo(() => ({ name: contents.trip.name, places: contents.places, logs: contents.logs, photos: shown }), [contents, shown]);
   const toName = useMemo(() => placesToName(contents), [contents]);
   const toNameIds = useMemo(() => new Set(toName.map((p) => p.id)), [toName]);
-  const todo = todoCount(contents.logs, shown, toNameIds);
+  // Worked out once per version of the trip: finding a camera's clock error compares photos with photos.
+  const clockTodos = useMemo(() => cameraTodos(contents), [contents]);
+  const clockRows = useMemo(() => cameraRows(contents, clockTodos, shown), [contents, clockTodos, shown]);
+  const clockPhotoIds = useMemo(() => new Set(clockRows.flatMap((r) => r.photos.map((p) => p.id))), [clockRows]);
+  const todo = todoCount(contents.logs, shown, toNameIds, clockPhotoIds);
+  const cameraList = useMemo(() => cameras(contents), [contents]);
 
   useEffect(() => {
     if (!showTodo) return;
@@ -130,6 +141,8 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
       // An import takes far longer than the app's answer, so this does not hold the summary back.
       setLocations(await services.photoLocations());
       setFrame(importFrame(contents, result.contents, result.newPhotoIds));
+      const listed = new Set(clockTodos.map((t) => t.camera));
+      setNewCamera(cameraTodos(result.contents).some((t) => !listed.has(t.camera)));
       setOutcome(result);
     } catch (e) {
       // The trip as saved is unchanged, so the screen keeps showing it as it was.
@@ -158,10 +171,11 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
   // and the export is work until it says the file is saved.
   // One save of the trip for an edit: the work is tracked as any save of the trip is, and a failed
   // save leaves the trip, on screen and as saved, as it was, reported as itself. False when it failed.
-  const persist = async (change: (contents: TripContents) => TripContents, what: string): Promise<boolean> => {
+  const persist = async (change: (contents: TripContents) => TripContents, what: string, photoFiles?: PhotoId[]): Promise<boolean> => {
     try {
       const next = change(contents);
-      await track(services.store.save({ contents: next, unknown: trip.file.unknown }));
+      const file = { contents: next, unknown: trip.file.unknown };
+      await track(photoFiles ? services.store.saveWithPhotoTimes(file, photoFiles, services.writeCopy) : services.store.save(file));
       setTrip({ ...trip, file: { ...trip.file, contents: next } });
       return true;
     } catch (e) {
@@ -171,6 +185,12 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
   };
   const newIds = { newPlace: () => services.newIds().place, newLog: () => services.newIds().log };
   const saveEdit = (edit: LogEdit) => persist((c) => editLog(c, edit, newIds, Date.now()), "Couldn't save the log");
+
+  // Every photo of the camera with a time from the photo moves, so its file's name and copy follow.
+  const moveClock = async (camera: string, offsetMinutes: number) => {
+    const moved = contents.photos.filter((p) => p.camera === camera && p.timeSource === "metadata").map((p) => p.id);
+    if (await persist((c) => correctClock(c, camera, offsetMinutes, Date.now()), "Couldn't save the correction", moved)) setClocks(undefined);
+  };
 
   const exportTrip = async () => {
     try {
@@ -188,6 +208,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
       buttonClassName="trip-menu-button"
       itemsClassName="add-menu trip-menu-items"
       items={[
+        { label: "Camera clocks…", onChoose: () => { setClocks({ kind: "list" }); } },
         { label: "Export trip", onChoose: () => { void track(exportTrip()); } },
         { label: "Delete trip", disabled: busy, onChoose: () => { setConfirmDelete(true); } },
         ...(installHint
@@ -222,7 +243,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
   const working = busy || progress !== undefined || reading;
   const waiting = working || addingPlace !== undefined || editing;
   // Nothing is dropped while work runs, "Add a place" is open or a dialog covers the screen.
-  const dialogOpen = outcome !== undefined || confirmDelete || installSteps;
+  const dialogOpen = outcome !== undefined || confirmDelete || installSteps || clocks !== undefined;
   // Asked again once a drop's folders are read, by when the screen may have changed.
   const accepting = useRef(false);
   accepting.current = !(busy || progress !== undefined || addingPlace !== undefined || editing || dialogOpen);
@@ -254,6 +275,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
       places={contents.places}
       toName={toName}
       photos={shown}
+      cameraRows={clockRows}
       locations={locations}
       actions={{
         contents,
@@ -264,6 +286,8 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
         onConfirmTime: (logId) => { void persist((c) => confirmTime(c, logId), "Couldn't save the change"); },
         onConfirmEstimates: (logId) => { void persist((c) => confirmEstimates(c, logId), "Couldn't save the change"); },
         onNameFromCandidate: (placeId, providerId) => { void persist((c) => nameFromCandidate(c, placeId, providerId), "Couldn't save the name"); },
+        onCorrectClock: (camera) => { setClocks({ kind: "correct", camera }); },
+        onClockIsRight: (camera) => { void persist((c) => correctClock(c, camera, 0, Date.now()), "Couldn't save the change"); },
         onEditLog: (logId) => {
           setShowTodo(false);
           setLocations(undefined);
@@ -312,6 +336,22 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
           onClose={() => { setRenaming(undefined); }}
         />
       )}
+      {clocks?.kind === "list" && (
+        <CameraClocksDialog
+          cameras={cameraList}
+          onChoose={waiting ? undefined : (camera) => { setClocks({ kind: "correct", camera }); }}
+          onClose={() => { setClocks(undefined); }}
+        />
+      )}
+      {clocks?.kind === "correct" && (
+        <CorrectClockDialog
+          contents={contents}
+          camera={clocks.camera}
+          waiting={waiting}
+          onMove={(offset) => { void moveClock(clocks.camera, offset); }}
+          onClose={() => { setClocks(undefined); }}
+        />
+      )}
       {confirmDelete && (
         <DeleteTripDialog
           name={contents.trip.name}
@@ -326,7 +366,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
         <ImportSummary
           outcome={outcome}
           locations={locations ?? "lost-on-this-device"}
-          todo={addsTodo(outcome.contents.logs, outcome.contents.photos, (id) => outcome.copies.has(id)) || outcome.naming.toName > 0 ? todo : 0}
+          todo={addsTodo(outcome.contents.logs, outcome.contents.photos, (id) => outcome.copies.has(id)) || outcome.naming.toName > 0 || newCamera ? todo : 0}
           onClose={() => { setOutcome(undefined); setFrame(undefined); }}
           onOpenTodo={() => {
             setOutcome(undefined);

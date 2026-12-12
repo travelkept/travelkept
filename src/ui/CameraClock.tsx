@@ -1,0 +1,188 @@
+import { useId, useMemo, useState } from "react";
+import { cameras, correctClock, localDate, placeChange, suggestCorrection, type CameraSummary, type TripContents } from "../domain";
+import { amountText, beforeAfterLine, clockMoveLine, clockStatus, formatCorrection } from "./camera-clock-words";
+import { changeWords } from "./camera-rows";
+import { formatDate, formatTime, plural } from "./format";
+import { Menu, MoreIcon } from "./Menu";
+import { Dialog } from "./TripDialogs";
+import { inputsAt, instantOf } from "./wall-clock-inputs";
+
+/** A clock can be corrected by this much either way (spec/features/photo-import.md, "Correcting a camera's clock"). */
+const MAX_MINUTES = 48 * 60;
+/** A suggestion and an amount this far apart do not line the photos up the same way. */
+const FAR_FROM_SUGGESTION = 10;
+const MINUTE_MS = 60_000;
+
+/**
+ * "Camera clocks…" (spec/features/photo-import.md, "Correcting a camera's clock"): every camera that
+ * took photos in the trip, the reference first. Choosing one opens its correction; without
+ * `onChoose`, where the list is for reading, or while the trip has work running, none can be chosen.
+ */
+export function CameraClocksDialog({ cameras: listed, onChoose, onClose }: { cameras: readonly CameraSummary[]; onChoose?: ((camera: string) => void) | undefined; onClose: () => void }) {
+  return (
+    <Dialog title="Camera clocks" onClose={onClose} actions={<button type="button" className="secondary" onClick={onClose}>Close</button>}>
+      {listed.length === 0 ? (
+        <p className="summary-aside">No photo in this trip says which camera took it.</p>
+      ) : (
+        <ul className="summary-rows">
+          {listed.map((c) => (
+            <li key={c.camera}>
+              <button type="button" className="summary-row clock-choice" disabled={!onChoose} onClick={() => { onChoose?.(c.camera); }}>
+                {/* Spaces between the spans, so the button's name reads as words. */}
+                <span className="summary-title">{c.camera}</span>{" "}
+                <span className="summary-detail">{`${String(c.photoCount)} ${plural(c.photoCount, "photo", "photos")}`}</span>{" "}
+                <span className="summary-detail">{clockStatus(c.reference, c.correction)}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Dialog>
+  );
+}
+
+/** The trip menu where nothing can be saved (the demo): only the list of cameras, for reading. */
+export function ReadOnlyCameraClocks({ cameras: listed }: { cameras: readonly CameraSummary[] }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Menu label="Trip menu" icon={<MoreIcon />} className="trip-menu" buttonClassName="trip-menu-button" itemsClassName="add-menu trip-menu-items" items={[{ label: "Camera clocks…", onChoose: () => { setOpen(true); } }]} />
+      {open && <CameraClocksDialog cameras={listed} onClose={() => { setOpen(false); }} />}
+    </>
+  );
+}
+
+/** The amount as the dialog holds it: how much, and which way, so "Ahead" survives 0 h 00 min. */
+interface Amount {
+  minutes: number;
+  behind: boolean;
+}
+const amountOf = (signed: number): Amount => ({ minutes: Math.abs(signed), behind: signed >= 0 });
+const signed = ({ minutes, behind }: Amount) => (behind ? minutes : -minutes || 0);
+
+/**
+ * "Correct a camera's clock" (spec/features/photo-import.md, "Correcting a camera's clock"): the
+ * amount, from the suggestion or typed from one photo's real time, and what it would move. `onMove`
+ * gets the new correction in minutes, behind positive, and is not asked for the amount it already has.
+ */
+export function CorrectClockDialog({ contents, camera, waiting, onMove, onClose }: {
+  contents: TripContents;
+  camera: string;
+  /** The trip has work running: moving waits. */
+  waiting: boolean;
+  onMove: (offsetMinutes: number) => void;
+  onClose: () => void;
+}) {
+  const summary = useMemo(() => cameras(contents).find((c) => c.camera === camera), [contents, camera]);
+  const suggestion = useMemo(() => suggestCorrection(contents, camera), [contents, camera]);
+  const recorded = summary?.correction;
+  const correction = recorded ?? 0;
+  const first = summary?.firstPhoto;
+  const movable = useMemo(() => contents.photos.filter((p) => p.camera === camera && p.timeSource === "metadata").length, [contents, camera]);
+
+  // It opens at the suggestion when there is one and the camera has no correction yet, otherwise at its correction.
+  const [amount, setAmount] = useState<Amount>(amountOf(suggestion !== undefined && recorded === undefined ? suggestion : correction));
+  const total = signed(amount);
+  const [typed, setTyped] = useState(first ? inputsAt(first.time.instant, first.time.zone) : { date: "", time: "" });
+  const [tooFar, setTooFar] = useState(false);
+  const direction = useId();
+
+  const change = (minutes: number) => { setAmount({ ...amount, minutes: Math.min(MAX_MINUTES, Math.max(0, minutes)) }); };
+  // Minutes step to the next multiple of 5 that way, carrying into the hours.
+  const moreMinutes = () => { change((Math.floor(amount.minutes / 5) + 1) * 5); };
+  const fewerMinutes = () => { change((Math.ceil(amount.minutes / 5) - 1) * 5); };
+
+  const type = (date: string, time: string) => {
+    setTyped({ date, time });
+    const real = first && instantOf(date, time, first.time.zone);
+    if (!first || real === undefined) return;
+    // Both to the minute: the difference of what it says and what it was, added to the correction.
+    const next = correction + Math.round((real - Math.floor(first.time.instant / MINUTE_MS) * MINUTE_MS) / MINUTE_MS);
+    setTooFar(Math.abs(next) > MAX_MINUTES);
+    if (Math.abs(next) <= MAX_MINUTES) setAmount(amountOf(next));
+  };
+
+  const moves = useMemo(() => {
+    const corrected = correctClock(contents, camera, total, 0);
+    return clockMoveLine(changeWords(contents, placeChange(contents, corrected, camera)));
+  }, [contents, camera, total]);
+
+  const suggests = suggestion !== undefined && Math.abs(suggestion - correction) >= FAR_FROM_SUGGESTION;
+  const unchanged = total === correction;
+
+  return (
+    <Dialog
+      title="Correct a camera's clock"
+      onClose={onClose}
+      actions={
+        <>
+          <button type="button" className="secondary" onClick={onClose}>Cancel</button>
+          <button type="button" className="primary" disabled={waiting || unchanged || movable === 0} onClick={() => { onMove(total); }}>{`Move ${String(movable)} ${plural(movable, "photo", "photos")}`}</button>
+        </>
+      }
+    >
+      <p className="clock-camera">{camera}</p>
+      {suggestion !== undefined && suggests && (
+        <div className="clock-suggest">
+          <p>{`Phone photos taken at the same places suggest this camera is ${amountText(suggestion)} ${suggestion >= 0 ? "behind" : "ahead"}.`}</p>
+          <button type="button" className="secondary" onClick={() => { setAmount(amountOf(suggestion)); }}>{`Use ${formatCorrection(suggestion)}`}</button>
+        </div>
+      )}
+      <div className="clock-amount">
+        <div className="segmented" role="radiogroup" aria-label="Direction">
+          {([true, false] as const).map((behind) => (
+            <label key={String(behind)} className={amount.behind === behind ? "segment on" : "segment"}>
+              <input type="radio" name={direction} checked={amount.behind === behind} onChange={() => { setAmount({ ...amount, behind }); }} />
+              {behind ? "Behind" : "Ahead"}
+            </label>
+          ))}
+        </div>
+        <output className="clock-readout" aria-label="Amount">{amountText(amount.minutes)}</output>
+      </div>
+      <div className="clock-steppers">
+        <Stepper unit="hours" caption="Hours" fewerDisabled={amount.minutes < 60} moreDisabled={amount.minutes + 60 > MAX_MINUTES} onFewer={() => { change(amount.minutes - 60); }} onMore={() => { change(amount.minutes + 60); }} />
+        <Stepper unit="minutes" caption="Minutes" fewerDisabled={amount.minutes === 0} moreDisabled={amount.minutes >= MAX_MINUTES} onFewer={fewerMinutes} onMore={moreMinutes} />
+      </div>
+      {suggestion === undefined && first && (
+        <div className="clock-type">
+          <span className="field-label">Type the real time of one of its photos</span>
+          <p className="summary-detail">{`Its first photo shows ${formatDate(localDate(first.time))} ${formatTime(first)}.`}</p>
+          <div className="when-inputs">
+            <div>
+              <label className="field-label" htmlFor={`${direction}-date`}>Date</label>
+              <input id={`${direction}-date`} type="date" value={typed.date} onChange={(e) => { type(e.target.value, typed.time); }} />
+            </div>
+            <div>
+              <label className="field-label" htmlFor={`${direction}-time`}>Time</label>
+              <input id={`${direction}-time`} type="time" value={typed.time} onChange={(e) => { type(typed.date, e.target.value); }} />
+            </div>
+          </div>
+          {tooFar && <p className="summary-note" role="alert">A clock can be corrected by 48 hours at most</p>}
+        </div>
+      )}
+      {first && <p className="clock-moves">{beforeAfterLine(first.time, { ...first.time, instant: first.time.instant + (total - correction) * MINUTE_MS })}</p>}
+      {moves !== undefined && <p className="clock-moves">{moves}</p>}
+      {suggestion !== undefined && Math.abs(total - suggestion) >= FAR_FROM_SUGGESTION && (
+        <p className="summary-note">At this amount its photos still don't line up with the phone's photos at the same places.</p>
+      )}
+    </Dialog>
+  );
+}
+
+/** One of the amount's parts, hours or minutes, with − and +. */
+function Stepper({ unit, caption, fewerDisabled, moreDisabled, onFewer, onMore }: {
+  unit: "hours" | "minutes";
+  caption: string;
+  fewerDisabled: boolean;
+  moreDisabled: boolean;
+  onFewer: () => void;
+  onMore: () => void;
+}) {
+  return (
+    <div className="clock-stepper" role="group" aria-label={caption}>
+      <span className="clock-stepper-caption" aria-hidden="true">{caption}</span>
+      <button type="button" className="secondary" aria-label={`Fewer ${unit}`} disabled={fewerDisabled} onClick={onFewer}>−</button>
+      <button type="button" className="secondary" aria-label={`More ${unit}`} disabled={moreDisabled} onClick={onMore}>+</button>
+    </div>
+  );
+}

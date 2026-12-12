@@ -27,6 +27,9 @@ type Held =
 /** A checked archive and what the device holds under its trip, ready for `importArchive`. */
 export type ReadArchive = { ok: true; contents: TripContents; archive: CheckedArchive } & Held;
 
+/** How many copies are rewritten at once when a correction renames photos. */
+const REWRITE_AT_ONCE = 8;
+
 export class TripStore {
   constructor(private readonly folder: Folder) {}
 
@@ -131,10 +134,41 @@ export class TripStore {
    * Saves the trip, then brings the files of the photos `photoIds` names into line with their
    * records: each reduced copy renamed to its new time and its metadata rewritten by `rewrite`
    * (spec/features/photo-import.md, "Correcting a camera's clock", "The photos' files").
-   * Signature only, written with the tests; not built yet.
+   * trip.json goes first, so a correction cut short leaves names `correctNames` fixes on the next open.
    */
   async saveWithPhotoTimes(file: TripFile, photoIds: PhotoId[], rewrite: (copy: Blob, photo: Photo) => Promise<Blob>): Promise<void> {
-    await Promise.reject(new Error(`not built yet (${String(photoIds.length)} photos, ${file.contents.trip.id}, ${rewrite.name})`));
+    await this.save(file);
+    // TODO: when Drive keeps originals, rewrite and rename `originals/` the same way, keeping each
+    // file's own extension (spec/trip-format.md, "Layout"); the device never holds them.
+    const dir = `${file.contents.trip.id}/photos`;
+    const wanted = new Set(photoIds);
+    // NOTE: a failure past this point is left for the next open, like `correctNames`: the
+    // correction is saved, the files still carry their hash, and the photo is found by it. The
+    // correction is not reported as failed for that, though a copy keeps its old name and
+    // metadata until the trip is opened again.
+    const names = await this.folder.list(dir).catch((): string[] => []);
+    // Every new file is written before any old one goes, so a photo is never without a copy, and
+    // the old names go together, in one short burst: a reader listing the folder meanwhile finds
+    // every name it was told of, bar the few moments of that burst.
+    const stale: string[] = [];
+    const rewriteOne = async (photo: Photo): Promise<void> => {
+      const want = `${photoBaseName(photo)}.jpg`;
+      try {
+        const found = findPhotoFiles(names, photo).filter((n) => n.endsWith(".jpg"));
+        const keep = found.includes(want) ? want : found[0];
+        if (keep === undefined) return;
+        const copy = await this.folder.read(`${dir}/${keep}`);
+        if (!copy) return;
+        await this.folder.write(`${dir}/${want}`, await rewrite(copy, photo));
+        stale.push(...found.filter((n) => n !== want));
+      } catch {
+        // Left for the next open, as above.
+      }
+    };
+    const named = file.contents.photos.filter((p) => wanted.has(p.id));
+    // A few at once: each copy is held in memory while it is rewritten.
+    for (let i = 0; i < named.length; i += REWRITE_AT_ONCE) await Promise.all(named.slice(i, i + REWRITE_AT_ONCE).map(rewriteOne));
+    await Promise.all(stale.map((name) => this.folder.remove(`${dir}/${name}`).catch(() => undefined)));
   }
 
   /** The trip's folder as one zip (spec/trip-format.md, "Where the folders live"). */

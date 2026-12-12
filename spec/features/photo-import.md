@@ -337,7 +337,8 @@ one camera's photos at once, by a fixed amount, and suggests the amount from the
   ([open-questions.md](../open-questions.md), "Telling a camera's clock is wrong"):
   - it lines up at least 3 photos, and at least a fifth of the camera's photos that have a time
     from the photo;
-  - it lines up more than twice as many as no shift does;
+  - it lines up more than twice as many as the times the camera recorded do (no shift, for a
+    camera never corrected);
   - it is 10 minutes or more;
   - shifts that tie with it all lie within 30 minutes of one another; otherwise the photos could
     line up in more than one way, and nothing is suggested.

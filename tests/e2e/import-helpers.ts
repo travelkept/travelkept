@@ -308,7 +308,13 @@ export async function savedTrip(page: Page): Promise<Saved> {
     const photos: Record<string, string> = {};
     const photoDir = await folder.getDirectoryHandle("photos").catch(() => undefined);
     for (const name of photoDir ? await names(photoDir) : []) {
-      const bytes = new Uint8Array(await (await (await photoDir?.getFileHandle(name))?.getFile())?.arrayBuffer() ?? new ArrayBuffer(0));
+      // A copy renamed by the app between the listing and this read is gone under its old name.
+      const read = await photoDir?.getFileHandle(name).then(async (h) => (await h.getFile()).arrayBuffer()).catch((e: unknown) => {
+        if (e instanceof DOMException && e.name === "NotFoundError") return undefined;
+        throw e;
+      });
+      if (read === undefined) continue;
+      const bytes = new Uint8Array(read);
       let binary = "";
       for (const b of bytes) binary += String.fromCharCode(b);
       photos[name] = btoa(binary);

@@ -13,4 +13,4 @@ export { readPlaceInput, type PlaceInput } from "./map-links";
 export { searchBias, type MapView } from "./search-bias";
 export { importFrame, type ImportFrame } from "./import-frame";
 export { awaitsName, chooseName, isCloseEnough, nameFromCandidate, nameImportedPlaces, placesMadeBy, placesToName } from "./place-names";
-export { cameraName, cameraTodos, cameras, correctClock, placeChange, referenceCamera, suggestCorrection, type CameraSummary, type CameraTodo, type PlaceChange } from "./camera-clock";
+export { cameraName, cameraTodos, cameras, correctClock, placeChange, suggestCorrection, type CameraSummary, type CameraTodo, type PlaceChange } from "./camera-clock";

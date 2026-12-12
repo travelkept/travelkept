@@ -4,6 +4,7 @@
  */
 import {
   parseExifOffset,
+  type CameraClock,
   type EstimateKind,
   type TodoReason,
   type Log,
@@ -54,7 +55,15 @@ export function writeTripFile({ contents, unknown }: TripFile): string {
   const file = {
     ...extra("file"),
     schemaVersion: SCHEMA_VERSION,
-    trip: { ...extra("trip"), id: trip.id, name: trip.name, homeZone: zoneText(trip.homeZone), ...(trip.unplacedGapMinutes !== undefined && { unplacedGapMinutes: trip.unplacedGapMinutes }) },
+    trip: {
+      ...extra("trip"),
+      id: trip.id,
+      name: trip.name,
+      homeZone: zoneText(trip.homeZone),
+      ...(trip.unplacedGapMinutes !== undefined && { unplacedGapMinutes: trip.unplacedGapMinutes }),
+      // Unknown fields of a clock are kept by its camera, since corrections are replaced and added, never reordered by us.
+      ...(trip.cameraClocks && trip.cameraClocks.length > 0 && { cameraClocks: trip.cameraClocks.map((c) => ({ ...extra(`trip.cameraClock:${c.camera}`), camera: c.camera, offsetMinutes: c.offsetMinutes })) }),
+    },
     places: contents.places.map((p) => ({
       ...extra(`place:${p.id}`),
       id: p.id,
@@ -89,6 +98,7 @@ export function writeTripFile({ contents, unknown }: TripFile): string {
       time: time(`photo:${p.id}.time`, p.time),
       timeSource: p.timeSource,
       coords: { ...extra(`photo:${p.id}.coords`), ...p.coords },
+      ...text("camera", p.camera),
       ...grownEstimate(unknown.get(`photo:${p.id}.values`), p),
     })),
   };
@@ -174,12 +184,19 @@ class Reader {
     this.keep("file", file, ["schemaVersion", "trip", "places", "logs", "photos"]);
 
     const t = object(file.trip, "trip");
-    this.keep("trip", t, ["id", "name", "homeZone", "unplacedGapMinutes"]);
+    this.keep("trip", t, ["id", "name", "homeZone", "unplacedGapMinutes", "cameraClocks"]);
     const tripId = id(t, "trip") as TripId;
     const gap = t.unplacedGapMinutes;
     // Any whole number of minutes is kept, since a newer app may offer other gaps.
     if (gap !== undefined && (typeof gap !== "number" || !Number.isInteger(gap) || gap < 0)) throw new Invalid("trip.unplacedGapMinutes: expected a whole number of minutes, 0 or more");
-    const trip = { id: tripId, name: text(t, "name", "trip") ?? "", homeZone: zone(t.homeZone, "trip.homeZone"), ...(gap !== undefined && { unplacedGapMinutes: gap }) };
+    const cameraClocks = this.cameraClocks(t.cameraClocks);
+    const trip = {
+      id: tripId,
+      name: text(t, "name", "trip") ?? "",
+      homeZone: zone(t.homeZone, "trip.homeZone"),
+      ...(gap !== undefined && { unplacedGapMinutes: gap }),
+      ...(cameraClocks.length > 0 && { cameraClocks }),
+    };
 
     const places = list(file.places, "places", (o, at): Place => {
       const placeId = id(o, at);
@@ -226,7 +243,7 @@ class Reader {
     const hashes = new Set<string>();
     const photos = list(file.photos, "photos", (o, at): Photo => {
       const photoId = id(o, at);
-      this.keep(`photo:${photoId}`, o, ["id", "logId", "contentHash", "time", "timeSource", "coords", "estimated"]);
+      this.keep(`photo:${photoId}`, o, ["id", "logId", "contentHash", "time", "timeSource", "coords", "estimated", "camera"]);
       const logId = id(o, at, "logId");
       if (!logIds.has(logId)) throw new Invalid(`${at}.logId: no log "${logId}"`);
       const contentHash = o.contentHash;
@@ -236,6 +253,7 @@ class Reader {
       if (hashes.has(contentHash)) throw new Invalid(`${at}.contentHash: another photo has the same content`);
       hashes.add(contentHash);
       const estimated = this.estimated(o, at, `photo:${photoId}.values`);
+      const camera = text(o, "camera", at);
       return {
         id: photoId as PhotoId,
         tripId,
@@ -245,10 +263,29 @@ class Reader {
         timeSource: oneOf(o, "timeSource", at, ["metadata", "file"]),
         coords: this.coords(o.coords, `${at}.coords`, `photo:${photoId}.coords`),
         ...(estimated !== undefined && { estimated }),
+        ...(camera !== undefined && { camera }),
       };
     });
 
     return { contents: { trip, places, logs, photos }, unknown: this.unknown };
+  }
+
+  /** Any whole number of minutes is kept as written, since only the app's own screens limit it to 48 hours. */
+  private cameraClocks(v: unknown): CameraClock[] {
+    if (v === undefined) return [];
+    if (!Array.isArray(v)) throw new Invalid("trip.cameraClocks: expected a list");
+    const seen = new Set<string>();
+    return (v as unknown[]).map((item, i): CameraClock => {
+      const at = `trip.cameraClocks[${String(i)}]`;
+      const o = object(item, at);
+      const camera = required(o, "camera", at);
+      const offsetMinutes = o.offsetMinutes;
+      if (typeof offsetMinutes !== "number" || !Number.isInteger(offsetMinutes)) throw new Invalid(`${at}.offsetMinutes: expected a whole number of minutes`);
+      if (seen.has(camera)) throw new Invalid(`${at}.camera: "${camera}" is corrected twice`);
+      seen.add(camera);
+      this.keep(`trip.cameraClock:${camera}`, o, ["camera", "offsetMinutes"]);
+      return { camera, offsetMinutes };
+    });
   }
 
   private candidates(v: unknown, at: string, key: string): PoiCandidate[] {

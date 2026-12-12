@@ -114,25 +114,7 @@ export function importPhotos(contents: TripContents, readings: PhotoReading[], n
   }
 
   // Photos without coordinates: new ones, and those earlier imports left on the to-do list.
-  const vouchers = plan.vouchers();
-  const unplaced = [...contents.photos.filter((p) => plan.retried(p)), ...added.filter((p) => p.timeSource === "metadata" && p.coords.kind !== "present")].sort(byShotTime);
-  const stillUnplaced: Shot[] = [];
-  // Between two logs the user wrote, the photos of one gap share a log of their own at that place.
-  const betweenWritten = new Map<number, LogId>();
-  const newBetween = (p: Shot, at: { placeId: PlaceId; gap: number }): LogId => {
-    const logId = plan.newLog([p], { placeId: at.placeId });
-    betweenWritten.set(at.gap, logId);
-    return logId;
-  };
-  for (const p of unplaced) {
-    const estimate = vouchers.agreeAround(p);
-    if (!estimate) {
-      stillUnplaced.push(p);
-      continue;
-    }
-    plan.put(p, "logId" in estimate ? estimate.logId : betweenWritten.get(estimate.gap) ?? newBetween(p, estimate), "neighbours");
-  }
-  plan.chain(stillUnplaced, vouchers);
+  placeWithoutCoordinates(plan, [...contents.photos.filter((p) => plan.retried(p)), ...added.filter((p) => p.timeSource === "metadata" && p.coords.kind !== "present")]);
 
   const after = plan.result();
   const isNew = new Set<PhotoId>(added.map((p) => p.id));
@@ -163,6 +145,46 @@ export function regroupUnplaced(contents: TripContents, gapMinutes: number, now:
   const plan = new Plan(chosen, [], now);
   plan.chain(contents.photos.filter((p) => plan.retried(p)).sort(byShotTime), plan.vouchers());
   return plan.result();
+}
+
+/**
+ * Places photos again, as an import places the ones it left unplaced, once a camera's clock
+ * correction has changed their times (spec/features/photo-import.md, "Correcting a camera's
+ * clock"). `wanted` picks the photos; of those, only the ones an import may place again count: the
+ * ones it left with no place, and the ones it estimated, whatever the log's place, since their
+ * estimate rested on a time that was wrong. Photos in logs the user dealt with, and photos placed
+ * from their own coordinates, stay. A log an import made that is left with no photos is removed.
+ */
+export function placeAgain(contents: TripContents, wanted: (p: Photo) => boolean, now: number): TripContents {
+  const plan = new Plan(contents, [], now);
+  placeWithoutCoordinates(plan, contents.photos.filter((p) => wanted(p) && (plan.retried(p) || plan.estimatedAgain(p))).sort(byShotTime));
+  return plan.result();
+}
+
+/**
+ * Puts photos with no coordinates of their own where their neighbours say, or chains them into
+ * rows with no place (spec/features/photo-import.md, "No coordinates", "Photos that cannot be
+ * placed"). `unplaced` is in no particular order.
+ */
+function placeWithoutCoordinates(plan: Plan, unplaced: Shot[]): void {
+  const vouchers = plan.vouchers();
+  const stillUnplaced: Shot[] = [];
+  // Between two logs the user wrote, the photos of one gap share a log of their own at that place.
+  const betweenWritten = new Map<number, LogId>();
+  const newBetween = (p: Shot, at: { placeId: PlaceId; gap: number }): LogId => {
+    const logId = plan.newLog([p], { placeId: at.placeId });
+    betweenWritten.set(at.gap, logId);
+    return logId;
+  };
+  for (const p of [...unplaced].sort(byShotTime)) {
+    const estimate = vouchers.agreeAround(p);
+    if (!estimate) {
+      stillUnplaced.push(p);
+      continue;
+    }
+    plan.put(p, "logId" in estimate ? estimate.logId : betweenWritten.get(estimate.gap) ?? newBetween(p, estimate), "neighbours");
+  }
+  plan.chain(stillUnplaced, vouchers);
 }
 
 /** A photo, new ones before this import gives them a log. */
@@ -274,24 +296,36 @@ class Plan {
     }
   }
 
+  /** Whether the user has decided nothing in `log`: no description, no time, place or photos set by hand. */
+  private static undealt(log: Log): boolean {
+    // A log with a description or any mark of the user's own holds what they decided
+    // (spec/concepts.md, "Invariants"); none gives up photos.
+    return !log.description && !log.timeSetByUser && !log.placeSetByUser && !log.photosSetByUser;
+  }
+
   /** Whether `p` is a photo an earlier import left unplaced, in a log the user has not dealt with. */
   retried(p: Photo): boolean {
     const log = this.logById.get(p.logId);
-    // A log without the "no-place" mark was dealt with by the user, and one with a description
-    // or any mark of their own holds what they decided (spec/concepts.md, "Invariants"); none
-    // gives up photos.
+    // A log without the "no-place" mark was dealt with by the user.
     return (
       p.coords.kind !== "present" &&
       p.timeSource === "metadata" &&
       p.estimated === undefined &&
       log !== undefined &&
       log.placeId === undefined &&
-      !log.description &&
-      !log.timeSetByUser &&
-      !log.placeSetByUser &&
-      !log.photosSetByUser &&
+      Plan.undealt(log) &&
       (log.todo ?? []).includes("no-place")
     );
+  }
+
+  /**
+   * Whether `p` is a photo an earlier import estimated, in a log the user has not dealt with,
+   * wherever that log is. Only a correction of a camera's clock places these again; an import never
+   * does (spec/features/photo-import.md, "Later imports fill in, never undo").
+   */
+  estimatedAgain(p: Photo): boolean {
+    const log = this.logById.get(p.logId);
+    return p.coords.kind !== "present" && p.timeSource === "metadata" && p.estimated !== undefined && log !== undefined && Plan.undealt(log);
   }
 
   /**
@@ -310,11 +344,12 @@ class Plan {
   }
 
   /**
-   * The earliest existing log holding photos of `chain` that no earlier chain kept: photos chained
-   * again stay in the earlier row's log rather than start another.
+   * The earliest existing log with no place holding photos of `chain` that no earlier chain kept:
+   * photos chained again stay in the earlier row's log rather than start another. A log with a
+   * place is never a row: photos an estimate gave up (after a clock correction) leave it.
    */
   earliestLogOf(chain: Shot[]): LogId | undefined {
-    const logs = chain.flatMap((p) => (p.logId ? (this.logById.get(p.logId) ?? []) : [])).filter((l) => !this.kept.has(l.id));
+    const logs = chain.flatMap((p) => (p.logId ? (this.logById.get(p.logId) ?? []) : [])).filter((l) => l.placeId === undefined && !this.kept.has(l.id));
     const [earliest] = logs.sort(byTime);
     if (earliest) this.kept.add(earliest.id);
     return earliest?.id;
@@ -352,8 +387,11 @@ class Plan {
       const logId = this.logIdOf(p);
       if (!logId) throw new Error(`photo ${p.id} was given no log`);
       const estimated = this.estimates(p);
-      if (logId === p.logId && !estimated) return p as Photo;
-      return { ...p, logId, ...(estimated && { estimated: "neighbours" as const }) };
+      if (!this.moves.has(p.id) || (logId === p.logId && !estimated && p.estimated === undefined)) return p as Photo;
+      // Placed again, a photo keeps no estimate it no longer has.
+      const moved: Photo = { ...p, logId };
+      delete moved.estimated;
+      return estimated ? { ...moved, estimated: "neighbours" } : moved;
     };
     const photos = [...this.before.photos.map(placed), ...this.added.map(placed)];
 
@@ -492,16 +530,23 @@ function newShot(r: PhotoReading, trip: Trip): Shot {
     id: `photo-${r.contentHash}` as PhotoId,
     tripId: trip.id,
     contentHash: r.contentHash,
-    time: timeOf(r, trip.homeZone),
+    time: timeOf(r, trip),
     timeSource: r.capturedAt ? "metadata" : "file",
     coords: r.coords,
+    ...(r.camera !== undefined && { camera: r.camera }),
   };
 }
 
-function timeOf(r: PhotoReading, homeZone: Zone): LocalTime {
-  const { zone, zoneSource } = resolveZone({ metadata: r.offset, coordinates: r.coordsZone, trip: homeZone });
-  const instant = r.capturedAt ? instantFromWallClock(r.capturedAt, zone) : r.modifiedAt;
-  return { instant, zone, zoneSource };
+/**
+ * The photo's time, shifted by its camera's recorded correction when it came from the photo: a
+ * file's time is not the camera's clock (spec/features/photo-import.md, "Correcting a camera's
+ * clock"). The zone stays as the photo recorded it.
+ */
+function timeOf(r: PhotoReading, trip: Trip): LocalTime {
+  const { zone, zoneSource } = resolveZone({ metadata: r.offset, coordinates: r.coordsZone, trip: trip.homeZone });
+  if (!r.capturedAt) return { instant: r.modifiedAt, zone, zoneSource };
+  const correction = trip.cameraClocks?.find((c) => c.camera === r.camera)?.offsetMinutes ?? 0;
+  return { instant: instantFromWallClock(r.capturedAt, zone) + correction * 60_000, zone, zoneSource };
 }
 
 /** Splits time-ordered photos with coordinates into visits, chaining from each photo to the next. */
