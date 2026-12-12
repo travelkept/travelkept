@@ -64,6 +64,9 @@ A photo is an image attached to a log.
 - Belongs to exactly one log.
 - Has a capture time and optional coordinates, both read from metadata at import and both
   editable afterwards ([principles.md](principles.md), "Never trust metadata").
+- Records the camera that took it, when its metadata names one. A camera's clock can be corrected
+  for all its photos at once ([photo-import.md](features/photo-import.md), "Correcting a camera's
+  clock").
 - Imported photos join the log of the visit they belong to; the log's time is its earliest
   photo's (a time the user set is kept instead, [timeline.md](features/timeline.md), "Editing a log"), and its place comes from its photos' coordinates ([photo-import.md](features/photo-import.md),
   "Placing photos").

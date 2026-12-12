@@ -60,10 +60,10 @@ Plain JSON, indented, readable in a text editor. One object:
 | Field | Holds |
 |---|---|
 | `schemaVersion` | The version of this format, `1`. Named as in other JSON formats that version their own structure, and not plain `version`, which would read as the trip's own revision |
-| `trip` | Identifier, name, home zone, and the gap that groups photos that cannot be placed, in minutes, if the user chose one (`0` is off; absent is five minutes) |
+| `trip` | Identifier, name, home zone, the gap that groups photos that cannot be placed, in minutes, if the user chose one (`0` is off; absent is five minutes), and the cameras whose clock the user corrected or said was right (`cameraClocks`: each one's camera, as photos name it, and its correction in whole minutes, positive when the camera was behind, `0` when its clock is right) |
 | `places` | Each place: identifier, coordinates, name if any, source (`search`, `manual`, `inferred`), the map provider's identifier for it if any, and, for an unnamed place an import made, the points of interest offered to name it (`candidates`: each one's name, kind as the provider's tag, distance in metres, provider identifier) |
 | `logs` | Each log: identifier, time, creation time, place identifier if any, description if any, why it is on the to-do list, if the import left it there, and what the user set by hand: its time, its place (set or confirmed), its photos (moved in or out), each written only when true |
-| `photos` | Each photo: identifier, content hash, log identifier, time, where the time came from, coordinates as read (`present` with values, `absent`, `stripped`), and how its place was estimated, if it was |
+| `photos` | Each photo: identifier, content hash, log identifier, time (with the clock correction of its camera applied), where the time came from, the camera that took it if its metadata named one, coordinates as read (`present` with values, `absent`, `stripped`), and how its place was estimated, if it was |
 
 The fields follow [concepts.md](concepts.md); the code's types are the precise definition.
 

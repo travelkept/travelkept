@@ -37,10 +37,10 @@ imported after the history are placed from it as they arrive.
 
 The history's times are exact instants. A camera's clock is set by hand and may be in the wrong
 zone or simply wrong, which is the most common reason this kind of matching fails in other tools.
-The app compares capture times as instants, using each photo's zone, and offers a correction per
-camera when a camera's photos do not line up with the history
-([open-questions.md](../open-questions.md), "Camera photos with a wrong clock"). A correction is
-remembered for the trip.
+The app compares capture times as instants, using each photo's zone, and with each camera's clock
+correction applied ([photo-import.md](photo-import.md), "Correcting a camera's clock"). Suggesting
+a correction from the history, when a camera's photos do not line up with it, comes with the
+history.
 
 ## To verify
 
