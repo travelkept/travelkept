@@ -538,6 +538,14 @@ function newShot(r: PhotoReading, trip: Trip): Shot {
 }
 
 /**
+ * The photo a reading makes in a log the user chose, built as an import builds it so a photo added
+ * by hand reads exactly as an imported one does; it is never estimated, as the user said where it is.
+ */
+export function photoOf(r: PhotoReading, trip: Trip, logId: LogId): Photo {
+  return { ...newShot(r, trip), logId };
+}
+
+/**
  * The photo's time, shifted by its camera's recorded correction when it came from the photo: a
  * file's time is not the camera's clock (spec/features/photo-import.md, "Correcting a camera's
  * clock"). The zone stays as the photo recorded it.

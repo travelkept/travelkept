@@ -18,8 +18,12 @@ map when it can, and puts everything it could not decide in front of the user.
    estimated; otherwise it goes into a log without a place, on the to-do list.
 5. The app says what happened (see "After import").
 
-A single photo added to a log by hand goes through the same reading, with the user choosing the
-place directly.
+Photos added to a log by hand go through the same reading, with the user choosing the place
+directly: each goes into the log the user added it to, keeping its own time and coordinates,
+and none of the placing below applies to it ([timeline.md](timeline.md), "Editing a log",
+"Adding photos"). Once added, one with coordinates and a time from the photo counts below as
+placed from its own coordinates at its log's place, since the user said it was there: it vouches
+for that place, and later visits there can join its log.
 
 ## Choosing photos
 
@@ -273,7 +277,8 @@ where the list is for reading, and all of it waits while the trip has work runni
   in "Add a place" ([map.md](map.md), "Adding a place on the map"); on a phone the list hides while
   the point is picked. Choosing saves at once: the log is at that place, its "no place" reason
   clears, and it vouches for the place at its own time in later imports.
-- **Time may be wrong.** Each row has "Time is right", which clears the row's reason, and "Edit
+- **Time may be wrong.** The reason also clears when a photo added by hand gives the log a time
+  of its own ([timeline.md](timeline.md), "Editing a log"). Each row has "Time is right", which clears the row's reason, and "Edit
   time", which closes the list and opens the log's edit form ([timeline.md](timeline.md), "Editing a
   log"). Confirming changes only the log's mark: the photo's time still came from the file, so it
   still never vouches or chains, and its file name stays undated
@@ -433,6 +438,8 @@ one camera's photos at once, by a fixed amount, and suggests the amount from the
 
 Importing the same photo twice keeps one copy of it, not two. A photo is the same if its content
 matches a photo already in the trip, so re-running an import after adding a few photos is safe.
+Adding such a photo to a log by hand moves it there instead ([timeline.md](timeline.md), "Editing
+a log").
 
 ## Keeping originals
 

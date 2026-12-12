@@ -82,7 +82,13 @@ async function photoFiles(page: Page): Promise<Record<string, string>> {
 
 /** The name in kyoto/trip.json, read straight from the browser's file storage. */
 async function storedName(page: Page): Promise<string | undefined> {
-  const base64 = (await filesUnder(page, "kyoto"))["kyoto/trip.json"];
+  // While a replace is running, a file can go between listing the folder and reading it: that
+  // reading is not done yet, so the poll asks again.
+  const files = await filesUnder(page, "kyoto").catch((e: unknown) => {
+    if (e instanceof Error && e.message.includes("NotFoundError")) return undefined;
+    throw e;
+  });
+  const base64 = files?.["kyoto/trip.json"];
   return base64 === undefined ? undefined : (JSON.parse(Buffer.from(base64, "base64").toString("utf8")) as { trip: { name: string } }).trip.name;
 }
 

@@ -1,5 +1,5 @@
-export { importPhotos, regroupUnplaced, type ImportResult, type PhotoReading, type TripContents } from "./import";
-export { confirmEstimates, confirmTime, editLog, logsAtPlace, placeAtPoint, placeChoices, placeLog, renamePlace, type LogEdit, type PlaceChoice } from "./edit";
+export { importPhotos, photoOf, regroupUnplaced, type ImportResult, type PhotoReading, type TripContents } from "./import";
+export { addedPhotoFate, confirmEstimates, confirmTime, editLog, logsAtPlace, placeAtPoint, placeChoices, placeLog, renamePlace, type AddedFate, type LogEdit, type PlaceChoice } from "./edit";
 export { classifyCoords, type PhotoCoords } from "./photo-coords";
 export type { CameraClock, EstimateKind, Log, LogId, Photo, PhotoId, Place, PlaceId, PlaceSource, PoiCandidate, TodoReason, Trip, TripId } from "./model";
 export { instantFromWallClock, localDate, parseExifDateTime, parseExifOffset, wallClockAt, type LocalDate, type LocalTime, type Zone, type ZoneSource } from "./time";

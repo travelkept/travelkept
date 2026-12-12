@@ -184,7 +184,34 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
     }
   };
   const newIds = { newPlace: () => services.newIds().place, newLog: () => services.newIds().log };
-  const saveEdit = (edit: LogEdit) => persist((c) => editLog(c, edit, newIds, Date.now()), "Couldn't save the log");
+  // The copies of photos the edit adds are written before trip.json, as an import's are, so a save
+  // that fails leaves the trip as it was; copies already written are reused when saving again,
+  // their names coming from their content.
+  const saveEdit = async (edit: LogEdit, pixels: Map<string, Blob>): Promise<boolean> => {
+    try {
+      const next = editLog(contents, edit, newIds, Date.now());
+      const before = new Set(contents.photos.map((p) => p.id));
+      const copies = new Map<PhotoId, Blob>();
+      await track((async () => {
+        for (const photo of next.photos) {
+          if (before.has(photo.id)) continue;
+          const source = pixels.get(photo.contentHash);
+          if (!source) throw new Error(`no pixels read for photo ${photo.id}`);
+          const copy = await services.writeCopy(source, photo);
+          await services.store.savePhoto(photo, copy);
+          copies.set(photo.id, copy);
+        }
+        await services.store.save({ contents: next, unknown: trip.file.unknown });
+      })());
+      const photos = { ...trip.photos };
+      for (const [id, copy] of copies) photos[id] = urls.make(copy);
+      setTrip({ file: { ...trip.file, contents: next }, photos });
+      return true;
+    } catch (e) {
+      onError(errorReport("Couldn't save the log", e));
+      return false;
+    }
+  };
 
   // Every photo of the camera with a time from the photo moves, so its file's name and copy follow.
   const moveClock = async (camera: string, offsetMinutes: number) => {
@@ -307,7 +334,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
         panel={panel}
         back={back}
         add={add}
-        edit={{ contents, waiting: working || addingPlace !== undefined, onSave: saveEdit, onEditing: setEditing }}
+        edit={{ contents, waiting: working || addingPlace !== undefined, onSave: saveEdit, readPhoto: services.readPhoto, makeUrl: (blob) => urls.make(blob), onError, onEditing: setEditing }}
         rename={{ onRename: setRenaming, waiting: working }}
         frame={frame}
         overlay={addingPlace ? (controls) => (

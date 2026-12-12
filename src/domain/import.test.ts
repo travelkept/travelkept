@@ -1,5 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
+import { editLog } from "./edit";
 import { importPhotos, type PhotoReading, type TripContents } from "./import";
 import type { Log, LogId, Photo, PhotoId, Place, PlaceId, TripId } from "./model";
 import { instantFromWallClock, type Zone } from "./time";
@@ -943,6 +944,65 @@ describe("importPhotos after the user's edits", () => {
 
   it("keeps the trip's gap as it was", () => {
     expect(imported(withGap(30), [photo("a")]).trip.unplacedGapMinutes).toBe(30);
+  });
+});
+
+// A photo added to a log by hand (photo-import.md, "Overview"; timeline.md, "Editing a log",
+// "Adding photos"): it stays where the user put it, and one with coordinates and a time from the
+// photo counts as placed from its own coordinates at its log's place, so it vouches for that place
+// and a later visit there can join its log. Its own coordinates here are about 1 km away, at
+// Todai-ji, so a rule reading them rather than its log's place would decide otherwise.
+describe("importPhotos after a photo added by hand", () => {
+  /** `contents` with `readings` added by hand to the log `logId`, as the edit form saves them. */
+  const handAdded = (contents: TripContents, logId: string, readings: PhotoReading[]): TripContents =>
+    editLog(
+      contents,
+      { logId: logId as LogId, time: { kind: "kept" }, place: { kind: "kept" }, moves: [], add: readings },
+      { newPlace: () => "new-place" as PlaceId, newLog: () => "new-log" as LogId },
+      NOW,
+    );
+  // A log at the hotel whose only photo was estimated: on its own it vouches for nothing.
+  const guessed = () => tripWith(existing("guessed", 9, 50, { placeId: hotel.id }, "estimated"));
+  const far = photo("by-hand", { capturedAt: at(10), coords: todaiji });
+
+  it("neither moves nor re-places a photo added by hand, nor marks it estimated", () => {
+    const before = handAdded(guessed(), "guessed", [far]);
+    const after = imported(before, [photo("t", { capturedAt: at(10, 2), coords: todaiji }), photo("n", { capturedAt: at(10, 4), coords: absent })], NOW + 1);
+    expect(logOf(after, "by-hand")).toMatchObject({ id: "guessed", placeId: hotel.id });
+    expect(photoOf(after, "by-hand")).toEqual(photoOf(before, "by-hand"));
+    expect(logOf(after, "t").id).not.toBe("guessed");
+  });
+
+  it("changes nothing when a photo added by hand is imported again", () => {
+    const before = handAdded(guessed(), "guessed", [far]);
+    const again = importPhotos(before, [far], NOW + 1);
+    expect(again.contents).toEqual(before);
+    expect(again.newPhotoIds).toEqual([]);
+  });
+
+  it("vouches for its log's place at its own time, so a photo with no coordinates between it and the hotel is estimated there", () => {
+    const before = handAdded(guessed(), "guessed", [far]);
+    const after = imported(before, [photo("b", { capturedAt: at(10, 20), coords: absent }), photo("c", { capturedAt: at(10, 40) })], NOW + 1);
+    expect(outcome(after, "b")).toEqual(estimatedAt(hotel.id));
+    // Without the photo added by hand, nothing vouches before it and it is left to place.
+    const without = imported(guessed(), [photo("b", { capturedAt: at(10, 20), coords: absent }), photo("c", { capturedAt: at(10, 40) })], NOW + 1);
+    expect(outcome(without, "b")).toEqual(toPlace);
+  });
+
+  it("does not vouch when its time came from the file", () => {
+    const undated = fromFile("by-hand", 10, 0, todaiji);
+    const before = handAdded(guessed(), "guessed", [undated]);
+    expect(logOf(before, "by-hand").id).toBe("guessed");
+    const after = imported(before, [photo("b", { capturedAt: at(10, 20), coords: absent }), photo("c", { capturedAt: at(10, 40) })], NOW + 1);
+    expect(outcome(after, "b")).toEqual(toPlace);
+  });
+
+  it("lets a later visit to its log's place join its log", () => {
+    const before = handAdded(guessed(), "guessed", [far]);
+    const after = imported(before, [photo("v", { capturedAt: at(10, 5), coords: naraNearby })], NOW + 1);
+    expect(logOf(after, "v").id).toBe("guessed");
+    // Without it, the log's estimated photo cannot take a visit in: the visit gets a log of its own.
+    expect(logOf(imported(guessed(), [photo("v", { capturedAt: at(10, 5), coords: naraNearby })], NOW + 1), "v").id).not.toBe("guessed");
   });
 });
 
