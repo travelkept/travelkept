@@ -1,6 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
+  addedPhotoFate,
   confirmEstimates,
   confirmTime,
   editLog,
@@ -645,6 +646,443 @@ describe("regroupUnplaced properties", () => {
           const own = after.photos.filter((p) => p.logId === l.id);
           expect(own.length).toBeGreaterThan(0);
           expect(l.time.instant).toBe(Math.min(...own.map((p) => p.time.instant)));
+        }
+      }),
+    );
+  });
+});
+
+// ---- Adding photos by hand: spec/features/timeline.md, "Editing a log", "Adding photos";
+// photo-import.md, "Overview" (a photo added by hand is read as an import reads it and goes where
+// the user put it), "Duplicates" (one already in the trip moves), "Dealing with the to-do list",
+// "Time may be wrong". What a user sees of it is in tests/e2e/both-add-photo.spec.ts; how a later
+// import treats a hand-added photo is in import.test.ts, "after the user's edits".
+
+/** What the photo provider reads from a file taken at `hour:minute` (+09:00), at the hotel. */
+function picked(hash: string, hour: number, minute = 0, fields: Partial<PhotoReading> = {}): PhotoReading {
+  return { contentHash: hash, capturedAt: { year: 2026, month: 10, day: 1, hour, minute, second: 0 }, offset: plus9, coords: present(hotel), modifiedAt: at(hour, minute).instant, ...fields };
+}
+/** A file with no capture time, saved at `hour:minute`. */
+const pickedUndated = (hash: string, hour: number, minute = 0, coords: PhotoReading["coords"] = absent): PhotoReading =>
+  picked(hash, hour, minute, { capturedAt: undefined, offset: undefined, coords, modifiedAt: at(hour, minute).instant });
+/** The reading of a photo already in `trip`: the same content reads the same. */
+const readingOf = (id: string, contents: TripContents = trip): PhotoReading => {
+  const p = photoIn(contents, id);
+  return { contentHash: p.contentHash, capturedAt: undefined, offset: undefined, coords: p.coords, modifiedAt: p.time.instant };
+};
+/** `trip` with one photo changed; a field given as undefined is removed. */
+const withPhoto = (id: string, fields: { [K in keyof Photo]?: Photo[K] | undefined }, contents: TripContents = trip): TripContents => ({
+  ...contents,
+  photos: contents.photos.map((p) => (p.id === id ? (Object.fromEntries(Object.entries({ ...p, ...fields }).filter(([, v]) => v !== undefined)) as unknown as Photo) : p)),
+});
+/** `trip` with one more photo. */
+const plusPhoto = (p: Photo, contents: TripContents = trip): TripContents => ({ ...contents, photos: [...contents.photos, p] });
+const added = (logId: string, readings: PhotoReading[], contents: TripContents = trip, edit: Partial<LogEdit> = {}) => edited(logId, { add: readings, ...edit }, contents);
+const tokyo = { kind: "present" as const, lat: 35.6812, lng: 139.7671 };
+const todoOf = (c: TripContents, id: string) => [...(logIn(c, id).todo ?? [])].sort();
+
+describe("editLog adding photos", () => {
+  describe("a photo new to the trip", () => {
+    it("goes into the log edited, as photo-<content>, with its own time and coordinates and no estimated mark", () => {
+      const after = added("lunch", [picked("new-a", 12, 20, { coords: present(shop) })]);
+      const p = photoIn(after, "photo-new-a");
+      expect(p).toEqual({ id: "photo-new-a", tripId, logId: "lunch", contentHash: "new-a", time: at(12, 20), timeSource: "metadata", coords: present(shop) });
+      expect(photosOf(after, "lunch")).toEqual(["l1", "l2", "photo-new-a"]);
+      expect(after.photos).toHaveLength(trip.photos.length + 1);
+    });
+
+    // "Each photo chosen is read as an import reads it": the same photo record an import would
+    // make, in the log the user chose, with no estimate.
+    it.each<[string, PhotoReading]>([
+      ["a time and zone from the metadata", picked("r-meta", 12, 20)],
+      ["a time with no zone, at coordinates whose zone is known", picked("r-coords", 12, 20, { offset: undefined, coordsZone: { kind: "iana", name: "Asia/Tokyo" } })],
+      ["a time with no zone and no coordinates", picked("r-trip", 12, 20, { offset: undefined, coords: absent })],
+      ["no time in the photo", pickedUndated("r-file", 12, 20)],
+      ["coordinates the device stripped", picked("r-stripped", 12, 20, { coords: { kind: "stripped" } })],
+    ])("reads a photo with %s as an import reads it", (_, r) => {
+      const viaImport = importPhotos({ ...trip, places: [], logs: [], photos: [] }, [r], NOW).contents.photos[0];
+      if (!viaImport) throw new Error("the import made no photo");
+      const p = photoIn(added("lunch", [r]), `photo-${r.contentHash}`);
+      expect(p).toEqual({ ...viaImport, id: `photo-${r.contentHash}`, logId: "lunch", estimated: undefined });
+      expect(p.estimated).toBeUndefined();
+    });
+
+    // "its own coordinates, even far from the log's place: the user chose the log, so it goes
+    // there and is not marked estimated. The log keeps its place".
+    it("keeps a photo taken far from the log's place in that log, the log keeping its place and the trip no new place", () => {
+      const after = added("morning", [picked("far", 9, 30, { coords: tokyo })]);
+      expect(photoIn(after, "photo-far")).toMatchObject({ logId: "morning", coords: tokyo });
+      expect(photoIn(after, "photo-far").estimated).toBeUndefined();
+      expect(logIn(after, "morning").placeId).toBe(hotel.id);
+      expect(after.places).toEqual(trip.places);
+    });
+
+    it("keeps a photo with no coordinates in the log chosen, not estimated", () => {
+      const after = added("lunch", [picked("bare", 12, 5, { coords: absent })]);
+      expect(photoIn(after, "photo-bare")).toMatchObject({ logId: "lunch", coords: absent });
+      expect(photoIn(after, "photo-bare").estimated).toBeUndefined();
+    });
+
+    it("records that the user set the log's photos", () => {
+      expect(logIn(added("lunch", [picked("new-a", 12, 20)]), "lunch").photosSetByUser).toBe(true);
+    });
+
+    it("adds several photos at once, each into the log edited", () => {
+      const after = added("lunch", [picked("a", 12, 20), picked("b", 12, 30), picked("c", 11, 50)]);
+      expect(photosOf(after, "lunch")).toEqual(["l1", "l2", "photo-a", "photo-b", "photo-c"]);
+    });
+
+    it("adds a photo chosen twice once", () => {
+      const twice = added("lunch", [picked("a", 12, 20), picked("a", 12, 20)]);
+      expect(twice).toEqual(added("lunch", [picked("a", 12, 20)]));
+      expect(twice.photos.filter((p) => p.contentHash === "a")).toHaveLength(1);
+    });
+  });
+
+  describe("the log's time", () => {
+    // "The log's time follows its earliest photo unless the user set it."
+    it("follows a photo added earlier than the log's first", () => {
+      const after = logIn(added("lunch", [picked("early", 11, 40)]), "lunch");
+      expect(after.time.instant).toBe(at(11, 40).instant);
+      expect(after.timeSetByUser).toBeUndefined();
+    });
+
+    it("stays when the photo added is later than the log's first", () => {
+      const after = added("lunch", [picked("later", 12, 40)]);
+      expect(photosOf(after, "lunch")).toContain("photo-later");
+      expect(logIn(after, "lunch").time).toEqual(at(12));
+    });
+
+    it("keeps a time the user set, though the photo added is earlier", () => {
+      const set = withLog("lunch", { time: typed(12, 30), timeSetByUser: true });
+      const after = added("lunch", [picked("early", 11, 40)], set);
+      expect(photosOf(after, "lunch")).toContain("photo-early");
+      expect(logIn(after, "lunch")).toMatchObject({ time: typed(12, 30), timeSetByUser: true });
+    });
+
+    it("applies a time the user sets in the same form, over the photos added", () => {
+      const after = added("lunch", [picked("early", 11, 40)], trip, { time: { kind: "user", time: typed(13) } });
+      expect(photosOf(after, "lunch")).toContain("photo-early");
+      expect(logIn(after, "lunch")).toMatchObject({ time: typed(13), timeSetByUser: true });
+    });
+
+    // "A log written by hand keeps its time as the user's and keeps vouching for its place, as
+    // when photos move into it."
+    it("keeps the time of a log written by hand, recording that the user set its time and place", () => {
+      const after = added("note", [picked("tea", 10)]);
+      expect(logIn(after, "note")).toMatchObject({ time: at(19), timeSetByUser: true, placeSetByUser: true, photosSetByUser: true, placeId: hotel.id, description: "Tea" });
+      expect(photosOf(after, "note")).toEqual(["photo-tea"]);
+    });
+
+    it("records no place set by the user for a log written by hand that has no place", () => {
+      const placeless = withLog("note", { placeId: undefined });
+      const after = logIn(added("note", [picked("tea", 10)], placeless), "note");
+      expect(after).toMatchObject({ time: at(19), timeSetByUser: true });
+      expect(after.placeSetByUser).toBeUndefined();
+      expect(after.placeId).toBeUndefined();
+    });
+  });
+
+  // timeline.md, "Adding photos": the log "is on the to-do list for 'time may be wrong' exactly
+  // when its time follows a photo whose time came from the file"; "A time the user set is never on
+  // the list for it." photo-import.md, "Time may be wrong": the reason also clears when a photo
+  // added by hand gives the log a time of its own.
+  describe("'time may be wrong'", () => {
+    it("puts the log on the list when its time now follows a photo with no time of its own", () => {
+      const after = added("morning", [pickedUndated("undated", 8, 30)]);
+      expect(logIn(after, "morning").time.instant).toBe(at(8, 30).instant);
+      expect(todoOf(after, "morning")).toEqual(["time-from-file"]);
+    });
+
+    it("leaves the log off the list when the photo with no time is not its earliest", () => {
+      const after = added("morning", [pickedUndated("undated", 9, 30)]);
+      expect(photosOf(after, "morning")).toContain("photo-undated");
+      expect(logIn(after, "morning").todo ?? []).toEqual([]);
+    });
+
+    it("clears the reason when a photo with a time of its own becomes the log's earliest, keeping its other reason", () => {
+      expect(logIn(added("copied", [picked("own", 17, 30, { coords: present(shop) })]), "copied").todo ?? []).toEqual([]);
+      const both = withLog("copied", { placeId: undefined, todo: ["no-place", "time-from-file"] });
+      expect(todoOf(added("copied", [picked("own", 17, 30)], both), "copied")).toEqual(["no-place"]);
+    });
+
+    it("keeps the reason when the photo with a time of its own is later than the file-time one", () => {
+      const after = added("copied", [picked("own", 18, 30)]);
+      expect(photosOf(after, "copied")).toContain("photo-own");
+      expect(todoOf(after, "copied")).toEqual(["time-from-file"]);
+    });
+
+    it("never puts a log whose time the user set on the list", () => {
+      const set = withLog("lunch", { time: typed(12, 30), timeSetByUser: true });
+      const intoSet = added("lunch", [pickedUndated("undated", 11)], set);
+      expect(photosOf(intoSet, "lunch")).toContain("photo-undated");
+      expect(logIn(intoSet, "lunch").todo ?? []).toEqual([]);
+      const intoWritten = added("note", [pickedUndated("undated", 11)]);
+      expect(photosOf(intoWritten, "note")).toEqual(["photo-undated"]);
+      expect(logIn(intoWritten, "note").todo ?? []).toEqual([]);
+    });
+  });
+
+  // "A photo already in the trip ... is moved, not copied ... Save moves it as 'Move to…' does".
+  describe("a photo already in the trip", () => {
+    it("moves into the log edited as it is, not copied and not read again", () => {
+      const after = added("lunch", [{ ...readingOf("m3"), coords: tokyo, modifiedAt: 0 }]);
+      expect(photoIn(after, "m3")).toEqual({ ...photoIn(trip, "m3"), logId: "lunch" });
+      expect(after.photos).toHaveLength(trip.photos.length);
+      expect(photosOf(after, "morning")).toEqual(["m1", "m2"]);
+      expect(photosOf(after, "lunch")).toEqual(["l1", "l2", "m3"]);
+    });
+
+    it("loses its estimated mark when it moves", () => {
+      const after = added("lunch", [readingOf("m2")]);
+      expect(photoIn(after, "m2")).toMatchObject({ logId: "lunch" });
+      expect(photoIn(after, "m2").estimated).toBeUndefined();
+      expect(photoIn(after, "l2").estimated).toBe("neighbours");
+    });
+
+    it("leaves the log it came from as one whose photos the user moved, following its earliest photo left", () => {
+      const after = added("lunch", [readingOf("m1")]);
+      expect(logIn(after, "morning")).toMatchObject({ photosSetByUser: true, placeId: hotel.id });
+      expect(logIn(after, "morning").time.instant).toBe(at(9, 10).instant);
+      expect(logIn(after, "lunch")).toMatchObject({ photosSetByUser: true });
+      expect(logIn(after, "lunch").time.instant).toBe(at(9).instant);
+    });
+
+    it("keeps a time the user set on the log it came from", () => {
+      const set = withLog("morning", { time: typed(8, 30), timeSetByUser: true });
+      const after = added("lunch", [readingOf("m1")], set);
+      expect(photoIn(after, "m1").logId).toBe("lunch");
+      expect(logIn(after, "morning")).toMatchObject({ time: typed(8, 30), timeSetByUser: true, photosSetByUser: true });
+    });
+
+    it("moves out of a log with no place, which keeps its 'no place' reason", () => {
+      const after = added("lunch", [readingOf("b2")]);
+      expect(photoIn(after, "b2").logId).toBe("lunch");
+      expect(logIn(after, "burst")).toMatchObject({ todo: ["no-place"], photosSetByUser: true });
+    });
+
+    it("puts the log it came from on the list when it is left following a photo with no time of its own", () => {
+      const fileSecond = withPhoto("m2", { timeSource: "file", coords: present(hotel), estimated: undefined });
+      const after = added("lunch", [readingOf("m1", fileSecond)], fileSecond);
+      expect(logIn(after, "morning").time.instant).toBe(at(9, 10).instant);
+      expect(todoOf(after, "morning")).toEqual(["time-from-file"]);
+    });
+
+    it("clears the reason on the log it came from when the file-time photo leaves it", () => {
+      const twoInCopied = plusPhoto(photo("f2", "copied", at(18, 30), { coords: present(shop) }));
+      const after = added("lunch", [readingOf("f1", twoInCopied)], twoInCopied);
+      expect(logIn(after, "copied").time.instant).toBe(at(18, 30).instant);
+      expect(logIn(after, "copied").todo ?? []).toEqual([]);
+      // The log it joins follows its own earliest, 12:00, which has a time of its own.
+      expect(logIn(after, "lunch").todo ?? []).toEqual([]);
+    });
+
+    it("puts the log edited on the list when the file-time photo it takes in becomes its earliest", () => {
+      const twoInCopied = plusPhoto(photo("f2", "copied", at(18, 30), { coords: present(shop) }));
+      const late = withLog("lunch", { time: at(19) }, withPhoto("l1", { time: at(19) }, withPhoto("l2", { time: at(19, 10) }, twoInCopied)));
+      const after = added("lunch", [readingOf("f1", late)], late);
+      expect(logIn(after, "lunch").time.instant).toBe(at(18).instant);
+      expect(todoOf(after, "lunch")).toEqual(["time-from-file"]);
+    });
+
+    it("changes nothing when it is already in the log edited", () => {
+      expect(added("morning", [readingOf("m1")])).toEqual(trip);
+      expect(added("morning", [readingOf("m1"), readingOf("m3")])).toEqual(trip);
+    });
+
+    it("moves a photo chosen twice once", () => {
+      const twice = added("lunch", [readingOf("m3"), readingOf("m3")]);
+      expect(twice).toEqual(added("lunch", [readingOf("m3")]));
+      expect(photoIn(twice, "m3").logId).toBe("lunch");
+      expect(twice.photos).toHaveLength(trip.photos.length);
+    });
+
+    // "When it would leave its log with no photos (it is that log's only photo, or every photo of
+    // that log is chosen), it is not added": the form never offers it, so editLog refuses it.
+    it.each<[string, string[]]>([
+      ["the only photo of its log", ["f1"]],
+      ["every photo of its log, chosen together", ["b1", "b2"]],
+    ])("refuses to take %s", (_, ids) => {
+      expect(() => added("lunch", ids.map((id) => readingOf(id)))).toThrow();
+      expect(() => added("lunch", ids.slice(1).map((id) => readingOf(id)))).not.toThrow();
+    });
+
+    // sync.md, "Conflicts": the edit changes only the photos it is about and the logs they leave
+    // and join.
+    it("changes only the photos added or moved and the logs they leave and join", () => {
+      const after = added("lunch", [readingOf("m3"), picked("new-a", 12, 20)]);
+      expect(photosOf(after, "lunch")).toEqual(["l1", "l2", "m3", "photo-new-a"]);
+      expect(others(after, ["morning", "lunch"])).toEqual(others(trip, ["morning", "lunch"]));
+      expect(after.photos.filter((p) => p.id !== "m3" && p.id !== "photo-new-a")).toEqual(trip.photos.filter((p) => p.id !== "m3"));
+      expect(after.places).toEqual(trip.places);
+      expect(after.trip).toEqual(trip.trip);
+    });
+  });
+
+  // "'A log keeps at least one photo' counts only the photos it had."
+  it("still refuses to move every photo the log had, though photos are added in the same form", () => {
+    const allOut = [{ photoIds: pids("m1", "m2", "m3"), to: { kind: "new" as const } }];
+    expect(() => added("morning", [picked("new-a", 9, 30)], trip, { moves: allOut })).toThrow();
+  });
+
+  // "a photo of this log selected to move is 'already in this log', and Move still takes it."
+  it("moves a photo of the log chosen again, as the form's Move says", () => {
+    const after = added("morning", [readingOf("m3")], trip, { moves: [{ photoIds: pids("m3"), to: { kind: "log", id: "lunch" as LogId } }] });
+    expect(photoIn(after, "m3").logId).toBe("lunch");
+  });
+
+  it("adds photos to a log edited for its time, place and description too, all in one", () => {
+    const after = added("burst", [picked("new-a", 15, 2, { coords: tokyo })], trip, { place: { kind: "existing", id: shop.id }, description: "Market" });
+    expect(logIn(after, "burst")).toMatchObject({ placeId: shop.id, description: "Market", photosSetByUser: true });
+    expect(photosOf(after, "burst")).toEqual(["b1", "b2", "photo-new-a"]);
+  });
+});
+
+describe("addedPhotoFate", () => {
+  const fate = (logId: string, ...hashes: string[]) => addedPhotoFate(trip, logId as LogId, hashes);
+  const h = (id: string) => photoIn(trip, id).contentHash;
+
+  it("calls a photo the trip does not have new", () => {
+    expect(fate("lunch", "new-a", "new-b")).toEqual([{ kind: "new" }, { kind: "new" }]);
+  });
+
+  it("calls a photo already in the log edited 'here'", () => {
+    expect(fate("morning", h("m1"))).toEqual([{ kind: "here" }]);
+  });
+
+  it("says which log a photo already in the trip moves from", () => {
+    expect(fate("lunch", h("m3"), h("b1"))).toEqual([
+      { kind: "moves", from: "morning" },
+      { kind: "moves", from: "burst" },
+    ]);
+  });
+
+  it("refuses the only photo of its log", () => {
+    expect(fate("lunch", h("f1"))).toEqual([{ kind: "refused", from: "copied" }]);
+  });
+
+  it("refuses every photo of a log chosen together, and moves one of them chosen alone", () => {
+    expect(fate("lunch", h("b1"), h("b2"))).toEqual([
+      { kind: "refused", from: "burst" },
+      { kind: "refused", from: "burst" },
+    ]);
+    expect(fate("lunch", h("b2"))).toEqual([{ kind: "moves", from: "burst" }]);
+  });
+
+  it("calls a photo chosen again 'twice', once per repeat, in the order chosen", () => {
+    expect(fate("lunch", "new-a", h("m3"), "new-a", h("m3"), h("l1"), h("l1"))).toEqual([
+      { kind: "new" },
+      { kind: "moves", from: "morning" },
+      { kind: "twice" },
+      { kind: "twice" },
+      { kind: "here" },
+      { kind: "twice" },
+    ]);
+  });
+
+  it("refuses the only photo of its log though it is chosen twice", () => {
+    expect(fate("lunch", h("f1"), h("f1"))).toEqual([{ kind: "refused", from: "copied" }, { kind: "twice" }]);
+  });
+
+  it("is worked out from the trip as saved, the same for a log with photos or written by hand", () => {
+    expect(fate("note", "new-a", h("m1"))).toEqual([{ kind: "new" }, { kind: "moves", from: "morning" }]);
+  });
+});
+
+// Rules over every choice of photos: the form's line for each photo says what Save does, adding
+// the same photos again changes nothing, and the order they were chosen in does not matter.
+describe("adding photos properties", () => {
+  const newPick = (hash: string) => picked(hash, 8 + (hash.charCodeAt(4) % 12), (hash.charCodeAt(4) * 7) % 60);
+  const pool: PhotoReading[] = [
+    ...trip.photos.map((p) => readingOf(p.id)),
+    newPick("new-a"),
+    newPick("new-b"),
+    newPick("new-c"),
+    pickedUndated("new-d", 8, 15),
+    { ...newPick("new-e"), coords: tokyo },
+  ];
+  const target = fc.constantFrom(...trip.logs.map((l) => l.id));
+  const chosen = fc.array(fc.constantFrom(...pool), { maxLength: 8 });
+  /** The chosen photos the form passes to Save: those its lines do not refuse. */
+  const offered = (logId: LogId, rs: PhotoReading[]) => {
+    const fates = addedPhotoFate(trip, logId, rs.map((r) => r.contentHash));
+    return rs.filter((_, i) => fates[i]?.kind !== "refused");
+  };
+  const sortedPhotos = (c: TripContents) => ({ ...c, photos: [...c.photos].sort((a, b) => a.id.localeCompare(b.id)) });
+
+  it("gives one fate per photo chosen, and Save does what each says", () => {
+    fc.assert(
+      fc.property(target, chosen, (logId, rs) => {
+        const fates = addedPhotoFate(trip, logId, rs.map((r) => r.contentHash));
+        expect(fates).toHaveLength(rs.length);
+        const after = added(logId, offered(logId, rs));
+        rs.forEach((r, i) => {
+          const f = fates[i];
+          const now = after.photos.filter((p) => p.contentHash === r.contentHash);
+          // Never dropped, never copied: one photo per content, chosen once or twice.
+          expect(now).toHaveLength(1);
+          const before = trip.photos.find((p) => p.contentHash === r.contentHash);
+          if (f?.kind === "new") expect(now[0]?.logId).toBe(logId);
+          if (f?.kind === "here") expect(now[0]?.logId).toBe(logId);
+          if (f?.kind === "moves") {
+            expect(f.from).toBe(before?.logId);
+            expect(now[0]?.logId).toBe(logId);
+          }
+          if (f?.kind === "refused") {
+            expect(f.from).toBe(before?.logId);
+            expect(now[0]?.logId).toBe(before?.logId);
+          }
+        });
+        // No log is left with no photos, unless it was written by hand and none were added.
+        for (const l of after.logs) {
+          const had = trip.photos.some((p) => p.logId === l.id);
+          if (had) expect(after.photos.some((p) => p.logId === l.id)).toBe(true);
+        }
+        // Every photo is in exactly one log of the trip, once.
+        expect(new Set(after.photos.map((p) => p.contentHash)).size).toBe(after.photos.length);
+        for (const p of after.photos) expect(after.logs.some((l) => l.id === p.logId)).toBe(true);
+      }),
+    );
+  });
+
+  it("changes nothing when the same photos are added again", () => {
+    fc.assert(
+      fc.property(target, chosen, (logId, rs) => {
+        const once = added(logId, offered(logId, rs));
+        expect(edited(logId, { add: offered(logId, rs) }, once)).toEqual(once);
+      }),
+    );
+  });
+
+  it("gives the same trip whatever order the photos were chosen in", () => {
+    fc.assert(
+      fc.property(
+        target,
+        chosen.chain((rs) => fc.tuple(fc.constant(rs), fc.shuffledSubarray(rs, { minLength: rs.length }))),
+        (logId, [rs, shuffled]) => {
+          expect(sortedPhotos(added(logId, offered(logId, shuffled)))).toEqual(sortedPhotos(added(logId, offered(logId, rs))));
+        },
+      ),
+    );
+  });
+
+  // concepts.md, "Log": a log's time is its earliest photo's unless the user set it; and the log
+  // is on the list for "time may be wrong" exactly when that photo's time came from the file.
+  it("leaves each log it touches at its earliest photo's time, on the list for its time exactly when that photo's time came from the file", () => {
+    fc.assert(
+      fc.property(target, chosen, (logId, rs) => {
+        const after = added(logId, offered(logId, rs));
+        for (const l of after.logs) {
+          const before = logIn(trip, l.id);
+          if (l === before || JSON.stringify(l) === JSON.stringify(before)) continue;
+          const own = after.photos.filter((p) => p.logId === l.id);
+          if (l.timeSetByUser) {
+            expect(l.todo ?? []).not.toContain("time-from-file");
+            continue;
+          }
+          const earliest = [...own].sort((a, b) => a.time.instant - b.time.instant)[0];
+          expect(l.time.instant).toBe(earliest?.time.instant);
+          expect((l.todo ?? []).includes("time-from-file")).toBe(earliest?.timeSource === "file");
         }
       }),
     );
