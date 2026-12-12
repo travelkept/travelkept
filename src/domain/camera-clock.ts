@@ -172,11 +172,8 @@ function bestShift(contents: TripContents, camera: string): number | undefined {
     lined[i] = running;
     best = Math.max(best, running);
   }
-  // "No shift" is the camera as it recorded its photos, before any correction of ours.
-  // NOTE: the spec says "no shift" without saying whether that is the times shown now or the
-  // recorded ones; the tests ask for the recorded ones (a camera already corrected by +30 whose
-  // photos still line up 4 of 5 at the times shown now is suggested +60 all the same). The two
-  // are the same for a camera never corrected.
+  // "No shift" is the times the camera recorded, before any correction of ours
+  // (spec/features/photo-import.md, "When a clock looks wrong").
   const without = lined[MAX_SHIFT_MINUTES - (correctionOf(contents.trip, camera) ?? 0)] ?? 0;
   if (best < MIN_LINED || best * MIN_SHARE_DENOMINATOR < mine.length || best <= MIN_GAIN * without) return undefined;
 
