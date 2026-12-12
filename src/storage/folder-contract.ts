@@ -99,4 +99,28 @@ export const folderContract: { name: string; check: (folder: Folder) => Promise<
       same(await (await f.read("trip/photos/p.jpg"))?.text(), "second", "p.jpg");
     },
   },
+  // spec/trip-format.md, "Names follow edits": "Renaming moves no data, in Drive or on the device."
+  {
+    name: "renames a file in its folder, keeping its content and leaving nothing under the old name",
+    async check(f) {
+      await f.write("trip/photos/old.jpg", text("jpeg"));
+      await f.write("trip/photos/other.jpg", text("other"));
+      await f.rename("trip/photos/old.jpg", "trip/photos/new.jpg");
+      same((await f.list("trip/photos")).sort(), ["new.jpg", "other.jpg"], "trip/photos");
+      same(await f.read("trip/photos/old.jpg"), undefined, "old.jpg");
+      same(await (await f.read("trip/photos/new.jpg"))?.text(), "jpeg", "new.jpg");
+      same(await (await f.read("trip/photos/other.jpg"))?.text(), "other", "other.jpg");
+    },
+  },
+  {
+    name: "does nothing when asked to rename what does not exist",
+    async check(f) {
+      await f.write("trip/photos/p.jpg", text("jpeg"));
+      await f.rename("trip/photos/missing.jpg", "trip/photos/q.jpg");
+      await f.rename("missing/photos/missing.jpg", "missing/photos/q.jpg");
+      same(await f.list(""), ["trip"], "top");
+      same(await f.list("trip/photos"), ["p.jpg"], "trip/photos");
+      same(await (await f.read("trip/photos/p.jpg"))?.text(), "jpeg", "p.jpg");
+    },
+  },
 ];

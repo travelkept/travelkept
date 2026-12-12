@@ -6,6 +6,10 @@ import { wallClockAt, type Photo } from "../domain";
 
 const HASH_CHARS = 12;
 
+// TODO: camera clock correction, the first edit to change a photo's own time or coordinates, must
+// rename the photo's files on save and rewrite the reduced copy's metadata (spec/trip-format.md,
+// "The reduced copy carries its own metadata"; `writeCopy` in src/providers/photo-copy.ts already
+// takes the record). Until then only opening a trip corrects names (`TripStore.correctNames`).
 export function photoBaseName(photo: Photo): string {
   const hash = photo.contentHash.slice(0, HASH_CHARS);
   // A time read from the file's modification date is usually the copy time, so it is not shown.
@@ -17,12 +21,13 @@ export function photoBaseName(photo: Photo): string {
 
 /**
  * Finds a photo's file among a folder's names by the hash at the end of the name, never by the whole name.
- * TODO: names that no longer match their photo's time (an interrupted rename, a sync that
- * arrived out of order, an old backup) are found but not yet corrected on open, as
- * spec/trip-format.md, "Names follow edits", asks. Harmless until photo times can be edited; add it
- * with that editing.
  */
 export function findPhotoFile(names: string[], photo: Photo): string | undefined {
+  return findPhotoFiles(names, photo)[0];
+}
+
+/** Every name that carries the photo's hash, for correcting names when a photo has more than one file. */
+export function findPhotoFiles(names: string[], photo: Photo): string[] {
   const tail = `_${photo.contentHash.slice(0, HASH_CHARS)}.`;
-  return names.find((n) => n.includes(tail));
+  return names.filter((n) => n.includes(tail));
 }
