@@ -457,6 +457,44 @@
     "log": "clock-C"
   },
   {
+    "file": "clock-sony-seconds.jpg",
+    "coords": "absent",
+    "captureTime": true,
+    "zoneOffset": false,
+    "wholeSet": false,
+    "make": "SONY",
+    "model": "ILCE-6000",
+    "camera": "SONY ILCE-6000",
+    "outcome": "to-place",
+    "todo": [
+      "no-place"
+    ],
+    "localTime": "2026-10-03 10:11:45",
+    "zone": "Asia/Taipei",
+    "zoneSource": "trip",
+    "log": "clock-seconds"
+  },
+  {
+    "file": "clock-sony-file-time.jpg",
+    "coords": "absent",
+    "captureTime": false,
+    "zoneOffset": false,
+    "wholeSet": false,
+    "make": "SONY",
+    "model": "ILCE-6000",
+    "camera": "SONY ILCE-6000",
+    "modifiedAt": "2026-10-03T10:00:00Z",
+    "outcome": "to-place",
+    "todo": [
+      "no-place",
+      "time-from-file"
+    ],
+    "localTime": "2026-10-03 18:00:00",
+    "zone": "Asia/Taipei",
+    "zoneSource": "trip",
+    "log": "clock-file-time"
+  },
+  {
     "file": "clip.mp4",
     "wholeSet": false,
     "outcome": "not-a-photo"

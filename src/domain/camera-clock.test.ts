@@ -548,3 +548,103 @@ describe("correctClock", () => {
     );
   });
 });
+
+// ---- Cases the coverage audit found untested.
+
+// "Which photos count": "Times are compared and corrected to the minute." A photo's seconds are
+// what its clock shows to the minute, so they never make a suggestion or a correction a part of a
+// minute, and a correction keeps them.
+describe("times with seconds", () => {
+  /** `minutes` with these seconds added, one per photo, cycling. */
+  const withSeconds = (minutes: number[], seconds: number[]) => minutes.map((m, i) => m + (seconds[i % seconds.length] ?? 0) / 60);
+
+  it("suggests a whole number of minutes when the photos' times carry seconds", () => {
+    // The camera's first photo says 10:00:45, the phone's beside it 11:00:10.
+    const c = lineUp(withSeconds(pattern, [45, 50, 5, 59, 30]), withSeconds(plus(pattern, 60), [10, 0, 55, 1, 30]));
+    expect(suggestCorrection(c, SONY)).toBe(60);
+  });
+
+  it("suggests the same whole minutes whatever seconds the times carry", () => {
+    const secs = fc.array(fc.integer({ min: 0, max: 59 }), { minLength: 5, maxLength: 5 });
+    fc.assert(
+      fc.property(secs, secs, (camera, reference) => {
+        const c = lineUp(withSeconds(pattern, camera), withSeconds(plus(pattern, 60), reference));
+        expect(suggestCorrection(c, SONY)).toBe(60);
+      }),
+      { numRuns: 80 },
+    );
+  });
+
+  it("moves photos taken at 10:11:45 by whole minutes, keeping their seconds", () => {
+    const sony = sonyShots().map((s) => ({ ...s, at: s.at + 45 / 60 }));
+    const before = clockDay({ sony });
+    const suggestion = suggestCorrection(before, SONY);
+    expect(suggestion).toBe(60);
+    const after = correctClock(before, SONY, 60, NOW);
+    for (const id of sonyIds) {
+      const moved = photo(after, id).time.instant - photo(before, id).time.instant;
+      expect(moved, id).toBe(60 * MINUTE);
+      expect(new Date(photo(after, id).time.instant).getUTCSeconds(), id).toBe(45);
+    }
+  });
+
+  it("moves every photo by exactly the whole minutes of the correction, its seconds kept", () => {
+    const sony = sonyShots().map((s, i) => ({ ...s, at: s.at + (i * 13) / 60 }));
+    const before = clockDay({ sony });
+    fc.assert(
+      fc.property(fc.integer({ min: -48 * 60, max: 48 * 60 }), (offset) => {
+        const after = correctClock(before, SONY, offset, NOW);
+        for (const id of sonyIds) {
+          expect(photo(after, id).time.instant - photo(before, id).time.instant).toBe(offset * MINUTE);
+        }
+      }),
+      { numRuns: 40 },
+    );
+  });
+});
+
+// "A camera all of whose photos have a time from the file is still listed, but has no first photo
+// and nothing to move."
+describe("a camera whose photos all have a time from the file", () => {
+  const fileOnly = () =>
+    clockDay({
+      logs: [{ id: "f1", todo: ["time-from-file", "no-place"] }, { id: "f2", todo: ["time-from-file", "no-place"] }],
+      shots: [
+        { id: "k1", at: hm("18:00"), log: "f1", camera: CANON, file: true },
+        { id: "k2", at: hm("19:00"), log: "f2", camera: CANON, file: true },
+      ],
+    });
+
+  it("is listed with all its photos counted, and no first photo", () => {
+    const canon = cameras(fileOnly()).find((x) => x.camera === CANON);
+    expect(canon).toBeDefined();
+    expect(canon?.photoCount).toBe(2);
+    expect(canon?.firstPhoto).toBeUndefined();
+    expect(canon?.reference).toBe(false);
+  });
+
+  it("is offered no suggestion and has no to-do row", () => {
+    expect(suggestCorrection(fileOnly(), CANON)).toBeUndefined();
+    expect(cameraTodos(fileOnly()).map((r) => r.camera)).not.toContain(CANON);
+  });
+
+  it("has nothing to move: a correction is recorded, and no photo or log changes", () => {
+    const before = fileOnly();
+    const after = correctClock(before, CANON, 60, NOW);
+    expect(after.trip.cameraClocks).toEqual([{ camera: CANON, offsetMinutes: 60 }]);
+    expect(after.photos).toEqual(before.photos);
+    expect(after.logs).toEqual(before.logs);
+    expect(placeChange(before, after, CANON).moved).toBe(0);
+  });
+});
+
+// "What a correction does": logs the user has dealt with keep their photos, as "Later imports fill
+// in, never undo" defines it: "placed, confirmed, edited, ...". Setting a log's time is editing it.
+it("takes no photo from a log whose only mark from the user is a time they set", () => {
+  const set = timeAt(hm("10:00"), plus8, "user");
+  const before = clockDay({ logs: [{ id: "k", place: C, timeSetByUser: true, time: set }], sony: sonyShots({ log: "k" }) });
+  const after = correctClock(before, SONY, 60, NOW);
+  expect(photosIn(after, "k")).toEqual([...sonyIds].sort());
+  for (const id of sonyIds) expect(photo(after, id).time.instant - photo(before, id).time.instant).toBe(60 * MINUTE);
+  expect(logById(after, "k")?.time).toEqual(set);
+});

@@ -74,6 +74,13 @@
 //   3 Oct 10:20  clock-sony-1020.jpg
 //   3 Oct 10:23  clock-sony-1023.jpg
 //
+// Two more of the same camera, for which photos count and times to the minute:
+//
+//   3 Oct 10:11:45  clock-sony-seconds.jpg    SONY ILCE-6000, no coordinates, no offset, with seconds
+//                                             alone: no place; its real time typed differs by whole minutes
+//   3 Oct 18:00     clock-sony-file-time.jpg  SONY ILCE-6000, no capture time; the test sets the file's
+//                                             modification time to this: a time from the file, never corrected
+//
 // The video starts as a HEIC does, with an ftyp box; only its brand tells it apart, so a reader that
 // takes every ftyp box for a photo is caught.
 import assert from "node:assert/strict";
@@ -351,6 +358,20 @@ const cases = [
     coords: "absent", captureTime: true, zoneOffset: false, wholeSet: false, make: "SONY", model: "ILCE-6000", camera: "SONY ILCE-6000",
     outcome: "estimated", todo: [], localTime: `2026-10-03 ${time}:00`, zone: "Asia/Taipei", zoneSource: "trip", spot: "C", log: "clock-C",
   })),
+  {
+    // Imported alone into a trip whose home zone is Asia/Taipei.
+    file: "clock-sony-seconds.jpg",
+    bytes: withExif(blankJpeg, { "0th": madeBy("SONY", "ILCE-6000"), Exif: takenOnDay3NoZone("10:11:45") }),
+    coords: "absent", captureTime: true, zoneOffset: false, wholeSet: false, make: "SONY", model: "ILCE-6000", camera: "SONY ILCE-6000",
+    outcome: "to-place", todo: ["no-place"], localTime: "2026-10-03 10:11:45", zone: "Asia/Taipei", zoneSource: "trip", log: "clock-seconds",
+  },
+  {
+    // The camera names itself but not when: the test sets the file's modification time to 18:00 in Taipei.
+    file: "clock-sony-file-time.jpg",
+    bytes: withExif(blankJpeg, { "0th": madeBy("SONY", "ILCE-6000") }),
+    coords: "absent", captureTime: false, zoneOffset: false, wholeSet: false, make: "SONY", model: "ILCE-6000", camera: "SONY ILCE-6000", modifiedAt: "2026-10-03T10:00:00Z",
+    outcome: "to-place", todo: ["no-place", "time-from-file"], localTime: "2026-10-03 18:00:00", zone: "Asia/Taipei", zoneSource: "trip", log: "clock-file-time",
+  },
   { file: "clip.mp4", bytes: mp4Signature(), wholeSet: false, outcome: "not-a-photo" },
   { file: "notes.txt", bytes: Buffer.from("Day 1: the temple, then noodles.\nDay 2: the market.\n"), wholeSet: false, outcome: "not-a-photo" },
 ];

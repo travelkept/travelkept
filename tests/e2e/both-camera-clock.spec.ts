@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { backToTrip, openEditTrip, openTodo, saved, shot, todoButton, todoHeading, type EditTrip } from "./edit-helpers";
+import { holdWrites, installWriteGate, releaseWrites } from "./add-place-helpers";
+import { backToTrip, gapControl, openEditTrip, openTodo, saved, shot, todoButton, todoHeading, type EditTrip } from "./edit-helpers";
 import exifr from "exifr";
 import { chooseImport, createTrip, fixturePaths, holdReads, importFiles, installReadGate, releaseReads, savedTrip, sha256, spots } from "./import-helpers";
 
@@ -538,4 +539,239 @@ test("a saved correction opens with the trip and keeps the camera off the list",
   await page.reload();
   await openTodo(page);
   await expect(cameraGroup(page)).toHaveCount(0);
+});
+
+// ---- Cases the coverage audit found untested.
+
+/** Opens "Camera clocks…" unless choosing a camera left it open. */
+async function showCameraClocks(page: Page): Promise<void> {
+  await expect(correction(page)).toHaveCount(0);
+  if (!(await clocksList(page).isVisible())) await openCameraClocks(page);
+}
+
+/** Opens a camera's correction from "Camera clocks…". */
+async function openCorrectionFromList(page: Page, name: string): Promise<Locator> {
+  await showCameraClocks(page);
+  await cameraChoice(page, name).click();
+  const dialog = correction(page);
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
+/** A Move button that can be pressed, whatever count it names. */
+const enabledMove = (dialog: Locator) => dialog.locator("button:enabled").filter({ hasText: /^Move\b/ });
+
+// "Times are compared and corrected to the minute"; "Type the real time of one of its photos: ...
+// its time as shown to the minute ... The amount becomes the difference, in whole minutes".
+// clock-sony-seconds.jpg says 10:11:45.
+test("a real time typed for a photo taken at 10:11:45 gives a whole-minute amount, and the photo keeps its seconds", async ({ page }) => {
+  await importClockFixtures(page, ["clock-sony-seconds.jpg"]);
+  const dialog = await openCorrectionFromList(page, camera);
+  const time = dialog.getByLabel("Time", { exact: true });
+  await expect(dialog.getByLabel("Date", { exact: true })).toHaveValue("2026-10-03");
+  await expect(time).toHaveValue("10:11");
+  await expect(dialog).toContainText("Sat 3 Oct 10:11 → 10:11");
+
+  await time.fill("11:12");
+  await expect(amount(dialog)).toHaveText("1 h 01 min");
+  await time.fill("11:11");
+  await expect(amount(dialog)).toHaveText("1 h 00 min");
+  expect(await isOn(direction(dialog, "Behind"))).toBe(true);
+  await expect(dialog).toContainText("Sat 3 Oct 10:11 → 11:11");
+  await expect(moveButton(dialog)).toHaveText("Move 1 photo");
+  await moveButton(dialog).click();
+
+  await expect.poll(async () => (await savedClocks(page)).trip.cameraClocks).toEqual([{ camera, offsetMinutes: 60 }]);
+  expect(cameraPhotos(await savedClocks(page), camera).map((p) => p.time.instant)).toEqual(["2026-10-03T03:11:45Z"]);
+});
+
+// "It opens at the suggestion when there is one and the camera has no correction yet, otherwise at
+// the camera's correction"; the box shows "when there is a suggested correction that differs from
+// the camera's correction by 10 minutes or more"; the warning, "when there is a suggested
+// correction and the amount is 10 minutes or more from it".
+test("a camera corrected by +30 when +60 is right opens at +30, with the suggestion's box and the warning", async ({ page }) => {
+  await importClockFixtures(page, [...phoneFiles, ...sonyFiles]);
+  let dialog = await openCorrectionFromList(page, camera);
+  await expect(amount(dialog)).toHaveText("1 h 00 min");
+  for (let i = 0; i < 6; i++) await stepper(dialog, "Fewer minutes").click();
+  await expect(amount(dialog)).toHaveText("0 h 30 min");
+  await moveButton(dialog).click();
+  await expect.poll(async () => (await savedClocks(page)).trip.cameraClocks).toEqual([{ camera, offsetMinutes: 30 }]);
+
+  await showCameraClocks(page);
+  await expect(cameraChoice(page, camera)).toContainText("+0 h 30 min");
+  dialog = await openCorrectionFromList(page, camera);
+  await expect(amount(dialog)).toHaveText("0 h 30 min");
+  expect(await isOn(direction(dialog, "Behind"))).toBe(true);
+  await expect(dialog).toContainText(boxSentence);
+  await expect(useButton(dialog)).toHaveText("Use +1 h 00 min");
+  await expect(dialog).toContainText(warning);
+  // At the camera's correction, there is nothing to move yet.
+  await expect(moveButton(dialog)).toBeDisabled();
+  await shot(page, "camera-clock-still-off.png");
+
+  await useButton(dialog).click();
+  await expect(amount(dialog)).toHaveText("1 h 00 min");
+  await expect(dialog).not.toContainText(warning);
+  await expect(moveButton(dialog)).toBeEnabled();
+  await moveButton(dialog).click();
+  await expect.poll(async () => (await savedClocks(page)).trip.cameraClocks).toEqual([{ camera, offsetMinutes: 60 }]);
+  expect(cameraPhotos(await savedClocks(page), camera).map((p) => p.time.instant)).toEqual(["11:11", "11:14", "11:17", "11:20", "11:23"].map(utc3));
+});
+
+// "Which photos count": "the counts on a row and in the dialog ... use only its photos with a time
+// from the photo; 'Camera clocks…' counts all the photos naming the camera"; "Photos ... whose time
+// came from the file, are never corrected". clock-sony-file-time.jpg names the SONY but has no
+// capture time: its time is the file's, 18:00.
+test("a camera photo whose time came from the file is left out of the row's and the dialog's counts, but counted in the list of camera clocks", async ({ page }) => {
+  await importClockFixtures(page, [...phoneFiles, ...sonyFiles, "clock-sony-file-time.jpg"]);
+  const fileTime = cameraPhotos(await savedClocks(page), camera).find((p) => p.timeSource === "file");
+  expect(fileTime?.time.instant).toBe(utc3("18:00"));
+
+  await openTodo(page);
+  const row = cameraRow(page);
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText("5 photos");
+  await expect(row).not.toContainText("6 photos");
+  await expect(row).toContainText(rowSentence);
+  await correctButton(row).click();
+  const dialog = correction(page);
+  await expect(moveButton(dialog)).toHaveText("Move 5 photos");
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await backToTrip(page);
+
+  await openCameraClocks(page);
+  await expect(cameraChoice(page, camera)).toContainText("6 photos");
+  await cameraChoice(page, camera).click();
+  await expect(moveButton(correction(page))).toHaveText("Move 5 photos");
+  await moveButton(correction(page)).click();
+  await expect.poll(async () => (await savedClocks(page)).trip.cameraClocks).toEqual([{ camera, offsetMinutes: 60 }]);
+  // The photo with the file's time stays where it was.
+  const after = cameraPhotos(await savedClocks(page), camera).find((p) => p.id === fileTime?.id);
+  expect(after?.time).toEqual(fileTime?.time);
+  expect(after?.logId).toBe(fileTime?.logId);
+});
+
+// "all of it waits while the trip has work running". A save held on its way to the disk is work
+// running: first the to-do list's gap, then the correction's own save.
+test("the camera's row, the list's cameras and 'Move N photos' wait while a save of the trip is being written", async ({ page }) => {
+  await installWriteGate(page);
+  // gps-zeroed.jpg has no place, so the list has its "Group photos taken within" to change.
+  await importClockFixtures(page, [...phoneFiles, ...sonyFiles, "gps-zeroed.jpg"]);
+  await openTodo(page);
+  const row = cameraRow(page);
+  await expect(correctButton(row)).toBeEnabled();
+  await expect(rightButton(row)).toBeEnabled();
+
+  await holdWrites(page);
+  await gapControl(page).getByRole("radio", { name: "30 min", exact: true }).click();
+  await expect(correctButton(row)).toBeDisabled();
+  await expect(rightButton(row)).toBeDisabled();
+  await backToTrip(page);
+  await openCameraClocks(page);
+  await expect(cameraChoice(page, camera)).toBeDisabled();
+  await expect(cameraChoice(page, phone)).toBeDisabled();
+  await releaseWrites(page);
+  await expect(cameraChoice(page, camera)).toBeEnabled();
+
+  await cameraChoice(page, camera).click();
+  const dialog = correction(page);
+  await expect(moveButton(dialog)).toBeEnabled();
+  await holdWrites(page);
+  await moveButton(dialog).click();
+  await expect(dialog).toBeVisible();
+  await expect(moveButton(dialog)).toBeDisabled();
+  await releaseWrites(page);
+  await expect(dialog).toHaveCount(0);
+  await expect.poll(async () => (await savedClocks(page)).trip.cameraClocks).toEqual([{ camera, offsetMinutes: 60 }]);
+});
+
+// "The reference is offered no suggestion, but its clock can still be corrected from 'Camera
+// clocks…'"; "The reference says 'the clock the others are compared to' ...; the reference shows
+// its correction too, when it has one."
+test("the phone, the reference, is corrected by typing a real time, and the list then shows its correction", async ({ page }) => {
+  await importClockFixtures(page, [...phoneFiles, ...sonyFiles]);
+  const dialog = await openCorrectionFromList(page, phone);
+  await expect(dialog).toContainText(phone);
+  await expect(dialog).not.toContainText("suggest this camera");
+  await expect(useButton(dialog)).toHaveCount(0);
+  await expect(dialog).toContainText("Type the real time of one of its photos");
+  await expect(amount(dialog)).toHaveText("0 h 00 min");
+  await expect(moveButton(dialog)).toHaveText("Move 8 photos");
+  await expect(moveButton(dialog)).toBeDisabled();
+  await expect(dialog.getByLabel("Date", { exact: true })).toHaveValue("2026-10-03");
+  const time = dialog.getByLabel("Time", { exact: true });
+  await expect(time).toHaveValue("09:45");
+
+  await time.fill("09:50");
+  await expect(amount(dialog)).toHaveText("0 h 05 min");
+  expect(await isOn(direction(dialog, "Behind"))).toBe(true);
+  await expect(dialog).toContainText("Sat 3 Oct 09:45 → 09:50");
+  await moveButton(dialog).click();
+  await expect.poll(async () => (await savedClocks(page)).trip.cameraClocks).toEqual([{ camera: phone, offsetMinutes: 5 }]);
+
+  await showCameraClocks(page);
+  const choices = clocksList(page).getByRole("button", { name: /^(Google Pixel 8|SONY ILCE-6000)\b/ });
+  await expect(choices.nth(0)).toContainText(phone);
+  await expect(cameraChoice(page, phone)).toContainText("the clock the others are compared to");
+  await expect(cameraChoice(page, phone)).toContainText("+0 h 05 min");
+  await shot(page, "camera-clock-reference-corrected.png");
+});
+
+// "A camera all of whose photos have a time from the file is still listed, but has no first photo
+// and nothing to move."
+test("a camera whose only photo has a time from the file is listed, and its correction has nothing to move", async ({ page }) => {
+  await importClockFixtures(page, ["clock-sony-file-time.jpg"]);
+  await openCameraClocks(page);
+  await expect(cameraChoice(page, camera)).toContainText("1 photo");
+  await expect(cameraChoice(page, camera)).toContainText("clock not corrected");
+  await cameraChoice(page, camera).click();
+  const dialog = correction(page);
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText(camera);
+  // No first photo to show before and after.
+  await expect(dialog).not.toContainText("→");
+  await expect(enabledMove(dialog)).toHaveCount(0);
+  // Whatever the amount, nothing moves.
+  const more = stepper(dialog, "More hours");
+  if (await more.isVisible()) await more.click();
+  await expect(enabledMove(dialog)).toHaveCount(0);
+  expect((await savedClocks(page)).trip.cameraClocks ?? []).toEqual([]);
+});
+
+// "a − that would go below 0 h 00 min is disabled": at 0 h 30 min, one hour fewer would.
+test("at 0 h 30 min the hours' − is disabled and the minutes' − is not", async ({ page }) => {
+  await cameraOnlyTrip(page);
+  const dialog = await openCorrectionFromList(page, camera);
+  await expect(amount(dialog)).toHaveText("0 h 00 min");
+  for (let i = 0; i < 6; i++) await stepper(dialog, "More minutes").click();
+  await expect(amount(dialog)).toHaveText("0 h 30 min");
+  await expect(stepper(dialog, "Fewer hours")).toBeDisabled();
+  await expect(stepper(dialog, "Fewer minutes")).toBeEnabled();
+  await expect(stepper(dialog, "More hours")).toBeEnabled();
+  await stepper(dialog, "More hours").click();
+  await expect(amount(dialog)).toHaveText("1 h 30 min");
+  await expect(stepper(dialog, "Fewer hours")).toBeEnabled();
+});
+
+// "read on the clock of the photo's zone": the device here is in New York, the photos' zone is the
+// trip's, Asia/Taipei, so a time read on the device's clock would be twelve hours off.
+test.describe("on a device in another zone than the photos'", () => {
+  test.use({ timezoneId: "America/New_York" });
+
+  test("the typed real time is read on the photo's zone, not the device's", async ({ page }) => {
+    await importClockFixtures(page, sonyFiles.slice(0, 3));
+    const dialog = await openCorrectionFromList(page, camera);
+    const date = dialog.getByLabel("Date", { exact: true });
+    const time = dialog.getByLabel("Time", { exact: true });
+    await expect(date).toHaveValue("2026-10-03");
+    await expect(time).toHaveValue("10:11");
+    await time.fill("11:11");
+    await expect(amount(dialog)).toHaveText("1 h 00 min");
+    expect(await isOn(direction(dialog, "Behind"))).toBe(true);
+    await expect(dialog).toContainText("Sat 3 Oct 10:11 → 11:11");
+    await moveButton(dialog).click();
+    await expect.poll(async () => (await savedClocks(page)).trip.cameraClocks).toEqual([{ camera, offsetMinutes: 60 }]);
+    expect(cameraPhotos(await savedClocks(page), camera).map((p) => p.time.instant)).toEqual(["11:11", "11:14", "11:17"].map(utc3));
+  });
 });
