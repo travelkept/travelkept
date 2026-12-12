@@ -7,4 +7,9 @@ export interface Folder {
   write(path: string, data: Blob): Promise<void>;
   /** Removes a file, or a folder with everything in it. Nothing there is not an error. */
   remove(path: string): Promise<void>;
+  /**
+   * Renames a file within its folder (`to` is the same folder's path), moving no data
+   * (spec/trip-format.md, "Names follow edits"). Nothing at `from` is not an error.
+   */
+  rename(from: string, to: string): Promise<void>;
 }
