@@ -37,12 +37,15 @@ export function FindPoints({ contents, controls, working, onApply, onClose }: {
   const panel = useRef<HTMLElement>(null);
   const rows = useMemo(() => placesToFind(contents), [contents]);
   const [step, setStep] = useState<Step>({ kind: "list" });
+  // The accepted points are being saved: the sheet stays until the save ends, by Close or Escape alike.
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
+    if (saving) return;
     const close = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
     document.addEventListener("keydown", close);
     return () => { document.removeEventListener("keydown", close); };
-  }, [onClose]);
+  }, [onClose, saving]);
 
   return (
     <section ref={panel} className="add-place find-points-sheet" role="dialog" aria-labelledby={titleId}>
@@ -67,6 +70,8 @@ export function FindPoints({ contents, controls, working, onApply, onClose }: {
           controls={controls}
           panel={panel}
           working={working}
+          saving={saving}
+          onSaving={setSaving}
           onApply={onApply}
           // Counted from the rows as they were before the save, which takes the added ones off the list.
           onDone={(added) => { setStep({ kind: "done", added, left: rows.length - added }); }}
@@ -204,20 +209,21 @@ function AnswerStep({ rows, working, copied, onBack, onCheck, onClose }: {
 }
 
 /** The check, one point at a time; the points accepted are kept here until the last, and applied at once. */
-function Check({ points, rows, contents, controls, panel, working, onApply, onDone, onClose }: {
+function Check({ points, rows, contents, controls, panel, working, saving, onSaving, onApply, onDone, onClose }: {
   points: readonly FoundPoint[];
   rows: readonly ToFindRow[];
   contents: TripContents;
   controls: ScreenControls;
   panel: RefObject<HTMLElement | null>;
   working: boolean;
+  saving: boolean;
+  onSaving: (saving: boolean) => void;
   onApply: (accepted: AcceptedPoint[]) => Promise<boolean>;
   onDone: (added: number) => void;
   onClose: () => void;
 }) {
   const [index, setIndex] = useState(0);
   const [accepted, setAccepted] = useState<AcceptedPoint[]>([]);
-  const [saving, setSaving] = useState(false);
   const point = points[index];
   const row = rows.find((r) => r.id === point?.row);
   if (!point || !row) return null;
@@ -234,11 +240,11 @@ function Check({ points, rows, contents, controls, panel, working, onApply, onDo
       onDone(0);
       return;
     }
-    setSaving(true);
+    onSaving(true);
     const saved = await onApply(next);
     // A save that failed has been reported and leaves the trip as it was: the last point is asked again.
+    onSaving(false);
     if (saved) onDone(next.length);
-    else setSaving(false);
   };
 
   return (
