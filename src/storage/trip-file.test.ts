@@ -449,6 +449,80 @@ describe("cameras and their clocks", () => {
   });
 });
 
+// spec/trip-format.md, "trip.json": a log keeps "the place to find if it has no place (`toFind`:
+// its name, and its area if any; a log with both a place and a place to find, as an older app can
+// write by giving it a place, is read as having the place only, and an empty name as no place to
+// find)"; spec/features/map.md, "Places without a point".
+describe("a log's place to find", () => {
+  const finding: TripContents = {
+    ...contents,
+    logs: [
+      contents.logs[0] as TripContents["logs"][number],
+      { id: "log-2" as LogId, tripId, time: { ...at, zone: tokyo, zoneSource: "trip" }, createdAt: Date.UTC(2026, 10, 1), toFind: { name: "Kissa Master", area: "Arashiyama" } },
+      { id: "log-3" as LogId, tripId, time: at, createdAt: Date.UTC(2026, 10, 1), toFind: { name: "Tofu stall" } },
+    ],
+    photos: [photo],
+  };
+  const findingFile: TripFile = { contents: finding, unknown: new Map() };
+  const written = () => JSON.parse(writeTripFile(findingFile)) as Json;
+  const logAt = (json: Json, i: number) => (json.logs as Json[])[i] ?? {};
+  /** Writes the trip with places to find, lets `edit` change the JSON, and reads it back. */
+  function roundTripFinding(edit: (json: Json) => void) {
+    const json = written();
+    edit(json);
+    return readTripFile(JSON.stringify(json));
+  }
+  const readLog = (result: ReturnType<typeof readTripFile>, i: number) => {
+    if (!result.ok) throw new Error(result.detail);
+    return result.file.contents.logs[i];
+  };
+
+  it("is written with its name and area, and read back", () => {
+    const json = written();
+    expect(logAt(json, 1).toFind).toEqual({ name: "Kissa Master", area: "Arashiyama" });
+    expect(logAt(json, 2).toFind).toEqual({ name: "Tofu stall" });
+    expect(readTripFile(writeTripFile(findingFile))).toEqual({ ok: true, file: findingFile });
+  });
+
+  it("is not written for a log without one", () => {
+    expect(logAt(written(), 0)).not.toHaveProperty("toFind");
+  });
+
+  it("reads an empty name as no place to find", () => {
+    const log = readLog(roundTripFinding((j) => Object.assign(logAt(j, 1), { toFind: { name: "", area: "Arashiyama" } })), 1);
+    expect(log).not.toHaveProperty("toFind");
+  });
+
+  it("reads an empty area as none", () => {
+    const log = readLog(roundTripFinding((j) => Object.assign(logAt(j, 1), { toFind: { name: "Kissa Master", area: "" } })), 1);
+    expect(log?.toFind).toEqual({ name: "Kissa Master" });
+  });
+
+  it("is dropped from a log that also has a place, the place kept", () => {
+    const log = readLog(roundTripFinding((j) => Object.assign(logAt(j, 0), { toFind: { name: "Nara Park" } })), 0);
+    expect(log?.placeId).toBe("place-1");
+    expect(log).not.toHaveProperty("toFind");
+  });
+
+  it("keeps what a newer app added to it when written back", () => {
+    const read = roundTripFinding((j) => Object.assign(logAt(j, 1).toFind as Json, { hint: "near the bamboo grove" }));
+    if (!read.ok) throw new Error(read.detail);
+    expect(read.file.contents).toEqual(finding);
+    expect((logAt(JSON.parse(writeTripFile(read.file)) as Json, 1).toFind as Json).hint).toBe("near the bamboo grove");
+  });
+
+  it.each<[string, (json: Json) => void, string]>([
+    ["a place to find that is not an object", (j) => Object.assign(logAt(j, 1), { toFind: "Kissa Master" }), "logs[1].toFind"],
+    ["a place to find that is a list", (j) => Object.assign(logAt(j, 1), { toFind: ["Kissa Master"] }), "logs[1].toFind"],
+    ["a name that is not text", (j) => Object.assign(logAt(j, 1), { toFind: { name: 7 } }), "logs[1].toFind.name"],
+    ["an area that is not text", (j) => Object.assign(logAt(j, 1), { toFind: { name: "Kissa Master", area: 3 } }), "logs[1].toFind.area"],
+  ])("refuses %s, naming the field", (_, edit, field) => {
+    const result = roundTripFinding(edit);
+    expect(result).toMatchObject({ ok: false, reason: "invalid" });
+    expect(result.ok ? "" : result.detail).toContain(field);
+  });
+});
+
 describe("photo file names", () => {
   it("start with the local time and end with the start of the hash", () => {
     expect(photoBaseName(photo)).toBe("2026-10-22_13-21-19_3f9a1c2e04d7");
@@ -500,6 +574,7 @@ const tripContents: fc.Arbitrary<TripContents> = fc
         createdAt: time.map((t) => t.instant),
         description: fc.option(fc.string(), { nil: undefined }),
         placeIndex: fc.nat(),
+        toFind: fc.option(fc.record({ name: fc.stringMatching(/^[A-Za-z](?:[A-Za-z ]{0,9}[A-Za-z])?$/), area: fc.option(fc.stringMatching(/^[A-Za-z](?:[A-Za-z ]{0,9}[A-Za-z])?$/), { nil: undefined }) }), { nil: undefined }),
         todo: fc.option(fc.subarray(["no-place" as const, "time-from-file" as const], { minLength: 1 }), { nil: undefined }),
         timeSetByUser: fc.boolean(),
         placeSetByUser: fc.boolean(),
@@ -523,13 +598,15 @@ const tripContents: fc.Arbitrary<TripContents> = fc
   .map(({ name, homeZone, unplacedGapMinutes, places, logs, photos }) => ({
     trip: { id: tripId, name, homeZone, ...(unplacedGapMinutes !== undefined && { unplacedGapMinutes }) },
     places: places.map(({ name: placeName, ...p }) => ({ ...p, id: p.id as PlaceId, tripId, ...(placeName !== undefined && { name: placeName }) })),
-    logs: logs.map(({ placeIndex, description, todo, timeSetByUser, placeSetByUser, photosSetByUser, ...l }) => {
+    logs: logs.map(({ placeIndex, description, toFind, todo, timeSetByUser, placeSetByUser, photosSetByUser, ...l }) => {
       const place = places.length > 0 ? places[placeIndex % places.length] : undefined;
       return {
         ...l,
         id: l.id as LogId,
         tripId,
         ...(place && { placeId: place.id as PlaceId }),
+        // A log has a place or a place to find, never both (spec/concepts.md, "Invariants").
+        ...(!place && toFind && { toFind: { name: toFind.name, ...(toFind.area !== undefined && { area: toFind.area }) } }),
         ...(description !== undefined && { description }),
         ...(todo !== undefined && { todo }),
         ...(timeSetByUser && { timeSetByUser: true as const }),
