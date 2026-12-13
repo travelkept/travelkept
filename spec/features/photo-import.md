@@ -231,12 +231,15 @@ Import ends by saying what happened, not with a silent result.
   - photos whose place was estimated, until the user confirms it;
   - places an import made that have candidates to choose a name from, until the place has a name;
   - cameras whose clock may be wrong, until the user corrects the clock or says it is right
-    ("Correcting a camera's clock").
+    ("Correcting a camera's clock");
+  - places with a name but no point, written by hand, until they get one ([map.md](map.md),
+    "Places without a point").
 
   The list is grouped by reason, so photos that need the same kind of fix are dealt with
   together. Each row is a log, except in "Name places", where each row is a place, asked about
   once however many visits it has, with the photos of all its logs and its first visit's day and
-  time, and in "Camera clock may be wrong", where each row is a camera. A row shows its photos large enough to recognise (up to four tiles in one square, the
+  time, in "Camera clock may be wrong", where each row is a camera, and in "Places to find", where each
+  row is a place to find, its logs together. A row shows its photos large enough to recognise (up to four tiles in one square, the
   fourth saying "+N" when there are more, so every row is the same height), its day and time, and why it is
   there in words, never only as a badge, in the words of the group it is in (a log on the list for two reasons shows in both groups, each with its own reason): photos whose
   coordinates the device stripped say so in the "no place" group, in the words of the summary's
@@ -308,6 +311,10 @@ where the list is for reading, and all of it waits while the trip has work runni
   page and in the summary alike, whatever other reasons the log is on the list for. A log written
   by hand at such a place is never marked ("Marks in the timeline"), and a place to name with no
   photos at it is not on the list.
+- **Places to find.** The group's heading counts its rows ("Places to find · 6"); its logs count in
+  the to-do count like any other. It offers "Find points with an assistant" ([map.md](map.md),
+  "Finding points with an assistant"); a row's log also leaves the group when it is given a place
+  in its edit form.
 - A log on the list for two reasons still shows in both groups, and dealing with one leaves the
   other.
 

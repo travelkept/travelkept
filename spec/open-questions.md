@@ -142,13 +142,17 @@ When an item is settled, remove it from here and record the outcome in that spec
   Amap's (against "No server", [platform.md](platform.md); the link would pass through it).
   Whether the friction is worth that, and whether a share target (the installed app receiving
   what another app shares) helps.
-- [ ] **A list of places in and out.** For places search cannot find, or many at once: export a
-  list of the trip's places that need a point (name, address, area, date) with instructions an AI
-  assistant with web search can follow (as a skill or a prompt for Claude, ChatGPT or Gemini),
-  and import the list it returns, each place confirmed on the map before it is applied, since an
-  assistant can make up a plausible point. The same import could read a Google Takeout export of
-  saved places (GeoJSON, with points) or a list from a guide. Open: the list's format, how the
-  user is told that the list goes to the assistant's company, and how each point is checked.
+- [ ] **Correcting a place to find.** A place to find's name and area cannot be corrected, nor
+  the place to find dropped, short of giving its log a place; a wrong one stays on the to-do list
+  ([map.md](features/map.md), "Places without a point"). Whether the edit form offers both.
+- [ ] **More of finding points with an assistant.** Decided December 2026: the list is copied
+  and pasted, and each point checked one at a time ([map.md](features/map.md), "Finding points
+  with an assistant"). Still open: sharing or downloading the list instead of copying it; checking
+  all points at once for a trusted source such as Takeout; a skill for an assistant instead of
+  instructions in the text; a photo log with no place also given a name to find; whether one
+  row for the same name and area merges two different branches of a chain (an "Ichiran" on Day 1
+  and Day 5 become one place); and reading a list from a guide. The list sends name, area and
+  date, and no address: an address shared beside a link becomes the area.
 - [ ] **Links from other map apps.** Only Google Maps and Amap links are read ([map.md](features/map.md),
   "Adding a place"). Apple Maps' links may carry a point (`ll=`); what its app shares today, and
   whether to read it, is to be checked on an iPhone.
