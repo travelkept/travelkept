@@ -735,6 +735,7 @@ test("the edit form shows the place to find, and giving the log a place there ta
   const form = await openEdit(page, "stall", "Tofu stall");
   await expect(placeButton(form)).toContainText("Tofu stall");
   await expect(placeButton(form)).toContainText(noPoint);
+  await shot(page, "places-to-find-edit-form.png");
   await placeButton(form).click();
   await choice(page, "Arashiyama Station").click();
   await save(form);
@@ -760,4 +761,5 @@ test("the demo shows its places to find for reading, with nothing to do about th
   await expect(findRows(page).first()).toContainText(noPoint);
   await expect(findButton(page)).toHaveCount(0);
   await expect(findGroup(page).getByRole("button", { name: "Give it a place", exact: true })).toHaveCount(0);
+  await shot(page, "places-to-find-demo-todo.png");
 });
