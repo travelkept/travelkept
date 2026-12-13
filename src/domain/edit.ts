@@ -110,7 +110,8 @@ export function editLog(contents: TripContents, edit: LogEdit, ids: { newPlace: 
 
   // The source log itself.
   let next: Log = source;
-  if (newPlaceId !== undefined) next = { ...withoutReason(next, "no-place"), placeId: newPlaceId, placeSetByUser: true };
+  // A log has a place or a place to find, never both: giving it a place drops the place to find.
+  if (newPlaceId !== undefined) next = { ...omit(withoutReason(next, "no-place"), "toFind"), placeId: newPlaceId, placeSetByUser: true };
   if (edit.description !== undefined && edit.description !== (source.description ?? "")) {
     const rest = omit(next, "description");
     next = edit.description === "" ? rest : { ...rest, description: edit.description };
@@ -139,6 +140,8 @@ export function editLog(contents: TripContents, edit: LogEdit, ids: { newPlace: 
         time: earliest(own.filter((p) => move.photoIds.includes(p.id))).time,
         createdAt: now,
         ...(placeId !== undefined && { placeId }),
+        // Still a place to find, so the new log joins the same row of the to-do list.
+        ...(placeId === undefined && source.toFind && { toFind: source.toFind }),
         // The user's decision about the place goes with the photos split off.
         ...(placeId !== undefined && next.placeSetByUser && { placeSetByUser: true as const }),
         ...(placeId === undefined && (source.todo ?? []).includes("no-place") && { todo: ["no-place" as const] }),

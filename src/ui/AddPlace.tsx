@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import {
   defaultLogTime, matchingPlace, outsideTrip, readPlaceInput, searchBias, timeline,
-  type LocalTime, type PlaceCandidate, type PlaceId, type TripContents, type Zone,
+  type LocalTime, type PlaceCandidate, type PlaceId, type PlaceToFind, type TripContents, type Zone,
 } from "../domain";
 import type { PlaceResult, PlaceSearch, ReverseGeocoder } from "../providers";
 import { ErrorDetails, ErrorNotice, errorReport, type ErrorReport } from "./ErrorNotice";
@@ -30,6 +30,18 @@ export interface AddedPlace {
   place: PlaceCandidate;
   asNewPlace: boolean;
   time: LocalTime;
+}
+
+/** What confirming "Add without a point" adds: the place to find, and the log's time. */
+export interface AddedToFind {
+  toFind: PlaceToFind;
+  time: LocalTime;
+}
+
+/** A name to write down without a point, and the area shared beside it, if any. */
+interface ToFindStart {
+  name: string;
+  area: string;
 }
 
 /** A place picked or read, with the line that places it on the confirm step. */
@@ -98,7 +110,7 @@ const isAbort = (e: unknown) => e instanceof Error && e.name === "AbortError";
  * name and the log's date and time. A sheet on a phone, over the timeline on a desktop, so the
  * map behind shows where the place is.
  */
-export function AddPlace({ contents, controls, services, at, onAdd, onClose }: {
+export function AddPlace({ contents, controls, services, at, onAdd, onAddToFind, onClose }: {
   contents: TripContents;
   controls: ScreenControls;
   services: PlaceServices;
@@ -106,6 +118,8 @@ export function AddPlace({ contents, controls, services, at, onAdd, onClose }: {
   at?: LatLng | undefined;
   /** Adds the place's log and saves the trip; failures are reported by the caller. */
   onAdd: (added: AddedPlace) => Promise<void>;
+  /** Adds a log with a place to find and saves the trip; failures are reported by the caller. */
+  onAddToFind: (added: AddedToFind) => Promise<void>;
   onClose: () => void;
 }) {
   const titleId = useId();
@@ -115,6 +129,8 @@ export function AddPlace({ contents, controls, services, at, onAdd, onClose }: {
   const choices = useRef(0);
   const [chosen, setChosen] = useState<(Chosen & { key: number }) | undefined>(() => at && { ...pickedPoint(at, ""), key: 0 });
   const choose = (next: Chosen) => { setChosen({ ...next, key: ++choices.current }); };
+  // "Add without a point": the step that writes a name down with no point.
+  const [withoutPoint, setWithoutPoint] = useState<ToFindStart>();
   // Kept here rather than in the field step, so Back finds the field as the user left it.
   const [input, setInput] = useState<FieldText>({ text: "", pasted: false });
   // Picking a point on the map from the field step; the field stays as it was underneath.
@@ -168,7 +184,22 @@ export function AddPlace({ contents, controls, services, at, onAdd, onClose }: {
     <section ref={panel} className={`add-place${picking ? " picking" : ""}`} role="dialog" aria-labelledby={titleId}>
       <div className="sheet-handle" aria-hidden="true" />
       <h2 id={titleId}>Add a place</h2>
-      {chosen
+      {withoutPoint
+        ? (
+          <WithoutPoint
+            start={withoutPoint}
+            contents={contents}
+            controls={controls}
+            onAdd={onAddToFind}
+            // Back to the field as it was, asked again, as from the confirm step.
+            onBack={() => {
+              setInput({ text: input.text, pasted: false });
+              setWithoutPoint(undefined);
+            }}
+            onCancel={onClose}
+          />
+        )
+        : chosen
         ? (
           <Confirm
             key={chosen.key}
@@ -206,6 +237,7 @@ export function AddPlace({ contents, controls, services, at, onAdd, onClose }: {
                 pickLost={pickLost}
                 onInput={setInput}
                 onChoose={choose}
+                onWithoutPoint={setWithoutPoint}
                 onPick={canPick ? startPicking : undefined}
                 onCancel={onClose}
               />
@@ -216,7 +248,7 @@ export function AddPlace({ contents, controls, services, at, onAdd, onClose }: {
   );
 }
 
-function Find({ contents, controls, services, input, pickLost, onInput, onChoose, onPick, onCancel }: {
+function Find({ contents, controls, services, input, pickLost, onInput, onChoose, onWithoutPoint, onPick, onCancel }: {
   contents: TripContents;
   controls: ScreenControls;
   services: PlaceServices;
@@ -225,6 +257,8 @@ function Find({ contents, controls, services, input, pickLost, onInput, onChoose
   pickLost: boolean;
   onInput: (input: FieldText) => void;
   onChoose: (chosen: Chosen) => void;
+  /** Goes on to write the name down without a point. */
+  onWithoutPoint: (start: ToFindStart) => void;
   /** Starts picking the point on the map; undefined where the map cannot be picked on. */
   onPick: (() => void) | undefined;
   onCancel: () => void;
@@ -289,7 +323,11 @@ function Find({ contents, controls, services, input, pickLost, onInput, onChoose
   // A short link can be opened in a new tab on a desktop, where its full link can then be copied
   // from the address bar. On a phone it opens the map app, which gives no full link to copy.
   const canOpenLinks = controls.arrangement === "list";
-  const address = read.kind === "search" ? read.address : undefined;
+  const address = read.kind === "search" || read.kind === "no-position" ? read.address : undefined;
+  // A name with nothing to pick: a search that found nothing or failed, offline, or a link with no
+  // point that has a name beside it. A short link alone and a link not read hold no name.
+  const nothingToPick = shown?.kind === "failed" || shown?.kind === "offline" || (shown?.kind === "results" && shown.results.length === 0);
+  const toFindName = read.kind === "no-position" ? read.name : read.kind === "search" && nothingToPick && read.text !== "" ? read.text : undefined;
 
   return (
     <>
@@ -360,6 +398,9 @@ function Find({ contents, controls, services, input, pickLost, onInput, onChoose
       {pickLost && <p className="add-place-note">The map couldn't load, so a point can't be picked on it. A full map link or coordinates still work.</p>}
       <div className="summary-actions">
         <button type="button" className="secondary" onClick={onCancel}>Cancel</button>
+        {toFindName !== undefined && (
+          <button type="button" className="secondary" onClick={() => { onWithoutPoint({ name: toFindName, area: address ?? "" }); }}>Add without a point</button>
+        )}
         {/* NOTE: pasting coordinates is the way to place a point without a pointer (spec/features/map.md). */}
         {onPick && <button type="button" className="secondary" onClick={onPick}>Pick on the map</button>}
       </div>
@@ -480,6 +521,75 @@ function Confirm({ chosen, contents, controls, panel, services, onAdd, onMove, o
           <button type="button" className="secondary" disabled={saving} onClick={() => { setAsNewOf(match.place.id); }}>Add as a new place</button>
         )}
         <button type="button" className="primary" disabled={saving || !time} onClick={add}>{outside ? "Add anyway" : "Add"}</button>
+      </div>
+    </>
+  );
+}
+
+/**
+ * "Add without a point" (spec/features/map.md, "Adding a place without a point"): the confirm
+ * step with no point and nothing on the map. The name is required, the area helps to find it later,
+ * and the date and time are read in the trip's home zone, since there is no point to read a zone from.
+ */
+function WithoutPoint({ start, contents, controls, onAdd, onBack, onCancel }: {
+  start: ToFindStart;
+  contents: TripContents;
+  controls: ScreenControls;
+  onAdd: (added: AddedToFind) => Promise<void>;
+  onBack: () => void;
+  onCancel: () => void;
+}) {
+  const zone = contents.trip.homeZone;
+  const [name, setName] = useState(start.name);
+  const [area, setArea] = useState(start.area);
+  const [inputs, setInputs] = useState(() => inputsAt(defaultLogTime(contents, controls.current, Date.now()), zone));
+  const [saving, setSaving] = useState(false);
+  const nameId = useId(), areaId = useId(), dateId = useId(), timeId = useId();
+
+  const instant = instantOf(inputs.date, inputs.time, zone);
+  const time: LocalTime | undefined = instant === undefined ? undefined : { instant, zone, zoneSource: "trip" };
+  const outside = time && outsideTrip(contents, time);
+  const named = name.trim() !== "";
+
+  const add = () => {
+    if (!time || !named) return;
+    setSaving(true);
+    const where = area.trim();
+    void onAdd({ toFind: { name: name.trim(), ...(where !== "" && { area: where }) }, time }).finally(() => { setSaving(false); });
+  };
+
+  return (
+    <>
+      <div className="add-place-row">
+        <label htmlFor={nameId}>Name</label>
+        <input id={nameId} autoFocus value={name} onChange={(e) => { setName(e.target.value); }} />
+      </div>
+      <div className="add-place-row">
+        <label htmlFor={areaId}>Area</label>
+        <input id={areaId} value={area} placeholder="Town or district, so it can be found" onChange={(e) => { setArea(e.target.value); }} />
+      </div>
+      <div className="add-place-when">
+        <div className="add-place-row">
+          <label htmlFor={dateId}>Date</label>
+          <input id={dateId} type="date" value={inputs.date} onChange={(e) => { setInputs({ ...inputs, date: e.target.value }); }} />
+        </div>
+        <div className="add-place-row">
+          <label htmlFor={timeId}>Time</label>
+          <input id={timeId} type="time" value={inputs.time} onChange={(e) => { setInputs({ ...inputs, time: e.target.value }); }} />
+        </div>
+      </div>
+      <p className="field-note">{formatZone(zone, instant ?? Date.now())}</p>
+      {outside && (
+        <p className="add-place-note">
+          {outside.side === "after"
+            ? `This is ${String(outside.days)} ${plural(outside.days, "day", "days")} after the trip's last day, so a new day is added at the end.`
+            : `This is ${String(outside.days)} ${plural(outside.days, "day", "days")} before Day 1, so the days are numbered again from it.`}
+        </p>
+      )}
+      <div className="summary-actions">
+        <button type="button" className="secondary" disabled={saving} onClick={onBack}>Back</button>
+        <button type="button" className="secondary" onClick={onCancel}>Cancel</button>
+        <button type="button" className="primary" disabled={saving || !time || !named} onClick={add}>{outside ? "Add anyway" : "Add"}</button>
       </div>
     </>
   );

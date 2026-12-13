@@ -107,7 +107,10 @@ export function LogEditForm({ card, contents, draft, update, picking, onPick, mo
       <div className="field">
         <span className="field-label">Place</span>
         <button type="button" className="place-button" onClick={() => { setDialog("place"); }}>
-          <span className="place-name">{place.name ?? "No place"}</span>{" "}
+          <span className="place-text">
+            <span className="place-name">{place.name ?? place.toFind?.name ?? "No place"}</span>
+            {place.toFind && <span className="no-point">No point on the map</span>}
+          </span>{" "}
           <span className="place-change">Change</span>
         </button>
         {place.name !== undefined && (
@@ -226,7 +229,7 @@ export function LogEditForm({ card, contents, draft, update, picking, onPick, mo
       {dialog === "move" && (
         <MovePhotos
           count={selected.size}
-          newAt={place.name}
+          newAt={place.name ?? place.toFind?.name}
           targets={moveTargets}
           onChoose={(to) => {
             const photoIds = card.photos.filter((p) => selected.has(p.id)).map((p) => p.id);

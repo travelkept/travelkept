@@ -13,6 +13,12 @@ export function plural(n: number, one: string, many: string): string {
   return n === 1 ? one : many;
 }
 
+/** "120 m", "1.4 km": how far apart two points are, in whole metres under a kilometre. */
+export function formatDistance(meters: number): string {
+  const whole = Math.round(meters);
+  return whole < 1000 ? `${String(whole)} m` : `${(whole / 1000).toFixed(1)} km`;
+}
+
 /** "Thu 1 Oct" for a one-day span, "Thu 1 Oct – Sat 3 Oct" otherwise. */
 export function formatSpan(first: LocalDate, last: LocalDate): string {
   return first === last ? formatDate(first) : `${formatDate(first)} – ${formatDate(last)}`;

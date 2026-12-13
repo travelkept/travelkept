@@ -2,11 +2,11 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { UpdateSource } from "../platform";
 import type { ListedTrip } from "../storage";
 import "./app.css";
-import { ReadOnlyCameraClocks } from "./CameraClock";
+import { DemoTrip } from "./DemoTrip";
 import { Device, type DeviceServices } from "./Device";
 import { ErrorNotice, errorReport, type ErrorReport } from "./ErrorNotice";
 import { MapContext, type MapSetup } from "./TripMap";
-import { TripScreen, type TripView } from "./TripScreen";
+import type { TripView } from "./TripScreen";
 import { UpdateNotice, type Track } from "./UpdateNotice";
 import { useCancelFileDrops } from "./use-file-drop";
 
@@ -78,8 +78,7 @@ export function App({ start, updates, map }: { start: Start; updates: UpdateSour
     case "demo":
       return (
         <MapContext value={mapEnv}>
-          {/* The demo's made-up photos name no camera, so its list of cameras is empty. */}
-          <TripScreen trip={start.trip} menu={<ReadOnlyCameraClocks cameras={[]} />} />
+          <DemoTrip trip={start.trip} />
           {notices}
         </MapContext>
       );

@@ -94,6 +94,8 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 .mark-estimated { background: rgba(255, 255, 255, 0.92); color: #0f766e; }
 /* A photo placed by estimate, on a card's count, a thumbnail and the shown photo's tag. */
 .estimate-ring { flex-shrink: 0; fill: none; stroke: #0f766e; stroke-width: 2.5; stroke-dasharray: 3 3; }
+.no-point { font-size: 12px; font-weight: 600; opacity: 0.85; }
+.place-text .no-point { color: var(--muted); opacity: 1; font-weight: 400; }
 .mark-todo { background: var(--shift-bg); color: var(--shift-ink); }
 .shift { font-size: 11px; font-weight: 600; color: var(--shift-ink); background: var(--shift-bg); border-radius: 6px; padding: 1px 6px; }
 
@@ -247,6 +249,9 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 .todo-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .todo-day { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
 .todo-time { font-size: 15px; font-weight: 600; }
+.todo-intro { margin: 0; font-size: 13px; line-height: 1.4; color: var(--muted); }
+.find-points { align-self: flex-start; min-height: 40px; padding: 0 16px; }
+.todo-find-name { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
 .todo-why { font-size: 13px; line-height: 1.4; color: var(--muted); }
 
 /* The summary an import opens with: a sheet from the bottom on a phone. */
@@ -483,6 +488,7 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 .edit-form textarea { width: 100%; resize: vertical; }
 .place-button { display: flex; align-items: center; justify-content: space-between; gap: 12px; box-sizing: border-box; width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); text-align: left; cursor: pointer; }
 .place-name { font-weight: 600; overflow-wrap: anywhere; }
+.place-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; padding: 6px 0; }
 .place-change { flex: none; color: var(--current); font-weight: 600; }
 .link-button { padding: 0; border: 0; background: none; color: var(--current); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
 .pick-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 8px; align-self: stretch; }
@@ -561,3 +567,14 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 .clock-amount-text {
   white-space: nowrap;
 }
+
+/* "Find points with an assistant" takes the place of "Add a place" and is laid out as it is. */
+.find-list { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: 14px; }
+.find-list li { display: flex; justify-content: space-between; gap: 12px; }
+.find-date { flex: none; color: var(--muted); }
+.find-box { flex: none; font-size: 13px; line-height: 1.4; }
+textarea.find-box[readonly] { font-family: ui-monospace, monospace; background: #f4f4f1; user-select: text; }
+.find-file { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.find-file .secondary { min-height: 40px; }
+.find-facts { display: flex; flex-direction: column; gap: 2px; }
+.find-facts p { margin: 0; font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }

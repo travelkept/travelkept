@@ -90,6 +90,11 @@ export interface Preview {
    * preview"). Without it the preview stays put, as while the place is being saved.
    */
   onMove?: ((to: LatLng) => void) | undefined;
+  /**
+   * The map goes to the point at once instead of gliding there: for a pin the user is about to
+   * hold and drag, as when points are checked one after another, which must not move under a hand.
+   */
+  instant?: boolean | undefined;
 }
 
 export interface LatLng {

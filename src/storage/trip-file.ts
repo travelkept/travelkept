@@ -12,6 +12,7 @@ import {
   type Photo,
   type PhotoCoords,
   type PhotoId,
+  type PlaceToFind,
   type Place,
   type PlaceId,
   type PlaceSource,
@@ -84,6 +85,8 @@ export function writeTripFile({ contents, unknown }: TripFile): string {
       time: time(`log:${l.id}.time`, l.time),
       createdAt: instantText(l.createdAt),
       ...(l.placeId !== undefined && { placeId: l.placeId }),
+      // A log has a place or a place to find, never both (spec/concepts.md, "Invariants").
+      ...(l.placeId === undefined && l.toFind && { toFind: { ...extra(`log:${l.id}.toFind`), name: l.toFind.name, ...text("area", l.toFind.area) } }),
       ...text("description", l.description),
       ...(l.timeSetByUser && { timeSetByUser: true }),
       ...(l.placeSetByUser && { placeSetByUser: true }),
@@ -219,9 +222,10 @@ class Reader {
 
     const logs = list(file.logs, "logs", (o, at): Log => {
       const logId = id(o, at);
-      this.keep(`log:${logId}`, o, ["id", "time", "createdAt", "placeId", "description", "todo", "timeSetByUser", "placeSetByUser", "photosSetByUser"]);
+      this.keep(`log:${logId}`, o, ["id", "time", "createdAt", "placeId", "toFind", "description", "todo", "timeSetByUser", "placeSetByUser", "photosSetByUser"]);
       const placeId = o.placeId === undefined ? undefined : id(o, at, "placeId");
       if (placeId !== undefined && !placeIds.has(placeId)) throw new Invalid(`${at}.placeId: no place "${placeId}"`);
+      const toFind = this.toFind(o.toFind, `${at}.toFind`, `log:${logId}.toFind`, placeId !== undefined);
       const description = text(o, "description", at);
       const todo = this.todo(o, at, `log:${logId}.values`);
       const [timeSetByUser, placeSetByUser, photosSetByUser] = ["timeSetByUser", "placeSetByUser", "photosSetByUser"].map((k) => setByUser(o, k, at));
@@ -231,6 +235,7 @@ class Reader {
         time: this.time(o.time, `${at}.time`, `log:${logId}.time`),
         createdAt: instant(o.createdAt, `${at}.createdAt`),
         ...(placeId !== undefined && { placeId: placeId as PlaceId }),
+        ...(toFind !== undefined && { toFind }),
         ...(description !== undefined && { description }),
         ...(todo !== undefined && { todo }),
         ...(timeSetByUser && { timeSetByUser }),
@@ -268,6 +273,20 @@ class Reader {
     });
 
     return { contents: { trip, places, logs, photos }, unknown: this.unknown };
+  }
+
+  /**
+   * A log's place to find. Checked even when it is then dropped, since a wrong type is a broken
+   * file; one beside a place is dropped, as is an empty name (spec/trip-format.md, "trip.json").
+   */
+  private toFind(v: unknown, at: string, key: string, hasPlace: boolean): PlaceToFind | undefined {
+    if (v === undefined) return undefined;
+    const o = object(v, at);
+    const name = text(o, "name", at);
+    const area = text(o, "area", at);
+    if (name === undefined || hasPlace) return undefined;
+    this.keep(key, o, ["name", "area"]);
+    return { name, ...(area !== undefined && { area }) };
   }
 
   /** Any whole number of minutes is kept as written, since only the app's own screens limit it to 48 hours. */

@@ -42,6 +42,17 @@ export function placeName(place: Place | undefined): string {
   return place.name ?? `${place.lat.toFixed(3)}, ${place.lng.toFixed(3)}`;
 }
 
+/**
+ * What a log is called: its place's name, the name of its place to find, or "Note"
+ * (spec/features/map.md, "Places without a point").
+ */
+export const logTitle = (card: Card): string => (card.place ? placeName(card.place) : (card.entry.log.toFind?.name ?? placeName(undefined)));
+
+/** "No point on the map", beside the name of a place to find, which has no pin. */
+export function NoPoint({ card }: { card: Card }) {
+  return card.place === undefined && card.entry.log.toFind ? <span className="no-point">No point on the map</span> : null;
+}
+
 /** "Day 3 · Wed 21 Oct": the log's day and its own date, moved by its date shift. */
 export const dayAndDate = (card: Card) => `Day ${String(card.day.number)} · ${formatDate(card.day.date, card.entry.dateShift)}`;
 
@@ -86,7 +97,8 @@ export function EstimateRing() {
  */
 export function Marks({ card }: { card: Card }) {
   // A log holding photos at a place to name is on the list too; one written by hand there is not.
-  const todo = (card.entry.log.todo ?? []).length > 0 || (card.place !== undefined && awaitsName(card.place) && card.photos.length > 0);
+  // A place to find says "No point on the map" instead (spec/features/map.md, "Places without a point").
+  const todo = (card.entry.log.toFind === undefined && (card.entry.log.todo ?? []).length > 0) || (card.place !== undefined && awaitsName(card.place) && card.photos.length > 0);
   const estimated = estimatedCount(card);
   if (estimated === undefined && !todo) return null;
   return (

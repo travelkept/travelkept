@@ -1,6 +1,6 @@
 import { useEffect, useRef, type KeyboardEvent } from "react";
 import { LargePhoto, PhotoSteps } from "./DesktopCard";
-import { dayAndDate, EstimateTag, photoPosition, placeName, ShiftMark, type Card } from "./log-parts";
+import { dayAndDate, EstimateTag, logTitle, photoPosition, ShiftMark, type Card } from "./log-parts";
 
 /**
  * A log's photos over the whole window, opened from a desktop card's main photo
@@ -53,7 +53,7 @@ export function PhotoViewer({ card, index, onShow, onClose }: { card: Card; inde
     <section ref={dialog} className="viewer" role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} onKeyDown={trapTab}>
       <header className="viewer-head">
         <div>
-          <h2 id={titleId}>{placeName(card.place)}</h2>
+          <h2 id={titleId}>{logTitle(card)}</h2>
           <p>
             {dayAndDate(card)}
             <ShiftMark card={card} long />

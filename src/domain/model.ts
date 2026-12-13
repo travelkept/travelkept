@@ -80,6 +80,11 @@ export interface Log {
   /** When the log was created, to order logs at the same instant (spec/concepts.md, "Time"). */
   createdAt: number;
   placeId?: PlaceId;
+  /**
+   * A place whose point is not known yet, for a log with no place; never both
+   * (spec/concepts.md, "Invariants"). Giving the log a place drops it.
+   */
+  toFind?: PlaceToFind;
   description?: string;
   /** Why the import left the log for the user to look at; absent when nothing is left. */
   todo?: TodoReason[];
@@ -91,6 +96,12 @@ export interface Log {
   timeSetByUser?: true;
   placeSetByUser?: true;
   photosSetByUser?: true;
+}
+
+/** The name, and the area to look in, of a place written down without a point (spec/features/map.md). */
+export interface PlaceToFind {
+  name: string;
+  area?: string;
 }
 
 /**

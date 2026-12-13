@@ -1,17 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  addPlaceLog, cameraTodos, cameras, confirmEstimates, correctClock, importFrame, confirmTime, editLog, logsAtPlace, nameFromCandidate, placeLog, placesToName, regroupUnplaced, renamePlace, timeline,
-  type ImportFrame, type LogEdit, type LogId, type Photo, type PhotoId, type PlaceChoice, type PlaceId, type TripContents,
+  addLogToFind, addPlaceLog, applyFoundPoints, cameraTodos, cameras, confirmEstimates, correctClock, importFrame, confirmTime, editLog, logsAtPlace, nameFromCandidate, placeLog, placeRow, placesToFind, placesToName, regroupUnplaced, renamePlace, timeline,
+  type ImportFrame, type LogEdit, type LogId, type Photo, type PhotoId, type PlaceChoice, type PlaceId, type TripContents, type Zone,
 } from "../domain";
 import { promptInstall, type PhotoLocations } from "../platform";
 import type { PointsOfInterest, ReadPhoto } from "../providers";
 import type { TripStore } from "../storage";
-import { AddPlace, type AddedPlace, type PlaceServices } from "./AddPlace";
+import { AddPlace, type AddedPlace, type AddedToFind, type PlaceServices } from "./AddPlace";
 import { CameraClocksDialog, CorrectClockDialog } from "./CameraClock";
 import { cameraRows } from "./camera-rows";
 import { createDropFlow } from "./drop-flow";
 import type { DroppedFiles } from "./dropped-files";
 import { errorReport, type ErrorReport } from "./ErrorNotice";
+import { FindPoints, type AcceptedPoint } from "./FindPoints";
 import { exportFileName } from "./format";
 import { ImportSummary } from "./ImportSummary";
 import { InstallDialog, useInstallHint } from "./Install";
@@ -84,6 +85,8 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
   const [reading, setReading] = useState(false);
   // "Add a place" while open, and the point it opened on when chosen on the map.
   const [addingPlace, setAddingPlace] = useState<{ at?: LatLng } | undefined>();
+  // "Find points with an assistant" while its sheet is open.
+  const [finding, setFinding] = useState(false);
   // A form for editing a log is open on the screen: adding and the to-do list wait for it.
   const [editing, setEditing] = useState(false);
   // The place whose name is being changed from its pin's card.
@@ -100,6 +103,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
   const shown = useMemo(() => photosByLog(contents.photos, trip.photos), [contents.photos, trip.photos]);
   const view = useMemo(() => ({ name: contents.trip.name, places: contents.places, logs: contents.logs, photos: shown }), [contents, shown]);
   const toName = useMemo(() => placesToName(contents), [contents]);
+  const toFind = useMemo(() => placesToFind(contents), [contents]);
   const toNameIds = useMemo(() => new Set(toName.map((p) => p.id)), [toName]);
   // Worked out once per version of the trip: finding a camera's clock error compares photos with photos.
   const clockTodos = useMemo(() => cameraTodos(contents), [contents]);
@@ -169,6 +173,28 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
     setAddingPlace(undefined);
     controls.goTo(result.log.id);
   };
+
+  // The same one save as any add: nothing else can change the trip while the sheet is open, so the
+  // points checked are applied to the trip as it is now.
+  const addToFind = async (added: AddedToFind, controls: ScreenControls) => {
+    const result = addLogToFind(contents, added, services.newIds().log, Date.now());
+    try {
+      await track(services.store.save({ contents: result.contents, unknown: trip.file.unknown }));
+    } catch (e) {
+      onError(errorReport("Couldn't save the place", e));
+      return;
+    }
+    setTrip({ ...trip, file: { ...trip.file, contents: result.contents } });
+    setAddingPlace(undefined);
+    controls.goTo(result.log.id);
+  };
+
+  // The accepted points, each with the zone at its point so a time typed in the home zone is read there.
+  const applyPoints = (accepted: AcceptedPoint[]) =>
+    persist(
+      (c) => applyFoundPoints(c, accepted.map((a) => ({ ...a, ...zoneField(services.zoneAt(a.lat, a.lng)) })), () => services.newIds().place),
+      "Couldn't save the places",
+    );
 
   // spec/features/trips.md, "Exporting a trip": the device's way of saving downloads saves the file,
   // and the export is work until it says the file is saved.
@@ -251,7 +277,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
   const tools = (
     <>
       {todo > 0 && progress === undefined && (
-        <button type="button" className="todo-button" disabled={editing} onClick={() => { setShowTodo(true); }}>{`To do · ${String(todo)}`}</button>
+        <button type="button" className="todo-button" disabled={editing || finding} onClick={() => { setShowTodo(true); }}>{`To do · ${String(todo)}`}</button>
       )}
       <input
         ref={picker}
@@ -271,12 +297,12 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
 
   // Work is running on the trip: what saves it waits.
   const working = busy || progress !== undefined || reading;
-  const waiting = working || addingPlace !== undefined || editing;
+  const waiting = working || addingPlace !== undefined || editing || finding;
   // Nothing is dropped while work runs, "Add a place" is open or a dialog covers the screen.
   const dialogOpen = outcome !== undefined || confirmDelete || installSteps || clocks !== undefined;
   // Asked again once a drop's folders are read, by when the screen may have changed.
   const accepting = useRef(false);
-  accepting.current = !(busy || progress !== undefined || addingPlace !== undefined || editing || dialogOpen);
+  accepting.current = !(busy || progress !== undefined || addingPlace !== undefined || editing || finding || dialogOpen);
   const flow = useRef<ReturnType<typeof createDropFlow>>(undefined);
   const start = useRef<(found: DroppedFiles) => void>(() => undefined);
   start.current = ({ files, errors }) => { void track(importFiles(files, errors)); };
@@ -304,6 +330,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
       logs={contents.logs}
       places={contents.places}
       toName={toName}
+      toFind={toFind}
       photos={shown}
       cameraRows={clockRows}
       locations={locations}
@@ -313,6 +340,12 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
         waiting: working,
         onGap: (minutes) => { void persist((c) => regroupUnplaced(c, minutes, Date.now()), "Couldn't save the change"); },
         onPlace: (logId: LogId, choice: PlaceChoice) => { void persist((c) => placeLog(c, logId, choice, services.newIds().place), "Couldn't save the place"); },
+        onPlaceRow: (rowId: LogId, choice: PlaceChoice) => { void persist((c) => placeRow(c, rowId, choice, services.newIds().place), "Couldn't save the place"); },
+        onFindPoints: () => {
+          setShowTodo(false);
+          setLocations(undefined);
+          setFinding(true);
+        },
         onConfirmTime: (logId) => { void persist((c) => confirmTime(c, logId), "Couldn't save the change"); },
         onConfirmEstimates: (logId) => { void persist((c) => confirmEstimates(c, logId), "Couldn't save the change"); },
         onNameFromCandidate: (placeId, providerId) => { void persist((c) => nameFromCandidate(c, placeId, providerId), "Couldn't save the name"); },
@@ -337,8 +370,8 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
         panel={panel}
         back={back}
         add={add}
-        edit={{ contents, waiting: working || addingPlace !== undefined, onSave: saveEdit, readPhoto: services.readPhoto, makeUrl: (blob) => urls.make(blob), onError, onEditing: setEditing }}
-        rename={{ onRename: setRenaming, waiting: working }}
+        edit={{ contents, waiting: working || addingPlace !== undefined || finding, onSave: saveEdit, readPhoto: services.readPhoto, makeUrl: (blob) => urls.make(blob), onError, onEditing: setEditing }}
+        rename={{ onRename: setRenaming, waiting: working || finding }}
         frame={frame}
         overlay={addingPlace ? (controls) => (
           <AddPlace
@@ -347,12 +380,21 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
             services={services}
             at={addingPlace.at}
             onAdd={(added) => addPlace(added, controls)}
+            onAddToFind={(added) => addToFind(added, controls)}
             onClose={() => { setAddingPlace(undefined); }}
+          />
+        ) : finding ? (controls) => (
+          <FindPoints
+            contents={contents}
+            controls={controls}
+            working={working}
+            onApply={applyPoints}
+            onClose={() => { setFinding(false); }}
           />
         ) : undefined}
         // As "Add a place" from the add menu: not while other work runs or the panel is open, where
         // the preview is dragged instead (spec/features/map.md, "Adding a place on the map").
-        onAddAt={busy || addingPlace || editing ? undefined : (at) => { setAddingPlace({ at }); }}
+        onAddAt={busy || addingPlace || editing || finding ? undefined : (at) => { setAddingPlace({ at }); }}
       />
       {renaming !== undefined && (
         <RenamePlace
@@ -408,3 +450,6 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
     </>
   );
 }
+
+/** A zone as the optional field of an accepted point: nothing when the browser does not know the zone. */
+const zoneField = (zone: Zone | undefined) => (zone ? { zone } : {});
