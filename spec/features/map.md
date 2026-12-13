@@ -277,11 +277,13 @@ that searches the web (the user's decisions on the prototype, December 2026).
 - **Adding the answer**: a box to paste the assistant's reply into, or "Choose a file…" for the
   assistant's JSON or Google Takeout's saved places (`.json`, `.geojson`). What was read is said:
   how many points were found, how many places the answer says were not found, and how many
-  answers matched no place still to find. "Check N points" starts the check.
+  answers matched no place still to find. "Check N points" starts the check, and Back returns to the list. A file that cannot be
+  read says "That file couldn't be read."
 - **Reading an answer** is tolerant: the array may be wrapped in prose or a code fence. An answer
   matches a row by its id, else by its name when exactly one row has that name. Of two answers for
   one row, the first counts. A point not on Earth, or `found` false, or `lat` null, is not found.
-  `sure` missing counts as sure. Text with no array, or an array of nothing the app reads, says
+  `sure` missing counts as sure, and a missing `source` shows as "none given". The app's own list
+  pasted back holds no points. Text with no array, or an array of nothing the app reads, says
   "No list of points found in this answer."
 - **Google Takeout's saved places** are a GeoJSON feature collection: each feature's point is its
   coordinates (longitude first), its title is `properties.Title` or `properties.location.name`.
@@ -310,7 +312,8 @@ that searches the web (the user's decisions on the prototype, December 2026).
   ([open-questions.md](../open-questions.md), "Telling two places apart a short walk from each
   other"). The sheet then says how many places were added and how many are still to find, with
   Close. Not found and skipped places stay on the list, to try again.
-- Closing the sheet during the check applies nothing. Checking waits while the trip has work
+- Closing the sheet during the check applies nothing; while the accepted points are being saved,
+  neither Close nor Escape closes it. Checking waits while the trip has work
   running; a save that fails says so and leaves the trip as it was saved.
 - The sheet is a sheet over the lower part of the map on a phone, and takes the list's place on a
   desktop, as "Add a place" does. It is not offered in the read-only view or the demo. While it is
