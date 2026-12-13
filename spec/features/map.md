@@ -245,8 +245,10 @@ that searches the web (the user's decisions on the prototype, December 2026).
   find: logs whose places to find have the same name and area, ignoring case and spaces at their
   ends, are one row, so a place visited twice is found once. A row shows the photos of its logs
   (one blank tile when they have none), its first log's day and time, the name, the area when
-  there is one, and "No point on the map". Rows run in the order of their first logs. The heading
-  counts rows ("Places to find · 6"); each log counts in the to-do count as its photos, or as one
+  there is one, and "No point on the map". Rows run in the order of their first logs. Each row offers "Give it a place", as the
+  "No place" group's rows do ([photo-import.md](photo-import.md), "Dealing with the to-do list"),
+  for a user who knows where it is: the choice applies to every log of the row and drops their
+  place to find. The heading counts rows ("Places to find · 6"); each log counts in the to-do count as its photos, or as one
   when it has none, as any log on the list does. The card carries no "to do" mark: "No point on
   the map" already says it.
 - In the read-only view and the demo, the group shows for reading, without its button.
@@ -261,12 +263,12 @@ that searches the web (the user's decisions on the prototype, December 2026).
   this into (Anthropic, OpenAI or Google) sees exactly this and nothing else from the trip: no
   photos, no coordinates, not the trip's name." It offers "Copy list and instructions", "I already
   have an answer or a file", and Close.
-- **The text** is instructions and one line per row, `id | name | area | date`: the id is the
-  row's first log's identifier, so an answer pasted days later still finds its row; an absent
+- **The text** is instructions and one line per row, `id | name | area | date`: the id is the row's first log's identifier, so an answer pasted later still finds its row while that log
+  is still the row's first (else the answer falls back to the name); an absent
   area is left empty; the date is the first log's local date (`2026-10-20`). The instructions ask
-  for a JSON array, one object per line: `{"id", "lat", "lng", "found", "source", "sure"}`, with
-  `lat` and `lng` null and `found` false when the place is not found, `source` the page the point
-  came from, and `sure` false when the assistant is not sure it is the right place, and nothing
+  for a JSON array, one object per line: `{"id", "name", "lat", "lng", "found", "source", "sure"}`,
+  with `name` the name of the place it found, `lat` and `lng` null and `found` false when the place
+  is not found, `source` the page the point came from, and `sure` false when the assistant is not sure it is the right place, and nothing
   made up.
 - **Copying** puts the text on the clipboard and says "Copied. Paste it into your assistant, then
   come back with its answer.", leading on to adding the answer. Where the browser cannot copy, or
@@ -289,8 +291,8 @@ that searches the web (the user's decisions on the prototype, December 2026).
   tag. The file is the user's own export, not content from Google's place service, so the terms
   in [open-questions.md](../open-questions.md), "Google Maps terms of use", do not apply.
 - **The check** goes through the found points one at a time, "1 of 5". The map shows the point as
-  the red preview pin of "Add a place", and the sheet shows the place's name and area, "Found:"
-  the name the answer gives or the row's, "Source:" its source, "Assistant sure" or "Assistant
+  the red preview pin of "Add a place", and the sheet shows the place's name and area, "Found:" the name the answer gives (Takeout's title for a Takeout point; "no name given" when the
+  answer has none, never the row's own name), "Source:" its source, "Assistant sure" or "Assistant
   unsure", and the trip's nearest place with how far it is ("120 m from Arashiyama Station"), so a
   point far from the rest of the trip stands out; a trip with no places shows no such line. The
   pin can be dragged to put the point exactly, as in "Moving the preview" (the plain drawing shows
@@ -311,7 +313,10 @@ that searches the web (the user's decisions on the prototype, December 2026).
 - Closing the sheet during the check applies nothing. Checking waits while the trip has work
   running; a save that fails says so and leaves the trip as it was saved.
 - The sheet is a sheet over the lower part of the map on a phone, and takes the list's place on a
-  desktop, as "Add a place" does. It is not offered in the read-only view or the demo.
+  desktop, as "Add a place" does. It is not offered in the read-only view or the demo. While it is
+  open the trip waits as it does while "Add a place" is open: the add menu, the phone's "+", Edit
+  and the to-do list are not offered, so the check's save never overwrites another change; and
+  saving it is work the update notice waits for ([trips.md](trips.md), "Deleting a trip").
 
 ## Editing a place
 

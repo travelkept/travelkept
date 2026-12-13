@@ -85,7 +85,7 @@ On a desktop:
   shows "×" while its menu is open, and a tap anywhere else closes it.
 - The phone's "+" steps aside while the map is being moved by a finger, so it never covers what
   is being looked at, and comes back a moment after the map settles. It is hidden while a log's sheet is open, while
-  "Add a place" is open or a point is being picked on the map, and while the trip has work running
+  "Add a place" or "Find points with an assistant" is open or a point is being picked on the map, and while the trip has work running
   ([trips.md](trips.md), "Deleting a trip"); the desktop's Add button waits instead, as the add
   menu does ([map.md](map.md), "Adding a place"). The phone's "+" is hidden too while the to-do
   list covers the screen. While the trip has other work running (an export, a delete, a place
@@ -179,7 +179,7 @@ log is split by moving its later photos to a new log.
 - **Photos**: the log's photos with their times. Tapping selects them, several at once. "Move to…"
   offers "A new log" at the same place and the logs nearest in time to this one; the moved photos
   leave the form and move on Save. A new log made this way is at the log's place, carries its "to
-  do" mark for no place if it had one, keeps that the user set or confirmed the place if they had,
+  do" mark for no place if it had one, its place to find if it had one, keeps that the user set or confirmed the place if they had,
   and takes its time from its earliest photo. A log written by hand that photos move into keeps its
   time as the user's, shown "set by you", and keeps vouching for its place
   ([photo-import.md](photo-import.md), "No coordinates"). A log keeps at

@@ -246,7 +246,7 @@ Import ends by saying what happened, not with a silent result.
   note: "Location removed by the phone", or, in the Android app with access to all photos,
   "Location removed before it reached this phone". Counts of things to do, on the
   trip page and in the summary, count photos, whether or not their copies have loaded; a log on
-  the list with no photos (one a newer app wrote) counts as one. A reason this version of the app does not know, written by a newer one,
+  the list with no photos (one a newer app wrote, or a place to find written by hand) counts as one. A reason this version of the app does not know, written by a newer one,
   shows in a plain "to do" group. Within a group, rows run in time order. Once location history exists,
   the "no place" group offers importing it ([location-history.md](location-history.md)). On a
   desktop the list sits beside the map. What the list offers is in "Dealing with the to-do list".
@@ -261,7 +261,8 @@ Import ends by saying what happened, not with a silent result.
   clear when the user confirms or changes its place, or moves the photo to another log
   ("Dealing with the to-do list"; [timeline.md](timeline.md), "Editing a log"). Map pins carry no estimate mark: a visit's
   place always comes from photos that had coordinates. A log on the to-do list shows a "to do"
-  mark ([timeline.md](timeline.md), "Reviewing imported logs"). Marks are recorded at import
+  mark ([timeline.md](timeline.md), "Reviewing imported logs"), except one with a place to find,
+  whose card says "No point on the map" instead ([map.md](map.md), "Places without a point"). Marks are recorded at import
   ([trip-format.md](../trip-format.md), "trip.json"), so a log written by hand is never marked,
   and a mark clears when the user deals with it.
 
@@ -313,8 +314,9 @@ where the list is for reading, and all of it waits while the trip has work runni
   photos at it is not on the list.
 - **Places to find.** The group's heading counts its rows ("Places to find · 6"); its logs count in
   the to-do count like any other. It offers "Find points with an assistant" ([map.md](map.md),
-  "Finding points with an assistant"); a row's log also leaves the group when it is given a place
-  in its edit form.
+  "Finding points with an assistant"); each row offers "Give it a place" for all its logs, and a
+  log also leaves the group when it is given a place in its edit form. An import never takes
+  photos from, or removes, a log with a place to find: its photos are the user's.
 - A log on the list for two reasons still shows in both groups, and dealing with one leaves the
   other.
 
