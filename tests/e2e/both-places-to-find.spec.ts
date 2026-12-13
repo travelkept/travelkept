@@ -2,8 +2,8 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { addButton, answerSearches, failSearches, openAddPlace, panel, pasteIntoField, placeField, preview } from "./add-place-helpers";
 import { logById, storeTrip } from "./card-helpers";
 import { backToTrip, choice, chooser, editButton, onPhone, openEdit, openTodo, placeButton, save, saved, savedLog, shot, todoButton, todoHeading, type EditLog } from "./edit-helpers";
-import { addControl, expectAddingWaits } from "./import-helpers";
-import { mapArea } from "./map-helpers";
+import { addControl, expectAddingWaits, holdReads, installReadGate, releaseReads } from "./import-helpers";
+import { isPhone, mapArea, pin, settledCentre } from "./map-helpers";
 import { dragBy } from "./pick-helpers";
 
 // Places without a point: spec/features/map.md, "Places without a point" ("Adding a place without
@@ -135,6 +135,78 @@ async function expectNotOffered(control: Locator, what: string): Promise<void> {
     .toBe(true);
 }
 
+/** The day heading's line beside "Day N": its date and, when it has one, its first place. */
+const dayHead = (page: Page, n: number) => page.locator("[data-day]").filter({ hasText: new RegExp(`^Day ${String(n)}$`) }).locator("xpath=..");
+/** The photo tiles of a to-do row; a blank tile holds no image. */
+const tiles = (row: Locator) => row.locator(".todo-tile");
+
+/**
+ * The log is current the way each layout shows it (spec/features/timeline.md, "Following the
+ * map"): on a desktop its card is marked current, on a phone it is the middle card of the row.
+ */
+async function expectCurrent(page: Page, card: Locator): Promise<void> {
+  await expect(card).toBeInViewport();
+  if (!isPhone()) {
+    await expect(card).toHaveAttribute("aria-current", "true");
+    return;
+  }
+  const row = page.getByRole("region", { name: "Logs by day" });
+  await expect.poll(async () => {
+    const [c, r] = [await card.boundingBox(), await row.boundingBox()];
+    if (!c || !r) return Infinity;
+    return Math.abs(c.x + c.width / 2 - (r.x + r.width / 2)) / c.width;
+  }, { message: "the new card is the middle one" }).toBeLessThan(0.5);
+}
+
+/**
+ * Holds writing trip.json while `holdSaving` is set, until `releaseSaving()`, and then fails it while
+ * `failSaving` is set, as a slow and then full disk would. It stands in for the browser's file
+ * storage, not for any of the app's code.
+ */
+async function installSaveControl(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    type Create = (this: FileSystemFileHandle, options?: FileSystemCreateWritableOptions) => Promise<FileSystemWritableFileStream>;
+    type Control = { holdSaving?: boolean; failSaving?: boolean; releaseSaving?: () => void };
+    const control = window as unknown as Control;
+    const create = Object.getOwnPropertyDescriptor(FileSystemFileHandle.prototype, "createWritable")?.value as Create;
+    FileSystemFileHandle.prototype.createWritable = async function (this: FileSystemFileHandle, options?: FileSystemCreateWritableOptions) {
+      if (this.name === "trip.json" && control.holdSaving === true) {
+        await new Promise<void>((resolve) => { control.releaseSaving = resolve; });
+      }
+      if (this.name === "trip.json" && control.failSaving === true) throw new DOMException("The disk is full (test)", "QuotaExceededError");
+      return create.call(this, options);
+    };
+  });
+}
+
+/** Makes the browser fail to read a chosen file named `name`, as a file on a removed card would. */
+async function installUnreadableFile(page: Page, name: string): Promise<void> {
+  await page.addInitScript((unreadableName) => {
+    const unreadable = (b: unknown) => b instanceof File && b.name === unreadableName;
+    const failure = () => new DOMException("The file could not be read (test)", "NotReadableError");
+    const blob = Blob.prototype as unknown as Record<string, (...args: unknown[]) => unknown>;
+    for (const method of ["text", "arrayBuffer", "bytes"]) {
+      const original = blob[method];
+      if (typeof original !== "function") continue;
+      blob[method] = function (this: Blob, ...args: unknown[]) {
+        return unreadable(this) ? Promise.reject(failure()) : original.apply(this, args);
+      };
+    }
+    const reader = FileReader.prototype as unknown as Record<string, (...args: unknown[]) => void>;
+    for (const method of ["readAsText", "readAsArrayBuffer", "readAsDataURL", "readAsBinaryString"]) {
+      const original = reader[method];
+      if (typeof original !== "function") continue;
+      reader[method] = function (this: FileReader, ...args: unknown[]) {
+        if (!unreadable(args[0])) {
+          original.apply(this, args);
+          return;
+        }
+        setTimeout(() => this.dispatchEvent(new ProgressEvent("error")));
+      };
+    }
+  }, name);
+}
+
 // ---- Adding a place without a point
 
 test("adds a place a search does not find without a point: a card with no pin, on the to-do list", async ({ page }) => {
@@ -145,7 +217,21 @@ test("adds a place a search does not find without a point: a card with no pin, o
   await expect(logById(page, "kissa")).not.toContainText("To do");
   await expect(pinOf(page, "Kissa Master")).toHaveCount(0);
   await expect(todoButton(page)).toHaveText("To do · 4");
+  // The phone's sheet shows it the same way.
+  if (onPhone()) {
+    await logById(page, "kissa").click();
+    const logSheet = page.getByRole("dialog", { name: "Kissa Master", exact: true });
+    await expect(logSheet).toContainText(noPoint);
+    await logSheet.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(logSheet).toHaveCount(0);
+  }
+  // A day heading's places do not count a place to find: Day 1 starts at the station; Day 3 has
+  // only the bamboo shop to find.
+  await expect(dayHead(page, 1)).toContainText("Arashiyama Station");
+  await expect(dayHead(page, 3)).not.toContainText("Bamboo shop");
+  await expect(dayHead(page, 2)).not.toContainText(/Tofu stall|kissa master/i);
 
+  const stationBefore = await settledCentre(pin(page, "Arashiyama Station"));
   await openAddPlace(page);
   await answerSearches(page, []);
   await placeField(page).fill("Ramen Kagetsu");
@@ -182,6 +268,10 @@ test("adds a place a search does not find without a point: a card with no pin, o
   await expect(card).toContainText("12:00");
   await expect(card).not.toContainText("To do");
   await expect(pinOf(page, "Ramen Kagetsu")).toHaveCount(0);
+  // It becomes current; the map keeps its position, as for any log without a place.
+  await expectCurrent(page, card);
+  const stationAfter = await settledCentre(pin(page, "Arashiyama Station"));
+  expect(Math.hypot(stationAfter.x - stationBefore.x, stationAfter.y - stationBefore.y)).toBeLessThan(2);
   // Each log counts as one when it has no photos.
   await expect(todoButton(page)).toHaveText("To do · 5");
 
@@ -208,6 +298,11 @@ test("adds a place a search does not find without a point: a card with no pin, o
   for (const text of ["Arashiyama", noPoint, "Day 1", "12:00"]) await expect(first).toContainText(text);
   await expect(findRows(page).nth(1)).toContainText("Day 2");
   await expect(findRows(page).nth(1)).toContainText("10:00");
+  // A row shows its logs' photos: the kissa's one photo, and one blank tile for a row with none.
+  await expect(tiles(first)).toHaveCount(1);
+  await expect(tiles(first).locator("img")).toHaveCount(1);
+  await expect(tiles(findRows(page).nth(1))).toHaveCount(1);
+  await expect(tiles(findRows(page).nth(1)).locator("img")).toHaveCount(0);
   for (const row of await findRows(page).all()) await expect(row.getByRole("button", { name: "Give it a place", exact: true })).toBeVisible();
   await shot(page, "places-to-find-todo.png");
 
@@ -216,8 +311,10 @@ test("adds a place a search does not find without a point: a card with no pin, o
 });
 
 // "... whenever the field holds a name and nothing to pick was found: a search that finds nothing,
-// a search that failed, offline ... A short link alone ... hold[s] no name, so it is not offered."
-test("offers adding without a point after a failed search and offline, not for a short link alone", async ({ page, context }) => {
+// a search that failed, offline, and a link with no point in it whose text carries a name. A short
+// link alone, a link the app does not read and coordinates not on Earth hold no name, so it is not
+// offered for them." Back and Cancel are as on the confirm step.
+test("offers adding without a point after a failed search, for a link with no point beside a name, and offline; not for what holds no name", async ({ page, context }) => {
   await openFindTrip(page);
   await openAddPlace(page);
   await expect(addWithoutPoint(page)).toHaveCount(0);
@@ -231,9 +328,33 @@ test("offers adding without a point after a failed search and offline, not for a
   await expect(panel(page).getByLabel("Area", { exact: true })).toBeVisible();
   await panel(page).getByRole("button", { name: "Back", exact: true }).click();
   await expect(placeField(page)).toHaveValue("Tofu stall");
+  // Cancel on the step adds nothing.
+  await addWithoutPoint(page).click();
+  await panel(page).getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(panel(page)).toHaveCount(0);
+  await page.waitForTimeout(500);
+  expect((await saved(page)).logs).toEqual(findTrip.logs);
+  await expect(cardWith(page, "Tofu stall")).toHaveCount(1);
 
+  await openAddPlace(page);
   await pasteIntoField(page, "https://maps.app.goo.gl/C8V9dHyUJfCiH6eG7");
   await expect(panel(page).getByRole("alert")).toContainText(/can.t be read here/i);
+  await expect(addWithoutPoint(page)).toHaveCount(0);
+
+  // What Amap shares for a place page that is only an identifier: its name, a kind, its address and
+  // the link. The name is the place's; the address prefills the area.
+  await pasteIntoField(page, "Kissa Arashiyama\n咖啡厅\n嵯峨天龍寺, 京都市\nhttps://www.amap.com/place/B0LUX5II8T");
+  await expect(panel(page)).toContainText(/no position/i);
+  await addWithoutPoint(page).click();
+  await expect(panel(page).getByLabel("Name", { exact: true })).toHaveValue("Kissa Arashiyama");
+  await expect(panel(page).getByLabel("Area", { exact: true })).toHaveValue("嵯峨天龍寺, 京都市");
+  await panel(page).getByRole("button", { name: "Back", exact: true }).click();
+
+  await pasteIntoField(page, "https://www.openstreetmap.org/node/2367563");
+  await expect(panel(page)).toContainText(/Amap/);
+  await expect(addWithoutPoint(page)).toHaveCount(0);
+  await pasteIntoField(page, "95.5, 135.7");
+  await expect(panel(page)).toContainText(/latitude/i);
   await expect(addWithoutPoint(page)).toHaveCount(0);
 
   await context.setOffline(true);
@@ -260,6 +381,9 @@ test("the sheet shows everything that leaves the app, copies it, and the trip wa
   await expect(sheet(page)).toContainText(/Gemini/);
   await expect(sheet(page)).toContainText(/checked on the map/i);
   for (const line of ["Kissa Master · Arashiyama", "Tofu stall", "Bamboo shop · Sagano"]) await expect(sheet(page)).toContainText(line);
+  // Each with its first log's date.
+  await expect(sheet(page).getByRole("listitem").filter({ hasText: "Kissa Master · Arashiyama" })).toContainText(/20 Oct|Oct 20|2026-10-20/);
+  await expect(sheet(page).getByRole("listitem").filter({ hasText: "Bamboo shop · Sagano" })).toContainText(/22 Oct|Oct 22|2026-10-22/);
   await expect(sheet(page)).toContainText(leavesTitle);
   await expect(sheet(page)).toContainText(privacyLine);
   for (const name of ["Copy list and instructions", "I already have an answer or a file", "Close"]) await expect(sheetButton(page, name)).toBeVisible();
@@ -278,6 +402,9 @@ test("the sheet shows everything that leaves the app, copies it, and the trip wa
   await expectAddingWaits(page);
   await expectNotOffered(page.getByRole("button", { name: /^To do · / }), "the to-do list");
   if (!onPhone()) await expectNotOffered(editButton(logById(page, "station")), "Edit");
+  // On a phone, a card left in view opens no log with Edit.
+  if (onPhone() && (await logById(page, "station").isVisible())) await logById(page, "station").click({ timeout: 2000 }).catch(() => undefined);
+  await expectNotOffered(page.getByRole("button", { name: "Edit", exact: true }), "Edit");
 
   await sheetButton(page, "Copy list and instructions").click();
   await expect(sheet(page)).toContainText(copied);
@@ -306,6 +433,19 @@ test("says to select the text in the box when copying fails", async ({ page }) =
   await expect(leavingBox(page)).toBeVisible();
 });
 
+test("says to select the text in the box where the browser has no clipboard", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(Navigator.prototype, "clipboard", { configurable: true, get: () => undefined });
+  });
+  await openFindTrip(page);
+  await openSheet(page);
+  const copy = sheetButton(page, "Copy list and instructions");
+  if ((await copy.isVisible()) && (await copy.isEnabled())) await copy.click();
+  await expect(sheet(page)).toContainText(/select the text/i);
+  await expect(sheet(page)).not.toContainText(copied);
+  await expect(leavingBox(page)).toBeVisible();
+});
+
 // ---- The answer, the check, and what it adds
 
 const reply = `Here is what I found.
@@ -315,7 +455,7 @@ const reply = `Here is what I found.
   {"id": "kissa", "name": "喫茶マスター", "lat": 35.015, "lng": 135.678, "found": true, "source": "https://tabelog.example/kissa", "sure": true},
   {"id": "stall", "name": null, "lat": null, "lng": null, "found": false, "source": null, "sure": false},
   {"id": "ramen-9", "name": "Ramen Kagetsu", "lat": 35.01, "lng": 135.68, "found": true, "source": "https://example.com/ramen", "sure": true},
-  {"id": "shop", "lat": 35.02, "lng": 135.67, "found": true, "source": "https://maps.example/bamboo", "sure": false}
+  {"id": "shop", "lat": 35.02, "lng": 135.67, "found": true, "sure": false}
 ]
 \`\`\`
 
@@ -337,6 +477,11 @@ test("reads an answer wrapped in prose, checks each point on the map, and adds o
   await answerBox(page).fill("Sorry, I can't browse the web right now.");
   await expect(sheet(page)).toContainText(noList);
   await expect(sheet(page).getByRole("button", { name: /^Check \d+ points?$/ })).toHaveCount(0);
+  // Back returns to the list.
+  await sheetButton(page, "Back").click();
+  await expect(sheetButton(page, "Copy list and instructions")).toBeVisible();
+  await expect(sheet(page)).toContainText("Kissa Master · Arashiyama");
+  await sheetButton(page, "I already have an answer or a file").click();
 
   // Two points found, one place not found, one answer for no place still to find.
   await answerBox(page).fill(reply);
@@ -364,6 +509,7 @@ test("reads an answer wrapped in prose, checks each point on the map, and adds o
   await expect(sheet(page)).toContainText("2 of 2");
   await expect(sheet(page)).toContainText("Bamboo shop");
   await expect(sheet(page)).toContainText(/Found:\s*no name given/);
+  await expect(sheet(page)).toContainText(/Source:\s*none given/);
   await expect(sheet(page)).toContainText("Assistant unsure");
   await expect(sheet(page)).toContainText(/(m|km) from Tenryu-ji/);
   await sheetButton(page, "Skip").click();
@@ -426,6 +572,78 @@ test("closing the sheet during the check applies nothing, even a point already a
   await expect(todoButton(page)).toHaveText("To do · 4");
 });
 
+// "... while the accepted points are being saved, neither Close nor Escape closes it."
+test("the sheet stays open while the accepted points are being saved", async ({ page }) => {
+  await installSaveControl(page);
+  await openFindTrip(page);
+  await startCheck(page, reply, 2);
+  await sheetButton(page, "Accept").click();
+  await expect(sheet(page)).toContainText("2 of 2");
+  await page.evaluate(() => Object.assign(window, { holdSaving: true }));
+  await sheetButton(page, "Accept").click();
+  await page.waitForFunction(() => typeof (window as unknown as { releaseSaving?: unknown }).releaseSaving === "function");
+
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(300);
+  await expect(sheet(page)).toBeVisible();
+  const close = sheetButton(page, "Close");
+  if ((await close.isVisible()) && (await close.isEnabled())) await close.click();
+  await page.waitForTimeout(300);
+  await expect(sheet(page)).toBeVisible();
+
+  await page.evaluate(() => {
+    const w = window as unknown as { holdSaving: boolean; releaseSaving: () => void };
+    w.holdSaving = false;
+    w.releaseSaving();
+  });
+  await expect(sheet(page)).toContainText(/\b2\b[^.\n]*added/i);
+  await expect.poll(async () => (await saved(page)).places.length).toBe(findTrip.places.length + 2);
+});
+
+// "... a save that fails says so and leaves the trip as it was saved."
+test("a save of the accepted points that fails says so and leaves the trip as it was saved", async ({ page }) => {
+  await installSaveControl(page);
+  await openFindTrip(page);
+  await startCheck(page, reply, 2);
+  await sheetButton(page, "Accept").click();
+  await expect(sheet(page)).toContainText("2 of 2");
+  await page.evaluate(() => Object.assign(window, { failSaving: true }));
+  await sheetButton(page, "Accept").click();
+
+  const notice = page.getByRole("alert").filter({ hasText: /couldn.t/i });
+  await expect(notice).toBeVisible();
+  await notice.getByRole("button", { name: "View details" }).click();
+  await expect(notice).toContainText("The disk is full (test)");
+  await page.evaluate(() => Object.assign(window, { failSaving: false }));
+  await page.reload();
+  await expect(logById(page, "kissa")).toContainText(noPoint);
+  await expect(pinOf(page, "Kissa Master")).toHaveCount(0);
+  const trip = await saved(page);
+  expect(trip.places).toEqual(findTrip.places);
+  expect(trip.logs).toEqual(findTrip.logs);
+});
+
+// "Checking waits while the trip has work running": here an export, started from the trip menu
+// while the check is open, its reading of the trip's files held.
+test("checking waits while the trip has work running", async ({ page }) => {
+  await installReadGate(page);
+  await openFindTrip(page);
+  await startCheck(page, reply, 2);
+  await expect(sheetButton(page, "Accept")).toBeEnabled();
+
+  await holdReads(page);
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Trip menu" }).click();
+  // The trip menu opens over the sheet, so its items can be chosen (spec/features/trips.md, "Menus").
+  await page.getByText("Export trip", { exact: true }).click({ timeout: 5000 });
+  await expect(sheetButton(page, "Accept")).toBeDisabled();
+  await expect(sheetButton(page, "Skip")).toBeDisabled();
+  await releaseReads(page);
+  await download;
+  await expect(sheetButton(page, "Accept")).toBeEnabled();
+  await expect(sheetButton(page, "Skip")).toBeEnabled();
+});
+
 // "Google Takeout's saved places are a GeoJSON feature collection ... its title is
 // properties.Title or properties.location.name ... A point at 0, 0 is none ... Its source reads
 // 'Google Maps saved places', and it carries no sure or unsure tag." The pin can be dragged to put
@@ -441,9 +659,16 @@ test("reads Google Takeout's saved places from a file, matched by title, and kee
       feature(139.7, 35.6, { Title: "Somewhere else" }),
     ],
   };
+  await installUnreadableFile(page, "Unreadable.json");
   await openFindTrip(page);
   await openSheet(page);
   await sheetButton(page, "I already have an answer or a file").click();
+  // "A file that cannot be read says 'That file couldn't be read.'"
+  const first = page.waitForEvent("filechooser");
+  await sheet(page).getByRole("button", { name: /^Choose a file(…|\.\.\.)$/ }).click();
+  await (await first).setFiles({ name: "Unreadable.json", mimeType: "application/json", buffer: Buffer.from("[]") });
+  await expect(sheet(page)).toContainText("That file couldn't be read.");
+
   const picker = page.waitForEvent("filechooser");
   await sheet(page).getByRole("button", { name: /^Choose a file(…|\.\.\.)$/ }).click();
   const chosen = await picker;
