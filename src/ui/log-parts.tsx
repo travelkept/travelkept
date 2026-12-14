@@ -119,6 +119,8 @@ function whyEstimated(kind: EstimateKind): string {
   switch (kind) {
     case "neighbours":
       return "This photo had no location. The photos taken just before it and just after it were both here, so it was placed here too.";
+    case "history":
+      return "This photo had no location. It was placed from your location history, which says you were here when it was taken.";
     case "other":
       return "This photo had no location. A newer version of the app placed it here.";
   }

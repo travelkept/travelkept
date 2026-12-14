@@ -114,7 +114,7 @@ const taipeiTimeline = JSON.stringify(
 
 const importSummary = (page: Page) => page.getByRole("dialog", { name: /photos? imported$/ });
 const result = (page: Page) => page.getByRole("dialog", { name: "Location history", exact: true });
-const historyButton = (where: Locator) => where.getByRole("button", { name: "Import location history", exact: true });
+const historyButton = (where: Locator | Page) => where.getByRole("button", { name: "Import location history", exact: true });
 const menuItem = (page: Page) => page.getByText(/^Import location history(…|\.\.\.)$/);
 const openTripMenu = (page: Page) => page.getByRole("button", { name: "Trip menu" }).click();
 const openListButton = (dialog: Locator) => dialog.getByRole("button", { name: /^Open to-do list \(\d+\)$/ });
@@ -410,7 +410,7 @@ test("shows the error of a file that is not a location history, with the full er
 
   const details = page.getByRole("button", { name: "View details" });
   await expect(details).toBeVisible({ timeout: 30_000 });
-  const notice = page.getByRole("alert").or(result(page)).filter({ has: details });
+  const notice = page.getByRole("alert").or(result(page)).filter({ has: page.getByRole("button", { name: /^(View|Hide) details$/ }) });
   await expect(notice).toContainText(/location history/i);
   await expect(notice).not.toContainText("placed from location history");
   await shot(page, "location-history-error.png");

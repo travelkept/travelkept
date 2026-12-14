@@ -250,7 +250,7 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 .todo-day { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
 .todo-time { font-size: 15px; font-weight: 600; }
 .todo-intro { margin: 0; font-size: 13px; line-height: 1.4; color: var(--muted); }
-.find-points { align-self: flex-start; min-height: 40px; padding: 0 16px; }
+.find-points, .group-button { align-self: flex-start; min-height: 40px; padding: 0 16px; }
 .todo-find-name { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
 .todo-why { font-size: 13px; line-height: 1.4; color: var(--muted); }
 

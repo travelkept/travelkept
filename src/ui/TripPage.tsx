@@ -14,11 +14,13 @@ import type { DroppedFiles } from "./dropped-files";
 import { errorReport, type ErrorReport } from "./ErrorNotice";
 import { FindPoints, type AcceptedPoint } from "./FindPoints";
 import { exportFileName } from "./format";
+import { HistorySummary } from "./HistorySummary";
 import { ImportSummary } from "./ImportSummary";
 import { InstallDialog, useInstallHint } from "./Install";
 import type { LatLng } from "./map-parts";
 import { Menu, MoreIcon } from "./Menu";
 import { downloadTrip, type OpenTrip, type SaveDownload, type TripUrls } from "./open-trip";
+import { runHistoryImport, type HistoryOutcome } from "./run-history-import";
 import { runImport, type ImportOutcome } from "./run-import";
 import { photosByLog } from "./shown-photos";
 import { RenamePlace } from "./PlaceDialogs";
@@ -72,6 +74,8 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
   const [trip, setTrip] = useState(opened);
   const [progress, setProgress] = useState<ImportStage | undefined>();
   const [outcome, setOutcome] = useState<ImportOutcome | undefined>();
+  // What the location history import did, shown in its own sheet.
+  const [historyOutcome, setHistoryOutcome] = useState<HistoryOutcome | undefined>();
   // What the map shows while the summary is open; one object per import, so it applies once.
   const [frame, setFrame] = useState<ImportFrame | undefined>();
   // What this device lets an import know of locations: asked at each import and each opening of
@@ -96,6 +100,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
   // The import's summary opens the to-do list for a camera that was not on it before the import.
   const [newCamera, setNewCamera] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
+  const historyPicker = useRef<HTMLInputElement>(null);
 
   const { contents } = trip.file;
   // Built from the trip's photo records each time, since an import can move photos between logs.
@@ -154,6 +159,37 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
     } catch (e) {
       // The trip as saved is unchanged, so the screen keeps showing it as it was.
       onError(errorReport("Couldn't save the imported photos", e));
+    } finally {
+      setProgress(undefined);
+    }
+  };
+
+  // spec/features/location-history.md: a history places the photos already in the trip that are
+  // still without a place. The file is read here and not kept; a file that cannot be read leaves
+  // the trip as it was, and is reported as itself.
+  const importHistory = async (file: File) => {
+    setShowTodo(false);
+    setLocations(undefined);
+    setOutcome(undefined);
+    setFrame(undefined);
+    setProgress({ kind: "history" });
+    try {
+      const result = await runHistoryImport(file, {
+        contents,
+        unknown: trip.file.unknown,
+        store: services.store,
+        now: Date.now(),
+        onNaming: () => { setProgress({ kind: "naming" }); },
+        pointsOfInterest: services.pointsOfInterest,
+        isOnline: services.isOnline,
+        language: services.language,
+      });
+      setTrip({ ...trip, file: { ...trip.file, contents: result.contents } });
+      // The places it placed photos at are framed, as after a photo import: its photos moved into logs.
+      setFrame(importFrame(contents, result.contents, []));
+      setHistoryOutcome(result);
+    } catch (e) {
+      onError(errorReport("Couldn't import the location history", e));
     } finally {
       setProgress(undefined);
     }
@@ -256,6 +292,10 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
     }
   };
 
+  // Work is running on the trip: what saves it waits.
+  const working = busy || progress !== undefined || reading;
+  const waiting = working || addingPlace !== undefined || editing || finding;
+
   const menu = (
     <Menu
       label="Trip menu"
@@ -265,6 +305,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
       itemsClassName="add-menu trip-menu-items"
       items={[
         { label: "Camera clocks…", onChoose: () => { setClocks({ kind: "list" }); } },
+        { label: "Import location history…", disabled: waiting, onChoose: () => { historyPicker.current?.click(); } },
         { label: "Export trip", onChoose: () => { void track(exportTrip()); } },
         { label: "Delete trip", disabled: busy, onChoose: () => { setConfirmDelete(true); } },
         ...(installHint
@@ -292,14 +333,23 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
           if (files.length > 0) void track(importFiles(files));
         }}
       />
+      {/* No `accept`: a phone's picker hides GPX files when asked for them by type (spec/features/location-history.md). */}
+      <input
+        ref={historyPicker}
+        type="file"
+        hidden
+        onChange={(e) => {
+          const [file] = e.target.files ?? [];
+          // Cleared so choosing the same file again still starts an import.
+          e.target.value = "";
+          if (file) void track(importHistory(file));
+        }}
+      />
     </>
   );
 
-  // Work is running on the trip: what saves it waits.
-  const working = busy || progress !== undefined || reading;
-  const waiting = working || addingPlace !== undefined || editing || finding;
   // Nothing is dropped while work runs, "Add a place" is open or a dialog covers the screen.
-  const dialogOpen = outcome !== undefined || confirmDelete || installSteps || clocks !== undefined;
+  const dialogOpen = outcome !== undefined || historyOutcome !== undefined || confirmDelete || installSteps || clocks !== undefined;
   // Asked again once a drop's folders are read, by when the screen may have changed.
   const accepting = useRef(false);
   accepting.current = !(busy || progress !== undefined || addingPlace !== undefined || editing || finding || dialogOpen);
@@ -351,6 +401,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
         onNameFromCandidate: (placeId, providerId) => { void persist((c) => nameFromCandidate(c, placeId, providerId), "Couldn't save the name"); },
         onCorrectClock: (camera) => { setClocks({ kind: "correct", camera }); },
         onClockIsRight: (camera) => { void persist((c) => correctClock(c, camera, 0, Date.now()), "Couldn't save the change"); },
+        onImportHistory: () => { historyPicker.current?.click(); },
         onEditLog: (logId) => {
           setShowTodo(false);
           setLocations(undefined);
@@ -442,6 +493,19 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
           onClose={() => { setOutcome(undefined); setFrame(undefined); }}
           onOpenTodo={() => {
             setOutcome(undefined);
+            setFrame(undefined);
+            setShowTodo(true);
+          }}
+          onImportHistory={outcome.summary.toPlace > 0 && !working ? () => { historyPicker.current?.click(); } : undefined}
+        />
+      )}
+      {historyOutcome && (
+        <HistorySummary
+          outcome={historyOutcome}
+          todo={todo}
+          onClose={() => { setHistoryOutcome(undefined); setFrame(undefined); }}
+          onOpenTodo={() => {
+            setHistoryOutcome(undefined);
             setFrame(undefined);
             setShowTodo(true);
           }}

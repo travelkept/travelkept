@@ -25,6 +25,11 @@ export function formatSpan(first: LocalDate, last: LocalDate): string {
 }
 
 const dayMonth = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+/** "1 Oct" for a calendar date. */
+export function formatDayMonth(date: LocalDate): string {
+  return dayMonth.format(Date.parse(date));
+}
+
 const dayMonthYear = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
 /**

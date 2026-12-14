@@ -329,7 +329,7 @@ class Reader {
     const v = o.estimated;
     if (v === undefined) return undefined;
     if (typeof v !== "string") throw new Invalid(`${at}.estimated: expected text`);
-    if (v === "neighbours") return v;
+    if (v === "neighbours" || v === "history") return v;
     this.keepValue(key, "estimated", v);
     return "other";
   }

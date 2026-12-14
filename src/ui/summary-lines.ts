@@ -1,4 +1,5 @@
-import { plural } from "./format";
+import type { LocalDate } from "../domain";
+import { formatDayMonth, plural } from "./format";
 import type { ImportOutcome, NamingOutcome } from "./run-import";
 
 /**
@@ -48,4 +49,12 @@ export function namingFailures({ error, saveError }: NamingOutcome): { what: str
 /** The background photo reader could not start, so the import ran on the page (spec/platform.md, "Work in the background"). */
 export function startFailure(startError: unknown): { what: string; error: unknown }[] {
   return startError === undefined ? [] : [{ what: "Couldn't start the background photo reader, so this import ran more slowly", error: startError }];
+}
+
+/**
+ * What a location history says when it holds no position within the trip's span, in the span's
+ * dates without the margin (spec/features/location-history.md, "The result").
+ */
+export function historyNothingBetween(first: LocalDate, last: LocalDate): string {
+  return first === last ? `Your location history has nothing on ${formatDayMonth(first)}.` : `Your location history has nothing between ${formatDayMonth(first)} and ${formatDayMonth(last)}.`;
 }
