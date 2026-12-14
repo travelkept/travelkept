@@ -1,0 +1,232 @@
+// Shared steps for merging logs by hand (spec/features/timeline.md, "Merging logs"). The trip is
+// written straight into the browser's file storage (as edit-helpers.ts does), so each test starts
+// from an exact state; what the app saved is read back the same way.
+//
+// What the screens are expected to offer, by role and name, so the implementation follows them:
+// - the trip menu ("Trip menu") has a button "Merge logs…". It is disabled (or absent) while the
+//   trip has fewer than two logs that can be merged, while work runs, while a form is open, while
+//   "Add a place" or "Find points with an assistant" is open, while the to-do list is open, and
+//   while a point is picked. It is not in the demo's menu;
+// - a log's edit form has, at its foot, a button "Merge with…" for a log that can be merged (a
+//   place and at least one photo) while the trip has two or more such logs; absent otherwise. It
+//   is disabled while the form has changes, and the form then shows "Save or cancel your changes
+//   first";
+// - while choosing, each card of a log that can be merged ([data-log-id]) holds one checkbox, whose
+//   accessible name holds the log's title and time ("Yu Garden, 10:00"); its checked state is the
+//   choice. A card that cannot be merged has no checkbox and is dimmed: its computed opacity is
+//   below 1. Tapping a phone's card, or a desktop card's title, ticks or unticks it;
+// - the bar holds a button "Merge N logs" ("Merge 1 log", "Merge 0 logs" are fine too while it
+//   waits), disabled unless the choice can be merged, and a button "Cancel". One line above the
+//   buttons says why it waits, in the spec's exact words and with no full stop:
+//   "Choose two or more logs at one place, one after another", "These logs are at different
+//   places", "Teahouse at 13:00 is between them", "Yu Garden at 11:00 and 2 more are between
+//   them", "Teahouse on Day 1 at 13:00 and 2 more are between them";
+// - "Merge N logs" opens a dialog (or alertdialog) named "Merge N logs into one?", showing the
+//   place's name, the day ("Thu 1 Oct"), the time ("10:00", with "set by you" when the user's),
+//   "N photos", "N estimated" when any are, and the description; with buttons "Merge" and
+//   "Cancel". While the save runs, Cancel waits and Escape and back do nothing;
+// - a failed save shows an alert, with "View details" revealing the error.
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { logById, storeTrip, type StoredTripJson } from "./card-helpers";
+import { type EditLog, type EditPhoto, utc } from "./edit-helpers";
+import { savedTrip } from "./import-helpers";
+import { mapArea } from "./map-helpers";
+
+export const onPhone = () => test.info().project.name === "phone";
+
+const at = (hhmm: string, date?: string) => ({ instant: utc(hhmm, date), zone: "+08:00", zoneSource: "metadata" });
+const day2 = "2026-10-02";
+
+// Places in Shanghai: Yu Garden, a teahouse about 900 m west of it, and the Bund to the north.
+const yu = { id: "yu", lat: 31.2272, lng: 121.4921, name: "Yu Garden", source: "search" };
+const tea = { id: "tea", lat: 31.2272, lng: 121.4826, name: "Teahouse", source: "search" };
+const bund = { id: "bund", lat: 31.2400, lng: 121.4900, name: "The Bund", source: "search" };
+const present = (p: { lat: number; lng: number }) => ({ kind: "present", lat: p.lat, lng: p.lng });
+const absent = { kind: "absent" };
+
+export type MergeLog = EditLog & { toFind?: { name: string; area?: string } };
+export interface MergeTrip {
+  schemaVersion: number;
+  trip: { id: string; name: string; homeZone: string };
+  places: { id: string; lat: number; lng: number; name?: string; source: string }[];
+  logs: MergeLog[];
+  photos: EditPhoto[];
+}
+
+const log = (id: string, time: ReturnType<typeof at>, fields: Partial<MergeLog> = {}): MergeLog => ({ id, time, createdAt: utc("07:00"), ...fields });
+let n = 100;
+const photo = (id: string, logId: string, time: ReturnType<typeof at>, fields: Partial<EditPhoto> = {}): EditPhoto => {
+  n += 1;
+  return { id, logId, contentHash: String(n).padStart(12, "0").padEnd(64, "b"), time, timeSource: "metadata", coords: present(yu), ...fields };
+};
+
+/**
+ * A day in Shanghai, Thursday 1 October 2026 (Day 1), and the next morning (Day 2):
+ * - note, The Bund, 08:00, "Morning walk": written by hand, no photos;
+ * - find, a place to find "Dumpling shop", 08:30: one photo without coordinates;
+ * - y10, Yu Garden, 10:00: photos at 10:00 and 10:20;
+ * - y11, Yu Garden, 11:00, "Zigzag bridge": photos at 11:00 and 11:10, the second estimated;
+ * - y12, Yu Garden, 12:00, "Lunch nearby": a photo;
+ * - tea, Teahouse, 13:00: a photo;
+ * - y14, Yu Garden, 14:00: a photo;
+ * - y15, Yu Garden, 15:00 set by the user: a photo at 15:20;
+ * - y2, Yu Garden, 09:00 on Day 2: a photo.
+ * Seven logs can be merged; note and find cannot. The to-do list holds the estimated photo.
+ */
+export const mergeTrip: MergeTrip = {
+  schemaVersion: 1,
+  trip: { id: "shanghai-merge", name: "Shanghai merges", homeZone: "Asia/Shanghai" },
+  places: [yu, tea, bund],
+  logs: [
+    log("note", at("08:00"), { placeId: "bund", description: "Morning walk" }),
+    log("find", at("08:30"), { toFind: { name: "Dumpling shop" } }),
+    log("y10", at("10:00"), { placeId: "yu" }),
+    log("y11", at("11:00"), { placeId: "yu", description: "Zigzag bridge" }),
+    log("y12", at("12:00"), { placeId: "yu", description: "Lunch nearby" }),
+    log("tea", at("13:00"), { placeId: "tea" }),
+    log("y14", at("14:00"), { placeId: "yu" }),
+    log("y15", at("15:00"), { placeId: "yu", timeSetByUser: true }),
+    log("y2", at("09:00", day2), { placeId: "yu" }),
+  ],
+  photos: [
+    photo("f1", "find", at("08:30"), { coords: absent }),
+    photo("a1", "y10", at("10:00")),
+    photo("a2", "y10", at("10:20")),
+    photo("b1", "y11", at("11:00")),
+    photo("b2", "y11", at("11:10"), { coords: absent, estimated: "neighbours" }),
+    photo("c1", "y12", at("12:00")),
+    photo("t1", "tea", at("13:00"), { coords: present(tea) }),
+    photo("d1", "y14", at("14:00")),
+    photo("e1", "y15", at("15:20")),
+    photo("g1", "y2", at("09:00", day2)),
+  ],
+};
+
+/** A trip with only one log that can be merged: y10, the note and the place to find. */
+export const oneMergeable: MergeTrip = {
+  ...mergeTrip,
+  trip: { ...mergeTrip.trip, id: "shanghai-one" },
+  logs: mergeTrip.logs.filter((l) => ["note", "find", "y10"].includes(l.id)),
+  photos: mergeTrip.photos.filter((p) => ["find", "y10"].includes(p.logId)),
+};
+
+/** Writes the trip, with a copy of a fixture photo for each of its photos, and opens it. */
+export async function openMergeTrip(page: Page, trip: MergeTrip = mergeTrip): Promise<void> {
+  const copies = Object.fromEntries(trip.photos.map((p) => [p.id, "gps-and-zone.jpg"]));
+  await storeTrip(page, trip as unknown as StoredTripJson, copies);
+  await expect(mapArea(page).locator(".maplibregl-canvas")).toBeVisible();
+}
+
+export const saved = async (page: Page): Promise<MergeTrip> => (await savedTrip(page)).tripJson as unknown as MergeTrip;
+export const savedLog = async (page: Page, id: string): Promise<MergeLog | undefined> => (await saved(page)).logs.find((l) => l.id === id);
+/** The names of the photo files in the saved trip's folder. */
+export const photoFiles = async (page: Page): Promise<string[]> => Object.keys((await savedTrip(page)).photos).sort();
+
+export const cards = (page: Page) => page.locator("[data-log-id]");
+export const checkbox = (page: Page, logId: string) => logById(page, logId).getByRole("checkbox");
+export const allCheckboxes = (page: Page) => cards(page).getByRole("checkbox");
+
+export const tripMenu = (page: Page) => page.getByRole("button", { name: "Trip menu" });
+const menuEntry = (page: Page, name: RegExp) => page.getByRole("button", { name }).or(page.getByRole("menuitem", { name }));
+export const mergeMenuItem = (page: Page) => menuEntry(page, /^Merge logs(…|\.\.\.)$/);
+export const menuItem = (page: Page, label: string) => menuEntry(page, new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(…|\\.\\.\\.)?$`));
+
+/** Starts choosing from the trip menu. */
+export async function startMerging(page: Page): Promise<void> {
+  await tripMenu(page).click();
+  await mergeMenuItem(page).click();
+  await expect(mergeButton(page)).toBeVisible();
+}
+
+/**
+ * Opens the trip menu and checks that the item is not offered: absent, or disabled. Closes the
+ * menu. A menu that cannot be opened (disabled, or covered as by a phone's to-do list) offers nothing.
+ */
+export async function expectMenuItemWaits(page: Page, item: Locator): Promise<void> {
+  const opened = await tripMenu(page).click({ timeout: 3000 }).then(() => true, () => false);
+  if (opened) {
+    await expect.poll(async () => (await item.count()) === 0 || (await item.first().isDisabled()), { message: "the menu item waits" }).toBe(true);
+    await page.keyboard.press("Escape");
+  }
+}
+
+/** Opens the trip menu, checks that the item is offered and can be chosen, and closes the menu. */
+export async function expectMenuItemOffered(page: Page, item: Locator): Promise<void> {
+  await tripMenu(page).click();
+  await expect(item).toBeEnabled();
+  await page.keyboard.press("Escape");
+  await expect(item).toBeHidden();
+}
+
+export const mergeWith = (where: Locator) => where.getByRole("button", { name: /^Merge with(…|\.\.\.)$/ });
+export const saveOrCancelFirst = "Save or cancel your changes first";
+
+/** The bar's "Merge N logs". */
+export const mergeButton = (page: Page) => page.getByRole("button", { name: /^Merge \d+ logs?$/ });
+/** The bar: the nearest block holding "Merge N logs" and a Cancel button. */
+export const bar = (page: Page) => mergeButton(page).locator("xpath=ancestor::*[.//button[normalize-space()='Cancel']][1]");
+export const barCancel = (page: Page) => bar(page).getByRole("button", { name: "Cancel", exact: true });
+export const reason = (page: Page, text: string) => page.getByText(text, { exact: true });
+export const chooseTwoOrMore = "Choose two or more logs at one place, one after another";
+export const differentPlaces = "These logs are at different places";
+
+export const confirmDialog = (page: Page, count: number) => {
+  const name = `Merge ${String(count)} logs into one?`;
+  return page.getByRole("dialog", { name, exact: true }).or(page.getByRole("alertdialog", { name, exact: true }));
+};
+export const anyConfirmDialog = (page: Page) => page.getByRole("dialog", { name: /^Merge \d+ logs into one\?$/ }).or(page.getByRole("alertdialog", { name: /^Merge \d+ logs into one\?$/ }));
+
+/** Ticks a log by its checkbox. */
+export async function tick(page: Page, logId: string): Promise<void> {
+  await checkbox(page, logId).click();
+  await expect(checkbox(page, logId)).toBeChecked();
+}
+
+/** Chooses the logs, starting from the trip menu. */
+export async function choose(page: Page, ...logIds: string[]): Promise<void> {
+  await startMerging(page);
+  for (const id of logIds) await tick(page, id);
+}
+
+/** Opens the confirmation for the chosen logs. */
+export async function openConfirm(page: Page, count: number): Promise<Locator> {
+  await expect(mergeButton(page)).toHaveText(`Merge ${String(count)} logs`);
+  await mergeButton(page).click();
+  const dialog = confirmDialog(page, count);
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
+/** Choosing is over: no checkboxes and no bar. */
+export async function expectNotChoosing(page: Page): Promise<void> {
+  await expect(allCheckboxes(page)).toHaveCount(0);
+  await expect(mergeButton(page)).toHaveCount(0);
+}
+
+/** Makes writing trip.json wait while the page has `holdSaving`, or fail while it has `failSaving`. */
+export async function installSaveControl(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    type Create = (this: FileSystemFileHandle, options?: FileSystemCreateWritableOptions) => Promise<FileSystemWritableFileStream>;
+    type Control = { holdSaving?: boolean; failSaving?: boolean; releaseSaving?: () => void };
+    const control = window as unknown as Control;
+    const create = Object.getOwnPropertyDescriptor(FileSystemFileHandle.prototype, "createWritable")?.value as Create;
+    FileSystemFileHandle.prototype.createWritable = async function (this: FileSystemFileHandle, options?: FileSystemCreateWritableOptions) {
+      if (this.name === "trip.json" && control.failSaving === true) throw new DOMException("The disk is full (test)", "QuotaExceededError");
+      if (this.name === "trip.json" && control.holdSaving === true) {
+        await new Promise<void>((resolve) => { control.releaseSaving = resolve; });
+      }
+      return create.call(this, options);
+    };
+  });
+}
+
+/** Whether an element is drawn dimmed: its own opacity, or an ancestor's, below 1. */
+export const isDimmed = (el: Locator) =>
+  el.evaluate((e) => {
+    for (let x: Element | null = e; x; x = x.parentElement) if (Number(getComputedStyle(x).opacity) < 1) return true;
+    return false;
+  });
+
+export async function shot(page: Page, name: string): Promise<void> {
+  await page.screenshot({ path: test.info().outputPath(name), animations: "disabled" });
+}
