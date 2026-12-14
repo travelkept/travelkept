@@ -103,8 +103,11 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 
 .sheet { position: absolute; z-index: 3; left: 0; right: 0; bottom: 0; top: calc(32% - 20px); display: flex; flex-direction: column; background: var(--surface); border-radius: 20px 20px 0 0; box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.12); }
 .sheet-handle { align-self: center; width: 40px; height: 5px; margin: 8px 0 10px; border-radius: 3px; background: var(--line); }
-.sheet-body { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 0 16px 20px; }
-.cover { position: relative; flex-shrink: 0; height: 220px; border-radius: 14px; background: center / cover; }
+/* The phone sheet's handle is a strip across the top, a target for a finger that drags the sheet down; the bar is drawn in it. */
+.sheet > .sheet-handle { position: relative; flex-shrink: 0; align-self: stretch; width: auto; height: 32px; margin: 0; border-radius: 0; background: none; touch-action: none; }
+.sheet > .sheet-handle::before { content: ""; position: absolute; left: 50%; top: 10px; width: 40px; height: 5px; margin-left: -20px; border-radius: 3px; background: var(--line); }
+.sheet-body { flex: 1; overscroll-behavior: contain; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 0 16px 20px; }
+.cover { position: relative; flex-shrink: 0; height: 220px; border-radius: 14px; overflow: hidden; background: #e8e8e4; }
 .day-tag, .count { position: absolute; bottom: 10px; font-size: 12px; font-weight: 600; color: #fff; padding: 4px 10px; border-radius: 12px; }
 .day-tag { left: 10px; }
 .count { right: 10px; background: rgba(0, 0, 0, 0.55); }
@@ -179,6 +182,16 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 .viewer-stage { position: relative; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; min-height: 0; padding: 0 72px 24px; cursor: zoom-out; }
 .viewer-stage .large-photo { width: auto; height: auto; max-width: 100%; max-height: 100%; cursor: auto; }
 .viewer-stage .photo-missing { width: min(100%, 640px); height: auto; aspect-ratio: 4 / 3; background: #2a2c2b; color: #c8c8c2; border-radius: 12px; }
+/* On a phone the viewer is black edge to edge and gestures move the photo: its head shows the time
+   and position and Close, the title only names the dialog, and the stage keeps the finger. */
+.viewer.phone { background: #000; }
+.viewer.phone .viewer-head { justify-content: space-between; padding: 10px 14px; }
+.viewer.phone .viewer-head > div { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.viewer.phone .viewer-stage { padding: 0 0 16px; touch-action: none; }
+.viewer.phone .viewer-stage .large-photo { transform: translate(var(--zoom-x, 0), var(--zoom-y, 0)) scale(var(--zoom-scale, 1)); }
+.viewer.phone .viewer-stage[data-spring="true"] .large-photo { transition: transform 0.2s ease-out; }
+.viewer.phone .viewer-stage .estimate-tag { left: 16px; }
+.viewer.phone .viewer-stage .estimate-why { left: 16px; }
 .viewer-stage .step.prev { left: 16px; }
 .viewer-stage .step.next { right: 16px; }
 .viewer-stage .estimate-tag { left: 88px; top: 12px; }

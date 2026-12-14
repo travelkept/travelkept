@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { photoOf, placeChoices, timeline, type PhotoId, type TripContents } from "../domain";
 import type { ReadPhoto } from "../providers";
 import { addedLine } from "./added-lines";
@@ -15,13 +15,17 @@ type Dialogs = "place" | "rename" | "move" | undefined;
  * description and photos. It holds nothing of its own that matters: the draft is the screen's, so
  * the form can move between a phone's sheet and a desktop's card with its values kept.
  */
-export function LogEditForm({ card, contents, draft, update, picking, onPick, moveTargets, reader, actions, onCancel }: {
+export function LogEditForm({ card, contents, draft, update, picking, asking, saving, onPick, moveTargets, reader, actions, onEscape, onCancel }: {
   card: Card;
   contents: TripContents;
   draft: Draft;
   update: (change: (draft: Draft) => Draft) => void;
   /** A point is being picked for this form, so Escape is the pick's. */
   picking: boolean;
+  /** "Discard your changes?" is open, which Escape answers. */
+  asking: boolean;
+  /** A save is running, at either size, so Escape waits as Cancel does. */
+  saving: boolean;
   /** Starts picking a point on the map; undefined where the map cannot be picked on. */
   onPick: (() => void) | undefined;
   /** Logs photos may move into, nearest in time first. */
@@ -30,6 +34,8 @@ export function LogEditForm({ card, contents, draft, update, picking, onPick, mo
   reader: { read: (file: File) => Promise<ReadPhoto>; makeUrl: (blob: Blob) => string; onError: (report: ErrorReport) => void };
   /** The card's own Cancel and Save; the phone's sheet has them in its head. */
   actions: { saving: boolean; canSave: boolean; onSave: () => void } | undefined;
+  /** Escape with nothing of the form's own to close: the screen decides, since the back button asks before cancelling changes. */
+  onEscape: () => void;
   onCancel: () => void;
 }) {
   const log = card.entry.log;
@@ -39,11 +45,13 @@ export function LogEditForm({ card, contents, draft, update, picking, onPick, mo
   const picker = useRef<HTMLInputElement>(null);
 
   // Escape closes the form's own dialog first, which closes itself; with none open it cancels.
-  useEffect(() => {
-    const cancel = (e: KeyboardEvent) => { if (e.key === "Escape" && dialog === undefined && !picking && !actions?.saving) onCancel(); };
+  // Listened for before the browser paints, so a back pressed as soon as the form shows, as when it
+  // has just moved into a phone's sheet, finds it listening (spec/features/timeline.md, "Editing a log").
+  useLayoutEffect(() => {
+    const cancel = (e: KeyboardEvent) => { if (e.key === "Escape" && dialog === undefined && !picking && !asking && !saving) onEscape(); };
     document.addEventListener("keydown", cancel);
     return () => { document.removeEventListener("keydown", cancel); };
-  }, [dialog, picking, actions?.saving, onCancel]);
+  }, [dialog, picking, asking, saving, onEscape]);
 
   const place = draftPlace(draft, log, contents);
   const left = photosLeft(card.photos, draft);

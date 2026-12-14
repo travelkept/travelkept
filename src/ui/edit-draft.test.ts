@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Log, LogId, Place, PlaceId, TripContents, TripId, Zone } from "../domain";
-import { draftPlace, logEditOf, pickedChoice, startDraft, timeIsSet, withPlace, withTimeInputs } from "./edit-draft";
+import { draftPlace, hasChanges, logEditOf, pickedChoice, startDraft, timeIsSet, withPlace, withTimeInputs } from "./edit-draft";
 
 // What the edit form holds until Save (spec/features/timeline.md, "Editing a log"). How a saved
 // edit changes the trip is tested in the domain; what a user sees is in tests/e2e/both-edit-log.spec.ts.
@@ -62,5 +62,23 @@ describe("the draft's place", () => {
     expect(pickedChoice(contents, { kind: "point", lat: temple.lat + 0.00005, lng: temple.lng })).toEqual({ kind: "existing", id: temple.id });
     expect(pickedChoice(contents, { kind: "point", lat: 25.1, lng: 121.6 })).toEqual({ kind: "point", lat: 25.1, lng: 121.6 });
     expect(pickedChoice(contents, { kind: "place", id: temple.id })).toEqual({ kind: "existing", id: temple.id });
+  });
+});
+
+describe("whether the form has changes", () => {
+  it("has none as it opens, or once edited back to what the log has", () => {
+    expect(hasChanges(startDraft(log), log)).toBe(false);
+    const typed = withTimeInputs(startDraft(log), log, "2026-10-01", "09:30");
+    expect(hasChanges(typed, log)).toBe(true);
+    expect(hasChanges(withTimeInputs(typed, log, "2026-10-01", "10:00"), log)).toBe(false);
+  });
+
+  it("has changes for a new description, place, rename, move or photo still being read", () => {
+    const start = startDraft(log);
+    expect(hasChanges({ ...start, description: "Quiet" }, log)).toBe(true);
+    expect(hasChanges(withPlace(start, { kind: "point", lat: 25.1, lng: 121.6 }), log)).toBe(true);
+    expect(hasChanges({ ...start, placeName: { name: "Grand" } }, log)).toBe(true);
+    expect(hasChanges({ ...start, moves: [{ photoIds: [], to: { kind: "new" } }] }, log)).toBe(true);
+    expect(hasChanges({ ...start, reading: 1 }, log)).toBe(true);
   });
 });

@@ -57,6 +57,8 @@ and a few photos that have locations. Start from a clean install, so uninstall t
 ## Moving around
 
 - [ ] The back button goes back through the app's screens, and closes the app at the trip list.
+- [ ] On a trip, open a log, tap its photo: back closes the viewer, then the sheet, then leaves the
+      trip for the trip list, then closes the app. Swiping the sheet down closes it too.
 - [ ] Turning the phone does not reload the page or lose what was typed.
 - [ ] A link to another site, such as the map's attribution, opens in the phone's browser, and
       the back button returns to the app.

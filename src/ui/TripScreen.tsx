@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { localDate, routeSegments, timeline, type ImportFrame, type Log, type LogEdit, type LogId, type MapView, type Place, type PlaceId, type TripContents } from "../domain";
 import type { ReadPhoto } from "../providers";
-import { DesktopCard } from "./DesktopCard";
+import { DesktopCard, LargePhoto } from "./DesktopCard";
 import type { DroppedItem } from "./dropped-files";
-import { pickedChoice, pixelsToWrite, startDraft, logEditOf, withPlace, type Draft } from "./edit-draft";
+import { hasChanges as draftHasChanges, pickedChoice, pixelsToWrite, startDraft, logEditOf, withPlace, type Draft } from "./edit-draft";
 import type { ErrorReport } from "./ErrorNotice";
+import { useBackLayers, type Layer } from "./history-layers";
 import { LogEditForm } from "./LogEditForm";
 import { Menu } from "./Menu";
 import { dayColor, formatDate, formatSpan, plural } from "./format";
@@ -13,7 +14,9 @@ import type { LatLng, MapPin, Picked, Preview } from "./map-parts";
 import { PhotoViewer } from "./PhotoViewer";
 import type { MoveTarget } from "./PlaceDialogs";
 import { coverIndex, type ShownPhoto } from "./shown-photos";
+import { Dialog } from "./TripDialogs";
 import { TripMap } from "./TripMap";
+import { useSheetDrag } from "./use-sheet-drag";
 import { useFileDrop } from "./use-file-drop";
 
 /** How long the map stays still before the phone's "+" comes back. */
@@ -246,8 +249,14 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
   const [editing, setEditing] = useState<{ id: LogId; draft: Draft; form: number } | undefined>();
   const forms = useRef(0);
   const [saving, setSaving] = useState(false);
+  // The back button is asking whether to discard the form's changes (spec/features/timeline.md, "Editing a log").
+  const [discarding, setDiscarding] = useState(false);
   const editingNow = useRef(editing);
-  useLayoutEffect(() => { editingNow.current = editing; });
+  const savingNow = useRef(saving);
+  useLayoutEffect(() => {
+    editingNow.current = editing;
+    savingNow.current = saving;
+  });
   const isEditing = editing !== undefined;
   const onEditing = edit?.onEditing;
   useEffect(() => { onEditing?.(isEditing); }, [isEditing, onEditing]);
@@ -267,7 +276,44 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
   const stopPicking = useCallback(() => { pick(undefined); }, [pick]);
   const endEdit = () => {
     stopPicking();
+    setDiscarding(false);
     setEditing(undefined);
+  };
+  const hasChanges = () => {
+    const now = editingNow.current;
+    const log = now && logs.find((l) => l.id === now.id);
+    return now !== undefined && log !== undefined && draftHasChanges(now.draft, log);
+  };
+  // Set while the back button answers as Escape does, so Escape's cancel asks before discarding
+  // changes, and whether the form went (spec/features/timeline.md, "Editing a log").
+  const answeringBack = useRef(false);
+  const formEnded = useRef(false);
+  const escapeForm = () => {
+    if (answeringBack.current && hasChanges()) {
+      setDiscarding(true);
+      return;
+    }
+    formEnded.current = true;
+    endEdit();
+  };
+  /**
+   * Back on the form: what Escape does, which is to close the form's own dialog first, or stop a
+   * point being picked, or cancel; except that cancelling a form with changes asks first, and that
+   * nothing happens while a save runs. False when the form stays.
+   */
+  const backOnForm = (): boolean => {
+    if (savingNow.current) return false;
+    setDiscarding(false);
+    // Back again while it asks keeps editing.
+    if (discarding) return false;
+    formEnded.current = false;
+    answeringBack.current = true;
+    try {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    } finally {
+      answeringBack.current = false;
+    }
+    return formEnded.current;
   };
   const pickForForm = () => {
     if (!edit) return;
@@ -383,8 +429,10 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
   useEffect(() => {
     if (returnTo === undefined || (arrangementOf(screen.current) === "list") !== isList) return;
     setReturnTo(undefined);
+    // A phone's sheet follows the viewer and is still open under it: focus returns to its photo.
+    const sheetPhoto = isList ? null : screen.current?.querySelector<HTMLElement>(".sheet .large-photo");
     const card = strip.current?.querySelector<HTMLElement>(`[data-log-id="${returnTo}"]`);
-    (card?.querySelector<HTMLElement>("button.card-title") ?? card)?.focus();
+    (sheetPhoto ?? card?.querySelector<HTMLElement>("button.card-title") ?? card)?.focus();
   }, [returnTo, isList]);
 
   // Held as a pin's selection is, so the row's scrolling past other cards leaves the log current.
@@ -478,6 +526,9 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
       moveTargets={moveTargets}
       reader={{ read: edit.readPhoto, makeUrl: edit.makeUrl, onError: edit.onError }}
       actions={isList ? { saving, canSave, onSave: () => { void save(); } } : undefined}
+      asking={discarding}
+      saving={saving}
+      onEscape={escapeForm}
       onCancel={endEdit}
     />
   );
@@ -485,6 +536,24 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
   const viewed = cards.find((c) => c.entry.log.id === viewing?.id);
   // An import can take photos away from the viewed log while the viewer is open.
   const viewedIndex = viewed && viewing ? Math.min(viewing.index, viewed.photos.length - 1) : undefined;
+
+  // What is open over the trip, lowest first, each with a step of history (spec/features/timeline.md, "Layout").
+  const layers: Layer[] = [];
+  if (open && !panelNode && !isList) layers.push("sheet");
+  if (editing) layers.push("form");
+  if (viewed && viewedIndex !== undefined && viewedIndex >= 0) layers.push("viewer");
+  useBackLayers(layers, (layer) => {
+    switch (layer) {
+      case "sheet":
+        setOpenId(undefined);
+        return true;
+      case "viewer":
+        closeViewer();
+        return true;
+      case "form":
+        return backOnForm();
+    }
+  });
 
   return (
     <div ref={screen} className={prompt ? "trip pick-away" : "trip"}>
@@ -592,10 +661,26 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
           edit={editState}
           onEdit={() => { startEdit(open.entry.log.id); }}
           form={editing?.id === open.entry.log.id ? { node: form, saving, canSave, onSave: () => { void save(); }, onCancel: endEdit } : undefined}
+          viewedIndex={open.entry.log.id === viewing?.id ? viewedIndex : undefined}
+          onView={(index) => { view(open.entry.log.id, index); }}
           onClose={() => { setOpenId(undefined); }}
         />
       )}
-      {viewed && viewedIndex !== undefined && viewedIndex >= 0 && <PhotoViewer card={viewed} index={viewedIndex} onShow={showInViewer} onClose={closeViewer} />}
+      {viewed && viewedIndex !== undefined && viewedIndex >= 0 && <PhotoViewer card={viewed} index={viewedIndex} phone={!isList} onShow={showInViewer} onClose={closeViewer} />}
+      {discarding && editing && (
+        <Dialog
+          title="Discard your changes?"
+          onClose={() => { setDiscarding(false); }}
+          actions={
+            <>
+              <button type="button" className="secondary" autoFocus onClick={() => { setDiscarding(false); }}>Keep editing</button>
+              <button type="button" className="primary danger" onClick={endEdit}>Discard</button>
+            </>
+          }
+        >
+          <p className="summary-aside">What you changed in this log is lost.</p>
+        </Dialog>
+      )}
       {dragging && <div className="drop-overlay"><span>Drop photos to import</span></div>}
     </div>
   );
@@ -666,35 +751,44 @@ function LogCard({ card, current, onOpen }: { card: Card; current: boolean; onOp
 /** Whether a log can be edited now: not at all, wait, or yes. */
 export type EditState = "none" | "wait" | "ready";
 
-function LogSheet({ card, edit, onEdit, form, onClose }: {
+function LogSheet({ card, edit, onEdit, form, viewedIndex, onView, onClose }: {
   card: Card;
   edit: EditState;
   onEdit: () => void;
   /** The open edit form and what its Save and Cancel do, in the sheet's head in place of Close. */
   form: { node: ReactNode; saving: boolean; canSave: boolean; onSave: () => void; onCancel: () => void } | undefined;
+  /** The photo the viewer shows while it is open on this log, which the sheet follows. */
+  viewedIndex: number | undefined;
+  /** Opens the viewer on the photo shown. */
+  onView: (index: number) => void;
   onClose: () => void;
 }) {
   // It opens on the cover, the photo the card showed.
   const [shown, setShown] = useState(() => coverIndex(card.photos));
+  if (viewedIndex !== undefined && viewedIndex !== shown) setShown(viewedIndex);
   const titleId = `log-${card.entry.log.id}`;
+  const sheet = useRef<HTMLElement>(null);
 
-  // While a form is open Escape is the form's to answer.
+  // While a form is open Escape is the form's to answer, and while the viewer is open, the viewer's.
   const editing = form !== undefined;
+  useSheetDrag(sheet, !editing, onClose);
+  const viewing = viewedIndex !== undefined;
   useEffect(() => {
-    if (editing) return;
+    if (editing || viewing) return;
     const close = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
     document.addEventListener("keydown", close);
     return () => { document.removeEventListener("keydown", close); };
-  }, [onClose, editing]);
+  }, [onClose, editing, viewing]);
 
   const photo = card.photos[shown];
   const estimated = estimatedCount(card);
   return (
-    <section className={editing ? "sheet editing" : "sheet"} role="dialog" aria-labelledby={titleId}>
+    <section ref={sheet} className={editing ? "sheet editing" : "sheet"} role="dialog" aria-labelledby={titleId}>
       <div className="sheet-handle" aria-hidden="true" />
       <div className="sheet-body">
         {photo && !editing && (
-          <div className="cover" style={{ backgroundImage: photo.url ? `url("${photo.url}")` : undefined }}>
+          <div className="cover">
+            <LargePhoto photos={card.photos} index={shown} onOpen={() => { onView(shown); }} />
             {photo.estimated !== undefined && <EstimateTag key={shown} kind={photo.estimated} />}
             <span className="day-tag" style={{ background: dayColor(card.day.number) }}>{`Day ${String(card.day.number)}`}</span>
             <span className="count">{photoPosition(card.photos, shown)}</span>

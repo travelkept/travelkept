@@ -16,7 +16,7 @@ place. It is the primary view of a trip and the reason the other features exist
 
 The same timeline is arranged for the screen it is on. In both arrangements the map and the
 timeline are on screen together, including while a log is open on a phone. The one exception is
-the desktop's photo viewer, which covers both while it is open. While photos import, the import's
+the photo viewer, which covers both while it is open. While photos import, the import's
 progress takes the timeline's place, as the to-do list does ("Adding to a trip"). Which arrangement is shown is
 decided by the window's width, in one place; when the width crosses it, an open phone sheet
 closes and its log stays current, and the photo viewer stays open. An open edit form is the
@@ -42,8 +42,21 @@ On a phone:
 - Opening a log raises a sheet from the bottom. A strip of map stays above it, showing the log's
   place. The sheet holds the cover photo large, every photo of the log (the one shown large has its
   own time beside its position, "12:15 · 2 / 4"), the time with its date
-  shift, the place, the description, and the control to edit. Dragging the sheet up gives more
-  room to read; dragging it down returns to the cards.
+  shift, the place, the description, and the control to edit. Dragging the sheet down returns to
+  the cards: from the handle at its top at any time, and from its content when the content is
+  scrolled to the top and the drag starts downward (otherwise the content scrolls). Let go past a
+  quarter of the sheet's height, or flicked down, it closes; otherwise it springs back. (Dragging
+  it up for more room to read is for later.)
+- Tapping the sheet's large photo opens the photo viewer on that photo, full screen on black. Its
+  head shows only the photo's time and position ("16:19 · 1 / 3") and Close; the log's title
+  names it for assistive technology. There are no previous and next buttons: swiping left or right
+  moves through the photos and does nothing past the first or the last. Pinching zooms the photo
+  in, up to four times, and double-tapping zooms in where it was tapped, or back out; while zoomed
+  in, a finger moves the photo, kept within its edges, and a swipe does not change the photo.
+  Moving to another photo shows it whole. Swiping down closes the viewer, as Close does. The
+  arrow keys, Escape, a tap on the dark area around the photo, notices staying above it and focus
+  work as on a desktop. The sheet's photo follows the viewer, so closing it returns to the sheet on
+  the last photo shown, with focus on that photo.
 
 On a desktop:
 
@@ -65,8 +78,19 @@ On a desktop:
   number and date (with its date shift), the photo's time and position, previous and next (the
   arrow keys too), and Close (Escape, or a click on the dark area around the photo, too). It opens on the photo the card shows, moves the card's
   photo with it, keeps focus inside while open, and returns focus to the card's title. Notices
-  stay above it. The phone has no viewer: its sheet already shows photos large.
+  stay above it. Touch gestures are the phone's: a desktop's viewer moves with its buttons, the
+  arrow keys and its thumbnails' card. If the window narrows to a phone's width with the viewer
+  open, closing it returns focus to the log's card, since no sheet is open.
 - Editing lives in the card on a desktop and in the sheet on a phone (see "Editing a log").
+
+What is open over the trip page closes one layer at a time with the back button, the phone's and
+the browser's alike ([platform.md](../platform.md), "The Android app"): the photo viewer first,
+then an open edit form (asking first when it has changes, "Editing a log"), then a phone's sheet, and only then
+does back leave the trip as before. Each layer adds a step to the browser's history when it
+opens and takes it away when it closes some other way (Close, Escape, a swipe, Save, the width
+crossing), so back never lands on a step where nothing closes. The address does not change, so a
+link to the trip still opens it with nothing open, and so does reloading. The trip page's own
+round back button leaves the trip in one press, whatever is open.
 - The to-do list takes the list's place, at the same width. When the cards come back, after the
   to-do list or an import's progress, the current log is in view again, on a phone in the middle
   of the row.
@@ -153,7 +177,11 @@ log is split by moving its later photos to a new log.
 - **Edit** sits in the phone's sheet head beside Close, and at the top right of a desktop card. It
   turns the sheet or the card into one form: time, place, description and photos. **Save** applies
   all of it in one save of the trip; **Cancel** undoes all of it, including moves and a rename made
-  in the form. Escape cancels, or closes the form's own dialog first when one is open. A save that
+  in the form. Escape cancels, or closes the form's own dialog first when one is open, or stops a
+  point being picked. The back button does the same, except where Escape would cancel a form
+  that has changes: back is easy to press by accident on a phone, so it asks "Discard your
+  changes?" with Discard and Keep editing (back again, or Escape, keeps editing). A form without
+  changes just closes. Back does nothing while a save runs. A save that
   fails shows the error and keeps the form as it was.
 - One form is open at a time. While it is, Edit on other logs waits, adding to the trip waits as it
   does while "Add a place" is open, and the to-do list and the pin card's Rename are not offered.

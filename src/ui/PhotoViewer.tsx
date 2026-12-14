@@ -1,18 +1,24 @@
 import { useEffect, useRef, type KeyboardEvent } from "react";
 import { LargePhoto, PhotoSteps } from "./DesktopCard";
+import { useViewerTouch } from "./use-viewer-touch";
 import { dayAndDate, EstimateTag, logTitle, photoPosition, ShiftMark, type Card } from "./log-parts";
 
 /**
  * A log's photos over the whole window, opened from a desktop card's main photo
  * (spec/features/timeline.md, "Layout"). It is modal: focus stays inside, the arrow keys move
  * through the photos, and Escape or a click on the dark area around the photo closes it. Whoever opened it holds which photo is shown, so the
- * card follows and the viewer outlives a change of arrangement.
+ * card or sheet follows and the viewer outlives a change of arrangement.
+ *
+ * On a phone it is black, its head shows only the photo's time and position and Close (the title
+ * stays as the dialog's name for assistive technology), and touch takes the place of the step
+ * buttons: swipes, pinch and double tap ("On a phone").
  */
-export function PhotoViewer({ card, index, onShow, onClose }: { card: Card; index: number; onShow: (i: number) => void; onClose: () => void }) {
+export function PhotoViewer({ card, index, phone, onShow, onClose }: { card: Card; index: number; phone: boolean; onShow: (i: number) => void; onClose: () => void }) {
   const dialog = useRef<HTMLElement>(null);
   const close = useRef<HTMLButtonElement>(null);
   const titleId = `viewer-${card.entry.log.id}`;
   const last = card.photos.length - 1;
+  const touch = useViewerTouch({ enabled: phone, index, last, onShow, onClose });
 
   // Listened for on the document, so the keys work wherever focus is inside, and only while open.
   useEffect(() => {
@@ -50,7 +56,7 @@ export function PhotoViewer({ card, index, onShow, onClose }: { card: Card; inde
   };
 
   return (
-    <section ref={dialog} className="viewer" role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} onKeyDown={trapTab}>
+    <section ref={dialog} className={phone ? "viewer phone" : "viewer"} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} onKeyDown={trapTab}>
       <header className="viewer-head">
         <div>
           <h2 id={titleId}>{logTitle(card)}</h2>
@@ -63,10 +69,10 @@ export function PhotoViewer({ card, index, onShow, onClose }: { card: Card; inde
         <button ref={close} type="button" className="close" onClick={onClose}>Close</button>
       </header>
       {/* The dark area around the photo closes the viewer; the photo and the controls on it do not. */}
-      <div className="viewer-stage" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="viewer-stage" {...touch} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
         <LargePhoto photos={card.photos} index={index} />
         {card.photos[index]?.estimated !== undefined && <EstimateTag key={index} kind={card.photos[index].estimated} />}
-        <PhotoSteps photos={card.photos} index={index} onShow={onShow} />
+        {!phone && <PhotoSteps photos={card.photos} index={index} onShow={onShow} />}
       </div>
     </section>
   );
