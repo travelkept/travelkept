@@ -34,7 +34,9 @@ again (the user's decision, December 2026).
   inside a stay at a place, that place's point (a stay's start and end count as inside it, and a
   stay wins over a recorded position at the same moment); while moving, a point between the
   recorded positions just before and after, in proportion to the time; a stay's start and end
-  count as recorded positions at its point.
+  count as recorded positions at its point. Where stays overlap, as a visit inside a larger one
+  does, the one that started last is where the user was. Between two positions either side of
+  the 180th meridian, the point is on the shorter way round.
 - Only photos an import may place again are placed: photos with a time from the photo, without
   coordinates of their own (absent or removed by the device), in logs on the to-do list with no
   place that nobody has dealt with ([photo-import.md](photo-import.md), "Later imports fill in,
@@ -72,15 +74,17 @@ When the import ends, a sheet like a photo import's summary opens:
   summary) when the first step placed any, and "N still without a place" ("Please check the to-do
   list for more details"), each shown only when not zero, and the naming of new places in the same
   words as an import's summary;
-- "No photo in this trip is waiting for a place." when there was nothing to place;
+- "No photo in this trip is waiting for a place." when there was nothing to place, whatever the
+  file holds;
 - "Your location history has nothing between 20 Oct and 24 Oct." when the file holds no position
   within the trip's span (the span's dates without the margin; "on 1 Oct" for a span of one day);
 - "Open to-do list (N)" when the to-do list has anything on it, and "Close".
 
 A file that cannot be read, or that is not a location history in a shape the app reads, shows its
 error, with the full error a click away ([implementation-guidelines.md](../implementation-guidelines.md),
-"Errors"); the trip is unchanged. As after a photo import, the map frames the places the history
-placed photos at ([photo-import.md](photo-import.md), "The map shows the import").
+"Errors"); the trip is unchanged. As after a photo import, the map frames the places this import
+placed photos at, from the history or from their neighbours, and one that placed nothing leaves
+the map as it was ([photo-import.md](photo-import.md), "The map shows the import").
 
 ## Marks
 
