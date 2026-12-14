@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { photoOf, placeChoices, timeline, type PhotoId, type TripContents } from "../domain";
 import type { ReadPhoto } from "../providers";
 import { addedLine } from "./added-lines";
@@ -45,7 +45,9 @@ export function LogEditForm({ card, contents, draft, update, picking, asking, sa
   const picker = useRef<HTMLInputElement>(null);
 
   // Escape closes the form's own dialog first, which closes itself; with none open it cancels.
-  useEffect(() => {
+  // Listened for before the browser paints, so a back pressed as soon as the form shows, as when it
+  // has just moved into a phone's sheet, finds it listening (spec/features/timeline.md, "Editing a log").
+  useLayoutEffect(() => {
     const cancel = (e: KeyboardEvent) => { if (e.key === "Escape" && dialog === undefined && !picking && !asking && !saving) onEscape(); };
     document.addEventListener("keydown", cancel);
     return () => { document.removeEventListener("keydown", cancel); };
