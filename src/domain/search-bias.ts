@@ -45,3 +45,11 @@ export function searchBias(from: { day: readonly Point[]; trip: readonly Point[]
   }
   return chosen && chosen.reach <= BIAS_RADIUS_METERS ? chosen.middle : undefined;
 }
+
+/**
+ * Whether a result lies around the bias, within the same distance a bias may reach: such results
+ * are shown before the rest (spec/features/map.md, "By name", "A near match comes first").
+ */
+export function nearBias(bias: Point, point: Point): boolean {
+  return distanceMeters(bias.lat, bias.lng, point.lat, point.lng) <= BIAS_RADIUS_METERS;
+}

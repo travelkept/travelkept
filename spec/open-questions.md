@@ -5,6 +5,13 @@ When an item is settled, remove it from here and record the outcome in that spec
 
 ## To verify
 
+- [ ] **Searching in the other Chinese script, and near matches first, against Photon itself.**
+  The Shanghai case ([map.md](features/map.md), "By name": "豫園" finding only shops in Japan)
+  was reasoned from Photon's documentation, which says it indexes a place's own name and only
+  the languages it offers, and from the answers the user saw; the service could not be reached
+  when it was built (December 2026). Check on a phone that "豫園" and "豫园" near Shanghai both
+  list Yu Garden first, and whether the wider bias Photon is asked for changes other searches.
+
 - [ ] **Chrome adopting Android's photo-picker location option.** Re-test now and then with
   `tools/exif-test.html`. If a consent prompt appears and coordinates survive, phone-side import
   works in the browser and [platform.md](platform.md), "The Android photo-location limit", is
@@ -107,6 +114,11 @@ When an item is settled, remove it from here and record the outcome in that spec
 
 ## To decide
 
+- [ ] **Japanese character forms in search.** A name typed with the Chinese form of a character
+  that Japan writes differently (櫻 or 樱 for 桜, 澤 for 沢) may not find a place in Japan, as
+  Traditional Chinese did not find "豫园" ([map.md](features/map.md), "By name"). Whether to
+  search a third form too, at the cost of another request to the search service each pause.
+
 - [ ] **An import's progress after leaving the trip.** The progress shows on the trip screen the
   import was started from ([photo-import.md](features/photo-import.md), "Choosing photos"). Going
   back to the list and opening the trip again while it runs shows the trip with its work running
@@ -166,7 +178,7 @@ When an item is settled, remove it from here and record the outcome in that spec
 - [ ] **Trips in mainland China.** Tried December 2026 on Photon: well-known places are found in
   simplified Chinese (天安门, 故宫博物院, 外滩, 宽窄巷子) but not in traditional Chinese (天安門 finds
   shops in Tokyo and Kaohsiung), and branches of a chain and full addresses are not found. A
-  search could also try the simplified form of what was typed. An Amap link is read and its
+  search now also tries the other script ([map.md](features/map.md), "By name"). An Amap link is read and its
   GCJ-02 coordinates converted ([map.md](features/map.md), "Adding a place"); whether Google Maps
   links for places in mainland China carry GCJ-02 coordinates too, as its map there is drawn in
   them, is to be checked before relying on them; and whether Amap's coordinates in Hong Kong and

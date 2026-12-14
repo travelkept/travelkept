@@ -98,6 +98,29 @@ ahead. While the panel is open, and while the trip has work running ([trips.md](
   middle (a radius), there is no bias, and the next source is not tried:
   the middle of a trip between two cities is countryside, and biasing there ranks worse than not
   biasing. A bias only ranks; a place elsewhere is still found.
+- **A near match comes first.** The search service weighs its bias lightly, so an exact name far
+  away can outrank the place nearby (a trip in Shanghai, "豫园", and shops of that name in Japan
+  listed first). So when there is a bias, suggestions within that same distance (about 60 km) of
+  it are shown first, then the rest, each group in the order the answers are joined (next bullet); when near ones would fill
+  the list, its last place goes to the best match elsewhere, so a place elsewhere is still found.
+  The service is also asked to weigh its bias over about that distance. With no bias, that joined order
+  is kept.
+- **Traditional and Simplified Chinese find the same place.** The search service knows a place
+  by the name its map data gives, often in one script only (Shanghai's Yu Garden is "豫园", not
+  "豫園"), while Google Maps finds it from either. So a name with Chinese characters that differ
+  between the scripts is also searched for in the other script: its Simplified form when any
+  character has one (text mixing the scripts included), else its Traditional form, so at most
+  two searches go out. It is converted on the device with a table of common characters; a
+  character with more than one Traditional form, such as 后 or 台, is converted only toward
+  Simplified. Japanese names written with characters Traditional Chinese shares (東京, 鎌倉) are
+  searched in Simplified too, and keep their own answer first. The answers are joined, the typed
+  text's answer first, then the other's, a place found by both shown once; when the typed
+  text's answer would fill the list, its last place goes to the other's best result, so the
+  place known only in the other script still shows. Suggestions wait for
+  both answers; one that never comes is given up on as any search is ("Map provider"). When one
+  of them fails and the other finds nothing, the search has failed, shown as an error, never as
+  nothing found. Japanese forms (桜 for 櫻) are not converted
+  ([open-questions.md](../open-questions.md), "Japanese character forms in search").
 - Names come in the place's own language, as people on the spot use them and as a map app shows
   them, or in English, German or French when the device's language is one of those (`en-GB`
   counts as English); those are all the search service offers (checked December 2026). The
@@ -421,8 +444,9 @@ never depends on which service drew it.
   offline"). A service with a stricter policy is not cached this way.
 - **What is sent.** Drawing the map asks the base-map service for the area in view: opening a
   trip shows its region, so the service learns that region, the device's IP address and the
-  app's address. A search sends the text typed, at each pause in typing so partial text too; the
-  point it is biased toward, which is the middle of the current log's day's places (else the
+  app's address. A search sends the text typed, at each pause in typing so partial text too, and its form in
+  the other Chinese script when it has one ("By name"); the
+  point it is biased toward and how widely to weigh it, which is the middle of the current log's day's places (else the
   trip's, else the map's view, "Adding a place") and so tells the service roughly where the user
   was, or no point when the places spread wider than a city; and the language asked for; with the
   device's IP address and the app's address. Once a point is picked on the map, or the preview

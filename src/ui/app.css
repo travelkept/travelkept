@@ -391,6 +391,10 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 .add-place h2 { font-size: 20px; }
 .add-place-label, .add-place-row label { font-size: 14px; font-weight: 600; }
 .add-place-field { box-sizing: border-box; width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; font: inherit; resize: vertical; }
+/* The panel scrolls rather than squeeze what it holds: a text area may otherwise shrink below its
+   own text (its overflow lets a flex item shrink to nothing), clipping what was typed. The field
+   sits in .add-place-find, which is display: contents, so it is a flex item of .add-place too. */
+.add-place > *, .add-place-find > * { flex-shrink: 0; }
 .add-place-note { margin: 0; font-size: 14px; line-height: 1.45; color: #35352f; }
 /* Something pasted that cannot be read: amber, as the to-do marks are, set apart from plain notes. */
 .add-place-warning { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid #fdba74; border-left-width: 4px; border-radius: 10px; background: #fff7ed; color: var(--shift-ink); font-size: 14px; line-height: 1.45; }
