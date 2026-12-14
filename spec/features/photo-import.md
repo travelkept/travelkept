@@ -204,7 +204,9 @@ Import ends by saying what happened, not with a silent result.
   the import also placed photos left on the to-do list by an earlier import, it says how many. It
   says how many new places it named from points of interest and how many it left to name, with
   how many photos those hold, in the unit of the to-do count ("1 place to name · 2 photos"): every
-  new place left without a name counts, whether it had candidates, none, or was not asked about;
+  new place left without a name counts, whether it had candidates, none, or was not asked about,
+  or its name was found but could not be saved; a place the import reused that still has no name
+  is not counted here, since the import did not make it, though its new photos count on the list;
   offline, also that new places were left unnamed; when the lookup failed, the error, in full a
   click away. When
   the background photo reader did not start, it says so ("When something fails"). When
@@ -269,7 +271,9 @@ Import ends by saying what happened, not with a silent result.
   mark ([timeline.md](timeline.md), "Reviewing imported logs"), except one with a place to find,
   whose card says "No point on the map" instead ([map.md](map.md), "Places without a point"). Marks are recorded at import
   ([trip-format.md](../trip-format.md), "trip.json"), so a log written by hand is never marked,
-  and a mark clears when the user deals with it.
+  and a mark clears when the user deals with it. The one exception is a log holding photos at a
+  place to name, whose mark is worked out from the place ("Name places"), however the log and the
+  place came about.
 
 ## Dealing with the to-do list
 
@@ -288,7 +292,9 @@ where the list is for reading, and all of it waits while the trip has work runni
   the trip's places that have a log, nearest in time first, and "Pick a point on the map", picked as
   in "Add a place" ([map.md](map.md), "Adding a place on the map"); on a phone the list hides while
   the point is picked. Choosing saves at once: the log is at that place, its "no place" reason
-  clears, and it vouches for the place at its own time in later imports.
+  clears, and it vouches for the place at its own time in later imports. A picked point is a new
+  place with no name, so its row moves to "Name places" ("No nearby place found"), and the to-do
+  count stays the same until it is named.
 - **Time may be wrong.** The reason also clears when a photo added by hand gives the log a time
   of its own ([timeline.md](timeline.md), "Editing a log"). Each row has "Time is right", which clears the row's reason, and "Edit
   time", which closes the list and opens the log's edit form ([timeline.md](timeline.md), "Editing a
@@ -318,13 +324,16 @@ where the list is for reading, and all of it waits while the trip has work runni
     not record whether a place was asked about, and "Look up again" is the answer either way.
   - "Look up again" asks the points-of-interest service about that one place, as an import does
     ("Placing photos"), and applies the answer by the same rule: one candidate within 30 m names
-    the place, keeping its source, and the row goes; otherwise the candidates found become the
+    the place and gives it the candidate's provider identifier, keeping its source (a point picked
+    by hand included), and the row goes; otherwise the candidates found become the
     row's, nearest five first, and it offers them; with none the row stays and says "Still no
     nearby place found." What it learns is saved at once. While it asks the row says "Looking
     up…", and every action of the list waits, as for any work running on the trip. Offline nothing
     is asked and the row says "You're offline. Look up again when you have a network." A service
     that fails or does not answer, given up on as any lookup is ([map.md](map.md), "Map
     provider"), shows the error, "Couldn't look up places nearby", and leaves the place as it was.
+    The row's words show until the list closes; a lookup under way when it closes still finishes,
+    and what it learns is saved.
   - "Type a name" closes the list and opens the edit form of the place's first log, where "Rename
     <place>" names it ([timeline.md](timeline.md), "Editing a log").
   - The group offers "Name places with an assistant" for all its rows, with candidates or without
@@ -335,7 +344,7 @@ where the list is for reading, and all of it waits while the trip has work runni
   the app names or renames it; moving logs to or from it changes only which photos the row shows.
   Only logs holding photos count: they carry the "to do" mark, and each of their photos counts
   once in the to-do count, on the trip page and in the summary alike, whatever other reasons the
-  log is on the list for. A log written by hand at such a place is never marked ("Marks in the
+  log is on the list for. A log without photos at such a place is never marked ("Marks in the
   timeline"), and a place with no name and no photos at it is not on the list.
 - **Places to find.** The group's heading counts its rows ("Places to find · 6"); its logs count in
   the to-do count like any other. It offers "Find points with an assistant" ([map.md](map.md),
@@ -364,8 +373,10 @@ sheet's steps and rules except where this says otherwise (the user's decision, D
 - **The text** is instructions and one line per row, `id | lat, lng | date time`: the id is the
   place's identifier; the coordinates are rounded to four decimal places, about 10 m, finer than
   which photo coordinates are rarely right; the date and time are the first visit's, local, as
-  `2026-12-03 14:20`. No area or town is sent: the app does not know one without asking another
-  service. The instructions ask the assistant to search the web and maps for the named place at
+  `2026-12-03 14:20`. No area or town is sent: the app keeps none, and finding one would send each
+  place's point to the reverse-geocoding service ([map.md](map.md), "Map provider") before the
+  user has chosen to share anything ([open-questions.md](../open-questions.md), "More of naming
+  places with an assistant"). The instructions ask the assistant to search the web and maps for the named place at
   each point (a shop, restaurant, sight or station that would be there at that time), and to
   answer with a JSON array, one object per line: `{"id", "name", "kind", "found", "source",
   "sure"}`, with `name` the place's name, `kind` what kind of place it is in a few words, `found`
@@ -387,7 +398,8 @@ sheet's steps and rules except where this says otherwise (the user's decision, D
   the red preview pin, which does not move: the point is the user's own, from their photos. The
   sheet shows the place's coordinates and its first visit's day and time ("Day 2 · 14:20"),
   "Name:" the name the answer gives, the kind when given, "Source:" its source, and "Assistant sure"
-  or "Assistant unsure". **Accept** keeps the name and **Skip** leaves the place unnamed; each
+  or "Assistant unsure". It shows no nearest-place line, since the nearest place is the place
+  itself. The place's own marker stays where it is, under the preview pin. **Accept** keeps the name and **Skip** leaves the place unnamed; each
   moves on to the next.
 - **Nothing is applied until the end.** After the last name the accepted ones are saved at once,
   in one write: each place takes its name as a name the user gave, as a rename does

@@ -434,7 +434,10 @@ never depends on which service drew it.
   the user's photos) and how far to look, one place at a time, with the same addresses; the
   points-of-interest service learns where those photos were taken. "Look up again" on the to-do
   list sends the same for the one place it asks about. Nothing
-  else about the trip is sent. What a map app shares, and coordinates, are read on the device and
+  else about the trip is sent by the app itself; the lists copied for an assistant leave only
+  through the user's own paste ("Finding points with an assistant";
+  [photo-import.md](photo-import.md), "Naming places with an assistant", whose list holds
+  coordinates and times). What a map app shares, and coordinates, are read on the device and
   sent nowhere.
 - **A service that does not answer** is given up on after about 8 seconds, and that counts as a
   failure, shown as each failure is: a search that fails is an error with its details, a lookup

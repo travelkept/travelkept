@@ -152,13 +152,16 @@ When an item is settled, remove it from here and record the outcome in that spec
 - [ ] **More of naming places with an assistant.** Decided December 2026: unnamed places are
   listed with their coordinates and first visit's time, and each name checked one at a time
   ([photo-import.md](features/photo-import.md), "Naming places with an assistant"). Still open:
-  sending the area or town, which the app would have to ask a reverse-geocoding service for; the
+  sending the area or town (the user asked for it "if known"; the app keeps none, and asking the
+  reverse-geocoding service, Photon, would send each place's point to one more service when the
+  sheet opens); the
   times of every visit rather than the first; and showing the place's photos during the check.
 - [ ] **Links from other map apps.** Only Google Maps and Amap links are read ([map.md](features/map.md),
   "Adding a place"). Apple Maps' links may carry a point (`ll=`); what its app shares today, and
   whether to read it, is to be checked on an iPhone.
 - [ ] **Keeping names from OpenStreetMap.** A place picked from search keeps its name from
-  OpenStreetMap's data (ODbL), and so does a place named from points of interest at import, whose
+  OpenStreetMap's data (ODbL), and so does a place named from points of interest at import or by
+  "Look up again" on the to-do list, whose
   unchosen candidates are kept too until it is named. Whether keeping and exporting such names
   needs attribution beyond the map's own ([map.md](features/map.md), "Map provider").
 - [ ] **A trip spanning more than half the globe.** Places are unwrapped to the smallest arc
