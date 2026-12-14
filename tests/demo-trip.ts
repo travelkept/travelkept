@@ -68,7 +68,7 @@ const tones = ["#c9d3cc", "#d8cfc4", "#c7cfd9", "#d6d0dc"].map(swatch);
 function shots(logId: string, n: number, offset = 0): ShownPhoto[] {
   const at = logs.find((l) => l.id === logId);
   if (!at) throw new Error(`no demo log ${logId}`);
-  return Array.from({ length: n }, (_, i) => ({ id: `${logId}-${String(i)}` as PhotoId, url: tones[(i + offset) % tones.length] ?? "", time: at.time, coords: "present" }));
+  return Array.from({ length: n }, (_, i) => ({ id: `${logId}-${String(i)}` as PhotoId, url: tones[(i + offset) % tones.length] ?? "", time: at.time, timeSource: "metadata", coords: "present" }));
 }
 
 export const demoTrip: TripView = {

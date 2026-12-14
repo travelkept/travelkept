@@ -118,20 +118,22 @@ test("covers a visit's card and its place's pin with its earliest photo", async 
 });
 
 // "Later imports fill in": a later visit joins the log it would have joined, at the log's place
-// within the visit's gap of a photo placed from its own coordinates.
+// within the visit's gap of a photo placed from its own coordinates, or on the log's day with
+// nothing elsewhere between ("One log per visit").
 test("adds a later import's photo to the card of the visit it belongs to, not a new card", async ({ page }) => {
   await createTrip(page);
-  // Two visits to spot A, 40 minutes apart.
+  // Two visits to spot A, 40 minutes apart on one day with nothing elsewhere between: one card.
   await importFiles(page, pathsOf("gps-and-zone.jpg", "gps-no-zone.jpg"));
   await closeSummary(page);
-  await expect(cards(page)).toHaveCount(2);
+  await expect(cards(page)).toHaveCount(1);
+  await expect(cards(page)).toContainText("10:00 – 10:40");
 
   await importFiles(page, pathsOf("visit-a-second.jpg"));
   await expect(summary(page)).toHaveAccessibleName("1 photo imported");
   await closeSummary(page);
-  await expect(cards(page)).toHaveCount(2);
-  await expect(cards(page).filter({ hasText: "10:00 – 10:10" }).locator(".photo-count")).toHaveText("2 photos");
-  await expect(cards(page).filter({ hasText: "10:40" }).locator(".photo-count")).toHaveText("1 photo");
+  await expect(cards(page)).toHaveCount(1);
+  await expect(cards(page)).toContainText("10:00 – 10:40");
+  await expect(cards(page).locator(".photo-count")).toHaveText("3 photos");
 });
 
 // "One log per visit": two bursts a minute apart at one place, a little more than one step of a

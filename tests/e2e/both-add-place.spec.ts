@@ -385,8 +385,10 @@ test("searches the name Amap shares, never its link, and shows the address it sh
   await expect(panel(page)).toContainText("紫竹园街道北三环西路甲66-1号");
   const calls = await searchCalls(page);
   expect(calls.length).toBeGreaterThan(0);
+  // The name only, never the address or the kind: as shared, and in Traditional characters too
+  // ("By name", "Traditional and Simplified Chinese find the same place").
   for (const call of calls) {
-    expect(call.text).toBe("北京中关村理工大学亚朵S酒店");
+    expect(["北京中关村理工大学亚朵S酒店", "北京中關村理工大學亞朵S酒店"]).toContain(call.text);
   }
 });
 

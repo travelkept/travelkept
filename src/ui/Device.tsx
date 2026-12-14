@@ -3,6 +3,7 @@ import type { TripId, Zone } from "../domain";
 import type { ListedTrip, ReadArchive } from "../storage";
 import { tripInAddress, withTrip } from "./address";
 import { errorReport, type ErrorReport } from "./ErrorNotice";
+import { unwindLayers } from "./history-layers";
 import { NewTrip } from "./NewTrip";
 import { openTrip, TripUrls, type OpenTrip } from "./open-trip";
 import { refusal } from "./refusal";
@@ -131,6 +132,12 @@ export function Device({ services, initialTrips, checkForUpdate, onError, track 
 
   useEffect(() => {
     const onPop = () => {
+      // A pop between a trip's own entry and the entries its open layers added keeps the address
+      // as it is: the trip stays as it is, with the layers closing themselves
+      // (spec/features/timeline.md, "Layout"). Reopening it would close them all.
+      const named = tripInAddress(location.search);
+      const now = shown.current;
+      if (named !== undefined && ((now.kind === "trip" && now.trip.file.contents.trip.id === named) || (now.kind === "opening" && now.id === named))) return;
       const next = screenAt(tripsRef.current);
       setMissing(next.missing);
       show(next.screen);
@@ -206,9 +213,13 @@ export function Device({ services, initialTrips, checkForUpdate, onError, track 
     show({ kind: "opening", id });
   };
 
+  // Leaves the trip from whatever is open over it in one press: the entries the layers added are
+  // stepped back over first, so the entry that is then current is the trip's own.
   const back = () => {
-    if ((history.state as { fromList?: unknown } | null)?.fromList === true) history.back();
-    else void goHome();
+    void unwindLayers().then(() => {
+      if ((history.state as { fromList?: unknown } | null)?.fromList === true) history.back();
+      else void goHome();
+    });
   };
 
   const deleteTrip = async (id: TripId) => {
@@ -219,6 +230,8 @@ export function Device({ services, initialTrips, checkForUpdate, onError, track 
       await refresh();
       return;
     }
+    // Only now, with the trip gone: a failed delete leaves its layers open, with their entries.
+    await unwindLayers();
     await goHome();
   };
 

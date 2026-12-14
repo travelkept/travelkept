@@ -283,7 +283,9 @@ test("a photo with its own time added before a file time clears the log's 'time 
   await expect(line(form, "rotated.jpg will be added to Garden (place chosen by you). It keeps its own time 16:10.")).toBeVisible();
   await save(form);
 
-  await expect(card(page, "filetime")).toContainText("16:10 – 18:00");
+  // "Logs in the timeline": the file's time, 18:00, never stretches the card's range.
+  await expect(card(page, "filetime").locator(".card-meta")).toContainText("16:10");
+  await expect(card(page, "filetime").locator(".card-meta")).not.toContainText("18:00");
   await expect(card(page, "filetime")).not.toContainText("To do");
   await expect(todoButton(page)).toHaveText("To do · 4");
   await expect.poll(async () => (await savedLog(page, "filetime"))?.todo ?? []).toEqual([]);

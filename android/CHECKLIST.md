@@ -31,6 +31,17 @@ and a few photos that have locations. Start from a clean install, so uninstall t
 - [ ] Import about 100 photos from the camera. While they import, the map can be moved and the
       count rises smoothly, and the summary has no "Couldn't start the background photo reader".
 
+## Location history
+
+- [ ] In Google Maps on this phone, export the Timeline ("Export Timeline data"), and note whether
+      the file covers the whole history and holds the shapes
+      [spec/features/location-history.md](../spec/features/location-history.md) ("Files read") describes.
+- [ ] In a trip with photos that have no location, open the trip's menu and choose "Import location
+      history…". The picker shows the exported `.json` file, and a `.gpx` file too when the phone
+      has one. Choose the export: the summary says how many photos were placed from location
+      history, and they show as estimated, at places that match where you were.
+- [ ] A file that is not a location history shows its error, and the trip is as it was.
+
 ## Trips
 
 - [ ] Export a trip from Chrome on this phone. Open the app and import that file from "Import a
@@ -46,6 +57,8 @@ and a few photos that have locations. Start from a clean install, so uninstall t
 ## Moving around
 
 - [ ] The back button goes back through the app's screens, and closes the app at the trip list.
+- [ ] On a trip, open a log, tap its photo: back closes the viewer, then the sheet, then leaves the
+      trip for the trip list, then closes the app. Swiping the sheet down closes it too.
 - [ ] Turning the phone does not reload the page or lose what was typed.
 - [ ] A link to another site, such as the map's attribution, opens in the phone's browser, and
       the back button returns to the app.

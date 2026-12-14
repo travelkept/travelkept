@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { asideLines } from "./summary-lines";
+import { asideLines, historyNothingBetween } from "./summary-lines";
 
 // spec/features/photo-import.md, "Choosing photos" and "After import": a folder that cannot be
 // read is shown with the summary, and is not a photo "not imported".
@@ -27,5 +27,16 @@ describe("asideLines", () => {
 
   it("says 1 file skipped: not a photo", () => {
     expect(asideLines({ ...nothing, skipped: 1 })).toEqual(["1 file skipped: not a photo"]);
+  });
+});
+
+// spec/features/location-history.md, "The result": the span's dates without the margin.
+describe("historyNothingBetween", () => {
+  it("names both ends of a span of several days", () => {
+    expect(historyNothingBetween("2026-10-20", "2026-10-24")).toBe("Your location history has nothing between 20 Oct and 24 Oct.");
+  });
+
+  it("names the day of a span of one day", () => {
+    expect(historyNothingBetween("2026-10-01", "2026-10-01")).toBe("Your location history has nothing on 1 Oct.");
   });
 });

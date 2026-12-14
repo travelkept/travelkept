@@ -16,7 +16,7 @@ place. It is the primary view of a trip and the reason the other features exist
 
 The same timeline is arranged for the screen it is on. In both arrangements the map and the
 timeline are on screen together, including while a log is open on a phone. The one exception is
-the desktop's photo viewer, which covers both while it is open. While photos import, the import's
+the photo viewer, which covers both while it is open. While photos import, the import's
 progress takes the timeline's place, as the to-do list does ("Adding to a trip"). Which arrangement is shown is
 decided by the window's width, in one place; when the width crosses it, an open phone sheet
 closes and its log stays current, and the photo viewer stays open. An open edit form is the
@@ -34,16 +34,29 @@ On a phone:
   stay readable over the map's own labels while the map still fills the screen. The map's
   attribution, folded to a faint button from the start, sits at the map's bottom
   left, just above the cards ([map.md](map.md), "Map provider").
-- Each log is a card: its cover photo fills the card, with the title, time (from the first photo to
-  the last when a log has several, or from a time the user set, "Logs in the timeline"; an end on the next date is marked
-  "+1", and the log stays in the day of its own time), date shift and photo count over it. A log without photos is a plain card with the same text.
+- Each log is a card: its cover photo fills the card, with the title, time (from the log's time to
+  its last photo, or a time the user set alone, as "Logs in the timeline" says; an end on a later date is marked
+  "+1", "+2", and the log stays in the day of its own time), date shift and photo count over it. A log without photos is a plain card with the same text.
 - Each day starts with a divider in the row: a thin line and a heading with the day number, date
   and place. The divider does the job a day heading does in a list.
 - Opening a log raises a sheet from the bottom. A strip of map stays above it, showing the log's
   place. The sheet holds the cover photo large, every photo of the log (the one shown large has its
   own time beside its position, "12:15 · 2 / 4"), the time with its date
-  shift, the place, the description, and the control to edit. Dragging the sheet up gives more
-  room to read; dragging it down returns to the cards.
+  shift, the place, the description, and the control to edit. Dragging the sheet down returns to
+  the cards: from the handle at its top at any time, and from its content when the content is
+  scrolled to the top and the drag starts downward (otherwise the content scrolls). Let go past a
+  quarter of the sheet's height, or flicked down, it closes; otherwise it springs back. (Dragging
+  it up for more room to read is for later.)
+- Tapping the sheet's large photo opens the photo viewer on that photo, full screen on black. Its
+  head shows only the photo's time and position ("16:19 · 1 / 3") and Close; the log's title
+  names it for assistive technology. There are no previous and next buttons: swiping left or right
+  moves through the photos and does nothing past the first or the last. Pinching zooms the photo
+  in, up to four times, and double-tapping zooms in where it was tapped, or back out; while zoomed
+  in, a finger moves the photo, kept within its edges, and a swipe does not change the photo.
+  Moving to another photo shows it whole. Swiping down closes the viewer, as Close does. The
+  arrow keys, Escape, a tap on the dark area around the photo, notices staying above it and focus
+  work as on a desktop. The sheet's photo follows the viewer, so closing it returns to the sheet on
+  the last photo shown, with focus on that photo.
 
 On a desktop:
 
@@ -65,8 +78,19 @@ On a desktop:
   number and date (with its date shift), the photo's time and position, previous and next (the
   arrow keys too), and Close (Escape, or a click on the dark area around the photo, too). It opens on the photo the card shows, moves the card's
   photo with it, keeps focus inside while open, and returns focus to the card's title. Notices
-  stay above it. The phone has no viewer: its sheet already shows photos large.
+  stay above it. Touch gestures are the phone's: a desktop's viewer moves with its buttons, the
+  arrow keys and its thumbnails' card. If the window narrows to a phone's width with the viewer
+  open, closing it returns focus to the log's card, since no sheet is open.
 - Editing lives in the card on a desktop and in the sheet on a phone (see "Editing a log").
+
+What is open over the trip page closes one layer at a time with the back button, the phone's and
+the browser's alike ([platform.md](../platform.md), "The Android app"): the photo viewer first,
+then an open edit form (asking first when it has changes, "Editing a log"), then a phone's sheet, and only then
+does back leave the trip as before. Each layer adds a step to the browser's history when it
+opens and takes it away when it closes some other way (Close, Escape, a swipe, Save, the width
+crossing), so back never lands on a step where nothing closes. The address does not change, so a
+link to the trip still opens it with nothing open, and so does reloading. The trip page's own
+round back button leaves the trip in one press, whatever is open.
 - The to-do list takes the list's place, at the same width. When the cards come back, after the
   to-do list or an import's progress, the current log is in view again, on a phone in the middle
   of the row.
@@ -136,9 +160,14 @@ On a desktop:
   or edit them.
 - On a phone, tapping a log opens it (see "Layout"); on a desktop the card already shows it all.
   Either is where the user edits its time, place, description and photos (see "Editing a log").
-- A log's time is its earliest photo's unless the user set it ("Editing a log"). A card's time
-  runs from the log's time to its last photo when that is later, and is the log's time alone
-  otherwise. The log's day comes from its time, as for any log.
+- A log's time is its earliest photo's unless the user set it ("Editing a log"). The log's day
+  comes from its time, as for any log.
+- A card's time, in the card and the sheet, runs from the log's time to its last photo whose time
+  came from the photo, when that is later, and is the log's time alone otherwise. A photo whose
+  time came from the file (often when it was copied) never stretches the range, and a time the
+  user set is shown alone, "21:30 · set by you": the user said when, and each photo still shows
+  its own time where it is shown large. (On a trip to Shanghai, December 2026, a log whose time
+  the user set to 21:30 read "21:30 – 11:04 +2", to a photo's file time two days later.)
 
 ## Editing a log
 
@@ -148,7 +177,11 @@ log is split by moving its later photos to a new log.
 - **Edit** sits in the phone's sheet head beside Close, and at the top right of a desktop card. It
   turns the sheet or the card into one form: time, place, description and photos. **Save** applies
   all of it in one save of the trip; **Cancel** undoes all of it, including moves and a rename made
-  in the form. Escape cancels, or closes the form's own dialog first when one is open. A save that
+  in the form. Escape cancels, or closes the form's own dialog first when one is open, or stops a
+  point being picked. The back button does the same, except where Escape would cancel a form
+  that has changes: back is easy to press by accident on a phone, so it asks "Discard your
+  changes?" with Discard and Keep editing (back again, or Escape, keeps editing). A form without
+  changes just closes. Back does nothing while a save runs. A save that
   fails shows the error and keeps the form as it was.
 - One form is open at a time. While it is, Edit on other logs waits, adding to the trip waits as it
   does while "Add a place" is open, and the to-do list and the pin card's Rename are not offered.

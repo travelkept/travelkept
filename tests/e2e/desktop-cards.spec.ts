@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { isMarkedShown, logById, mainPhoto, shownImage, storeTrip, thumbnails, titleButton, viewer, type StoredPhoto } from "./card-helpers";
 import { dropFiles, dropOverlay } from "./drop-helpers";
 import { apart, expectInView, inView, mapArea, pin, zoomInAt } from "./map-helpers";
+import { swipe } from "./touch-helpers";
 
 // On a desktop every log is a card shown in full, with a main photo, previous and next, a row of
 // thumbnails, and a photo viewer over the whole window (spec/features/timeline.md, "Layout",
@@ -718,4 +719,46 @@ test("fits a large photo inside the viewer", async ({ page }) => {
   // Its own shape, not stretched to the space.
   const ratio = await photo.evaluate((img) => (img as HTMLImageElement).naturalWidth / (img as HTMLImageElement).naturalHeight);
   expect(Math.abs(box.width / box.height - ratio)).toBeLessThan(0.02);
+});
+
+// "Touch gestures are the phone's": the desktop's viewer keeps its title, day and date, and its
+// previous and next, which the phone's viewer leaves out.
+test("keeps the desktop viewer's title, date, and previous and next", async ({ page }) => {
+  await page.goto("/?demo");
+  await mainPhoto(logById(page, "arrive")).click();
+  const shown = viewer(page, "Honolulu Airport");
+  await next(shown).click();
+  await expect(shown).toContainText("2 / 4");
+
+  const heading = shown.getByRole("heading", { name: "Honolulu Airport", exact: true });
+  await expect(heading).toBeVisible();
+  expect((await heading.boundingBox())?.width ?? 0).toBeGreaterThan(20);
+  await expect(shown).toContainText(/Day 3 · Wed 21 Oct/);
+  await expect(previous(shown)).toBeVisible();
+  await expect(next(shown)).toBeVisible();
+  await expect(shown).not.toHaveClass(/\bphone\b/);
+});
+
+// "Touch gestures are the phone's: a desktop's viewer moves with its buttons, the arrow keys and
+// its thumbnails' card." A touch screen at a desktop's width does not swipe it.
+test.describe("on a desktop with a touch screen", () => {
+  test.use({ hasTouch: true });
+
+  test("does not change or close the viewer's photo for a swipe", async ({ page }) => {
+    await page.goto("/?demo");
+    await mainPhoto(logById(page, "arrive")).click();
+    const shown = viewer(page, "Honolulu Airport");
+    await expect(shown).toContainText("1 / 4");
+    const photo = await shown.getByRole("img", { name: /^Photo 1 of 4/ }).boundingBox();
+    if (!photo) throw new Error("the viewer's photo is not on screen");
+    const c = { x: photo.x + photo.width / 2, y: photo.y + photo.height / 2 };
+
+    await swipe(page, { x: c.x + 150, y: c.y }, { x: c.x - 150, y: c.y }, { steps: 12, ms: 200 });
+    await swipe(page, { x: c.x, y: c.y - 100 }, { x: c.x, y: c.y + 150 }, { steps: 12, ms: 200 });
+
+    await page.waitForTimeout(400);
+    await expect(shown).toBeVisible();
+    await expect(shown).toContainText("1 / 4");
+    await expect(next(shown)).toBeVisible();
+  });
 });

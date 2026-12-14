@@ -20,22 +20,12 @@ function strippedNote(locations: PhotoLocations, count: number): string {
 }
 
 /**
- * What an import did, opened by itself when it ends (spec/features/photo-import.md, "After
- * import"). `todo` is the trip's to-do count, or 0 when this import added nothing to the list, which
- * is then not offered.
+ * What every summary sheet does: it takes focus, since the button it was opened from is hidden or
+ * waiting, and Escape closes it. Give `dialog` and `titleId` to its section.
  */
-export function ImportSummary({ outcome, locations, todo, onClose, onOpenTodo }: {
-  outcome: ImportOutcome;
-  /** What this device lets an import know of locations, which words the note on removed ones. */
-  locations: PhotoLocations;
-  todo: number;
-  onClose: () => void;
-  onOpenTodo: () => void;
-}) {
+export function useSummarySheet(onClose: () => void) {
   const titleId = useId();
   const dialog = useRef<HTMLElement>(null);
-  const { summary, notImported, strippedCount } = outcome;
-  const imported = summary.selected - summary.duplicates;
 
   // The button the import started from is hidden or waiting, so focus would be lost without this.
   useEffect(() => { dialog.current?.focus(); }, []);
@@ -45,6 +35,44 @@ export function ImportSummary({ outcome, locations, todo, onClose, onOpenTodo }:
     document.addEventListener("keydown", close);
     return () => { document.removeEventListener("keydown", close); };
   }, [onClose]);
+  return { titleId, dialog };
+}
+
+/** The counts a summary lists, each with what it means and a mark (`kind`) that styles it. */
+export function SummaryRows({ rows }: { rows: readonly { count: number; title: string; detail: string; kind: string }[] }) {
+  return (
+    <ul className="summary-rows">
+      {rows.map((r) => (
+        <li key={r.kind} className={`summary-row ${r.kind}`}>
+          <span className="summary-icon" aria-hidden="true" />
+          <span>
+            <span className="summary-title">{`${String(r.count)} ${r.title}`}</span>
+            <span className="summary-detail">{r.detail}</span>
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
+ * What an import did, opened by itself when it ends (spec/features/photo-import.md, "After
+ * import"). `todo` is the trip's to-do count, or 0 when this import added nothing to the list, which
+ * is then not offered. `onImportHistory` is given when the import left photos without a place.
+ */
+export function ImportSummary({ outcome, locations, todo, onClose, onOpenTodo, onImportHistory }: {
+  outcome: ImportOutcome;
+  /** What this device lets an import know of locations, which words the note on removed ones. */
+  locations: PhotoLocations;
+  todo: number;
+  onClose: () => void;
+  onOpenTodo: () => void;
+  /** Offers importing location history, which waits for the trip's work (spec/features/location-history.md). */
+  onImportHistory?: (() => void) | undefined;
+}) {
+  const { titleId, dialog } = useSummarySheet(onClose);
+  const { summary, notImported, strippedCount } = outcome;
+  const imported = summary.selected - summary.duplicates;
 
   const rows = [
     { count: summary.placed, title: "on the map", detail: "Placed from their own location", kind: "placed" },
@@ -61,19 +89,9 @@ export function ImportSummary({ outcome, locations, todo, onClose, onOpenTodo }:
           <h2 id={titleId}>{`${photos(imported)} imported`}</h2>
           {aside.length > 0 && <p className="summary-aside">{aside.join(" · ")}</p>}
         </div>
-        {rows.length > 0 && (
-          <ul className="summary-rows">
-            {rows.map((r) => (
-              <li key={r.kind} className={`summary-row ${r.kind}`}>
-                <span className="summary-icon" aria-hidden="true" />
-                <span>
-                  <span className="summary-title">{`${String(r.count)} ${r.title}`}</span>
-                  <span className="summary-detail">{r.detail}</span>
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
+        {rows.length > 0 && <SummaryRows rows={rows} />}
+        {/* Beside the photos it can place, not among the sheet's closing actions, which it would crowd. */}
+        {onImportHistory && <button type="button" className="secondary summary-history" onClick={onImportHistory}>Import location history</button>}
         {strippedCount > 0 && (
           // One plain paragraph, so the whole note reads as one text.
           <p className="summary-note">

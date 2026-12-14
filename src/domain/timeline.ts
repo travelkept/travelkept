@@ -1,5 +1,5 @@
 import type { Log } from "./model";
-import { localDate, type LocalDate } from "./time";
+import { localDate, type LocalDate, type LocalTime } from "./time";
 
 export interface Entry {
   log: Log;
@@ -43,4 +43,18 @@ export function timeline(logs: readonly Log[]): Day[] {
     previousDate = date;
   }
   return days;
+}
+
+/**
+ * What a card's time shows (spec/features/timeline.md, "Logs in the timeline"): from the log's
+ * time to its latest photo whose time came from the photo, when that is later. A time from the
+ * file never stretches it, and a time the user set is shown alone.
+ */
+export function cardTimeRange(log: Log, photos: readonly { time: LocalTime; timeSource: "metadata" | "file" }[]): { start: LocalTime; end?: LocalTime } {
+  if (log.timeSetByUser) return { start: log.time };
+  let end: LocalTime | undefined;
+  for (const p of photos) {
+    if (p.timeSource === "metadata" && p.time.instant > (end ?? log.time).instant) end = p.time;
+  }
+  return end ? { start: log.time, end } : { start: log.time };
 }

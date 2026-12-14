@@ -3,14 +3,14 @@ export { addedPhotoFate, confirmEstimates, confirmTime, editLog, logsAtPlace, pl
 export { classifyCoords, type PhotoCoords } from "./photo-coords";
 export type { CameraClock, EstimateKind, Log, LogId, Photo, PhotoId, Place, PlaceId, PlaceSource, PlaceToFind, PoiCandidate, TodoReason, Trip, TripId } from "./model";
 export { instantFromWallClock, localDate, parseExifDateTime, parseExifOffset, wallClockAt, type LocalDate, type LocalTime, type Zone, type ZoneSource } from "./time";
-export { timeline, type Day, type Entry } from "./timeline";
+export { cardTimeRange, timeline, type Day, type Entry } from "./timeline";
 export { copyName, orderTrips, tripSummary, type TripSummary } from "./trip-summary";
 export { unwrapLongitudes } from "./longitudes";
 export { routeSegments, type RouteSegment } from "./route";
 export { addPlaceLog, defaultLogTime, matchingPlace, outsideTrip, type PlaceCandidate } from "./add-place";
 export { gcj02ToWgs84 } from "./gcj02";
 export { readPlaceInput, type PlaceInput } from "./map-links";
-export { searchBias, type MapView } from "./search-bias";
+export { nearBias, searchBias, type MapView } from "./search-bias";
 export { importFrame, type ImportFrame } from "./import-frame";
 export {
   applyLookups, applyNames, awaitsName, chooseName, isCloseEnough, nameFromCandidate, nameListText, nameRows, placesMadeBy, placesToName, readNames,
@@ -18,3 +18,4 @@ export {
 } from "./place-names";
 export { cameraName, cameraTodos, cameras, correctClock, placeChange, suggestCorrection, type CameraSummary, type CameraTodo, type PlaceChange } from "./camera-clock";
 export { addLogToFind, applyFoundPoints, findListText, nearestPlace, placeRow, placesToFind, readFoundPoints, type FoundPoint, type FoundReading, type ToFindRow } from "./places-to-find";
+export { placeFromHistory, type HistoryPlacement, type HistoryPoint, type HistoryStay, type LocationHistory } from "./location-history";

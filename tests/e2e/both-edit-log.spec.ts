@@ -47,14 +47,17 @@ test("saves a time set by hand, marks it 'set by you' on the log, and keeps it a
   await expect(form).toContainText(setHint);
   await save(form);
 
-  await expect(card(page, "morning")).toContainText("09:30 – 10:20");
+  // "Logs in the timeline": a time the user set is shown alone, not as a range to the last photo.
+  await expect(card(page, "morning").locator(".card-meta")).toContainText("09:30");
+  await expect(card(page, "morning").locator(".card-meta")).not.toContainText("–");
   await expect(card(page, "morning")).toContainText("set by you");
   await expect.poll(async () => (await savedLog(page, "morning"))?.timeSetByUser).toBe(true);
   expect((await savedLog(page, "morning"))?.time.instant).toBe(utc("09:30"));
   await shot(page, "set-by-you.png");
 
   await page.reload();
-  await expect(card(page, "morning")).toContainText("09:30 – 10:20");
+  await expect(card(page, "morning").locator(".card-meta")).toContainText("09:30");
+  await expect(card(page, "morning").locator(".card-meta")).not.toContainText("–");
   await expect(card(page, "morning")).toContainText("set by you");
   if (onPhone()) {
     await card(page, "morning").click();

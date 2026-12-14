@@ -1,8 +1,8 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import type { Log, LogId, TripId } from "./model";
-import { localDate, type Zone } from "./time";
-import { timeline, type Day } from "./timeline";
+import { localDate, type LocalTime, type Zone } from "./time";
+import { cardTimeRange, timeline, type Day } from "./timeline";
 
 const trip = "trip-1" as TripId;
 const tokyo: Zone = { kind: "iana", name: "Asia/Tokyo" };
@@ -128,6 +128,77 @@ describe("timeline", () => {
           const prev = flat[i - 1];
           if (prev) expect(x.startsDay).toBe(x.date > prev.date);
         });
+      }),
+    );
+  });
+});
+
+// spec/features/timeline.md, "Logs in the timeline": "A card's time, in the card and the sheet,
+// runs from the log's time to its last photo whose time came from the photo, when that is later,
+// and is the log's time alone otherwise. A photo whose time came from the file never stretches the
+// range, and a time the user set is shown alone." `end` is there only when a range is shown.
+describe("cardTimeRange", () => {
+  const at = (iso: string): LocalTime => ({ instant: Date.parse(iso), zone: tokyo, zoneSource: "metadata" });
+  const shot = (iso: string, timeSource: "metadata" | "file" = "metadata") => ({ time: at(iso), timeSource });
+  const logAt = (iso: string, fields: Partial<Log> = {}): Log => ({ ...log("l", Date.parse(iso)), ...fields });
+
+  it("shows a log with one photo at its time alone", () => {
+    expect(cardTimeRange(logAt("2026-10-22T01:00:00Z"), [shot("2026-10-22T01:00:00Z")])).toEqual({ start: at("2026-10-22T01:00:00Z") });
+  });
+
+  it("shows a log with no photos at its time alone", () => {
+    expect(cardTimeRange(logAt("2026-10-22T01:00:00Z"), [])).toEqual({ start: at("2026-10-22T01:00:00Z") });
+  });
+
+  it("runs from the log's time to its last photo", () => {
+    const range = cardTimeRange(logAt("2026-10-22T01:00:00Z"), [shot("2026-10-22T01:00:00Z"), shot("2026-10-22T01:20:00Z"), shot("2026-10-22T01:40:00Z")]);
+    expect(range).toEqual({ start: at("2026-10-22T01:00:00Z"), end: at("2026-10-22T01:40:00Z") });
+  });
+
+  it("ends at the latest photo by time, whatever order the photos come in", () => {
+    const range = cardTimeRange(logAt("2026-10-22T01:00:00Z"), [shot("2026-10-22T01:40:00Z"), shot("2026-10-22T01:00:00Z"), shot("2026-10-22T01:20:00Z")]);
+    expect(range.end).toEqual(at("2026-10-22T01:40:00Z"));
+  });
+
+  it("is the log's time alone when no photo is later than it", () => {
+    expect(cardTimeRange(logAt("2026-10-22T01:00:00Z"), [shot("2026-10-22T01:00:00Z"), shot("2026-10-22T01:00:00Z")]).end).toBeUndefined();
+  });
+
+  it("never runs to a photo whose time came from the file", () => {
+    const range = cardTimeRange(logAt("2026-10-22T01:00:00Z"), [shot("2026-10-22T01:00:00Z"), shot("2026-10-22T01:20:00Z"), shot("2026-10-24T02:04:00Z", "file")]);
+    expect(range).toEqual({ start: at("2026-10-22T01:00:00Z"), end: at("2026-10-22T01:20:00Z") });
+  });
+
+  // The Shanghai case: the user set 21:30; the photo's file time was two days later.
+  it("shows a time the user set alone, though its only photo's file time is later", () => {
+    const set = logAt("2026-10-22T12:30:00Z", { timeSetByUser: true, time: { instant: Date.parse("2026-10-22T12:30:00Z"), zone: tokyo, zoneSource: "user" } });
+    expect(cardTimeRange(set, [shot("2026-10-24T02:04:00Z", "file")])).toEqual({ start: set.time });
+  });
+
+  it("shows a time the user set alone, though photos from the photo are later", () => {
+    const set = logAt("2026-10-22T00:30:00Z", { timeSetByUser: true });
+    expect(cardTimeRange(set, [shot("2026-10-22T01:00:00Z"), shot("2026-10-22T01:40:00Z")])).toEqual({ start: set.time });
+  });
+
+  // "Layout": an end on the next date is marked "+1"; the range itself carries the next date.
+  it("ends on the next date for a visit to a bar from 21:30 to 01:00", () => {
+    const range = cardTimeRange(logAt("2026-10-22T12:30:00Z"), [shot("2026-10-22T12:30:00Z"), shot("2026-10-22T16:00:00Z")]);
+    expect(range.end && localDate(range.end)).toBe("2026-10-23");
+    expect(localDate(range.start)).toBe("2026-10-22");
+  });
+
+  it("starts at the log's time, ends only later than it at a photo from the photo, and never ends for a time the user set", () => {
+    const photo = fc.record({ minutes: fc.integer({ min: -600, max: 3000 }), file: fc.boolean() });
+    fc.assert(
+      fc.property(fc.integer({ min: 0, max: 600 }), fc.boolean(), fc.array(photo, { maxLength: 8 }), (logMinutes, setByUser, ps) => {
+        const base = Date.parse("2026-10-22T00:00:00Z");
+        const l = { ...log("l", base + logMinutes * 60_000), ...(setByUser && { timeSetByUser: true as const }) };
+        const photos = ps.map((p) => ({ time: { instant: base + p.minutes * 60_000, zone: tokyo, zoneSource: "metadata" as const }, timeSource: p.file ? ("file" as const) : ("metadata" as const) }));
+        const range = cardTimeRange(l, photos);
+        expect(range.start).toEqual(l.time);
+        const latest = Math.max(...photos.filter((p) => p.timeSource === "metadata").map((p) => p.time.instant));
+        if (setByUser || !(latest > l.time.instant)) expect(range.end).toBeUndefined();
+        else expect(range.end?.instant).toBe(latest);
       }),
     );
   });

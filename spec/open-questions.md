@@ -5,6 +5,13 @@ When an item is settled, remove it from here and record the outcome in that spec
 
 ## To verify
 
+- [ ] **Searching in the other Chinese script, and near matches first, against Photon itself.**
+  The Shanghai case ([map.md](features/map.md), "By name": "豫園" finding only shops in Japan)
+  was reasoned from Photon's documentation, which says it indexes a place's own name and only
+  the languages it offers, and from the answers the user saw; the service could not be reached
+  when it was built (December 2026). Check on a phone that "豫園" and "豫园" near Shanghai both
+  list Yu Garden first, and whether the wider bias Photon is asked for changes other searches.
+
 - [ ] **Chrome adopting Android's photo-picker location option.** Re-test now and then with
   `tools/exif-test.html`. If a consent prompt appears and coordinates survive, phone-side import
   works in the browser and [platform.md](platform.md), "The Android photo-location limit", is
@@ -22,17 +29,23 @@ When an item is settled, remove it from here and record the outcome in that spec
 - [ ] **Place search bias.** Whether biasing search to the trip's area resolves pasted names as
   well as Google Maps does ([map.md](features/map.md), "Adding a place"). Needs trying
   with real names copied during a trip.
+- [ ] **Google Maps Timeline's on-device export.** The reader follows public descriptions of the
+  export ([location-history.md](features/location-history.md), "Files read"). Export one on a real
+  Android phone, import it into a trip, and correct the reader where the file differs. Check too
+  that the phone's picker shows a GPX file.
 - [ ] **"Close enough" for grouping photos.** The distance and time gap that make photos one visit,
   and the distance to an existing place, in [photo-import.md](features/photo-import.md),
   "Placing photos", are guesses. Tune them on a real trip's photos. A trip to Kibune (December
   2026) split two visits at one shrine because two photos a minute apart were 56 m and 58 m
-  apart; joining visits at the same place within the gap now covers that case. It does not
+  apart; joining visits at the same place within the gap or on the same day now covers that case. It does not
   cover a gap at the far end of a large site, more than a short walk from the point the place
   was put at. Nor does an import cut a visit of its own at a photo or a log placed by hand
   already in the trip at another place: photos at one spot a few minutes apart still chain
   across it. And a photo at another place taken at the very instant of a visit's photo is not
   counted as between them, since which came first is unknown; this happens when two devices'
-  photos are merged.
+  photos are merged. Joining visits at one place on the same day (December 2026) also makes one
+  log of a morning and an afternoon there when no located photo was taken in between, even if the
+  user went elsewhere and only took photos without coordinates.
 - [ ] **Telling two places apart a short walk from each other.** On a trip to Arashiyama
   (December 2026) a café at 10:20 and the station at 16:57 were 67 m apart, so the later visit
   reused the café's place (within the distance to an existing place) and the pin read as one
@@ -47,7 +60,11 @@ When an item is settled, remove it from here and record the outcome in that spec
   "Map provider" says that their points are sent. Still open: how sure "clear" must be on a
   busy street where photo coordinates are tens of meters off, and what an import without the
   network does (it falls back to distance, and later imports never undo it). Until then, the user
-  fixes such a place by editing (moving a log to another place).
+  fixes such a place by editing (moving a log to another place). Since visits at one place on the
+  same day now join one log, such a pair also becomes one log, "10:20 – 16:57", when nothing
+  elsewhere was photographed in between. The opposite also happens: a long site such as the Bund
+  in Shanghai (December 2026) gets several places, each at least the distance to an existing
+  place apart, and walking back and forth between them keeps their logs apart.
 - [ ] **A view by place.** The timeline shows each visit as its own log, so a restaurant visited
   on the first and the last day is two logs at one place, one marker. A view listing places,
   each with all its visits together, may help looking back. A marker showing how many visits its
@@ -102,6 +119,11 @@ When an item is settled, remove it from here and record the outcome in that spec
   provider").
 
 ## To decide
+
+- [ ] **Japanese character forms in search.** A name typed with the Chinese form of a character
+  that Japan writes differently (櫻 or 樱 for 桜, 澤 for 沢) may not find a place in Japan, as
+  Traditional Chinese did not find "豫园" ([map.md](features/map.md), "By name"). Whether to
+  search a third form too, at the cost of another request to the search service each pause.
 
 - [ ] **An import's progress after leaving the trip.** The progress shows on the trip screen the
   import was started from ([photo-import.md](features/photo-import.md), "Choosing photos"). Going
@@ -170,7 +192,7 @@ When an item is settled, remove it from here and record the outcome in that spec
 - [ ] **Trips in mainland China.** Tried December 2026 on Photon: well-known places are found in
   simplified Chinese (天安门, 故宫博物院, 外滩, 宽窄巷子) but not in traditional Chinese (天安門 finds
   shops in Tokyo and Kaohsiung), and branches of a chain and full addresses are not found. A
-  search could also try the simplified form of what was typed. An Amap link is read and its
+  search now also tries the other script ([map.md](features/map.md), "By name"). An Amap link is read and its
   GCJ-02 coordinates converted ([map.md](features/map.md), "Adding a place"); whether Google Maps
   links for places in mainland China carry GCJ-02 coordinates too, as its map there is drawn in
   them, is to be checked before relying on them; and whether Amap's coordinates in Hong Kong and
@@ -261,10 +283,20 @@ When an item is settled, remove it from here and record the outcome in that spec
   have none, and importing them again changes nothing, as for any duplicate
   ([photo-import.md](features/photo-import.md), "Duplicates"). Filling in the camera of a
   duplicate would let their clock be corrected. Decide if a trip from before this needs it.
-- [ ] **A log placed by location history.** A photo placed from location history may start a log
-  of its own, whose place then comes from the history, not from photo coordinates
-  ([location-history.md](features/location-history.md)). Decide how such a log and its map pin
-  are marked when location history is built.
+- [ ] **How far apart history positions may be.** A photo between two recorded positions more than
+  2 hours apart, and history more than 6 hours outside the trip's span, are not used
+  ([location-history.md](features/location-history.md), "What the app does"). Both are guesses;
+  tune them on a real export.
+- [ ] **Location history disagreeing with the photos.** A history position can be coarse or stale,
+  and differ from where a photo with coordinates, taken a minute before, was. The history only
+  places photos without coordinates, so it never moves a visit, but its estimate is believed
+  however far it is from the photos around it. Decide after real trips whether to check one
+  against the other ([location-history.md](features/location-history.md)).
+- [ ] **A clock correction from location history.** A camera's photos placed from the history at the
+  wrong time cannot show the clock is wrong, since a continuous track lines up with any shift
+  for photos without coordinates. Decide how to suggest a correction from the history, perhaps
+  from stays the photos fall just outside of ([location-history.md](features/location-history.md),
+  "Times").
 - [ ] **Estimating from one side.** A photo with a placed neighbour on one side only (the day's
   last photo, say) is not estimated today ([photo-import.md](features/photo-import.md), "Placing
   photos"). A short window, such as ten minutes after a placed photo with none following, might

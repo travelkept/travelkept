@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { searchBias } from "./index";
+import { nearBias, searchBias } from "./index";
 
 // spec/features/map.md, "By name": searching is biased "around the places of the current log's day,
 // else (when that day has none) all the trip's places, else (when the trip has none) the map's
@@ -114,5 +114,18 @@ describe("searchBias", () => {
         expect(reversed && km(reversed, bias)).toBeLessThan(0.001);
       }),
     );
+  });
+});
+
+// "A near match comes first": results "within that same distance (about 60 km)" of the bias.
+describe("nearBias", () => {
+  const shanghai = { lat: 31.23, lng: 121.47 };
+  it.each([
+    ["at the bias", 31.23, 121.47, true],
+    ["about 59 km north", 31.23 + 0.53, 121.47, true],
+    ["about 61 km north", 31.23 + 0.55, 121.47, false],
+    ["in Tokyo", 35.68, 139.77, false],
+  ])("%s: %s", (_, lat, lng, near) => {
+    expect(nearBias(shanghai, { lat, lng })).toBe(near);
   });
 });

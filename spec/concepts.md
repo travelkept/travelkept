@@ -35,7 +35,8 @@ A place is a point on the map with a name.
 
 - Has coordinates and a display name.
 - Comes from a name search ([map.md](features/map.md)), a map link or coordinates pasted or a
-  point picked on the map or a found point the user accepted (all hand-placed), or a photo's coordinates ([photo-import.md](features/photo-import.md)). The source is remembered so
+  point picked on the map or a found point the user accepted (all hand-placed), or a photo's coordinates ([photo-import.md](features/photo-import.md)), or a position in
+  location history the user imported ([location-history.md](features/location-history.md)). The source is remembered so
   the user can tell a confirmed place from a guessed one.
 - Has no time of its own. A place is "where", not "when".
 - May be referenced by many logs (a hotel visited every evening) or by none (a landmark pinned but
@@ -45,7 +46,9 @@ A place is a point on the map with a name.
 ## Log
 
 A log is one moment of the trip: what happened, when, and optionally where. A visit to a place,
-with all the photos taken there, is one log.
+with all the photos taken there, is one log, and so are several visits to one place on one day
+with nothing elsewhere in between ([photo-import.md](features/photo-import.md), "One log per
+visit").
 
 - Always has a time. This is the invariant the timeline depends on.
 - Optionally points at one place. A log without a place still appears in the timeline; it just
@@ -71,7 +74,8 @@ A photo is an image attached to a log.
   clock").
 - Imported photos join the log of the visit they belong to; the log's time is its earliest
   photo's (a time the user set is kept instead, [timeline.md](features/timeline.md), "Editing a log"), and its place comes from its photos' coordinates ([photo-import.md](features/photo-import.md),
-  "Placing photos").
+  "Placing photos"), or from location history the user imported
+  ([location-history.md](features/location-history.md)).
 - Always stored as a reduced-size copy suitable for the timeline. The original is kept too only
   if the user chooses to ([photo-import.md](features/photo-import.md), "Keeping originals");
   by default it stays wherever the user keeps it, since the app is a log first.

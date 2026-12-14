@@ -25,6 +25,8 @@ export interface TodoActions {
   onPlaceRow: (rowId: LogId, choice: PlaceChoice) => void;
   /** Closes the list and opens "Find points with an assistant". */
   onFindPoints: () => void;
+  /** Opens the picker for a location history file, which places the photos without a place. */
+  onImportHistory: () => void;
   onConfirmTime: (logId: LogId) => void;
   onConfirmEstimates: (logId: LogId) => void;
   /** Closes the list and opens the log's edit form: for its time, or to name its place by typing. */
@@ -81,6 +83,20 @@ function why(reason: TodoReason, photos: readonly ShownPhoto[], locations: Photo
     case "other":
       return ["Marked by a newer version of the app"];
   }
+}
+
+/**
+ * How a log's estimated photos were placed, one line per way, so a log estimated both ways says
+ * both (spec/features/location-history.md, "Marks"). A mark a newer app wrote counts with the photos'
+ * neighbours, as before.
+ */
+function estimateLines(estimated: readonly ShownPhoto[], of: number, place: string): string[] {
+  const fromHistory = estimated.filter((p) => p.estimated === "history").length;
+  const fromNeighbours = estimated.length - fromHistory;
+  return [
+    ...(fromNeighbours > 0 ? [`${String(fromNeighbours)} of ${String(of)} photos placed at ${place} by estimate, from the photos before and after.`] : []),
+    ...(fromHistory > 0 ? [`${String(fromHistory)} of ${String(of)} photos placed at ${place} from your location history.`] : []),
+  ];
 }
 
 const onList = (log: Log) => (log.todo ?? []).length > 0;
@@ -213,6 +229,7 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
             <section key={key} className="todo-group">
               <h3>{`${title} · ${String(count)}`}</h3>
               {key === "no-place" && actions && <GapControl minutes={actions.contents.trip.unplacedGapMinutes} waiting={actions.waiting} onGap={actions.onGap} />}
+              {key === "no-place" && actions && <button type="button" className="secondary group-button" disabled={actions.waiting} onClick={actions.onImportHistory}>Import location history</button>}
               <ul>
                 {inGroup.map(({ log, day, date }) => {
                   const own = photos[log.id] ?? [];
@@ -220,9 +237,7 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
                   const place = log.placeId ? placeById.get(log.placeId) : undefined;
                   // Only this group's reason: each group answers why the row is in it, and a log on
                   // the list for two reasons already shows in both groups.
-                  const reasons = key === "estimated"
-                    ? [`${String(shown.length)} of ${String(own.length)} photos placed at ${placeName(place)} by estimate, from the photos before and after.`]
-                    : why(key, own, locations);
+                  const reasons = key === "estimated" ? estimateLines(shown, own.length, placeName(place)) : why(key, own, locations);
                   return (
                     <li key={log.id} className="todo-row">
                       <PhotoMosaic photos={shown} />

@@ -28,8 +28,17 @@ export interface PlaceSearch {
 }
 
 const PHOTON = "https://photon.komoot.io/api";
-/** About as many suggestions as fit under the field on a phone. */
-const LIMIT = 7;
+/**
+ * Twice or so what is shown (rankedSearch), so a place near the bias that Photon ranks below
+ * matches far away can still be lifted to the top.
+ */
+const LIMIT = 15;
+/**
+ * Photon weighs its bias over a scale set by a map zoom level, about a kilometre at its default
+ * of 16, so a match a city away gains almost nothing over one in another country. 10 widens it
+ * to about the distance a bias may reach (spec/features/map.md, "By name").
+ */
+const BIAS_ZOOM = 10;
 
 /**
  * The language Photon is asked for: English, German or French when the device's language is one
@@ -95,6 +104,7 @@ export function photon(send: typeof globalThis.fetch = fetch, timeoutMs = SERVIC
       if (options.bias) {
         url.searchParams.set("lat", options.bias.lat.toFixed(5));
         url.searchParams.set("lon", options.bias.lng.toFixed(5));
+        url.searchParams.set("zoom", String(BIAS_ZOOM));
       }
       return (await askPhoton(send, url, signal, timeoutMs)).flatMap((f) => toResult(f) ?? []);
     },
