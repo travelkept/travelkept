@@ -52,6 +52,35 @@ async function swipeStage(page: Page, dx: number, dy: number, ms = 200): Promise
   await swipe(page, { x: c.x - dx / 2, y: c.y - dy / 2 }, { x: c.x + dx / 2, y: c.y + dy / 2 }, { steps: 12, ms });
 }
 
+/**
+ * The bits of text inside `where` matching `pattern` that are drawn where a person can see them:
+ * larger than a pixel each way, not clipped away, not hidden. Text kept only for assistive
+ * technology (a 1px clipped box) does not count.
+ */
+const seenText = (where: Locator, pattern: RegExp) =>
+  where.evaluate((root, source) => {
+    const re = new RegExp(source);
+    const seen: string[] = [];
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const text = node.textContent ?? "";
+      if (!re.test(text) || !node.parentElement) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const rect = range.getBoundingClientRect();
+      let visible = rect.width > 1 && rect.height > 1;
+      for (let el: Element | null = node.parentElement; visible && el; el = el.parentElement) {
+        const style = getComputedStyle(el);
+        const r = el.getBoundingClientRect();
+        if (style.visibility === "hidden" || style.display === "none" || Number(style.opacity) === 0) visible = false;
+        else if (style.overflow !== "visible" && (r.width <= 1 || r.height <= 1)) visible = false;
+        else if (style.getPropertyValue("clip") === "rect(0px, 0px, 0px, 0px)" || style.clipPath === "inset(50%)") visible = false;
+      }
+      if (visible) seen.push(text);
+    }
+    return seen;
+  }, pattern.source);
+
 const count = (shown: Locator) => shown.locator(".viewer-count");
 const zoomed = (page: Page) => expect(stage(page)).toHaveAttribute("data-zoomed", "true");
 const notZoomed = (page: Page) => expect(stage(page)).not.toHaveAttribute("data-zoomed", "true");
@@ -77,6 +106,9 @@ test("opens the viewer full screen on black from the sheet's photo, with only th
   // Swiping takes the place of previous and next.
   await expect(shown.getByRole("button", { name: /^(Previous|Next)( photo)?$/ })).toHaveCount(0);
   await expect(shown.getByRole("img", { name: /^Photo 1 of 4, 23:00/ })).toBeVisible();
+  // No day or date on screen, and the title names the dialog without being seen.
+  expect(await seenText(shown, /\bDay \d+\b|Wed 21 Oct/)).toEqual([]);
+  expect(await seenText(shown, /Honolulu Airport/)).toEqual([]);
   await page.screenshot({ path: test.info().outputPath("phone-viewer.png"), animations: "disabled" });
 });
 
@@ -300,28 +332,74 @@ test("springs the sheet back after a short slow drag", async ({ page }) => {
 
 const long = Array.from({ length: 40 }, (_, i) => `Line ${String(i + 1)} of a long note about the temple and its gardens.`).join(" ");
 
-test("scrolls the sheet's content back up when it is scrolled, and closes once it is at the top", async ({ page }) => {
+/** Opens the morning's sheet, whose long note makes its content scroll, and returns its content. */
+async function openLongSheet(page: Page): Promise<Locator> {
   await openEditTrip(page, withLogs({ morning: { description: long } }));
   await logById(page, "morning").click();
-  const sheet = sheetOf(page);
   await expect(page.getByRole("dialog", { name: "Temple", exact: true })).toBeVisible();
-  const body = sheet.locator(".sheet-body");
+  const body = sheetOf(page).locator(".sheet-body");
   expect(await body.evaluate((el) => el.scrollHeight > el.clientHeight + 200), "the sheet's content is long enough to scroll").toBe(true);
-  await body.evaluate((el) => { el.scrollTop = el.scrollHeight; });
-  const scrolled = await body.evaluate((el) => el.scrollTop);
-  expect(scrolled).toBeGreaterThan(0);
+  return body;
+}
 
-  // Dragging the content down scrolls it; the sheet stays.
+const scrollTop = (body: Locator) => body.evaluate((el) => el.scrollTop);
+
+/** A slow finger stroke on the content, `dy` down (negative: up), from near its top (down) or bottom (up). */
+async function strokeContent(page: Page, body: Locator, dy: number): Promise<void> {
   const area = await box(body);
-  const from = { x: area.x + area.width / 2, y: area.y + 40 };
-  await swipe(page, from, { x: from.x, y: from.y + 250 }, { steps: 20, ms: 1000 });
-  await expect.poll(() => body.evaluate((el) => el.scrollTop)).toBeLessThan(scrolled);
-  await page.waitForTimeout(500);
-  await expect(sheet).toBeVisible();
+  const x = area.x + area.width / 2;
+  const y = dy > 0 ? area.y + 40 : area.y + area.height - 40;
+  await swipe(page, { x, y }, { x, y: y + dy }, { steps: 20, ms: 1000 });
+}
+
+/** Scrolls the content down by finger, as far as one slow stroke takes it, and waits for it to settle. */
+async function scrollDownByFinger(page: Page, body: Locator): Promise<number> {
+  await strokeContent(page, body, -300);
+  await expect.poll(() => scrollTop(body)).toBeGreaterThan(0);
+  return settledScroll(body);
+}
+
+/** The content's scroll position once it has stopped moving. */
+async function settledScroll(body: Locator): Promise<number> {
+  let last = -1;
+  await expect.poll(async () => {
+    const now = await scrollTop(body);
+    const still = now === last;
+    last = now;
+    return still;
+  }, { intervals: [150] }).toBe(true);
+  return last;
+}
+
+test("scrolls the sheet's content back up when it is scrolled, and closes once it is at the top", async ({ page }) => {
+  const body = await openLongSheet(page);
+  await scrollDownByFinger(page, body);
+  await scrollDownByFinger(page, body);
+  const scrolled = await settledScroll(body);
+
+  // Dragging the content down scrolls it; the sheet stays, however many strokes it takes.
+  await strokeContent(page, body, 250);
+  await expect.poll(() => scrollTop(body)).toBeLessThan(scrolled);
+  await expect(sheetOf(page)).toBeVisible();
+  for (let i = 0; i < 15 && (await settledScroll(body)) > 0; i++) {
+    await strokeContent(page, body, 250);
+    await expect(sheetOf(page)).toBeVisible();
+  }
+  expect(await settledScroll(body), "the content is back at the top").toBe(0);
+  await expect(sheetOf(page)).toBeVisible();
 
   // Scrolled to the top, the same drag closes the sheet.
-  await body.evaluate((el) => { el.scrollTop = 0; });
-  await swipe(page, from, { x: from.x, y: from.y + 250 }, { steps: 20, ms: 1000 });
+  await strokeContent(page, body, 250);
+  await expect(sheetOf(page)).toHaveCount(0);
+});
+
+test("closes the sheet by its handle even with its content scrolled down", async ({ page }) => {
+  const body = await openLongSheet(page);
+  expect(await scrollDownByFinger(page, body)).toBeGreaterThan(0);
+  const height = (await box(sheetOf(page))).height;
+
+  await dragHandle(page, height / 4 + 40, 1200);
+
   await expect(sheetOf(page)).toHaveCount(0);
 });
 

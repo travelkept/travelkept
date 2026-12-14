@@ -1,6 +1,10 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { logById, mainPhoto, viewer } from "./card-helpers";
-import { cancelButton, chooser, descriptionField, editButton, editTrip, openEdit, openEditTrip, placeButton, save, saveButton } from "./edit-helpers";
+import { kyotoAndTokyo } from "./add-place-helpers";
+import { dropFiles } from "./drop-helpers";
+import { cancelButton, chooser, descriptionField, editButton, editTrip, openEdit, openEditTrip, pickBar, pickPoint, placeButton, save, saveButton, savedLog } from "./edit-helpers";
+import { holdDecodes, installDecodeGate, releaseDecodes } from "./import-helpers";
+import { mapArea, openStoredTrip } from "./map-helpers";
 
 // The back button closes what is open over the trip page, one layer at a time
 // (spec/features/timeline.md, "Layout", the paragraph on the back button; "Editing a log" for
@@ -117,10 +121,12 @@ test("goes straight on to the next layer after a form is saved", async ({ page }
   await descriptionField(form).fill("Quiet morning");
 
   await save(form);
+  // Once the trip is saved, whatever Save closes has closed.
+  await expect.poll(async () => (await savedLog(page, "morning"))?.description).toBe("Quiet morning");
+  await expect(saveButton(form)).toHaveCount(0);
 
   // A phone's sheet closes on Save today; the spec leaves it open to either, and each needs one
   // back less or more, never a step where nothing closes.
-  await page.waitForTimeout(500);
   if (onPhone() && (await sheet(page).count()) > 0) {
     await page.goBack();
     await expectBareTrip(page);
@@ -273,4 +279,110 @@ test("keeps the viewer and its one back step when the width crosses", async ({ p
   await expectBareTrip(page);
   await page.goBack();
   await expectList(page);
+});
+
+// "Editing a log": back does what Escape does while a point is picked: it stops picking.
+test("stops picking a point on back, keeping the form and its values", async ({ page }) => {
+  await openFromList(page);
+  const form = await openEdit(page, "morning", "Temple");
+  await descriptionField(form).fill("Kept through back while picking");
+  await placeButton(form).click();
+  await expect(pickPoint(page)).toBeVisible({ timeout: 15_000 });
+  await pickPoint(page).click();
+  await expect(pickBar(page)).toBeVisible();
+
+  await page.goBack();
+
+  await expect(pickBar(page)).toHaveCount(0);
+  await expect(discardDialog(page)).toHaveCount(0);
+  if (onPhone()) await expect(sheet(page)).toBeVisible();
+  await expect(saveButton(form)).toBeVisible();
+  await expect(placeButton(form)).toContainText("Temple");
+  await expect(descriptionField(form)).toHaveValue("Kept through back while picking");
+  await expect(tripHeading(page)).toBeVisible();
+});
+
+// "An open edit form is the ..." layer that survives the width crossing; its step stays with it,
+// and the phone's sheet comes and goes with the arrangement.
+test("keeps an open form and its one back step when the width crosses", async ({ page }) => {
+  await openFromList(page);
+  const form = await openEdit(page, "morning", "Temple");
+
+  if (onPhone()) {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const card = logById(page, "morning");
+    await expect(saveButton(card)).toBeVisible();
+    await page.goBack();
+    await expect(saveButton(card)).toHaveCount(0);
+    await expect(editButton(card)).toBeVisible();
+    await expectBareTrip(page);
+  } else {
+    await expect(saveButton(form)).toBeVisible();
+    await page.setViewportSize({ width: 412, height: 839 });
+    const phoneSheet = page.getByRole("dialog", { name: "Temple", exact: true });
+    await expect(saveButton(phoneSheet)).toBeVisible();
+    await page.goBack();
+    await expect(saveButton(phoneSheet)).toHaveCount(0);
+    await expect(sheet(page)).toBeVisible();
+    await expect(editButton(phoneSheet)).toBeVisible();
+    await page.goBack();
+    await expectBareTrip(page);
+  }
+  await page.goBack();
+  await expectList(page);
+});
+
+// timeline.md, "Adding to a trip": an import's progress takes the open sheet's place, and the
+// sheet is back after an import that placed nothing. Its back step goes and comes with it. The
+// trip and the photo are those of both-import-progress.spec.ts, where this photo places nothing.
+test.describe("an import over an open phone sheet", () => {
+  test.use({ timezoneId: "Asia/Taipei" });
+  const importing = (page: Page) => page.getByRole("heading", { name: "Importing photos", exact: true });
+  const summary = (page: Page) => page.getByRole("dialog", { name: /photos? imported$/ });
+  const tower = (page: Page) => page.getByRole("dialog", { name: "Tokyo Tower", exact: true });
+
+  async function dropOnOpenSheet(page: Page): Promise<void> {
+    test.skip(!onPhone(), "the sheet is the phone's way of opening a log");
+    await page.clock.setFixedTime(new Date("2026-10-22T05:30:00Z"));
+    await installDecodeGate(page);
+    await openStoredTrip(page, kyotoAndTokyo);
+    await page.goto("/");
+    await expect(listHeading(page)).toBeVisible();
+    await page.getByRole("listitem").filter({ hasText: kyotoAndTokyo.trip.name }).getByText(kyotoAndTokyo.trip.name, { exact: true }).click();
+    await expect(page.getByRole("heading", { name: kyotoAndTokyo.trip.name, exact: true })).toBeVisible();
+    await expect(mapArea(page).locator(".maplibregl-canvas")).toBeVisible();
+    await logById(page, "tower").click();
+    await expect(tower(page)).toBeVisible();
+
+    await holdDecodes(page);
+    expect(await dropFiles(page, tower(page), ["no-gps-moved.jpg"]), "the app takes the drop").toEqual({ over: true, drop: true });
+    await expect(importing(page)).toBeVisible();
+    await expect(tower(page)).toHaveCount(0);
+  }
+
+  test("brings the sheet back after an import that placed nothing, and one back closes it", async ({ page }) => {
+    await dropOnOpenSheet(page);
+
+    await releaseDecodes(page);
+    await expect(summary(page)).toBeVisible({ timeout: 30_000 });
+    await summary(page).getByRole("button", { name: "Close" }).click();
+    await expect(tower(page)).toBeVisible();
+
+    await page.goBack();
+    await expect(tower(page)).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: kyotoAndTokyo.trip.name, exact: true })).toBeVisible();
+    await page.goBack();
+    await expectList(page);
+  });
+
+  test("leaves no step for the hidden sheet while the import's progress shows", async ({ page }) => {
+    await dropOnOpenSheet(page);
+
+    // Nothing is open over the trip while the progress covers the sheet, so back leaves the trip.
+    await page.goBack();
+
+    await expect(listHeading(page)).toBeVisible();
+    await expect(page.getByRole("heading", { name: kyotoAndTokyo.trip.name, exact: true })).toHaveCount(0);
+    await releaseDecodes(page);
+  });
 });

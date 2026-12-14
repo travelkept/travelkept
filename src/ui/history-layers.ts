@@ -68,7 +68,9 @@ export function useBackLayers(open: readonly Layer[], close: (layer: Layer) => b
   }, []);
 
   const key = open.join();
-  useEffect(() => {
+  // Before the browser paints, so a layer is never on screen without its step: a back pressed as
+  // soon as it shows closes it.
+  useLayoutEffect(() => {
     const now = latest.current.open;
     const had = held.current.length;
     held.current = [...now];
