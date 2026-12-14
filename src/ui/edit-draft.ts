@@ -95,6 +95,26 @@ export function withPlace(draft: Draft, place: Draft["place"]): Draft {
   return { date: draft.date, time: draft.time, timeMode: draft.timeMode, place, description: draft.description, moves: draft.moves, added: draft.added, rejected: draft.rejected, reading: draft.reading };
 }
 
+/**
+ * Whether Cancel would lose something: the form differs from what the log has, or photos are
+ * chosen or still being read. The back button asks before cancelling such a form
+ * (spec/features/timeline.md, "Editing a log").
+ */
+export function hasChanges(draft: Draft, log: Log): boolean {
+  const start = startDraft(log);
+  return (
+    draft.date !== start.date ||
+    draft.time !== start.time ||
+    draft.timeMode !== "kept" ||
+    draft.place.kind !== "kept" ||
+    draft.placeName !== undefined ||
+    draft.description !== start.description ||
+    draft.moves.length > 0 ||
+    draft.added.length > 0 ||
+    draft.reading > 0
+  );
+}
+
 /** The photos still in the log once the draft's moves are made. */
 export const photosLeft = (photos: readonly ShownPhoto[], draft: Draft): ShownPhoto[] => {
   const moved = new Set<PhotoId>(draft.moves.flatMap((m) => m.photoIds));

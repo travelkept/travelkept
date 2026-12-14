@@ -176,15 +176,16 @@ test("moves a zoomed photo with a finger, kept within its edges", async ({ page 
   await zoomed(page);
   const before = await box(stagePhoto(page));
 
-  // Far to the right: the photo's left edge stops at the stage's left edge.
-  await swipeStage(page, 600, 0, 600);
+  // Far to the right, in strokes a finger can make on the screen: the photo's left edge stops at
+  // the stage's left edge.
+  for (let i = 0; i < 3; i++) await swipeStage(page, 360, 0, 600);
   await expect.poll(async () => (await box(stagePhoto(page))).x).not.toBeCloseTo(before.x, 0);
   let moved = await box(stagePhoto(page));
   expect(moved.x).toBeLessThanOrEqual(area.x + 1);
   expect(moved.x + moved.width).toBeGreaterThanOrEqual(area.x + area.width - 1);
 
   // And far to the left.
-  await swipeStage(page, -900, 0, 600);
+  for (let i = 0; i < 5; i++) await swipeStage(page, -360, 0, 600);
   moved = await box(stagePhoto(page));
   expect(moved.x).toBeLessThanOrEqual(area.x + 1);
   expect(moved.x + moved.width).toBeGreaterThanOrEqual(area.x + area.width - 1);
