@@ -106,6 +106,8 @@ export interface MergeActions {
   end: () => void;
   /** Merges the logs in one save; false when it failed, which the page has reported. */
   save: (ids: LogId[]) => Promise<boolean>;
+  /** The trip has work running, such as an export: Merge waits. */
+  working: boolean;
 }
 
 type Arrangement = "row" | "list";
@@ -647,7 +649,7 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
     const cardOf = (id: LogId) => cards.find((c) => c.entry.log.id === id);
     const way = check.kind === "between" ? check.logs.flatMap((id) => { const c = cardOf(id); return c ? [{ title: logTitle(c), time: formatTime({ time: c.entry.log.time }), day: c.day.number }] : []; }) : [];
     const days = chosenIds.flatMap((id) => cardOf(id)?.day.number ?? []);
-    return <MergeBar count={chosenIds.length} reason={mergeReason(check, way, days)} ready={check.kind === "ok"} onMerge={() => { setConfirmRequested(true); }} onCancel={stopMerging} />;
+    return <MergeBar count={chosenIds.length} reason={mergeReason(check, way, days)} ready={check.kind === "ok" && !merge.working} onMerge={() => { setConfirmRequested(true); }} onCancel={stopMerging} />;
   })();
 
   return (
@@ -772,6 +774,7 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
           place={mergePreview.log.placeId !== undefined ? placeById.get(mergePreview.log.placeId) : undefined}
           photos={mergePreview.contents.photos.filter((p) => p.logId === mergePreview.log.id)}
           saving={mergeSaving}
+          working={merge?.working === true}
           onMerge={() => { void confirmMerge(); }}
           onCancel={() => { setConfirmRequested(false); }}
         />

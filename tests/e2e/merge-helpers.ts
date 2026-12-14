@@ -140,14 +140,34 @@ export async function startMerging(page: Page): Promise<void> {
 
 /**
  * Opens the trip menu and checks that the item is not offered: absent, or disabled. Closes the
- * menu. A menu that cannot be opened (disabled, or covered as by a phone's to-do list) offers nothing.
+ * menu. The menu must open, unless its button is disabled (then nothing in it is offered) or
+ * `covered` says something open on purpose lies over it, as a phone's to-do list does.
  */
-export async function expectMenuItemWaits(page: Page, item: Locator): Promise<void> {
-  const opened = await tripMenu(page).click({ timeout: 3000 }).then(() => true, () => false);
-  if (opened) {
-    await expect.poll(async () => (await item.count()) === 0 || (await item.first().isDisabled()), { message: "the menu item waits" }).toBe(true);
-    await page.keyboard.press("Escape");
+export async function expectMenuItemWaits(page: Page, item: Locator, { covered = false }: { covered?: boolean } = {}): Promise<void> {
+  const menu = tripMenu(page);
+  if (covered) {
+    const opened = await menu.click({ timeout: 3000 }).then(() => true, () => false);
+    if (!opened) return;
+  } else {
+    await expect(menu).toBeVisible();
+    if (await menu.isDisabled()) return;
+    await menu.click();
   }
+  await expect.poll(async () => (await item.count()) === 0 || (await item.first().isDisabled()), { message: "the menu item waits" }).toBe(true);
+  await page.keyboard.press("Escape");
+}
+
+/**
+ * Starts an export of the trip from the trip menu that never finishes: from now on reading a
+ * stored file waits forever, so the trip has work running until the test ends. Read nothing
+ * saved after this.
+ */
+export async function startHeldExport(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    FileSystemFileHandle.prototype.getFile = () => new Promise<File>(() => undefined);
+  });
+  await tripMenu(page).click();
+  await page.getByText("Export trip", { exact: true }).click();
 }
 
 /** Opens the trip menu, checks that the item is offered and can be chosen, and closes the menu. */

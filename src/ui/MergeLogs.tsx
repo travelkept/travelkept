@@ -27,12 +27,14 @@ export function MergeBar({ count, reason, ready, onMerge, onCancel }: {
  * The confirmation that shows the log the merge will make: its place, day and time, its photos and
  * its description. Cancel waits while the save runs.
  */
-export function MergeConfirm({ count, log, place, photos, saving, onMerge, onCancel }: {
+export function MergeConfirm({ count, log, place, photos, saving, working, onMerge, onCancel }: {
   count: number;
   log: Log;
   place: Place | undefined;
   photos: readonly Photo[];
   saving: boolean;
+  /** The trip has other work running: Merge waits. */
+  working: boolean;
   onMerge: () => void;
   onCancel: () => void;
 }) {
@@ -44,7 +46,7 @@ export function MergeConfirm({ count, log, place, photos, saving, onMerge, onCan
       actions={
         <>
           <button type="button" className="secondary" autoFocus disabled={saving} onClick={onCancel}>Cancel</button>
-          <button type="button" className="primary" disabled={saving} onClick={onMerge}>Merge</button>
+          <button type="button" className="primary" disabled={saving || working} onClick={onMerge}>Merge</button>
         </>
       }
     >

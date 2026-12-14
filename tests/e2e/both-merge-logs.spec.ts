@@ -33,6 +33,7 @@ import {
   saved,
   savedLog,
   shot,
+  startHeldExport,
   startMerging,
   tick,
   tripMenu,
@@ -491,7 +492,8 @@ test("'Merge logs…' waits while the to-do list is open", async ({ page }) => {
   await openMergeTrip(page);
   await expectMenuItemOffered(page, mergeMenuItem(page));
   await openTodo(page);
-  await expectMenuItemWaits(page, mergeMenuItem(page));
+  // A phone's to-do list lies over the trip page, menu included.
+  await expectMenuItemWaits(page, mergeMenuItem(page), { covered: onPhone() });
 });
 
 // "Read-only view": no merging logs.
@@ -583,4 +585,25 @@ test("keeps the choice and the bar when the width crosses", async ({ page }) => 
   await expect(bar(page)).toBeInViewport();
   const dialog = await openConfirm(page, 2);
   await expect(dialog).toContainText("4 photos");
+});
+
+// ---- While the trip has work running (an export held so it never ends).
+
+// "'Merge logs…' waits while the trip has work running".
+test("'Merge logs…' waits while an export runs", async ({ page }) => {
+  await openMergeTrip(page);
+  await expectMenuItemOffered(page, mergeMenuItem(page));
+  await startHeldExport(page);
+  await expectMenuItemWaits(page, mergeMenuItem(page));
+});
+
+// "Confirming": "'Merge N logs' and the dialog's Merge wait while the trip has work running".
+test("'Merge N logs' waits while an export runs", async ({ page }) => {
+  await openMergeTrip(page);
+  await choose(page, "y10", "y11");
+  await expect(mergeButton(page)).toBeEnabled();
+  await startHeldExport(page);
+  await expect(mergeButton(page)).toBeDisabled();
+  await expect(checkbox(page, "y10")).toBeChecked();
+  await expect(checkbox(page, "y11")).toBeChecked();
 });

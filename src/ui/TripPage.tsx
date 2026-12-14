@@ -439,6 +439,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
             const merged = mergeLogs(contents, ids).contents;
             return persist(() => merged, "Couldn't merge the logs");
           },
+          working,
         }}
         frame={frame}
         overlay={addingPlace ? (controls) => (
