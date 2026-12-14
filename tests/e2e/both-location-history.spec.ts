@@ -218,6 +218,14 @@ test("imports a GPX track from the trip menu, placing the photos without a place
     async () => {
       await openTripMenu(page);
       await expect(menuItem(page)).toBeVisible();
+      // Nothing on the trip screen, such as "To do · N", may cover the open menu's entries.
+      for (const item of await page.locator(".trip-menu-items button").all()) {
+        expect(await item.evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          const top = document.elementFromPoint(r.left + r.width - 8, r.top + r.height / 2);
+          return top !== null && el.contains(top);
+        }), await item.innerText()).toBe(true);
+      }
       await shot(page, "location-history-menu.png");
       await menuItem(page).click();
     },
@@ -283,6 +291,9 @@ test("imports a GPX track from the trip menu, placing the photos without a place
   await expect(noPlace(page)).toContainText("20:00");
   await expect(noPlace(page).getByRole("listitem").filter({ hasText: "15:00" })).toHaveCount(0);
   await shot(page, "location-history-todo.png");
+  // The row the history made, as the user scrolls to it.
+  await row.scrollIntoViewIfNeeded();
+  await shot(page, "location-history-todo-estimated.png");
 });
 
 test("imports a Google Maps Timeline export, naming the places made from stays from points of interest", async ({ page }) => {
