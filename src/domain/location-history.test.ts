@@ -441,10 +441,11 @@ describe("placeFromHistory: places and logs", () => {
     expect(logOf(c, "u1").id).not.toBe("walk");
   });
 
-  it("starts a log of its own at the place when the log there is long before", () => {
+  // photo-import.md "One log per visit": the same place on the same day, nothing elsewhere between.
+  it("joins the log nearest in time at the place earlier the same day when nothing is between", () => {
     const c = after(trip(row("row", ["u1", T(14)])), history([stay(T(13), T(15), north(40))]));
     expect(placeOf(c, "u1")?.id).toBe(hotel.id);
-    expect(logOf(c, "u1").id).not.toBe("morning");
+    expect(logOf(c, "u1").id).toBe("morning");
   });
 
   it("never joins a log the user wrote", () => {
