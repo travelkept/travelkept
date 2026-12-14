@@ -85,7 +85,7 @@ On a desktop:
 
 What is open over the trip page closes one layer at a time with the back button, the phone's and
 the browser's alike ([platform.md](../platform.md), "The Android app"): the photo viewer first,
-then an open edit form (as Escape does, "Editing a log"), then a phone's sheet, and only then
+then an open edit form (asking first when it has changes, "Editing a log"), then a phone's sheet, and only then
 does back leave the trip as before. Each layer adds a step to the browser's history when it
 opens and takes it away when it closes some other way (Close, Escape, a swipe, Save, the width
 crossing), so back never lands on a step where nothing closes. The address does not change, so a
@@ -173,8 +173,10 @@ log is split by moving its later photos to a new log.
   turns the sheet or the card into one form: time, place, description and photos. **Save** applies
   all of it in one save of the trip; **Cancel** undoes all of it, including moves and a rename made
   in the form. Escape cancels, or closes the form's own dialog first when one is open, or stops a
-  point being picked; the back button does exactly what Escape does, and does nothing while a save
-  runs. A save that
+  point being picked. The back button does the same, except where Escape would cancel a form
+  that has changes: back is easy to press by accident on a phone, so it asks "Discard your
+  changes?" with Discard and Keep editing (back again, or Escape, keeps editing). A form without
+  changes just closes. Back does nothing while a save runs. A save that
   fails shows the error and keeps the form as it was.
 - One form is open at a time. While it is, Edit on other logs waits, adding to the trip waits as it
   does while "Add a place" is open, and the to-do list and the pin card's Rename are not offered.
