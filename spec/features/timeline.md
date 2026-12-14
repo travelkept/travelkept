@@ -313,7 +313,8 @@ hand.
     between them at the same place blocks too, until it is chosen.
 - **Confirming.** "Merge N logs" opens a dialog, "Merge N logs into one?", showing the log it will
   make: its place, day and time (marked "set by you" when it is the user's), its photo count with
-  how many are estimated, and its description. Merge applies it in one save of the trip; Cancel,
+  how many are estimated, and its description. Merge applies it in one save of the trip, and
+  waits, as "Merge N logs" does, while the trip has work running (an export, say); Cancel,
   Escape and back go back to choosing, and do nothing while the save runs. A save that fails
   shows the error and leaves the trip and the choice as they were.
 - **The merged log.** One log at that place holding every photo of the chosen logs. It is the
