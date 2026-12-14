@@ -563,6 +563,7 @@ test("'Look up again' that fails shows the error and leaves the place as it was"
   await expect(lookupNotice(page)).toBeVisible();
   await expect(lookupNotice(page)).toContainText("Couldn't look up places nearby: the map service is busy. Try Look up again later.");
   await expect(lookupNotice(page)).not.toContainText("504 Gateway Timeout (test)");
+  await shot(page, "name-unnamed-lookup-busy.png");
   await lookupNotice(page).getByRole("button", { name: "View details" }).click();
   await expect(lookupNotice(page)).toContainText("504 Gateway Timeout (test)");
   await expect(laneRow(page)).toContainText(noneFound);
