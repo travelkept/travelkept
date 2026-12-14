@@ -33,7 +33,8 @@ again (the user's decision, December 2026).
   since. Then, for each photo still without a place, finds where the user was at its capture time:
   inside a stay at a place, that place's point (a stay's start and end count as inside it, and a
   stay wins over a recorded position at the same moment); while moving, a point between the
-  recorded positions just before and after, in proportion to the time.
+  recorded positions just before and after, in proportion to the time; a stay's start and end
+  count as recorded positions at its point.
 - Only photos an import may place again are placed: photos with a time from the photo, without
   coordinates of their own (absent or removed by the device), in logs on the to-do list with no
   place that nobody has dealt with ([photo-import.md](photo-import.md), "Later imports fill in,
@@ -73,7 +74,7 @@ When the import ends, a sheet like a photo import's summary opens:
   words as an import's summary;
 - "No photo in this trip is waiting for a place." when there was nothing to place;
 - "Your location history has nothing between 20 Oct and 24 Oct." when the file holds no position
-  within the trip's span (the span's dates without the margin);
+  within the trip's span (the span's dates without the margin; "on 1 Oct" for a span of one day);
 - "Open to-do list (N)" when the to-do list has anything on it, and "Close".
 
 A file that cannot be read, or that is not a location history in a shape the app reads, shows its
@@ -111,7 +112,8 @@ the history, when a camera's photos do not line up with it, is for later
 
 ## Files read
 
-What each kind of file gives; anything else in the file is ignored.
+What each kind of file gives; anything else in the file is ignored, and so is an entry whose time
+or position cannot be read. A file that is none of these is refused.
 
 - **GPX** (1.0 and 1.1): every track point, route point and waypoint with a time, as a recorded
   position.
