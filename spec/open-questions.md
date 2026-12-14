@@ -26,13 +26,15 @@ When an item is settled, remove it from here and record the outcome in that spec
   and the distance to an existing place, in [photo-import.md](features/photo-import.md),
   "Placing photos", are guesses. Tune them on a real trip's photos. A trip to Kibune (December
   2026) split two visits at one shrine because two photos a minute apart were 56 m and 58 m
-  apart; joining visits at the same place within the gap now covers that case. It does not
+  apart; joining visits at the same place within the gap or on the same day now covers that case. It does not
   cover a gap at the far end of a large site, more than a short walk from the point the place
   was put at. Nor does an import cut a visit of its own at a photo or a log placed by hand
   already in the trip at another place: photos at one spot a few minutes apart still chain
   across it. And a photo at another place taken at the very instant of a visit's photo is not
   counted as between them, since which came first is unknown; this happens when two devices'
-  photos are merged.
+  photos are merged. Joining visits at one place on the same day (December 2026) also makes one
+  log of a morning and an afternoon there when no located photo was taken in between, even if the
+  user went elsewhere and only took photos without coordinates.
 - [ ] **Telling two places apart a short walk from each other.** On a trip to Arashiyama
   (December 2026) a café at 10:20 and the station at 16:57 were 67 m apart, so the later visit
   reused the café's place (within the distance to an existing place) and the pin read as one
@@ -47,7 +49,11 @@ When an item is settled, remove it from here and record the outcome in that spec
   "Map provider" says that their points are sent. Still open: how sure "clear" must be on a
   busy street where photo coordinates are tens of meters off, and what an import without the
   network does (it falls back to distance, and later imports never undo it). Until then, the user
-  fixes such a place by editing (moving a log to another place).
+  fixes such a place by editing (moving a log to another place). Since visits at one place on the
+  same day now join one log, such a pair also becomes one log, "10:20 – 16:57", when nothing
+  elsewhere was photographed in between. The opposite also happens: a long site such as the Bund
+  in Shanghai (December 2026) gets several places, each at least the distance to an existing
+  place apart, and walking back and forth between them keeps their logs apart.
 - [ ] **A view by place.** The timeline shows each visit as its own log, so a restaurant visited
   on the first and the last day is two logs at one place, one marker. A view listing places,
   each with all its visits together, may help looking back. A marker showing how many visits its
