@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useState } from "react";
 import type { PhotoLocations } from "../platform";
-import { isCloseEnough, placeChoices, timeline, type Log, type LogId, type Photo, type PhotoId, type Place, type PlaceChoice, type PlaceId, type TodoReason, type TripContents } from "../domain";
+import { isCloseEnough, placeChoices, timeline, type Log, type LogId, type Photo, type PhotoId, type Place, type PlaceChoice, type PlaceId, type ToFindRow, type TodoReason, type TripContents } from "../domain";
 import type { CameraRow } from "./camera-rows";
 import { dayColor, formatDate, formatTime, formatTimes, plural } from "./format";
 import { gapHint, gapOptions } from "./gap-options";
@@ -21,6 +21,10 @@ export interface TodoActions {
   waiting: boolean;
   onGap: (minutes: number) => void;
   onPlace: (logId: LogId, choice: PlaceChoice) => void;
+  /** Gives every log of a place to find's row the place (by the row's id). */
+  onPlaceRow: (rowId: LogId, choice: PlaceChoice) => void;
+  /** Closes the list and opens "Find points with an assistant". */
+  onFindPoints: () => void;
   onConfirmTime: (logId: LogId) => void;
   onConfirmEstimates: (logId: LogId) => void;
   /** Closes the list and opens the log's edit form: for its time, or to name its place by typing. */
@@ -65,6 +69,8 @@ function why(reason: TodoReason, photos: readonly ShownPhoto[], locations: Photo
 }
 
 const onList = (log: Log) => (log.todo ?? []).length > 0;
+/** A log with a place to find is on the list, in a group of its own, though it has no reason. */
+const toFindLog = (log: Log) => log.toFind !== undefined && log.placeId === undefined;
 const estimatedIn = (photos: readonly ShownPhoto[]) => photos.filter((p) => p.estimated !== undefined);
 
 /** Whether an import put any of the photos it added, those `isNew` names, on the list. */
@@ -101,8 +107,8 @@ export function todoCount(logs: readonly Log[], photos: PhotosByLog, toName: Rea
   for (const l of logs) {
     const own = photos[l.id] ?? [];
     // A log on the list with no photos (one a newer app wrote) counts as one.
-    if (onList(l) && own.length === 0) withoutPhotos += 1;
-    for (const p of atPlaceToName(l, toName, photos) || onList(l) ? own : estimatedIn(own)) counted.add(p.id);
+    if ((onList(l) || toFindLog(l)) && own.length === 0) withoutPhotos += 1;
+    for (const p of atPlaceToName(l, toName, photos) || onList(l) || toFindLog(l) ? own : estimatedIn(own)) counted.add(p.id);
   }
   return counted.size + withoutPhotos;
 }
@@ -113,12 +119,14 @@ export function todoCount(logs: readonly Log[], photos: PhotosByLog, toName: Rea
  * group in time order, and the photos it placed by estimate. With `actions` each row has what to
  * do about it; without, the list is for reading.
  */
-export function TodoList({ tripName, logs, places, toName, photos, cameraRows, locations, actions, onBack }: {
+export function TodoList({ tripName, logs, places, toName, toFind, photos, cameraRows, locations, actions, onBack }: {
   tripName: string;
   logs: Log[];
   places: readonly Place[];
   /** The places that wait for a name, in the order of their first visits. */
   toName: readonly Place[];
+  /** The places to find, one row each, in the order of their first logs. */
+  toFind: readonly ToFindRow[];
   photos: PhotosByLog;
   /** The cameras whose clock may be wrong, in the order of their first photos. */
   cameraRows: readonly CameraRow[];
@@ -144,18 +152,18 @@ export function TodoList({ tripName, logs, places, toName, photos, cameraRows, l
     const shown = visits.flatMap((r) => photos[r.log.id] ?? []).sort((a, b) => a.time.instant - b.time.instant);
     return [{ place, first, shown }];
   });
-  // The log a place is being chosen for, from "Give it a place".
-  const [placing, setPlacing] = useState<LogId>();
+  // The log, or the row of a place to find, a place is being chosen for, from "Give it a place".
+  const [placing, setPlacing] = useState<{ id: LogId; row: boolean }>();
   const pick = actions?.controls.pick;
   // Closing the list while picking for it stops the pick.
   useEffect(() => () => { pick?.(undefined); }, [pick]);
 
-  const startPick = (logId: LogId) => {
+  const startPick = ({ id, row }: { id: LogId; row: boolean }) => {
     if (!actions || !pick) return;
     setPlacing(undefined);
     pick((picked) => {
       pick(undefined);
-      actions.onPlace(logId, pickedChoice(actions.contents, picked));
+      (row ? actions.onPlaceRow : actions.onPlace)(id, pickedChoice(actions.contents, picked));
     }, { text: "Tap the map to pick a point", onCancel: () => { pick(undefined); } });
   };
 
@@ -168,7 +176,7 @@ export function TodoList({ tripName, logs, places, toName, photos, cameraRows, l
       </button>
       <div className="todo-title">
         <h2 id="todo-title">To do</h2>
-        <p>{`${String(total)} ${plural(total, "photo", "photos")} · ${tripName}`}</p>
+        <p>{`${String(total)} left · ${tripName}`}</p>
       </div>
       <div className="todo-groups">
         {groups.map(({ key, title }) => {
@@ -206,7 +214,7 @@ export function TodoList({ tripName, logs, places, toName, photos, cameraRows, l
                         {actions && (
                           <span className="todo-actions">
                             {key === "no-place" && (
-                              <button type="button" className="primary" disabled={actions.waiting} onClick={() => { setPlacing(log.id); }}>Give it a place</button>
+                              <button type="button" className="primary" disabled={actions.waiting} onClick={() => { setPlacing({ id: log.id, row: false }); }}>Give it a place</button>
                             )}
                             {key === "time-from-file" && (
                               <>
@@ -227,6 +235,43 @@ export function TodoList({ tripName, logs, places, toName, photos, cameraRows, l
             </section>
           );
         })}
+        {toFind.length > 0 && (
+          <section className="todo-group">
+            {/* Counts its rows, which are places; their logs count in the to-do count (spec/features/map.md, "Places without a point"). */}
+            <h3>{`Places to find · ${String(toFind.length)}`}</h3>
+            <p className="todo-intro">These places have a name but no point on the map, so they are not on it yet.</p>
+            {actions && <button type="button" className="secondary find-points" disabled={actions.waiting} onClick={actions.onFindPoints}>Find points with an assistant</button>}
+            <ul>
+              {toFind.map((row) => {
+                const first = rows.find((r) => r.log.id === row.id);
+                const own = photos[row.id] ?? [];
+                const shown = row.logs.flatMap((l) => photos[l.id] ?? []).sort((a, b) => a.time.instant - b.time.instant);
+                return (
+                  <li key={row.id} className="todo-row">
+                    <PhotoMosaic photos={shown} />
+                    <span className="todo-text">
+                      {first && (
+                        <span className="todo-day">
+                          <span className="day-dot" style={{ background: dayColor(first.day) }} aria-hidden="true" />
+                          {`Day ${String(first.day)} · ${first.date}`}
+                        </span>
+                      )}
+                      <span className="todo-time">{row.logs[0] && (own.length > 0 ? formatTimes(row.logs[0].time, own[own.length - 1]?.time ?? row.logs[0].time) : formatTime(row.logs[0]))}</span>
+                      <span className="todo-find-name">{row.name}</span>
+                      {row.area && <span className="todo-why">{row.area}</span>}
+                      <span className="todo-why">No point on the map</span>
+                      {actions && (
+                        <span className="todo-actions">
+                          <button type="button" className="primary" disabled={actions.waiting} onClick={() => { setPlacing({ id: row.id, row: true }); }}>Give it a place</button>
+                        </span>
+                      )}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        )}
         {nameRows.length > 0 && (
           <section className="todo-group">
             {/* Counts its rows, which are places; their photos count in the to-do count (spec/features/photo-import.md, "Name places"). */}
@@ -286,11 +331,11 @@ export function TodoList({ tripName, logs, places, toName, photos, cameraRows, l
       </div>
       {actions && placing !== undefined && (
         <ChoosePlace
-          choices={placeChoices(actions.contents, placing)}
+          choices={placeChoices(actions.contents, placing.id)}
           current={undefined}
           onChoose={(id) => {
             setPlacing(undefined);
-            actions.onPlace(placing, { kind: "existing", id });
+            (placing.row ? actions.onPlaceRow : actions.onPlace)(placing.id, { kind: "existing", id });
           }}
           onPick={actions.controls.canPick ? () => { startPick(placing); } : undefined}
           onClose={() => { setPlacing(undefined); }}

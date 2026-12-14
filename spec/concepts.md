@@ -9,7 +9,7 @@ and invariants, not storage format.
 Trip
  ├── Place *        a named point on the map
  └── Log *          a moment in time, in order
-      ├── place?    where it happened (optional)
+      ├── place?    where it happened (optional), or a place to find
       └── Photo *   what it looked like
 ```
 
@@ -35,7 +35,7 @@ A place is a point on the map with a name.
 
 - Has coordinates and a display name.
 - Comes from a name search ([map.md](features/map.md)), a map link or coordinates pasted or a
-  point picked on the map (both hand-placed), or a photo's coordinates ([photo-import.md](features/photo-import.md)). The source is remembered so
+  point picked on the map or a found point the user accepted (all hand-placed), or a photo's coordinates ([photo-import.md](features/photo-import.md)). The source is remembered so
   the user can tell a confirmed place from a guessed one.
 - Has no time of its own. A place is "where", not "when".
 - May be referenced by many logs (a hotel visited every evening) or by none (a landmark pinned but
@@ -49,7 +49,9 @@ with all the photos taken there, is one log.
 
 - Always has a time. This is the invariant the timeline depends on.
 - Optionally points at one place. A log without a place still appears in the timeline; it just
-  does not appear on the map.
+  does not appear on the map. A log without a place may instead have a place to find: a name, and
+  an area, of a place whose point is not known yet ([map.md](features/map.md), "Places without a
+  point").
 - Has an optional description and zero or more photos.
 - Its day in the timeline is derived from its time read in its own zone, never stored
   separately. The trip's home zone only fills in a zone the log's time does not carry (see
@@ -91,7 +93,8 @@ Times are the backbone of the timeline, and the messiest input the app receives.
 ## Invariants
 
 - Every log has a time. Every place has coordinates.
-- A log points at zero or one place; a photo belongs to exactly one log.
+- A log points at zero or one place; a photo belongs to exactly one log. A log has a place or a
+  place to find, never both: giving it a place drops its place to find.
 - A place or log belongs to exactly one trip.
 - Any value the app inferred (place from coordinates, time zone, day) can be changed by the user
   and, once changed, is never re-inferred. A log records that the user set its time, set or

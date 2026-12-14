@@ -1,7 +1,7 @@
 import { memo, useEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
 import type { LogId } from "../domain";
 import { dayColor, plural } from "./format";
-import { cardTimes, EstimateRing, EstimateTag, Marks, photoLabel, photoPosition, placeName, SetByYou, ShiftMark, thumbLabel, type Card } from "./log-parts";
+import { cardTimes, EstimateRing, EstimateTag, Marks, photoLabel, logTitle, NoPoint, photoPosition, SetByYou, ShiftMark, thumbLabel, type Card } from "./log-parts";
 import { coverIndex, type ShownPhoto } from "./shown-photos";
 
 /** A photo shown large, or a plain tile saying so when its copy did not load; it still counts. */
@@ -112,12 +112,13 @@ export const DesktopCard = memo(function DesktopCard({ card, current, viewedInde
     >
       <Marks card={card} />
       <div className="card-head">
-        <button type="button" className="card-title" onClick={() => { onSelect(id); }}>{placeName(card.place)}</button>
+        <button type="button" className="card-title" onClick={() => { onSelect(id); }}>{logTitle(card)}</button>
         {!form && edit !== "none" && <button type="button" className="edit-button" disabled={edit === "wait"} onClick={() => { onEdit(id); }}>Edit</button>}
       </div>
       {!form && (
         <span className="card-meta">
           <span>{cardTimes(card)}</span>
+          <NoPoint card={card} />
           <SetByYou card={card} />
           <ShiftMark card={card} />
           {photos.length > 0 && <span className="photo-count">{`${String(photos.length)} ${plural(photos.length, "photo", "photos")}`}</span>}

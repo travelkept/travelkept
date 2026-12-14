@@ -46,6 +46,15 @@ const logs = [
   log("waimea", Date.UTC(2026, 9, 25, 3, 40), honolulu, "waimea"), // Sat 24 Oct 17:40
 ];
 
+// A place a search could not find, written down by hand to find later (spec/features/map.md, "Places without a point").
+logs.push({
+  id: "taiyaki" as LogId,
+  tripId: trip,
+  time: { instant: Date.UTC(2026, 9, 21, 5, 10), zone: tokyo, zoneSource: "trip" }, // Wed 21 Oct 14:10
+  createdAt: Date.UTC(2026, 9, 21, 5, 10),
+  toFind: { name: "Taiyaki stall", area: "Uji" },
+});
+
 /** A plain colored image standing in for a photo; no real photos live in the repository. */
 function swatch(color: string): string {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><rect width="400" height="300" fill="${color}"/></svg>`;

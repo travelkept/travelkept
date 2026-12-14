@@ -413,7 +413,7 @@ function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSe
     if (!inView(map, el, [preview.lng, preview.lat], padding)) {
       framing.current = "moved";
       const screens = map.project(centre).dist(map.project(map.getCenter())) / el.clientWidth;
-      map.flyTo({ center: centre, zoom: map.getZoom(), offset: offsetFor(padding), duration: moveDuration(screens), essential: true });
+      map.flyTo({ center: centre, zoom: map.getZoom(), offset: offsetFor(padding), duration: preview.instant ? 0 : moveDuration(screens), essential: true });
     }
   }, [map, previewMarker, preview?.lat, preview?.lng]);
 

@@ -1089,3 +1089,68 @@ describe("adding photos properties", () => {
     );
   });
 });
+
+// spec/concepts.md, "Invariants": "A log has a place or a place to find, never both: giving it a
+// place drops its place to find." spec/features/timeline.md, "Editing a log" (Place, and Photos:
+// a new log made by "Move to…" keeps "its place to find if it had one"); spec/features/map.md,
+// "Places without a point".
+describe("a log with a place to find", () => {
+  const stall = { name: "Tofu stall", area: "Saga" };
+  // burst, with its two photos and no place, as if written by hand with a place to find.
+  const finding = withLog("burst", { todo: undefined, toFind: stall });
+
+  it("keeps its place to find when the form changes something else", () => {
+    expect(logIn(edited("burst", { description: "Fried tofu" }, finding), "burst").toFind).toEqual(stall);
+  });
+
+  it("drops its place to find when the form gives it a place the trip has", () => {
+    const after = edited("burst", { place: { kind: "existing", id: shop.id } }, finding);
+    expect(logIn(after, "burst")).toMatchObject({ placeId: shop.id, placeSetByUser: true });
+    expect(logIn(after, "burst")).not.toHaveProperty("toFind");
+  });
+
+  it("drops its place to find when the form gives it a point picked on the map", () => {
+    const after = edited("burst", { place: { kind: "point", lat: 34.75, lng: 135.9 } }, finding);
+    expect(logIn(after, "burst").placeId).toBe("new-place-1");
+    expect(logIn(after, "burst")).not.toHaveProperty("toFind");
+  });
+
+  it("drops its place to find when the to-do list gives it a place", () => {
+    const existing = placeLog(finding, "burst" as LogId, { kind: "existing", id: shop.id }, "picked" as PlaceId);
+    expect(logIn(existing, "burst")).toMatchObject({ placeId: shop.id, placeSetByUser: true });
+    expect(logIn(existing, "burst")).not.toHaveProperty("toFind");
+    const point = placeLog(finding, "burst" as LogId, { kind: "point", lat: 34.75, lng: 135.9 }, "picked" as PlaceId);
+    expect(logIn(point, "burst")).toMatchObject({ placeId: "picked" });
+    expect(logIn(point, "burst")).not.toHaveProperty("toFind");
+  });
+
+  it("gives a new log made by moving its photos the same place to find, so it joins the same row", () => {
+    const after = edited("burst", { moves: [{ photoIds: pids("b2"), to: { kind: "new" } }] }, finding);
+    const made = logIn(after, "new-log-1");
+    expect(made.toFind).toEqual(stall);
+    expect(made.placeId).toBeUndefined();
+    expect(logIn(after, "burst").toFind).toEqual(stall);
+  });
+
+  it("gives a new log split off in the same edit that gave it a place that place, and no place to find", () => {
+    const after = edited("burst", { place: { kind: "existing", id: shop.id }, moves: [{ photoIds: pids("b2"), to: { kind: "new" } }] }, finding);
+    const made = logIn(after, "new-log-1");
+    expect(made.placeId).toBe(shop.id);
+    expect(made).not.toHaveProperty("toFind");
+  });
+
+  it("never leaves a log with both a place and a place to find, whatever place the form gives", () => {
+    fc.assert(
+      fc.property(
+        fc.oneof(
+          fc.constantFrom(...trip.places.map((p) => ({ kind: "existing" as const, id: p.id }))),
+          fc.record({ kind: fc.constant("point" as const), lat: fc.double({ min: 34, max: 35, noNaN: true }), lng: fc.double({ min: 135, max: 136, noNaN: true }) }),
+        ),
+        (place) => {
+          const after = edited("burst", { place, moves: [{ photoIds: pids("b2"), to: { kind: "new" } }] }, finding);
+          expect(after.logs.filter((l) => l.placeId !== undefined && l.toFind !== undefined)).toEqual([]);
+        },
+      ),
+    );
+  });
+});

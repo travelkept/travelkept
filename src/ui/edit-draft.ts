@@ -1,4 +1,4 @@
-import { addedPhotoFate, logsAtPlace, placeAtPoint, type AddedFate, type Log, type LogEdit, type PhotoId, type PhotoReading, type Place, type PlaceChoice, type PlaceId, type TripContents } from "../domain";
+import { addedPhotoFate, logsAtPlace, placeAtPoint, type AddedFate, type Log, type LogEdit, type PhotoId, type PhotoReading, type Place, type PlaceToFind, type PlaceChoice, type PlaceId, type TripContents } from "../domain";
 import type { Picked } from "./map-parts";
 import type { ShownPhoto } from "./shown-photos";
 import { inputsAt, instantOf } from "./wall-clock-inputs";
@@ -122,6 +122,8 @@ export interface DraftPlace {
   id: PlaceId | undefined;
   /** How many logs a rename would rename, this one included. */
   logs: number;
+  /** The log's place to find, while the draft keeps it with no place of its own (spec/features/map.md, "Places without a point"). */
+  toFind?: PlaceToFind;
 }
 
 const coordinates = (lat: number, lng: number) => `${lat.toFixed(3)}, ${lng.toFixed(3)}`;
@@ -138,7 +140,8 @@ export function draftPlace(draft: Draft, log: Log, contents: TripContents): Draf
   const named = draft.placeName ? draft.placeName.name : place?.name;
   const name = shown === undefined ? undefined : named || coordinates(shown.lat, shown.lng);
   const logs = place ? logsAtPlace(contents, place.id) + (place.id === log.placeId ? 0 : 1) : 1;
-  return { name, own: named || undefined, id: place?.id, logs };
+  const toFind = choice.kind === "kept" && place === undefined ? log.toFind : undefined;
+  return { name, own: named || undefined, id: place?.id, logs, ...(toFind && { toFind }) };
 }
 
 /** What picking on the map gives the draft: a point within a few meters of a place that has a log is that place. */

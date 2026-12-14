@@ -231,19 +231,22 @@ Import ends by saying what happened, not with a silent result.
   - photos whose place was estimated, until the user confirms it;
   - places an import made that have candidates to choose a name from, until the place has a name;
   - cameras whose clock may be wrong, until the user corrects the clock or says it is right
-    ("Correcting a camera's clock").
+    ("Correcting a camera's clock");
+  - places with a name but no point, written by hand, until they get one ([map.md](map.md),
+    "Places without a point").
 
   The list is grouped by reason, so photos that need the same kind of fix are dealt with
   together. Each row is a log, except in "Name places", where each row is a place, asked about
   once however many visits it has, with the photos of all its logs and its first visit's day and
-  time, and in "Camera clock may be wrong", where each row is a camera. A row shows its photos large enough to recognise (up to four tiles in one square, the
+  time, in "Camera clock may be wrong", where each row is a camera, and in "Places to find", where each
+  row is a place to find, its logs together. A row shows its photos large enough to recognise (up to four tiles in one square, the
   fourth saying "+N" when there are more, so every row is the same height), its day and time, and why it is
   there in words, never only as a badge, in the words of the group it is in (a log on the list for two reasons shows in both groups, each with its own reason): photos whose
   coordinates the device stripped say so in the "no place" group, in the words of the summary's
   note: "Location removed by the phone", or, in the Android app with access to all photos,
   "Location removed before it reached this phone". Counts of things to do, on the
-  trip page and in the summary, count photos, whether or not their copies have loaded; a log on
-  the list with no photos (one a newer app wrote) counts as one. A reason this version of the app does not know, written by a newer one,
+  trip page and in the summary, count photos, whether or not their copies have loaded, and the list's own heading says the same number as the trip page's "To do · 5" ("5 left · <trip>"), so a log without photos is not called a photo; a log on
+  the list with no photos (one a newer app wrote, or a place to find written by hand) counts as one. A reason this version of the app does not know, written by a newer one,
   shows in a plain "to do" group. Within a group, rows run in time order. Once location history exists,
   the "no place" group offers importing it ([location-history.md](location-history.md)). On a
   desktop the list sits beside the map. What the list offers is in "Dealing with the to-do list".
@@ -258,7 +261,8 @@ Import ends by saying what happened, not with a silent result.
   clear when the user confirms or changes its place, or moves the photo to another log
   ("Dealing with the to-do list"; [timeline.md](timeline.md), "Editing a log"). Map pins carry no estimate mark: a visit's
   place always comes from photos that had coordinates. A log on the to-do list shows a "to do"
-  mark ([timeline.md](timeline.md), "Reviewing imported logs"). Marks are recorded at import
+  mark ([timeline.md](timeline.md), "Reviewing imported logs"), except one with a place to find,
+  whose card says "No point on the map" instead ([map.md](map.md), "Places without a point"). Marks are recorded at import
   ([trip-format.md](../trip-format.md), "trip.json"), so a log written by hand is never marked,
   and a mark clears when the user deals with it.
 
@@ -308,6 +312,11 @@ where the list is for reading, and all of it waits while the trip has work runni
   page and in the summary alike, whatever other reasons the log is on the list for. A log written
   by hand at such a place is never marked ("Marks in the timeline"), and a place to name with no
   photos at it is not on the list.
+- **Places to find.** The group's heading counts its rows ("Places to find · 6"); its logs count in
+  the to-do count like any other. It offers "Find points with an assistant" ([map.md](map.md),
+  "Finding points with an assistant"); each row offers "Give it a place" for all its logs, and a
+  log also leaves the group when it is given a place in its edit form. An import never takes
+  photos from, or removes, a log with a place to find: its photos are the user's.
 - A log on the list for two reasons still shows in both groups, and dealing with one leaves the
   other.
 

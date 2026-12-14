@@ -85,7 +85,7 @@ On a desktop:
   shows "×" while its menu is open, and a tap anywhere else closes it.
 - The phone's "+" steps aside while the map is being moved by a finger, so it never covers what
   is being looked at, and comes back a moment after the map settles. It is hidden while a log's sheet is open, while
-  "Add a place" is open or a point is being picked on the map, and while the trip has work running
+  "Add a place" or "Find points with an assistant" is open or a point is being picked on the map, and while the trip has work running
   ([trips.md](trips.md), "Deleting a trip"); the desktop's Add button waits instead, as the add
   menu does ([map.md](map.md), "Adding a place"). The phone's "+" is hidden too while the to-do
   list covers the screen. While the trip has other work running (an export, a delete, a place
@@ -129,7 +129,8 @@ On a desktop:
 ## Logs in the timeline
 
 - A log without a place appears in order like any other, with no place name. It is a note, not an
-  error.
+  error. A log with a place to find shows its name instead, with "No point on the map"
+  ([map.md](map.md), "Places without a point").
 - A log without a description shows its photos alone.
 - Consecutive logs at the same place are shown as separate logs, not merged. The user may delete
   or edit them.
@@ -162,7 +163,7 @@ log is split by moving its later photos to a new log.
   imports add photos, and the card and the sheet mark it "set by you" beside the time; the form
   offers "Use the first photo's time" to go back. A log without photos has no such mark or link:
   its time is always the user's.
-- **Place**: the place's name, or "No place", with Change. Change offers "Pick a point on the map"
+- **Place**: the place's name, the name to find with "No point on the map", or "No place", with Change. Change offers "Pick a point on the map"
   and the trip's places that have a log, those visited nearest in time to this log first, each
   with how many logs it has, the current one marked. Removing a log's place is not offered. A point
   is picked as in "Add a place" ([map.md](map.md), "Adding a place on the map"): only on the drawn
@@ -178,7 +179,7 @@ log is split by moving its later photos to a new log.
 - **Photos**: the log's photos with their times. Tapping selects them, several at once. "Move to…"
   offers "A new log" at the same place and the logs nearest in time to this one; the moved photos
   leave the form and move on Save. A new log made this way is at the log's place, carries its "to
-  do" mark for no place if it had one, keeps that the user set or confirmed the place if they had,
+  do" mark for no place if it had one, its place to find if it had one, keeps that the user set or confirmed the place if they had,
   and takes its time from its earliest photo. A log written by hand that photos move into keeps its
   time as the user's, shown "set by you", and keeps vouching for its place
   ([photo-import.md](photo-import.md), "No coordinates"). A log keeps at
@@ -271,7 +272,9 @@ order like any other. A log holding photos whose place was estimated says how ma
 estimated"), and one on the import's to-do list (no place, a time from the file, or at a place to name) carries a
 "to do" mark, until the user deals with it ([photo-import.md](photo-import.md), "Dealing with the
 to-do list"), so a freshly imported trip can be reviewed by scrolling it once. Marks come from the
-import; a log written by hand without a place is a note and is never marked.
+import; a log written by hand without a place is a note and is never marked. A log with a place to
+find is on the to-do list, but its card says "No point on the map" rather than carrying the mark
+([map.md](map.md), "Places without a point").
 
 ## Read-only view
 

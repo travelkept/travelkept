@@ -13,8 +13,8 @@ export type PlaceInput =
   | { kind: "search"; text: string; address?: string | undefined }
   /** A bare short link, which holds no point until opened. */
   | { kind: "short-link" }
-  /** A link with no point of a place in it. */
-  | { kind: "no-position" }
+  /** A link with no point of a place in it; `name` and `address` are what was shared beside it, if anything. */
+  | { kind: "no-position"; name?: string; address?: string }
   /** A pair that cannot be a point on Earth. */
   | { kind: "not-coordinates" }
   /** A link the app does not read, with no name beside it to search for. */
@@ -145,7 +145,10 @@ export function readPlaceInput(text: string): PlaceInput {
   const readings = links.map(readLink);
   const point = readings.find((r) => r.kind === "point");
   if (point) return { ...point, name: point.name ?? name, address: point.address ?? address, source: "link" };
-  if (readings.some((r) => r.kind === "no-position")) return { kind: "no-position" };
+  // The name shared beside it is kept: it can still be written down as a place to find.
+  if (readings.some((r) => r.kind === "no-position")) {
+    return { kind: "no-position", ...(name !== undefined && { name }), ...(address !== undefined && { address }) };
+  }
   // Short links, or links the app does not read: the name shared beside them is searched for, as
   // if typed, and an address alone when there is no name.
   if (name !== undefined) return { kind: "search", text: name, ...(address !== undefined && { address }) };

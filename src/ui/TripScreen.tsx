@@ -8,7 +8,7 @@ import type { ErrorReport } from "./ErrorNotice";
 import { LogEditForm } from "./LogEditForm";
 import { Menu } from "./Menu";
 import { dayColor, formatDate, formatSpan, plural } from "./format";
-import { cardTimes, coverOf, EstimateRing, EstimateTag, estimatedCount, markedDate, Marks, photoPosition, placeName, SetByYou, ShiftMark, thumbLabel, type Card } from "./log-parts";
+import { cardTimes, coverOf, EstimateRing, EstimateTag, estimatedCount, logTitle, markedDate, Marks, NoPoint, photoPosition, placeName, SetByYou, ShiftMark, thumbLabel, type Card } from "./log-parts";
 import type { LatLng, MapPin, Picked, Preview } from "./map-parts";
 import { PhotoViewer } from "./PhotoViewer";
 import type { MoveTarget } from "./PlaceDialogs";
@@ -465,7 +465,7 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
       .sort((a, b) => a.apart - b.apart || a.i - b.i)
       .slice(0, 6)
       .sort((a, b) => a.i - b.i)
-      .map(({ c }) => ({ id: c.entry.log.id, title: placeName(c.place), date: formatDate(localDate(c.entry.log.time)), times: cardTimes(c), photos: c.photos.length }));
+      .map(({ c }) => ({ id: c.entry.log.id, title: logTitle(c), date: formatDate(localDate(c.entry.log.time)), times: cardTimes(c), photos: c.photos.length }));
   }, [cards, editingCard]);
   const form = editing && editingCard && edit && (
     <LogEditForm
@@ -650,9 +650,10 @@ function LogCard({ card, current, onOpen }: { card: Card; current: boolean; onOp
     >
       <Marks card={card} />
       <span className="card-text">
-        <span className="card-title">{placeName(card.place)}</span>
+        <span className="card-title">{logTitle(card)}</span>
         <span className="card-meta">
           <span>{cardTimes(card)}</span>
+          <NoPoint card={card} />
           <SetByYou card={card} />
           <ShiftMark card={card} />
           {card.photos.length > 0 && <span className="photo-count">{`${String(card.photos.length)} ${plural(card.photos.length, "photo", "photos")}`}</span>}
@@ -701,9 +702,10 @@ function LogSheet({ card, edit, onEdit, form, onClose }: {
         )}
         <div className="sheet-head">
           <div>
-            <h2 id={titleId}>{placeName(card.place)}</h2>
+            <h2 id={titleId}>{logTitle(card)}</h2>
             <p className="when">
               {`${cardTimes(card)} · ${formatDate(card.day.date, card.entry.dateShift)}${estimated ? ` · ${estimated}` : ""}`}
+              <NoPoint card={card} />
               <SetByYou card={card} />
               <ShiftMark card={card} long />
             </p>

@@ -18,7 +18,9 @@ places and the spatial half of the timeline ([timeline.md](timeline.md)).
 - The marker of the current log gets a halo outside its ring ([timeline.md](timeline.md),
   "Following the map").
 - The user adds a place by searching for a name, by pasting what a map app shares (a link, or a
-  name and address with a link) or a pair of coordinates, or by picking a point on the map.
+  name and address with a link) or a pair of coordinates, or by picking a point on the map. A
+  place search cannot find can be written down without a point and found later ("Places without
+  a point").
 - Selecting a marker shows the place and the logs at it; the timeline scrolls to match.
 
 ## Adding a place
@@ -84,8 +86,8 @@ ahead. While the panel is open, and while the trip has work running ([trips.md](
   a line placing it (street, town, country). Results should match what the same text finds on
   Google Maps itself, since that is where the user copied it from. Only the latest search's answer
   is shown.
-- A search that finds nothing says so, and that a full map link or coordinates can place what
-  search does not know. A search that fails is an error, shown as one, with
+- A search that finds nothing says so, that a full map link or coordinates can place what
+  search does not know, and offers to add it without a point ("Places without a point"). A search that fails is an error, shown as one, with
   its details one tap away ([implementation-guidelines.md](../implementation-guidelines.md),
   "Errors").
 - Searching is biased toward where the user is likely adding a place, so a common name ("一蘭", a
@@ -208,6 +210,116 @@ while the new point still matches the place it was made against, and is offered 
 point now matches another; a name typed is never dropped, and shows again with the new place. The
 date and time keep the values shown and are read in the new point's zone. Back after a move returns to the field and forgets the moved point. While the place is
 being saved the pin does not move.
+
+## Places without a point
+
+A place the search cannot find, such as a stall, a small shop or a place known only by a guide's
+name, can still be written down, and its point found later, many at once, with an AI assistant
+that searches the web (the user's decisions on the prototype, December 2026).
+
+### Adding a place without a point
+
+- **"Add without a point"** is offered in "Add a place" whenever the field holds a name and
+  nothing to pick was found: a search that finds nothing, a search that failed, offline, and a
+  link with no point in it whose text carries a name. A short link alone, a link the app does not
+  read and coordinates not on Earth hold no name, so it is not offered for them. It opens a step
+  like the confirm step, with no point and nothing on the map: the name (what was typed, or the
+  name read from what was pasted; required), an area ("Town or district, so it can be found",
+  optional, prefilled with an address shared beside a link), and the log's date and time, which
+  start as the confirm step's do and say "Add anyway" in the same cases. With no point to read a
+  zone from, they are read in the trip's home zone, shown beside them. Back and Cancel are as on
+  the confirm step.
+- Confirming adds a hand-written log with a **place to find**, its name and area, and no place.
+  It becomes current; the map keeps its position, as for any log without a place
+  ([timeline.md](timeline.md), "Following the map"). A log has a place or a place to find, never
+  both ([concepts.md](../concepts.md), "Invariants").
+- The log's card and sheet show the name to find where a place's name would be, with "No point on
+  the map"; it has no pin, and a day heading's places do not count it. The edit form's Place shows
+  the same and Change works as for any log: giving the log a place, by any means, drops its place
+  to find ([timeline.md](timeline.md), "Editing a log"). Correcting a place to find's name or
+  dropping it is for later ([open-questions.md](../open-questions.md), "Correcting a place to
+  find").
+- **On the to-do list**, in its own group "Places to find" ([photo-import.md](photo-import.md),
+  "Dealing with the to-do list"). The group starts with "These places have a name but no point on
+  the map, so they are not on it yet." and "Find points with an assistant". Each row is a place to
+  find: logs whose places to find have the same name and area, ignoring case and spaces at their
+  ends, are one row, so a place visited twice is found once. A row shows the photos of its logs
+  (one blank tile when they have none), its first log's day and time, the name, the area when
+  there is one, and "No point on the map". Rows run in the order of their first logs. Each row offers "Give it a place", as the
+  "No place" group's rows do ([photo-import.md](photo-import.md), "Dealing with the to-do list"),
+  for a user who knows where it is: the choice applies to every log of the row and drops their
+  place to find. The heading counts rows ("Places to find · 6"); each log counts in the to-do count as its photos, or as one
+  when it has none, as any log on the list does. The card carries no "to do" mark: "No point on
+  the map" already says it.
+- In the read-only view and the demo, the group shows for reading, without its button.
+
+### Finding points with an assistant
+
+- **The sheet** "Find points with an assistant" says that an assistant with web search, such as
+  Claude, ChatGPT or Gemini, can look the places up, and that every point it gives is checked on
+  the map before it is used, since an assistant can make up a plausible one. It lists the places,
+  "name · area" and the first log's date, and shows the full text that is copied, in a box
+  titled "Everything that leaves the app", with the line: "Whoever runs the assistant you paste
+  this into (Anthropic, OpenAI or Google) sees exactly this and nothing else from the trip: no
+  photos, no coordinates, not the trip's name." It offers "Copy list and instructions", "I already
+  have an answer or a file", and Close.
+- **The text** is instructions and one line per row, `id | name | area | date`: the id is the row's first log's identifier, so an answer pasted later still finds its row while that log
+  is still the row's first (else the answer falls back to the name); an absent
+  area is left empty; the date is the first log's local date (`2026-10-20`). The instructions ask
+  for a JSON array, one object per line: `{"id", "name", "lat", "lng", "found", "source", "sure"}`,
+  with `name` the name of the place it found, `lat` and `lng` null and `found` false when the place
+  is not found, `source` the page the point came from, and `sure` false when the assistant is not sure it is the right place, and nothing
+  made up.
+- **Copying** puts the text on the clipboard and says "Copied. Paste it into your assistant, then
+  come back with its answer.", leading on to adding the answer. Where the browser cannot copy, or
+  copying fails, it says to select the text in the box and copy it; the box's text can always be
+  selected.
+- **Adding the answer**: a box to paste the assistant's reply into, or "Choose a file…" for the
+  assistant's JSON or Google Takeout's saved places (`.json`, `.geojson`). What was read is said:
+  how many points were found, how many places the answer says were not found, and how many
+  answers matched no place still to find. "Check N points" starts the check, and Back returns to the list. A file that cannot be
+  read says "That file couldn't be read."
+- **Reading an answer** is tolerant: the array may be wrapped in prose or a code fence. An answer
+  matches a row by its id, else by its name when exactly one row has that name. Of two answers for
+  one row, the first counts. A point not on Earth, or `found` false, or `lat` null, is not found.
+  `sure` missing counts as sure, and a missing `source` shows as "none given". The app's own list
+  pasted back holds no points. Text with no array, or an array of nothing the app reads, says
+  "No list of points found in this answer."
+- **Google Takeout's saved places** are a GeoJSON feature collection: each feature's point is its
+  coordinates (longitude first), its title is `properties.Title` or `properties.location.name`.
+  A feature matches the rows with the same name, ignoring case and spaces at its ends, the first
+  feature of a title counting. A point at 0, 0 is none (Takeout writes that for a place it keeps
+  no point for). Its source reads "Google Maps saved places", and it carries no sure or unsure
+  tag. The file is the user's own export, not content from Google's place service, so the terms
+  in [open-questions.md](../open-questions.md), "Google Maps terms of use", do not apply.
+- **The check** goes through the found points one at a time, "1 of 5". The map shows the point as
+  the red preview pin of "Add a place", and the sheet shows the place's name and area, "Found:" the name the answer gives (Takeout's title for a Takeout point; "no name given" when the
+  answer has none, never the row's own name), "Source:" its source, "Assistant sure" or "Assistant
+  unsure", and the trip's nearest place with how far it is ("120 m from Arashiyama Station"), so a
+  point far from the rest of the trip stands out; a trip with no places shows no such line. The
+  pin can be dragged to put the point exactly, as in "Moving the preview" (the plain drawing shows
+  it but does not drag it). **Accept** keeps the point where the pin is and **Skip** leaves the
+  place to find as it is; each moves on to the next.
+- **Nothing is applied until the end.** After the last point the accepted ones are saved at once,
+  in one write: each accepted row becomes a new place with the row's name, `manual`, since the
+  user confirmed that exact point, and every log of the row moves to it, its place to find
+  dropped and its place counted as set by the user, so it vouches for the place in later imports.
+  The area is not kept. A log whose time's zone came from the trip's home zone keeps its date and
+  time as the clock showed them, now read in the zone at the new point, since that is what the
+  user typed; a time the user set in another zone is kept as it is. It is always a new place, even
+  a few metres from one of the trip's places, unlike "The same place is not added twice": an
+  assistant's point is rarely exact, and merging it with a nearby place is for later
+  ([open-questions.md](../open-questions.md), "Telling two places apart a short walk from each
+  other"). The sheet then says how many places were added and how many are still to find, with
+  Close. Not found and skipped places stay on the list, to try again.
+- Closing the sheet during the check applies nothing; while the accepted points are being saved,
+  neither Close nor Escape closes it. Checking waits while the trip has work
+  running; a save that fails says so and leaves the trip as it was saved.
+- The sheet is a sheet over the lower part of the map on a phone, and takes the list's place on a
+  desktop, as "Add a place" does. It is not offered in the read-only view or the demo. While it is
+  open the trip waits as it does while "Add a place" is open: the add menu, the phone's "+", Edit
+  and the to-do list are not offered, so the check's save never overwrites another change; and
+  saving it is work the update notice waits for ([trips.md](trips.md), "Deleting a trip").
 
 ## Editing a place
 

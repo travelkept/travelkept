@@ -1197,3 +1197,41 @@ describe("importPhotos and a camera's clock", () => {
     expect(imported(once, readings, NOW + 1)).toEqual(once);
   });
 });
+
+// photo-import.md, "Dealing with the to-do list", "Places to find": "An import never takes photos
+// from, or removes, a log with a place to find: its photos are the user's." Its photos here have no
+// coordinates and no mark the user dealt with, so a rule that only looked at those would regroup
+// them with a new photo with no place, or estimate them from their neighbours.
+describe("importPhotos with a place to find", () => {
+  const stall = { name: "Tofu stall", area: "Saga" };
+
+  it.each<[string, PhotoReading[]]>([
+    ["a photo with no place a minute later", [photo("u", { capturedAt: at(15, 3), coords: absent })]],
+    ["photos at a place on both sides", [photo("a", { capturedAt: at(14, 50) }), photo("c", { capturedAt: at(15, 10) })]],
+    ["a photo at a place a minute later", [photo("b", { capturedAt: at(15, 3), coords: naraNearby })]],
+  ])("never takes photos from it, for %s", (_, readings) => {
+    const finding = existing("finding", 15, 2, { toFind: stall }, "unplaced");
+    const after = imported(tripWith(finding), readings);
+    const kept = logOf(after, "existing-finding");
+    expect(kept).toMatchObject({ id: "finding", toFind: stall });
+    expect(kept.placeId).toBeUndefined();
+    expect(photosIn(after, "finding" as LogId)).toContain("existing-finding");
+    expect(photoOf(after, "existing-finding").estimated).toBeUndefined();
+  });
+
+  it("never removes one, with photos or without", () => {
+    const withPhoto = existing("finding", 15, 2, { toFind: stall }, "unplaced");
+    const without = existing("written", 16, 0, { toFind: { name: "Kissa Master" } }, "none");
+    const after = imported(tripWith(withPhoto, without), [photo("u", { capturedAt: at(15, 3), coords: absent }), photo("v", { capturedAt: at(16), coords: absent })]);
+    expect(after.logs.find((l) => l.id === "finding")?.toFind).toEqual(stall);
+    expect(after.logs.find((l) => l.id === "written")?.toFind).toEqual({ name: "Kissa Master" });
+  });
+
+  it("leaves it as it was when its own photo is imported again", () => {
+    const finding = existing("finding", 15, 2, { toFind: stall }, "unplaced");
+    const trip = tripWith(finding);
+    const after = imported(trip, [photo("existing-finding", { capturedAt: at(15, 2), coords: absent })]);
+    expect(after.logs).toEqual(trip.logs);
+    expect(after.photos).toEqual(trip.photos);
+  });
+});

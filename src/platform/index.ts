@@ -19,6 +19,13 @@ export async function copyText(text: string): Promise<void> {
   await navigator.clipboard.writeText(text);
 }
 
+/** Whether the browser offers the clipboard at all; a copy can still be refused (spec/features/map.md, "Finding points with an assistant"). */
+export function canCopyText(): boolean {
+  // Typed as always there, but missing in an insecure page and some embedded browsers.
+  const clipboard = navigator.clipboard as Clipboard | undefined;
+  return typeof clipboard?.writeText === "function";
+}
+
 /**
  * Whether the browser can run work in background workers (spec/platform.md, "Work in the
  * background"). Without them the page does that work itself.
