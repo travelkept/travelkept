@@ -719,3 +719,21 @@ test("fits a large photo inside the viewer", async ({ page }) => {
   const ratio = await photo.evaluate((img) => (img as HTMLImageElement).naturalWidth / (img as HTMLImageElement).naturalHeight);
   expect(Math.abs(box.width / box.height - ratio)).toBeLessThan(0.02);
 });
+
+// "Touch gestures are the phone's": the desktop's viewer keeps its title, day and date, and its
+// previous and next, which the phone's viewer leaves out.
+test("keeps the desktop viewer's title, date, and previous and next", async ({ page }) => {
+  await page.goto("/?demo");
+  await mainPhoto(logById(page, "arrive")).click();
+  const shown = viewer(page, "Honolulu Airport");
+  await next(shown).click();
+  await expect(shown).toContainText("2 / 4");
+
+  const heading = shown.getByRole("heading", { name: "Honolulu Airport", exact: true });
+  await expect(heading).toBeVisible();
+  expect((await heading.boundingBox())?.width ?? 0).toBeGreaterThan(20);
+  await expect(shown).toContainText(/Day 3 · Wed 21 Oct/);
+  await expect(previous(shown)).toBeVisible();
+  await expect(next(shown)).toBeVisible();
+  await expect(shown).not.toHaveClass(/\bphone\b/);
+});
