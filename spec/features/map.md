@@ -327,11 +327,12 @@ that searches the web (the user's decisions on the prototype, December 2026).
 - Moving or renaming a place affects every log that references it ([concepts.md](../concepts.md)).
 - Renaming is offered on the pin card ("Rename", saved at once) and in a log's edit form
   ([timeline.md](timeline.md), "Editing a log"). It says how many logs it renames the place in. An
-  empty name leaves the place unnamed, shown by its coordinates. A rename keeps the place's source,
-  and an import only ever names a place it made, so it never overwrites the user's. Naming a place
-  that had candidates to choose from takes it off the to-do list and drops the candidates
-  ([photo-import.md](photo-import.md), "Dealing with the to-do list"); so does moving the place,
-  since the candidates' distances were from where it was. Not
+  empty name leaves the place unnamed, shown by its coordinates, and on the to-do list to be named
+  when photos are at it. A rename keeps the place's source, and the app only ever names a place
+  that has no name (an import only a place it made), so it never overwrites the user's. Naming a
+  place takes it off the to-do list and drops its candidates ([photo-import.md](photo-import.md),
+  "Dealing with the to-do list"); moving the place drops the candidates too, since their
+  distances were from where it was, and leaves it on the list without them, to look up again. Not
   offered in the read-only view or the demo, while the trip has work running, or while a log's edit
   form is open.
 - A place left with no logs, after its logs moved to other places, stays in the trip but, as on the
@@ -431,7 +432,8 @@ never depends on which service drew it.
   addresses. After a photo import, looking up names for the places it made
   ([photo-import.md](photo-import.md), "Placing photos") sends each new place's point (taken from
   the user's photos) and how far to look, one place at a time, with the same addresses; the
-  points-of-interest service learns where those photos were taken. Nothing
+  points-of-interest service learns where those photos were taken. "Look up again" on the to-do
+  list sends the same for the one place it asks about. Nothing
   else about the trip is sent. What a map app shares, and coordinates, are read on the device and
   sent nowhere.
 - **A service that does not answer** is given up on after about 8 seconds, and that counts as a

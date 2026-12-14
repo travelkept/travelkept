@@ -59,10 +59,6 @@ When an item is settled, remove it from here and record the outcome in that spec
   area at 0 m. A visit inside a park and a temple within it then has two candidates at 0 m and
   is asked about. Tune it on a real trip's photos against Overpass. The Overpass query was
   written from its documentation; check it against the live service on the first real import.
-- [ ] **Naming places left unnamed.** An import offline, or one whose lookup failed, leaves its
-  new places unnamed with no candidates ([photo-import.md](features/photo-import.md), "Placing
-  photos"). Whether a later import, or a button, should ask again for those places. Decide after
-  a real trip shows how often it happens.
 - [ ] **Writing files in Safari.** Device storage writes through a writable file stream on the main
   thread ([trip-format.md](trip-format.md), "Where the folders live"); end-to-end tests run in
   Chromium only. Check on the Mac which Safari versions support it, and whether a worker is
@@ -153,6 +149,11 @@ When an item is settled, remove it from here and record the outcome in that spec
   row for the same name and area merges two different branches of a chain (an "Ichiran" on Day 1
   and Day 5 become one place); and reading a list from a guide. The list sends name, area and
   date, and no address: an address shared beside a link becomes the area.
+- [ ] **More of naming places with an assistant.** Decided December 2026: unnamed places are
+  listed with their coordinates and first visit's time, and each name checked one at a time
+  ([photo-import.md](features/photo-import.md), "Naming places with an assistant"). Still open:
+  sending the area or town, which the app would have to ask a reverse-geocoding service for; the
+  times of every visit rather than the first; and showing the place's photos during the check.
 - [ ] **Links from other map apps.** Only Google Maps and Amap links are read ([map.md](features/map.md),
   "Adding a place"). Apple Maps' links may carry a point (`ll=`); what its app shares today, and
   whether to read it, is to be checked on an iPhone.

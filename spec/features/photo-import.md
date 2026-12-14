@@ -113,15 +113,18 @@ point with an address is the fallback, not the goal.
     nearest first (a tie by name), each with its kind and distance, and it is on the to-do list to
     be named ("Dealing with the to-do list"). Photo coordinates are often tens of meters off, and a
     busy street has many candidates within that, so the app does not guess between them.
-  - With no candidates, the place stays unnamed and shows its coordinates until the user names it.
+  - With no candidates, the place stays unnamed and shows its coordinates, and it is on the to-do
+    list to be named, to look up again, name by typing or ask an assistant about ("Dealing with
+    the to-do list"). Points of interest are thin in some regions, mainland China among them, so
+    this is common there.
   - Names are in the device's language when the data has a name in it, otherwise the place's own
     name, as the map's labels are ([map.md](map.md), "Labels in the device's language").
   - Offline, nothing is asked and the new places stay unnamed; the summary says so. A service that
     fails or does not answer leaves the place it was asked about, and the new places after it,
     unnamed, and the summary shows the error beside what was named before it; nothing more is
-  asked in that import. Asking again
-    for places an import left unnamed is for later ([open-questions.md](../open-questions.md),
-    "Naming places left unnamed").
+    asked in that import. Places left unnamed this way are on the to-do list too, where "Look up
+    again" asks for each ("Dealing with the to-do list"). An import never asks again for places
+    an earlier import made: what it asks about is only its own new places.
   - Only places the import made are named. A place the import reuses is never renamed, so a name
     the user gave is never overwritten.
   - The place keeps the visit's own coordinates, not the candidate's. They came from the user's
@@ -200,8 +203,10 @@ Import ends by saying what happened, not with a silent result.
   files skipped as not photos (how many). When
   the import also placed photos left on the to-do list by an earlier import, it says how many. It
   says how many new places it named from points of interest and how many it left to name, with
-  how many photos those hold, in the unit of the to-do count ("1 place to name · 2 photos"); offline,
-  that new places were left unnamed; when the lookup failed, the error, in full a click away. When
+  how many photos those hold, in the unit of the to-do count ("1 place to name · 2 photos"): every
+  new place left without a name counts, whether it had candidates, none, or was not asked about;
+  offline, also that new places were left unnamed; when the lookup failed, the error, in full a
+  click away. When
   the background photo reader did not start, it says so ("When something fails"). When
   coordinates were stripped by the device, it says so, in words that depend on where the import
   runs ("Platform limits"): in a browser on Android, with the suggestion to import from a
@@ -229,7 +234,7 @@ Import ends by saying what happened, not with a silent result.
   - photos with no place, where the app could not estimate one;
   - photos whose time came from the file rather than the photo;
   - photos whose place was estimated, until the user confirms it;
-  - places an import made that have candidates to choose a name from, until the place has a name;
+  - places with no name, shown by their coordinates, until the place has a name;
   - cameras whose clock may be wrong, until the user corrects the clock or says it is right
     ("Correcting a camera's clock");
   - places with a name but no point, written by hand, until they get one ([map.md](map.md),
@@ -296,22 +301,42 @@ where the list is for reading, and all of it waits while the trip has work runni
   for its place at its own time in later imports. Such a log carries no "to do" mark in the
   timeline; it keeps "1 of 4 estimated" until confirmed. Its photos count in the to-do count, on the trip page and in the summary alike, so the two
   agree; but an import that only estimated does not open the list by itself ("After import").
-- **Name places.** The group's heading counts its rows, which are places ("Name places · 1"),
-  while their photos count in the to-do count like any other. One row per place an import made
-  that has no name and has candidates, saying
-  "Several places nearby", or, with a single candidate farther than 30 m, "A place nearby, not
-  close enough to be sure", with the candidates as buttons, nearest first, each with its kind and
-  distance ("Arashiyama Station · Station · 18 m"), and "Type a name". Choosing a candidate saves
-  at once: the place takes its name and provider identifier, keeping its source, and the row
-  goes, for every log at the place. "Type a name" closes the list and opens the edit form of the place's first log, where
-  "Rename <place>" names it ([timeline.md](timeline.md), "Editing a log"). Whether a place is on
-  the list is worked out from the place, never recorded on its logs: once it has a name, however
-  it got one, its candidates no longer count, and are dropped the next time the app names or renames it; moving
-  logs to or from it changes only which photos the row shows. Only logs holding photos count: they
-  carry the "to do" mark, and each of their photos counts once in the to-do count, on the trip
-  page and in the summary alike, whatever other reasons the log is on the list for. A log written
-  by hand at such a place is never marked ("Marks in the timeline"), and a place to name with no
-  photos at it is not on the list.
+- **Name places.** The group's heading counts its rows, which are places ("Name places · 2"),
+  while their photos count in the to-do count like any other. One row per place that has no name,
+  however it came to have none: an import that found several candidates, one too far to be sure,
+  or none, or that asked nothing because it was offline or the lookup failed; a point dropped on
+  the map and never named; a name cleared by a rename (the user's decision, December 2026, after a
+  trip to Shanghai where a place found nothing nearby and had no way onto the list). The row's
+  words say which:
+  - With candidates it says "Several places nearby", or, with a single candidate farther than
+    30 m, "A place nearby, not close enough to be sure", with the candidates as buttons, nearest
+    first, each with its kind and distance ("Arashiyama Station · Station · 18 m"), and "Type a
+    name". Choosing a candidate saves at once: the place takes its name and provider identifier,
+    keeping its source, and the row goes, for every log at the place.
+  - Without candidates it says "No nearby place found", and offers "Look up again" and "Type a
+    name". It says so also when nothing was asked, offline or after a failed lookup: the app does
+    not record whether a place was asked about, and "Look up again" is the answer either way.
+  - "Look up again" asks the points-of-interest service about that one place, as an import does
+    ("Placing photos"), and applies the answer by the same rule: one candidate within 30 m names
+    the place, keeping its source, and the row goes; otherwise the candidates found become the
+    row's, nearest five first, and it offers them; with none the row stays and says "Still no
+    nearby place found." What it learns is saved at once. While it asks the row says "Looking
+    up…", and every action of the list waits, as for any work running on the trip. Offline nothing
+    is asked and the row says "You're offline. Look up again when you have a network." A service
+    that fails or does not answer, given up on as any lookup is ([map.md](map.md), "Map
+    provider"), shows the error, "Couldn't look up places nearby", and leaves the place as it was.
+  - "Type a name" closes the list and opens the edit form of the place's first log, where "Rename
+    <place>" names it ([timeline.md](timeline.md), "Editing a log").
+  - The group offers "Name places with an assistant" for all its rows, with candidates or without
+    ("Naming places with an assistant").
+
+  Whether a place is on the list is worked out from the place, never recorded on its logs: once it
+  has a name, however it got one, its candidates no longer count, and are dropped the next time
+  the app names or renames it; moving logs to or from it changes only which photos the row shows.
+  Only logs holding photos count: they carry the "to do" mark, and each of their photos counts
+  once in the to-do count, on the trip page and in the summary alike, whatever other reasons the
+  log is on the list for. A log written by hand at such a place is never marked ("Marks in the
+  timeline"), and a place with no name and no photos at it is not on the list.
 - **Places to find.** The group's heading counts its rows ("Places to find · 6"); its logs count in
   the to-do count like any other. It offers "Find points with an assistant" ([map.md](map.md),
   "Finding points with an assistant"); each row offers "Give it a place" for all its logs, and a
@@ -319,6 +344,59 @@ where the list is for reading, and all of it waits while the trip has work runni
   photos from, or removes, a log with a place to find: its photos are the user's.
 - A log on the list for two reasons still shows in both groups, and dealing with one leaves the
   other.
+
+## Naming places with an assistant
+
+"Finding points with an assistant" ([map.md](map.md)) the other way round: there the app knows a
+name and asks for a point; here it knows a point and a time, and asks for a name. It shares that
+sheet's steps and rules except where this says otherwise (the user's decision, December 2026).
+
+- **The sheet** "Name places with an assistant" says that an assistant with web and map search,
+  such as Claude, ChatGPT or Gemini, can suggest what each place is from where and when its photos
+  were taken, and that every name it gives is checked before it is used, since an assistant can
+  make up a plausible one. It lists the places, each by its coordinates and its first visit's
+  date and time, and shows the full text that is copied, in a box titled "Everything that leaves
+  the app", with the line: "Whoever runs the assistant you paste this into (Anthropic, OpenAI or
+  Google) sees exactly this: where each place is, to about 10 metres, and when you were there.
+  Nothing else from the trip: no photos, no names you wrote, not the trip's name." Unlike the list
+  for finding points, this one sends coordinates, and the line says so first. It offers "Copy
+  list and instructions", "I already have an answer or a file", and Close.
+- **The text** is instructions and one line per row, `id | lat, lng | date time`: the id is the
+  place's identifier; the coordinates are rounded to four decimal places, about 10 m, finer than
+  which photo coordinates are rarely right; the date and time are the first visit's, local, as
+  `2026-12-03 14:20`. No area or town is sent: the app does not know one without asking another
+  service. The instructions ask the assistant to search the web and maps for the named place at
+  each point (a shop, restaurant, sight or station that would be there at that time), and to
+  answer with a JSON array, one object per line: `{"id", "name", "kind", "found", "source",
+  "sure"}`, with `name` the place's name, `kind` what kind of place it is in a few words, `found`
+  false and `name` null when it finds nothing, `source` the page or map it came from, and `sure`
+  false when it is not sure it is the right place; it is to answer "not found" rather than guess,
+  and to make nothing up.
+- **Copying** is as for finding points.
+- **Adding the answer** is as for finding points, with "Choose a file…" for the assistant's JSON
+  (`.json`); Google Takeout's saved places name points the app already has, so they are not read
+  here. What was read is said: how many names were found, how many places the answer says were not
+  found, and how many answers matched no place still to name. "Check N names" starts the check.
+  Text with no array, or an array of nothing the app reads, says "No list of names found in this
+  answer."
+- **Reading an answer** is tolerant as for finding points. An answer matches a row by its id only,
+  since the rows have no names. Of two answers for one row, the first counts. `found` false, or a
+  name missing or empty, is not found. `sure` missing counts as sure, a missing `source` shows as
+  "none given", and a missing `kind` shows nothing. The app's own list pasted back holds no names.
+- **The check** goes through the names one at a time, "1 of 3". The map shows the place's point as
+  the red preview pin, which does not move: the point is the user's own, from their photos. The
+  sheet shows the place's coordinates and its first visit's day and time ("Day 2 · 14:20"),
+  "Name:" the name the answer gives, the kind when given, "Source:" its source, and "Assistant sure"
+  or "Assistant unsure". **Accept** keeps the name and **Skip** leaves the place unnamed; each
+  moves on to the next.
+- **Nothing is applied until the end.** After the last name the accepted ones are saved at once,
+  in one write: each place takes its name as a name the user gave, as a rename does
+  ([map.md](map.md), "Editing a place"): its source and point are kept, its candidates dropped, and
+  it has no provider identifier. Since only unnamed places are ever named by the app, no import or
+  "Look up again" renames it later. The sheet then says how many places were named and how many
+  are still to name, with Close. Not found and skipped places stay on the list, to try again.
+- Closing during the check, saving, waiting, where the sheet sits on a phone and a desktop, and
+  not being offered in the read-only view or the demo, are as for finding points.
 
 ## Correcting a camera's clock
 
