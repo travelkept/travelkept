@@ -340,7 +340,8 @@ describe("applyLookups", () => {
     const after = named.places.find((p) => p.id === a.id);
     expect(after).toMatchObject({ name: "Ximen Station", providerId: "osm:N1001", source: "inferred", lat: spotA.lat, lng: spotA.lng });
     expect(after?.candidates ?? []).toEqual([]);
-    expect(placesToName(named)).toEqual([]);
+    // b has no name either, so it stays on the list; a, named, leaves it.
+    expect(ids(placesToName(named))).toEqual(["b"]);
   });
 
   it("keeps the nearest candidates, unnamed, so the place is on the list to name", () => {
@@ -350,7 +351,7 @@ describe("applyLookups", () => {
     expect(after?.providerId).toBeUndefined();
     expect(after?.candidates).toEqual([station, cafe, far]);
     expect(after).toMatchObject({ source: "inferred", lat: spotA.lat, lng: spotA.lng });
-    expect(ids(placesToName(named))).toEqual(["a"]);
+    expect(ids(placesToName(named))).toEqual(["a", "b"]);
   });
 
   it("leaves a place with no candidates unnamed, as it was", () => {
