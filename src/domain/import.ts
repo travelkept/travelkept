@@ -2,7 +2,7 @@
  * Turning selected photos into logs and places (spec/features/photo-import.md). Reading the files
  * is the photo provider's job; this decides what the readings mean.
  */
-import type { Log, LogId, Photo, PhotoId, Place, PlaceId, TodoReason, Trip } from "./model";
+import type { EstimateKind, Log, LogId, Photo, PhotoId, Place, PlaceId, TodoReason, Trip } from "./model";
 import type { PhotoCoords } from "./photo-coords";
 import { distanceMeters } from "./distance";
 import { instantFromWallClock, localDate, resolveZone, type LocalTime, type WallClock, type Zone } from "./time";
@@ -168,6 +168,15 @@ export function placeAgain(contents: TripContents, wanted: (p: Photo) => boolean
  */
 function placeWithoutCoordinates(plan: Plan, unplaced: Shot[]): void {
   const vouchers = plan.vouchers();
+  plan.chain(estimateFromNeighbours(plan, unplaced, vouchers), vouchers);
+}
+
+/**
+ * Puts the photos the photos around them agree on at that place, marked estimated, and returns the
+ * others in time order, to be placed some other way or chained into rows with no place.
+ * `unplaced` is in no particular order.
+ */
+export function estimateFromNeighbours(plan: Plan, unplaced: Shot[], vouchers: Vouchers): Shot[] {
   const stillUnplaced: Shot[] = [];
   // Between two logs the user wrote, the photos of one gap share a log of their own at that place.
   const betweenWritten = new Map<number, LogId>();
@@ -184,22 +193,25 @@ function placeWithoutCoordinates(plan: Plan, unplaced: Shot[]): void {
     }
     plan.put(p, "logId" in estimate ? estimate.logId : betweenWritten.get(estimate.gap) ?? newBetween(p, estimate), "neighbours");
   }
-  plan.chain(stillUnplaced, vouchers);
+  return stillUnplaced;
 }
 
 /** A photo, new ones before this import gives them a log. */
-type Shot = Omit<Photo, "logId"> & { logId?: LogId };
+export type Shot = Omit<Photo, "logId"> & { logId?: LogId };
+
+/** The ways an import places a photo by estimate: "other" is only ever read from a newer app. */
+type Estimate = Exclude<EstimateKind, "other">;
 
 /** A photo vouches for a place when it was placed from its own coordinates, at a time it carries. */
 const vouches = (p: Shot) => p.coords.kind === "present" && p.timeSource === "metadata" && p.estimated === undefined;
 
 /** The decisions of one import, applied to the trip only at the end. */
-class Plan {
+export class Plan {
   private readonly places: Place[];
   private readonly logById: Map<LogId, Log>;
   private readonly created: Log[] = [];
-  /** The log each photo this import put somewhere goes to, and whether by estimate. */
-  private readonly moves = new Map<PhotoId, { logId: LogId; estimated: boolean }>();
+  /** The log each photo this import put somewhere goes to, and how its place was estimated, if it was. */
+  private readonly moves = new Map<PhotoId, { logId: LogId; estimate?: Estimate }>();
   private readonly takenIds: Set<string>;
   /** Existing logs a chain of unplaced photos has kept, so a split row does not keep one twice. */
   private readonly kept = new Set<LogId>();
@@ -380,13 +392,13 @@ class Plan {
     return log.id;
   }
 
-  put(p: Shot, logId: LogId, estimate?: "neighbours"): void {
-    this.moves.set(p.id, { logId, estimated: estimate !== undefined });
+  put(p: Shot, logId: LogId, estimate?: Estimate): void {
+    this.moves.set(p.id, { logId, ...(estimate && { estimate }) });
   }
 
   /** Whether this import estimated `p`'s place. */
   estimates(p: Shot): boolean {
-    return this.moves.get(p.id)?.estimated ?? false;
+    return this.moves.get(p.id)?.estimate !== undefined;
   }
 
   private logIdOf(p: Shot): LogId | undefined {
@@ -398,12 +410,12 @@ class Plan {
     const placed = (p: Shot): Photo => {
       const logId = this.logIdOf(p);
       if (!logId) throw new Error(`photo ${p.id} was given no log`);
-      const estimated = this.estimates(p);
-      if (!this.moves.has(p.id) || (logId === p.logId && !estimated && p.estimated === undefined)) return p as Photo;
+      const estimate = this.moves.get(p.id)?.estimate;
+      if (!this.moves.has(p.id) || (logId === p.logId && estimate === undefined && p.estimated === undefined)) return p as Photo;
       // Placed again, a photo keeps no estimate it no longer has.
       const moved: Photo = { ...p, logId };
       delete moved.estimated;
-      return estimated ? { ...moved, estimated: "neighbours" } : moved;
+      return estimate ? { ...moved, estimated: estimate } : moved;
     };
     const photos = [...this.before.photos.map(placed), ...this.added.map(placed)];
 
@@ -436,7 +448,7 @@ class Plan {
 }
 
 /** Photos and hand-placed logs that vouch for a place, in time order. */
-class Vouchers {
+export class Vouchers {
   private readonly all: Voucher[];
 
   constructor(all: Voucher[]) {
@@ -570,7 +582,7 @@ function timeOf(r: PhotoReading, trip: Trip): LocalTime {
 }
 
 /** Splits time-ordered photos with coordinates into visits, chaining from each photo to the next. */
-function visits(photos: Shot[]): Shot[][] {
+export function visits(photos: Shot[]): Shot[][] {
   const result: Shot[][] = [];
   let current: Shot[] = [];
   for (const p of photos) {
@@ -591,7 +603,7 @@ function stepMeters(a: Shot, b: Shot): number {
 }
 
 /** Orders photos by instant, then by content, so equal selections always sort the same. */
-function byShotTime(a: Shot, b: Shot): number {
+export function byShotTime(a: Shot, b: Shot): number {
   return a.time.instant - b.time.instant || compare(a.contentHash, b.contentHash);
 }
 

@@ -29,6 +29,10 @@ When an item is settled, remove it from here and record the outcome in that spec
 - [ ] **Place search bias.** Whether biasing search to the trip's area resolves pasted names as
   well as Google Maps does ([map.md](features/map.md), "Adding a place"). Needs trying
   with real names copied during a trip.
+- [ ] **Google Maps Timeline's on-device export.** The reader follows public descriptions of the
+  export ([location-history.md](features/location-history.md), "Files read"). Export one on a real
+  Android phone, import it into a trip, and correct the reader where the file differs. Check too
+  that the phone's picker shows a GPX file.
 - [ ] **"Close enough" for grouping photos.** The distance and time gap that make photos one visit,
   and the distance to an existing place, in [photo-import.md](features/photo-import.md),
   "Placing photos", are guesses. Tune them on a real trip's photos. A trip to Kibune (December
@@ -275,10 +279,20 @@ When an item is settled, remove it from here and record the outcome in that spec
   have none, and importing them again changes nothing, as for any duplicate
   ([photo-import.md](features/photo-import.md), "Duplicates"). Filling in the camera of a
   duplicate would let their clock be corrected. Decide if a trip from before this needs it.
-- [ ] **A log placed by location history.** A photo placed from location history may start a log
-  of its own, whose place then comes from the history, not from photo coordinates
-  ([location-history.md](features/location-history.md)). Decide how such a log and its map pin
-  are marked when location history is built.
+- [ ] **How far apart history positions may be.** A photo between two recorded positions more than
+  2 hours apart, and history more than 6 hours outside the trip's span, are not used
+  ([location-history.md](features/location-history.md), "What the app does"). Both are guesses;
+  tune them on a real export.
+- [ ] **Location history disagreeing with the photos.** A history position can be coarse or stale,
+  and differ from where a photo with coordinates, taken a minute before, was. The history only
+  places photos without coordinates, so it never moves a visit, but its estimate is believed
+  however far it is from the photos around it. Decide after real trips whether to check one
+  against the other ([location-history.md](features/location-history.md)).
+- [ ] **A clock correction from location history.** A camera's photos placed from the history at the
+  wrong time cannot show the clock is wrong, since a continuous track lines up with any shift
+  for photos without coordinates. Decide how to suggest a correction from the history, perhaps
+  from stays the photos fall just outside of ([location-history.md](features/location-history.md),
+  "Times").
 - [ ] **Estimating from one side.** A photo with a placed neighbour on one side only (the day's
   last photo, say) is not estimated today ([photo-import.md](features/photo-import.md), "Placing
   photos"). A short window, such as ten minutes after a placed photo with none following, might

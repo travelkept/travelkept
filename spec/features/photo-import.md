@@ -204,7 +204,7 @@ point with an address is the fallback, not the goal.
   places again photos an import estimated, since their estimate rested on a wrong time
   ("Correcting a camera's clock")
   ([concepts.md](../concepts.md), "Invariants").
-- Location history the user imports can place such photos too, once that exists
+- Location history the user imports can place such photos too
   ([location-history.md](location-history.md)).
 
 The user can change any of this afterwards ([timeline.md](timeline.md), "Editing a log"): move a
@@ -228,7 +228,7 @@ Import ends by saying what happened, not with a silent result.
   desktop; in the Android app with access to all photos, that the location was removed before the
   photos reached the phone; in the app without that access, to allow it in Android's settings
   and import again. When photos are left to place, it offers importing location
-  history, once that exists. It closes, or, when this import left photos on the to-do list with no place or a time from
+  history ([location-history.md](location-history.md)). It closes, or, when this import left photos on the to-do list with no place or a time from
   the file, or places to name, or a camera whose clock may be wrong that was not on the list
   before it, opens it; what earlier imports left is reached from the trip page.
 - **The map shows the import.** When the summary opens, the map behind it frames the places this
@@ -267,8 +267,8 @@ Import ends by saying what happened, not with a silent result.
   "Location removed before it reached this phone". Counts of things to do, on the
   trip page and in the summary, count photos, whether or not their copies have loaded, and the list's own heading says the same number as the trip page's "To do · 5" ("5 left · <trip>"), so a log without photos is not called a photo; a log on
   the list with no photos (one a newer app wrote, or a place to find written by hand) counts as one. A reason this version of the app does not know, written by a newer one,
-  shows in a plain "to do" group. Within a group, rows run in time order. Once location history exists,
-  the "no place" group offers importing it ([location-history.md](location-history.md)). On a
+  shows in a plain "to do" group. Within a group, rows run in time order. The "no place" group
+  offers importing location history ([location-history.md](location-history.md)). On a
   desktop the list sits beside the map. What the list offers is in "Dealing with the to-do list".
   Showing on the map where the photos around a selected one were is for later.
 - A photo placed from its own coordinates is not on the list: the map shows it, and it can be
@@ -279,8 +279,9 @@ Import ends by saying what happened, not with a silent result.
   cover, which is also what the place's map pin shows, is the log's earliest photo placed from its
   own coordinates, or its earliest photo when it has none. The marks of a log's estimated photos
   clear when the user confirms or changes its place, or moves the photo to another log
-  ("Dealing with the to-do list"; [timeline.md](timeline.md), "Editing a log"). Map pins carry no estimate mark: a visit's
-  place always comes from photos that had coordinates. A log on the to-do list shows a "to do"
+  ("Dealing with the to-do list"; [timeline.md](timeline.md), "Editing a log"). Map pins carry no estimate mark: a pin is a
+  place, and a log's mark is on its card (a log placed from location history too,
+  [location-history.md](location-history.md), "Marks"). A log on the to-do list shows a "to do"
   mark ([timeline.md](timeline.md), "Reviewing imported logs"), except one with a place to find,
   whose card says "No point on the map" instead ([map.md](map.md), "Places without a point"). Marks are recorded at import
   ([trip-format.md](../trip-format.md), "trip.json"), so a log written by hand is never marked,
@@ -311,7 +312,9 @@ where the list is for reading, and all of it waits while the trip has work runni
   still never vouches or chains, and its file name stays undated
   ([open-questions.md](../open-questions.md), "A confirmed file time").
 - **Estimated place.** One row per log holding photos still marked estimated, its tiles showing
-  those photos, saying how many of its photos were placed by estimate and where, with
+  those photos, saying how many of its photos were placed by estimate and where, and how: from
+  the photos before and after, or from location history, a line for each
+  ([location-history.md](location-history.md), "Marks"), with
   "Confirm <place>". Confirming clears the marks of that log's estimated photos, and the log vouches
   for its place at its own time in later imports. Such a log carries no "to do" mark in the
   timeline; it keeps "1 of 4 estimated" until confirmed. Its photos count in the to-do count, on the trip page and in the summary alike, so the two

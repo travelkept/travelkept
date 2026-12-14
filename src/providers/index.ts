@@ -6,3 +6,4 @@ export { fakeReverseGeocoder, photonReverse, type ReverseGeocoder } from "./reve
 export { zoneAt } from "./zone-lookup";
 export { fakePointsOfInterest, overpass, type PointsOfInterest } from "./points-of-interest";
 export { photoWorkers, type WorkerLike } from "./photo-workers";
+export { readLocationHistory } from "./location-history";

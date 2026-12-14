@@ -31,6 +31,8 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 .trip-menu-button { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 18px; background: transparent; cursor: pointer; }
 .trip-menu-button:hover { background: #f4f4f1; }
 .trip-menu-button svg { fill: var(--ink); }
+/* An open trip menu lies over the tools beside it, such as "To do · N", which share its layer. */
+.trip-bar:has(.trip-menu-items) { z-index: 6; }
 .trip-menu-items { position: absolute; z-index: 5; top: calc(100% + 6px); right: 0; width: 180px; }
 
 .map { position: absolute; inset: 0 0 auto; height: 100%; color: var(--route); transition: height 0.25s;
@@ -250,7 +252,7 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 .todo-day { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
 .todo-time { font-size: 15px; font-weight: 600; }
 .todo-intro { margin: 0; font-size: 13px; line-height: 1.4; color: var(--muted); }
-.find-points { align-self: flex-start; min-height: 40px; padding: 0 16px; }
+.find-points, .group-button { align-self: flex-start; min-height: 40px; padding: 0 16px; }
 .todo-find-name { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
 .todo-why { font-size: 13px; line-height: 1.4; color: var(--muted); }
 
@@ -277,6 +279,7 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 .not-imported .error-actions { margin-top: 6px; }
 .not-imported .error-actions button { min-height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); cursor: pointer; }
 .summary-actions { display: flex; gap: 10px; }
+.summary-history { align-self: flex-start; }
 .primary { flex: 1; min-height: 48px; padding: 0 20px; border: 0; border-radius: 24px; background: var(--current); color: #fff; font-weight: 600; cursor: pointer; }
 .secondary { min-height: 48px; padding: 0 20px; border: 1px solid var(--line); border-radius: 24px; background: var(--surface); cursor: pointer; }
 

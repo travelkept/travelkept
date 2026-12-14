@@ -51,7 +51,19 @@ export interface ImportOutcome {
   startError?: unknown;
 }
 
-export interface ImportDeps {
+/** What naming the places an import made needs: the same for a photo import and a location history import. */
+export interface NamingDeps {
+  /** Said once, when names start being looked up for the new places; not said when none is asked. */
+  onNaming?: () => void;
+  /** Asked, one new place at a time, for points of interest near it. */
+  pointsOfInterest: PointsOfInterest;
+  /** Whether the device says it has a network: offline, nothing is asked. */
+  isOnline: () => boolean;
+  /** The device's language, which names are asked for in. */
+  language: string;
+}
+
+export interface ImportDeps extends NamingDeps {
   contents: TripContents;
   /** Fields of trip.json this app does not know, kept as they are when it is saved. */
   unknown?: TripFile["unknown"];
@@ -67,14 +79,6 @@ export interface ImportDeps {
   onProgress?: (done: number, total: number) => void;
   /** Said once, after the last file is read and before the photos are placed and saved. */
   onPlacing?: () => void;
-  /** Said once, when names start being looked up for the new places; not said when none is asked. */
-  onNaming?: () => void;
-  /** Asked, one new place at a time, for points of interest near it. */
-  pointsOfInterest: PointsOfInterest;
-  /** Whether the device says it has a network: offline, nothing is asked. */
-  isOnline: () => boolean;
-  /** The device's language, which names are asked for in. */
-  language: string;
 }
 
 /** How many files are read at once. */
@@ -191,25 +195,40 @@ export async function runImport(files: File[], deps: ImportDeps): Promise<Import
 
   // Names are what the app learns afterwards and saves as a second change, so an import cut short
   // while they are looked up is kept, its places unnamed.
-  const { contents: named, naming } = await nameNewPlaces(contents, result.contents, deps);
-  if (named !== result.contents) {
-    try {
-      await store.save({ contents: named, unknown });
-    } catch (error) {
-      // The photos are saved; only the names are not, so the outcome shows the trip as saved.
-      return outcome({ named: 0, toName: 0, saveError: error }, result.contents);
-    }
-  }
+  const { contents: named, naming } = await nameAndSave(contents, result.contents, deps, unknown);
   return outcome(naming, named);
+}
+
+/**
+ * Names the places made since `before` and saves the names as a second change, after the places
+ * themselves were saved. When saving the names fails the trip stays as first saved, its places
+ * unnamed, and the outcome says so (spec/features/photo-import.md, "Saving the names that fails").
+ */
+export async function nameAndSave(
+  before: TripContents,
+  saved: TripContents,
+  deps: NamingDeps & { store: TripStore },
+  unknown: TripFile["unknown"],
+  only?: ReadonlySet<PlaceId>,
+): Promise<{ contents: TripContents; naming: NamingOutcome }> {
+  const { contents: named, naming } = await nameNewPlaces(before, saved, deps, only);
+  if (named === saved) return { contents: saved, naming };
+  try {
+    await deps.store.save({ contents: named, unknown });
+  } catch (error) {
+    return { contents: saved, naming: { named: 0, toName: 0, saveError: error } };
+  }
+  return { contents: named, naming };
 }
 
 /**
  * Asks for points of interest near each place the import made, one at a time in time order, and
  * stops at the first failure, since the next ask would most likely fail too. Offline nothing is
- * asked. Only places the import made are asked about, so a place the user named is never renamed.
+ * asked. Only places the import made are asked about, so a place the user named is never renamed;
+ * `only` narrows them further, to the ones worth a lookup.
  */
-async function nameNewPlaces(before: TripContents, after: TripContents, deps: ImportDeps): Promise<{ contents: TripContents; naming: NamingOutcome }> {
-  const made = placesMadeBy(before, after);
+async function nameNewPlaces(before: TripContents, after: TripContents, deps: NamingDeps, only?: ReadonlySet<PlaceId>): Promise<{ contents: TripContents; naming: NamingOutcome }> {
+  const made = placesMadeBy(before, after).filter((p) => only === undefined || only.has(p.id));
   if (made.length === 0) return { contents: after, naming: { named: 0, toName: 0 } };
   if (!deps.isOnline()) return { contents: after, naming: { named: 0, toName: 0, offline: true } };
   deps.onNaming?.();
