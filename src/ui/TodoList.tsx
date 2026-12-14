@@ -330,6 +330,8 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
                         {`Day ${String(first.day)} · ${first.date}`}
                       </span>
                       <span className="todo-time">{formatTimes(first.log.time, own[own.length - 1]?.time ?? first.log.time)}</span>
+                      {/* Shown by its coordinates, as on its card, until it has a name (spec/features/photo-import.md, "After import"). */}
+                      <span className="todo-why todo-where">{placeName(place)}</span>
                       <span className="todo-why">{candidates.length === 0 ? (words ? lookUpWords[words] : "No nearby place found") : candidates.length === 1 && candidates.every((c) => !isCloseEnough(c)) ? "A place nearby, not close enough to be sure" : "Several places nearby"}</span>
                       {actions && (
                         <span className="todo-actions">

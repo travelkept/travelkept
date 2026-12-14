@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { namingFailures, namingLines } from "./summary-lines";
+import { lookupTrouble, namingFailures, namingLines } from "./summary-lines";
 
 // spec/features/photo-import.md, "After import": the summary says how many new places it named from
 // points of interest and how many it left to name; offline, that new places were left unnamed.
@@ -28,7 +28,7 @@ describe("namingLines", () => {
     const down = new Error("down");
     const full = new Error("disk full");
     expect(namingFailures({ named: 0, toName: 0 })).toEqual([]);
-    expect(namingFailures({ named: 1, toName: 0, error: down })).toEqual([{ what: "Couldn't look up names for new places", error: down }]);
+    expect(namingFailures({ named: 1, toName: 0, error: down })).toEqual([{ what: "Couldn't look up place names", error: down, said: "Couldn't look up place names: something went wrong with the map service." }]);
     expect(namingFailures({ named: 0, toName: 0, saveError: full })).toEqual([{ what: "Couldn't save the names of new places", error: full }]);
     expect(namingLines({ named: 0, toName: 0, saveError: full })).toEqual([]);
   });
@@ -46,5 +46,28 @@ describe("namingLines", () => {
 
   it("counts the places left to name when their names could not be saved", () => {
     expect(namingLines({ named: 0, toName: 2, toNamePhotos: 4, saveError: new Error("disk full") })).toEqual(["2 places to name · 4 photos"]);
+  });
+});
+
+// spec/features/map.md, "A busy service": a failed lookup is said in plain words, the service's own
+// answer only in the details.
+describe("a failed lookup in plain words", () => {
+  const named = (name: string) => Object.assign(new Error("Overpass answered 502: # 502 Gateway Timeout (test)"), { name });
+
+  it("says the map service is busy, didn't answer, or went wrong", () => {
+    expect(lookupTrouble(named("BusyError"))).toBe("the map service is busy");
+    expect(lookupTrouble(named("TimeoutError"))).toBe("the map service didn't answer");
+    expect(lookupTrouble(named("Error"))).toBe("something went wrong with the map service");
+    expect(lookupTrouble("not an error")).toBe("something went wrong with the map service");
+  });
+
+  it("says where the places it left went when there are any, and never the service's own answer", () => {
+    const busy = named("BusyError");
+    const [left] = namingFailures({ named: 0, toName: 2, toNamePhotos: 3, error: busy });
+    expect(left?.said).toBe("Couldn't look up place names: the map service is busy. These places are on the to-do list under Name places. Try Look up again later.");
+    expect(left?.error).toBe(busy);
+    const [none] = namingFailures({ named: 1, toName: 0, error: busy });
+    expect(none?.said).toBe("Couldn't look up place names: the map service is busy.");
+    expect(none?.said).not.toContain("502");
   });
 });

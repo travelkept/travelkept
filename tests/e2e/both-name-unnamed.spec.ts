@@ -71,12 +71,13 @@ const answerPoi = (page: Page, candidates: Candidate[], afterMs = 0) =>
   }, { candidates, afterMs, missing });
 
 /** Makes every later ask fail with an error saying `message`. */
-const failPoi = (page: Page, message: string) =>
-  page.evaluate(({ message, missing }) => {
+/** Makes every later lookup fail, by default as a busy Overpass does once it has been asked again. */
+const failPoi = (page: Page, message: string, name = "BusyError") =>
+  page.evaluate(({ message, name, missing }) => {
     const fake = (window as FakeWindow).pointsOfInterest;
     if (!fake) throw new Error(missing);
-    fake.fail(new Error(message));
-  }, { message, missing });
+    fake.fail(Object.assign(new Error(message), { name }));
+  }, { message, name, missing });
 
 /** Every ask the fake was given, in order. */
 const poiCalls = (page: Page): Promise<PoiCall[]> =>
@@ -303,6 +304,10 @@ test("every unnamed place with photos is a row, with candidates or without, its 
   await expect(placeRows(page).nth(1)).toContainText("16:05");
   await expect(placeRows(page).nth(2)).toContainText("11:10");
   await expect(laneRow(page).locator("img")).toHaveCount(3);
+  // Each shown by its coordinates, as on its card, so rows found nothing near can be told apart.
+  await expect(laneRow(page)).toContainText("31.208, 121.464");
+  await expect(cornerRow(page)).toContainText("31.216, 121.456");
+  await expect(alleyRow(page)).toContainText("31.224, 121.446");
 
   // Without candidates: no nearby place found, look up again, or type a name.
   await expect(laneRow(page)).toContainText(noneFound);
@@ -556,6 +561,8 @@ test("'Look up again' that fails shows the error and leaves the place as it was"
   await lookUpAgain(laneRow(page)).click();
 
   await expect(lookupNotice(page)).toBeVisible();
+  await expect(lookupNotice(page)).toContainText("Couldn't look up places nearby: the map service is busy. Try Look up again later.");
+  await expect(lookupNotice(page)).not.toContainText("504 Gateway Timeout (test)");
   await lookupNotice(page).getByRole("button", { name: "View details" }).click();
   await expect(lookupNotice(page)).toContainText("504 Gateway Timeout (test)");
   await expect(laneRow(page)).toContainText(noneFound);
@@ -619,7 +626,7 @@ const reply = `I searched the web and OpenStreetMap for each point.
 [
   {"id": "lane", "name": "Tianzifang", "kind": "Shopping lanes", "found": true, "source": "https://example.com/tianzifang", "sure": true},
   {"id": "corner", "name": null, "kind": null, "found": false, "source": null, "sure": false},
-  {"id": "alley", "name": "Wukang Road Café", "kind": "Café", "found": true, "sure": false},
+  {"id": "alley", "name": "Wukang Road Café", "found": true, "sure": false},
   {"id": "elsewhere", "name": "Yu Garden", "kind": "Garden", "found": true, "source": "https://example.com/yu", "sure": true}
 ]
 \`\`\`
@@ -755,6 +762,8 @@ test("reads an answer wrapped in prose, checks each name at the place's own poin
   await expect(sheet(page)).toContainText("Day 2 · 11:10");
   await expect(sheet(page)).toContainText(/Name:\s*Wukang Road Café/);
   await expect(sheet(page)).toContainText(/Source:\s*none given/);
+  // No kind given, so none is shown.
+  await expect(sheet(page)).not.toContainText("Kind:");
   await expect(sheet(page)).toContainText("Assistant unsure");
   await sheetButton(page, "Skip").click();
 
@@ -895,7 +904,7 @@ test("a save of the accepted names that fails says so and leaves the trip as it 
 });
 
 // "Since only unnamed places are ever named by the app, no import or "Look up again" renames it later."
-test("a place named with an assistant is never renamed by a later import", async ({ page }) => {
+test("a name given with an assistant stays through a later import at that place", async ({ page }) => {
   await createTrip(page);
   await importFiles(page, fixturePaths(["gps-and-zone.jpg"]));
   await page.getByRole("dialog", { name: /photos? imported$/ }).getByRole("button", { name: "Close" }).click();

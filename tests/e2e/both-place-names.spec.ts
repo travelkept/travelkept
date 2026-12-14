@@ -69,12 +69,13 @@ const answerPoi = (page: Page, candidates: Candidate[], afterMs = 0) =>
   }, { candidates, afterMs, missing });
 
 /** Makes every later ask fail with an error saying `message`. */
-const failPoi = (page: Page, message: string) =>
-  page.evaluate(({ message, missing }) => {
+/** Makes every later lookup fail, by default as a busy Overpass does once it has been asked again. */
+const failPoi = (page: Page, message: string, name = "BusyError") =>
+  page.evaluate(({ message, name, missing }) => {
     const fake = (window as FakeWindow).pointsOfInterest;
     if (!fake) throw new Error(missing);
-    fake.fail(new Error(message));
-  }, { message, missing });
+    fake.fail(Object.assign(new Error(message), { name }));
+  }, { message, name, missing });
 
 /** Every ask the fake was given, in order. */
 const poiCalls = (page: Page): Promise<PoiCall[]> =>
@@ -287,7 +288,9 @@ test("a failed lookup keeps the name found before it, leaves the next place unna
 
   await expect(summary(page)).toBeVisible({ timeout: 30_000 });
   await expect(summary(page)).toContainText("Named 1 new place from nearby points of interest");
-  await expect(summary(page)).toContainText("Couldn't look up names for new places");
+  // In plain words, saying where the places went; what the service answered is behind View details.
+  await expect(summary(page)).toContainText("Couldn't look up place names: the map service is busy. These places are on the to-do list under Name places. Try Look up again later.");
+  await expect(summary(page)).not.toContainText("504 Gateway Timeout (test)");
   await expect(summary(page)).toContainText("1 place to name · 1 photo");
   await shot(page, "place-names-error.png");
   await summary(page).getByRole("button", { name: "View details" }).click();
@@ -302,6 +305,10 @@ test("a failed lookup keeps the name found before it, leaves the next place unna
   const place = await savedPlaceAt(page, spots.B);
   expect(place?.name).toBeUndefined();
   expect(place?.candidates ?? []).toEqual([]);
+  await page.getByRole("button", { name: /^To do · \d+$/ }).click();
+  const row = page.locator(".todo-row").filter({ hasText: "16:00" });
+  await expect(row).toContainText("No nearby place found");
+  await expect(row.getByRole("button", { name: "Look up again" })).toBeVisible();
 });
 
 // map.md, "Map provider": a service that does not answer is given up on, and that counts as a failure.
@@ -310,7 +317,7 @@ test("a service that does not answer is given up on, the place left unnamed and 
   await answerPoi(page, [ximen], 60_000);
   await importFiles(page, fixturePaths(["gps-and-zone.jpg"]));
 
-  await expect(summary(page)).toContainText("Couldn't look up names for new places");
+  await expect(summary(page)).toContainText("Couldn't look up place names: the map service didn't answer.");
   await summary(page).getByRole("button", { name: "View details" }).click();
   await expect(summary(page)).toContainText(/did not answer/);
   await closeSummary(page);

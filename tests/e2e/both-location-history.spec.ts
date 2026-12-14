@@ -265,7 +265,8 @@ test("imports a GPX track from the trip menu, placing the photos without a place
   const burst = card(page, "15:00 – 15:04");
   await expect(burst).toHaveCount(1);
   await expect(burst).toContainText("2 of 2 estimated");
-  await expect(burst).not.toContainText("To do");
+  // At a place with no name, so on the to-do list to name (photo-import.md, "Name places").
+  await expect(burst).toContainText("To do");
   await expect(burst).toContainText(unnamed(spotE));
   // The 20:00 photo had positions on one side only: still on the list.
   await expect(card(page, "20:00").first()).toContainText("To do");
@@ -354,7 +355,7 @@ test("offline, says the new places were left unnamed", async ({ page, context })
 test("when the points-of-interest lookup fails, says so with the error a click away, and leaves the place unnamed", async ({ page }) => {
   await fixtureTrip(page);
   await page.evaluate(() => {
-    (window as FakeWindow).pointsOfInterest?.fail(new Error("Overpass answered 504 Gateway Timeout (test)"));
+    (window as FakeWindow).pointsOfInterest?.fail(Object.assign(new Error("Overpass answered 504 Gateway Timeout (test)"), { name: "BusyError" }));
   });
 
   await importFromMenu(page, timelineFile());
@@ -362,7 +363,8 @@ test("when the points-of-interest lookup fails, says so with the error a click a
   const dialog = result(page);
   await expect(dialog).toBeVisible({ timeout: 30_000 });
   await expect(dialog).toContainText("3 placed from location history");
-  await expect(dialog).toContainText("Couldn't look up names for new places");
+  await expect(dialog).toContainText("Couldn't look up place names: the map service is busy. These places are on the to-do list under Name places. Try Look up again later.");
+  await expect(dialog).not.toContainText("504 Gateway Timeout (test)");
   await expect(dialog).not.toContainText("Named");
   await shot(page, "location-history-poi-error.png");
   await dialog.getByRole("button", { name: "View details" }).click();
@@ -402,7 +404,11 @@ test("when several points of interest are near a stay, says how many places are 
   await expect(openListButton(dialog)).toBeVisible();
   await shot(page, "location-history-to-name.png");
   await openListButton(dialog).click();
-  await expect(page.getByRole("heading", { name: "Name places · 1", exact: true })).toBeVisible();
+  // Its row offers the candidates, beside the trip's other places with no name.
+  await expect(page.getByRole("heading", { name: /^Name places · \d+$/ })).toBeVisible();
+  const row = page.locator(".todo-row").filter({ hasText: "Riverside Park" });
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText("Several places nearby");
 });
 
 // ---- The other entry points ----
@@ -530,6 +536,10 @@ test("says when the history has nothing within the trip's dates, and changes not
 
 test("says when no photo in the trip is waiting for a place", async ({ page }) => {
   await createTrip(page);
+  // One point of interest close by names the place, so nothing is left on the to-do list.
+  await page.evaluate(() => {
+    (window as FakeWindow).pointsOfInterest?.answer([{ name: "Ximen Station", tag: "railway=station", distanceMeters: 5, providerId: "osm:N1001" }]);
+  });
   await importFiles(page, fixturePaths(["gps-and-zone.jpg", "visit-a-second.jpg"]));
   await importSummary(page).getByRole("button", { name: "Close" }).click();
 

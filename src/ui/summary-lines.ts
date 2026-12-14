@@ -36,18 +36,31 @@ export function namingLines({ named, toName, toNamePhotos = 0, offline }: Naming
 }
 
 /**
+ * Why a lookup of places nearby failed, in plain words (spec/features/map.md, "A busy service"):
+ * the service's own answer is for the details, not the line.
+ */
+export function lookupTrouble(error: unknown): string {
+  const name = error instanceof Error ? error.name : "";
+  if (name === "BusyError") return "the map service is busy";
+  if (name === "TimeoutError") return "the map service didn't answer";
+  return "something went wrong with the map service";
+}
+
+/**
  * What went wrong with naming the new places, to show as errors: a lookup that failed and names
  * that could not be saved are different failures, the second leaving the import as first saved.
+ * A failed lookup is said in plain words, with where the places it left went.
  */
-export function namingFailures({ error, saveError }: NamingOutcome): { what: string; error: unknown }[] {
+export function namingFailures({ error, saveError, toName }: NamingOutcome): { what: string; error: unknown; said?: string }[] {
+  const where = toName > 0 ? " These places are on the to-do list under Name places. Try Look up again later." : "";
   return [
-    ...(error !== undefined ? [{ what: "Couldn't look up names for new places", error }] : []),
+    ...(error !== undefined ? [{ what: "Couldn't look up place names", error, said: `Couldn't look up place names: ${lookupTrouble(error)}.${where}` }] : []),
     ...(saveError !== undefined ? [{ what: "Couldn't save the names of new places", error: saveError }] : []),
   ];
 }
 
 /** The background photo reader could not start, so the import ran on the page (spec/platform.md, "Work in the background"). */
-export function startFailure(startError: unknown): { what: string; error: unknown }[] {
+export function startFailure(startError: unknown): { what: string; error: unknown; said?: string }[] {
   return startError === undefined ? [] : [{ what: "Couldn't start the background photo reader, so this import ran more slowly", error: startError }];
 }
 

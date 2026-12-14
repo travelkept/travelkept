@@ -27,6 +27,7 @@ import { RenamePlace } from "./PlaceDialogs";
 import { ImportProgress, type ImportStage } from "./ImportProgress";
 import { TodoList, addsTodo, todoCount, type LookUpResult } from "./TodoList";
 import { DeleteTripDialog } from "./TripDialogs";
+import { lookupTrouble } from "./summary-lines";
 import { TripScreen, type ScreenControls } from "./TripScreen";
 import type { Track } from "./UpdateNotice";
 
@@ -260,7 +261,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
         }
         return after?.name !== undefined ? "named" : (after?.candidates?.length ?? 0) > 0 ? "candidates" : "none";
       } catch (e) {
-        onError(errorReport("Couldn't look up places nearby", e));
+        onError(errorReport("Couldn't look up places nearby", e, `Couldn't look up places nearby: ${lookupTrouble(e)}. Try Look up again later.`));
         return "failed";
       }
     })());

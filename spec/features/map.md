@@ -468,6 +468,16 @@ never depends on which service drew it.
   of what is there says so quietly. While a search or a lookup is under way, the panel says so
   ("Searching…", "Looking up what is here…"), so a slow service never looks like an answer of
   nothing.
+- **A busy service.** Overpass, the points-of-interest service, answers 429, 502, 503 or 504
+  when it is too busy ("This Overpass API server is currently at capacity", seen on a real trip,
+  December 2026), and asks to be asked again later. Each lookup then asks again, after about 1
+  second, then about 3, or after the wait its Retry-After asks for when that is no longer than 10
+  seconds; after three asks, or a Retry-After asking longer, the lookup fails as busy. Each ask is
+  given up on as any is. Any other failure is not asked again. A failed lookup is said in plain
+  words: the map service is busy, didn't answer, or something went wrong with it; what the
+  service answered is behind "View details". Asking again sends the same point to the same
+  service; no other service is asked ([open-questions.md](../open-questions.md), "A second
+  points-of-interest service").
 - **Place search and reverse geocoding need no key.** By default both are Photon
   (photon.komoot.io; reverse geocoding is its `/reverse`), a search over
   OpenStreetMap's data that allows asking while the user types. Its public service asks to be

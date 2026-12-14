@@ -178,6 +178,13 @@ When an item is settled, remove it from here and record the outcome in that spec
   reverse-geocoding service, Photon, would send each place's point to one more service when the
   sheet opens); the
   times of every visit rather than the first; and showing the place's photos during the check.
+- [ ] **A second points-of-interest service.** When Overpass's main service stays busy, a
+  lookup fails ([map.md](features/map.md), "A busy service"). Another public Overpass service,
+  run by Private.coffee at overpass.private.coffee (formerly overpass.kumi.systems), allows
+  modest use with no account and asks apps to pass its privacy policy on to their users (read
+  December 2026 from its landing page, not its full policy). Asking it when the main one is busy
+  would send each place's point to a second operator. Decide whether that is worth it, and how
+  the privacy note and "What is sent" would say so.
 - [ ] **Links from other map apps.** Only Google Maps and Amap links are read ([map.md](features/map.md),
   "Adding a place"). Apple Maps' links may carry a point (`ll=`); what its app shares today, and
   whether to read it, is to be checked on an iPhone.

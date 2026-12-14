@@ -227,8 +227,12 @@ Import ends by saying what happened, not with a silent result.
   new place left without a name counts, whether it had candidates, none, or was not asked about,
   or its name was found but could not be saved; a place the import reused that still has no name
   is not counted here, since the import did not make it, though its new photos count on the list;
-  offline, also that new places were left unnamed; when the lookup failed, the error, in full a
-  click away. When
+  offline, also that new places were left unnamed; when the lookup failed, the error in plain
+  words, with where the places went: "Couldn't look up place names: the map service is busy.
+  These places are on the to-do list under Name places. Try Look up again later." (the second
+  part only when some are left to name; "didn't answer" or "something went wrong with the map
+  service" in place of "is busy", [map.md](map.md), "A busy service"), with what the service
+  answered a click away. When
   the background photo reader did not start, it says so ("When something fails"). When
   coordinates were stripped by the device, it says so, in words that depend on where the import
   runs ("Platform limits"): in a browser on Android, with the suggestion to import from a
@@ -354,7 +358,9 @@ where the list is for reading, and all of it waits while the trip has work runni
     up…", and every action of the list waits, as for any work running on the trip. Offline nothing
     is asked and the row says "You're offline. Look up again when you have a network." A service
     that fails or does not answer, given up on as any lookup is ([map.md](map.md), "Map
-    provider"), shows the error, "Couldn't look up places nearby", and leaves the place as it was.
+    provider", "A busy service"), shows the error in plain words, "Couldn't look up places nearby:
+    the map service is busy. Try Look up again later.", with what the service answered behind
+    "View details", and leaves the place as it was.
     The row's words show until the list closes; a lookup under way when it closes still finishes,
     and what it learns is saved.
   - "Type a name" closes the list and opens the edit form of the place's first log, where "Rename

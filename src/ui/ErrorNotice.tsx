@@ -10,12 +10,16 @@ export interface ErrorReport {
   details: string;
 }
 
-/** `what` says what the app was doing; `error` is what went wrong, a thrown value or a reason. */
-export function errorReport(what: string, error: unknown): ErrorReport {
+/**
+ * `what` says what the app was doing; `error` is what went wrong, a thrown value or a reason.
+ * `said`, when given, is the line shown in plain words in place of `what` and the raw reason, which
+ * stay in the details.
+ */
+export function errorReport(what: string, error: unknown, said?: string): ErrorReport {
   const reason = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
   const stack = error instanceof Error ? error.stack ?? "" : "";
   return {
-    summary: `${what}: ${reason}`,
+    summary: said ?? `${what}: ${reason}`,
     details: [what, reason, stack, `Time: ${new Date().toISOString()}`, `Browser: ${environment()}`].filter(Boolean).join("\n\n"),
   };
 }
