@@ -580,7 +580,7 @@ test("'Look up again' to a service that does not answer is given up on and shown
 test("while 'Look up again' asks, the row says 'Looking up…' and every action of the list waits", async ({ page }) => {
   await openShanghai(page);
   await openTodo(page);
-  await answerPoi(page, [dapuqiao, shikumen], 2000);
+  await answerPoi(page, [dapuqiao, shikumen, tianzifang], 2000);
   await lookUpAgain(laneRow(page)).click();
 
   await expect(laneRow(page)).toContainText("Looking up…");

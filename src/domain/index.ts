@@ -14,7 +14,7 @@ export { searchBias, type MapView } from "./search-bias";
 export { importFrame, type ImportFrame } from "./import-frame";
 export {
   applyLookups, applyNames, awaitsName, chooseName, isCloseEnough, nameFromCandidate, nameListText, nameRows, placesMadeBy, placesToName, readNames,
-  type FoundName, type NameRow, type NamesReading,
+  type FoundName, type NameRow,
 } from "./place-names";
 export { cameraName, cameraTodos, cameras, correctClock, placeChange, suggestCorrection, type CameraSummary, type CameraTodo, type PlaceChange } from "./camera-clock";
 export { addLogToFind, applyFoundPoints, findListText, nearestPlace, placeRow, placesToFind, readFoundPoints, type FoundPoint, type FoundReading, type ToFindRow } from "./places-to-find";

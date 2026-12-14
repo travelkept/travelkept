@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  addLogToFind, addPlaceLog, applyFoundPoints, cameraTodos, cameras, confirmEstimates, correctClock, importFrame, confirmTime, editLog, logsAtPlace, nameFromCandidate, placeLog, placeRow, placesToFind, placesToName, regroupUnplaced, renamePlace, timeline,
+  addLogToFind, addPlaceLog, applyFoundPoints, applyLookups, applyNames, cameraTodos, cameras, confirmEstimates, correctClock, importFrame, confirmTime, editLog, logsAtPlace, nameFromCandidate, placeLog, placeRow, placesToFind, placesToName, regroupUnplaced, renamePlace, timeline,
   type ImportFrame, type LogEdit, type LogId, type Photo, type PhotoId, type PlaceChoice, type PlaceId, type TripContents, type Zone,
 } from "../domain";
 import { promptInstall, type PhotoLocations } from "../platform";
@@ -12,7 +12,7 @@ import { cameraRows } from "./camera-rows";
 import { createDropFlow } from "./drop-flow";
 import type { DroppedFiles } from "./dropped-files";
 import { errorReport, type ErrorReport } from "./ErrorNotice";
-import { FindPoints, type AcceptedPoint } from "./FindPoints";
+import { FindPoints, type AcceptedName, type AcceptedPoint } from "./FindPoints";
 import { exportFileName } from "./format";
 import { ImportSummary } from "./ImportSummary";
 import { InstallDialog, useInstallHint } from "./Install";
@@ -23,7 +23,7 @@ import { runImport, type ImportOutcome } from "./run-import";
 import { photosByLog } from "./shown-photos";
 import { RenamePlace } from "./PlaceDialogs";
 import { ImportProgress, type ImportStage } from "./ImportProgress";
-import { TodoList, addsTodo, todoCount } from "./TodoList";
+import { TodoList, addsTodo, todoCount, type LookUpResult } from "./TodoList";
 import { DeleteTripDialog } from "./TripDialogs";
 import { TripScreen, type ScreenControls } from "./TripScreen";
 import type { Track } from "./UpdateNotice";
@@ -85,8 +85,9 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
   const [reading, setReading] = useState(false);
   // "Add a place" while open, and the point it opened on when chosen on the map.
   const [addingPlace, setAddingPlace] = useState<{ at?: LatLng } | undefined>();
-  // "Find points with an assistant" while its sheet is open.
-  const [finding, setFinding] = useState(false);
+  // "Find points with an assistant" or "Name places with an assistant" while its sheet is open.
+  const [sheet, setSheet] = useState<"find" | "name" | undefined>();
+  const finding = sheet !== undefined;
   // A form for editing a log is open on the screen: adding and the to-do list wait for it.
   const [editing, setEditing] = useState(false);
   // The place whose name is being changed from its pin's card.
@@ -96,6 +97,11 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
   // The import's summary opens the to-do list for a camera that was not on it before the import.
   const [newCamera, setNewCamera] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
+
+  // The trip as last known, for work that finishes later than the render that started it: a
+  // lookup's answer is applied to what the trip is by then, not to what it was when asked.
+  const latest = useRef(trip);
+  latest.current = trip;
 
   const { contents } = trip.file;
   // Built from the trip's photo records each time, since an import can move photos between logs.
@@ -195,6 +201,34 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
       (c) => applyFoundPoints(c, accepted.map((a) => ({ ...a, ...zoneField(services.zoneAt(a.lat, a.lng)) })), () => services.newIds().place),
       "Couldn't save the places",
     );
+
+  const applyNamed = (accepted: AcceptedName[]) => persist((c) => applyNames(c, accepted), "Couldn't save the names");
+
+  // "Look up again": the same asking as an import, for one place, applied to the latest trip. The
+  // list may have closed and the trip changed while the service answered, so nothing here reads
+  // the render's `contents`. Tracked, so the trip's other actions wait for it.
+  const lookUp = (placeId: PlaceId): Promise<LookUpResult> => {
+    const place = latest.current.file.contents.places.find((p) => p.id === placeId);
+    if (!place) return Promise.resolve("failed");
+    if (!services.isOnline()) return Promise.resolve("offline");
+    return track((async (): Promise<LookUpResult> => {
+      try {
+        const candidates = await services.pointsOfInterest.near({ lat: place.lat, lng: place.lng }, { language: services.language }, new AbortController().signal);
+        const current = latest.current;
+        const next = applyLookups(current.file.contents, new Map([[placeId, candidates]]));
+        const after = next.places.find((p) => p.id === placeId);
+        if (after !== current.file.contents.places.find((p) => p.id === placeId)) {
+          await services.store.save({ contents: next, unknown: current.file.unknown });
+          latest.current = { ...current, file: { ...current.file, contents: next } };
+          setTrip(latest.current);
+        }
+        return after?.name !== undefined ? "named" : (after?.candidates?.length ?? 0) > 0 ? "candidates" : "none";
+      } catch (e) {
+        onError(errorReport("Couldn't look up places nearby", e));
+        return "failed";
+      }
+    })());
+  };
 
   // spec/features/trips.md, "Exporting a trip": the device's way of saving downloads saves the file,
   // and the export is work until it says the file is saved.
@@ -341,10 +375,16 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
         onGap: (minutes) => { void persist((c) => regroupUnplaced(c, minutes, Date.now()), "Couldn't save the change"); },
         onPlace: (logId: LogId, choice: PlaceChoice) => { void persist((c) => placeLog(c, logId, choice, services.newIds().place), "Couldn't save the place"); },
         onPlaceRow: (rowId: LogId, choice: PlaceChoice) => { void persist((c) => placeRow(c, rowId, choice, services.newIds().place), "Couldn't save the place"); },
+        onLookUp: lookUp,
+        onNamePlaces: () => {
+          setShowTodo(false);
+          setLocations(undefined);
+          setSheet("name");
+        },
         onFindPoints: () => {
           setShowTodo(false);
           setLocations(undefined);
-          setFinding(true);
+          setSheet("find");
         },
         onConfirmTime: (logId) => { void persist((c) => confirmTime(c, logId), "Couldn't save the change"); },
         onConfirmEstimates: (logId) => { void persist((c) => confirmEstimates(c, logId), "Couldn't save the change"); },
@@ -383,14 +423,10 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
             onAddToFind={(added) => addToFind(added, controls)}
             onClose={() => { setAddingPlace(undefined); }}
           />
-        ) : finding ? (controls) => (
-          <FindPoints
-            contents={contents}
-            controls={controls}
-            working={working}
-            onApply={applyPoints}
-            onClose={() => { setFinding(false); }}
-          />
+        ) : sheet === "find" ? (controls) => (
+          <FindPoints mode="find" contents={contents} controls={controls} working={working} onApply={applyPoints} onClose={() => { setSheet(undefined); }} />
+        ) : sheet === "name" ? (controls) => (
+          <FindPoints mode="name" contents={contents} controls={controls} working={working} onApply={applyNamed} onClose={() => { setSheet(undefined); }} />
         ) : undefined}
         // As "Add a place" from the add menu: not while other work runs or the panel is open, where
         // the preview is dragged instead (spec/features/map.md, "Adding a place on the map").

@@ -5,7 +5,7 @@
  */
 import { arrayIn, isObject, nonEmpty, parse } from "./assistant-answer";
 import type { TripContents } from "./import";
-import type { Log, Place, PlaceId, PoiCandidate } from "./model";
+import type { Log, Photo, Place, PlaceId, PoiCandidate } from "./model";
 import { localDate, wallClockAt, type LocalTime } from "./time";
 
 /**
@@ -47,7 +47,7 @@ export const awaitsName = unnamed;
  * on its logs: only logs holding photos count, so a place with none at it is not listed, and once a
  * place has a name its candidates are ignored, whatever left them there.
  */
-export function placesToName(contents: TripContents): Place[] {
+export function placesToName(contents: Pick<TripContents, "places" | "logs"> & { photos: readonly Pick<Photo, "logId">[] }): Place[] {
   const withPhotos = new Set(contents.photos.map((p) => p.logId));
   const firstVisit = new Map<PlaceId, Log>();
   for (const log of contents.logs) {

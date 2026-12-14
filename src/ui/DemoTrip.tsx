@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { placesToFind } from "../domain";
+import { placesToFind, placesToName, type LogId } from "../domain";
 import { ReadOnlyCameraClocks } from "./CameraClock";
 import { TodoList, todoCount } from "./TodoList";
 import { TripScreen, type TripView } from "./TripScreen";
@@ -7,13 +7,18 @@ import { TripScreen, type TripView } from "./TripScreen";
 /**
  * The made-up trip, read-only: the timeline and map, and the to-do list for reading, with no
  * action on its rows (spec/features/map.md, "Places without a point": the demo shows the group
- * without its button). Its photos name no camera and no place waits for a name, so those groups
- * are empty.
+ * without its button). Its photos name no camera, so that group is empty; it has a place waiting
+ * for a name, shown without its buttons.
  */
 export function DemoTrip({ trip }: { trip: TripView }) {
   const [showTodo, setShowTodo] = useState(false);
   const toFind = useMemo(() => placesToFind(trip), [trip]);
-  const todo = todoCount(trip.logs, trip.photos, new Set(), new Set());
+  // The demo holds photos by log, so the places to name are worked out from those.
+  const toName = useMemo(
+    () => placesToName({ places: trip.places, logs: trip.logs, photos: Object.entries(trip.photos).flatMap(([logId, shown]) => (shown ?? []).map(() => ({ logId: logId as LogId }))) }),
+    [trip],
+  );
+  const todo = todoCount(trip.logs, trip.photos, new Set(toName.map((p) => p.id)), new Set());
   return (
     <TripScreen
       trip={trip}
@@ -24,7 +29,7 @@ export function DemoTrip({ trip }: { trip: TripView }) {
           tripName={trip.name}
           logs={trip.logs}
           places={trip.places}
-          toName={[]}
+          toName={toName}
           toFind={toFind}
           photos={trip.photos}
           cameraRows={[]}

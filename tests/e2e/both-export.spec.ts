@@ -13,7 +13,8 @@ test.use({ timezoneId: "Asia/Taipei" });
 const logs = expectedLogs();
 const onList = imported.filter((f) => (f.todo ?? []).length > 0);
 // The trip page's count also holds estimated photos still marked.
-const tripTodo = onList.length + count("estimated");
+// Photos at a place with no name are on the list too, and the fake points of interest name none.
+const tripTodo = onList.length + count("estimated") + count("placed");
 const summary = (page: Page) => page.getByRole("dialog", { name: /photos? imported$/ });
 
 /** Opens the trip menu beside the title and saves the export; gives the file's name and path. */
@@ -151,7 +152,7 @@ test("imports an exported trip on a device with no trip, as it was saved", async
     const card = logCard(other, log);
     await expectCardMeta(card, log);
     if (log.estimated > 0) await expect(card).toContainText(`${String(log.estimated)} of ${String(log.files.length)} estimated`);
-    if (log.todo.length > 0) await expect(card).toContainText("To do");
+    if (log.todo.length > 0 || log.files.some((f) => f.outcome !== "to-place")) await expect(card).toContainText("To do");
     else await expect(card).not.toContainText("To do");
   }
   await expect.poll(() => shownImage(logCard(other, logOf("no-gps.jpg")))).toMatch(/^blob:/);
