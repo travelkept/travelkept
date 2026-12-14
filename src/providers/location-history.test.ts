@@ -103,7 +103,6 @@ ${body}
   });
 
   it("refuses a GPX that does not parse", () => {
-    expect(readLocationHistory).toBeTypeOf("function");
     expect(() => readLocationHistory(`<?xml version="1.0"?><gpx version="1.1"><trk><trkseg><trkpt lat="35" lon="135"><time>2026-10-01T05:00:00Z</ti`)).toThrow(Error);
   });
 });
@@ -292,6 +291,90 @@ describe("Google Takeout's older Location History", () => {
   });
 });
 
+// "anything else in the file is ignored, and so is an entry whose time or position cannot be read."
+// Each file holds one entry that reads, so skipping the others is seen beside it.
+describe("entries whose time or position cannot be read", () => {
+  const good = { startTime: "2026-10-01T10:00:00+09:00", endTime: "2026-10-01T11:00:00+09:00", visit: { topCandidate: { placeLocation: { latLng: "35.1°, 135.1°" } } } };
+  const goodStay = { start: utc("2026-10-01T01:00:00Z"), end: utc("2026-10-01T02:00:00Z"), lat: 35.1, lng: 135.1 };
+
+  it("skips an Android segment whose start time cannot be read", () => {
+    const text = JSON.stringify({
+      semanticSegments: [good, { ...good, startTime: "yesterday afternoon", visit: { topCandidate: { placeLocation: { latLng: "35.2°, 135.2°" } } } }],
+    });
+    expect(read(text)).toEqual({ stays: [goodStay], points: [] });
+  });
+
+  it("skips an Android visit, path point, activity end or raw signal whose position cannot be read", () => {
+    const text = JSON.stringify({
+      semanticSegments: [
+        good,
+        { ...good, visit: { topCandidate: { placeLocation: { latLng: "somewhere near the river" } } } },
+        { startTime: "2026-10-01T12:00:00+09:00", endTime: "2026-10-01T13:00:00+09:00", timelinePath: [{ point: "not a point", time: "2026-10-01T12:05:00+09:00" }, { point: "35.3°, 135.3°", time: "2026-10-01T12:10:00+09:00" }] },
+        { startTime: "2026-10-01T14:00:00+09:00", endTime: "2026-10-01T14:30:00+09:00", activity: { start: { latLng: "35.4°, 135.4°" }, end: { latLng: "" } } },
+      ],
+      rawSignals: [{ position: { LatLng: "nowhere", timestamp: "2026-10-01T15:00:00+09:00" } }, { position: { LatLng: "35.5°, 135.5°", timestamp: "not a time" } }],
+    });
+    expect(read(text)).toEqual({
+      stays: [goodStay],
+      points: [
+        { instant: utc("2026-10-01T03:10:00Z"), lat: 35.3, lng: 135.3 },
+        { instant: utc("2026-10-01T05:00:00Z"), lat: 35.4, lng: 135.4 },
+      ],
+    });
+  });
+
+  it("skips an iPhone segment whose time or position cannot be read", () => {
+    const text = JSON.stringify([
+      { startTime: "2026-10-01T10:00:00+09:00", endTime: "2026-10-01T11:00:00+09:00", visit: { topCandidate: { placeLocation: "geo:35.1,135.1" } } },
+      { startTime: "not a time", endTime: "2026-10-01T12:00:00+09:00", visit: { topCandidate: { placeLocation: "geo:35.2,135.2" } } },
+      { startTime: "2026-10-01T12:00:00+09:00", endTime: "2026-10-01T13:00:00+09:00", visit: { topCandidate: { placeLocation: "geo:somewhere" } } },
+    ]);
+    expect(read(text)).toEqual({ stays: [goodStay], points: [] });
+  });
+
+  it("skips a Takeout location without E7 coordinates or a time", () => {
+    const text = JSON.stringify({
+      locations: [
+        { latitudeE7: 350116000, longitudeE7: 1357681000, timestamp: "2026-10-01T03:00:00Z" },
+        { latitude: 35.02, longitude: 135.77, timestamp: "2026-10-01T03:10:00Z" },
+        { latitudeE7: 350200000, timestamp: "2026-10-01T03:20:00Z" },
+        { latitudeE7: "north", longitudeE7: 1357700000, timestamp: "2026-10-01T03:30:00Z" },
+        { latitudeE7: 350300000, longitudeE7: 1357800000 },
+        { latitudeE7: 350400000, longitudeE7: 1357900000, timestamp: "last week" },
+      ],
+    });
+    expect(read(text)).toEqual({ stays: [], points: [{ instant: utc("2026-10-01T03:00:00Z"), lat: 35.0116, lng: 135.7681 }] });
+  });
+
+  it("skips a Takeout place visit without a duration or a location", () => {
+    const duration = { startTimestamp: "2026-10-01T01:00:00Z", endTimestamp: "2026-10-01T02:00:00Z" };
+    const text = JSON.stringify({
+      timelineObjects: [
+        { placeVisit: { location: { latitudeE7: 351000000, longitudeE7: 1351000000 }, duration } },
+        { placeVisit: { location: { latitudeE7: 352000000, longitudeE7: 1352000000 } } },
+        { placeVisit: { location: { latitudeE7: 353000000, longitudeE7: 1353000000 }, duration: { startTimestamp: "soon", endTimestamp: "later" } } },
+        { placeVisit: { location: { name: "A place with no point" }, duration } },
+      ],
+    });
+    expect(read(text)).toEqual({ stays: [goodStay], points: [] });
+  });
+
+  it("skips a GPX point with a time but no latitude or longitude, or one that is not a number", () => {
+    const text = `<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="Made-up logger" xmlns="http://www.topografix.com/GPX/1/1">
+  <wpt lon="135.3"><time>2026-10-01T02:00:00Z</time></wpt>
+  <trk><trkseg>
+    <trkpt><time>2026-10-01T03:00:00Z</time></trkpt>
+    <trkpt lat="35.1"><time>2026-10-01T03:01:00Z</time></trkpt>
+    <trkpt lat="north" lon="135.1"><time>2026-10-01T03:02:00Z</time></trkpt>
+    <trkpt lat="35.2" lon="135.2"><time>not a time</time></trkpt>
+    <trkpt lat="35.3" lon="135.3"><time>2026-10-01T03:04:00Z</time></trkpt>
+  </trkseg></trk>
+</gpx>`;
+    expect(read(text)).toEqual({ stays: [], points: [{ instant: utc("2026-10-01T03:04:00Z"), lat: 35.3, lng: 135.3 }] });
+  });
+});
+
 describe("what is not a location history it reads", () => {
   // "A file that cannot be read, or that is not a location history in a shape the app reads,
   // shows its error": the reader throws an Error with a plain, non-empty message.
@@ -303,11 +386,13 @@ describe("what is not a location history it reads", () => {
     ["JSON of another kind", JSON.stringify({ type: "FeatureCollection", features: [] })],
     ["an XML file that is not GPX", '<?xml version="1.0"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document/></kml>'],
     ["a JPEG's first bytes read as text", "ÿØÿà\u0000\u0010JFIF\u0000"],
+    // A list is read as an iPhone export only when it holds Timeline segments.
+    ["a JSON list of numbers", "[1, 2, 3]"],
+    ["a JSON list of something else", JSON.stringify([{ name: "Tea", price: 3 }, { name: "Rice", price: 2 }])],
   ];
   for (const [what, text] of refused) {
     it(`refuses ${what} with a plain message`, () => {
-      expect(readLocationHistory).toBeTypeOf("function");
-      let error: unknown;
+        let error: unknown;
       try {
         readLocationHistory(text);
       } catch (e) {

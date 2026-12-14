@@ -180,6 +180,68 @@ describe("placeFromHistory: where the user was", () => {
     expect(result.contents).toEqual(c);
     expect(result.summary).toMatchObject({ fromHistory: 0, estimated: 0, stillUnplaced: 2, nothingToPlace: false });
   });
+
+  // "a stay's start and end count as recorded positions at its point"
+  it("places a photo taken shortly after a stay ends between the stay's point and the next recorded position, in proportion to the time", () => {
+    const c = after(trip(row("row", ["u1", T(12, 15)])), history([stay(T(11), T(12), shrine)], [point(T(13), lake)]));
+    // A quarter of the way from the shrine to the lake, by time.
+    expectAt(c, "u1", { lat: shrine.lat + (lake.lat - shrine.lat) / 4, lng: shrine.lng + (lake.lng - shrine.lng) / 4 });
+    expect(photoOf(c, "u1").estimated).toBe("history");
+  });
+
+  it("places a photo taken shortly before a stay starts between the last recorded position and the stay's point, in proportion to the time", () => {
+    const c = after(trip(row("row", ["u1", T(12, 45)])), history([stay(T(13), T(14), shrine)], [point(T(12), lake)]));
+    // Three quarters of the way from the lake to the shrine.
+    expectAt(c, "u1", { lat: lake.lat + ((shrine.lat - lake.lat) * 3) / 4, lng: lake.lng + ((shrine.lng - lake.lng) * 3) / 4 });
+  });
+
+  it("places a photo between two stays, from the end of one to the start of the next", () => {
+    const c = after(trip(row("row", ["u1", T(12, 30)])), history([stay(T(11), T(12), shrine), stay(T(13), T(14), lake)]));
+    expectAt(c, "u1", { lat: (shrine.lat + lake.lat) / 2, lng: (shrine.lng + lake.lng) / 2 });
+  });
+
+  // "Where stays overlap, as a visit inside a larger one does, the one that started last is where the user was."
+  it("places a photo taken during a visit inside a larger stay at the visit's point, and outside it at the larger stay's", () => {
+    const inside = stay(T(12), T(13), shrine);
+    const larger = stay(T(10), T(16), lake);
+    for (const stays of [[larger, inside], [inside, larger]]) {
+      const c = after(trip(row("a", ["in", T(12, 30)]), row("b", ["out", T(14, 30)])), history(stays));
+      expectAt(c, "in", shrine);
+      expectAt(c, "out", lake);
+    }
+  });
+
+  it("places a photo taken while two stays overlap at the one that started last, even when it ends last too", () => {
+    const first = stay(T(11), T(14), lake);
+    const second = stay(T(12), T(15), shrine);
+    for (const stays of [[first, second], [second, first]]) {
+      const c = after(trip(row("a", ["early", T(11, 30)]), row("b", ["both", T(13)]), row("c", ["late", T(14, 30)])), history(stays));
+      expectAt(c, "early", lake);
+      expectAt(c, "both", shrine);
+      expectAt(c, "late", shrine);
+    }
+  });
+
+  // "Between two positions either side of the 180th meridian, the point is on the shorter way round."
+  it("places a photo between positions either side of the 180th meridian on the shorter way round", () => {
+    const east = { lat: -16.8, lng: 179.9 };
+    const west = { lat: -16.8, lng: -179.9 };
+    const moving = history([], [point(T(12), east), point(T(13), west)]);
+    /** The photo's place's longitude is `lng`, written between -180 and 180. */
+    const expectLng = (c: TripContents, id: string, lng: number) => {
+      const place = placeOf(c, id);
+      expect(place, `photo ${id} has a place`).toBeDefined();
+      const actual = place?.lng ?? NaN;
+      expect(actual).toBeGreaterThanOrEqual(-180);
+      expect(actual).toBeLessThanOrEqual(180);
+      expect(((actual - lng + 540) % 360) - 180).toBeCloseTo(0, 5);
+      expect(place?.lat).toBeCloseTo(-16.8, 5);
+    };
+    expectLng(after(trip(row("row", ["u1", T(12, 15)])), moving), "u1", 179.95);
+    expectLng(after(trip(row("row", ["u1", T(12, 45)])), moving), "u1", -179.95);
+    // The same the other way round.
+    expectLng(after(trip(row("row", ["u1", T(12, 15)])), history([], [point(T(12), west), point(T(13), east)])), "u1", -179.95);
+  });
 });
 
 describe("placeFromHistory: times", () => {

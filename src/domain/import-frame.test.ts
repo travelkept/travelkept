@@ -2,6 +2,7 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { importPhotos, type PhotoReading, type TripContents } from "./import";
 import { FRAME_ACROSS_METERS, importFrame } from "./import-frame";
+import { placeFromHistory, type LocationHistory } from "./location-history";
 import type { Log, LogId, Photo, PhotoId, Place, PlaceId, TripId } from "./model";
 import { instantFromWallClock, type Zone } from "./time";
 
@@ -189,6 +190,45 @@ describe("importFrame", () => {
       photo("west", { capturedAt: at(10, 0, 2), offset: plus12, coords: { kind: "present", lat: -16.8, lng: -179.95 } }),
     ]);
     expect(frame).toEqual({ places: [placeOf(after, "east"), placeOf(after, "west")], log: logOf(after, "east").id });
+  });
+});
+
+// location-history.md, "The result": "As after a photo import, the map frames the places this
+// import placed photos at, from the history or from their neighbours, and one that placed nothing
+// leaves the map as it was." A history import adds no photo: it only moves photos between logs.
+describe("importFrame after a location history import", () => {
+  /** Nara at 10:00, a photo without coordinates at 10:20 and Sapporo at 12:00: the neighbours disagree, so 10:20 has no place. */
+  const unplacedBetween = () =>
+    imported(empty, [photo("a", { capturedAt: at(10) }), photo("u", { capturedAt: at(10, 20), coords: absent }), photo("b", { capturedAt: at(12), coords: sapporo })]);
+  const stayAt = (spot: { lat: number; lng: number }, from: [number, number], to: [number, number]): LocationHistory => ({
+    stays: [{ start: instantAt(...from), end: instantAt(...to), lat: spot.lat, lng: spot.lng }],
+    points: [],
+  });
+  const historyFrame = (before: TripContents, history: LocationHistory) => {
+    const after = placeFromHistory(before, history, NOW).contents;
+    return { after, frame: importFrame(before, after, []) };
+  };
+
+  it("frames the place a photo was moved to, from its log, when it joined a log already in the trip", () => {
+    const before = unplacedBetween();
+    expect(logOf(before, "u").placeId).toBeUndefined();
+    const { after, frame } = historyFrame(before, stayAt(nara, [10, 10], [10, 30]));
+    expect(logOf(after, "u").id).toBe(logOf(after, "a").id);
+    expect(frame).toEqual({ places: [placeOf(after, "a")], log: logOf(after, "a").id });
+  });
+
+  it("frames a new place the history made, from the log it moved the photo to", () => {
+    const before = unplacedBetween();
+    const { after, frame } = historyFrame(before, stayAt(tokyo, [10, 10], [10, 30]));
+    expect(placeOf(after, "u")).not.toBe(placeOf(after, "a"));
+    expect(frame).toEqual({ places: [placeOf(after, "u")], log: logOf(after, "u").id });
+  });
+
+  it("frames nothing when the history placed nothing", () => {
+    const before = unplacedBetween();
+    const { after, frame } = historyFrame(before, stayAt(tokyo, [15, 0], [16, 0]));
+    expect(logOf(after, "u").placeId).toBeUndefined();
+    expect(frame).toBeUndefined();
   });
 });
 

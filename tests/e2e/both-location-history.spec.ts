@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { logById } from "./card-helpers";
 import { backToTrip, editTrip, estimatedPlace, noPlace, openEditTrip, openTodo, saved, shot, todoButton, todoHeading, utc, type EditTrip } from "./edit-helpers";
 import { createTrip, expectAddingWaits, fixturePaths, holdReads, importFiles, installReadGate, releaseReads, savedTrip, spots } from "./import-helpers";
-import { isPhone } from "./map-helpers";
+import { dragMap, expectInView, inView, isPhone, makeCurrent, openStoredTrip, pin, settledCentre, type StoredTrip } from "./map-helpers";
 
 // Importing location history to place photos still without a place: spec/features/location-history.md,
 // "What the user does" (the three entry points, none in the demo, waiting while work runs, a
@@ -116,6 +116,8 @@ const importSummary = (page: Page) => page.getByRole("dialog", { name: /photos? 
 const result = (page: Page) => page.getByRole("dialog", { name: "Location history", exact: true });
 const historyButton = (where: Locator | Page) => where.getByRole("button", { name: "Import location history", exact: true });
 const menuItem = (page: Page) => page.getByText(/^Import location history(…|\.\.\.)$/);
+/** The trip menu's entry, as the button it is. */
+const menuButtonItem = (page: Page) => page.getByRole("button", { name: /^Import location history(…|\.\.\.)$/ });
 const openTripMenu = (page: Page) => page.getByRole("button", { name: "Trip menu" }).click();
 const openListButton = (dialog: Locator) => dialog.getByRole("button", { name: /^Open to-do list \(\d+\)$/ });
 const card = (page: Page, time: string) => page.locator("[data-log-id]").filter({ hasText: time });
@@ -198,6 +200,7 @@ async function estimatedWhy(where: Locator, hhmm: string): Promise<Locator> {
 interface FakePointsOfInterest {
   calls: { point: { lat: number; lng: number } }[];
   answer(candidates: { name: string; tag: string; distanceMeters: number; providerId: string }[], afterMs?: number): void;
+  fail(error: Error | undefined): void;
 }
 type FakeWindow = Window & { pointsOfInterest?: FakePointsOfInterest };
 const poiCalls = (page: Page) =>
@@ -322,6 +325,62 @@ test("offline, says the new places were left unnamed", async ({ page, context })
   expect((await poiCalls(page)).length).toBe(poiBefore);
 });
 
+// "... when the lookup fails, the result says so as an import's summary does" (photo-import.md,
+// "Otherwise a new place": the error, with the full error a click away).
+test("when the points-of-interest lookup fails, says so with the error a click away, and leaves the place unnamed", async ({ page }) => {
+  await fixtureTrip(page);
+  await page.evaluate(() => {
+    (window as FakeWindow).pointsOfInterest?.fail(new Error("Overpass answered 504 Gateway Timeout (test)"));
+  });
+
+  await importFromMenu(page, timelineFile());
+
+  const dialog = result(page);
+  await expect(dialog).toBeVisible({ timeout: 30_000 });
+  await expect(dialog).toContainText("3 placed from location history");
+  await expect(dialog).toContainText("Couldn't look up names for new places");
+  await expect(dialog).not.toContainText("Named");
+  await shot(page, "location-history-poi-error.png");
+  await dialog.getByRole("button", { name: "View details" }).click();
+  await expect(dialog).toContainText("504 Gateway Timeout (test)");
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(card(page, "20:00").first()).toContainText(unnamed(spotF));
+});
+
+// photo-import.md, "Otherwise a new place": several points of interest leave the place to name,
+// and the summary counts "1 place to name · 2 photos"; the history's result says it in the same words.
+test("when several points of interest are near a stay, says how many places are left to name and their photos", async ({ page }) => {
+  await fixtureTrip(page);
+  await page.evaluate(() => {
+    (window as FakeWindow).pointsOfInterest?.answer([
+      { name: "Riverside Park", tag: "leisure=park", distanceMeters: 15, providerId: "osm:W9001" },
+      { name: "Riverside Café", tag: "amenity=cafe", distanceMeters: 22, providerId: "osm:N9002" },
+    ]);
+  });
+  // A stay at spot F through the 15:00 burst, so both its photos go to the place made from it.
+  const stayThroughBurst = JSON.stringify({
+    semanticSegments: [
+      {
+        startTime: local("14:45"),
+        endTime: local("15:15"),
+        visit: { topCandidate: { placeLocation: { latLng: `${String(spotF.lat)}°, ${String(spotF.lng)}°` } } },
+      },
+    ],
+  });
+
+  await importFromMenu(page, timelineFile(stayThroughBurst));
+
+  const dialog = result(page);
+  await expect(dialog).toBeVisible({ timeout: 30_000 });
+  await expect(dialog).toContainText("2 placed from location history");
+  await expect(dialog).toContainText("1 place to name · 2 photos");
+  await expect(dialog).not.toContainText("Named");
+  await expect(openListButton(dialog)).toBeVisible();
+  await shot(page, "location-history-to-name.png");
+  await openListButton(dialog).click();
+  await expect(page.getByRole("heading", { name: "Name places · 1", exact: true })).toBeVisible();
+});
+
 // ---- The other entry points ----
 
 // photo-import.md, "After import": "When photos are left to place, it offers importing location history."
@@ -366,6 +425,14 @@ test("is not offered in the demo", async ({ page }) => {
   await expect(page.getByText(/^Camera clocks(…|\.\.\.)$/)).toBeVisible();
   await expect(menuItem(page)).toHaveCount(0);
   await expect(historyButton(page)).toHaveCount(0);
+  await openTripMenu(page);
+
+  // The demo has no log without a place, so its to-do list has no "No place" group to offer it in;
+  // nothing on its list offers it either.
+  await openTodo(page);
+  await expect(todoHeading(page)).toBeVisible();
+  await expect(noPlace(page)).toHaveCount(0);
+  await expect(historyButton(page)).toHaveCount(0);
 });
 
 // ---- While it runs ----
@@ -379,19 +446,15 @@ test("shows 'Reading location history…' while it runs, and the trip's other wo
   await importFromMenu(page, gpxFile());
 
   await expect(page.getByText("Reading location history…", { exact: true })).toBeVisible();
+  // The to-do list, and its "No place" group's button with it, cannot be opened while work runs.
   await expect(page.getByRole("button", { name: /^To do · / })).toHaveCount(0);
   await expectAddingWaits(page);
   await shot(page, "location-history-reading.png");
-  // Importing history again waits too: the menu is not there, or its entry is disabled.
-  const menuButton = page.getByRole("button", { name: "Trip menu" });
-  if ((await menuButton.isVisible()) && (await menuButton.isEnabled())) {
-    await menuButton.click();
-    const item = menuItem(page);
-    if ((await item.count()) > 0) {
-      expect(await item.evaluate((e) => e.closest("button, [role=menuitem]")?.matches(":disabled, [aria-disabled=true]") ?? false), "the entry waits").toBe(true);
-    }
-    await menuButton.click();
-  }
+  // Importing history again waits too: the trip menu's entry is there, and disabled.
+  await openTripMenu(page);
+  await expect(menuButtonItem(page)).toBeVisible();
+  await expect(menuButtonItem(page)).toBeDisabled();
+  await openTripMenu(page);
 
   await releaseReads(page);
   await expect(result(page)).toBeVisible({ timeout: 30_000 });
@@ -456,6 +519,25 @@ test("says when no photo in the trip is waiting for a place", async ({ page }) =
   await expect(openListButton(dialog)).toHaveCount(0);
   await dialog.getByRole("button", { name: "Close", exact: true }).click();
   await expect(dialog).toHaveCount(0);
+});
+
+// "'No photo in this trip is waiting for a place.' when there was nothing to place, whatever the
+// file holds": not also that the history has nothing within the trip's dates.
+test("says only that no photo is waiting for a place when there is nothing to place and the history is from other dates", async ({ page }) => {
+  await createTrip(page);
+  await importFiles(page, fixturePaths(["gps-and-zone.jpg", "visit-a-second.jpg"]));
+  await importSummary(page).getByRole("button", { name: "Close" }).click();
+
+  await importFromMenu(page, gpxFile(gpx([
+    { at: "10:00", spot: spotE, date: "2026-09-12" },
+    { at: "10:30", spot: spotF, date: "2026-09-12" },
+  ])));
+
+  const dialog = result(page);
+  await expect(dialog).toBeVisible({ timeout: 30_000 });
+  await expect(dialog).toContainText("No photo in this trip is waiting for a place.");
+  await expect(dialog).not.toContainText("Your location history has nothing");
+  await expect(dialog).not.toContainText("placed from location history");
 });
 
 // "First it places what the photos around them now agree on, as an import does, since the user may
@@ -523,4 +605,96 @@ test("marks photos placed from history on the card, the tag and the to-do list, 
   await expect.poll(async () => (await saved(page)).photos.find((p) => p.id === "m4")?.estimated).toBeUndefined();
   await backToTrip(page);
   await expect(morning).not.toContainText("estimated");
+});
+
+// ---- The map after the import ----
+
+// "As after a photo import, the map frames the places this import placed photos at, from the
+// history or from their neighbours, and one that placed nothing leaves the map as it was"
+// (photo-import.md, "The map shows the import"; timeline.md, "Following the map": the first log
+// in the frame becomes current). The rules with many cases are in src/domain/import-frame.test.ts.
+
+/**
+ * Kyoto on 28 September, Tokyo on the 29th and Osaka on 3 October, with the Taipei burst of
+ * 1 October imported without a place: the log the history import makes current is then not the one
+ * the trip opens on, and Tokyo's card is not at the end of a phone's row, so it can be made current.
+ */
+const japanFirst: StoredTrip = {
+  trip: { id: "japan-first", name: "Japan, then Taipei", homeZone: "Asia/Tokyo" },
+  places: [
+    { id: "temple", lat: 35.0, lng: 135.7, name: "Temple", source: "manual" },
+    { id: "tower", lat: 35.6586, lng: 139.7454, name: "Tokyo Tower", source: "manual" },
+    { id: "castle", lat: 34.6873, lng: 135.5262, name: "Osaka Castle", source: "manual" },
+  ],
+  logs: [
+    { id: "temple", time: { instant: "2026-09-28T00:00:00Z", zone: "+09:00", zoneSource: "metadata" }, createdAt: "2026-09-28T00:00:00Z", placeId: "temple" },
+    { id: "tower", time: { instant: "2026-09-29T01:00:00Z", zone: "+09:00", zoneSource: "metadata" }, createdAt: "2026-09-29T01:00:00Z", placeId: "tower" },
+    { id: "castle", time: { instant: "2026-10-03T01:00:00Z", zone: "+09:00", zoneSource: "metadata" }, createdAt: "2026-10-03T01:00:00Z", placeId: "castle" },
+  ],
+};
+
+/** The Japan trip with the burst imported without a place, Tokyo Tower current and the map moved by hand. */
+async function burstAfterJapan(page: Page): Promise<{ x: number; y: number }> {
+  await openStoredTrip(page, japanFirst);
+  await makeCurrent(page, "tower");
+  await expect(pin(page, "Tokyo Tower")).toHaveAttribute("aria-current", "location");
+  // The import places nothing, so it leaves Tokyo Tower current (both-import-frame.spec.ts).
+  await importFiles(page, fixturePaths(["no-gps-moved.jpg", "no-gps-burst.jpg"]));
+  await importSummary(page).getByRole("button", { name: "Close" }).click();
+  await expect(importSummary(page)).toHaveCount(0);
+  await expect(pin(page, "Tokyo Tower")).toHaveAttribute("aria-current", "location");
+  await dragMap(page, -80, 40);
+  return settledCentre(pin(page, "Temple"));
+}
+
+/** The log at `name` is current: its pin holds the halo and its card is in view, marked current on a desktop. */
+async function expectCurrent(page: Page, name: string): Promise<void> {
+  await expect(pin(page, name)).toHaveAttribute("aria-current", "location");
+  const current = page.locator("[data-log-id]").filter({ hasText: name });
+  await expect(current).toBeInViewport();
+  if (!isPhone()) await expect(current).toHaveAttribute("aria-current", "true");
+}
+
+const moved = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
+
+test("frames the places the history placed photos at, making the first of their logs current", async ({ page }) => {
+  await burstAfterJapan(page);
+
+  await importFromMenu(page, gpxFile(gpx([
+    { at: "14:50", spot: spotE },
+    { at: "15:10", spot: spotE },
+  ])));
+
+  const dialog = result(page);
+  await expect(dialog).toBeVisible({ timeout: 30_000 });
+  await expect(dialog).toContainText("2 placed from location history");
+  await expect(pin(page, unnamed(spotE))).toHaveAttribute("aria-current", "location");
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+
+  await expectInView(page, unnamed(spotE));
+  await settledCentre(pin(page, unnamed(spotE)));
+  expect(await inView(page, "Temple"), "Kyoto is left out of the frame").toBe(false);
+  expect(await inView(page, "Tokyo Tower"), "Tokyo is left out of the frame").toBe(false);
+  expect(await inView(page, "Osaka Castle"), "Osaka is left out of the frame").toBe(false);
+  await expectCurrent(page, unnamed(spotE));
+  await shot(page, "location-history-framed.png");
+});
+
+test("leaves the map and the current log as they were when the history placed nothing", async ({ page }) => {
+  const before = await burstAfterJapan(page);
+
+  // Only where the user was at lunch: nothing around the burst.
+  await importFromMenu(page, gpxFile(gpx([{ at: "12:00", spot: spotE }])));
+
+  const dialog = result(page);
+  await expect(dialog).toBeVisible({ timeout: 30_000 });
+  await expect(dialog).toContainText("2 still without a place");
+  await expect(dialog).not.toContainText("placed from location history");
+  expect(moved(await settledCentre(pin(page, "Temple")), before)).toBeLessThan(2);
+  await expect(pin(page, "Tokyo Tower")).toHaveAttribute("aria-current", "location");
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(moved(await settledCentre(pin(page, "Temple")), before)).toBeLessThan(2);
+  await expectCurrent(page, "Tokyo Tower");
 });
