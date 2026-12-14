@@ -117,6 +117,34 @@ describe("rankedSearch over any search", () => {
     expect(ids(await search.search("東京駅", { bias: tokyo, language: "ja" }, signal()))).toEqual(["station", "hotel", "shanghai-shop"]);
   });
 
+  // "when the typed text's answer would fill the list, its last place goes to the other's best result"
+  it("keeps the last place for the other script's best result when the typed text's answer would fill the list", async () => {
+    const shops = Array.from({ length: 8 }, (_, i) => place(`shop${String(i)}`, 35 + i * 0.1, 139));
+    const { search } = answeringEach({ 豫園: shops, 豫园: [place("garden", 31.2272, 121.4921), shops[0] ?? place("x", 0, 0)] });
+    expect(ids(await search.search("豫園", { language: "zh-TW" }, signal()))).toEqual(["shop0", "shop1", "shop2", "shop3", "shop4", "shop5", "garden"]);
+  });
+
+  it("gives the typed text all 7 places when the other script finds nothing new", async () => {
+    const shops = Array.from({ length: 8 }, (_, i) => place(`shop${String(i)}`, 35 + i * 0.1, 139));
+    const { search } = answeringEach({ 豫園: shops, 豫园: [shops[1] ?? place("x", 0, 0)] });
+    expect(ids(await search.search("豫園", { language: "zh-TW" }, signal()))).toEqual(ids(shops.slice(0, 7)));
+  });
+
+  // "Suggestions wait for both answers; one that never comes is given up on as any search is."
+  it("waits for the other script's answer when it comes later than the typed text's", async () => {
+    const fake = fakePlaceSearch([]);
+    fake.answerFor("豫園", [place("shop", 35.6, 139.7)], 0);
+    fake.answerFor("豫园", [place("garden", 31.2272, 121.4921)], 200);
+    expect(ids(await rankedSearch(fake).search("豫園", { bias: shanghai, language: "zh-TW" }, signal()))).toEqual(["garden", "shop"]);
+  });
+
+  it("shows the typed text's answer when the other's never comes and is given up on", async () => {
+    const fake = fakePlaceSearch([], 100);
+    fake.answerFor("豫園", [place("shop", 35.6, 139.7)], 0);
+    fake.answerFor("豫园", [place("garden", 31.2272, 121.4921)], 1000);
+    expect(ids(await rankedSearch(fake).search("豫園", { bias: shanghai, language: "zh-TW" }, signal()))).toEqual(["shop"]);
+  });
+
   it("shows a place found by both searches once", async () => {
     const garden = place("garden", 31.2272, 121.4921);
     const { search } = answeringEach({ 豫園: [garden], 豫园: [garden] });

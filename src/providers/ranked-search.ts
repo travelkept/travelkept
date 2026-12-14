@@ -11,10 +11,19 @@ import { scriptVariants } from "./script-variants";
 /** About as many suggestions as fit under the field on a phone. */
 const SHOWN = 7;
 
-/** The answers one after another, the typed text's first, each place once. */
+/**
+ * The answers one after another, the typed text's first, each place once. When the typed text's
+ * answer would fill the list, its last place goes to the other's best result, so a place known
+ * only in the other script is still shown.
+ */
 function join(answers: readonly (readonly PlaceResult[])[]): PlaceResult[] {
+  const [typed = [], ...others] = answers;
+  const typedIds = new Set(typed.map((r) => r.id));
+  const othersAdd = others.flat().some((r) => !typedIds.has(r.id));
   const joined = new Map<string, PlaceResult>();
-  for (const result of answers.flat()) if (!joined.has(result.id)) joined.set(result.id, result);
+  for (const result of [...(othersAdd ? typed.slice(0, SHOWN - 1) : typed), ...others.flat()]) {
+    if (!joined.has(result.id)) joined.set(result.id, result);
+  }
   return [...joined.values()];
 }
 

@@ -101,10 +101,10 @@ ahead. While the panel is open, and while the trip has work running ([trips.md](
 - **A near match comes first.** The search service weighs its bias lightly, so an exact name far
   away can outrank the place nearby (a trip in Shanghai, "豫园", and shops of that name in Japan
   listed first). So when there is a bias, suggestions within that same distance (about 60 km) of
-  it are shown first, then the rest, each group in the order below; when near ones would fill
+  it are shown first, then the rest, each group in the order the answers are joined (next bullet); when near ones would fill
   the list, its last place goes to the best match elsewhere, so a place elsewhere is still found.
-  The service is also asked to weigh its bias over about that distance. With no bias, the order
-  below is kept.
+  The service is also asked to weigh its bias over about that distance. With no bias, that joined order
+  is kept.
 - **Traditional and Simplified Chinese find the same place.** The search service knows a place
   by the name its map data gives, often in one script only (Shanghai's Yu Garden is "豫园", not
   "豫園"), while Google Maps finds it from either. So a name with Chinese characters that differ
@@ -114,7 +114,9 @@ ahead. While the panel is open, and while the trip has work running ([trips.md](
   character with more than one Traditional form, such as 后 or 台, is converted only toward
   Simplified. Japanese names written with characters Traditional Chinese shares (東京, 鎌倉) are
   searched in Simplified too, and keep their own answer first. The answers are joined, the typed
-  text's answer first, then the other's, a place found by both shown once. Suggestions wait for
+  text's answer first, then the other's, a place found by both shown once; when the typed
+  text's answer would fill the list, its last place goes to the other's best result, so the
+  place known only in the other script still shows. Suggestions wait for
   both answers; one that never comes is given up on as any search is ("Map provider"). When one
   of them fails and the other finds nothing, the search has failed, shown as an error, never as
   nothing found. Japanese forms (桜 for 櫻) are not converted

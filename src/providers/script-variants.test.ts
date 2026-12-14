@@ -34,6 +34,12 @@ describe("scriptVariants", () => {
     expect(scriptVariants("後海")).toEqual(["後海", "后海"]);
   });
 
+  // "Japanese forms (桜 for 櫻) are not converted."
+  it("does not convert Japanese forms", () => {
+    expect(scriptVariants("桜")).toEqual(["桜"]);
+    expect(scriptVariants("櫻")).toEqual(["櫻", "樱"]);
+  });
+
   it("keeps what is not Chinese as it was", () => {
     expect(scriptVariants("Starbucks 豫園店 #2")).toEqual(["Starbucks 豫園店 #2", "Starbucks 豫园店 #2"]);
   });
