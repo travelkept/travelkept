@@ -34,8 +34,8 @@ On a phone:
   stay readable over the map's own labels while the map still fills the screen. The map's
   attribution, folded to a faint button from the start, sits at the map's bottom
   left, just above the cards ([map.md](map.md), "Map provider").
-- Each log is a card: its cover photo fills the card, with the title, time (from the first photo to
-  the last when a log has several, or a time the user set alone, "Logs in the timeline"; an end on a later date is marked
+- Each log is a card: its cover photo fills the card, with the title, time (from the log's time to
+  its last photo, or a time the user set alone, as "Logs in the timeline" says; an end on a later date is marked
   "+1", "+2", and the log stays in the day of its own time), date shift and photo count over it. A log without photos is a plain card with the same text.
 - Each day starts with a divider in the row: a thin line and a heading with the day number, date
   and place. The divider does the job a day heading does in a list.

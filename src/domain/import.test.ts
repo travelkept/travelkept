@@ -975,7 +975,8 @@ describe("importPhotos", () => {
     // A log's day is that of its earliest photo that counts, not of its time: here its time is an
     // estimated photo's late the evening before.
     it("reads a log's day from its earliest photo placed from its own coordinates, not from an earlier estimated one", () => {
-      const log: Log = { id: "mixed" as LogId, tripId, time: metaAt(23, 50, 1), createdAt: 0, placeId: hotel.id };
+      // The user moved the estimated photo in, so the log holds photos a day apart.
+      const log: Log = { id: "mixed" as LogId, tripId, time: metaAt(23, 50, 1), createdAt: 0, placeId: hotel.id, photosSetByUser: true };
       const photos: Photo[] = [
         { id: "photo-guess" as PhotoId, tripId, logId: log.id, contentHash: "existing-guess", time: metaAt(23, 50, 1), timeSource: "metadata", coords: absent, estimated: "neighbours" },
         { id: "photo-placed" as PhotoId, tripId, logId: log.id, contentHash: "existing-placed", time: metaAt(9, 0, 2), timeSource: "metadata", coords: nara },
@@ -990,6 +991,34 @@ describe("importPhotos", () => {
       const first = imported(empty, [photo("a", { capturedAt: at(22) })]);
       const after = imported(first, [photo("c", { capturedAt: at(23), offset: { kind: "offset", minutes: 420 }, coords: naraNearby })], NOW + 1);
       expect(together(after, "a", "c")).toBe(true);
+    });
+
+    // The log's photo says 00:30 on day 2 at +09:00, which is 22:30 on day 1 at +07:00, the zone of
+    // the visit an hour later: read in the visit's zone, they would share a day.
+    it("reads a log's day in its own photo's zone", () => {
+      const first = imported(empty, [photo("a", { capturedAt: at(0, 30, 2) })]);
+      const after = imported(first, [photo("c", { capturedAt: at(23, 30), offset: { kind: "offset", minutes: 420 }, coords: naraNearby })], NOW + 1);
+      expect(together(after, "a", "c")).toBe(false);
+    });
+
+    // "Importing in parts gives the same logs as importing together, with two exceptions." These
+    // pin those limits.
+    it("lets a later import's photo bridge two logs at one place across midnight join only the earlier", () => {
+      const first = imported(empty, [photo("a", { capturedAt: at(23) }), photo("b", { capturedAt: at(0, 0, 2), coords: north(56) })]);
+      expect(together(first, "a", "b")).toBe(false);
+      const after = imported(first, [photo("x", { capturedAt: at(23, 30), coords: north(25) })], NOW + 1);
+      expect(together(after, "a", "x")).toBe(true);
+      expect(together(after, "a", "b")).toBe(false);
+      // Imported together, the three are one visit.
+      expect(imported(empty, [photo("a", { capturedAt: at(23) }), photo("x", { capturedAt: at(23, 30), coords: north(25) }), photo("b", { capturedAt: at(0, 0, 2), coords: north(56) })]).logs).toHaveLength(1);
+    });
+
+    it("never splits a log when a later import adds a photo elsewhere between its photos", () => {
+      const first = imported(empty, [photo("a", { capturedAt: at(10) }), photo("c", { capturedAt: at(15) })]);
+      const after = imported(first, [photo("shop", { capturedAt: at(12), coords: todaiji })], NOW + 1);
+      expect(together(after, "a", "c")).toBe(true);
+      expect(together(after, "a", "shop")).toBe(false);
+      expect(after.logs).toHaveLength(2);
     });
 
     // "When two logs qualify, the one nearest in time takes the visit, the earlier on a tie. Logs

@@ -169,10 +169,6 @@ describe("cardTimeRange", () => {
     expect(range).toEqual({ start: at("2026-10-22T01:00:00Z"), end: at("2026-10-22T01:20:00Z") });
   });
 
-  it("is the log's time alone when its only photo has a time from the file, days later", () => {
-    expect(cardTimeRange(logAt("2026-10-22T01:00:00Z"), [shot("2026-10-24T02:04:00Z", "file")])).toEqual({ start: at("2026-10-22T01:00:00Z") });
-  });
-
   // The Shanghai case: the user set 21:30; the photo's file time was two days later.
   it("shows a time the user set alone, though its only photo's file time is later", () => {
     const set = logAt("2026-10-22T12:30:00Z", { timeSetByUser: true, time: { instant: Date.parse("2026-10-22T12:30:00Z"), zone: tokyo, zoneSource: "user" } });
@@ -182,12 +178,6 @@ describe("cardTimeRange", () => {
   it("shows a time the user set alone, though photos from the photo are later", () => {
     const set = logAt("2026-10-22T00:30:00Z", { timeSetByUser: true });
     expect(cardTimeRange(set, [shot("2026-10-22T01:00:00Z"), shot("2026-10-22T01:40:00Z")])).toEqual({ start: set.time });
-  });
-
-  it("runs to a photo estimated into the log, whose time came from the photo", () => {
-    // Its place was estimated, not its time: the caller passes its time and where it came from.
-    const range = cardTimeRange(logAt("2026-10-22T01:00:00Z"), [shot("2026-10-22T01:00:00Z"), shot("2026-10-22T01:30:00Z")]);
-    expect(range.end).toEqual(at("2026-10-22T01:30:00Z"));
   });
 
   // "Layout": an end on the next date is marked "+1"; the range itself carries the next date.

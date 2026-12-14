@@ -36,6 +36,10 @@ describe("formatTimes", () => {
     expect(formatTimes(at(1, 23, 40), at(2, 0, 20))).toBe("23:40 – 00:20 +1");
   });
 
+  it("marks an end two dates later +2", () => {
+    expect(formatTimes(at(1, 23, 40), at(3, 0, 20))).toBe("23:40 – 00:20 +2");
+  });
+
   it("gives one time when both read the same", () => {
     expect(formatTimes(at(1, 9, 40), at(1, 9, 40))).toBe("09:40");
   });
