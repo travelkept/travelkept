@@ -15,7 +15,7 @@ type Dialogs = "place" | "rename" | "move" | undefined;
  * description and photos. It holds nothing of its own that matters: the draft is the screen's, so
  * the form can move between a phone's sheet and a desktop's card with its values kept.
  */
-export function LogEditForm({ card, contents, draft, update, picking, asking, onPick, moveTargets, reader, actions, onEscape, onCancel }: {
+export function LogEditForm({ card, contents, draft, update, picking, asking, saving, onPick, moveTargets, reader, actions, onEscape, onCancel }: {
   card: Card;
   contents: TripContents;
   draft: Draft;
@@ -24,6 +24,8 @@ export function LogEditForm({ card, contents, draft, update, picking, asking, on
   picking: boolean;
   /** "Discard your changes?" is open, which Escape answers. */
   asking: boolean;
+  /** A save is running, at either size, so Escape waits as Cancel does. */
+  saving: boolean;
   /** Starts picking a point on the map; undefined where the map cannot be picked on. */
   onPick: (() => void) | undefined;
   /** Logs photos may move into, nearest in time first. */
@@ -44,10 +46,10 @@ export function LogEditForm({ card, contents, draft, update, picking, asking, on
 
   // Escape closes the form's own dialog first, which closes itself; with none open it cancels.
   useEffect(() => {
-    const cancel = (e: KeyboardEvent) => { if (e.key === "Escape" && dialog === undefined && !picking && !asking && !actions?.saving) onEscape(); };
+    const cancel = (e: KeyboardEvent) => { if (e.key === "Escape" && dialog === undefined && !picking && !asking && !saving) onEscape(); };
     document.addEventListener("keydown", cancel);
     return () => { document.removeEventListener("keydown", cancel); };
-  }, [dialog, picking, asking, actions?.saving, onEscape]);
+  }, [dialog, picking, asking, saving, onEscape]);
 
   const place = draftPlace(draft, log, contents);
   const left = photosLeft(card.photos, draft);

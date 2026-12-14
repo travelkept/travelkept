@@ -527,6 +527,7 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
       reader={{ read: edit.readPhoto, makeUrl: edit.makeUrl, onError: edit.onError }}
       actions={isList ? { saving, canSave, onSave: () => { void save(); } } : undefined}
       asking={discarding}
+      saving={saving}
       onEscape={escapeForm}
       onCancel={endEdit}
     />
