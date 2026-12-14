@@ -1,15 +1,21 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
+  applyLookups,
+  applyNames,
+  awaitsName,
   chooseName,
   editLog,
   importPhotos,
   instantFromWallClock,
   nameFromCandidate,
-  nameImportedPlaces,
+  nameListText,
+  nameRows,
   placesMadeBy,
   placesToName,
+  readNames,
   renamePlace,
+  type FoundName,
   type Log,
   type LogId,
   type Photo,
@@ -23,14 +29,15 @@ import {
   type Zone,
 } from "./index";
 
-// Naming the places an import makes from nearby points of interest:
+// Naming places from nearby points of interest, and with an assistant:
 // spec/features/photo-import.md, "Placing photos" (the new-place bullets), "After import" (the
-// to-do list, "places an import made that have candidates") and "Dealing with the to-do list",
-// "Name places"; spec/features/map.md, "Editing a place" (naming drops the candidates);
+// to-do list, "places with no name, shown by their coordinates") and "Dealing with the to-do
+// list", "Name places" (every unnamed place with photos at it, "Look up again"), and "Naming
+// places with an assistant"; spec/features/map.md, "Editing a place" (naming drops the candidates);
 // spec/open-questions.md, "When one nearby candidate is clearly the likely one" (the first rule:
 // exactly one candidate within 30 m). What a user sees of it is in
-// tests/e2e/both-place-names.spec.ts; asking the service during an import is in
-// tests/run-import.test.ts.
+// tests/e2e/both-place-names.spec.ts and tests/e2e/both-name-unnamed.spec.ts; asking the service
+// during an import is in tests/run-import.test.ts.
 //
 // Signatures, exported from src/domain/index.ts (the file is src/domain/place-names.ts):
 //
@@ -38,10 +45,20 @@ import {
 //   Place.candidates?: PoiCandidate[]
 //   function chooseName(candidates: readonly PoiCandidate[]):
 //     { kind: "named"; candidate: PoiCandidate } | { kind: "choose"; candidates: PoiCandidate[] } | { kind: "none" }
+//   function awaitsName(place: Place): boolean                      // the place has no name
 //   function placesToName(contents: TripContents): Place[]          // ordered by first visit
 //   function placesMadeBy(before: TripContents, after: TripContents): Place[] // in time order of first log
-//   function nameImportedPlaces(contents: TripContents, found: ReadonlyMap<PlaceId, PoiCandidate[]>): TripContents
+//   function applyLookups(contents: TripContents, found: ReadonlyMap<PlaceId, readonly PoiCandidate[]>): TripContents
 //   function nameFromCandidate(contents: TripContents, placeId: PlaceId, providerId: string): TripContents
+//
+// Naming with an assistant:
+//   interface NameRow { id: PlaceId; lat: number; lng: number; first: LocalTime }
+//   function nameRows(contents: TripContents): NameRow[]            // in placesToName order
+//   function nameListText(rows: readonly NameRow[]): string
+//   interface FoundName { place: PlaceId; name: string; kind?: string; source?: string; sure: boolean }
+//   function readNames(text: string, rows: readonly NameRow[]):
+//     { kind: "none" } | { kind: "read"; names: FoundName[]; notFound: number; unmatched: number }
+//   function applyNames(contents: TripContents, accepted: readonly { place: PlaceId; name: string }[]): TripContents
 
 const plus8: Zone = { kind: "offset", minutes: 480 };
 const tripId = "trip-1" as TripId;
@@ -166,10 +183,29 @@ describe("chooseName", () => {
   });
 });
 
+describe("awaitsName", () => {
+  // "Name places": "One row per place that has no name, however it came to have none".
+  it("is true for a place with no name, with candidates or without", () => {
+    expect(awaitsName(place("bare"))).toBe(true);
+    expect(awaitsName(place("empty", { candidates: [] }))).toBe(true);
+    expect(awaitsName(place("listed", { candidates: [station, cafe] }))).toBe(true);
+    expect(awaitsName(place("dropped", { source: "manual" }))).toBe(true);
+  });
+
+  it("counts an empty name as none", () => {
+    expect(awaitsName(place("blank", { name: "" }))).toBe(true);
+  });
+
+  it("is false for a named place, even with leftover candidates", () => {
+    expect(awaitsName(place("named", { name: "Our hotel" }))).toBe(false);
+    expect(awaitsName(place("leftover", { name: "Our hotel", candidates: [station, cafe] }))).toBe(false);
+  });
+});
+
 describe("placesToName", () => {
   const listed = place("listed", { candidates: [station, cafe] });
 
-  // "Name places": "One row per place an import made that has no name and has candidates".
+  // "Name places": "One row per place that has no name, however it came to have none".
   it("lists an unnamed place with candidates and a log holding photos", () => {
     const contents = trip([listed], [log("visit", 10, { placeId: listed.id })], [photo("visit", 10)]);
     expect(ids(placesToName(contents))).toEqual(["listed"]);
@@ -188,11 +224,30 @@ describe("placesToName", () => {
     expect(placesToName(contents)).toEqual([]);
   });
 
-  it("does not list an unnamed place without candidates", () => {
+  // "an import that found ... none, or that asked nothing because it was offline or the lookup
+  // failed; a point dropped on the map and never named; a name cleared by a rename".
+  it("lists an unnamed place without candidates, whatever made it", () => {
     const bare = place("bare");
     const empty = place("empty", { ...spotB, candidates: [] });
-    const contents = trip([bare, empty], [log("a", 10, { placeId: bare.id }), log("b", 11, { placeId: empty.id })], [photo("a", 10), photo("b", 11)]);
+    const dropped = place("dropped", { lat: 25.1, lng: 121.6, source: "manual" });
+    const contents = trip(
+      [bare, empty, dropped],
+      [log("a", 10, { placeId: bare.id }), log("b", 11, { placeId: empty.id }), log("c", 12, { placeId: dropped.id })],
+      [photo("a", 10), photo("b", 11), photo("c", 12)],
+    );
+    expect(ids(placesToName(contents))).toEqual(["bare", "empty", "dropped"]);
+  });
+
+  it("lists a place whose name was cleared by a rename", () => {
+    const hotel = place("hotel", { name: "Our hotel", source: "search" });
+    const contents = trip([hotel], [log("h", 10, { placeId: hotel.id })], [photo("h", 10)]);
     expect(placesToName(contents)).toEqual([]);
+    expect(ids(placesToName(renamePlace(contents, hotel.id, "")))).toEqual(["hotel"]);
+  });
+
+  it("does not list an unnamed place without candidates whose only log has no photos", () => {
+    const bare = place("bare");
+    expect(placesToName(trip([bare], [log("note", 19, { placeId: bare.id, description: "Tea" })], []))).toEqual([]);
   });
 
   it("does not list a place with candidates that no log is at", () => {
@@ -275,13 +330,13 @@ describe("placesMadeBy", () => {
   });
 });
 
-describe("nameImportedPlaces", () => {
+describe("applyLookups", () => {
   const a = place("a");
   const b = place("b", spotB);
   const contents = trip([a, b], [log("la", 10, { placeId: a.id }), log("lb", 16, { placeId: b.id })], [photo("la", 10), photo("lb", 16, { coords: { kind: "present", ...spotB } })]);
 
   it("names a place after its one clear candidate, keeping its point and source, with the candidate's identifier", () => {
-    const named = nameImportedPlaces(contents, new Map([[a.id, [station, far]]]));
+    const named = applyLookups(contents, new Map([[a.id, [station, far]]]));
     const after = named.places.find((p) => p.id === a.id);
     expect(after).toMatchObject({ name: "Ximen Station", providerId: "osm:N1001", source: "inferred", lat: spotA.lat, lng: spotA.lng });
     expect(after?.candidates ?? []).toEqual([]);
@@ -289,7 +344,7 @@ describe("nameImportedPlaces", () => {
   });
 
   it("keeps the nearest candidates, unnamed, so the place is on the list to name", () => {
-    const named = nameImportedPlaces(contents, new Map([[a.id, [far, cafe, station]]]));
+    const named = applyLookups(contents, new Map([[a.id, [far, cafe, station]]]));
     const after = named.places.find((p) => p.id === a.id);
     expect(after?.name).toBeUndefined();
     expect(after?.providerId).toBeUndefined();
@@ -299,24 +354,44 @@ describe("nameImportedPlaces", () => {
   });
 
   it("leaves a place with no candidates unnamed, as it was", () => {
-    const named = nameImportedPlaces(contents, new Map([[a.id, []]]));
+    const named = applyLookups(contents, new Map([[a.id, []]]));
     expect(named.places.find((p) => p.id === a.id)).toEqual(a);
   });
 
   it("leaves a place nothing was found for as it was, and every log and photo", () => {
-    const named = nameImportedPlaces(contents, new Map([[a.id, [station]]]));
+    const named = applyLookups(contents, new Map([[a.id, [station]]]));
     expect(named.places.find((p) => p.id === b.id)).toEqual(b);
     expect(named.logs).toEqual(contents.logs);
     expect(named.photos).toEqual(contents.photos);
     expect(named.trip).toEqual(contents.trip);
   });
 
-  // "an import only ever names a place it made, so it never overwrites the user's" (map.md, "Editing a place").
+  // "Look up again ... applies the answer by the same rule: one candidate within 30 m names the
+  // place and gives it the candidate's provider identifier, keeping its source (a point picked by
+  // hand included)".
+  it("names any unnamed place by the same rule, a point picked by hand keeping its source", () => {
+    const dropped = place("dropped", { source: "manual" });
+    const cleared = place("cleared", { ...spotB, source: "search" });
+    const withBoth = trip([dropped, cleared], [log("d", 10, { placeId: dropped.id }), log("c", 11, { placeId: cleared.id })], [photo("d", 10), photo("c", 11)]);
+    const named = applyLookups(withBoth, new Map([[dropped.id, [station]], [cleared.id, [cafe, station]]]));
+    expect(named.places.find((p) => p.id === dropped.id)).toMatchObject({ name: "Ximen Station", providerId: "osm:N1001", source: "manual", lat: spotA.lat, lng: spotA.lng });
+    expect(named.places.find((p) => p.id === cleared.id)).toMatchObject({ source: "search", candidates: [station, cafe] });
+    expect(named.places.find((p) => p.id === cleared.id)?.name).toBeUndefined();
+  });
+
+  // "otherwise the candidates found become the row's": a lookup replaces candidates found before.
+  it("replaces the candidates an unnamed place had with those found now", () => {
+    const listed = place("listed", { candidates: [temple, park] });
+    const withListed = trip([listed], [log("l", 10, { placeId: listed.id })], [photo("l", 10)]);
+    expect(applyLookups(withListed, new Map([[listed.id, [far]]])).places[0]?.candidates).toEqual([far]);
+  });
+
+  // map.md, "Editing a place": "the app only ever names a place that has no name ... so it never overwrites the user's".
   it("never renames a place that has a name", () => {
     const hotel = place("hotel", { name: "Our hotel", source: "inferred" });
     const withHotel = trip([hotel], [log("h", 10, { placeId: hotel.id })], [photo("h", 10)]);
-    expect(nameImportedPlaces(withHotel, new Map([[hotel.id, [station]]])).places).toEqual([hotel]);
-    expect(nameImportedPlaces(withHotel, new Map([[hotel.id, [station, cafe]]])).places).toEqual([hotel]);
+    expect(applyLookups(withHotel, new Map([[hotel.id, [station]]])).places).toEqual([hotel]);
+    expect(applyLookups(withHotel, new Map([[hotel.id, [station, cafe]]])).places).toEqual([hotel]);
   });
 
   it("over any places and findings: never changes a named place, never moves a place, never touches logs or photos", () => {
@@ -339,7 +414,7 @@ describe("nameImportedPlaces", () => {
         const logs = places.map((p, i) => log(`l${String(i)}`, 8 + i, { placeId: p.id }));
         const contents = trip(places, logs, logs.map((l, i) => photo(l.id, 8 + i)));
         const found = new Map(specs.flatMap((s, i) => (s.found ? [[`p${String(i)}` as PlaceId, s.found] as const] : [])));
-        const named = nameImportedPlaces(contents, found);
+        const named = applyLookups(contents, found);
         expect(named.places.map((p) => p.id)).toEqual(contents.places.map((p) => p.id));
         named.places.forEach((p, i) => {
           const before = contents.places[i];
@@ -413,5 +488,309 @@ describe("naming a place by hand", () => {
     expect(ids(placesToName(one))).toEqual(["spot"]);
     expect(one.places.find((p) => p.id === toName.id)?.candidates).toEqual(toName.candidates);
     expect(placesToName(move(one, "morning"))).toEqual([]);
+  });
+});
+
+// ---- Naming places with an assistant: spec/features/photo-import.md, "Naming places with an assistant".
+
+/**
+ * Three places to name and one named place, in Taipei at +08:00 on 1 and 2 October 2026:
+ * - lane, no candidates, first visited 10:20 (a hand-written note there at 9:00 does not count),
+ *   visited again at 15:00;
+ * - corner, with candidates, 16:05;
+ * - dropped, a point picked by hand, at 01:30 on 2 October (still 1 October in UTC);
+ * - garden, named, 12:00.
+ */
+const lane = place("lane", { lat: 31.20803, lng: 121.46417 });
+const corner = place("corner", { lat: 31.21554, lng: 121.45596, candidates: [station, cafe] });
+const dropped = place("dropped", { lat: -33.85678, lng: 151.21529, source: "manual" });
+const garden = place("garden", { ...spotB, name: "Garden", source: "search" });
+const minuteLog = (id: string, hour: number, minute: number, day: number, fields: Partial<Log>): Log => ({ ...log(id, hour, fields), time: at(hour, minute, day) });
+const naming = trip(
+  [garden, dropped, corner, lane],
+  [
+    minuteLog("note", 9, 0, 1, { placeId: lane.id, description: "Tea" }),
+    minuteLog("lane-1", 10, 20, 1, { placeId: lane.id }),
+    minuteLog("lunch", 12, 0, 1, { placeId: garden.id }),
+    minuteLog("lane-2", 15, 0, 1, { placeId: lane.id }),
+    minuteLog("corner-1", 16, 5, 1, { placeId: corner.id }),
+    minuteLog("night", 1, 30, 2, { placeId: dropped.id }),
+  ],
+  [photo("lane-1", 10), photo("lunch", 12), photo("lane-2", 15), photo("corner-1", 16), photo("night", 1)],
+);
+/** The rows of `naming`, worked out in each test so one failing to work them out fails only those tests. */
+const rows = () => nameRows(naming);
+const readOf = (reading: ReturnType<typeof readNames>) => {
+  if (reading.kind !== "read") throw new Error("expected names to be read");
+  return reading;
+};
+const fencedJson = (json: unknown) => "Here is what I found:\n\n```json\n" + JSON.stringify(json, null, 2) + "\n```\n\nI searched the web and OpenStreetMap.";
+const nameAnswer = (fields: Record<string, unknown>) => ({ found: true, kind: "Café", source: "https://example.com/page", sure: true, ...fields });
+
+describe("nameRows", () => {
+  it("has one row per place to name, in the order of their first visits, with each place's point", () => {
+    expect(rows().map((r) => [r.id, r.lat, r.lng])).toEqual([
+      ["lane", lane.lat, lane.lng],
+      ["corner", corner.lat, corner.lng],
+      ["dropped", dropped.lat, dropped.lng],
+    ]);
+  });
+
+  it("gives the first visit holding photos as the row's time, not a note before it or a later visit", () => {
+    expect(rows()[0]?.first).toEqual(at(10, 20, 1));
+    expect(rows()[2]?.first).toEqual(at(1, 30, 2));
+  });
+
+  it("is empty when every place has a name", () => {
+    expect(nameRows(trip([garden], [log("lunch", 12, { placeId: garden.id })], [photo("lunch", 12)]))).toEqual([]);
+  });
+});
+
+describe("nameListText", () => {
+  const text = () => nameListText(rows());
+
+  // "one line per row, `id | lat, lng | date time` ... rounded to four decimal places ... the first visit's, local, as `2026-12-03 14:20`".
+  it("has one line per row, 'id | lat, lng | date time', the coordinates to four decimals", () => {
+    expect(text()).toMatch(/^lane \| 31\.2080, 121\.4642 \| 2026-10-01 10:20$/m);
+    expect(text()).toMatch(/^corner \| 31\.2155, 121\.4560 \| 2026-10-01 16:05$/m);
+    expect(text()).toMatch(/^dropped \| -33\.8568, 151\.2153 \| 2026-10-02 01:30$/m);
+  });
+
+  it("lists the rows in order, and nothing for a named place or a later visit", () => {
+    const lines = text().split("\n").filter((l) => / \| \d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(l));
+    expect(lines.map((l) => l.split(" | ")[0])).toEqual(["lane", "corner", "dropped"]);
+    expect(text()).not.toContain("15:00");
+    expect(text()).not.toMatch(/^garden \|/m);
+  });
+
+  it("reads the date and time in the visit's own zone, not in UTC", () => {
+    // 01:30 on 2 October at +08:00 is 17:30 on 1 October in UTC.
+    expect(text()).not.toContain("2026-10-01 17:30");
+  });
+
+  // "answer with a JSON array, one object per line: {"id", "name", "kind", "found", "source", "sure"}".
+  it("asks for a JSON array with id, name, kind, found, source and sure", () => {
+    expect(text()).toMatch(/JSON/);
+    for (const field of ["id", "name", "kind", "found", "source", "sure"]) expect(text()).toContain(`"${field}"`);
+  });
+
+  // "ask the assistant to search the web and maps ... to answer "not found" rather than guess, and to make nothing up".
+  it("asks for a search of the web and maps, and 'not found' rather than a guess", () => {
+    expect(text()).toMatch(/search/i);
+    expect(text()).toMatch(/web/i);
+    expect(text()).toMatch(/map/i);
+    expect(text()).toMatch(/not found/i);
+    expect(text()).toMatch(/guess/i);
+  });
+
+  // "Nothing else from the trip: no photos, no names you wrote, not the trip's name."
+  it("holds nothing else from the trip: not its name, a place's name, candidates, notes or photos", () => {
+    for (const kept of ["Taipei", "Garden", "Ximen Station", "Fong Da Coffee", "Tea", "osm:N1001"]) expect(text()).not.toContain(kept);
+    for (const p of naming.photos) expect(text()).not.toContain(p.contentHash);
+  });
+
+  it("has no line of places when there are no rows", () => {
+    expect(nameListText([])).not.toMatch(/ \| \d{4}-\d{2}-\d{2} \d{2}:\d{2}$/m);
+  });
+});
+
+describe("readNames", () => {
+  it("reads a plain array, matching each answer to its row by id", () => {
+    const reading = readOf(readNames(JSON.stringify([nameAnswer({ id: "lane", name: "Tianzifang", kind: "Shopping lanes", source: "https://example.com/tianzifang" })]), rows()));
+    const expected: FoundName[] = [{ place: "lane" as PlaceId, name: "Tianzifang", kind: "Shopping lanes", source: "https://example.com/tianzifang", sure: true }];
+    expect(reading.names).toEqual(expected);
+    expect(reading).toMatchObject({ notFound: 0, unmatched: 0 });
+  });
+
+  it("reads an array wrapped in prose and a code fence", () => {
+    expect(readOf(readNames(fencedJson([nameAnswer({ id: "corner", name: "Jing'an Corner Café" })]), rows())).names.map((n) => n.place)).toEqual(["corner"]);
+  });
+
+  it("reads an array wrapped in prose without a fence", () => {
+    const text = `Sure! ${JSON.stringify([nameAnswer({ id: "dropped", name: "Harbour Steps" })])} Hope that helps.`;
+    expect(readOf(readNames(text, rows())).names.map((n) => n.place)).toEqual(["dropped"]);
+  });
+
+  // "An answer matches a row by its id only, since the rows have no names."
+  it("counts an answer whose id is no row's as matching nothing, whatever its name", () => {
+    const reading = readOf(readNames(JSON.stringify([
+      nameAnswer({ id: "lane", name: "Tianzifang" }),
+      nameAnswer({ id: "elsewhere", name: "Yu Garden" }),
+      nameAnswer({ id: "garden", name: "Garden" }),
+    ]), rows()));
+    expect(reading.names.map((n) => n.place)).toEqual(["lane"]);
+    expect(reading.unmatched).toBe(2);
+  });
+
+  // "`found` false, or a name missing or empty, is not found."
+  it("counts 'found' false, a null name, a missing name and an empty name as not found", () => {
+    const reading = readOf(readNames(fencedJson([
+      { id: "lane", name: null, found: false, source: null, sure: false },
+      nameAnswer({ id: "corner", name: "Somewhere", found: false }),
+      { id: "dropped", found: true, source: "https://example.com", sure: true },
+    ]), rows()));
+    expect(reading).toEqual({ kind: "read", names: [], notFound: 3, unmatched: 0 });
+    expect(readOf(readNames(JSON.stringify([nameAnswer({ id: "lane", name: "" })]), rows()))).toMatchObject({ names: [], notFound: 1 });
+  });
+
+  it("counts only the first of two answers for one row", () => {
+    const reading = readOf(readNames(JSON.stringify([nameAnswer({ id: "lane", name: "First" }), nameAnswer({ id: "lane", name: "Second" })]), rows()));
+    expect(reading.names).toEqual([expect.objectContaining({ place: "lane", name: "First" })]);
+  });
+
+  it("counts the first of two answers for one row even when it says not found", () => {
+    const reading = readOf(readNames(JSON.stringify([nameAnswer({ id: "lane", name: null, found: false }), nameAnswer({ id: "lane", name: "Second" })]), rows()));
+    expect(reading.names).toEqual([]);
+    expect(reading.notFound).toBe(1);
+  });
+
+  // "`sure` missing counts as sure, a missing `source` shows as "none given", and a missing `kind` shows nothing."
+  it("counts a missing 'sure' as sure and keeps 'sure' false as unsure", () => {
+    const reading = readOf(readNames(JSON.stringify([
+      { id: "lane", name: "Tianzifang", found: true },
+      nameAnswer({ id: "corner", name: "Corner Café", sure: false }),
+    ]), rows()));
+    expect(reading.names.map((n) => [n.place, n.sure])).toEqual([["lane", true], ["corner", false]]);
+  });
+
+  it("carries no source or kind when the answer gives none", () => {
+    const [found] = readOf(readNames(JSON.stringify([{ id: "lane", name: "Tianzifang", found: true, sure: true }]), rows())).names;
+    expect(found?.source).toBeUndefined();
+    expect(found?.kind).toBeUndefined();
+  });
+
+  it.each([
+    ["text with no array", "Sorry, I could not search the web just now."],
+    ["an empty array", "[]"],
+    ["an array of nothing the app reads", JSON.stringify([1, "two", null, { what: "else" }])],
+    ["text that is not JSON at all", "[[[ not json"],
+    ["a single object rather than an array", JSON.stringify(nameAnswer({ id: "lane", name: "Tianzifang" }))],
+  ])("says no list of names was found for %s", (_, text) => {
+    expect(readNames(text, rows())).toEqual({ kind: "none" });
+  });
+
+  // "The app's own list pasted back holds no names."
+  it("reads the list text it made itself as no names", () => {
+    const reading = readNames(nameListText(rows()), rows());
+    expect(reading.kind === "none" || reading.names.length === 0).toBe(true);
+  });
+
+  // "Google Takeout's saved places name points the app already has, so they are not read here."
+  it("does not read Google Takeout's saved places", () => {
+    const takeout = JSON.stringify({
+      type: "FeatureCollection",
+      features: [{ type: "Feature", geometry: { type: "Point", coordinates: [121.4642, 31.208] }, properties: { Title: "Tianzifang" } }],
+    });
+    const reading = readNames(takeout, rows());
+    expect(reading.kind === "none" || reading.names.length === 0).toBe(true);
+  });
+});
+
+describe("readNames properties", () => {
+  const anyAnswer = fc.record({
+    id: fc.constantFrom("lane", "corner", "dropped", "garden", "nowhere"),
+    name: fc.option(fc.constantFrom("Tianzifang", "", "Corner Café", "Harbour Steps"), { nil: null }),
+    kind: fc.option(fc.constantFrom("Café", "Shopping lanes"), { nil: undefined }),
+    found: fc.boolean(),
+    source: fc.option(fc.webUrl(), { nil: null }),
+    sure: fc.option(fc.boolean(), { nil: undefined }),
+  });
+
+  it("never fails on any text", () => {
+    fc.assert(fc.property(fc.string(), (text) => {
+      expect(["none", "read"]).toContain(readNames(text, rows()).kind);
+    }));
+  });
+
+  it("gives at most one name per row, each a row still to name with a name, and accounts for every answer at most once", () => {
+    fc.assert(fc.property(fc.array(anyAnswer, { maxLength: 8 }), fc.boolean(), (answers, wrap) => {
+      const reading = readNames(wrap ? fencedJson(answers) : JSON.stringify(answers), rows());
+      if (reading.kind === "none") return;
+      const places = reading.names.map((n) => n.place);
+      expect(new Set(places).size).toBe(places.length);
+      for (const n of reading.names) {
+        expect(rows().map((r) => r.id)).toContain(n.place);
+        expect(n.name.length).toBeGreaterThan(0);
+        expect(typeof n.sure).toBe("boolean");
+      }
+      expect(reading.names.length + reading.notFound + reading.unmatched).toBeLessThanOrEqual(answers.length);
+    }));
+  });
+
+  it("reads the same names wrapped in prose and a fence as bare", () => {
+    fc.assert(fc.property(fc.array(anyAnswer, { maxLength: 8 }), (answers) => {
+      expect(readNames(fencedJson(answers), rows())).toEqual(readNames(JSON.stringify(answers), rows()));
+    }));
+  });
+});
+
+describe("applyNames", () => {
+  const placeIn = (c: TripContents, id: string) => c.places.find((p) => p.id === id);
+
+  // "each place takes its name as a name the user gave, as a rename does: its source and point are
+  // kept, its candidates dropped, and it has no provider identifier."
+  it("names each accepted place, keeping its point and source, dropping candidates, with no provider identifier", () => {
+    const named = applyNames(naming, [{ place: corner.id, name: "Corner Café" }, { place: dropped.id, name: "Harbour Steps" }]);
+    const c = placeIn(named, "corner");
+    expect(c).toMatchObject({ name: "Corner Café", source: "inferred", lat: corner.lat, lng: corner.lng });
+    expect(c?.candidates).toBeUndefined();
+    expect(c?.providerId).toBeUndefined();
+    expect(placeIn(named, "dropped")).toMatchObject({ name: "Harbour Steps", source: "manual", lat: dropped.lat, lng: dropped.lng });
+  });
+
+  it("drops a provider identifier left on an unnamed place", () => {
+    const cleared = place("cleared", { source: "search", providerId: "osm:N42" });
+    const contents = trip([cleared], [log("c", 10, { placeId: cleared.id })], [photo("c", 10)]);
+    expect(applyNames(contents, [{ place: cleared.id, name: "Our café" }]).places[0]?.providerId).toBeUndefined();
+  });
+
+  // "Not found and skipped places stay on the list, to try again."
+  it("takes the named places off the list and leaves the rest on it", () => {
+    const named = applyNames(naming, [{ place: lane.id, name: "Tianzifang" }]);
+    expect(ids(placesToName(named))).toEqual(["corner", "dropped"]);
+    expect(placeIn(named, "corner")).toEqual(corner);
+    expect(placeIn(named, "garden")).toEqual(garden);
+  });
+
+  it("leaves every log, photo and the trip as they were", () => {
+    const named = applyNames(naming, [{ place: lane.id, name: "Tianzifang" }]);
+    expect(named.logs).toEqual(naming.logs);
+    expect(named.photos).toEqual(naming.photos);
+    expect(named.trip).toEqual(naming.trip);
+  });
+
+  it("changes nothing when nothing is accepted", () => {
+    expect(applyNames(naming, [])).toEqual(naming);
+  });
+
+  // "Since only unnamed places are ever named by the app, no import or "Look up again" renames it later."
+  it("over any names accepted: names exactly those places, and no later lookup renames them", () => {
+    const arbCandidate = fc.record({
+      name: fc.string({ minLength: 1, maxLength: 5 }),
+      tag: fc.constantFrom("amenity=cafe", "railway=station"),
+      distanceMeters: fc.double({ min: 0, max: 75, noNaN: true }),
+      providerId: fc.string({ minLength: 1, maxLength: 5 }).map((s) => `osm:N${s}`),
+    });
+    const placeIds = naming.places.map((p) => p.id);
+    fc.assert(
+      fc.property(
+        fc.subarray(["lane", "corner", "dropped"] as PlaceId[]).chain((chosen) => fc.tuple(fc.constant(chosen), fc.array(fc.string({ minLength: 1, maxLength: 8 }).filter((s) => s.trim() !== ""), { minLength: chosen.length, maxLength: chosen.length }))),
+        fc.array(arbCandidate, { maxLength: 6 }),
+        ([chosen, names], found) => {
+          const accepted = chosen.map((place, i) => ({ place, name: names[i] ?? "x" }));
+          const named = applyNames(naming, accepted);
+          expect(named.places.map((p) => p.id)).toEqual(placeIds);
+          named.places.forEach((p, i) => {
+            const before = naming.places[i];
+            expect([p.lat, p.lng, p.source]).toEqual([before?.lat, before?.lng, before?.source]);
+            const given = accepted.find((a) => a.place === p.id);
+            if (given) expect(p.name).toBe(given.name);
+            else expect(p).toEqual(before);
+          });
+          const looked = applyLookups(named, new Map(placeIds.map((id) => [id, found])));
+          for (const a of accepted) expect(placeIn(looked, a.place)).toEqual(placeIn(named, a.place));
+        },
+      ),
+    );
   });
 });
