@@ -170,11 +170,10 @@ export const reason = (page: Page, text: string) => page.getByText(text, { exact
 export const chooseTwoOrMore = "Choose two or more logs at one place, one after another";
 export const differentPlaces = "These logs are at different places";
 
-export const confirmDialog = (page: Page, count: number) => {
+const confirmDialog = (page: Page, count: number) => {
   const name = `Merge ${String(count)} logs into one?`;
   return page.getByRole("dialog", { name, exact: true }).or(page.getByRole("alertdialog", { name, exact: true }));
 };
-export const anyConfirmDialog = (page: Page) => page.getByRole("dialog", { name: /^Merge \d+ logs into one\?$/ }).or(page.getByRole("alertdialog", { name: /^Merge \d+ logs into one\?$/ }));
 
 /** Ticks a log by its checkbox. */
 export async function tick(page: Page, logId: string): Promise<void> {

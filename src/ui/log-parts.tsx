@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { awaitsName, cardTimeRange, type Day, type EstimateKind, type Entry, type Place } from "../domain";
+import { awaitsName, cardTimeRange, type Day, type EstimateKind, type Entry, type LogId, type Place } from "../domain";
 import { formatDate, formatTime, formatTimes } from "./format";
 import { coverIndex, type ShownPhoto } from "./shown-photos";
 
@@ -139,5 +139,22 @@ export function EstimateTag({ kind }: { kind: EstimateKind }) {
       </button>
       {explained && <p className="estimate-why" role="tooltip">{whyEstimated(kind)}</p>}
     </>
+  );
+}
+
+/** How a card stands while logs are chosen to merge: dimmed when it cannot be, else ticked or not. */
+export type Choice = "dim" | "off" | "on";
+
+/** The checkbox of a card whose log can be merged, named by its title and time. */
+export function ChoiceBox({ card, checked, onToggle }: { card: Card; checked: boolean; onToggle: ((id: LogId) => void) | undefined }) {
+  const id = card.entry.log.id;
+  return (
+    <input
+      type="checkbox"
+      className="merge-check"
+      checked={checked}
+      aria-label={`${logTitle(card)}, ${formatTime({ time: card.entry.log.time })}`}
+      onChange={() => { onToggle?.(id); }}
+    />
   );
 }

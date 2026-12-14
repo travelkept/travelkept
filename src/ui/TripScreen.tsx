@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
-import { localDate, routeSegments, timeline, type ImportFrame, type Log, type LogEdit, type LogId, type MapView, type Place, type PlaceId, type TripContents } from "../domain";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
+import { canMerge, localDate, mergeCheck, mergeLogs, routeSegments, timeline, type ImportFrame, type Log, type LogEdit, type LogId, type MapView, type Place, type PlaceId, type TripContents } from "../domain";
 import type { ReadPhoto } from "../providers";
 import { DesktopCard, LargePhoto } from "./DesktopCard";
 import type { DroppedItem } from "./dropped-files";
@@ -7,9 +7,11 @@ import { hasChanges as draftHasChanges, pickedChoice, pixelsToWrite, startDraft,
 import type { ErrorReport } from "./ErrorNotice";
 import { useBackLayers, type Layer } from "./history-layers";
 import { LogEditForm } from "./LogEditForm";
-import { Menu } from "./Menu";
-import { dayColor, formatDate, formatSpan, plural } from "./format";
-import { cardTimes, coverOf, EstimateRing, EstimateTag, estimatedCount, logTitle, markedDate, Marks, NoPoint, photoPosition, placeName, SetByYou, ShiftMark, thumbLabel, type Card } from "./log-parts";
+import { MergeBar, MergeConfirm } from "./MergeLogs";
+import { mergeReason } from "./merge-words";
+import { Menu, menuIsOpen } from "./Menu";
+import { dayColor, formatDate, formatSpan, formatTime, plural } from "./format";
+import { cardTimes, ChoiceBox, coverOf, EstimateRing, EstimateTag, estimatedCount, logTitle, markedDate, Marks, NoPoint, photoPosition, placeName, SetByYou, ShiftMark, thumbLabel, type Card, type Choice } from "./log-parts";
 import type { LatLng, MapPin, Picked, Preview } from "./map-parts";
 import { PhotoViewer } from "./PhotoViewer";
 import type { MoveTarget } from "./PlaceDialogs";
@@ -89,6 +91,23 @@ export interface PinRename {
   waiting: boolean;
 }
 
+/**
+ * Merging logs by hand (spec/features/timeline.md, "Merging logs"); absent where nothing can be
+ * saved. The page holds the choice, so it outlives the screen's rearrangement.
+ */
+export interface MergeActions {
+  contents: TripContents;
+  /** The logs ticked while choosing; undefined when not choosing. */
+  chosen: ReadonlySet<LogId> | undefined;
+  /** Starts choosing, with a log ticked when given. */
+  start: (first?: LogId) => void;
+  toggle: (id: LogId) => void;
+  /** Ends choosing, merged or not. */
+  end: () => void;
+  /** Merges the logs in one save; false when it failed, which the page has reported. */
+  save: (ids: LogId[]) => Promise<boolean>;
+}
+
 type Arrangement = "row" | "list";
 
 /** How the trip is added to (spec/features/timeline.md, "Adding to a trip"); absent where nothing can be saved. */
@@ -138,10 +157,11 @@ function useArrangement(screen: RefObject<HTMLElement | null>): Arrangement {
  * `tools` are the trip's actions, shown over the map. `back`, the way to the trip list, and `menu` sit beside the trip's title. `panel`, such as the to-do list, takes the
  * timeline's place while it is open: beside the map on a desktop, over everything on a phone.
  */
-export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, add, edit, rename, frame }: {
+export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, add, edit, merge, rename, frame }: {
   trip: TripView;
   add?: AddActions | undefined;
   edit?: EditActions | undefined;
+  merge?: MergeActions | undefined;
   rename?: PinRename | undefined;
   /** What an import just left: the map frames its places and its first log becomes current. */
   frame?: ImportFrame | undefined;
@@ -338,6 +358,31 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
     }
   };
   const canSave = editing !== undefined && !saving && edit?.waiting === false && editing.draft.reading === 0 && logs.some((l) => l.id === editing.id && logEditOf(editing.draft, l) !== undefined);
+  // Choosing logs to merge: only the ones that can still be merged count, so a trip that changed
+  // under the choice never leaves a log chosen that cannot be.
+  const mergeContents = merge?.contents;
+  const mergeable = useMemo(
+    () => new Set(mergeContents ? mergeContents.logs.filter((l) => canMerge(mergeContents, l.id)).map((l) => l.id) : []),
+    [mergeContents],
+  );
+  const chosenSet = merge?.chosen;
+  const chosenIds = useMemo(() => (chosenSet ? [...chosenSet].filter((id) => mergeable.has(id)) : undefined), [chosenSet, mergeable]);
+  const merging = chosenIds !== undefined;
+  const check = useMemo(() => (mergeContents && chosenIds ? mergeCheck(mergeContents, chosenIds) : undefined), [mergeContents, chosenIds]);
+  const [confirmRequested, setConfirmRequested] = useState(false);
+  const confirming = merging && confirmRequested && check?.kind === "ok";
+  const [mergeSaving, setMergeSaving] = useState(false);
+  const mergeSavingNow = useRef(mergeSaving);
+  useLayoutEffect(() => { mergeSavingNow.current = mergeSaving; });
+  const endMerge = merge?.end;
+  const stopMerging = () => {
+    setConfirmRequested(false);
+    endMerge?.();
+  };
+  // A phone's sheet gives way to the row of cards when choosing starts.
+  useEffect(() => {
+    if (merging) setOpenId(undefined);
+  }, [merging]);
   // A log to scroll the timeline to once it is rendered, as when it has just been added.
   const [scrollTo, setScrollTo] = useState<LogId | undefined>();
   const goTo = useCallback((id: LogId) => {
@@ -415,6 +460,7 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
     setCurrentId(id);
     setChosenOnMap(false);
   }, []);
+  const toggleChoice = merge?.toggle;
   const view = useCallback((id: LogId, index: number) => { setViewing({ id, index }); }, []);
   const showInViewer = useCallback((index: number) => { setViewing((v) => v && { ...v, index }); }, []);
   // The card the viewer was opened from, waiting for focus to come back to it once the viewer closes.
@@ -498,11 +544,11 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
   const dragging = useFileDrop(viewing === undefined ? add?.onDrop : undefined);
 
   const current = cards.find((c) => c.entry.log.id === currentId);
-  const open = cards.find((c) => c.entry.log.id === openId);
+  const open = merging ? undefined : cards.find((c) => c.entry.log.id === openId);
 
   // Edit is offered where something can be saved; it waits while work runs, and while another
   // form is open (one at a time).
-  const editState: EditState = !edit ? "none" : edit.waiting || editing ? "wait" : "ready";
+  const editState: EditState = !edit ? "none" : edit.waiting || editing || merging ? "wait" : "ready";
   const editingCard = editing && cards.find((c) => c.entry.log.id === editing.id);
   // The logs nearest in time to the one edited, in time order, which photos may move into.
   const moveTargets = useMemo((): MoveTarget[] => {
@@ -526,6 +572,14 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
       moveTargets={moveTargets}
       reader={{ read: edit.readPhoto, makeUrl: edit.makeUrl, onError: edit.onError }}
       actions={isList ? { saving, canSave, onSave: () => { void save(); } } : undefined}
+      merge={merge && mergeable.has(editing.id) && mergeable.size >= 2 ? {
+        waiting: edit.waiting || saving,
+        changed: draftHasChanges(editing.draft, editingCard.entry.log),
+        onMerge: () => {
+          endEdit();
+          merge.start(editing.id);
+        },
+      } : undefined}
       asking={discarding}
       saving={saving}
       onEscape={escapeForm}
@@ -540,7 +594,9 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
   // What is open over the trip, lowest first, each with a step of history (spec/features/timeline.md, "Layout").
   const layers: Layer[] = [];
   if (open && !panelNode && !isList) layers.push("sheet");
+  if (merging) layers.push("merge");
   if (editing) layers.push("form");
+  if (confirming) layers.push("confirm");
   if (viewed && viewedIndex !== undefined && viewedIndex >= 0) layers.push("viewer");
   useBackLayers(layers, (layer) => {
     switch (layer) {
@@ -552,8 +608,47 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
         return true;
       case "form":
         return backOnForm();
+      case "merge":
+        stopMerging();
+        return true;
+      case "confirm":
+        // Nothing happens while the save runs; the step comes back.
+        if (mergeSavingNow.current) return false;
+        setConfirmRequested(false);
+        return true;
     }
   });
+  // Escape ends choosing, unless the confirmation, the photo viewer or an open menu has it to
+  // answer. Heard before the document's listeners, so a menu that closes on this Escape is still
+  // open when asked.
+  const viewerOpen = viewed !== undefined;
+  useEffect(() => {
+    if (!merging || confirming || viewerOpen) return;
+    const stop = (e: KeyboardEvent) => { if (e.key === "Escape" && !menuIsOpen()) stopMerging(); };
+    window.addEventListener("keydown", stop, true);
+    return () => { window.removeEventListener("keydown", stop, true); };
+  });
+
+  const mergePreview = confirming && mergeContents ? mergeLogs(mergeContents, chosenIds) : undefined;
+  const confirmMerge = async () => {
+    if (!merge || !chosenIds) return;
+    setMergeSaving(true);
+    try {
+      if (await merge.save(chosenIds)) {
+        setConfirmRequested(false);
+        merge.end();
+        if (mergePreview) goTo(mergePreview.log.id);
+      }
+    } finally {
+      setMergeSaving(false);
+    }
+  };
+  const mergeBar = merge && chosenIds && check && (() => {
+    const cardOf = (id: LogId) => cards.find((c) => c.entry.log.id === id);
+    const way = check.kind === "between" ? check.logs.flatMap((id) => { const c = cardOf(id); return c ? [{ title: logTitle(c), time: formatTime({ time: c.entry.log.time }), day: c.day.number }] : []; }) : [];
+    const days = chosenIds.flatMap((id) => cardOf(id)?.day.number ?? []);
+    return <MergeBar count={chosenIds.length} reason={mergeReason(check, way, days)} ready={check.kind === "ok"} onMerge={() => { setConfirmRequested(true); }} onCancel={stopMerging} />;
+  })();
 
   return (
     <div ref={screen} className={prompt ? "trip pick-away" : "trip"}>
@@ -594,7 +689,7 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
         preview={preview}
         onView={onView}
         onAddHere={editing ? undefined : onAddAt}
-        rename={editing ? undefined : rename}
+        rename={editing || merging ? undefined : rename}
         picking={picking}
         onDrawn={onDrawn}
         empty={cards.length === 0}
@@ -619,16 +714,19 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
                 .filter((c) => c.day === day)
                 .map((card) => {
                   const id = card.entry.log.id;
+                  const choice: Choice | undefined = !merging ? undefined : !mergeable.has(id) ? "dim" : chosenIds.includes(id) ? "on" : "off";
                   return isList
-                    ? <DesktopCard key={id} card={card} current={id === currentId} viewedIndex={id === viewing?.id ? viewedIndex : undefined} onSelect={select} onView={view} edit={editState} onEdit={startEdit} form={id === editing?.id ? form : undefined} />
-                    : <LogCard key={id} card={card} current={id === currentId} onOpen={() => { setOpenId(id); select(id); }} />;
+                    ? <DesktopCard key={id} card={card} current={id === currentId} viewedIndex={id === viewing?.id ? viewedIndex : undefined} onSelect={select} onView={view} edit={editState} onEdit={startEdit} form={id === editing?.id ? form : undefined} choice={choice} onToggle={toggleChoice} />
+                    : <LogCard key={id} card={card} current={id === currentId} choice={choice} onToggle={toggleChoice} onOpen={() => { setOpenId(id); select(id); }} />;
                 })}
             </div>
           </section>
         ))}
+        {isList && mergeBar}
       </div>)}
+      {!isList && !panelNode && mergeBar}
 
-      {!isList && add && cards.length > 0 && !add.waiting && open === undefined && !panelNode && (
+      {!isList && add && cards.length > 0 && !add.waiting && !merging && open === undefined && !panelNode && (
         <Menu
           label="Add to this trip"
           icon={(isOpen) => (isOpen ? "×" : "+")}
@@ -667,6 +765,17 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
         />
       )}
       {viewed && viewedIndex !== undefined && viewedIndex >= 0 && <PhotoViewer card={viewed} index={viewedIndex} phone={!isList} onShow={showInViewer} onClose={closeViewer} />}
+      {mergePreview && chosenIds && (
+        <MergeConfirm
+          count={chosenIds.length}
+          log={mergePreview.log}
+          place={mergePreview.log.placeId !== undefined ? placeById.get(mergePreview.log.placeId) : undefined}
+          photos={mergePreview.contents.photos.filter((p) => p.logId === mergePreview.log.id)}
+          saving={mergeSaving}
+          onMerge={() => { void confirmMerge(); }}
+          onCancel={() => { setConfirmRequested(false); }}
+        />
+      )}
       {discarding && editing && (
         <Dialog
           title="Discard your changes?"
@@ -723,16 +832,22 @@ function EmptyPanel({ add }: { add: AddActions | undefined }) {
   );
 }
 
-function LogCard({ card, current, onOpen }: { card: Card; current: boolean; onOpen: () => void }) {
+function LogCard({ card, current, choice, onToggle, onOpen }: { card: Card; current: boolean; choice: Choice | undefined; onToggle: ((id: LogId) => void) | undefined; onOpen: () => void }) {
   const cover = coverOf(card);
+  const Tag = choice === undefined ? "button" : "div";
   return (
-    <button
-      type="button"
-      className={`card${current ? " current" : ""}${cover?.url ? "" : " plain"}`}
+    <Tag
+      {...(choice === undefined ? { type: "button" as const } : {})}
+      className={`card${current ? " current" : ""}${cover?.url ? "" : " plain"}${choice === undefined ? "" : " choosing"}${choice === "dim" ? " merge-dim" : ""}`}
       data-log-id={card.entry.log.id}
       style={{ backgroundImage: cover?.url ? `url("${cover.url}")` : undefined, borderColor: current ? dayColor(card.day.number) : undefined }}
-      onClick={onOpen}
+      // A tap on the card ticks it; the checkbox itself does its own toggling.
+      onClick={(e: MouseEvent) => {
+        if (choice === undefined) onOpen();
+        else if (choice !== "dim" && !(e.target instanceof HTMLInputElement)) onToggle?.(card.entry.log.id);
+      }}
     >
+      {choice !== undefined && choice !== "dim" && <ChoiceBox card={card} checked={choice === "on"} onToggle={onToggle} />}
       <Marks card={card} />
       <span className="card-text">
         <span className="card-title">{logTitle(card)}</span>
@@ -744,7 +859,7 @@ function LogCard({ card, current, onOpen }: { card: Card; current: boolean; onOp
           {card.photos.length > 0 && <span className="photo-count">{`${String(card.photos.length)} ${plural(card.photos.length, "photo", "photos")}`}</span>}
         </span>
       </span>
-    </button>
+    </Tag>
   );
 }
 

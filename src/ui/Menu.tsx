@@ -14,6 +14,9 @@ export interface MenuItem {
 let open: { id: string; root: () => Element | null } | undefined;
 const listeners = new Set<() => void>();
 
+/** Whether a menu is open, whose Escape closes it and nothing else. */
+export const menuIsOpen = (): boolean => open !== undefined;
+
 function setOpen(next: typeof open) {
   open = next;
   for (const listener of listeners) listener();
