@@ -185,7 +185,8 @@ test("moves photos an earlier import left unplaced into the log they are estimat
   await expect(page.locator("[data-log-id]")).toHaveCount(1);
   await expect(page.locator("[data-log-id]")).toContainText("To do");
 
-  // Its neighbours, at one place 40 minutes apart: two visits, and it joins the earlier one's log.
+  // Its neighbours, at one place 40 minutes apart: two visits on one day with nothing elsewhere
+  // between, so one log, and it is estimated into it.
   await importFiles(page, pathsOf("gps-and-zone.jpg", "gps-no-zone.jpg"));
   await expect(summary(page)).toHaveAccessibleName("2 photos imported");
   await expect(summary(page)).toContainText("1 earlier photo placed by estimate");
@@ -193,20 +194,19 @@ test("moves photos an earlier import left unplaced into the log they are estimat
   await summary(page).getByRole("button", { name: "Close" }).click();
 
   const cards = page.locator("[data-log-id]");
-  await expect(cards).toHaveCount(2);
-  const earlier = cards.filter({ hasText: "10:00 – 10:20" });
-  await expect(earlier.locator(".photo-count")).toHaveText("2 photos");
-  await expect(earlier).toContainText("1 of 2 estimated");
-  await expect(earlier).toContainText(unnamed(spots.A));
-  await expect(cards.filter({ hasText: "10:40" }).locator(".photo-count")).toHaveText("1 photo");
+  await expect(cards).toHaveCount(1);
+  await expect(cards).toContainText("10:00 – 10:40");
+  await expect(cards.locator(".photo-count")).toHaveText("3 photos");
+  await expect(cards).toContainText("1 of 3 estimated");
+  await expect(cards).toContainText(unnamed(spots.A));
   await expect(cards.filter({ hasText: "To do" })).toHaveCount(0);
   // Only the estimated photo, waiting to be confirmed, is left to do.
   await expect(page.getByRole("button", { name: "To do · 1" })).toBeVisible();
 
   // The emptied to-do log stays gone once saved.
   await page.reload();
-  await expect(page.locator("[data-log-id]")).toHaveCount(2);
-  await expect(page.locator("[data-log-id]").filter({ hasText: "10:00 – 10:20" })).toContainText("1 of 2 estimated");
+  await expect(page.locator("[data-log-id]")).toHaveCount(1);
+  await expect(page.locator("[data-log-id]")).toContainText("1 of 3 estimated");
 });
 
 // "Marks in the timeline": map pins carry no estimate mark, even the pin of a log holding an
