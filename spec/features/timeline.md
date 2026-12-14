@@ -34,9 +34,9 @@ On a phone:
   stay readable over the map's own labels while the map still fills the screen. The map's
   attribution, folded to a faint button from the start, sits at the map's bottom
   left, just above the cards ([map.md](map.md), "Map provider").
-- Each log is a card: its cover photo fills the card, with the title, time (from the first photo to
-  the last when a log has several, or from a time the user set, "Logs in the timeline"; an end on the next date is marked
-  "+1", and the log stays in the day of its own time), date shift and photo count over it. A log without photos is a plain card with the same text.
+- Each log is a card: its cover photo fills the card, with the title, time (from the log's time to
+  its last photo, or a time the user set alone, as "Logs in the timeline" says; an end on a later date is marked
+  "+1", "+2", and the log stays in the day of its own time), date shift and photo count over it. A log without photos is a plain card with the same text.
 - Each day starts with a divider in the row: a thin line and a heading with the day number, date
   and place. The divider does the job a day heading does in a list.
 - Opening a log raises a sheet from the bottom. A strip of map stays above it, showing the log's
@@ -136,9 +136,14 @@ On a desktop:
   or edit them.
 - On a phone, tapping a log opens it (see "Layout"); on a desktop the card already shows it all.
   Either is where the user edits its time, place, description and photos (see "Editing a log").
-- A log's time is its earliest photo's unless the user set it ("Editing a log"). A card's time
-  runs from the log's time to its last photo when that is later, and is the log's time alone
-  otherwise. The log's day comes from its time, as for any log.
+- A log's time is its earliest photo's unless the user set it ("Editing a log"). The log's day
+  comes from its time, as for any log.
+- A card's time, in the card and the sheet, runs from the log's time to its last photo whose time
+  came from the photo, when that is later, and is the log's time alone otherwise. A photo whose
+  time came from the file (often when it was copied) never stretches the range, and a time the
+  user set is shown alone, "21:30 · set by you": the user said when, and each photo still shows
+  its own time where it is shown large. (On a trip to Shanghai, December 2026, a log whose time
+  the user set to 21:30 read "21:30 – 11:04 +2", to a photo's file time two days later.)
 
 ## Editing a log
 

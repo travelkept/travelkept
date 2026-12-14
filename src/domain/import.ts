@@ -5,7 +5,7 @@
 import type { Log, LogId, Photo, PhotoId, Place, PlaceId, TodoReason, Trip } from "./model";
 import type { PhotoCoords } from "./photo-coords";
 import { distanceMeters } from "./distance";
-import { instantFromWallClock, resolveZone, type LocalTime, type WallClock, type Zone } from "./time";
+import { instantFromWallClock, localDate, resolveZone, type LocalTime, type WallClock, type Zone } from "./time";
 
 /** What the photo provider read from one file. Nothing here has been decided yet. */
 export interface PhotoReading {
@@ -233,26 +233,38 @@ class Plan {
   }
 
   /**
-   * The log a visit joins rather than starting its own: a log at its place, from an earlier import
-   * or from a visit of this one already put, holding a photo that vouches within the visit's gap of
-   * it, with nothing in `stops` between the two vouching for another place. Visits are put in time
-   * order, so a photo this import has just put into a log carries the next visit into it too. When
-   * two logs qualify the one nearest in time takes the visit, the earlier on a tie: logs are never
-   * merged with each other.
+   * The log a visit joins rather than starting its own (spec/features/photo-import.md, "One log per
+   * visit"): a log at its place, from an earlier import or from a visit of this one already put,
+   * holding a photo that vouches with nothing in `stops` between the two vouching for another
+   * place, and either within the visit's gap of it or on the log's day. A log's day is the local
+   * date of its earliest photo that vouches, so a log whose time is in doubt takes no visit. Visits
+   * are put in time order, so a photo this import has just put into a log carries the next visit
+   * into it too. A log whose time the user set never takes one. When two logs qualify the one
+   * nearest in time takes the visit, the earlier on a tie: logs are never merged with each other.
    */
   joinableLog(visit: Shot[], placeId: PlaceId, stops: Stops): LogId | undefined {
     const [first, last] = [visit[0], visit.at(-1)];
     if (!first || !last) return undefined;
     const start = first.time.instant;
     const end = last.time.instant;
-    let best: { log: Log; apart: number } | undefined;
-    for (const p of [...this.before.photos, ...this.added]) {
+    const visitDay = localDate(first.time);
+    const candidates = [...this.before.photos, ...this.added].flatMap((p) => {
       const logId = this.logIdOf(p);
       const log = logId && this.logById.get(logId);
-      if (!log || log.placeId !== placeId || !vouches(p)) continue;
+      return log && log.placeId === placeId && !log.timeSetByUser && vouches(p) ? [{ p, log }] : [];
+    });
+    const earliest = new Map<LogId, Shot>();
+    for (const { p, log } of candidates) {
+      const e = earliest.get(log.id);
+      if (!e || byShotTime(p, e) < 0) earliest.set(log.id, p);
+    }
+    let best: { log: Log; apart: number } | undefined;
+    for (const { p, log } of candidates) {
       const t = p.time.instant;
       const apart = t < start ? start - t : t > end ? t - end : 0;
-      if (apart > VISIT_GAP_MS) continue;
+      const logFirst = earliest.get(log.id);
+      const sameDay = logFirst !== undefined && localDate(logFirst.time) === visitDay;
+      if (apart > VISIT_GAP_MS && !sameDay) continue;
       if (t < start ? stops.elsewhereBetween(t, start, placeId) : t > end && stops.elsewhereBetween(end, t, placeId)) continue;
       if (!best || apart < best.apart || (apart === best.apart && byTime(log, best.log) < 0)) best = { log, apart };
     }

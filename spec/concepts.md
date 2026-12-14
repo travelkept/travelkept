@@ -45,7 +45,9 @@ A place is a point on the map with a name.
 ## Log
 
 A log is one moment of the trip: what happened, when, and optionally where. A visit to a place,
-with all the photos taken there, is one log.
+with all the photos taken there, is one log, and so are several visits to one place on one day
+with nothing elsewhere in between ([photo-import.md](features/photo-import.md), "One log per
+visit").
 
 - Always has a time. This is the invariant the timeline depends on.
 - Optionally points at one place. A log without a place still appears in the timeline; it just

@@ -48,9 +48,9 @@ export function formatTime({ time }: { time: LocalTime }): string {
 }
 
 /**
- * "12:12 – 12:25" from a log's first photo to its last (spec/features/timeline.md, "Layout"), each
- * on its own clock. An end on a later date says by how many days, "23:40 – 00:20 +1", since the log
- * stays in its first photo's day. One time when both read the same.
+ * "12:12 – 12:25", a card's range as `cardTimeRange` gives it (spec/features/timeline.md, "Logs in
+ * the timeline"), each end on its own clock. An end on a later date says by how many days,
+ * "23:40 – 00:20 +1", since the log stays in its own day. One time when both read the same.
  */
 export function formatTimes(first: LocalTime, last: LocalTime): string {
   const days = (Date.parse(localDate(last)) - Date.parse(localDate(first))) / DAY;

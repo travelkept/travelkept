@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { awaitsName, type Day, type EstimateKind, type Entry, type Place } from "../domain";
+import { awaitsName, cardTimeRange, type Day, type EstimateKind, type Entry, type Place } from "../domain";
 import { formatDate, formatTime, formatTimes } from "./format";
 import { coverIndex, type ShownPhoto } from "./shown-photos";
 
@@ -17,13 +17,10 @@ export interface Card {
 /** The card's cover photo, if it has any. */
 export const coverOf = (card: Card): ShownPhoto | undefined => card.photos[coverIndex(card.photos)];
 
-/**
- * "12:12 – 12:25" from the log's time to its last photo when that is later, else the log's own
- * time: a time the user set after the last photo is not shown as a range running backwards.
- */
+/** "12:12 – 12:25", or the log's time alone, as `cardTimeRange` decides. */
 export function cardTimes(card: Card): string {
-  const last = card.photos.at(-1);
-  return last && last.time.instant > card.entry.log.time.instant ? formatTimes(card.entry.log.time, last.time) : formatTime(card.entry.log);
+  const { start, end } = cardTimeRange(card.entry.log, card.photos);
+  return end ? formatTimes(start, end) : formatTime({ time: start });
 }
 
 /** "set by you" beside the time of a log with photos whose time the user set; a log without photos has only the user's time. */

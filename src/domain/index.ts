@@ -3,7 +3,7 @@ export { addedPhotoFate, confirmEstimates, confirmTime, editLog, logsAtPlace, pl
 export { classifyCoords, type PhotoCoords } from "./photo-coords";
 export type { CameraClock, EstimateKind, Log, LogId, Photo, PhotoId, Place, PlaceId, PlaceSource, PlaceToFind, PoiCandidate, TodoReason, Trip, TripId } from "./model";
 export { instantFromWallClock, localDate, parseExifDateTime, parseExifOffset, wallClockAt, type LocalDate, type LocalTime, type Zone, type ZoneSource } from "./time";
-export { timeline, type Day, type Entry } from "./timeline";
+export { cardTimeRange, timeline, type Day, type Entry } from "./timeline";
 export { copyName, orderTrips, tripSummary, type TripSummary } from "./trip-summary";
 export { unwrapLongitudes } from "./longitudes";
 export { routeSegments, type RouteSegment } from "./route";

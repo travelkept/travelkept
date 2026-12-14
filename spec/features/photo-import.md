@@ -10,8 +10,10 @@ map when it can, and puts everything it could not decide in front of the user.
    photos").
 2. For each photo the app reads capture time, time zone offset if present, and coordinates if
    present. Nothing is uploaded anywhere during this step; reading happens on the device.
-3. Photos taken close together in time and place form a visit, and each visit becomes one log
-   holding all its photos, at the time of its first photo. A visit gets a place: an existing
+3. Photos taken close together in time and place form a visit, and each visit goes into one log
+   with all its photos: a log of its own, at the time of its first photo, or the log of an
+   earlier visit to the same place that day with nothing elsewhere in between ("One log per
+   visit"). A visit gets a place: an existing
    place of the trip if one is close enough, otherwise a new place matched against nearby points
    of interest, marked as inferred.
 4. A photo without coordinates joins the visit the photos around it in time agree on, marked as
@@ -128,23 +130,41 @@ point with an address is the fallback, not the goal.
     photos, so they are the user's data.
 - **One log per visit.** A visit is one moment of the trip ([concepts.md](../concepts.md), "Log"):
   its photos share one log, whose time is its first photo's, and the timeline shows it as one card
-  with all its photos, its time running from the first photo to the last. A visit's photos go
+  with all its photos ([timeline.md](timeline.md), "Logs in the timeline"). A visit's photos go
   into a log already at its place rather than starting another, whether that log came from an
   earlier import or from an earlier visit of the same import, when the user went nowhere else in
-  between: the visit is within its gap of a photo in the log that was placed from its own
-  coordinates and whose time came from the photo (so a log whose time is in doubt never takes
-  others in), and nothing between the two vouches for another place (as "No coordinates" below
-  defines it). So two bursts of photos a minute apart at one
-  shrine, a little farther apart than one step of a visit but at the same place, make one log,
-  and importing the second burst later gives the same log as importing both together. Coming
-  back after going somewhere else is a new log, however soon: from the hotel to the shop next
-  door and back gives three logs, and the timeline and the map's line show the return. The
-  hotel is still one place and one marker. When two logs qualify, the one nearest in time takes
-  them, the earlier on a tie; logs are never merged with each other, so a photo that would have
-  bridged two earlier visits joins one of them.
-  Adding photos never changes what the user wrote on a log or the place it is at. A log's time
-  follows its earliest photo; a time the user set is kept instead ([timeline.md](timeline.md),
-  "Editing a log"). A log the user placed or confirmed can still take in photos this way.
+  between: nothing between the two vouches for another place (as "No coordinates" below
+  defines it), and either the visit starts on the log's day, or it is within its gap of a photo
+  in the log. Only photos placed from their own coordinates and whose time came from the photo
+  count for this, so a log whose time is in doubt never takes others in (the user's
+  decision, December 2026: on a trip to Shanghai, visits to one bar half an hour apart, and
+  several to the Bund, with nothing elsewhere in between, had been separate logs).
+  - A visit's day is the local date of its first photo, and a log's day here is the local date of
+    its earliest photo that counts, each read in its own zone ([timeline.md](timeline.md),
+    "Days"). A log with no such photo, such as one whose only photo has a time from the file,
+    takes no visits. A visit to a bar from 21:30 to 01:00 is one visit and one log on the day it
+    started. A visit after midnight joins it only within its gap of a photo in the log; otherwise
+    the next day at the same place is a new log, as the next morning at the hotel is.
+  - So a morning and an afternoon at one shrine, with nothing elsewhere photographed in between,
+    are one log, and importing the afternoon later gives the same log as importing both together.
+    Coming back after going somewhere else is a new log, however soon: from the hotel to the shop
+    next door and back gives three logs, and the timeline and the map's line show the return. The
+    hotel is still one place and one marker.
+  - When two logs qualify, the one nearest in time takes the visit, the earlier on a tie. Logs
+    already in the trip are never merged with each other, so a photo that would have bridged two
+    of them joins one, and logs kept apart before this rule existed stay apart; the user can move
+    photos between them ([timeline.md](timeline.md), "Editing a log").
+  - So importing in parts gives the same logs as importing together, with two exceptions. Across
+    midnight, a photo can bridge two logs at one place on different days. And a later import that
+    adds a photo at another place between two photos already in one log does not split it, since
+    later imports never undo ("Later imports fill in, never undo").
+  - A log the user wrote (with a place and no photos), or whose time the user set, never takes a
+    visit this way. Any other log can, including one the user placed, confirmed, wrote a
+    description on, or moved photos into or out of: the visit's photos join it and change nothing
+    the user wrote.
+  - Adding photos never changes what the user wrote on a log or the place it is at. A log's time
+    follows its earliest photo; a time the user set is kept instead ([timeline.md](timeline.md),
+    "Editing a log").
 - **No coordinates:** the app looks at the nearest photo before it and the nearest photo after it
   in time that can vouch for a place, skipping the others, so a burst of camera photos with no
   coordinates is judged as a whole. A photo vouches when it was placed from its own coordinates
@@ -154,8 +174,8 @@ point with an address is the fallback, not the goal.
   the log of the earlier neighbour, or of the later one when the earlier is a log the user wrote
   (one with a place and no photos);
   when both are, it gets a log of its own at that place. An import never puts photos into a log
-  the user wrote, so such a log keeps its own time and keeps vouching; the gap is what tells a stay at one place (photos 40 minutes apart) from leaving and
-  coming back (the hotel in the morning and again at night). With a neighbour on one side only, or
+  the user wrote, so such a log keeps its own time and keeps vouching; the hour is what tells a stay at one place (photos 40 minutes apart) from leaving and
+  coming back (the hotel in the morning and again at night) when estimating a photo between them. With a neighbour on one side only, or
   neighbours at different places, the user may have moved, however quickly, and nothing is
   guessed ([open-questions.md](../open-questions.md), "Estimating from one side"). An estimated
   photo keeps its zone; it is not re-read from the place.
