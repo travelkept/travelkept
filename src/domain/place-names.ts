@@ -3,8 +3,10 @@
  * "Placing photos", "Dealing with the to-do list", "Name places"; spec/features/map.md, "Editing a
  * place"). Asking the service is a provider's job; this decides what its answer means.
  */
+import { arrayIn, isObject, nonEmpty, parse } from "./assistant-answer";
 import type { TripContents } from "./import";
 import type { Log, Place, PlaceId, PoiCandidate } from "./model";
+import { localDate, wallClockAt, type LocalTime } from "./time";
 
 /**
  * A first rule, to tune on real trips (spec/open-questions.md, "When one nearby candidate is
@@ -34,8 +36,11 @@ export function chooseName(candidates: readonly PoiCandidate[]): NameChoice {
 /** An empty name is no name (spec/trip-format.md, "trip.json"). */
 const unnamed = (place: Place) => !place.name;
 
-/** Whether a place waits for a name: it has none and candidates to choose from. */
-export const awaitsName = (place: Place) => unnamed(place) && (place.candidates?.length ?? 0) > 0;
+/**
+ * Whether a place waits for a name: it has none, however it came to have none, with candidates to
+ * choose from or without.
+ */
+export const awaitsName = unnamed;
 
 /**
  * The places to name, in the order of their first visits. Worked out from the place, never recorded
@@ -77,12 +82,13 @@ export function placesMadeBy(before: TripContents, after: TripContents): Place[]
 }
 
 /**
- * Applies what the service found near places an import made. A place that already has a name is
- * never touched, so a name the user gave is never overwritten; one with a single clear candidate
- * takes its name and identifier; one with several keeps the nearest, unnamed; the point and the
- * source stay as the photos gave them.
+ * Applies what the service found near places: those an import made, or one the user asked to look
+ * up again. A place that already has a name is never touched, so a name the user gave is never
+ * overwritten; an unnamed one with a single clear candidate takes its name and identifier; one
+ * with several keeps the nearest, unnamed; one with none found stays as it was; the point and the
+ * source stay as they were.
  */
-export function nameImportedPlaces(contents: TripContents, found: ReadonlyMap<PlaceId, readonly PoiCandidate[]>): TripContents {
+export function applyLookups(contents: TripContents, found: ReadonlyMap<PlaceId, readonly PoiCandidate[]>): TripContents {
   const places = contents.places.map((place) => {
     const candidates = found.get(place.id);
     if (!candidates || !unnamed(place)) return place;
@@ -115,6 +121,119 @@ export function nameFromCandidate(contents: TripContents, placeId: PlaceId, prov
 /** The place without its candidates, which is how they are made absent rather than undefined. */
 function withoutCandidates(place: Place): Omit<Place, "candidates"> {
   return Object.fromEntries(Object.entries(place).filter(([k]) => k !== "candidates")) as Omit<Place, "candidates">;
+}
+
+/** A place to name, as the sheet for an assistant lists it. */
+export interface NameRow {
+  id: PlaceId;
+  lat: number;
+  lng: number;
+  /** The first visit holding photos, which is what the assistant is told about when. */
+  first: LocalTime;
+}
+
+/** The places to name with the point and first visit each is described by, in the order of `placesToName`. */
+export function nameRows(contents: TripContents): NameRow[] {
+  const withPhotos = new Set(contents.photos.map((p) => p.logId));
+  return placesToName(contents).flatMap((place) => {
+    const first = contents.logs.filter((l) => l.placeId === place.id && withPhotos.has(l.id)).sort(byTime)[0];
+    return first ? [{ id: place.id, lat: place.lat, lng: place.lng, first: first.time }] : [];
+  });
+}
+
+/** Four decimal places are about 10 metres: finer than photo coordinates can be trusted. */
+const rounded = (degrees: number) => degrees.toFixed(4);
+
+const two = (n: number) => String(n).padStart(2, "0");
+
+/** `2026-12-03 14:20`, in the visit's own zone. */
+function dateAndTime(time: LocalTime): string {
+  const w = wallClockAt(time.instant, time.zone);
+  return `${localDate(time)} ${two(w.hour)}:${two(w.minute)}`;
+}
+
+/**
+ * The text copied to an assistant: instructions, and one line per row. Unlike the list for finding
+ * points it holds coordinates and times, which the sheet says first; it holds nothing else from the
+ * trip, so every field added here is a privacy change.
+ */
+export function nameListText(rows: readonly NameRow[]): string {
+  const lines = rows.map((r) => `${r.id} | ${rounded(r.lat)}, ${rounded(r.lng)} | ${dateAndTime(r.first)}`);
+  return [
+    "Please say what place is at each point below, searching the web and maps. I only want names you found on a real page or map, so do not guess or invent any.",
+    "",
+    "Each line is: id | latitude, longitude | date and time. The point is rounded to about 10 metres, and the time is when I was there, so name the shop, restaurant, sight or station that would have been there then.",
+    "",
+    "Answer with a JSON array and nothing else, one object per line, one for each place, in this form:",
+    '{"id": "<the id>", "name": "<the name of the place>", "kind": "<what kind of place it is, in a few words>", "found": true, "source": "<the page or map the name came from>", "sure": true}',
+    'Use the id from the line. If you cannot find the place, answer with "name" null and "found" false: not found is a good answer, a guess is not. Set "sure" to false when you are not sure it is the right place.',
+    "",
+    ...lines,
+  ].join("\n");
+}
+
+export interface FoundName {
+  place: PlaceId;
+  name: string;
+  /** What kind of place the answer says it is; absent when it gave none. */
+  kind?: string;
+  source?: string;
+  sure: boolean;
+}
+
+export type NamesReading = { kind: "none" } | { kind: "read"; names: FoundName[]; notFound: number; unmatched: number };
+
+/** An object the app reads as an answer: names a place by id; rows have no names to match by. */
+const isAnswer = (v: unknown): v is Record<string, unknown> => isObject(v) && typeof v.id === "string";
+
+/**
+ * Reads what the user pasted or chose: an assistant's answer, tolerant of prose and fences around
+ * its array. An answer matches a row by its id only.
+ */
+export function readNames(text: string, rows: readonly NameRow[]): NamesReading {
+  const whole = parse(text.trim());
+  const answers = Array.isArray(whole) ? (whole as unknown[]) : arrayIn(text, isAnswer);
+  if (!answers || !answers.some(isAnswer)) return { kind: "none" };
+  const names: FoundName[] = [];
+  const seen = new Set<PlaceId>();
+  let notFound = 0;
+  let unmatched = 0;
+  for (const answer of answers.filter(isAnswer)) {
+    const row = rows.find((r) => r.id === answer.id);
+    if (!row) {
+      unmatched++;
+      continue;
+    }
+    // Of two answers for one row, the first counts.
+    if (seen.has(row.id)) continue;
+    seen.add(row.id);
+    const name = nonEmpty(answer.name);
+    if (answer.found === false || name === undefined) {
+      notFound++;
+      continue;
+    }
+    const kind = nonEmpty(answer.kind);
+    const source = nonEmpty(answer.source);
+    // A missing "sure" counts as sure: an assistant that does not say is not saying it doubts.
+    names.push({ place: row.id, name, ...(kind && { kind }), ...(source && { source }), sure: answer.sure !== false });
+  }
+  return { kind: "read", names, notFound, unmatched };
+}
+
+/**
+ * Names the places the user accepted, as a rename does: the point and source stay, the candidates
+ * and any provider identifier go, since the name is the user's own. A place that has a name by now
+ * is left alone, as the app never renames one.
+ */
+export function applyNames(contents: TripContents, accepted: readonly { place: PlaceId; name: string }[]): TripContents {
+  const names = new Map(accepted.map((a) => [a.place, a.name]));
+  const places = contents.places.map((place) => {
+    const name = names.get(place.id);
+    if (name === undefined || !unnamed(place)) return place;
+    const kept = Object.fromEntries(Object.entries(withoutCandidates(place)).filter(([k]) => k !== "providerId"));
+    return { ...(kept as Omit<Place, "candidates" | "providerId">), name };
+  });
+  return { ...contents, places };
 }
 
 /** Orders logs by instant, then by creation, then by id, as the timeline does. */

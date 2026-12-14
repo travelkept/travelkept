@@ -12,6 +12,9 @@ export { gcj02ToWgs84 } from "./gcj02";
 export { readPlaceInput, type PlaceInput } from "./map-links";
 export { searchBias, type MapView } from "./search-bias";
 export { importFrame, type ImportFrame } from "./import-frame";
-export { awaitsName, chooseName, isCloseEnough, nameFromCandidate, nameImportedPlaces, placesMadeBy, placesToName } from "./place-names";
+export {
+  applyLookups, applyNames, awaitsName, chooseName, isCloseEnough, nameFromCandidate, nameListText, nameRows, placesMadeBy, placesToName, readNames,
+  type FoundName, type NameRow, type NamesReading,
+} from "./place-names";
 export { cameraName, cameraTodos, cameras, correctClock, placeChange, suggestCorrection, type CameraSummary, type CameraTodo, type PlaceChange } from "./camera-clock";
 export { addLogToFind, applyFoundPoints, findListText, nearestPlace, placeRow, placesToFind, readFoundPoints, type FoundPoint, type FoundReading, type ToFindRow } from "./places-to-find";
