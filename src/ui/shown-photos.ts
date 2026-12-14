@@ -14,6 +14,8 @@ export interface ShownPhoto {
   id: PhotoId;
   url: string | undefined;
   time: LocalTime;
+  /** Whether the time came from the photo or from its file, which never stretches a card's range. */
+  timeSource: Photo["timeSource"];
   coords: PhotoCoords["kind"];
   estimated?: EstimateKind | undefined;
 }
@@ -23,7 +25,7 @@ export function photosByLog(photos: readonly Photo[], urls: PhotoUrls): Partial<
   const byLog: Partial<Record<LogId, ShownPhoto[]>> = {};
   const ordered = [...photos].sort((a, b) => a.time.instant - b.time.instant || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   for (const p of ordered) {
-    (byLog[p.logId] ??= []).push({ id: p.id, url: urls[p.id], time: p.time, coords: p.coords.kind, estimated: p.estimated });
+    (byLog[p.logId] ??= []).push({ id: p.id, url: urls[p.id], time: p.time, timeSource: p.timeSource, coords: p.coords.kind, estimated: p.estimated });
   }
   return byLog;
 }
