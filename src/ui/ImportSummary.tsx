@@ -90,6 +90,8 @@ export function ImportSummary({ outcome, locations, todo, onClose, onOpenTodo, o
           {aside.length > 0 && <p className="summary-aside">{aside.join(" · ")}</p>}
         </div>
         {rows.length > 0 && <SummaryRows rows={rows} />}
+        {/* Beside the photos it can place, not among the sheet's closing actions, which it would crowd. */}
+        {onImportHistory && <button type="button" className="secondary summary-history" onClick={onImportHistory}>Import location history</button>}
         {strippedCount > 0 && (
           // One plain paragraph, so the whole note reads as one text.
           <p className="summary-note">
@@ -134,7 +136,6 @@ export function ImportSummary({ outcome, locations, todo, onClose, onOpenTodo, o
         )}
         <div className="summary-actions">
           {todo > 0 && <button type="button" className="primary" onClick={onOpenTodo}>{`Open to-do list (${String(todo)})`}</button>}
-          {onImportHistory && <button type="button" className="secondary" onClick={onImportHistory}>Import location history</button>}
           <button type="button" className="secondary" onClick={onClose}>Close</button>
         </div>
       </section>

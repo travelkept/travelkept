@@ -157,9 +157,22 @@ async function importFromMenu(page: Page, file: FileToChoose): Promise<void> {
 }
 
 /** Creates the trip and imports the whole fixture set into it, closing the summary. */
-async function fixtureTrip(page: Page): Promise<void> {
+async function fixtureTrip(page: Page, summaryShot?: string): Promise<void> {
   await createTrip(page);
   await importFiles(page, fixturePaths());
+  if (summaryShot) {
+    await expect(historyButton(importSummary(page))).toBeVisible();
+    // Every button of the summary keeps its label on one line, however many it offers.
+    for (const button of await importSummary(page).getByRole("button").all()) {
+      const lines = await button.evaluate((el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+      });
+      expect(lines, await button.innerText()).toBe(1);
+    }
+    await shot(page, summaryShot);
+  }
   await importSummary(page).getByRole("button", { name: "Close" }).click();
   await expect(importSummary(page)).toHaveCount(0);
 }
@@ -209,7 +222,7 @@ const poiCalls = (page: Page) =>
 // ---- The main flow: the trip menu, a GPX track, the result, the marks ----
 
 test("imports a GPX track from the trip menu, placing the photos without a place where the track says", async ({ page }) => {
-  await fixtureTrip(page);
+  await fixtureTrip(page, "location-history-import-summary.png");
   const before = await todoCount(page);
   const poiBefore = (await poiCalls(page)).length;
 
