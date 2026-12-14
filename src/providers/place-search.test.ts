@@ -190,11 +190,27 @@ describe("photon", () => {
     expect([...(asked[0]?.searchParams.keys() ?? [])].some((k) => /key|token/i.test(k))).toBe(false);
   });
 
-  // "What is sent": the text, the point it is biased toward, and the language; nothing else.
-  it("sends nothing but the text, the language, how many to give, and the bias", async () => {
+  // "What is sent": the text, the point it is biased toward and how widely to weigh it, and the
+  // language; nothing else.
+  it("sends nothing but the text, the language, how many to give, and the bias and its reach", async () => {
     const { fetch, asked } = answering();
     await photon(fetch).search("清水寺", { bias: kyoto, language: "en" }, new AbortController().signal);
-    expect([...new Set(asked[0]?.searchParams.keys())].sort()).toEqual(["lang", "lat", "limit", "lon", "q"]);
+    expect([...new Set(asked[0]?.searchParams.keys())].sort()).toEqual(["lang", "lat", "limit", "lon", "q", "zoom"]);
+  });
+
+  it("sends no bias and no reach when there is no bias", async () => {
+    const { fetch, asked } = answering();
+    await photon(fetch).search("清水寺", { language: "en" }, new AbortController().signal);
+    expect([...new Set(asked[0]?.searchParams.keys())].sort()).toEqual(["lang", "limit", "q"]);
+  });
+
+  // "A near match comes first": "The service is also asked to weigh its bias over about that
+  // distance" (about 60 km; Photon's zoom 10), and gives more than is shown so near ones can be lifted.
+  it("asks Photon to weigh the bias over about a city's reach, and for more than is shown", async () => {
+    const { fetch, asked } = answering();
+    await photon(fetch).search("清水寺", { bias: kyoto, language: "en" }, new AbortController().signal);
+    expect(asked[0]?.searchParams.get("zoom")).toBe("10");
+    expect(Number(asked[0]?.searchParams.get("limit"))).toBeGreaterThan(7);
   });
 
   it("sends the text as typed and the bias as lat and lon", async () => {

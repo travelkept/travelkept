@@ -6,7 +6,7 @@ import type { LogId, PlaceId, TripId } from "./domain";
 import {
   browserUpdates, canDrawMap, canWorkInBackground, deviceLanguage, deviceStorageTop, deviceZone, isOnline, keepStorage, labelLanguages, noUpdates, photoLocations, readyUpdates, saveDownload, watchInstallOffers,
 } from "./platform";
-import { fakePlaceSearch, fakePointsOfInterest, fakeReverseGeocoder, openFreeMap, overpass, photon, photonReverse, photoWorkers, plainMap, zoneAt } from "./providers";
+import { fakePlaceSearch, fakePointsOfInterest, fakeReverseGeocoder, openFreeMap, overpass, photon, photonReverse, photoWorkers, plainMap, rankedSearch, zoneAt } from "./providers";
 import { TripStore, deviceFolder } from "./storage";
 import { App, errorReport, type MapSetup, type Start } from "./ui";
 
@@ -45,12 +45,14 @@ const map: MapSetup = {
 // The fakes are given up on after 3 seconds rather than Photon's 8, so the end-to-end tests of a
 // service that does not answer need not wait as long; longer than any answer they delay on purpose.
 const E2E_TIMEOUT_MS = 3000;
-const placeSearch = e2e ? fakePlaceSearch([], E2E_TIMEOUT_MS) : photon();
+const searchService = e2e ? fakePlaceSearch([], E2E_TIMEOUT_MS) : photon();
+// What the user is shown: the other Chinese script searched too, and results near the bias first.
+const placeSearch = rankedSearch(searchService);
 const reverseGeocoder = e2e ? fakeReverseGeocoder(undefined, E2E_TIMEOUT_MS) : photonReverse();
 // Points of interest, which name the places an import makes, are Overpass's, and in e2e mode a
 // fake the same way.
 const pointsOfInterest = e2e ? fakePointsOfInterest(E2E_TIMEOUT_MS) : overpass();
-if (e2e) Object.assign(window, { placeSearch, reverseGeocoder, pointsOfInterest });
+if (e2e) Object.assign(window, { placeSearch: searchService, reverseGeocoder, pointsOfInterest });
 
 // Photos are read and their copies written in background workers, so a large import keeps the
 // screen responding (spec/platform.md, "Work in the background"). A browser without them has the
