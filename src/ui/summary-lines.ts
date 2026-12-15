@@ -22,15 +22,17 @@ export function asideLines({ summary, notImported, readErrors, skipped }: Pick<I
  * What naming the new places came to, one line each (spec/features/photo-import.md, "After
  * import"): how many were named from nearby points of interest and how many are left to name, with
  * their photos, or
- * that the device was offline. A failed lookup is not a line: it is shown as an error, in full a
- * click away.
+ * that the device was offline, or that the service was busy or did not answer. A lookup that
+ * failed for another reason is not a line: it is shown as an error, in full a click away.
  */
-export function namingLines({ named, toName, toNamePhotos = 0, offline }: NamingOutcome): string[] {
+export function namingLines({ named, toName, toNamePhotos = 0, offline, busy }: NamingOutcome): string[] {
   const lines = [
     named > 0 && `Named ${String(named)} new ${plural(named, "place", "places")} from nearby points of interest`,
     // The photos too, in the unit of the to-do count beside it (spec/features/photo-import.md, "After import").
     toName > 0 && `${String(toName)} ${plural(toName, "place", "places")} to name · ${String(toNamePhotos)} ${plural(toNamePhotos, "photo", "photos")}`,
     offline === true && "You were offline, so new places were left unnamed",
+    // Not an error: the open trip looks again by itself ("Looking up names").
+    busy !== undefined && `The place-lookup service ${busy === "busy" ? "is busy" : "didn't answer"}, so the app will look again for the places left to name`,
   ];
   return lines.filter((l): l is string => l !== false);
 }
@@ -52,7 +54,7 @@ export function lookupTrouble(error: unknown): string {
  * A failed lookup is said in plain words, with where the places it left went.
  */
 export function namingFailures({ error, saveError, toName }: NamingOutcome): { what: string; error: unknown; said?: string }[] {
-  const where = toName > 0 ? " These places are on the to-do list under Name places. Try Look up again later." : "";
+  const where = toName > 0 ? " These places are on the to-do list under Name places." : "";
   return [
     ...(error !== undefined ? [{ what: "Couldn't look up place names", error, said: `Couldn't look up place names: ${lookupTrouble(error)}.${where}` }] : []),
     ...(saveError !== undefined ? [{ what: "Couldn't save the names of new places", error: saveError }] : []),

@@ -9,6 +9,9 @@
   --shift-ink: #9a3412;
   --shift-bg: #ffedd5;
   --current: #0d9488;
+  /* The orange of what waits for the user or for a retry: the to-do button, and the lookup line while it waits. */
+  --todo-bg: #fff7ed;
+  --todo-border: #fdba74;
   font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
   color: var(--ink);
 }
@@ -199,7 +202,7 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 
 /* The trip's actions, over the map: the to-do list and adding to the trip. */
 .trip-tools { position: absolute; z-index: 2; top: 76px; right: 12px; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
-.todo-button { min-height: 40px; padding: 0 14px; border: 1px solid #fdba74; border-radius: 20px; background: #fff7ed; color: var(--shift-ink); font-size: 13px; font-weight: 600; cursor: pointer; }
+.todo-button { min-height: 40px; padding: 0 14px; border: 1px solid var(--todo-border); border-radius: 20px; background: var(--todo-bg); color: var(--shift-ink); font-size: 13px; font-weight: 600; cursor: pointer; }
 .todo-button:disabled { cursor: default; opacity: 0.6; }
 .add-menu { display: flex; flex-direction: column; width: 220px; padding: 6px; border-radius: 12px; background: var(--surface); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18); }
 .add-menu button { min-height: 44px; padding: 0 12px; border: 0; border-radius: 8px; background: var(--surface); text-align: left; font-size: 14px; font-weight: 500; cursor: pointer; }
@@ -268,6 +271,14 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 .find-points, .group-button { align-self: flex-start; min-height: 40px; padding: 0 16px; }
 .todo-find-name { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
 .todo-why { font-size: 13px; line-height: 1.4; color: var(--muted); }
+/* Where looking up names stands, at the top of "Name places": grey while it looks or has no network, the to-do button's orange while it waits to look again. */
+.lookup-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: #f1f1ee; color: var(--ink); font-size: 13px; line-height: 1.4; }
+.lookup-line.waiting { border-color: var(--todo-border); background: var(--todo-bg); color: var(--shift-ink); }
+.lookup-line button { min-height: 32px; padding: 0 12px; }
+.lookup-spinner { flex-shrink: 0; width: 14px; height: 14px; box-sizing: border-box; border: 2px solid var(--line); border-top-color: var(--muted); border-radius: 50%; animation: lookup-spin 0.9s linear infinite; }
+@keyframes lookup-spin { to { transform: rotate(360deg); } }
+/* The note on the trip page that names were found, for a few seconds. */
+.found-note { position: absolute; z-index: 6; left: 50%; bottom: 24px; transform: translateX(-50%); max-width: calc(100% - 32px); box-sizing: border-box; margin: 0; padding: 10px 16px; border-radius: 20px; background: var(--ink); color: #fff; font-size: 14px; font-weight: 500; text-align: center; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25); }
 
 /* The summary an import opens with: a sheet from the bottom on a phone. */
 .scrim { position: fixed; z-index: 5; inset: 0; background: rgba(20, 24, 22, 0.35); }

@@ -20,7 +20,15 @@ export interface PointsOfInterest {
    * and with an error when the service fails or does not answer.
    */
   near(point: { lat: number; lng: number }, options: PoiOptions, signal: AbortSignal): Promise<PoiCandidate[]>;
+  /**
+   * `near` for up to 10 points in one ask (spec/features/map.md, "Asking for many places at once"):
+   * one list per point, in the order of `points`, each holding only what is near that point. The
+   * whole ask fails together, with the errors `near` fails with.
+   */
+  nearEach(points: { lat: number; lng: number }[], options: PoiOptions, signal: AbortSignal): Promise<PoiCandidate[][]>;
 }
+
+type Point = { lat: number; lng: number };
 
 const OVERPASS = "https://overpass-api.de/api/interpreter";
 /** The answers of a service too busy just now, worth asking again a little later. */
@@ -32,23 +40,29 @@ const KIND_KEYS = ["amenity", "tourism", "shop", "leisure", "historic"] as const
 /** Tags that make a thing one by their value: stations, which have no key of their own. */
 const KIND_TAGS = [["railway", "station"], ["public_transport", "station"]] as const;
 
+/** The statements for what is near a point and what it lies in; `area` names the set of areas. */
+function statements({ lat, lng }: Point, area: string): string[] {
+  const filters = [...KIND_KEYS.map((k) => `["${k}"]`), ...KIND_TAGS.map(([k, v]) => `["${k}"="${v}"]`)];
+  const near = filters.map((f) => `  nwr(around:${String(RADIUS_METERS)},${String(lat)},${String(lng)})["name"]${f};`);
+  const within = filters.map((f) => `  .${area}["name"]${f};`);
+  // `out tags geom` gives the shape of each way and relation, which the distance is measured to.
+  return ["(", ...near, ");", "out tags geom;", `is_in(${String(lat)},${String(lng)})->.${area};`, "(", ...within, ");", "out tags;"];
+}
+
 /**
  * One query for what is near and what the point lies in. Only the point and the distance are sent:
  * names are chosen on the device, so the query is the same in any language.
  */
-function query({ lat, lng }: { lat: number; lng: number }): string {
-  const filters = [...KIND_KEYS.map((k) => `["${k}"]`), ...KIND_TAGS.map(([k, v]) => `["${k}"="${v}"]`)];
-  const near = filters.map((f) => `  nwr(around:${String(RADIUS_METERS)},${String(lat)},${String(lng)})["name"]${f};`);
-  const within = filters.map((f) => `  area.here["name"]${f};`);
-  // `out tags geom` gives the shape of each way and relation, which the distance is measured to.
-  return [
-    "[out:json][timeout:8];",
-    "(", ...near, ");",
-    "out tags geom;",
-    `is_in(${String(lat)},${String(lng)})->.here;`,
-    "(", ...within, ");",
-    "out tags;",
-  ].join("\n");
+function query(point: Point): string {
+  return ["[out:json][timeout:8];", ...statements(point, "here")].join("\n");
+}
+
+/**
+ * One query for several points. Overpass echoes `make sep i=<k>; out;` back as an element, so the
+ * answer is split at those markers into what belongs to each point.
+ */
+function queryEach(points: Point[]): string {
+  return ["[out:json][timeout:25];", ...points.flatMap((p, k) => [`make sep i=${String(k)}; out;`, ...statements(p, `here${String(k)}`)])].join("\n");
 }
 
 type Json = Record<string, unknown>;
@@ -147,16 +161,19 @@ function objectId(type: unknown, id: number): string | undefined {
   return letter && `${letter}${String(id)}`;
 }
 
-/**
- * The candidates in Overpass's answer. The answer comes from outside the app, so its shape is
- * checked, not trusted; an answer that says its query failed on Overpass's side is a failure, not
- * what had been found by then.
- */
-function candidatesIn(body: unknown, point: { lat: number; lng: number }, language: string): PoiCandidate[] {
+/** The elements of Overpass's answer. It comes from outside the app, so its shape is checked, not trusted. */
+function elementsIn(body: unknown): unknown[] {
   if (!isObject(body) || !Array.isArray(body.elements)) throw new Error("Overpass's answer has no list of elements");
-  if (typeof body.remark === "string") throw new Error(`Overpass: ${body.remark}`);
+  // An answer that says its query failed on Overpass's side is a failure, not what had been found by
+  // then. The remark is Overpass's own long English text, so it is not kept (map.md, "A busy service").
+  if (typeof body.remark === "string") throw new Error("Overpass couldn't finish the search");
+  return body.elements as unknown[];
+}
+
+/** The candidates among `elements`, measured from `point`. */
+function candidatesIn(elements: unknown[], point: Point, language: string): PoiCandidate[] {
   const found = new Map<string, PoiCandidate>();
-  for (const element of body.elements as unknown[]) {
+  for (const element of elements) {
     if (!isObject(element) || !isObject(element.tags) || !finite(element.id)) continue;
     const kind = kindOf(element.tags);
     const name = nameIn(element.tags, language);
@@ -171,6 +188,24 @@ function candidatesIn(body: unknown, point: { lat: number; lng: number }, langua
     if (!seen || meters < seen.distanceMeters) found.set(providerId, { name, tag: kind, distanceMeters: meters, providerId });
   }
   return [...found.values()];
+}
+
+/** The elements after each marker `make sep i=<k>`, up to the next: one list per point. */
+function splitByMarker(elements: unknown[], count: number): unknown[][] {
+  const parts: (unknown[] | undefined)[] = Array.from({ length: count }, () => undefined);
+  let current: unknown[] | undefined;
+  for (const element of elements) {
+    if (isObject(element) && element.type === "sep" && isObject(element.tags)) {
+      const k = Number(element.tags.i);
+      current = Number.isInteger(k) && k >= 0 && k < count ? (parts[k] = []) : undefined;
+    } else current?.push(element);
+  }
+  // A place with no marker cannot be told from one with nothing near, and a silent "nothing found"
+  // would end its lookup, so the answer is a failure.
+  return parts.map((part) => {
+    if (part === undefined) throw new Error("Overpass's answer is missing a place's marker");
+    return part;
+  });
 }
 
 /** How hard to try a busy service before giving up (spec/features/map.md, "A busy service"). */
@@ -216,37 +251,45 @@ function retryAfterMs(response: Response): number | undefined {
  * can answer for it.
  */
 export function overpass(send: typeof globalThis.fetch = fetch, timeoutMs = SERVICE_TIMEOUT_MS, retry: Retry = RETRY): PointsOfInterest {
+  /** Asks `data` until it is answered or given up on, and returns the answer's elements. */
+  async function ask(data: string, signal: AbortSignal): Promise<unknown[]> {
+    for (let attempt = 0; ; attempt++) {
+      // The answer is read within the same time, so a body that never ends is given up on too.
+      const answer = await giveUpAfter("Overpass", timeoutMs, signal, async (giveUp) => {
+        const response = await send(OVERPASS, { method: "POST", body: new URLSearchParams({ data }), signal: giveUp });
+        // What the service wrote on failure is never read: it is long, in English, and says nothing to act on.
+        return response.ok
+          ? { ok: true as const, body: (await response.json()) as unknown }
+          : { ok: false as const, status: response.status, retryAfter: retryAfterMs(response) };
+      });
+      if (answer.ok) return elementsIn(answer.body);
+      if (!BUSY.has(answer.status)) throw new Error(`Overpass answered ${String(answer.status)}`);
+      const pause = answer.retryAfter ?? retry.backoffMs[attempt];
+      if (attempt >= retry.backoffMs.length || pause === undefined || pause > retry.mostWaitMs) throw new BusyError("Overpass is busy");
+      await wait(pause, signal);
+    }
+  }
   return {
     async near(point, options, signal) {
-      const failures: string[] = [];
-      for (let attempt = 0; ; attempt++) {
-        // The answer is read within the same time, so a body that never ends is given up on too.
-        const answer = await giveUpAfter("Overpass", timeoutMs, signal, async (giveUp) => {
-          const response = await send(OVERPASS, { method: "POST", body: new URLSearchParams({ data: query(point) }), signal: giveUp });
-          return response.ok
-            ? { ok: true as const, body: (await response.json()) as unknown }
-            : { ok: false as const, status: response.status, text: (await response.text()).slice(0, 200), retryAfter: retryAfterMs(response) };
-        });
-        if (answer.ok) return candidatesIn(answer.body, point, options.language);
-        const said = `Overpass answered ${String(answer.status)}: ${answer.text}`;
-        if (!BUSY.has(answer.status)) throw new Error(said);
-        failures.push(said);
-        const pause = answer.retryAfter ?? retry.backoffMs[attempt];
-        if (attempt >= retry.backoffMs.length || pause === undefined || pause > retry.mostWaitMs) throw new BusyError(failures.join("; then "));
-        await wait(pause, signal);
-      }
+      return candidatesIn(await ask(query(point), signal), point, options.language);
+    },
+    async nearEach(points, options, signal) {
+      const parts = splitByMarker(await ask(queryEach(points), signal), points.length);
+      return points.map((point, k) => candidatesIn(parts[k] ?? [], point, options.language));
     },
   };
 }
 
 interface FakePointsOfInterest extends PointsOfInterest {
-  /** Every ask made, in order. */
-  readonly calls: readonly { point: { lat: number; lng: number }; options: PoiOptions }[];
+  /** Every ask made, in order, with all the points it carried. */
+  readonly calls: readonly { points: Point[]; options: PoiOptions }[];
   /**
-   * What every later ask finds, answered `afterMs` later. Each ask keeps what was set when it was
-   * made, so a test can make an older one answer after a newer one.
+   * What every later ask finds for each of its points: the same candidates for all, or a function
+   * of the point; one that throws rejects the whole ask, as one Overpass query fails together.
+   * Answered `afterMs` later. Each ask keeps what was set when it was made, so a test can make an
+   * older one answer after a newer one.
    */
-  answer(candidates: PoiCandidate[], afterMs?: number): void;
+  answer(found: PoiCandidate[] | ((point: Point) => PoiCandidate[]), afterMs?: number): void;
   /** Every later ask rejects with it; undefined undoes that. */
   fail(error: Error | undefined): void;
 }
@@ -257,35 +300,44 @@ interface FakePointsOfInterest extends PointsOfInterest {
  * still rejects, as a real one would.
  */
 export function fakePointsOfInterest(timeoutMs = SERVICE_TIMEOUT_MS): FakePointsOfInterest {
-  let answer = { candidates: [] as PoiCandidate[], afterMs: 0 };
+  let answer: { found: PoiCandidate[] | ((point: Point) => PoiCandidate[]); afterMs: number } = { found: [], afterMs: 0 };
   let failure: Error | undefined;
-  const calls: { point: { lat: number; lng: number }; options: PoiOptions }[] = [];
+  const calls: { points: Point[]; options: PoiOptions }[] = [];
+  function askEach(points: Point[], options: PoiOptions, outer: AbortSignal): Promise<PoiCandidate[][]> {
+    calls.push({ points: points.map((p) => ({ lat: p.lat, lng: p.lng })), options });
+    const given = answer, failing = failure;
+    // Given up on as the real one is, so a test can make the service seem not to answer.
+    return giveUpAfter("The lookup", timeoutMs, outer, (signal) => new Promise<PoiCandidate[][]>((resolve, reject) => {
+      const aborted = () => { reject(new DOMException("The lookup was aborted.", "AbortError")); };
+      if (signal.aborted) {
+        aborted();
+        return;
+      }
+      signal.addEventListener("abort", aborted, { once: true });
+      setTimeout(() => {
+        signal.removeEventListener("abort", aborted);
+        if (signal.aborted) return;
+        try {
+          if (failing) throw failing;
+          const { found } = given;
+          resolve(points.map((p) => (typeof found === "function" ? found(p) : found).map((c) => ({ ...c }))));
+        } catch (error) {
+          reject(error instanceof Error ? error : new Error(String(error)));
+        }
+      }, given.afterMs);
+    }));
+  }
   return {
     calls,
-    answer(candidates, afterMs = 0) {
-      answer = { candidates: [...candidates], afterMs };
+    answer(found, afterMs = 0) {
+      answer = { found: typeof found === "function" ? found : [...found], afterMs };
     },
     fail(error) {
       failure = error;
     },
-    near(point, options, outer) {
-      calls.push({ point: { lat: point.lat, lng: point.lng }, options });
-      const given = answer, failing = failure;
-      // Given up on as the real one is, so a test can make the service seem not to answer.
-      return giveUpAfter("The lookup", timeoutMs, outer, (signal) => new Promise<PoiCandidate[]>((resolve, reject) => {
-        const aborted = () => { reject(new DOMException("The lookup was aborted.", "AbortError")); };
-        if (signal.aborted) {
-          aborted();
-          return;
-        }
-        signal.addEventListener("abort", aborted, { once: true });
-        setTimeout(() => {
-          signal.removeEventListener("abort", aborted);
-          if (signal.aborted) return;
-          if (failing) reject(failing);
-          else resolve(given.candidates.map((c) => ({ ...c })));
-        }, given.afterMs);
-      }));
+    async near(point, options, signal) {
+      return (await askEach([point], options, signal))[0] ?? [];
     },
+    nearEach: askEach,
   };
 }
