@@ -343,7 +343,7 @@ describe("placesToName and logs with a title of their own", () => {
       fc.property(
         fc.array(fc.record({ at: fc.constantFrom(0, 1, 2), titled: fc.boolean(), photos: fc.boolean() }), { maxLength: 8 }),
         (specs) => {
-          const logs = specs.map((s, i) => log(`l${String(i)}`, 8 + i, { placeId: places[s.at]?.id, ...(s.titled ? { title: `Title ${String(i)}` } : {}) }));
+          const logs = specs.map((s, i) => { const at = places[s.at]; return log(`l${String(i)}`, 8 + i, { ...(at && { placeId: at.id }), ...(s.titled ? { title: `Title ${String(i)}` } : {}) }); });
           const photos = specs.flatMap((s, i) => (s.photos ? [photo(`l${String(i)}`, 8 + i)] : []));
           const expected = places.filter((p) => p.name === undefined && specs.some((s) => places[s.at] === p && s.photos && !s.titled));
           expect(ids(placesToName(trip(places, logs, photos))).sort()).toEqual(ids(expected).sort());

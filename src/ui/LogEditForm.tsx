@@ -2,7 +2,7 @@ import { useId, useLayoutEffect, useRef, useState } from "react";
 import { photoOf, placeChoices, timeline, type PhotoId, type TripContents } from "../domain";
 import type { ReadPhoto } from "../providers";
 import { addedLine } from "./added-lines";
-import { draftPlace, followingPhotos, photosLeft, timeIsSet, withAdded, withPlace, withTimeInputs, type AddedPhoto, type Draft, type RejectedFile } from "./edit-draft";
+import { draftPlace, draftPlaceholder, followingPhotos, photosLeft, timeIsSet, withAdded, withPlace, withTimeInputs, type AddedPhoto, type Draft, type RejectedFile } from "./edit-draft";
 import { errorReport, type ErrorReport } from "./ErrorNotice";
 import { formatTime } from "./format";
 import type { Card } from "./log-parts";
@@ -43,7 +43,7 @@ export function LogEditForm({ card, contents, draft, update, picking, asking, sa
   const log = card.entry.log;
   const [dialog, setDialog] = useState<Dialogs>();
   const [selected, setSelected] = useState<ReadonlySet<PhotoId>>(new Set());
-  const [dateId, timeId, descriptionId] = [useId(), useId(), useId()];
+  const [titleId, dateId, timeId, descriptionId] = [useId(), useId(), useId(), useId()];
   const picker = useRef<HTMLInputElement>(null);
 
   // Escape closes the form's own dialog first, which closes itself; with none open it cancels.
@@ -90,6 +90,12 @@ export function LogEditForm({ card, contents, draft, update, picking, asking, sa
 
   return (
     <div className="edit-form">
+      <div className="field">
+        <label className="field-label" htmlFor={titleId}>Title</label>
+        <input id={titleId} type="text" className="title-input" value={draft.title} placeholder={draftPlaceholder(draft, log, contents)} onChange={(e) => { const title = e.target.value; update((d) => ({ ...d, title })); }} />
+        <p className="field-note">Shown instead of the place's name. Leave empty to use it.</p>
+      </div>
+
       <div className="field">
         <div className="when-inputs">
           <div>

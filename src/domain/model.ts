@@ -85,6 +85,8 @@ export interface Log {
    * (spec/concepts.md, "Invariants"). Giving the log a place drops it.
    */
   toFind?: PlaceToFind;
+  /** The log's own title, shown instead of its place's name (spec/features/timeline.md, "Logs in the timeline"); absent when empty. */
+  title?: string;
   description?: string;
   /** Why the import left the log for the user to look at; absent when nothing is left. */
   todo?: TodoReason[];

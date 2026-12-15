@@ -43,15 +43,22 @@ const unnamed = (place: Place) => !place.name;
 export const awaitsName = unnamed;
 
 /**
+ * Whether a log counts for a place to name: it holds photos and has no title of its own, since a
+ * log the user titled already says what it was (spec/features/photo-import.md, "Name places").
+ * Marks, counts, rows and first visits all ask this, so they agree.
+ */
+export const countsForNaming = (log: Pick<Log, "title">, hasPhotos: boolean): boolean => hasPhotos && !log.title;
+
+/**
  * The places to name, in the order of their first visits. Worked out from the place, never recorded
- * on its logs: only logs holding photos count, so a place with none at it is not listed, and once a
+ * on its logs: only logs holding photos and without a title of their own count, so a place with none at it is not listed, and once a
  * place has a name its candidates are ignored, whatever left them there.
  */
 export function placesToName(contents: Pick<TripContents, "places" | "logs"> & { photos: readonly Pick<Photo, "logId">[] }): Place[] {
   const withPhotos = new Set(contents.photos.map((p) => p.logId));
   const firstVisit = new Map<PlaceId, Log>();
   for (const log of contents.logs) {
-    if (log.placeId === undefined || !withPhotos.has(log.id)) continue;
+    if (log.placeId === undefined || !countsForNaming(log, withPhotos.has(log.id))) continue;
     const seen = firstVisit.get(log.placeId);
     if (!seen || byTime(log, seen) < 0) firstVisit.set(log.placeId, log);
   }
@@ -136,7 +143,7 @@ export interface NameRow {
 export function nameRows(contents: TripContents): NameRow[] {
   const withPhotos = new Set(contents.photos.map((p) => p.logId));
   return placesToName(contents).flatMap((place) => {
-    const first = contents.logs.filter((l) => l.placeId === place.id && withPhotos.has(l.id)).sort(byTime)[0];
+    const first = contents.logs.filter((l) => l.placeId === place.id && countsForNaming(l, withPhotos.has(l.id))).sort(byTime)[0];
     return first ? [{ id: place.id, lat: place.lat, lng: place.lng, first: first.time }] : [];
   });
 }

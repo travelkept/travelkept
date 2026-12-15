@@ -322,9 +322,9 @@ export class Plan {
 
   /** Whether the user has decided nothing in `log`: no description, no time, place or photos set by hand. */
   private static undealt(log: Log): boolean {
-    // A log with a description or any mark of the user's own holds what they decided
+    // A log with a description, a title or any mark of the user's own holds what they decided
     // (spec/concepts.md, "Invariants"); none gives up photos.
-    return !log.description && !log.timeSetByUser && !log.placeSetByUser && !log.photosSetByUser;
+    return !log.description && !log.title && !log.timeSetByUser && !log.placeSetByUser && !log.photosSetByUser;
   }
 
   /** Whether `p` is a photo an earlier import left unplaced, in a log the user has not dealt with. */

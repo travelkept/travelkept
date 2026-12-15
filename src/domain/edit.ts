@@ -19,6 +19,8 @@ export interface LogEdit {
   place: { kind: "kept" } | PlaceChoice;
   /** Renames the place the log ends up at; an empty name leaves it unnamed. */
   placeName?: { name: string | undefined };
+  /** The log's own title as typed; blank, or none typed, leaves the log without one. Left alone when absent. */
+  title?: string;
   description?: string;
   /** Photos of this log to move, each group to an existing log or to a new one at the log's place. */
   moves: { photoIds: PhotoId[]; to: { kind: "log"; id: LogId } | { kind: "new" } }[];
@@ -115,6 +117,13 @@ export function editLog(contents: TripContents, edit: LogEdit, ids: { newPlace: 
   if (edit.description !== undefined && edit.description !== (source.description ?? "")) {
     const rest = omit(next, "description");
     next = edit.description === "" ? rest : { ...rest, description: edit.description };
+  }
+  if (edit.title !== undefined) {
+    const title = edit.title.trim();
+    if (title !== (source.title ?? "")) {
+      const rest = omit(next, "title");
+      next = title === "" ? rest : { ...rest, title };
+    }
   }
   if (edit.time.kind === "user") next = { ...withoutReason(next, "time-from-file"), time: edit.time.time, timeSetByUser: true };
   if (edit.time.kind === "photos") {

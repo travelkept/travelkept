@@ -161,6 +161,8 @@ test("gives a log at an unnamed point a title of its own, shown alone in place o
   await expect(card(page, "ride")).toContainText("捷運上");
   await expect(card(page, "ride")).not.toContainText(metroName);
   if (onPhone()) {
+    // Save closes the phone's sheet (timeline.md, "Layers"); open it again to read it.
+    await card(page, "ride").click();
     const sheet = surface(page, "ride", "捷運上");
     await expect(sheet).toBeVisible();
     await expect(sheet).not.toContainText(metroName);
