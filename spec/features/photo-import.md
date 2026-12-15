@@ -354,8 +354,8 @@ where the list is for reading, and all of it waits while the trip has work runni
   - **Looking up names** (the user's decision, December 2026, after the points-of-interest
     service kept answering "at capacity" on a real trip). The places to look up are the unnamed
     places owed a lookup: those an import or a location history import made and could not ask
-    about, offline or because the ask was busy, did not answer or failed; a point picked on the
-    map and saved without a name; and an unnamed place the user moved, whose candidates were
+    about, offline or because the ask was busy, did not answer or failed, or whose names could not
+    be saved; a point picked on the map and saved without a name; and an unnamed place the user moved, whose candidates were
     dropped. The mark is saved with the place ([trip-format.md](../trip-format.md), "trip.json")
     and clears once a lookup answers for it, whatever it found, or the place gets a name. A name
     the user cleared, and a point made from location history while moving
@@ -363,7 +363,8 @@ where the list is for reading, and all of it waits while the trip has work runni
     the user or the app chose to leave unnamed; those rows are for "Type a name" or the
     assistant (the user's decision, December 2026). Places saved before the mark existed carry
     none and are not looked up: the app cannot tell a place from a photo stay from one made while
-    moving. The app looks them up all at once, never one row at a time, in as few
+    moving. Only places on the list are looked up and counted: an owed place with no photos at it
+    keeps its mark until photos are at it. The app looks them up all at once, never one row at a time, in as few
     asks of the service as it can ([map.md](map.md), "Asking for many places at once"), and
     applies each answer by the import's rule ("Placing photos"): one candidate within 30 m names
     the place and gives it the candidate's provider identifier, keeping its source (a point
@@ -396,7 +397,8 @@ where the list is for reading, and all of it waits while the trip has work runni
       list. "Found" counts the places named since the schedule began (when the trip opened, the
       device came back online or "Look again now" was pressed), "left" the places still to look
       up; a place that was given candidates is neither, as its row now offers them;
-    - offline: "No network, will look again when connected"; the rows say "Waiting for network".
+    - offline, before or during an ask: "No network, will look again when connected"; the rows
+      say "Waiting for network". A network lost during an ask is not an error.
     A busy service, or one that does not answer, is never shown as an error.
     When a lookup ends with nothing left to look up, the bar goes; when the schedule named
     places, a short note on the trip page, whether or not the list is open, says so for a few
