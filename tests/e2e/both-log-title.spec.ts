@@ -151,6 +151,7 @@ test("gives a log at an unnamed point a title of its own, shown alone in place o
   const dateBox = await dateField(form).boundingBox();
   expect(titleBox && dateBox && titleBox.y + titleBox.height <= dateBox.y).toBe(true);
 
+  await shot(page, "log-title-placeholder.png");
   // The form's heading follows what is typed.
   await titleField(form).fill("捷運上");
   await expect(onPhone() ? page.getByRole("dialog").getByRole("heading", { level: 2 }) : card(page, "ride").locator(".card-title")).toHaveText("捷運上");
@@ -179,6 +180,7 @@ test("gives a log at an unnamed point a title of its own, shown alone in place o
   await expect(card(page, "ride")).not.toContainText("To do");
   await expect(todoButton(page)).toHaveText("To do · 4");
   await expect.poll(async () => (await savedTitle(page, "ride"))?.title).toBe("捷運上");
+  if (!onPhone()) await card(page, "ride").evaluate((el) => { el.scrollIntoView({ block: "center" }); });
   await shot(page, "log-title-card.png");
 
   if (!onPhone()) {
