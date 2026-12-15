@@ -2,10 +2,14 @@ import { useEffect, useLayoutEffect, useRef } from "react";
 
 /**
  * What can be open over the trip page, lowest first (spec/features/timeline.md, "Layout", the
- * paragraph on the back button): a phone's sheet or the choosing of logs to merge, an edit form or
- * a merge's confirmation, the photo viewer.
+ * paragraphs on the back button): the to-do list, a phone's sheet or the choosing of logs to merge,
+ * an edit form or a merge's confirmation, the photo viewer, a camera clock's dialog, an assistant's
+ * sheet, a point being picked.
  */
-export type Layer = "sheet" | "merge" | "form" | "confirm" | "viewer";
+export type Layer = PageLayer | "sheet" | "merge" | "form" | "confirm" | "viewer" | "pick";
+
+/** The layers the trip page holds rather than its screen: the to-do list, a camera clock's dialog, an assistant's sheet. */
+export type PageLayer = "todo" | "clock" | "assistant";
 
 /** How many layer entries sit above the trip's own entry in the history, as the current entry says. */
 function layerDepth(): number {

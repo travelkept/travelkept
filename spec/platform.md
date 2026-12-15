@@ -80,8 +80,8 @@ browser on Android cannot do, and for saving files, which the app's own page can
 - **What it is.** One screen showing the live site full screen, with no browser bar. Pages of the
   site stay in the app. Links to other sites, such as map attribution and place links, open in
   the phone's browser. The back button goes back within the app and closes it at the trip list.
-  On a trip, what is open closes first, one layer at a time: the photo viewer, an edit form, the
-  log's sheet ([timeline.md](features/timeline.md), "Layout"). The page adds a history step for
+  On a trip, what is open closes first, one layer at a time, such as the photo viewer, an edit form, the
+  log's sheet, then the to-do list ([timeline.md](features/timeline.md), "Layout"). The page adds a history step for
   each layer it opens, and the app's back walks the page's history, so the app itself needs
   nothing more.
 - **How it is installed and updated.** It is a file downloaded from the repository's Releases

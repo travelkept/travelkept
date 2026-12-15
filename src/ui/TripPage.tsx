@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   addLogToFind, addPlaceLog, applyFoundPoints, applyLookups, applyNames, canMerge, cameraTodos, cameras, confirmEstimates, correctClock, importFrame, confirmTime, editLog, logsAtPlace, mergeLogs, nameFromCandidate, placeLog, placeRow, placesToFind, placesToName, regroupUnplaced, renamePlace, timeline,
   type ImportFrame, type LogEdit, type LogId, type Photo, type PhotoId, type PlaceChoice, type PlaceId, type TripContents, type Zone,
@@ -14,6 +14,7 @@ import type { DroppedFiles } from "./dropped-files";
 import { errorReport, type ErrorReport } from "./ErrorNotice";
 import { FindPoints, type AcceptedName, type AcceptedPoint } from "./FindPoints";
 import { exportFileName } from "./format";
+import type { PageLayer } from "./history-layers";
 import { HistorySummary } from "./HistorySummary";
 import { ImportSummary } from "./ImportSummary";
 import { InstallDialog, useInstallHint } from "./Install";
@@ -104,6 +105,37 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
   const [clocks, setClocks] = useState<{ kind: "list" } | { kind: "correct"; camera: string } | undefined>();
   // The import's summary opens the to-do list for a camera that was not on it before the import.
   const [newCamera, setNewCamera] = useState(false);
+  // What the to-do list opened in its place (an edit form, an assistant's sheet) is open, and the
+  // list waits behind it, its step of history kept: back from it returns to the list, any other
+  // way of closing it leaves the list closed (spec/features/timeline.md, "Layout").
+  const [todoBehind, setTodoBehind] = useState(false);
+  const inFront = editing || choosing || finding;
+  const seenInFront = useRef(false);
+  const closedByBack = useRef(false);
+  useEffect(() => {
+    if (!todoBehind) return;
+    // The form opens a render after the list hides, so the list waits until it has been seen.
+    if (inFront) {
+      seenInFront.current = true;
+      return;
+    }
+    if (!seenInFront.current) return;
+    setTodoBehind(false);
+    if (closedByBack.current) setShowTodo(true);
+    else setLocations(undefined);
+  }, [todoBehind, inFront]);
+  const putTodoBehind = () => {
+    seenInFront.current = false;
+    closedByBack.current = false;
+    setShowTodo(false);
+    setTodoBehind(true);
+  };
+  // The assistant's sheet closed itself while the back button asked it to, as its Escape would.
+  const sheetClosed = useRef(false);
+  const closeSheet = useCallback(() => {
+    sheetClosed.current = true;
+    setSheet(undefined);
+  }, []);
   const picker = useRef<HTMLInputElement>(null);
   const historyPicker = useRef<HTMLInputElement>(null);
 
@@ -412,6 +444,31 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
     </button>
   );
 
+  // The back button on the page's own layers (spec/features/timeline.md, "Layout").
+  const closeLayer = (layer: PageLayer): boolean => {
+    switch (layer) {
+      case "todo":
+        // A dialog over the list, such as its "Choose a place", closes first, as Escape closes it.
+        // It is placed on the page itself, so it is found as any modal dialog open there.
+        if (document.querySelector("[role='dialog'][aria-modal='true']")) {
+          escape();
+          return false;
+        }
+        setShowTodo(false);
+        setTodoBehind(false);
+        setLocations(undefined);
+        return true;
+      case "clock":
+        setClocks(undefined);
+        return true;
+      case "assistant": {
+        const closed = escapeCloses(sheetClosed);
+        if (closed) closedByBack.current = true;
+        return closed;
+      }
+    }
+  };
+
   // Shown once the device has said what it lets the import know, since the list's words for a
   // removed location depend on it.
   const panel = progress ? <ImportProgress stage={progress} /> : showTodo && locations ? (controls: ScreenControls) => (
@@ -433,13 +490,11 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
         onPlaceRow: (rowId: LogId, choice: PlaceChoice) => { void persist((c) => placeRow(c, rowId, choice, services.newIds().place), "Couldn't save the place"); },
         onLookUp: lookUp,
         onNamePlaces: () => {
-          setShowTodo(false);
-          setLocations(undefined);
+          putTodoBehind();
           setSheet("name");
         },
         onFindPoints: () => {
-          setShowTodo(false);
-          setLocations(undefined);
+          putTodoBehind();
           setSheet("find");
         },
         onConfirmTime: (logId) => { void persist((c) => confirmTime(c, logId), "Couldn't save the change"); },
@@ -449,8 +504,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
         onClockIsRight: (camera) => { void persist((c) => correctClock(c, camera, 0, Date.now()), "Couldn't save the change"); },
         onImportHistory: () => { historyPicker.current?.click(); },
         onEditLog: (logId) => {
-          setShowTodo(false);
-          setLocations(undefined);
+          putTodoBehind();
           controls.startEdit(logId);
         },
       }}
@@ -466,6 +520,12 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
         menu={menu}
         panel={panel}
         back={back}
+        layers={{
+          below: showTodo || todoBehind ? ["todo"] : [],
+          above: [...clocks ? ["clock" as const] : [], ...sheet ? ["assistant" as const] : []],
+          close: closeLayer,
+          onBackClosed: () => { closedByBack.current = true; },
+        }}
         add={add}
         edit={{ contents, waiting: working || addingPlace !== undefined || finding, onSave: saveEdit, readPhoto: services.readPhoto, makeUrl: (blob) => urls.make(blob), onError, onEditing: setEditing }}
         rename={{ onRename: setRenaming, waiting: working || finding }}
@@ -494,9 +554,9 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
             onClose={() => { setAddingPlace(undefined); }}
           />
         ) : sheet === "find" ? (controls) => (
-          <FindPoints mode="find" contents={contents} controls={controls} working={working} onApply={applyPoints} onClose={() => { setSheet(undefined); }} />
+          <FindPoints mode="find" contents={contents} controls={controls} working={working} onApply={applyPoints} onClose={closeSheet} />
         ) : sheet === "name" ? (controls) => (
-          <FindPoints mode="name" contents={contents} controls={controls} working={working} onApply={applyNamed} onClose={() => { setSheet(undefined); }} />
+          <FindPoints mode="name" contents={contents} controls={controls} working={working} onApply={applyNamed} onClose={closeSheet} />
         ) : undefined}
         // As "Add a place" from the add menu: not while other work runs or the panel is open, where
         // the preview is dragged instead (spec/features/map.md, "Adding a place on the map").
@@ -568,6 +628,18 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
       )}
     </>
   );
+}
+
+/** Presses Escape for the back button, so what is open answers it as it answers the key. */
+function escape(): void {
+  document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+}
+
+/** Presses Escape and says whether that closed what sets `closed` when it closes. */
+function escapeCloses(closed: { current: boolean }): boolean {
+  closed.current = false;
+  escape();
+  return closed.current;
 }
 
 /** A zone as the optional field of an accepted point: nothing when the browser does not know the zone. */
