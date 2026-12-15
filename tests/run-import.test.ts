@@ -339,10 +339,13 @@ describe("runImport reading a few files at once", () => {
 //   language: string                    // the device's, "en-GB"
 //   onNaming?: () => void               // said once, when names start being looked up
 // ImportOutcome gains:
-//   naming: { named: number; toName: number; offline?: true; error?: unknown }
-// where `named` counts the new places named from a point of interest, `toName` those left with
-// candidates to choose from, `offline` says nothing was asked for being offline, and `error` is
-// what the lookup failed with.
+//   naming: { named: number; toName: number; toNamePhotos?: number; offline?: true; error?: unknown; saveError?: unknown }
+// where `named` counts the new places named from a point of interest, `toName` every new place
+// left without a name (with candidates, with none, not asked about, or named but not saved) and
+// `toNamePhotos` the photos at those places, `offline` says nothing was asked for being offline,
+// and `error` is what the lookup failed with ("After import": "every new place left without a
+// name counts, whether it had candidates, none, or was not asked about, or its name was found but
+// could not be saved; a place the import reused that still has no name is not counted here").
 
 const spotA = { lat: 25.0333, lng: 121.5 };
 const spotB = { lat: 25.0667, lng: 121.5 };
@@ -428,18 +431,29 @@ describe("runImport naming the places it made", () => {
     expect(await savedContents()).toEqual(outcome.contents);
   });
 
-  it("leaves a place with no candidates unnamed and counts it nowhere", async () => {
+  it("leaves a place with no candidates unnamed and counts it to name, with its photos", async () => {
     const { store, savedContents } = await seededStore();
     const { poi } = answeringByPoint([]);
     const { files, readPhoto } = photoFiles(twoSpots);
 
     const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => true, language: "en-GB" });
 
-    expect(outcome.naming).toEqual({ named: 0, toName: 0 });
+    expect(outcome.naming).toEqual({ named: 0, toName: 2, toNamePhotos: 2 });
     for (const p of (await savedContents()).places) {
       expect(p.name).toBeUndefined();
       expect(p.candidates ?? []).toEqual([]);
     }
+  });
+
+  it("counts the photos of every new place left to name, with candidates or none", async () => {
+    const { store } = await seededStore();
+    const { poi } = answeringByPoint([{ at: spotA, found: [ximen, fongDa] }]);
+    const { files, readPhoto } = photoFiles({ "a1.jpg": readingAt("a", 10, spotA), "a2.jpg": { ...readingAt("e", 10, spotA), capturedAt: { year: 2026, month: 10, day: 1, hour: 10, minute: 5, second: 0 } }, "b.jpg": readingAt("b", 16, spotB) });
+
+    const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => true, language: "en-GB" });
+
+    expect(outcome.contents.places).toHaveLength(2);
+    expect(outcome.naming).toEqual({ named: 0, toName: 2, toNamePhotos: 3 });
   });
 
   // "Choosing photos": "then "Naming places…" while names are looked up for the new places".
@@ -469,7 +483,8 @@ describe("runImport naming the places it made", () => {
 
     expect(calls).toEqual([]);
     expect(naming).toBe(0);
-    expect(outcome.naming).toEqual({ named: 0, toName: 0, offline: true });
+    // Not asked about, the new places still count to name.
+    expect(outcome.naming).toEqual({ named: 0, toName: 2, toNamePhotos: 2, offline: true });
     expect((await savedContents()).places.map((p) => p.name)).toEqual([undefined, undefined]);
     expect((await savedContents()).photos).toHaveLength(2);
   });
@@ -486,7 +501,8 @@ describe("runImport naming the places it made", () => {
     const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => true, language: "en-GB" });
 
     expect(calls.map((c) => c.point)).toEqual([spotA, spotB]);
-    expect(outcome.naming).toEqual({ named: 1, toName: 0, error: down });
+    // The place asked about when it failed, and the one after it, count to name.
+    expect(outcome.naming).toEqual({ named: 1, toName: 2, toNamePhotos: 2, error: down });
     const saved = await savedContents();
     expect(placeAt(saved, spotA)?.name).toBe("Ximen Station");
     for (const spot of [spotB, spotC]) {
@@ -505,7 +521,7 @@ describe("runImport naming the places it made", () => {
     const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => true, language: "en-GB" });
 
     expect(calls).toHaveLength(1);
-    expect(outcome.naming).toEqual({ named: 0, toName: 0, error: down });
+    expect(outcome.naming).toEqual({ named: 0, toName: 2, toNamePhotos: 2, error: down });
     const saved = await savedContents();
     expect(saved.photos).toHaveLength(2);
     expect(saved.places.map((p) => p.name)).toEqual([undefined, undefined]);
@@ -525,7 +541,8 @@ describe("runImport naming the places it made", () => {
     expect(tripJsonWrites).toBe(2);
     expect(outcome.naming.error).toBeUndefined();
     expect(String(outcome.naming.saveError)).toMatch(/disk full/);
-    expect(outcome.naming).toMatchObject({ named: 0, toName: 0 });
+    // Every new place is unnamed as saved, so every one counts to name.
+    expect(outcome.naming).toMatchObject({ named: 0, toName: 2, toNamePhotos: 2 });
     expect(outcome.contents.places.map((p) => p.name)).toEqual([undefined, undefined]);
     const loaded = await new TripStore(inner).load(tripId);
     if (!loaded?.ok) throw new Error("no trip saved");
@@ -543,7 +560,7 @@ describe("runImport naming the places it made", () => {
     const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: slow, isOnline: () => true, language: "en-GB" });
 
     expect(slow.calls).toHaveLength(1);
-    expect(outcome.naming.named).toBe(0);
+    expect(outcome.naming).toMatchObject({ named: 0, toName: 2, toNamePhotos: 2 });
     expect(String(outcome.naming.error)).toMatch(/did not answer/);
     expect((await savedContents()).places.map((p) => p.name)).toEqual([undefined, undefined]);
   });
@@ -591,6 +608,8 @@ describe("runImport naming the places it made", () => {
 
     expect(outcome.contents.places).toHaveLength(2);
     expect(calls).toEqual([]);
+    // The reused place at spot B is still unnamed, but the import did not make it, so the summary
+    // does not count it ("After import"); its new photo counts on the to-do list.
     expect(outcome.naming).toEqual({ named: 0, toName: 0 });
     expect(placeAt(outcome.contents, spotA)?.name).toBe("Our hotel");
     expect(placeAt(outcome.contents, spotB)?.name).toBeUndefined();
@@ -625,7 +644,8 @@ describe("runImport naming the places it made", () => {
     };
     const expected = await once(Object.keys(byName));
     expect(expected.asked).toEqual([spotA, spotB, spotC]);
-    expect(expected.naming).toEqual({ named: 1, toName: 1, toNamePhotos: 1 });
+    // B has candidates and C none: both are left to name.
+    expect(expected.naming).toEqual({ named: 1, toName: 2, toNamePhotos: 2 });
 
     await fc.assert(
       fc.asyncProperty(fc.shuffledSubarray(Object.keys(byName), { minLength: 3, maxLength: 3 }), async (order) => {

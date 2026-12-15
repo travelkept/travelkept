@@ -350,11 +350,12 @@ that searches the web (the user's decisions on the prototype, December 2026).
 - Moving or renaming a place affects every log that references it ([concepts.md](../concepts.md)).
 - Renaming is offered on the pin card ("Rename", saved at once) and in a log's edit form
   ([timeline.md](timeline.md), "Editing a log"). It says how many logs it renames the place in. An
-  empty name leaves the place unnamed, shown by its coordinates. A rename keeps the place's source,
-  and an import only ever names a place it made, so it never overwrites the user's. Naming a place
-  that had candidates to choose from takes it off the to-do list and drops the candidates
-  ([photo-import.md](photo-import.md), "Dealing with the to-do list"); so does moving the place,
-  since the candidates' distances were from where it was. Not
+  empty name leaves the place unnamed, shown by its coordinates, and on the to-do list to be named
+  when photos are at it. A rename keeps the place's source, and the app only ever names a place
+  that has no name (an import only a place it made), so it never overwrites the user's. Naming a
+  place takes it off the to-do list and drops its candidates ([photo-import.md](photo-import.md),
+  "Dealing with the to-do list"); moving the place drops the candidates too, since their
+  distances were from where it was, and leaves it on the list without them, to look up again. Not
   offered in the read-only view or the demo, while the trip has work running, or while a log's edit
   form is open.
 - A place left with no logs, after its logs moved to other places, stays in the trip but, as on the
@@ -455,14 +456,28 @@ never depends on which service drew it.
   addresses. After a photo import, looking up names for the places it made
   ([photo-import.md](photo-import.md), "Placing photos") sends each new place's point (taken from
   the user's photos) and how far to look, one place at a time, with the same addresses; the
-  points-of-interest service learns where those photos were taken. Nothing
-  else about the trip is sent. What a map app shares, and coordinates, are read on the device and
+  points-of-interest service learns where those photos were taken. "Look up again" on the to-do
+  list sends the same for the one place it asks about. Nothing
+  else about the trip is sent by the app itself; the lists copied for an assistant leave only
+  through the user's own paste ("Finding points with an assistant";
+  [photo-import.md](photo-import.md), "Naming places with an assistant", whose list holds
+  coordinates and times). What a map app shares, and coordinates, are read on the device and
   sent nowhere.
 - **A service that does not answer** is given up on after about 8 seconds, and that counts as a
   failure, shown as each failure is: a search that fails is an error with its details, a lookup
   of what is there says so quietly. While a search or a lookup is under way, the panel says so
   ("Searching…", "Looking up what is here…"), so a slow service never looks like an answer of
   nothing.
+- **A busy service.** Overpass, the points-of-interest service, answers 429, 502, 503 or 504
+  when it is too busy ("This Overpass API server is currently at capacity", seen on a real trip,
+  December 2026), and asks to be asked again later. Each lookup then asks again, after about 1
+  second, then about 3, or after the wait its Retry-After asks for when that is no longer than 10
+  seconds; after three asks, or a Retry-After asking longer, the lookup fails as busy. Each ask is
+  given up on as any is. Any other failure is not asked again. A failed lookup is said in plain
+  words: the map service is busy, didn't answer, or something went wrong with it; what the
+  service answered is behind "View details". Asking again sends the same point to the same
+  service; no other service is asked ([open-questions.md](../open-questions.md), "A second
+  points-of-interest service").
 - **Place search and reverse geocoding need no key.** By default both are Photon
   (photon.komoot.io; reverse geocoding is its `/reverse`), a search over
   OpenStreetMap's data that allows asking while the user types. Its public service asks to be

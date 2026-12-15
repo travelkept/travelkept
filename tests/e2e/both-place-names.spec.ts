@@ -11,8 +11,8 @@ import { unnamedPin } from "./pick-helpers";
 //   several are kept to choose from; none leaves it unnamed; offline nothing is asked; a failure
 //   or a service that does not answer stops the asking and is shown; only places the import made
 //   are named; an import cut short while names are looked up is kept), "After import" (the
-//   summary's lines, the to-do list's "places an import made that have candidates", a row per
-//   place) and "Dealing with the to-do list", "Name places";
+//   summary's lines, every new place left unnamed counting to name; the to-do list's "places with
+//   no name", a row per place) and "Dealing with the to-do list", "Name places";
 // - spec/features/timeline.md, "Adding to a trip" (the progress) and "Reviewing imported logs"
 //   (the "to do" mark on a log at a place to name);
 // - spec/features/map.md, "Editing a place" (naming drops the candidates), "What is sent".
@@ -21,12 +21,19 @@ import { unnamedPin } from "./pick-helpers";
 // - the import's progress shows a heading "Naming places…" while names are looked up, after
 //   "Placing photos…";
 // - the summary says "Named 1 new place from nearby points of interest" ("Named 2 new places
-//   …"), "1 place to name" ("2 places to name"), offline "You were offline, so new places were
-//   left unnamed", and, when the lookup failed, "Couldn't look up names for new places" with its
-//   "View details"; with places to name it offers "Open to-do list (N)";
+//   …"), "1 place to name · 1 photo" ("2 places to name · 3 photos", counting every new place
+//   left unnamed, with candidates, none, or not asked about), offline "You were offline, so new
+//   places were left unnamed", and, when the lookup failed, "Couldn't look up names for new
+//   places" with its "View details"; with places to name it offers "Open to-do list (N)";
 // - the to-do list has a group headed "Name places · N" (N its rows, which are places), one row (a list item) per
-//   place, saying "Several places nearby", with one button per candidate, nearest first, named
-//   "<name> · <Kind> · <distance> m" ("Ximen Station · Station · 18 m"), and a button "Type a name";
+//   place with no name. A row with candidates says "Several places nearby" (or, with one farther
+//   than 30 m, "A place nearby, not close enough to be sure"), with one button per candidate,
+//   nearest first, named "<name> · <Kind> · <distance> m" ("Ximen Station · Station · 18 m"), and
+//   a button "Type a name". A row without candidates says "No nearby place found", with the
+//   buttons "Look up again" and "Type a name"; while it asks the row says "Looking up…", and after
+//   "Still no nearby place found." or, offline, "You're offline. Look up again when you have a
+//   network."; a failed lookup is an alert "Couldn't look up places nearby". The group has a
+//   button "Name places with an assistant" (tests/e2e/both-name-unnamed.spec.ts);
 // - a log holding photos at a place to name carries the "To do" mark on its card.
 //
 // In the development server's e2e mode (src/main.tsx), the composition root uses
@@ -62,12 +69,13 @@ const answerPoi = (page: Page, candidates: Candidate[], afterMs = 0) =>
   }, { candidates, afterMs, missing });
 
 /** Makes every later ask fail with an error saying `message`. */
-const failPoi = (page: Page, message: string) =>
-  page.evaluate(({ message, missing }) => {
+/** Makes every later lookup fail, by default as a busy Overpass does once it has been asked again. */
+const failPoi = (page: Page, message: string, name = "BusyError") =>
+  page.evaluate(({ message, name, missing }) => {
     const fake = (window as FakeWindow).pointsOfInterest;
     if (!fake) throw new Error(missing);
-    fake.fail(new Error(message));
-  }, { message, missing });
+    fake.fail(Object.assign(new Error(message), { name }));
+  }, { message, name, missing });
 
 /** Every ask the fake was given, in order. */
 const poiCalls = (page: Page): Promise<PoiCall[]> =>
@@ -231,20 +239,25 @@ test("choosing a candidate names the place at once, takes the row off the list, 
   await expect(pin(page, "Fong Da Coffee")).toBeVisible();
 });
 
-test("with no point of interest near, the new place stays unnamed and is not on the list", async ({ page }) => {
+// "With no candidates, the place stays unnamed and shows its coordinates, and it is on the to-do
+// list to be named"; "After import": every new place left without a name counts.
+test("with no point of interest near, the new place stays unnamed, is marked to do, and is on the list", async ({ page }) => {
   await createTrip(page);
   await importFiles(page, fixturePaths(["gps-and-zone.jpg"]));
 
   await expect(summary(page)).not.toContainText("Named");
-  await expect(summary(page)).not.toContainText("to name");
-  await expect(summary(page).getByRole("button", { name: /^Open to-do list/ })).toHaveCount(0);
+  await expect(summary(page)).toContainText("1 place to name · 1 photo");
+  await expect(summary(page).getByRole("button", { name: "Open to-do list (1)", exact: true })).toBeVisible();
   expect(await poiCalls(page)).toHaveLength(1);
   await closeSummary(page);
 
   await expect(cardAt(page, "10:00")).toContainText("25.033, 121.500");
-  await expect(cardAt(page, "10:00")).not.toContainText("To do");
+  await expect(cardAt(page, "10:00")).toContainText("To do");
   await expect(unnamedPin(page)).toHaveCount(1);
-  await expect(todoButton(page)).toHaveCount(0);
+  await expect(todoButton(page)).toHaveText("To do · 1");
+  await openTodo(page);
+  await expect(page.getByRole("heading", { name: "Name places · 1", exact: true })).toBeVisible();
+  await expect(placeRows(page).first()).toContainText("No nearby place found");
 });
 
 // "Offline, nothing is asked and the new places stay unnamed; the summary says so."
@@ -275,7 +288,10 @@ test("a failed lookup keeps the name found before it, leaves the next place unna
 
   await expect(summary(page)).toBeVisible({ timeout: 30_000 });
   await expect(summary(page)).toContainText("Named 1 new place from nearby points of interest");
-  await expect(summary(page)).toContainText("Couldn't look up names for new places");
+  // In plain words, saying where the places went; what the service answered is behind View details.
+  await expect(summary(page)).toContainText("Couldn't look up place names: the map service is busy. These places are on the to-do list under Name places. Try Look up again later.");
+  await expect(summary(page)).not.toContainText("504 Gateway Timeout (test)");
+  await expect(summary(page)).toContainText("1 place to name · 1 photo");
   await shot(page, "place-names-error.png");
   await summary(page).getByRole("button", { name: "View details" }).click();
   await expect(summary(page)).toContainText("504 Gateway Timeout (test)");
@@ -284,10 +300,15 @@ test("a failed lookup keeps the name found before it, leaves the next place unna
   await closeSummary(page);
   await expect(cardAt(page, "10:00")).toContainText("Ximen Station");
   await expect(cardAt(page, "16:00")).toContainText("25.067, 121.500");
-  await expect(cardAt(page, "16:00")).not.toContainText("To do");
+  // Left unnamed by the failure, it is on the to-do list to look up again.
+  await expect(cardAt(page, "16:00")).toContainText("To do");
   const place = await savedPlaceAt(page, spots.B);
   expect(place?.name).toBeUndefined();
   expect(place?.candidates ?? []).toEqual([]);
+  await page.getByRole("button", { name: /^To do · \d+$/ }).click();
+  const row = page.locator(".todo-row").filter({ hasText: "16:00" });
+  await expect(row).toContainText("No nearby place found");
+  await expect(row.getByRole("button", { name: "Look up again" })).toBeVisible();
 });
 
 // map.md, "Map provider": a service that does not answer is given up on, and that counts as a failure.
@@ -296,7 +317,7 @@ test("a service that does not answer is given up on, the place left unnamed and 
   await answerPoi(page, [ximen], 60_000);
   await importFiles(page, fixturePaths(["gps-and-zone.jpg"]));
 
-  await expect(summary(page)).toContainText("Couldn't look up names for new places");
+  await expect(summary(page)).toContainText("Couldn't look up place names: the map service didn't answer.");
   await summary(page).getByRole("button", { name: "View details" }).click();
   await expect(summary(page)).toContainText(/did not answer/);
   await closeSummary(page);

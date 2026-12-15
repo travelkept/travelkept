@@ -121,7 +121,7 @@ function overpassHarness(): Harness {
   let recording = recordingFetch(() => new Response(null, { status: 500 }));
   const make = (respond: () => Response) => {
     recording = recordingFetch(respond);
-    return overpass(recording.fetch);
+    return overpass(recording.fetch, undefined, quick);
   };
   return {
     name: "overpass",
@@ -159,6 +159,16 @@ function fakeHarness(): Harness {
 }
 
 const signal = () => new AbortController().signal;
+
+/** Pauses short enough for a test between asks of a busy service. */
+const quick = { backoffMs: [1, 1], mostWaitMs: 50 };
+
+/** Answers each ask with the next response, the last again once they run out. */
+const inTurn = (...responses: (() => Response)[]) => {
+  let i = 0;
+  return () => (responses[Math.min(i++, responses.length - 1)] ?? json(emptyAnswer))();
+};
+const busy = (status: number, headers: Record<string, string> = {}) => () => new Response("This Overpass API server is currently at capacity (test)", { status, headers });
 
 describe.each([overpassHarness(), fakeHarness()])("PointsOfInterest contract: $name", (h) => {
   it("answers candidates, each with a name, a kind as a tag, a distance and an identifier naming the provider", async () => {
@@ -301,7 +311,66 @@ describe("overpass", () => {
 
   it("rejects, saying what Overpass answered, when it answers with an error", async () => {
     const { fetch } = recordingFetch(() => new Response("Too Many Requests", { status: 429 }));
-    await expect(overpass(fetch).near(arashiyamaPoint, { language: "en" }, signal())).rejects.toThrow(/429/);
+    await expect(overpass(fetch, undefined, quick).near(arashiyamaPoint, { language: "en" }, signal())).rejects.toThrow(/429/);
+  });
+
+  // spec/features/map.md, "A busy service".
+  describe("when Overpass is busy", () => {
+    it.each([429, 502, 503, 504])("asks again after a %i, and answers what a later ask finds", async (status) => {
+      const { fetch, asked } = recordingFetch(inTurn(busy(status), busy(status), json(arashiyamaAnswer)));
+      const got = await overpass(fetch, undefined, quick).near(arashiyamaPoint, { language: "en" }, signal());
+      expect(got.map((c) => c.providerId)).toContain("osm:N1001");
+      expect(asked).toHaveLength(3);
+    });
+
+    it("gives up after a few asks, with a busy error saying what each answered", async () => {
+      const { fetch, asked } = recordingFetch(busy(502));
+      const asking = overpass(fetch, undefined, quick).near(arashiyamaPoint, { language: "en" }, signal());
+      await expect(asking).rejects.toMatchObject({ name: "BusyError" });
+      await expect(asking).rejects.toThrow(/502.*at capacity.*; then .*502/);
+      expect(asked).toHaveLength(3);
+    });
+
+    it("waits as long as Retry-After asks, in place of its own pause", async () => {
+      const { fetch, asked } = recordingFetch(inTurn(busy(503, { "Retry-After": "0.05" }), json(emptyAnswer)));
+      const started = Date.now();
+      // Its own pause would be far longer than the test's time.
+      await overpass(fetch, undefined, { backoffMs: [60_000], mostWaitMs: 1000 }).near(arashiyamaPoint, { language: "en" }, signal());
+      expect(Date.now() - started).toBeGreaterThanOrEqual(45);
+      expect(asked).toHaveLength(2);
+    });
+
+    it("gives up at once when Retry-After asks for longer than it waits", async () => {
+      const { fetch, asked } = recordingFetch(busy(429, { "Retry-After": "120" }));
+      await expect(overpass(fetch, undefined, quick).near(arashiyamaPoint, { language: "en" }, signal())).rejects.toMatchObject({ name: "BusyError" });
+      expect(asked).toHaveLength(1);
+    });
+
+    it("does not ask again after an error that is not busyness", async () => {
+      const { fetch, asked } = recordingFetch(() => new Response("bad query (test)", { status: 400 }));
+      const asking = overpass(fetch, undefined, quick).near(arashiyamaPoint, { language: "en" }, signal());
+      await expect(asking).rejects.toThrow(/400/);
+      await expect(asking).rejects.not.toMatchObject({ name: "BusyError" });
+      expect(asked).toHaveLength(1);
+    });
+
+    it("rejects as aborted when aborted while it waits to ask again", async () => {
+      const { fetch, asked } = recordingFetch(busy(503));
+      const controller = new AbortController();
+      const asking = overpass(fetch, undefined, { backoffMs: [60_000], mostWaitMs: 120_000 }).near(arashiyamaPoint, { language: "en" }, controller.signal);
+      await expect.poll(() => asked.length).toBe(1);
+      await new Promise((r) => setTimeout(r, 20));
+      controller.abort();
+      await expect(asking).rejects.toMatchObject({ name: "AbortError" });
+      expect(asked).toHaveLength(1);
+    });
+
+    it("asks nothing more of the same place than its point and how far to look", async () => {
+      const { fetch, asked } = recordingFetch(inTurn(busy(504), json(emptyAnswer)));
+      await overpass(fetch, undefined, quick).near(arashiyamaPoint, { language: "en" }, signal());
+      expect(asked.map((a) => a.url.origin)).toEqual(["https://overpass-api.de", "https://overpass-api.de"]);
+      expect(asked[1]?.query).toBe(asked[0]?.query);
+    });
   });
 
   // Overpass answers 200 with a "remark" when the query ran out of time or memory on its side,

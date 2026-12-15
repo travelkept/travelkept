@@ -23,6 +23,8 @@ export interface PointsOfInterest {
 }
 
 const OVERPASS = "https://overpass-api.de/api/interpreter";
+/** The answers of a service too busy just now, worth asking again a little later. */
+const BUSY = new Set([429, 502, 503, 504]);
 /** How far from the point to look, in metres. */
 const RADIUS_METERS = 75;
 /** Tag keys that make a named thing a point of interest, in the order its kind is read from them. */
@@ -171,19 +173,68 @@ function candidatesIn(body: unknown, point: { lat: number; lng: number }, langua
   return [...found.values()];
 }
 
+/** How hard to try a busy service before giving up (spec/features/map.md, "A busy service"). */
+interface Retry {
+  /** How long to wait before each ask again: its length is how often a busy service is asked again. */
+  backoffMs: readonly number[];
+  /** The longest wait a Retry-After is honoured for; asking for more gives up at once. */
+  mostWaitMs: number;
+}
+
+const RETRY: Retry = { backoffMs: [1000, 3000], mostWaitMs: 10_000 };
+
+/** Overpass stayed too busy to answer however often it was asked. */
+class BusyError extends Error {
+  override name = "BusyError";
+}
+
+/** Waits `ms`, rejecting as aborted once `signal` aborts. */
+function wait(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const aborted = () => { clearTimeout(timer); reject(new DOMException("The request was aborted.", "AbortError")); };
+    const timer = setTimeout(() => { signal.removeEventListener("abort", aborted); resolve(); }, ms);
+    if (signal.aborted) aborted();
+    else signal.addEventListener("abort", aborted, { once: true });
+  });
+}
+
+/** Retry-After in milliseconds, given in seconds or as a date; undefined when absent or unreadable. */
+function retryAfterMs(response: Response): number | undefined {
+  const header = response.headers.get("Retry-After");
+  if (header === null || header.trim() === "") return undefined;
+  const seconds = Number(header);
+  if (Number.isFinite(seconds)) return Math.max(0, seconds * 1000);
+  const at = Date.parse(header);
+  return Number.isNaN(at) ? undefined : Math.max(0, at - Date.now());
+}
+
 /**
- * Overpass (overpass-api.de), which needs no key. Its public service asks for fair use. `send` is
- * the browser's fetch, given so tests can answer for it.
+ * Overpass (overpass-api.de), which needs no key. Its public service asks for fair use, so when it
+ * is busy (429, 502, 503, 504) it is asked again after a pause that grows, or the pause its
+ * Retry-After asks for, a few times, before the ask fails with a BusyError. Each ask is given up
+ * on as any ask is; any other failure fails at once. `send` is the browser's fetch, given so tests
+ * can answer for it.
  */
-export function overpass(send: typeof globalThis.fetch = fetch, timeoutMs = SERVICE_TIMEOUT_MS): PointsOfInterest {
+export function overpass(send: typeof globalThis.fetch = fetch, timeoutMs = SERVICE_TIMEOUT_MS, retry: Retry = RETRY): PointsOfInterest {
   return {
     async near(point, options, signal) {
-      const body = await giveUpAfter("Overpass", timeoutMs, signal, async (giveUp) => {
-        const response = await send(OVERPASS, { method: "POST", body: new URLSearchParams({ data: query(point) }), signal: giveUp });
-        if (!response.ok) throw new Error(`Overpass answered ${String(response.status)}: ${(await response.text()).slice(0, 200)}`);
-        return (await response.json()) as unknown;
-      });
-      return candidatesIn(body, point, options.language);
+      const failures: string[] = [];
+      for (let attempt = 0; ; attempt++) {
+        // The answer is read within the same time, so a body that never ends is given up on too.
+        const answer = await giveUpAfter("Overpass", timeoutMs, signal, async (giveUp) => {
+          const response = await send(OVERPASS, { method: "POST", body: new URLSearchParams({ data: query(point) }), signal: giveUp });
+          return response.ok
+            ? { ok: true as const, body: (await response.json()) as unknown }
+            : { ok: false as const, status: response.status, text: (await response.text()).slice(0, 200), retryAfter: retryAfterMs(response) };
+        });
+        if (answer.ok) return candidatesIn(answer.body, point, options.language);
+        const said = `Overpass answered ${String(answer.status)}: ${answer.text}`;
+        if (!BUSY.has(answer.status)) throw new Error(said);
+        failures.push(said);
+        const pause = answer.retryAfter ?? retry.backoffMs[attempt];
+        if (attempt >= retry.backoffMs.length || pause === undefined || pause > retry.mostWaitMs) throw new BusyError(failures.join("; then "));
+        await wait(pause, signal);
+      }
     },
   };
 }

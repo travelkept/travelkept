@@ -36,10 +36,10 @@ export function HistorySummary({ outcome, todo, onClose, onOpenTodo }: {
         {/* With nothing to place, what the file holds does not matter. */}
         {summary.outsideSpan && !summary.nothingToPlace && span && <p className="summary-note">{historyNothingBetween(localDate(span.first), localDate(span.last))}</p>}
         {rows.length > 0 && <SummaryRows rows={rows} />}
-        {namingFailures(naming).map(({ what, error }) => (
+        {namingFailures(naming).map(({ what, error, said }) => (
           <div key={what} className="not-imported">
-            <p>{errorReport(what, error).summary}</p>
-            <ErrorDetails report={errorReport(what, error)} />
+            <p>{errorReport(what, error, said).summary}</p>
+            <ErrorDetails report={errorReport(what, error, said)} />
           </div>
         ))}
         <div className="summary-actions">

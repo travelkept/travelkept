@@ -189,13 +189,15 @@ test("the trip's to-do count counts estimated photos still marked, until they ar
 test("the import summary's to-do figure counts estimated photos, as the trip's count does", async ({ page }) => {
   const onList = imported.filter((f) => (f.todo ?? []).length > 0).length;
   const estimated = imported.filter((f) => f.outcome === "estimated").length;
+  // The photos at the places the import made, which the fake points of interest leave unnamed.
+  const placed = imported.filter((f) => f.outcome === "placed").length;
   expect(estimated).toBeGreaterThan(0);
   await createTripAndImport(page);
   const summary = page.getByRole("dialog", { name: /photos? imported$/ });
-  await expect(summary.getByRole("button", { name: `Open to-do list (${String(onList + estimated)})`, exact: true })).toBeVisible();
+  await expect(summary.getByRole("button", { name: `Open to-do list (${String(onList + estimated + placed)})`, exact: true })).toBeVisible();
   await summary.getByRole("button", { name: "Close" }).click();
 
-  await expect(todoButton(page)).toHaveText(`To do · ${String(onList + estimated)}`);
+  await expect(todoButton(page)).toHaveText(`To do · ${String(onList + estimated + placed)}`);
 });
 
 // "all of it waits while the trip has work running". While photos import, the to-do list is not
@@ -228,5 +230,7 @@ test("an import that only estimated offers no to-do list in its summary, while t
   await expect(summary.getByRole("button", { name: /^Open to-do list/ })).toHaveCount(0);
   await summary.getByRole("button", { name: "Close" }).click();
   await expect(todoHeading(page)).toHaveCount(0);
-  await expect(todoButton(page)).toHaveText("To do · 1");
+  // The three photos are at spot A, which has no name: the estimated one, waiting to be confirmed,
+  // and the two placed from their own coordinates.
+  await expect(todoButton(page)).toHaveText("To do · 3");
 });

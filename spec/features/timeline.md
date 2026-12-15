@@ -283,7 +283,7 @@ hand.
   logs that can be merged (below), and "Merge with…" only for a log that can be. "Merge with…"
   waits while the form has changes, saying "Save or cancel your changes first", and while the
   trip has work running; choosing it closes the form. "Merge logs…" waits while the trip has work
-  running, a form is open, "Add a place" or "Find points with an assistant" is open, the to-do
+  running, a form is open, "Add a place", "Find points with an assistant" or "Name places with an assistant" is open, the to-do
   list is open, or a point is being picked. Starting closes a phone's open sheet, so the row of
   cards is in view.
 - **Choosing.** The timeline stays where it is, on a phone the row of cards and on a desktop the
@@ -374,7 +374,7 @@ order like any other. A log holding photos whose place was estimated says how ma
 estimated"), and one on the import's to-do list (no place, a time from the file, or at a place to name) carries a
 "to do" mark, until the user deals with it ([photo-import.md](photo-import.md), "Dealing with the
 to-do list"), so a freshly imported trip can be reviewed by scrolling it once. Marks come from the
-import; a log written by hand without a place is a note and is never marked. A log with a place to
+import, except the mark of a log at a place to name, which is worked out from the place; a log written by hand without a place is a note and is never marked. A log with a place to
 find is on the to-do list, but its card says "No point on the map" rather than carrying the mark
 ([map.md](map.md), "Places without a point").
 
