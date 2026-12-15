@@ -626,6 +626,16 @@ describe("the merged log at different places", () => {
     expect(contents.places.find((p) => p.id === tower.id)).toEqual(tower);
   });
 
+  // A place still owed a lookup (its "lookUp" mark) keeps the mark when kept and goes whole when removed.
+  it("keeps the place kept's lookUp mark, and removes a place marked to look up whole", () => {
+    const marked = { ...bundTrip, places: bundTrip.places.map((p) => (p.id === bundN.id || p.id === bundS.id ? { ...p, lookUp: true as const } : p)) };
+    const kept = mergeLogs(marked, L("n", "s"), bundS.id).contents;
+    expect(kept.places.find((p) => p.id === bundS.id)?.lookUp).toBe(true);
+    expect(kept.places.some((p) => p.id === bundN.id)).toBe(false);
+    const removed = mergeLogs(marked, L("n", "s"), bundN.id).contents;
+    expect(removed.places.find((p) => p.id === bundN.id)?.lookUp).toBe(true);
+  });
+
   it("changes no log that was not chosen, nor the trip", () => {
     const { contents } = mergeLogs(bundTrip, L("n", "s", "t"), bundN.id);
     for (const other of bundTrip.logs.filter((l) => !["n", "s", "t"].includes(l.id))) expect(logIn(contents, other.id)).toEqual(other);
