@@ -32,7 +32,7 @@ import {
 // Naming places from nearby points of interest, and with an assistant:
 // spec/features/photo-import.md, "Placing photos" (the new-place bullets), "After import" (the
 // to-do list, "places with no name, shown by their coordinates") and "Dealing with the to-do
-// list", "Name places" (every unnamed place with photos at it, "Look up again"), and "Naming
+// list", "Name places" (every unnamed place with photos at it, "Looking up names"), and "Naming
 // places with an assistant"; spec/features/map.md, "Editing a place" (naming drops the candidates);
 // spec/open-questions.md, "When one nearby candidate is clearly the likely one" (the first rule:
 // exactly one candidate within 30 m). What a user sees of it is in
@@ -50,6 +50,7 @@ import {
 //   function placesMadeBy(before: TripContents, after: TripContents): Place[] // in time order of first log
 //   function applyLookups(contents: TripContents, found: ReadonlyMap<PlaceId, readonly PoiCandidate[]>): TripContents
 //   function nameFromCandidate(contents: TripContents, placeId: PlaceId, providerId: string): TripContents
+//   Place.lookUp?: true   // an unnamed place the app still owes a lookup ("Looking up names")
 //
 // Naming with an assistant:
 //   interface NameRow { id: PlaceId; lat: number; lng: number; first: LocalTime }
@@ -367,9 +368,9 @@ describe("applyLookups", () => {
     expect(named.trip).toEqual(contents.trip);
   });
 
-  // "Look up again ... applies the answer by the same rule: one candidate within 30 m names the
-  // place and gives it the candidate's provider identifier, keeping its source (a point picked by
-  // hand included)".
+  // "Looking up names ... applies each answer by the import's rule: one candidate within 30 m names
+  // the place and gives it the candidate's provider identifier, keeping its source (a point
+  // picked by hand included)".
   it("names any unnamed place by the same rule, a point picked by hand keeping its source", () => {
     const dropped = place("dropped", { source: "manual" });
     const cleared = place("cleared", { ...spotB, source: "search" });
@@ -425,6 +426,73 @@ describe("applyLookups", () => {
         });
         expect(named.logs).toEqual(contents.logs);
         expect(named.photos).toEqual(contents.photos);
+      }),
+    );
+  });
+});
+
+// "Name places", "Looking up names": "The places to look up are the unnamed places owed a lookup
+// ... The mark is saved with the place and clears once a lookup answers for it, whatever it
+// found, or the place gets a name. A name the user cleared ... [is] not owed one".
+describe("the mark of a place owed a lookup", () => {
+  const owed = (id: string, fields: Partial<Place> = {}) => place(id, { lookUp: true, ...fields });
+  const a = owed("a");
+  const b = owed("b", spotB);
+  const c = owed("c", { lat: 25.1, lng: 121.6 });
+  const left = owed("left", { lat: 25.2, lng: 121.7 });
+  const contents = trip(
+    [a, b, c, left],
+    [log("la", 10, { placeId: a.id }), log("lb", 11, { placeId: b.id }), log("lc", 12, { placeId: c.id }), log("ll", 13, { placeId: left.id })],
+    [photo("la", 10), photo("lb", 11), photo("lc", 12), photo("ll", 13)],
+  );
+  const placeIn = (x: TripContents, id: string) => x.places.find((p) => p.id === id);
+
+  it("clears once a lookup answers for the place, whether it named it, gave it candidates or found nothing", () => {
+    const after = applyLookups(contents, new Map([[a.id, [station]], [b.id, [station, cafe]], [c.id, []]]));
+    expect(placeIn(after, "a")).toMatchObject({ name: "Ximen Station" });
+    expect(placeIn(after, "a")?.lookUp).toBeUndefined();
+    expect(placeIn(after, "b")).toMatchObject({ candidates: [station, cafe] });
+    expect(placeIn(after, "b")?.lookUp).toBeUndefined();
+    // Nothing found is an answer: the place is no longer owed one, so it is not asked about again.
+    expect(placeIn(after, "c")?.lookUp).toBeUndefined();
+    expect(placeIn(after, "c")?.name).toBeUndefined();
+  });
+
+  it("stays on a place the lookup did not answer for", () => {
+    const after = applyLookups(contents, new Map([[a.id, [station]]]));
+    expect(placeIn(after, "left")).toEqual(left);
+  });
+
+  it("is never written as false or left behind as a key", () => {
+    const after = applyLookups(contents, new Map([[a.id, [station]], [c.id, []]]));
+    expect(Object.keys(placeIn(after, "a") ?? {})).not.toContain("lookUp");
+    expect(Object.keys(placeIn(after, "c") ?? {})).not.toContain("lookUp");
+  });
+
+  it("clears when the place is named by hand, by a rename, a candidate or an assistant", () => {
+    expect(placeIn(renamePlace(contents, a.id, "Our hotel"), "a")?.lookUp).toBeUndefined();
+    const withCandidates = trip([owed("w", { candidates: [station, cafe] })], [log("lw", 10, { placeId: "w" as PlaceId })], [photo("lw", 10)]);
+    expect(nameFromCandidate(withCandidates, "w" as PlaceId, cafe.providerId).places[0]?.lookUp).toBeUndefined();
+    expect(placeIn(applyNames(contents, [{ place: b.id, name: "Harbour Steps" }]), "b")?.lookUp).toBeUndefined();
+  });
+
+  // "A name the user cleared ... [is] not owed one, so the app never names what the user ... chose to leave unnamed".
+  it("is not set by clearing a name", () => {
+    const hotel = place("hotel", { name: "Our hotel" });
+    const withHotel = trip([hotel], [log("h", 10, { placeId: hotel.id })], [photo("h", 10)]);
+    const cleared = placeIn(renamePlace(withHotel, hotel.id, ""), "hotel");
+    expect(cleared?.name).toBeUndefined();
+    expect(cleared?.lookUp).toBeUndefined();
+  });
+
+  it("over any answers: clears exactly the places answered for, and leaves every other place as it was", () => {
+    fc.assert(
+      fc.property(fc.subarray(["a", "b", "c", "left"]), fc.array(fc.constantFrom(station, cafe, far), { maxLength: 3 }), (answered, found) => {
+        const after = applyLookups(contents, new Map(answered.map((id) => [id as PlaceId, found])));
+        for (const p of after.places) {
+          if (answered.includes(p.id)) expect(p.lookUp).toBeUndefined();
+          else expect(p).toEqual(placeIn(contents, p.id));
+        }
       }),
     );
   });
@@ -764,7 +832,7 @@ describe("applyNames", () => {
     expect(applyNames(naming, [])).toEqual(naming);
   });
 
-  // "Since only unnamed places are ever named by the app, no import or "Look up again" renames it later."
+  // "Since only unnamed places are ever named by the app, no import or lookup renames it later."
   it("over any names accepted: names exactly those places, and no later lookup renames them", () => {
     const arbCandidate = fc.record({
       name: fc.string({ minLength: 1, maxLength: 5 }),

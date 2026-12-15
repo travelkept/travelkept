@@ -230,7 +230,7 @@ Import ends by saying what happened, not with a silent result.
   or its name was found but could not be saved; a place the import reused that still has no name
   is not counted here, since the import did not make it, though its new photos count on the list;
   offline, also that new places were left unnamed; when the service was busy or did not answer,
-  a line, not an error: "The place-lookup service is busy; the app will look again for the places
+  a line, not an error: "The place-lookup service is busy, so the app will look again for the places
   left to name" ("didn't answer" in place of "is busy"), and the app looks again as on the to-do
   list ("Looking up names"); when the lookup failed for another reason, the error in plain words,
   "Couldn't look up place names: something went wrong with the map service. These places are on
