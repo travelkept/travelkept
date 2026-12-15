@@ -324,7 +324,7 @@ test("every unnamed place with photos is a row, with candidates or without, its 
 
   await expect(assistantButton(page)).toBeEnabled();
   // The list's count agrees with the trip page's.
-  await expect(leftLine(page)).toHaveText("5 left · Shanghai walk");
+  await expect(leftLine(page)).toHaveText("5 photos left · Shanghai walk");
   await shot(page, "name-unnamed-todo.png");
 });
 
@@ -343,7 +343,7 @@ test("a place whose name is cleared by a rename comes onto the list, its log mar
   await expect(page.getByRole("heading", { name: "Name places · 4", exact: true })).toBeVisible();
   await expect(rowAt(page, "18:30")).toContainText(noneFound);
   await expect(lookUpAgain(rowAt(page, "18:30"))).toBeVisible();
-  await expect(leftLine(page)).toHaveText("6 left · Shanghai walk");
+  await expect(leftLine(page)).toHaveText("6 photos left · Shanghai walk");
 });
 
 // ""Type a name" closes the list and opens the edit form of the place's first log, where "Rename
@@ -388,7 +388,7 @@ test("giving a row with no place a point picked on the map moves it to 'Name pla
   await expect(page.getByRole("heading", { name: "Name places · 1", exact: true })).toBeVisible();
   await expect(rowAt(page, "15:20")).toContainText(noneFound);
   await expect(lookUpAgain(rowAt(page, "15:20"))).toBeVisible();
-  await expect(leftLine(page)).toHaveText(`5 left · ${editTrip.trip.name}`);
+  await expect(leftLine(page)).toHaveText(`5 photos left · ${editTrip.trip.name}`);
   await backToTrip(page);
   await expect(todoButton(page)).toHaveText("To do · 5");
   await expect(card(page, "late")).toContainText("To do");
@@ -421,7 +421,7 @@ test("an import offline counts its new places to name, opens the list, and 'Look
   await lookUpAgain(rowAt(page, "10:00")).click();
   await expect(page.getByRole("heading", { name: "Name places · 1", exact: true })).toBeVisible();
   await expect(rowAt(page, "10:00")).toHaveCount(0);
-  await expect(leftLine(page)).toHaveText(/^1 left · /);
+  await expect(leftLine(page)).toHaveText(/^1 photo left · /);
   await backToTrip(page);
   await expect(page.locator("[data-log-id]").filter({ hasText: "10:00" })).toContainText("Ximen Station");
   await expect(todoButton(page)).toHaveText("To do · 1");
@@ -441,7 +441,7 @@ test("'Look up again' finding one place within 30 m names the place, takes its r
 
   await expect(page.getByRole("heading", { name: "Name places · 2", exact: true })).toBeVisible();
   await expect(laneRow(page)).toHaveCount(0);
-  await expect(leftLine(page)).toHaveText("2 left · Shanghai walk");
+  await expect(leftLine(page)).toHaveText("2 photos left · Shanghai walk");
   const calls = await poiCalls(page);
   expect(calls).toHaveLength(1);
   expect(nearPoint(calls[0]?.point ?? { lat: 0, lng: 0 }, lane)).toBe(true);

@@ -276,11 +276,13 @@ Import ends by saying what happened, not with a silent result.
   coordinates the device stripped say so in the "no place" group, in the words of the summary's
   note: "Location removed by the phone", or, in the Android app with access to all photos,
   "Location removed before it reached this phone". Counts of things to do, on the
-  trip page and in the summary, count photos, whether or not their copies have loaded, and the list's own heading says the same number as the trip page's "To do · 5" ("5 left · <trip>"), so a log without photos is not called a photo; a log on
-  the list with no photos (one a newer app wrote, or a place to find written by hand) counts as one. A reason this version of the app does not know, written by a newer one,
+  trip page and in the summary, count photos, whether or not their copies have loaded, and a log on
+  the list with no photos (one a newer app wrote, or a place to find written by hand) counts as one. The list's own heading counts the same, photos and such logs apart, so it never calls a log a photo: "20 photos left · <trip>", "2 places left · <trip>", or both, "18 photos · 2 places left · <trip>" ("1 photo", "1 place" for one); the trip page's "To do · 20" keeps one number, their sum. A reason this version of the app does not know, written by a newer one,
   shows in a plain "to do" group. Within a group, rows run in time order. The "no place" group
   offers importing location history ([location-history.md](location-history.md)). On a
   desktop the list sits beside the map. What the list offers is in "Dealing with the to-do list".
+  Back closes the list, and back from what it opens in its place, such as an edit form or an
+  assistant's sheet, returns to it ([timeline.md](timeline.md), "Layout").
   Showing on the map where the photos around a selected one were is for later.
 - A photo placed from its own coordinates is not on the list: the map shows it, and it can be
   changed there. A new place with no name shows its coordinates until named.
@@ -322,7 +324,7 @@ where the list is for reading, and all of it waits while the trip has work runni
   count stays the same until it is named.
 - **Time may be wrong.** The reason also clears when a photo added by hand gives the log a time
   of its own ([timeline.md](timeline.md), "Editing a log"). Each row has "Time is right", which clears the row's reason, and "Edit
-  time", which closes the list and opens the log's edit form ([timeline.md](timeline.md), "Editing a
+  time", which opens the log's edit form in the list's place ([timeline.md](timeline.md), "Editing a
   log"). Confirming changes only the log's mark: the photo's time still came from the file, so it
   still never vouches or chains, and its file name stays undated
   ([open-questions.md](../open-questions.md), "A confirmed file time").
@@ -363,7 +365,7 @@ where the list is for reading, and all of it waits while the trip has work runni
     "View details", and leaves the place as it was.
     The row's words show until the list closes; a lookup under way when it closes still finishes,
     and what it learns is saved.
-  - "Type a name" closes the list and opens the edit form of the place's first log, where "Rename
+  - "Type a name" opens, in the list's place, the edit form of the place's first log, where "Rename
     <place>" names it ([timeline.md](timeline.md), "Editing a log").
   - The group offers "Name places with an assistant" for all its rows, with candidates or without
     ("Naming places with an assistant").

@@ -305,14 +305,18 @@ test("adds a place a search does not find without a point: a card with no pin, o
   await expect(tiles(findRows(page).nth(1))).toHaveCount(1);
   await expect(tiles(findRows(page).nth(1)).locator("img")).toHaveCount(0);
   for (const row of await findRows(page).all()) await expect(row.getByRole("button", { name: "Give it a place", exact: true })).toBeVisible();
-  // The list says the same count as the trip page's "To do · 5", in words that fit logs without photos.
-  await expect(page.locator(".todo-title p")).toHaveText("5 left · Kyoto finds");
+  // The list counts what the trip page's "To do · 5" sums, apart: the kissa's photo, and four logs
+  // without photos (the first kissa, the stall, the ramen and the shop), each a place.
+  await expect(page.locator(".todo-title p")).toHaveText("1 photo · 4 places left · Kyoto finds");
   await shot(page, "places-to-find-todo.png");
   // The sheet lists every row of the group, taken from this same moment for the evidence.
   await findButton(page).click();
   for (const name of names) await expect(page.getByRole("listitem").filter({ hasText: name }).first()).toBeVisible();
   await shot(page, "places-to-find-sheet-same-trip.png");
   await page.keyboard.press("Escape");
+  // The sheet and the list are steps of history (spec/features/timeline.md, "Layout"): once closed,
+  // the page steps back off them, which a reload at once would race.
+  await expect.poll(() => page.evaluate(() => (history.state as { layer?: number } | null)?.layer ?? 0)).toBe(0);
 
   await page.reload();
   await expect(cardWith(page, "Ramen Kagetsu")).toContainText(noPoint);
