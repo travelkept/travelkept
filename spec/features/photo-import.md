@@ -349,13 +349,21 @@ where the list is for reading, and all of it waits while the trip has work runni
     first, each with its kind and distance ("Arashiyama Station · Station · 18 m"), and "Type a
     name". Choosing a candidate saves at once: the place takes its name and provider identifier,
     keeping its source, and the row goes, for every log at the place.
-  - Without candidates it says "No nearby place found" and offers "Type a name". It says so also
-    when nothing was asked, offline or after a failed lookup: the app does not record whether a
-    place was asked about, and the app's own looking again ("Looking up names") is the answer
-    either way.
+  - Without candidates it says "No nearby place found" and offers "Type a name", or, while a
+    lookup is owed, what looking up says about it ("Looking up names").
   - **Looking up names** (the user's decision, December 2026, after the points-of-interest
-    service kept answering "at capacity" on a real trip). The places to look up are the rows
-    without candidates. The app looks them up all at once, never one row at a time, in as few
+    service kept answering "at capacity" on a real trip). The places to look up are the unnamed
+    places owed a lookup: those an import or a location history import made and could not ask
+    about, offline or because the ask was busy, did not answer or failed; a point picked on the
+    map and saved without a name; and an unnamed place the user moved, whose candidates were
+    dropped. The mark is saved with the place ([trip-format.md](../trip-format.md), "trip.json")
+    and clears once a lookup answers for it, whatever it found, or the place gets a name. A name
+    the user cleared, and a point made from location history while moving
+    ([location-history.md](location-history.md)), are not owed one, so the app never names what
+    the user or the app chose to leave unnamed; those rows are for "Type a name" or the
+    assistant (the user's decision, December 2026). Places saved before the mark existed carry
+    none and are not looked up: the app cannot tell a place from a photo stay from one made while
+    moving. The app looks them up all at once, never one row at a time, in as few
     asks of the service as it can ([map.md](map.md), "Asking for many places at once"), and
     applies each answer by the import's rule ("Placing photos"): one candidate within 30 m names
     the place and gives it the candidate's provider identifier, keeping its source (a point
@@ -368,8 +376,8 @@ where the list is for reading, and all of it waits while the trip has work runni
   - **When it looks.** When the trip opens and when the device comes back online, once each,
     while the trip has places to look up; and, while the trip is open and places to look up are
     left after a lookup that was busy, did not answer or failed, again after 1 minute, then 3,
-    then 10, then every 10 minutes, until none is left or the trip closes. A lookup that answers,
-    even with nothing found, ends the schedule. It waits while the trip has an import or other
+    then 10, then every 10 minutes, until none is left or the trip closes. A place answered with
+    nothing found is no longer owed a lookup, so it is not asked about again. It waits while the trip has an import or other
     work running, and starts when it ends.
   - **One status line** at the top of the group says where looking up stands, in place of any
     button on the rows:
