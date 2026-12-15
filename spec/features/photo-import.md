@@ -309,7 +309,8 @@ Import ends by saying what happened, not with a silent result.
 
 Each group of the list offers the fix its rows need, one tap per row where one tap is enough
 (the user's decision on the prototype). None of it is offered in the read-only view or the demo,
-where the list is for reading, and all of it waits while the trip has work running.
+where the list is for reading, and all of it waits while the trip has work running, except "Open
+in maps" ("Name places"), which only opens a link and changes nothing in the trip.
 
 - **No place.** The group starts with "Group photos taken within": Off, 5 min or 30 min, the trip's
   gap for chaining photos that cannot be placed ("Placing photos"). Five minutes until the user
@@ -410,6 +411,27 @@ where the list is for reading, and all of it waits while the trip has work runni
     and show no bar.
   - "Type a name" opens, in the list's place, the edit form of the place's first log, where "Rename
     <place>" names it ([timeline.md](timeline.md), "Editing a log").
+  - "Open in maps", beside "Type a name" on every row, with candidates or without, opens the
+    place's point in a map app, where the user reads what is there and comes back to "Type a
+    name" (the user's decision, December 2026, after a trip to Shanghai where lookups and the
+    assistant often could not name a place). Where it opens depends on the point:
+    - In mainland China (not Hong Kong, Macau or Taiwan, by the same outline that decides where
+      Amap's coordinates are converted, [map.md](map.md), "What a map app shares, and
+      coordinates"), it opens Amap's marker page in a new tab, in the Android app and a browser
+      alike: `https://uri.amap.com/marker?position=<lng>,<lat>&coordinate=wgs84&callnative=1&src=TravelKept`.
+      `coordinate=wgs84` tells Amap the point is in GPS coordinates, so Amap converts it to its own
+      (GCJ-02) and the pin lands on the place, where a `geo:` link's GPS point would land a few
+      hundred metres off; `callnative=1` asks the page to open the Amap app on a phone that has
+      it. Google is not reachable there without a VPN (the user's decision, December 2026).
+    - Elsewhere, in the Android app it is a `geo:` link to the point
+      (`geo:<lat>,<lng>?q=<lat>,<lng>`), so Android offers the phone's map apps (Google Maps,
+      …) ([platform.md](../platform.md), "The Android app"); in a browser it opens Google Maps at
+      the point in a new tab (`https://www.google.com/maps/search/?api=1&query=<lat>,<lng>`).
+
+    Either way the point is the place's own, in GPS coordinates (WGS-84) to six decimals, and the
+    list stays as it was. It is a link the user follows: the app sends nothing by itself,
+    and the map app or site learns the point and nothing else from the trip. It changes nothing
+    in the trip, so it does not wait for work running on the trip.
   - The group offers "Name places with an assistant" for all its rows, with candidates or without
     ("Naming places with an assistant").
 

@@ -43,3 +43,4 @@ export { apkAddress, currentApkAddress, currentInstallHint, installHint, keepSto
 export { browserUpdates, noUpdates, readyUpdates, type UpdateSource } from "./update";
 export { canDrawMap, deviceLanguage, isOnline, labelLanguages, onOnline } from "./map";
 export { photoLocations, saveDownload, type PhotoLocations } from "./android-app";
+export { currentMapLink } from "./map-link";

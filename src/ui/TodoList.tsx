@@ -8,6 +8,7 @@ import { placeName } from "./log-parts";
 import { LookupLine } from "./LookupLine";
 import { rowWords, type LookupStatus } from "./lookup-schedule";
 import { pickedChoice } from "./edit-draft";
+import { OpenInMaps } from "./OpenInMaps";
 import { ChoosePlace } from "./PlaceDialogs";
 import { candidateLabel } from "./poi-kind";
 import type { ShownPhoto } from "./shown-photos";
@@ -331,7 +332,11 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
                           {candidates.map((c) => (
                             <button key={c.providerId} type="button" className="secondary" disabled={actions.waiting} onClick={() => { actions.onNameFromCandidate(place.id, c.providerId); }}>{candidateLabel(c)}</button>
                           ))}
-                          <button type="button" className="primary" disabled={actions.waiting} onClick={() => { actions.onEditLog(first.log.id); }}>Type a name</button>
+                          {/* The two ways to act on the place itself wrap as a pair, so the link is always beside "Type a name". */}
+                          <span className="todo-actions-pair">
+                            <OpenInMaps point={place} className="secondary" />
+                            <button type="button" className="primary" disabled={actions.waiting} onClick={() => { actions.onEditLog(first.log.id); }}>Type a name</button>
+                          </span>
                         </span>
                       )}
                     </span>

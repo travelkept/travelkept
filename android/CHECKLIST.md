@@ -62,6 +62,11 @@ and a few photos that have locations. Start from a clean install, so uninstall t
 - [ ] Turning the phone does not reload the page or lose what was typed.
 - [ ] A link to another site, such as the map's attribution, opens in the phone's browser, and
       the back button returns to the app.
+- [ ] In a trip with a place that has no name, open the to-do list and tap "Open in maps" on its
+      row under "Name places". Android offers the phone's map apps (or opens the only one); the
+      chosen app shows a pin at the place, and the back button returns to the list. In mainland
+      China, check whether Amap's pin is on the place or a few hundred metres off.
+- [ ] Tap "Open in maps" on the pin card of a place with no name: the same happens.
 - [ ] There is no "Install app" hint anywhere.
 
 ## Offline and updates

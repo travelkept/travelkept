@@ -27,8 +27,10 @@ import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * The whole app: the live site, full screen. What the page cannot do on Android itself it asks
@@ -39,6 +41,8 @@ public class MainActivity extends Activity {
     private static final int REQUEST_FILE = 2;
     private static final String PREFS = "travelkept";
     private static final String ASKED_FOR_PHOTOS = "askedForPhotos";
+    /** The kinds of link handed to Android: web links, and geo: links to a point. */
+    private static final List<String> OUTSIDE_SCHEMES = Arrays.asList("http", "https", "geo");
 
     private WebView webView;
     private AppBridge bridge;
@@ -158,8 +162,13 @@ public class MainActivity extends Activity {
         return url.getScheme() + "://" + url.getAuthority();
     }
 
-    /** Hands a link to whatever app opens it, usually the browser. */
+    /**
+     * Hands a link to whatever app opens it: a web link usually to the browser, a geo: link to the
+     * map apps on the phone ("Open in maps"). A link of any other kind does nothing.
+     */
     private void openOutside(Uri url) {
+        String scheme = url.getScheme() == null ? "" : url.getScheme().toLowerCase(Locale.ROOT);
+        if (!OUTSIDE_SCHEMES.contains(scheme)) return;
         try {
             startActivity(new Intent(Intent.ACTION_VIEW, url));
         } catch (ActivityNotFoundException e) {

@@ -560,6 +560,7 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 /* The to-do list's actions (spec/features/photo-import.md, "Dealing with the to-do list"). */
 .todo-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
 .todo-actions .primary, .todo-actions .secondary { flex: 0 1 auto; max-width: 100%; height: auto; overflow-wrap: anywhere; text-align: left; min-height: 36px; padding: 6px 14px; font-size: 13px; }
+.todo-actions-pair { display: flex; gap: 8px; max-width: 100%; }
 .gap-box { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: #f9f9f7; }
 .gap-label { font-size: 13px; font-weight: 600; color: var(--ink); }
 .segmented { display: inline-flex; align-self: flex-start; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--surface); }
@@ -573,8 +574,13 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 /* A pin's card with a button takes input. */
 .pin-card.acts { pointer-events: auto; }
 .pin-rename { align-self: flex-start; min-height: 28px; margin-top: 2px; padding: 0 10px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); font-size: 12px; cursor: pointer; }
+/* "Open in maps" is a link wearing a button's look. */
+a.secondary, a.pin-rename { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; color: inherit; text-decoration: none; }
+.pin-actions { display: flex; gap: 6px; align-self: flex-start; }
 .pin-rename:disabled { cursor: default; opacity: 0.55; }
 .pin-card.visits .pin-rename { display: inline-block; width: auto; padding: 0 10px; border: 1px solid var(--line); background: var(--surface); }
+/* The link beside "Rename" on a card of visits takes the visit buttons' corners, as "Rename" does. */
+.pin-card.visits a.pin-rename { display: inline-flex; border-radius: 6px; }
 /* Under its pin when the pin is too near the top of the map for a card above it. */
 .pin-card.below { bottom: auto; top: calc(100% + 12px); }
 

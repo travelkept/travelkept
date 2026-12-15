@@ -358,6 +358,12 @@ that searches the web (the user's decisions on the prototype, December 2026).
   distances were from where it was, and leaves it on the list without them, to be looked up again. Not
   offered in the read-only view or the demo, while the trip has work running, or while a log's edit
   form is open.
+- The pin card of a place with no name offers "Open in maps" beside "Rename", which opens the
+  place's point in a map app as the to-do list's does ([photo-import.md](photo-import.md),
+  "Dealing with the to-do list", "Name places"), so the user can read its name there and come back
+  to "Rename". Like "Rename" it is not offered in the read-only view or the demo, or while a log's
+  edit form is open; unlike it, it does not wait while the trip has work running, since it changes
+  nothing in the trip.
 - A place left with no logs, after its logs moved to other places, stays in the trip but, as on the
   map, is not offered when choosing a place for a log.
 - Deleting a place does not delete its logs. They become logs without a place and stay in the
