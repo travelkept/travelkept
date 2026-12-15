@@ -1,6 +1,7 @@
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import type { LogId } from "../domain";
-import { mergeReason } from "./merge-words";
+import { apartWords, mergeReason } from "./merge-words";
 
 // spec/features/timeline.md, "Merging logs", "What can be merged": the line says why the merge waits.
 
@@ -13,11 +14,7 @@ describe("mergeReason", () => {
   });
 
   it("asks for two or more when fewer are chosen", () => {
-    expect(mergeReason({ kind: "too-few" }, [], [])).toBe("Choose two or more logs at one place, one after another");
-  });
-
-  it("says the logs are at different places", () => {
-    expect(mergeReason({ kind: "different-places" }, [], [1, 1])).toBe("These logs are at different places");
+    expect(mergeReason({ kind: "too-few" }, [], [])).toBe("Choose two or more logs one after another");
   });
 
   it("names the one log in the way by its title and time", () => {
@@ -31,5 +28,36 @@ describe("mergeReason", () => {
   it("names the day when the chosen logs are not all on one", () => {
     expect(mergeReason({ kind: "between", logs: ["t" as LogId] }, [tea], [1, 3])).toBe("Teahouse on Day 1 at 13:00 is between them");
     expect(mergeReason({ kind: "between", logs: ["t" as LogId, "y" as LogId] }, [tea, yu], [1, 3])).toBe("Teahouse on Day 1 at 13:00 and 1 more are between them");
+  });
+});
+
+// "Confirming": "When any two of the places are more than 1 km apart, a line says how far apart the
+// farthest two are, rounded up to a tenth of a kilometre, 'These places are 2.3 km apart'."
+describe("apartWords", () => {
+  it("says how far apart the places are in kilometres, to a tenth", () => {
+    expect(apartWords(2300)).toBe("These places are 2.3 km apart");
+  });
+
+  it("rounds up, never down", () => {
+    expect(apartWords(1040)).toBe("These places are 1.1 km apart");
+    expect(apartWords(2301)).toBe("These places are 2.4 km apart");
+    expect(apartWords(1989.87)).toBe("These places are 2.0 km apart");
+  });
+
+  it("keeps the tenth on a whole number of kilometres and on long distances", () => {
+    expect(apartWords(2000)).toBe("These places are 2.0 km apart");
+    expect(apartWords(12_345)).toBe("These places are 12.4 km apart");
+  });
+
+  it("never says less than the distance, nor a tenth more", () => {
+    fc.assert(
+      fc.property(fc.double({ min: 1000.001, max: 20_000_000, noNaN: true }), (meters) => {
+        const match = /^These places are (\d+)\.(\d) km apart$/.exec(apartWords(meters));
+        expect(match).not.toBeNull();
+        const km = Number(`${match?.[1] ?? ""}.${match?.[2] ?? ""}`);
+        expect(km * 1000).toBeGreaterThanOrEqual(meters - 1e-6);
+        expect(km * 1000).toBeLessThan(meters + 100 + 1e-6);
+      }),
+    );
   });
 });

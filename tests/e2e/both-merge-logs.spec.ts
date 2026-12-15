@@ -12,7 +12,6 @@ import {
   checkbox,
   choose,
   chooseTwoOrMore,
-  differentPlaces,
   expectMenuItemOffered,
   expectMenuItemWaits,
   expectNotChoosing,
@@ -109,6 +108,9 @@ test("merges three logs at one place into one, after showing what it will make",
   await expect(dialog).toContainText("5 photos");
   await expect(dialog).toContainText("1 estimated");
   await expect(dialog).toContainText(/Zigzag bridge\s*Lunch nearby/);
+  // One place: nothing to choose and nothing to warn of.
+  await expect(dialog.getByRole("radio")).toHaveCount(0);
+  await expect(dialog.getByText(/^These places are .* apart$/)).toHaveCount(0);
   await shot(page, "merge-confirm.png");
 
   await dialog.getByRole("button", { name: "Merge", exact: true }).click();
@@ -207,19 +209,21 @@ test("tapping a card's title ticks it, and tapping again unticks it, opening not
 
 // ---- What can be merged: the line that says why "Merge N logs" waits.
 
-test("logs at different places wait, saying so", async ({ page }) => {
+// "Their places may differ": logs one after another at different places can be merged. The
+// choice of place is in both-merge-places.spec.ts.
+test("logs at different places one after another can be merged, with no line saying why not", async ({ page }) => {
   await openMergeTrip(page);
   await choose(page, "y12", "tea");
-  await expect(mergeButton(page)).toBeDisabled();
-  await expect(reason(page, differentPlaces)).toBeVisible();
+  await expect(mergeButton(page)).toBeEnabled();
+  await expect(page.getByText(/are between them|is between them|different places/)).toHaveCount(0);
 });
 
-// "the first of these that applies": different places come before a log in the way.
-test("logs at different places with others between them say they are at different places", async ({ page }) => {
+// "A log between them blocks whatever its place."
+test("logs at different places with others between them name the first log in the way", async ({ page }) => {
   await openMergeTrip(page);
   await choose(page, "y10", "tea");
-  await expect(reason(page, differentPlaces)).toBeVisible();
-  await expect(page.getByText(/are between them|is between them/)).toHaveCount(0);
+  await expect(mergeButton(page)).toBeDisabled();
+  await expect(reason(page, "Yu Garden at 11:00 and 1 more are between them")).toBeVisible();
 });
 
 test("a log at another place between them names it by title and time", async ({ page }) => {
@@ -229,7 +233,7 @@ test("a log at another place between them names it by title and time", async ({ 
   await expect(reason(page, "Teahouse at 13:00 is between them")).toBeVisible();
 });
 
-// "A log between them at the same place blocks too, until it is chosen"; "and 2 more".
+// "A log between them blocks whatever its place, until it is chosen"; "and 2 more".
 test("several logs in the way name the first and count the rest, a log at the same place included", async ({ page }) => {
   await openMergeTrip(page);
   await choose(page, "y10", "y14");

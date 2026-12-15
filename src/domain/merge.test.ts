@@ -5,6 +5,8 @@ import {
   instantFromWallClock,
   mergeCheck,
   mergeLogs,
+  mergePlaces,
+  mergeSpread,
   timeline,
   type Log,
   type LogId,
@@ -137,13 +139,14 @@ describe("whether the chosen logs can be merged", () => {
     expect(mergeCheck(trip, L("y10"))).toEqual({ kind: "too-few" });
   });
 
-  it("refuses logs at different places", () => {
-    expect(mergeCheck(trip, L("y12", "tea"))).toEqual({ kind: "different-places" });
+  // "Their places may differ": the Bund case, consecutive logs at different places.
+  it("is fine for logs at different places, one after another", () => {
+    expect(mergeCheck(trip, L("y12", "tea"))).toEqual({ kind: "ok" });
+    expect(mergeCheck(trip, L("y12", "tea", "y14"))).toEqual({ kind: "ok" });
   });
 
-  // "the first of these that applies": different places before a log in the way.
-  it("says the logs are at different places before naming a log between them", () => {
-    expect(mergeCheck(trip, L("y10", "tea"))).toEqual({ kind: "different-places" });
+  it("names a log between logs at different places", () => {
+    expect(mergeCheck(trip, L("y10", "tea"))).toEqual({ kind: "between", logs: L("y11", "y12") });
   });
 
   it("names a log at another place between them", () => {
@@ -154,7 +157,7 @@ describe("whether the chosen logs can be merged", () => {
     expect(mergeCheck(trip, L("y14", "y10"))).toEqual({ kind: "between", logs: L("y11", "y12", "tea") });
   });
 
-  // "A log between them at the same place blocks too, until it is chosen."
+  // "A log between them blocks whatever its place, until it is chosen."
   it("is blocked by a log at the same place between them until it is chosen", () => {
     expect(mergeCheck(trip, L("y10", "y12"))).toEqual({ kind: "between", logs: L("y11") });
     expect(mergeCheck(trip, L("y10", "y11", "y12"))).toEqual({ kind: "ok" });
@@ -209,8 +212,8 @@ describe("the merged log", () => {
     expect(merged.log.placeId).toBe(yu.id);
   });
 
-  // "Each photo keeps its own time, coordinates and estimated mark."
-  it("leaves each photo as it was apart from its log, the estimated mark included", () => {
+  // At one place: "Each photo keeps its own time and coordinates" and "marks follow the photos".
+  it("leaves each photo as it was apart from its log, the estimated mark included, when the logs were at one place", () => {
     for (const before of trip.photos) {
       const after = merged.contents.photos.find((p: Photo) => p.id === before.id);
       expect(after).toEqual(["y11", "y12"].includes(before.logId) ? { ...before, logId: "y10" } : before);
@@ -278,7 +281,7 @@ describe("the merged log", () => {
     expect(merged.log.photosSetByUser).toBe(true);
   });
 
-  it("counts as one whose place the user set when any chosen log was", () => {
+  it("counts as one whose place the user set when any chosen log at one place was", () => {
     expect(merged.log.placeSetByUser).toBeUndefined();
     const set = withLogs({ y12: { placeSetByUser: true } });
     expect(mergeLogs(set, L("y10", "y11", "y12")).log.placeSetByUser).toBe(true);
@@ -315,7 +318,6 @@ describe("the merged log", () => {
 
   it("is refused unless the chosen logs can be merged", () => {
     expect(() => mergeLogs(trip, L("y10"))).toThrow();
-    expect(() => mergeLogs(trip, L("y12", "tea"))).toThrow();
     expect(() => mergeLogs(trip, L("y12", "y14"))).toThrow();
     expect(() => mergeLogs(trip, L("y10", "note"))).toThrow();
   });
@@ -349,8 +351,6 @@ const reorder = (ids: LogId[], keys: number[]) => ids.map((id, i) => ({ id, k: k
 /** The rule, read straight from the spec, against the timeline's order. */
 function expectedCheck(contents: TripContents, ids: LogId[]): MergeCheck {
   if (ids.length < 2) return { kind: "too-few" };
-  const chosen = contents.logs.filter((l) => ids.includes(l.id));
-  if (new Set(chosen.map((l) => l.placeId)).size > 1) return { kind: "different-places" };
   const order = timeline(contents.logs).flatMap((d) => d.entries.map((e) => e.log.id));
   const positions = ids.map((id) => order.indexOf(id));
   const between = order.slice(Math.min(...positions), Math.max(...positions) + 1).filter((id) => !ids.includes(id));
@@ -407,6 +407,350 @@ describe("for every choice of logs", () => {
         expect(made.time.instant).toBe(expected);
         expect(made.timeSetByUser === true).toBe(userSet.length > 0);
         expect(made.photosSetByUser).toBe(true);
+      }),
+    );
+  });
+});
+
+// ---- Logs at different places: "Confirming" (the choice of place and its default, the distance
+// between the farthest two) and "The merged log" (the place kept, estimated marks, set by the
+// user, removed places); spec/features/map.md, "Editing a place" (merging is the exception that
+// removes a place it leaves with no logs).
+
+const bundN: Place = {
+  id: "bund-n" as PlaceId, tripId, lat: 31.241, lng: 121.486, source: "inferred",
+  candidates: [{ name: "Peace Hotel", tag: "tourism=hotel", distanceMeters: 30, providerId: "osm:W1" }],
+};
+const bundS: Place = { id: "bund-s" as PlaceId, tripId, lat: 31.24, lng: 121.486, source: "inferred" };
+const tower: Place = { id: "tower" as PlaceId, tripId, lat: 31.2335, lng: 121.5055, name: "Shanghai Tower", source: "search" };
+const fm1: Place = { id: "fm1" as PlaceId, tripId, lat: 31.2301, lng: 121.4702, name: "FamilyMart", source: "search" };
+const fm2: Place = { id: "fm2" as PlaceId, tripId, lat: 31.2289, lng: 121.4755, name: "FamilyMart", source: "search" };
+
+/**
+ * By the Bund, Thursday 1 October 2026. The places are listed out of the order the logs visit them,
+ * so an order that follows the list is not mistaken for the rule.
+ * - n, the north Bund spot (unnamed, with candidates), 9:00: photos at 9:00 and 9:05, the second
+ *   estimated;
+ * - s, the south Bund spot (unnamed), 9:30: a photo, estimated;
+ * - t, Shanghai Tower, 10:30: a photo, estimated;
+ * - s2, the south Bund spot again, 12:00: two photos (so the south spot has more photos in the trip
+ *   than the north one, but fewer of n and s's);
+ * - f1, a FamilyMart, 16:00: a photo; f2, another FamilyMart, 16:30: two photos.
+ */
+const bundTrip: TripContents = {
+  trip: { id: tripId, name: "Bund", homeZone: plus8 },
+  places: [fm2, bundS, tower, fm1, bundN, yu],
+  logs: [
+    log("n", at(9), { placeId: bundN.id, createdAt: 1, description: "North end" }),
+    log("s", at(9, 30), { placeId: bundS.id, createdAt: 2, description: "South end" }),
+    log("t", at(10, 30), { placeId: tower.id, createdAt: 3 }),
+    log("s2", at(12), { placeId: bundS.id, createdAt: 4 }),
+    log("f1", at(16), { placeId: fm1.id, createdAt: 5 }),
+    log("f2", at(16, 30), { placeId: fm2.id, createdAt: 6 }),
+  ],
+  photos: [
+    photo("n1", "n", at(9), { coords: present(bundN) }),
+    photo("n2", "n", at(9, 5), { coords: absent, estimated: "neighbours" }),
+    photo("s1", "s", at(9, 30), { coords: absent, estimated: "history" }),
+    photo("t1", "t", at(10, 30), { coords: absent, estimated: "neighbours" }),
+    photo("s21", "s2", at(12), { coords: present(bundS) }),
+    photo("s22", "s2", at(12, 10), { coords: present(bundS) }),
+    photo("f11", "f1", at(16), { coords: present(fm1) }),
+    photo("f21", "f2", at(16, 30), { coords: present(fm2) }),
+    photo("f22", "f2", at(16, 40), { coords: present(fm2) }),
+  ],
+};
+
+/** A photo without its estimated mark. */
+function unmarked(p: Photo): Photo {
+  const copy = { ...p };
+  Reflect.deleteProperty(copy, "estimated");
+  return copy;
+}
+const placeIds = (c: TripContents) => c.places.map((p) => p.id).sort();
+const photoIn = (c: TripContents, id: string) => c.photos.find((p) => p.id === id);
+
+/** Metres between two points on a sphere the size of the Earth, by the haversine formula. */
+function metresBetween(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
+  const rad = (d: number) => (d * Math.PI) / 180;
+  const h = Math.sin(rad(b.lat - a.lat) / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(rad(b.lng - a.lng) / 2) ** 2;
+  return 2 * 6371008.8 * Math.asin(Math.sqrt(h));
+}
+/** Within half a percent: the radius of the Earth is not one number. */
+const expectNear = (actual: number, expected: number) => {
+  expect(Math.abs(actual - expected)).toBeLessThanOrEqual(expected * 0.005);
+};
+
+describe("the places to choose from", () => {
+  it("is one place, with the chosen logs' photos, when the logs are at one place", () => {
+    expect(mergePlaces(trip, L("y10", "y11"))).toEqual([{ place: yu, photos: 4 }]);
+  });
+
+  // "The choice starts on a named place over an unnamed one."
+  it("puts a named place first, though it has fewer photos and the later log", () => {
+    expect(mergePlaces(bundTrip, L("n", "s", "t"))).toEqual([
+      { place: tower, photos: 1 },
+      { place: bundN, photos: 2 },
+      { place: bundS, photos: 1 },
+    ]);
+  });
+
+  // "then the one with the most of those photos": the chosen logs' photos, not the place's in the trip.
+  it("puts the place with the most of the chosen logs' photos first among unnamed places", () => {
+    expect(mergePlaces(bundTrip, L("n", "s"))).toEqual([
+      { place: bundN, photos: 2 },
+      { place: bundS, photos: 1 },
+    ]);
+  });
+
+  it("puts the named place with the most photos first, two places of the same name told apart", () => {
+    expect(mergePlaces(bundTrip, L("f1", "f2"))).toEqual([
+      { place: fm2, photos: 2 },
+      { place: fm1, photos: 1 },
+    ]);
+  });
+
+  // "then the one whose first chosen log is earliest".
+  it("puts the place whose first chosen log is earliest first when photos are even", () => {
+    const even = { ...bundTrip, photos: bundTrip.photos.filter((p) => p.id !== "n2") };
+    expect(mergePlaces(even, L("n", "s")).map((x) => x.place.id)).toEqual(["bund-n", "bund-s"]);
+    const evenNamed = { ...bundTrip, photos: bundTrip.photos.filter((p) => p.id !== "f22") };
+    expect(mergePlaces(evenNamed, L("f2", "f1")).map((x) => x.place.id)).toEqual(["fm1", "fm2"]);
+  });
+
+  it("is the same whatever order the logs are given in", () => {
+    expect(mergePlaces(bundTrip, L("t", "n", "s"))).toEqual(mergePlaces(bundTrip, L("n", "s", "t")));
+  });
+});
+
+describe("how far apart the places are", () => {
+  it("is nothing for one place", () => {
+    expect(mergeSpread(trip, L("y10", "y11"))).toBe(0);
+  });
+
+  it("is about 110 m for the two Bund spots", () => {
+    expectNear(mergeSpread(bundTrip, L("n", "s")), metresBetween(bundN, bundS));
+    expect(mergeSpread(bundTrip, L("n", "s"))).toBeGreaterThan(100);
+    expect(mergeSpread(bundTrip, L("n", "s"))).toBeLessThan(120);
+  });
+
+  // "how far apart the farthest two are".
+  it("is the distance between the farthest two of several places", () => {
+    const farthest = Math.max(metresBetween(bundN, bundS), metresBetween(bundN, tower), metresBetween(bundS, tower));
+    expectNear(mergeSpread(bundTrip, L("n", "s", "t")), farthest);
+    expect(mergeSpread(bundTrip, L("n", "s", "t"))).toBeGreaterThan(2000);
+  });
+});
+
+describe("the merged log at different places", () => {
+  // The revision's case: the earliest log at an unnamed place, a later one at a named place.
+  describe("with the earliest log at an unnamed place and a later one at a named place", () => {
+    // Made in each test, so the file loads before mergeLogs takes logs at different places.
+    const merged = () => mergeLogs(bundTrip, L("s", "t"));
+
+    it("keeps the named place by default", () => {
+      expect(merged().log.placeId).toBe(tower.id);
+    });
+
+    it("is the earliest chosen log, kept, at its time", () => {
+      expect(merged().log.id).toBe("s");
+      expect(merged().log.createdAt).toBe(2);
+      expect(merged().log.time).toEqual(at(9, 30));
+      expect(logIn(merged().contents, "t")).toBeUndefined();
+      expect(photosOf(merged().contents, "s")).toEqual(["s1", "t1"]);
+    });
+
+    // "A photo whose log was at another place loses it"; "photos already at the place kept keep it".
+    it("takes the estimated mark off the photo from the other place and leaves it on the photo already at the place kept", () => {
+      expect(photoIn(merged().contents, "s1")?.estimated).toBeUndefined();
+      expect(photoIn(merged().contents, "t1")?.estimated).toBe("neighbours");
+    });
+
+    // "It counts as one ... whose place the user set when the chosen logs were at more than one place."
+    it("counts as one whose place the user set, and whose photos the user moved", () => {
+      expect(merged().log.placeSetByUser).toBe(true);
+      expect(merged().log.photosSetByUser).toBe(true);
+    });
+
+    it("keeps the unnamed place, as another log is still at it", () => {
+      expect(placeIds(merged().contents)).toEqual(placeIds(bundTrip));
+      expect(merged().contents.places.find((p) => p.id === bundS.id)).toEqual(bundS);
+    });
+  });
+
+  it("keeps the place given, over the default", () => {
+    const { log: made } = mergeLogs(bundTrip, L("s", "t"), bundS.id);
+    expect(made.placeId).toBe(bundS.id);
+    expect(made.placeSetByUser).toBe(true);
+  });
+
+  it("keeps the first of the places to choose from when none is given", () => {
+    const ids = L("n", "s", "t");
+    expect(mergeLogs(bundTrip, ids).log.placeId).toBe(mergePlaces(bundTrip, ids)[0]?.place.id);
+    expect(mergeLogs(bundTrip, ids)).toEqual(mergeLogs(bundTrip, ids, mergePlaces(bundTrip, ids)[0]?.place.id));
+  });
+
+  it("follows the place kept for every photo's estimated mark", () => {
+    const atTower = mergeLogs(bundTrip, L("n", "s", "t"), tower.id).contents;
+    expect([photoIn(atTower, "n2")?.estimated, photoIn(atTower, "s1")?.estimated, photoIn(atTower, "t1")?.estimated]).toEqual([undefined, undefined, "neighbours"]);
+    const atNorth = mergeLogs(bundTrip, L("n", "s", "t"), bundN.id).contents;
+    expect([photoIn(atNorth, "n2")?.estimated, photoIn(atNorth, "s1")?.estimated, photoIn(atNorth, "t1")?.estimated]).toEqual(["neighbours", undefined, undefined]);
+  });
+
+  // "Each photo keeps its own time and coordinates, even far from the place kept."
+  it("leaves every photo's time and coordinates as they were, even far from the place kept", () => {
+    const { contents, log: made } = mergeLogs(bundTrip, L("n", "s", "t"), bundN.id);
+    for (const before of bundTrip.photos) {
+      const after = photoIn(contents, before.id);
+      expect(after && unmarked(after)).toEqual(unmarked(["n", "s", "t"].includes(before.logId) ? { ...before, logId: made.id } : before));
+    }
+  });
+
+  // "Each other chosen place that no log is at any more is removed, with its name, its candidates
+  // and its marks; a place another log is still at stays."
+  it("removes another chosen place no log is at any more, and keeps one another log is still at", () => {
+    const { contents } = mergeLogs(bundTrip, L("n", "s", "t"), tower.id);
+    expect(placeIds(contents)).toEqual(placeIds(bundTrip).filter((id) => id !== bundN.id));
+    expect(contents.places.find((p) => p.id === bundS.id)).toEqual(bundS);
+  });
+
+  it("removes a named place when an unnamed one is kept", () => {
+    const { contents } = mergeLogs(bundTrip, L("s", "t"), bundS.id);
+    expect(contents.places.some((p) => p.id === tower.id)).toBe(false);
+  });
+
+  // "The place kept keeps its own name, candidates and marks."
+  it("leaves the place kept as it was, its candidates included", () => {
+    const { contents } = mergeLogs(bundTrip, L("n", "s"), bundN.id);
+    expect(contents.places.find((p) => p.id === bundN.id)).toEqual(bundN);
+    expect(contents.places.find((p) => p.id === tower.id)).toEqual(tower);
+  });
+
+  it("changes no log that was not chosen, nor the trip", () => {
+    const { contents } = mergeLogs(bundTrip, L("n", "s", "t"), bundN.id);
+    for (const other of bundTrip.logs.filter((l) => !["n", "s", "t"].includes(l.id))) expect(logIn(contents, other.id)).toEqual(other);
+    expect(contents.trip).toEqual(bundTrip.trip);
+  });
+
+  it("removes no place when the logs were at one place", () => {
+    const { contents } = mergeLogs(trip, L("y14", "y15"));
+    expect(contents.places).toEqual(trip.places);
+  });
+
+  it("joins the descriptions as at one place", () => {
+    expect(mergeLogs(bundTrip, L("n", "s"), bundS.id).log.description).toBe("North end\n\nSouth end");
+  });
+
+  // A guard: the screens offer only the chosen places.
+  it("throws for a place to keep that none of the chosen logs is at", () => {
+    expect(() => mergeLogs(bundTrip, L("n", "s"), tower.id)).toThrow();
+    expect(() => mergeLogs(bundTrip, L("n", "s"), "nowhere" as PlaceId)).toThrow();
+  });
+});
+
+// ---- Properties: every choice of logs, and every place kept, across named and unnamed places.
+
+const spot: Place = { id: "spot" as PlaceId, tripId, lat: 31.235, lng: 121.48, source: "inferred" };
+const spot2: Place = { id: "spot2" as PlaceId, tripId, lat: 31.236, lng: 121.481, source: "inferred" };
+const manyPlaces = [yu, tea, bund, spot, spot2];
+
+/** Logs at named and unnamed places, some photos estimated, and a choice of logs one after another. */
+const placesChoice = fc
+  .array(fc.record({ place: fc.constantFrom(...manyPlaces), photos: fc.array(fc.boolean(), { minLength: 1, maxLength: 3 }), placeSet: fc.boolean() }), { minLength: 2, maxLength: 8 })
+  .chain((specs) => {
+    const logs: Log[] = [];
+    const photos: Photo[] = [];
+    specs.forEach((s, i) => {
+      const id = `l${String(i)}`;
+      logs.push(log(id, at(8 + i), { placeId: s.place.id, createdAt: i, ...(s.placeSet ? { placeSetByUser: true } : {}) }));
+      s.photos.forEach((estimated, k) => {
+        photos.push(photo(`${id}-p${String(k)}`, id, at(8 + i, k * 10), estimated ? { coords: absent, estimated: "neighbours" } : { coords: present(s.place) }));
+      });
+    });
+    const contents: TripContents = { trip: { id: tripId, name: "Generated", homeZone: plus8 }, places: manyPlaces, logs, photos };
+    return fc.record({
+      contents: fc.constant(contents),
+      // A run of logs one after another, so the choice can be merged.
+      range: fc.tuple(fc.nat(logs.length - 1), fc.nat(logs.length - 1)).filter(([a, b]) => a !== b).map(([a, b]) => [Math.min(a, b), Math.max(a, b)] as const),
+      pick: fc.nat(),
+    });
+  })
+  .map(({ contents, range, pick }) => {
+    const ids = contents.logs.slice(range[0], range[1] + 1).map((l) => l.id);
+    const offered = mergePlaces(contents, ids);
+    return { contents, ids, keep: offered[pick % offered.length]?.place.id };
+  });
+
+describe("for every choice of logs one after another, and every place kept", () => {
+  it("can merge them", () => {
+    fc.assert(fc.property(placesChoice, ({ contents, ids }) => {
+      expect(mergeCheck(contents, ids)).toEqual({ kind: "ok" });
+    }));
+  });
+
+  it("offers each place of the chosen logs once, with all their photos between them, named places first", () => {
+    fc.assert(
+      fc.property(placesChoice, ({ contents, ids }) => {
+        const offered = mergePlaces(contents, ids);
+        const chosen = contents.logs.filter((l) => ids.includes(l.id));
+        expect(offered.map((x) => x.place.id).sort()).toEqual([...new Set(chosen.map((l) => l.placeId))].sort());
+        expect(offered.reduce((sum, x) => sum + x.photos, 0)).toBe(contents.photos.filter((p) => ids.includes(p.logId)).length);
+        const named = offered.map((x) => x.place.name !== undefined);
+        expect(named).toEqual([...named].sort((a, b) => Number(b) - Number(a)));
+      }),
+    );
+  });
+
+  // principles.md: no photo is dropped; concepts.md, "Invariants": every log's place is in the trip.
+  it("keeps every photo where it was taken, leaves no log at a removed place, and removes only emptied chosen places", () => {
+    fc.assert(
+      fc.property(placesChoice, ({ contents, ids, keep }) => {
+        const { contents: after, log: made } = mergeLogs(contents, ids, keep);
+        expect(made.placeId).toBe(keep);
+        for (const l of after.logs) expect(after.places.some((p) => p.id === l.placeId)).toBe(true);
+        for (const before of contents.photos) expect(photoIn(after, before.id)?.coords).toEqual(before.coords);
+        const chosenPlaces = new Set(contents.logs.filter((l) => ids.includes(l.id)).map((l) => l.placeId));
+        for (const place of contents.places) {
+          const stays = after.places.find((p) => p.id === place.id);
+          const used = after.logs.some((l) => l.placeId === place.id);
+          if (chosenPlaces.size > 1 && chosenPlaces.has(place.id) && !used) expect(stays).toBeUndefined();
+          else expect(stays).toEqual(place);
+        }
+      }),
+    );
+  });
+
+  it("keeps a photo's estimated mark only when its log was already at the place kept", () => {
+    fc.assert(
+      fc.property(placesChoice, ({ contents, ids, keep }) => {
+        const { contents: after } = mergeLogs(contents, ids, keep);
+        const placeOf = new Map(contents.logs.map((l) => [l.id, l.placeId]));
+        for (const before of contents.photos.filter((p) => ids.includes(p.logId))) {
+          expect(photoIn(after, before.id)?.estimated).toBe(placeOf.get(before.logId) === keep ? before.estimated : undefined);
+        }
+      }),
+    );
+  });
+
+  it("counts the merged log as one whose place the user set when the places differed or any chosen log's was", () => {
+    fc.assert(
+      fc.property(placesChoice, ({ contents, ids, keep }) => {
+        const chosen = contents.logs.filter((l) => ids.includes(l.id));
+        const expected = new Set(chosen.map((l) => l.placeId)).size > 1 || chosen.some((l) => l.placeSetByUser === true);
+        expect(mergeLogs(contents, ids, keep).log.placeSetByUser === true).toBe(expected);
+      }),
+    );
+  });
+
+  it("measures the farthest two places, the same in any order, nothing for one place", () => {
+    fc.assert(
+      fc.property(placesChoice, ({ contents, ids }) => {
+        const places = mergePlaces(contents, ids).map((x) => x.place);
+        const farthest = Math.max(0, ...places.flatMap((a) => places.map((b) => metresBetween(a, b))));
+        const spread = mergeSpread(contents, ids);
+        if (places.length === 1) expect(spread).toBe(0);
+        else expectNear(spread, farthest);
+        expect(mergeSpread(contents, [...ids].reverse())).toBe(spread);
       }),
     );
   });
