@@ -163,7 +163,7 @@ point with an address is the fallback, not the goal.
     later imports never undo ("Later imports fill in, never undo").
   - A log the user wrote (with a place and no photos), or whose time the user set, never takes a
     visit this way. Any other log can, including one the user placed, confirmed, wrote a
-    description on, or moved photos into or out of: the visit's photos join it and change nothing
+    description or a title on, or moved photos into or out of: the visit's photos join it and change nothing
     the user wrote.
   - Adding photos never changes what the user wrote on a log or the place it is at. A log's time
     follows its earliest photo; a time the user set is kept instead ([timeline.md](timeline.md),
@@ -203,7 +203,7 @@ point with an address is the fallback, not the goal.
   undoes an earlier decision: what an earlier import placed, estimated or kept apart stays as it
   was, even where importing everything at once would have decided differently. Logs the user has
   dealt with (placed, confirmed, edited, split or moved photos in or out of), or written a
-  description on, are never taken photos from. Correcting a camera's clock is the one thing that
+  description or a title on, are never taken photos from. Correcting a camera's clock is the one thing that
   places again photos an import estimated, since their estimate rested on a wrong time
   ("Correcting a camera's clock")
   ([concepts.md](../concepts.md), "Invariants").
@@ -226,7 +226,8 @@ Import ends by saying what happened, not with a silent result.
   how many photos those hold, in the unit of the to-do count ("1 place to name · 2 photos"): every
   new place left without a name counts, whether it had candidates, none, or was not asked about,
   or its name was found but could not be saved; a place the import reused that still has no name
-  is not counted here, since the import did not make it, though its new photos count on the list;
+  is not counted here, since the import did not make it, though its new photos in logs without a
+  title of their own count on the list;
   offline, also that new places were left unnamed; when the lookup failed, the error in plain
   words, with where the places went: "Couldn't look up place names: the map service is busy.
   These places are on the to-do list under Name places. Try Look up again later." (the second
@@ -321,7 +322,8 @@ where the list is for reading, and all of it waits while the trip has work runni
   the point is picked. Choosing saves at once: the log is at that place, its "no place" reason
   clears, and it vouches for the place at its own time in later imports. A picked point is a new
   place with no name, so its row moves to "Name places" ("No nearby place found"), and the to-do
-  count stays the same until it is named.
+  count stays the same until it is named; a log with its own title leaves the list instead, as it
+  needs no place named ("Name places").
 - **Time may be wrong.** The reason also clears when a photo added by hand gives the log a time
   of its own ([timeline.md](timeline.md), "Editing a log"). Each row has "Time is right", which clears the row's reason, and "Edit
   time", which opens the log's edit form in the list's place ([timeline.md](timeline.md), "Editing a
@@ -365,7 +367,7 @@ where the list is for reading, and all of it waits while the trip has work runni
     "View details", and leaves the place as it was.
     The row's words show until the list closes; a lookup under way when it closes still finishes,
     and what it learns is saved.
-  - "Type a name" opens, in the list's place, the edit form of the place's first log, where "Rename
+  - "Type a name" opens, in the list's place, the edit form of the row's first visit, where "Rename
     <place>" names it ([timeline.md](timeline.md), "Editing a log").
   - The group offers "Name places with an assistant" for all its rows, with candidates or without
     ("Naming places with an assistant").

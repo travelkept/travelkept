@@ -104,7 +104,8 @@ Times are the backbone of the timeline, and the messiest input the app receives.
 - A place or log belongs to exactly one trip.
 - Any value the app inferred (place from coordinates, time zone, day) can be changed by the user
   and, once changed, is never re-inferred. A log records that the user set its time, set or
-  confirmed its place, or moved its photos, so no later import or regrouping undoes it.
+  confirmed its place, or moved its photos, so no later import or regrouping undoes it; a log the
+  user gave a description or a title is theirs too, and no import takes its photos.
 - Logs already in a trip are never merged on their own; the user merges logs at one place, one
   after another, by hand, and the merged log counts as one whose photos the user moved
   ([timeline.md](features/timeline.md), "Merging logs").

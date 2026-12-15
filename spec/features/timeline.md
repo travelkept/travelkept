@@ -42,7 +42,7 @@ On a phone:
 - Opening a log raises a sheet from the bottom. A strip of map stays above it, showing the log's
   place. The sheet holds the cover photo large, every photo of the log (the one shown large has its
   own time beside its position, "12:15 · 2 / 4"), the time with its date
-  shift, the place, the description, and the control to edit. Dragging the sheet down returns to
+  shift, the description, and the control to edit, under the log's title ("Logs in the timeline"). Dragging the sheet down returns to
   the cards: from the handle at its top at any time, and from its content when the content is
   scrolled to the top and the drag starts downward (otherwise the content scrolls). Let go past a
   quarter of the sheet's height, or flicked down, it closes; otherwise it springs back. (Dragging
@@ -185,7 +185,7 @@ back to the list.
 - Consecutive logs at the same place are shown as separate logs, never merged on their own. The
   user may edit them, or merge them into one ("Merging logs").
 - On a phone, tapping a log opens it (see "Layout"); on a desktop the card already shows it all.
-  Either is where the user edits its time, place, description and photos (see "Editing a log").
+  Either is where the user edits its title, time, place, description and photos (see "Editing a log").
 - A log's time is its earliest photo's unless the user set it ("Editing a log"). The log's day
   comes from its time, as for any log.
 - A card's time, in the card and the sheet, runs from the log's time to its last photo whose time
@@ -401,7 +401,7 @@ tapping the pin jumps to that part of the story.
 
 Logs created by photo import ([photo-import.md](photo-import.md)) arrive in the timeline in time
 order like any other. A log holding photos whose place was estimated says how many ("1 of 4
-estimated"), and one on the import's to-do list (no place, a time from the file, or at a place to name) carries a
+estimated"), and one on the import's to-do list (no place, a time from the file, or at a place to name, without a title of its own) carries a
 "to do" mark, until the user deals with it ([photo-import.md](photo-import.md), "Dealing with the
 to-do list"), so a freshly imported trip can be reviewed by scrolling it once. Marks come from the
 import, except the mark of a log at a place to name, which is worked out from the place; a log written by hand without a place is a note and is never marked. A log with a place to
