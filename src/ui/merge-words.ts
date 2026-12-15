@@ -19,9 +19,7 @@ export function mergeReason(check: MergeCheck, way: readonly LogWords[], chosenD
     case "ok":
       return undefined;
     case "too-few":
-      return "Choose two or more logs at one place, one after another";
-    case "different-places":
-      return "These logs are at different places";
+      return "Choose two or more logs one after another";
     case "between": {
       const [first, ...rest] = way;
       if (!first) return undefined;
@@ -31,4 +29,12 @@ export function mergeReason(check: MergeCheck, way: readonly LogWords[], chosenD
       return `${named} and ${String(rest.length)} more are between them`;
     }
   }
+}
+
+/**
+ * The line that says how far apart the farthest two places of a merge are (spec/features/timeline.md,
+ * "Merging logs", "Confirming"): kilometres rounded up to a tenth, so it never says less than it is.
+ */
+export function apartWords(meters: number): string {
+  return `These places are ${(Math.ceil(meters / 100) / 10).toFixed(1)} km apart`;
 }

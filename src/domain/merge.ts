@@ -1,5 +1,6 @@
 import type { TripContents } from "./import";
-import type { Log, LogId, TodoReason } from "./model";
+import { distanceMeters } from "./distance";
+import type { Log, LogId, Photo, Place, PlaceId, TodoReason } from "./model";
 import { timeline } from "./timeline";
 
 // Merging logs by hand (spec/features/timeline.md, "Merging logs").
@@ -8,7 +9,6 @@ import { timeline } from "./timeline";
 export type MergeCheck =
   | { kind: "ok" }
   | { kind: "too-few" }
-  | { kind: "different-places" }
   /** The logs in the way, in the timeline's order. */
   | { kind: "between"; logs: LogId[] };
 
@@ -31,7 +31,6 @@ function inTimelineOrder(contents: TripContents, ids: readonly LogId[]): { order
 export function mergeCheck(contents: TripContents, ids: readonly LogId[]): MergeCheck {
   const { order, chosen } = inTimelineOrder(contents, ids);
   if (chosen.length < 2) return { kind: "too-few" };
-  if (new Set(chosen.map((l) => l.placeId)).size > 1) return { kind: "different-places" };
   const first = order.indexOf(chosen[0]?.id as LogId);
   const last = order.indexOf(chosen[chosen.length - 1]?.id as LogId);
   const chosenIds = new Set(chosen.map((l) => l.id));
@@ -40,14 +39,47 @@ export function mergeCheck(contents: TripContents, ids: readonly LogId[]): Merge
 }
 
 /**
- * The trip with the chosen logs made one: the earliest chosen log, kept, holding every photo
- * (spec/features/timeline.md, "The merged log"). Throws unless the choice can be merged.
+ * The places the chosen logs are at, each once, with how many of the chosen logs' photos are
+ * there, in the order the choice offers them: a named place first, then the most photos, then the
+ * place whose first chosen log is earliest. The first is the default (spec/features/timeline.md,
+ * "Merging logs", "Confirming").
  */
-export function mergeLogs(contents: TripContents, ids: readonly LogId[]): { contents: TripContents; log: Log } {
+export function mergePlaces(contents: TripContents, ids: readonly LogId[]): { place: Place; photos: number }[] {
+  const { chosen } = inTimelineOrder(contents, ids);
+  const found: { place: Place; photos: number }[] = [];
+  for (const l of chosen) {
+    const place = contents.places.find((p) => p.id === l.placeId);
+    if (!place) continue;
+    const count = contents.photos.filter((p) => p.logId === l.id).length;
+    const seen = found.find((f) => f.place.id === place.id);
+    if (seen) seen.photos += count;
+    else found.push({ place, photos: count });
+  }
+  // The sort is stable, so `found`'s order (earliest first chosen log) settles what is left.
+  return found.sort((a, b) => Number(b.place.name !== undefined) - Number(a.place.name !== undefined) || b.photos - a.photos);
+}
+
+/** Metres between the farthest two of the places the chosen logs are at; 0 for one place. */
+export function mergeSpread(contents: TripContents, ids: readonly LogId[]): number {
+  const places = mergePlaces(contents, ids).map((x) => x.place);
+  let farthest = 0;
+  for (const a of places) for (const b of places) farthest = Math.max(farthest, distanceMeters(a.lat, a.lng, b.lat, b.lng));
+  return farthest;
+}
+
+/**
+ * The trip with the chosen logs made one: the earliest chosen log, kept, holding every photo, at
+ * the place `keep` (the first of `mergePlaces` when not given), as in spec/features/timeline.md,
+ * "The merged log". Throws unless the choice can be merged and `keep` is one of its places.
+ */
+export function mergeLogs(contents: TripContents, ids: readonly LogId[], keep?: PlaceId): { contents: TripContents; log: Log } {
   if (mergeCheck(contents, ids).kind !== "ok") throw new Error("These logs cannot be merged");
   const { chosen } = inTimelineOrder(contents, ids);
   const [earliest, ...others] = chosen;
   if (!earliest) throw new Error("No logs to merge");
+  const offered = mergePlaces(contents, ids);
+  const placeId = keep ?? offered[0]?.place.id;
+  if (placeId === undefined || !offered.some((x) => x.place.id === placeId)) throw new Error("That place is not one of the chosen logs' places");
   const userSet = chosen.find((l) => l.timeSetByUser === true);
 
   const description = chosen.map((l) => l.description ?? "").filter((d) => d !== "").join("\n\n");
@@ -64,21 +96,30 @@ export function mergeLogs(contents: TripContents, ids: readonly LogId[]): { cont
     id: earliest.id,
     tripId: earliest.tripId,
     createdAt: earliest.createdAt,
-    ...(earliest.placeId !== undefined ? { placeId: earliest.placeId } : {}),
+    placeId,
     time: (userSet ?? earliest).time,
     ...(description !== "" ? { description } : {}),
     ...(todo.length > 0 ? { todo } : {}),
     ...(userSet ? { timeSetByUser: true as const } : {}),
-    ...(chosen.some((l) => l.placeSetByUser === true) ? { placeSetByUser: true as const } : {}),
+    ...(offered.length > 1 || chosen.some((l) => l.placeSetByUser === true) ? { placeSetByUser: true as const } : {}),
     photosSetByUser: true,
   };
   const gone = new Set(others.map((l) => l.id));
+  const moved = new Set(chosen.filter((l) => l.placeId !== placeId).map((l) => l.id));
+  const logs = contents.logs.filter((l) => !gone.has(l.id)).map((l) => (l.id === log.id ? log : l));
+  const photos = contents.photos.map((p) => {
+    if (!gone.has(p.logId) && p.logId !== log.id) return p;
+    // A photo whose log was at another place is no longer estimated for it; the others keep their mark.
+    const next: Photo = { ...p, logId: log.id };
+    if (moved.has(p.logId)) Reflect.deleteProperty(next, "estimated");
+    return next;
+  });
+  // A chosen place no log is at any more goes whole, its name and candidates with it; merging is
+  // the one edit that removes an emptied place (spec/features/map.md, "Editing a place").
+  const used = new Set(logs.map((l) => l.placeId));
+  const removed = new Set(offered.map((x) => x.place.id).filter((id) => id !== placeId && !used.has(id)));
   return {
-    contents: {
-      ...contents,
-      logs: contents.logs.filter((l) => !gone.has(l.id)).map((l) => (l.id === log.id ? log : l)),
-      photos: contents.photos.map((p) => (gone.has(p.logId) ? { ...p, logId: log.id } : p)),
-    },
+    contents: { ...contents, logs, photos, places: contents.places.filter((p) => !removed.has(p.id)) },
     log,
   };
 }

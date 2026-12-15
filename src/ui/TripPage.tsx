@@ -536,8 +536,8 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
           toggle: (id) => { setMerging((m) => { if (!m) return m; const next = new Set(m); if (!next.delete(id)) next.add(id); return next; }); },
           end: () => { setMerging(undefined); },
           // One plain save: photo files keep their names, which follow each photo's own time.
-          save: (ids) => {
-            const merged = mergeLogs(contents, ids).contents;
+          save: (ids, keep) => {
+            const merged = mergeLogs(contents, ids, keep).contents;
             return persist(() => merged, "Couldn't merge the logs");
           },
           working,
