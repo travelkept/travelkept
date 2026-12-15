@@ -37,7 +37,7 @@ jobs:
           SITE_VARIABLE: ${{ vars.ANDROID_SITE_URL }}
           OWNER: ${{ github.repository_owner }}
           REPOSITORY: ${{ github.event.repository.name }}
-        run: ./gradlew assembleDebug -PsiteUrl="${SITE_VARIABLE:-https://${OWNER,,}.github.io/${REPOSITORY}/}"
+        run: ./gradlew testDebugUnitTest assembleDebug -PsiteUrl="${SITE_VARIABLE:-https://${OWNER,,}.github.io/${REPOSITORY}/}"
 
   # Secrets cannot be read in a job's `if`, so a step reads one into its environment and reports
   # only whether it is set.
