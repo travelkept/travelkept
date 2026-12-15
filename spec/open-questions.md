@@ -160,8 +160,9 @@ When an item is settled, remove it from here and record the outcome in that spec
   Amap's (against "No server", [platform.md](platform.md); the link would pass through it).
   Whether the friction is worth that, and whether a share target (the installed app receiving
   what another app shares) helps.
-- [ ] **More of merging logs.** Decided December 2026: only logs at one place, one after another,
-  each with a place and photos, are merged, after a confirmation ([timeline.md](features/timeline.md),
+- [ ] **More of merging logs.** Decided December 2026: only logs one after another, each with a
+  place and photos, are merged, after a confirmation, at one place the user chooses when they
+  were at more than one ([timeline.md](features/timeline.md),
   "Merging logs"). Still open: merging a log written by hand or one with a place to find into
   another; deleting a log; an undo for a merge, beyond moving its photos back; and sync: the
   merged-away logs are deleted, so an edit made to one on another device after the merge brings it

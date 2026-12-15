@@ -359,7 +359,8 @@ that searches the web (the user's decisions on the prototype, December 2026).
   offered in the read-only view or the demo, while the trip has work running, or while a log's edit
   form is open.
 - A place left with no logs, after its logs moved to other places, stays in the trip but, as on the
-  map, is not offered when choosing a place for a log.
+  map, is not offered when choosing a place for a log. Merging logs at different places is the
+  exception: a place it leaves with no logs is removed ([timeline.md](timeline.md), "Merging logs").
 - Deleting a place does not delete its logs. They become logs without a place and stay in the
   timeline.
 
