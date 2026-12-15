@@ -84,15 +84,31 @@ On a desktop:
 - Editing lives in the card on a desktop and in the sheet on a phone (see "Editing a log").
 
 What is open over the trip page closes one layer at a time with the back button, the phone's and
-the browser's alike ([platform.md](../platform.md), "The Android app"): the photo viewer first,
-then an open edit form (asking first when it has changes, "Editing a log") or a merge's
+the browser's alike ([platform.md](../platform.md), "The Android app"): a point being picked
+first (as Escape stops it), then an assistant's sheet ([map.md](map.md), "Finding points with an
+assistant"; [photo-import.md](photo-import.md), "Naming places with an assistant") or a camera
+clock's dialog ([photo-import.md](photo-import.md), "Correcting a camera's clock"), then the photo
+viewer, then an open edit form (asking first when it has changes, "Editing a log") or a merge's
 confirmation, then a phone's sheet
-or choosing logs to merge ("Merging logs"; starting it closes the sheet), and only then
-does back leave the trip as before. Each layer adds a step to the browser's history when it
+or choosing logs to merge ("Merging logs"; starting it closes the sheet), then the to-do list, and only then
+does back leave the trip as before. Back on an assistant's sheet does what its Escape and Close
+do, whatever its step: it closes the sheet (not stepping back within it as its own Back button
+does), applying nothing during the check, and does nothing while what was accepted is saved. Back
+on a camera clock's dialog cancels it. "Add a place" and the trip's other dialogs (renaming a
+place, deleting the trip, an import's summary) are not layers yet. Each layer adds a step to the browser's history when it
 opens and takes it away when it closes some other way (Close, Escape, a swipe, Save, the width
 crossing), so back never lands on a step where nothing closes. The address does not change, so a
 link to the trip still opens it with nothing open, and so does reloading. The trip page's own
 round back button leaves the trip in one press, whatever is open.
+
+Back on the to-do list closes it and shows the map, as the list's own back arrow does. What the
+list opens in its place keeps the list's step under its own: the edit form that "Edit time" and
+"Type a name" open (on a phone with the sheet it is in), an assistant's sheet, and choosing logs
+to merge started from that form. Back from it, or Discard after back asked about changes, returns
+to the list in one press. Closed any other way (Save, Cancel, Close, Escape, a merge confirmed) it shows
+the trip as before, and the list's step goes with it. What opens over the list without taking its
+place, a point picked for a row, the list's "Choose a place" or a camera clock's dialog, closes
+back to the list.
 - The to-do list takes the list's place, at the same width. When the cards come back, after the
   to-do list or an import's progress, the current log is in view again, on a phone in the middle
   of the row.

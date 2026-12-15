@@ -54,6 +54,15 @@ describe("unwrapLongitudes", () => {
     expect(unwrapLongitudes([])).toEqual([]);
   });
 
+  it("keeps places exactly 180° apart, in floating point, within half a turn", () => {
+    // A counterexample found by the property below: two longitudes a hair apart collapse to one
+    // once reduced to [0, 360), and the place a hair west of the arc's start jumped a full turn.
+    const places = [-4.263256414560601e-13, 179.99999999999977, 179.99999999999972, 0].map((lng) => ({ lat: 0, lng }));
+    const lngs = unwrapLongitudes(places);
+    places.forEach((p, i) => { expect(sameMeridian(lngs[i] ?? NaN, p.lng), `place ${String(i)}`).toBe(true); });
+    expect(span(lngs)).toBeCloseTo(180, 9);
+  });
+
   it("keeps each place on its own meridian, in order, spanning the smallest arc", () => {
     const point = fc.record({ lat: fc.double({ min: -80, max: 80, noNaN: true }), lng: fc.double({ min: -180, max: 180, noNaN: true }) });
     fc.assert(

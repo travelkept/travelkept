@@ -5,7 +5,7 @@ import { DesktopCard, LargePhoto } from "./DesktopCard";
 import type { DroppedItem } from "./dropped-files";
 import { hasChanges as draftHasChanges, pickedChoice, pixelsToWrite, startDraft, logEditOf, withPlace, type Draft } from "./edit-draft";
 import type { ErrorReport } from "./ErrorNotice";
-import { useBackLayers, type Layer } from "./history-layers";
+import { useBackLayers, type Layer, type PageLayer } from "./history-layers";
 import { LogEditForm } from "./LogEditForm";
 import { MergeBar, MergeConfirm } from "./MergeLogs";
 import { mergeReason } from "./merge-words";
@@ -23,6 +23,21 @@ import { useFileDrop } from "./use-file-drop";
 
 /** How long the map stays still before the phone's "+" comes back. */
 const HAND_MOVE_SETTLE_MS = 600;
+
+/**
+ * The layers the trip page holds, each with a step of history among the screen's own
+ * (spec/features/timeline.md, "Layout", the paragraphs on the back button).
+ */
+export interface PageLayers {
+  /** Open under the screen's layers: the to-do list, also while what it opened stands in its place. */
+  below: readonly PageLayer[];
+  /** Open over the screen's layers, lowest first: a camera clock's dialog, an assistant's sheet. */
+  above: readonly PageLayer[];
+  /** Closes one for the back button; false when it stays. */
+  close: (layer: PageLayer) => boolean;
+  /** The back button closed the screen's edit form, or its choosing of logs to merge. */
+  onBackClosed: () => void;
+}
 
 /** What the trip screen shows: each log's photos in time order. */
 export interface TripView {
@@ -159,8 +174,9 @@ function useArrangement(screen: RefObject<HTMLElement | null>): Arrangement {
  * `tools` are the trip's actions, shown over the map. `back`, the way to the trip list, and `menu` sit beside the trip's title. `panel`, such as the to-do list, takes the
  * timeline's place while it is open: beside the map on a desktop, over everything on a phone.
  */
-export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, add, edit, merge, rename, frame }: {
+export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, add, edit, merge, rename, frame, layers: pageLayers }: {
   trip: TripView;
+  layers?: PageLayers | undefined;
   add?: AddActions | undefined;
   edit?: EditActions | undefined;
   merge?: MergeActions | undefined;
@@ -407,6 +423,12 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
   useEffect(() => {
     if (isList) setOpenId(undefined);
   }, [isList]);
+  // The to-do list takes the cards' place, and a sheet open on one of them closes with them, so it
+  // is not found open again when the list goes, as after back from a form the list opened.
+  const todoShown = Boolean(panelNode) && pageLayers?.below.includes("todo") === true;
+  useEffect(() => {
+    if (todoShown) setOpenId(undefined);
+  }, [todoShown]);
   // The form moves with its log: a phone opens the sheet on it, in edit mode.
   const editingId = editing?.id;
   useEffect(() => {
@@ -594,24 +616,38 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
   const viewedIndex = viewed && viewing ? Math.min(viewing.index, viewed.photos.length - 1) : undefined;
 
   // What is open over the trip, lowest first, each with a step of history (spec/features/timeline.md, "Layout").
-  const layers: Layer[] = [];
+  const layers: Layer[] = [...pageLayers?.below ?? []];
   if (open && !panelNode && !isList) layers.push("sheet");
   if (merging) layers.push("merge");
   if (editing) layers.push("form");
   if (confirming) layers.push("confirm");
   if (viewed && viewedIndex !== undefined && viewedIndex >= 0) layers.push("viewer");
+  layers.push(...pageLayers?.above ?? []);
+  // A point picked for a form is the form's to stop, as Escape does.
+  if (prompt && !editing) layers.push("pick");
   useBackLayers(layers, (layer) => {
     switch (layer) {
+      case "todo":
+      case "clock":
+      case "assistant":
+        return pageLayers?.close(layer) ?? true;
+      case "pick":
+        prompt?.onCancel();
+        return true;
       case "sheet":
         setOpenId(undefined);
         return true;
       case "viewer":
         closeViewer();
         return true;
-      case "form":
-        return backOnForm();
+      case "form": {
+        const closed = backOnForm();
+        if (closed) pageLayers?.onBackClosed();
+        return closed;
+      }
       case "merge":
         stopMerging();
+        pageLayers?.onBackClosed();
         return true;
       case "confirm":
         // Nothing happens while the save runs; the step comes back.
@@ -786,7 +822,7 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
           actions={
             <>
               <button type="button" className="secondary" autoFocus onClick={() => { setDiscarding(false); }}>Keep editing</button>
-              <button type="button" className="primary danger" onClick={endEdit}>Discard</button>
+              <button type="button" className="primary danger" onClick={() => { endEdit(); pageLayers?.onBackClosed(); }}>Discard</button>
             </>
           }
         >
