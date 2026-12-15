@@ -276,8 +276,8 @@ Import ends by saying what happened, not with a silent result.
   coordinates the device stripped say so in the "no place" group, in the words of the summary's
   note: "Location removed by the phone", or, in the Android app with access to all photos,
   "Location removed before it reached this phone". Counts of things to do, on the
-  trip page and in the summary, count photos, whether or not their copies have loaded, and the list's own heading says the same number as the trip page's "To do · 5", naming what it counts ("5 photos left · <trip>", "1 photo left · <trip>"); a log on
-  the list with no photos (one a newer app wrote, or a place to find written by hand) counts as one. A reason this version of the app does not know, written by a newer one,
+  trip page and in the summary, count photos, whether or not their copies have loaded, and a log on
+  the list with no photos (one a newer app wrote, or a place to find written by hand) counts as one. The list's own heading counts the same, photos and such logs apart, so it never calls a log a photo: "20 photos left · <trip>", "2 places left · <trip>", or both, "18 photos · 2 places left · <trip>" ("1 photo", "1 place" for one); the trip page's "To do · 20" keeps one number, their sum. A reason this version of the app does not know, written by a newer one,
   shows in a plain "to do" group. Within a group, rows run in time order. The "no place" group
   offers importing location history ([location-history.md](location-history.md)). On a
   desktop the list sits beside the map. What the list offers is in "Dealing with the to-do list".

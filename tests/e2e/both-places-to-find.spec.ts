@@ -305,8 +305,9 @@ test("adds a place a search does not find without a point: a card with no pin, o
   await expect(tiles(findRows(page).nth(1))).toHaveCount(1);
   await expect(tiles(findRows(page).nth(1)).locator("img")).toHaveCount(0);
   for (const row of await findRows(page).all()) await expect(row.getByRole("button", { name: "Give it a place", exact: true })).toBeVisible();
-  // The list says the same count as the trip page's "To do · 5", which counts a log without photos as one.
-  await expect(page.locator(".todo-title p")).toHaveText("5 photos left · Kyoto finds");
+  // The list counts what the trip page's "To do · 5" sums, apart: the kissa's photo, and four logs
+  // without photos (the first kissa, the stall, the ramen and the shop), each a place.
+  await expect(page.locator(".todo-title p")).toHaveText("1 photo · 4 places left · Kyoto finds");
   await shot(page, "places-to-find-todo.png");
   // The sheet lists every row of the group, taken from this same moment for the evidence.
   await findButton(page).click();

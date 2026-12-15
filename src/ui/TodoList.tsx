@@ -9,6 +9,7 @@ import { pickedChoice } from "./edit-draft";
 import { ChoosePlace } from "./PlaceDialogs";
 import { candidateLabel } from "./poi-kind";
 import type { ShownPhoto } from "./shown-photos";
+import { leftWords, type TodoLeft } from "./todo-words";
 import type { ScreenControls } from "./TripScreen";
 
 type PhotosByLog = Partial<Record<LogId, readonly ShownPhoto[]>>;
@@ -133,6 +134,12 @@ function photoCount(logs: readonly Log[], photos: PhotosByLog): number {
  * counts once, whatever else it is listed for.
  */
 export function todoCount(logs: readonly Log[], photos: PhotosByLog, toName: ReadonlySet<PlaceId>, cameraPhotos: ReadonlySet<PhotoId>): number {
+  const left = todoLeft(logs, photos, toName, cameraPhotos);
+  return left.photos + left.places;
+}
+
+/** What `todoCount` counts, apart: the photos, and the logs on the list without photos, each a place. */
+export function todoLeft(logs: readonly Log[], photos: PhotosByLog, toName: ReadonlySet<PlaceId>, cameraPhotos: ReadonlySet<PhotoId>): TodoLeft {
   const counted = new Set<PhotoId>(cameraPhotos);
   let withoutPhotos = 0;
   for (const l of logs) {
@@ -141,7 +148,7 @@ export function todoCount(logs: readonly Log[], photos: PhotosByLog, toName: Rea
     if ((onList(l) || toFindLog(l)) && own.length === 0) withoutPhotos += 1;
     for (const p of atPlaceToName(l, toName, photos) || onList(l) || toFindLog(l) ? own : estimatedIn(own)) counted.add(p.id);
   }
-  return counted.size + withoutPhotos;
+  return { photos: counted.size, places: withoutPhotos };
 }
 
 /**
@@ -174,7 +181,7 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
   const placeById = useMemo(() => new Map(places.map((p) => [p.id, p])), [places]);
   const toNameIds = useMemo(() => new Set(toName.map((p) => p.id)), [toName]);
   const cameraPhotoIds = useMemo(() => new Set(cameraRows.flatMap((r) => r.photos.map((p) => p.id))), [cameraRows]);
-  const total = todoCount(logs, photos, toNameIds, cameraPhotoIds);
+  const left = todoLeft(logs, photos, toNameIds, cameraPhotoIds);
   // One row per place, with the photos of every log at it and its first visit's day and time.
   const nameRows = toName.flatMap((place) => {
     const visits = rows.filter((r) => r.log.placeId === place.id && (photos[r.log.id]?.length ?? 0) > 0);
@@ -216,7 +223,7 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
       </button>
       <div className="todo-title">
         <h2 id="todo-title">To do</h2>
-        <p>{`${String(total)} ${plural(total, "photo", "photos")} left · ${tripName}`}</p>
+        <p>{`${leftWords(left)} · ${tripName}`}</p>
       </div>
       <div className="todo-groups">
         {groups.map(({ key, title }) => {
