@@ -337,7 +337,9 @@ hand.
   photos · from 10:00"). The choice starts on a named place over an unnamed one, then the one
   with the most of those photos, then the one whose first chosen log is earliest. The preview
   follows the choice. When the place kept has no name and a named place would be removed, a line
-  says so, "The name Shanghai Tower goes with its place". When any two of the places are more
+  says so, "The name Shanghai Tower goes with its place", naming each such place when there are
+  several ("The names Shanghai Tower and The Bund go with their places"); a named place another
+  log is still at stays, and is not named. When any two of the places are more
   than 1 km apart, a line says how far apart the farthest two are, rounded up to a tenth of a
   kilometre, "These places are 2.3 km apart"; it warns and does not stop the merge. Merge applies it in one save of the trip, and
   waits, as "Merge N logs" does, while the trip has work running (an export, say); Cancel,

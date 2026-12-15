@@ -36,7 +36,7 @@ export function MergeConfirm({ count, log, place, photos, choices, keep, onKeep,
   choices: readonly { place: Place; photos: number; /** "09:30", the time of its first chosen log. */ from: string }[];
   keep: PlaceId | undefined;
   onKeep: (id: PlaceId) => void;
-  /** The name of a place that goes with its place when the one kept has none. */
+  /** The line naming the places' names a merge loses, when the place kept has none. */
   nameGoes: string | undefined;
   /** How far apart the farthest two places are, when far. */
   apart: string | undefined;
@@ -70,7 +70,7 @@ export function MergeConfirm({ count, log, place, photos, choices, keep, onKeep,
         </fieldset>
       )}
       {apart !== undefined && <p className="merge-note">{apart}</p>}
-      {nameGoes !== undefined && <p className="merge-note">{`The name ${nameGoes} goes with its place`}</p>}
+      {nameGoes !== undefined && <p className="merge-note">{nameGoes}</p>}
       <div className="merge-result">
         <strong>{placeName(place)}</strong>
         <span>

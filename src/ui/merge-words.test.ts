@@ -1,7 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import type { LogId } from "../domain";
-import { apartWords, mergeReason } from "./merge-words";
+import type { LogId, Place, PlaceId, TripId } from "../domain";
+import { apartWords, mergeReason, namesGoWords } from "./merge-words";
 
 // spec/features/timeline.md, "Merging logs", "What can be merged": the line says why the merge waits.
 
@@ -59,5 +59,36 @@ describe("apartWords", () => {
         expect(km * 1000).toBeLessThan(meters + 100 + 1e-6);
       }),
     );
+  });
+});
+
+// spec/features/timeline.md, "Merging logs", "Confirming": the line naming what a merge loses.
+describe("namesGoWords", () => {
+  const place = (id: string, name?: string): Place => ({ id: id as PlaceId, tripId: "t" as TripId, lat: 31.24, lng: 121.49, source: name ? "search" : "inferred", ...(name !== undefined && { name }) });
+  const tower = place("tower", "Shanghai Tower");
+  const bund = place("bund", "The Bund");
+  const spot = place("spot");
+
+  it("names a named place the merge removes when the place kept has no name", () => {
+    expect(namesGoWords([spot, tower], spot, [spot])).toBe("The name Shanghai Tower goes with its place");
+  });
+
+  it("says nothing when the named place stays, as another log is still at it", () => {
+    expect(namesGoWords([spot, tower], spot, [spot, tower])).toBeUndefined();
+  });
+
+  it("says nothing when the place kept has a name", () => {
+    expect(namesGoWords([tower, bund], tower, [tower])).toBeUndefined();
+  });
+
+  it("says nothing when only unnamed places go", () => {
+    const other = place("other");
+    expect(namesGoWords([spot, other], spot, [spot])).toBeUndefined();
+  });
+
+  it("names every named place that goes", () => {
+    const third = place("yu", "Yu Garden");
+    expect(namesGoWords([spot, tower, bund, third], spot, [spot])).toBe("The names Shanghai Tower, The Bund and Yu Garden go with their places");
+    expect(namesGoWords([spot, tower, bund], spot, [spot])).toBe("The names Shanghai Tower and The Bund go with their places");
   });
 });

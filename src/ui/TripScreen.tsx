@@ -8,7 +8,7 @@ import type { ErrorReport } from "./ErrorNotice";
 import { useBackLayers, type Layer, type PageLayer } from "./history-layers";
 import { LogEditForm } from "./LogEditForm";
 import { MergeBar, MergeConfirm } from "./MergeLogs";
-import { apartWords, mergeReason } from "./merge-words";
+import { apartWords, mergeReason, namesGoWords } from "./merge-words";
 import { Menu, menuIsOpen } from "./Menu";
 import { dayColor, formatDate, formatSpan, formatTime, plural } from "./format";
 import { cardTimes, ChoiceBox, coverOf, EstimateRing, EstimateTag, estimatedCount, logTitle, markedDate, Marks, NoPoint, photoPosition, placeName, SetByYou, ShiftMark, thumbLabel, type Card, type Choice } from "./log-parts";
@@ -819,7 +819,7 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
         });
         // A named place that goes while the one kept has no name: the name is lost with it.
         const kept = mergePreview.contents.places.find((p) => p.id === keep);
-        const goes = kept?.name === undefined ? choices.find((c) => c.place.name !== undefined && !mergePreview.contents.places.some((p) => p.id === c.place.id))?.place.name : undefined;
+        const goes = kept && namesGoWords(choices.map((c) => c.place), kept, mergePreview.contents.places);
         const spread = mergeSpread(mergeContents, chosenIds);
         return (
           <MergeConfirm

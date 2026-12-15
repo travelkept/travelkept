@@ -1,4 +1,4 @@
-import type { MergeCheck } from "../domain";
+import type { MergeCheck, Place } from "../domain";
 
 /** A log as the line that says why a merge waits names it. */
 export interface LogWords {
@@ -37,4 +37,19 @@ export function mergeReason(check: MergeCheck, way: readonly LogWords[], chosenD
  */
 export function apartWords(meters: number): string {
   return `These places are ${(Math.ceil(meters / 100) / 10).toFixed(1)} km apart`;
+}
+
+/**
+ * The line saying which names a merge loses (spec/features/timeline.md, "Merging logs",
+ * "Confirming"): with the place kept unnamed, the name of each chosen place the merge removes, in
+ * the order given; none when the place kept has a name or no named place goes. `after` is the
+ * trip's places once merged.
+ */
+export function namesGoWords(chosen: readonly Place[], kept: Place, after: readonly Place[]): string | undefined {
+  if (kept.name !== undefined) return undefined;
+  const names = chosen.filter((p) => p.name !== undefined && !after.some((a) => a.id === p.id)).map((p) => p.name ?? "");
+  const last = names.at(-1);
+  if (last === undefined) return undefined;
+  if (names.length === 1) return `The name ${last} goes with its place`;
+  return `The names ${names.slice(0, -1).join(", ")} and ${last} go with their places`;
 }

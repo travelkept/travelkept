@@ -426,10 +426,6 @@ function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSe
   // how tall it may grow (cardRoom), measured when it opens and again whenever the map resizes or
   // moves. A long list of visits scrolls inside that height.
   const [card, setCard] = useState<{ id: PlaceId; lean: "start" | "middle" | "end"; room: number; below: boolean }>();
-  // A card whose place is gone, as after a merge removed it, closes.
-  useEffect(() => {
-    if (card && !pins.some((p) => p.place.id === card.id)) setCard(undefined);
-  }, [card, pins]);
   // Selecting a pin shows its card, and selecting it again closes it.
   const select = (id: PlaceId) => {
     // While picking, a marker picks its place (spec/features/map.md, "Adding a place on the map", "From the panel").
