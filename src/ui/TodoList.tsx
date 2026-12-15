@@ -139,7 +139,7 @@ export function todoCount(logs: readonly Log[], photos: PhotosByLog, toName: Rea
 }
 
 /** What `todoCount` counts, apart: the photos, and the logs on the list without photos, each a place. */
-export function todoLeft(logs: readonly Log[], photos: PhotosByLog, toName: ReadonlySet<PlaceId>, cameraPhotos: ReadonlySet<PhotoId>): TodoLeft {
+function todoLeft(logs: readonly Log[], photos: PhotosByLog, toName: ReadonlySet<PlaceId>, cameraPhotos: ReadonlySet<PhotoId>): TodoLeft {
   const counted = new Set<PhotoId>(cameraPhotos);
   let withoutPhotos = 0;
   for (const l of logs) {
