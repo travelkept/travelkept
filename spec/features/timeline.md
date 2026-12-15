@@ -332,11 +332,14 @@ hand.
   make: its place, day and time (marked "set by you" when it is the user's), its photo count with
   how many are estimated, and its description. When the chosen logs are at more than one place,
   the dialog asks which place the merged log keeps, one choice per place by its name, or its
-  coordinates when it has none, with how many of the chosen logs' photos are there. The choice
-  starts on a named place over an unnamed one, then the one with the most of those photos, then
-  the earliest chosen log's. When any two of the places are more than 1 km apart, a line says how
-  far apart the farthest two are, "These places are 2.3 km apart"; it warns and does not stop
-  the merge. Merge applies it in one save of the trip, and
+  coordinates when it has none, with how many of the chosen logs' photos are there and the time
+  of its first chosen log, so two places with the same name can be told apart ("FamilyMart · 3
+  photos · from 10:00"). The choice starts on a named place over an unnamed one, then the one
+  with the most of those photos, then the one whose first chosen log is earliest. The preview
+  follows the choice. When the place kept has no name and a named place would be removed, a line
+  says so, "The name Shanghai Tower goes with its place". When any two of the places are more
+  than 1 km apart, a line says how far apart the farthest two are, rounded up to a tenth of a
+  kilometre, "These places are 2.3 km apart"; it warns and does not stop the merge. Merge applies it in one save of the trip, and
   waits, as "Merge N logs" does, while the trip has work running (an export, say); Cancel,
   Escape and back go back to choosing, and do nothing while the save runs. A save that fails
   shows the error and leaves the trip and the choice as they were.
@@ -365,6 +368,7 @@ hand.
     is still at stays. Unlike a place an edit leaves with no logs ([map.md](map.md), "Editing a
     place"), the user has said these places are one.
   - Choosing ends, and the merged log is current and in view, on a phone in the middle of the row.
+    A pin card open for a place the merge removed closes.
 - Merging is not undone as such: the merged log's photos can be moved back to new logs
   ("Editing a log", "Photos").
 
