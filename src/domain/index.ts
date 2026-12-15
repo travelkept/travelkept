@@ -9,11 +9,12 @@ export { unwrapLongitudes } from "./longitudes";
 export { routeSegments, type RouteSegment } from "./route";
 export { addPlaceLog, defaultLogTime, matchingPlace, outsideTrip, type PlaceCandidate } from "./add-place";
 export { gcj02ToWgs84 } from "./gcj02";
+export { inMainlandChina } from "./china-outline";
 export { readPlaceInput, type PlaceInput } from "./map-links";
 export { nearBias, searchBias, type MapView } from "./search-bias";
 export { importFrame, type ImportFrame } from "./import-frame";
 export {
-  applyLookups, applyNames, awaitsName, chooseName, countsForNaming, isCloseEnough, nameFromCandidate, nameListText, nameRows, placesMadeBy, placesToName, readNames,
+  applyLookups, applyNames, awaitsName, chooseName, countsForNaming, isCloseEnough, markPickedPoints, nameFromCandidate, nameListText, nameRows, placesMadeBy, placesOwedLookup, placesToName, readNames,
   type FoundName, type NameRow,
 } from "./place-names";
 export { cameraName, cameraTodos, cameras, correctClock, placeChange, suggestCorrection, type CameraSummary, type CameraTodo, type PlaceChange } from "./camera-clock";

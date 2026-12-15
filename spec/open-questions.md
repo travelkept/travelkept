@@ -196,7 +196,7 @@ When an item is settled, remove it from here and record the outcome in that spec
   whether to read it, is to be checked on an iPhone.
 - [ ] **Keeping names from OpenStreetMap.** A place picked from search keeps its name from
   OpenStreetMap's data (ODbL), and so does a place named from points of interest at import or by
-  "Look up again" on the to-do list, whose
+  the app's looking up names on the to-do list, whose
   unchosen candidates are kept too until it is named. Whether keeping and exporting such names
   needs attribution beyond the map's own ([map.md](features/map.md), "Map provider").
 - [ ] **A trip spanning more than half the globe.** Places are unwrapped to the smallest arc
@@ -214,6 +214,10 @@ When an item is settled, remove it from here and record the outcome in that spec
   shifted (GCJ-02) coordinates in photos is unchecked. Google is not reachable there; a Chinese
   provider (Amap, Tianditu) would need the user's key and a datum conversion. Whether the hosted
   copy is reachable from mainland China is unchecked ([map.md](features/map.md), "Map provider").
+  "Open in maps" opens Amap's marker page for a point in mainland China, with the point marked as
+  GPS's for Amap to convert ([photo-import.md](features/photo-import.md), "Name places"); whether
+  the pin lands on the place, and whether the page opens the Amap app from the Android app, are
+  to be checked on a phone in China.
 - [ ] **If a free service stops or limits us.** OpenFreeMap, and later Photon and Overpass, are
   free and promise nothing; Photon and Overpass count use per app, not per user. What to move to:
   a self-hosted Protomaps or OpenFreeMap, a keyed provider the project pays for, or the user's own

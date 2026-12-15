@@ -53,7 +53,9 @@ is in the platform area, which answers as a browser does when no app is there.
   so an area can be rewritten without touching its callers.
 - **Third-party services appear only inside provider implementations.** The rest of the app sees
   the interface. This is what keeps the map replaceable ([map.md](features/map.md), "Map
-  provider") and keeps keys out of everything else.
+  provider") and keeps keys out of everything else. A link the user follows to another site,
+  such as "Open in maps", is not a service the app calls: it needs no key and is never fetched,
+  so the platform area may build it.
 - **Provider interfaces are named for what they do, not who does it.** Remote storage is "keep
   and fetch a trip's record and photos, make a trip public and return its link", not a mirror of
   Drive's API. Drive is one implementation; the in-memory fake is another; a different service

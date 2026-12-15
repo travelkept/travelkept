@@ -33,13 +33,23 @@ import { fakePointsOfInterest, overpass, type PointsOfInterest } from "./index";
 //     // aborts, and with an error when the service fails or does not answer.
 //     near(point: { lat: number; lng: number }, options: PoiOptions, signal: AbortSignal): Promise<PoiCandidate[]>
 //   }
+//     // Asking about many places at once (spec/features/map.md, "Asking for many places at once"):
+//     // one ask of up to 10 points, answering one list per point, in the order of `points`, each
+//     // holding only what is near that point. Rejects as `near` does; the whole ask fails together.
+//     nearEach(points: { lat: number; lng: number }[], options: PoiOptions, signal: AbortSignal): Promise<PoiCandidate[][]>
+//   }
 //   // Overpass: POST to https://overpass-api.de/api/interpreter, one query. Given up on after
-//   // `timeoutMs` (about 8 s by default).
+//   // `timeoutMs` (about 8 s by default). A busy Overpass fails with an error named "BusyError";
+//   // no error keeps what the service wrote back, only its status code at most ("A busy service").
 //   function overpass(fetch?: typeof globalThis.fetch, timeoutMs?: number): PointsOfInterest
 //
 //   interface FakePointsOfInterest extends PointsOfInterest {
-//     readonly calls: readonly { point: { lat: number; lng: number }; options: PoiOptions }[];
-//     answer(candidates: PoiCandidate[], afterMs?: number): void; // what every later ask finds
+//     // One entry per ask, `near` and `nearEach` alike: every point it carried, in order.
+//     readonly calls: readonly { points: { lat: number; lng: number }[]; options: PoiOptions }[];
+//     // What every later ask finds for each of its points: the same candidates for every point, or
+//     // a function of the point. A function that throws for any point of an ask makes the whole
+//     // ask reject with what it threw, as one Overpass query fails together.
+//     answer(found: PoiCandidate[] | ((point: { lat: number; lng: number }) => PoiCandidate[]), afterMs?: number): void;
 //     fail(error: Error | undefined): void;                        // every later ask rejects with it
 //   }
 //   function fakePointsOfInterest(timeoutMs?: number): FakePointsOfInterest // finds nothing until told
@@ -151,10 +161,7 @@ function fakeHarness(): Harness {
       fake.fail(new Error("the service is down (test)"));
       return fake;
     },
-    sentNumbers: () => {
-      const call = fake?.calls.at(-1);
-      return call ? [call.point.lat, call.point.lng] : [];
-    },
+    sentNumbers: () => (fake?.calls.at(-1)?.points ?? []).flatMap((p) => [p.lat, p.lng]),
   };
 }
 
@@ -309,9 +316,13 @@ describe("overpass", () => {
     if ((first?.fields.length ?? 0) > 0) expect(first?.fields).toEqual(["data"]);
   });
 
-  it("rejects, saying what Overpass answered, when it answers with an error", async () => {
-    const { fetch } = recordingFetch(() => new Response("Too Many Requests", { status: 429 }));
-    await expect(overpass(fetch, undefined, quick).near(arashiyamaPoint, { language: "en" }, signal())).rejects.toThrow(/429/);
+  // "A failed lookup is said in one plain sentence ... with the service's status code at most;
+  // what the service wrote back is never shown, nor kept in the error".
+  it("rejects with an error giving at most the status code, never what Overpass wrote back", async () => {
+    const { fetch } = recordingFetch(() => new Response("<html><body>Internal error: out of memory (test)</body></html>", { status: 500 }));
+    const asking = overpass(fetch, undefined, quick).near(arashiyamaPoint, { language: "en" }, signal());
+    await expect(asking).rejects.toThrow(/500/);
+    await expect(asking).rejects.not.toThrow(/out of memory|\(test\)|<html>/);
   });
 
   // spec/features/map.md, "A busy service".
@@ -323,11 +334,13 @@ describe("overpass", () => {
       expect(asked).toHaveLength(3);
     });
 
-    it("gives up after a few asks, with a busy error saying what each answered", async () => {
+    // "what the service wrote back is never shown, nor kept in the error, since it is long, in
+    // English, and says nothing the user can act on".
+    it("gives up after a few asks, with a busy error keeping none of what Overpass wrote back", async () => {
       const { fetch, asked } = recordingFetch(busy(502));
       const asking = overpass(fetch, undefined, quick).near(arashiyamaPoint, { language: "en" }, signal());
       await expect(asking).rejects.toMatchObject({ name: "BusyError" });
-      await expect(asking).rejects.toThrow(/502.*at capacity.*; then .*502/);
+      await expect(asking).rejects.not.toThrow(/at capacity|\(test\)/);
       expect(asked).toHaveLength(3);
     });
 
@@ -350,6 +363,7 @@ describe("overpass", () => {
       const { fetch, asked } = recordingFetch(() => new Response("bad query (test)", { status: 400 }));
       const asking = overpass(fetch, undefined, quick).near(arashiyamaPoint, { language: "en" }, signal());
       await expect(asking).rejects.toThrow(/400/);
+      await expect(asking).rejects.not.toThrow(/bad query/);
       await expect(asking).rejects.not.toMatchObject({ name: "BusyError" });
       expect(asked).toHaveLength(1);
     });
@@ -374,11 +388,14 @@ describe("overpass", () => {
   });
 
   // Overpass answers 200 with a "remark" when the query ran out of time or memory on its side,
-  // with whatever it had found by then: that is a failure, not the answer.
-  it("rejects when Overpass's answer says the query failed on its side", async () => {
+  // with whatever it had found by then: that is a failure, not the answer. The remark is what the
+  // service wrote back, so it is not kept in the error (map.md, "A busy service").
+  it("rejects when Overpass's answer says the query failed on its side, without its remark", async () => {
     const answer = { ...(JSON.parse(arashiyamaAnswer) as object), remark: "runtime error: Query timed out in \"query\" at line 1 after 26 seconds." };
     const { fetch } = recordingFetch(json(JSON.stringify(answer)));
-    await expect(overpass(fetch).near(arashiyamaPoint, { language: "en" }, signal())).rejects.toThrow(/timed out/);
+    const asking = overpass(fetch).near(arashiyamaPoint, { language: "en" }, signal());
+    await expect(asking).rejects.toBeInstanceOf(Error);
+    await expect(asking).rejects.not.toThrow(/runtime error|Query timed out/);
   });
 
   it("rejects when the answer is not Overpass's", async () => {
@@ -392,14 +409,39 @@ describe("fakePointsOfInterest", () => {
     await expect(fakePointsOfInterest().near(arashiyamaPoint, { language: "en" }, signal())).resolves.toEqual([]);
   });
 
-  it("records every ask: the point and the language", async () => {
+  it("records every ask: its points and the language", async () => {
     const fake = fakePointsOfInterest();
     await fake.near(arashiyamaPoint, { language: "zh-TW" }, signal());
-    await fake.near(templePoint, { language: "en-GB" }, signal());
+    await fake.nearEach([templePoint, gardenPoint], { language: "en-GB" }, signal());
     expect(fake.calls).toEqual([
-      { point: arashiyamaPoint, options: { language: "zh-TW" } },
-      { point: templePoint, options: { language: "en-GB" } },
+      { points: [arashiyamaPoint], options: { language: "zh-TW" } },
+      { points: [templePoint, gardenPoint], options: { language: "en-GB" } },
     ]);
+  });
+
+  it("answers each point of an ask by a function of the point, when told one", async () => {
+    const fake = fakePointsOfInterest();
+    fake.answer((p) => (p.lat === templePoint.lat ? [cafe] : [station]));
+    await expect(fake.nearEach([arashiyamaPoint, templePoint], { language: "en" }, signal())).resolves.toEqual([[station], [cafe]]);
+    await expect(fake.near(templePoint, { language: "en" }, signal())).resolves.toEqual([cafe]);
+  });
+
+  // One Overpass query fails together, so the fake's ask does too.
+  it("rejects the whole ask when the function throws for any of its points", async () => {
+    const fake = fakePointsOfInterest();
+    const busy = Object.assign(new Error("busy (test)"), { name: "BusyError" });
+    fake.answer((p) => {
+      if (p.lat === templePoint.lat) throw busy;
+      return [station];
+    });
+    await expect(fake.nearEach([arashiyamaPoint, templePoint], { language: "en" }, signal())).rejects.toBe(busy);
+    expect(fake.calls).toHaveLength(1);
+  });
+
+  it("answers the same candidates for every point when told a list", async () => {
+    const fake = fakePointsOfInterest();
+    fake.answer([station]);
+    await expect(fake.nearEach([arashiyamaPoint, templePoint, gardenPoint], { language: "en" }, signal())).resolves.toEqual([[station], [station], [station]]);
   });
 
   it("keeps what was set when each ask was made, so an older slow answer can arrive after a newer one", async () => {
@@ -450,5 +492,204 @@ describe.each([
     const asked = make().near(arashiyamaPoint, { language: "en" }, controller.signal);
     controller.abort();
     await expect(asked).rejects.toMatchObject({ name: "AbortError" });
+  });
+});
+
+// ---- Asking about many places at once (spec/features/map.md, "Asking for many places at once"):
+// "Looking up names for several places ... asks Overpass about up to 10 places in one ask, one
+// query holding each place's search around its point, and reads the answer back place by place,
+// so each place gets only what is near it."
+//
+// The query separates the places' searches with markers Overpass echoes back: before the
+// statements of the place at index k, `make sep i=<k>; out;`, which Overpass answers with an
+// element `{ "type": "sep", "id": …, "tags": { "i": "<k>" } }` (wiki.openstreetmap.org/wiki/
+// Overpass_API/Overpass_QL#Make). Everything after the marker of place k and before the next
+// marker is place k's. tests/fixtures/points-of-interest/overpass-three-points.json was MADE FROM
+// the hand-written answers above (Arashiyama, then nothing, then the temple grounds), each after
+// its marker; check it against the live service like them.
+
+const threePointsAnswer = fixture("overpass-three-points.json");
+/** Where nothing is near: the middle place of the three. */
+const quietPoint = { lat: 35.03, lng: 135.65 };
+const threePoints = [arashiyamaPoint, quietPoint, templePoint];
+const tenryuji: PoiCandidate = { name: "Tenryū-ji", tag: "amenity=place_of_worship", distanceMeters: 0, providerId: "osm:W4001" };
+const samePoint = (a: { lat: number; lng: number }, b: { lat: number; lng: number }) => Math.abs(a.lat - b.lat) < 1e-9 && Math.abs(a.lng - b.lng) < 1e-9;
+
+interface EachHarness {
+  name: string;
+  /** Finds the station and the café near Arashiyama, nothing at the quiet point, and the temple's grounds. */
+  threePlaces(): PointsOfInterest;
+  failing(): PointsOfInterest;
+  /** How many asks were made of the service. */
+  asks(): number;
+  /** The numbers the last ask sent. */
+  sentNumbers(): number[];
+}
+
+function overpassEachHarness(): EachHarness {
+  let recording = recordingFetch(() => new Response(null, { status: 500 }));
+  const make = (respond: () => Response) => {
+    recording = recordingFetch(respond);
+    return overpass(recording.fetch, undefined, quick);
+  };
+  return {
+    name: "overpass",
+    threePlaces: () => make(json(threePointsAnswer)),
+    failing: () => make(() => new Response("Gateway Timeout", { status: 504 })),
+    asks: () => recording.asked.length,
+    sentNumbers: () => numbersIn(recording.asked.at(-1)?.query ?? ""),
+  };
+}
+
+function fakeEachHarness(): EachHarness {
+  let fake = fakePointsOfInterest();
+  return {
+    name: "fakePointsOfInterest",
+    threePlaces: () => {
+      fake = fakePointsOfInterest();
+      fake.answer((p) => (samePoint(p, arashiyamaPoint) ? [station, cafe] : samePoint(p, templePoint) ? [tenryuji] : []));
+      return fake;
+    },
+    failing: () => {
+      fake = fakePointsOfInterest();
+      fake.answer([station]);
+      fake.fail(new Error("the service is down (test)"));
+      return fake;
+    },
+    asks: () => fake.calls.length,
+    sentNumbers: () => (fake.calls.at(-1)?.points ?? []).flatMap((p) => [p.lat, p.lng]),
+  };
+}
+
+describe.each([overpassEachHarness(), fakeEachHarness()])("PointsOfInterest.nearEach contract: $name", (h) => {
+  it("answers one list per place, in the order asked, each with only what is near that place", async () => {
+    const found = await h.threePlaces().nearEach(threePoints, { language: "en-GB" }, signal());
+    expect(found).toHaveLength(3);
+    const [first, middle, last] = found;
+    const st = first?.find((c) => c.providerId === "osm:N1001");
+    expect(st?.name).toBe("Arashiyama Station");
+    expect(Math.abs((st?.distanceMeters ?? -99) - 18)).toBeLessThan(1);
+    expect(first?.map((c) => c.providerId)).not.toContain("osm:W4001");
+    // "With no candidates, the place stays unnamed": nothing near is an answer, not a failure.
+    expect(middle).toEqual([]);
+    expect(last?.find((c) => c.providerId === "osm:W4001")).toMatchObject({ name: "Tenryū-ji", distanceMeters: 0 });
+    expect(last?.map((c) => c.providerId)).not.toContain("osm:N1001");
+  });
+
+  // "A busy service is asked once for many places, not once per place."
+  it("asks once for all the places", async () => {
+    await h.threePlaces().nearEach(threePoints, { language: "en-GB" }, signal());
+    expect(h.asks()).toBe(1);
+  });
+
+  // "What is sent": "each new place's point ... and how far to look, several places to an ask".
+  it("sends every place's point", async () => {
+    await h.threePlaces().nearEach(threePoints, { language: "en-GB" }, signal());
+    const sent = h.sentNumbers();
+    for (const p of threePoints) {
+      expect(sent.some((n) => Math.abs(n - p.lat) < 1e-5)).toBe(true);
+      expect(sent.some((n) => Math.abs(n - p.lng) < 1e-5)).toBe(true);
+    }
+  });
+
+  it("rejects as aborted when the ask is aborted after it was made", async () => {
+    const controller = new AbortController();
+    const asked = h.threePlaces().nearEach(threePoints, { language: "en" }, controller.signal);
+    controller.abort();
+    await expect(asked).rejects.toMatchObject({ name: "AbortError" });
+  });
+
+  it("rejects when the service fails, for every place together, not with nothing found", async () => {
+    await expect(h.failing().nearEach(threePoints, { language: "en" }, signal())).rejects.toBeInstanceOf(Error);
+  });
+});
+
+describe("overpass asking about many places at once", () => {
+  /** Every `around` search in a query, with where it is and the point it is around. */
+  const aroundsIn = (query: string) => [...query.matchAll(/around:\s*(\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)/g)].map((m) => ({ at: m.index, meters: Number(m[1]), lat: Number(m[2]), lng: Number(m[3]) }));
+  /** Where the marker of place `k` is in the query, or -1. */
+  const markerAt = (query: string, k: number) => query.search(new RegExp(`make\\s+sep\\s+i\\s*=\\s*"?${String(k)}"?\\s*;\\s*out\\s*;`));
+
+  it("posts one query holding, after each place's marker, the search within 75 m of that place and what it lies in", async () => {
+    const { fetch, asked } = recordingFetch(json(threePointsAnswer));
+    await overpass(fetch).nearEach(threePoints, { language: "en" }, signal());
+    expect(asked).toHaveLength(1);
+    expect(asked[0]?.method).toBe("POST");
+    expect(asked[0]?.url.origin).toBe("https://overpass-api.de");
+    const query = asked[0]?.query ?? "";
+    const markers = threePoints.map((_, k) => markerAt(query, k));
+    for (const m of markers) expect(m).toBeGreaterThanOrEqual(0);
+    expect([...markers].sort((a, b) => a - b)).toEqual(markers);
+    const arounds = aroundsIn(query);
+    threePoints.forEach((p, k) => {
+      const start = markers[k] ?? -1;
+      const end = markers[k + 1] ?? query.length;
+      const own = arounds.filter((a) => a.at > start && a.at < end);
+      // One search around the place: every clause of it at the place's point, 75 m out.
+      expect(own.length).toBeGreaterThan(0);
+      for (const a of own) expect(a).toMatchObject({ meters: 75, lat: p.lat, lng: p.lng });
+      expect(query.slice(start, end)).toMatch(new RegExp(`is_in\\(\\s*${String(p.lat)}\\s*,\\s*${String(p.lng)}\\s*\\)`));
+    });
+    // No search around anything but the places asked about.
+    for (const a of arounds) expect(threePoints.some((p) => p.lat === a.lat && p.lng === a.lng)).toBe(true);
+  });
+
+  it("reads each place's distances from its own point", async () => {
+    const { fetch } = recordingFetch(json(threePointsAnswer));
+    const [first, , last] = await overpass(fetch).nearEach(threePoints, { language: "en-GB" }, signal());
+    const byId = (found: PoiCandidate[] | undefined) => new Map((found ?? []).map((c) => [c.providerId, c]));
+    // The park's nearest edge is 40 m from the Arashiyama point; the garden sight 30 m from the temple's.
+    expect(Math.abs((byId(first).get("osm:W2001")?.distanceMeters ?? -99) - 40)).toBeLessThan(1);
+    expect(Math.abs((byId(last).get("osm:N5101")?.distanceMeters ?? -99) - 30)).toBeLessThan(1);
+    expect(byId(last).get("osm:R5001")).toMatchObject({ name: "Arashiyama", distanceMeters: 0 });
+    // The ward the Arashiyama point lies in is no point of interest, there as alone.
+    expect([...byId(first).keys()].sort()).toEqual(["osm:N1001", "osm:N1002", "osm:N1003", "osm:W2001"]);
+  });
+
+  it("names places in the device's language, the query the same in any language", async () => {
+    const { fetch, asked } = recordingFetch(json(threePointsAnswer));
+    const poi = overpass(fetch);
+    const [inChinese] = await poi.nearEach(threePoints, { language: "zh-TW" }, signal());
+    await poi.nearEach(threePoints, { language: "en-GB" }, signal());
+    expect(inChinese?.find((c) => c.providerId === "osm:N1001")?.name).toBe("嵐山站");
+    expect(asked[1]?.query).toBe(asked[0]?.query);
+  });
+
+  // An answer missing a place's marker cannot be read back place by place: taking it as "nothing
+  // found" would end that place's lookup silently (spec/principles.md), so it is a failure.
+  it("rejects an answer that does not hold every place's marker", async () => {
+    const { fetch } = recordingFetch(json(arashiyamaAnswer));
+    await expect(overpass(fetch).nearEach(threePoints, { language: "en" }, signal())).rejects.toBeInstanceOf(Error);
+  });
+
+  // map.md, "A busy service": "Each ask then asks again ... after three asks ... the ask fails as busy."
+  it("asks again, the same query, when Overpass is busy, and answers what the later ask finds", async () => {
+    const { fetch, asked } = recordingFetch(inTurn(busy(429), json(threePointsAnswer)));
+    const found = await overpass(fetch, undefined, quick).nearEach(threePoints, { language: "en" }, signal());
+    expect(found).toHaveLength(3);
+    expect(asked).toHaveLength(2);
+    expect(asked[1]?.query).toBe(asked[0]?.query);
+  });
+
+  it("fails as busy, keeping none of what Overpass wrote back, once it stays busy", async () => {
+    const { fetch, asked } = recordingFetch(busy(503));
+    const asking = overpass(fetch, undefined, quick).nearEach(threePoints, { language: "en" }, signal());
+    await expect(asking).rejects.toMatchObject({ name: "BusyError" });
+    await expect(asking).rejects.not.toThrow(/at capacity|\(test\)/);
+    expect(asked).toHaveLength(3);
+  });
+
+  it("fails at once on another error, giving at most its status code", async () => {
+    const { fetch, asked } = recordingFetch(() => new Response("Internal error: out of memory (test)", { status: 500 }));
+    const asking = overpass(fetch, undefined, quick).nearEach(threePoints, { language: "en" }, signal());
+    await expect(asking).rejects.toThrow(/500/);
+    await expect(asking).rejects.not.toThrow(/out of memory|\(test\)/);
+    await expect(asking).rejects.not.toMatchObject({ name: "BusyError" });
+    expect(asked).toHaveLength(1);
+  });
+
+  it("is given up on as any ask is, with an error that is not an abort", async () => {
+    const asked = overpass(silentFetch, 30).nearEach(threePoints, { language: "en" }, signal());
+    await expect(asked).rejects.toMatchObject({ name: "TimeoutError" });
   });
 });

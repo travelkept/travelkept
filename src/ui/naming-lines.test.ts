@@ -4,7 +4,13 @@ import { lookupTrouble, namingFailures, namingLines } from "./summary-lines";
 // spec/features/photo-import.md, "After import": the summary says how many new places it named from
 // points of interest and how many it left to name; offline, that new places were left unnamed.
 // Every new place left without a name counts to name: with candidates, with none, not asked about
-// offline or after a failure, or named but not saved.
+// offline or after a failure, or named but not saved. "when the service was busy or did not
+// answer, a line, not an error: "The place-lookup service is busy, so the app will look again for the
+// places left to name" ("didn't answer" in place of "is busy") ...; when the lookup failed for
+// another reason, the error in plain words".
+//
+// NamingOutcome (src/ui/run-import.ts) gains `busy?: "busy" | "timeout"`, set in place of `error`
+// when the lookup failed with a BusyError or a TimeoutError; `error` is only for other failures.
 
 describe("namingLines", () => {
   it("says nothing when no place was asked about", () => {
@@ -44,13 +50,31 @@ describe("namingLines", () => {
     expect(namingLines({ named: 1, toName: 2, toNamePhotos: 2, error: new Error("down") })).toEqual(["Named 1 new place from nearby points of interest", "2 places to name · 2 photos"]);
   });
 
+  it("says in a line, not an error, that the service was busy and the app will look again", () => {
+    const outcome = { named: 1, toName: 2, toNamePhotos: 3, busy: "busy" } as const;
+    expect(namingLines(outcome)).toEqual([
+      "Named 1 new place from nearby points of interest",
+      "2 places to name · 3 photos",
+      "The place-lookup service is busy, so the app will look again for the places left to name",
+    ]);
+    expect(namingFailures(outcome)).toEqual([]);
+  });
+
+  it("says in a line, not an error, that the service didn't answer and the app will look again", () => {
+    const outcome = { named: 0, toName: 2, toNamePhotos: 2, busy: "timeout" } as const;
+    expect(namingLines(outcome)).toEqual(["2 places to name · 2 photos", "The place-lookup service didn't answer, so the app will look again for the places left to name"]);
+    expect(namingFailures(outcome)).toEqual([]);
+  });
+
   it("counts the places left to name when their names could not be saved", () => {
     expect(namingLines({ named: 0, toName: 2, toNamePhotos: 4, saveError: new Error("disk full") })).toEqual(["2 places to name · 4 photos"]);
   });
 });
 
-// spec/features/map.md, "A busy service": a failed lookup is said in plain words, the service's own
-// answer only in the details.
+// spec/features/map.md, "A busy service": a failed lookup is said in one plain sentence, with the
+// service's status code at most; photo-import.md, "After import": only a failure that is not
+// busyness is an error, "Couldn't look up place names: something went wrong with the map service.
+// These places are on the to-do list under Name places." (the second part only when some are left).
 describe("a failed lookup in plain words", () => {
   const named = (name: string) => Object.assign(new Error("Overpass answered 502: # 502 Gateway Timeout (test)"), { name });
 
@@ -61,13 +85,19 @@ describe("a failed lookup in plain words", () => {
     expect(lookupTrouble("not an error")).toBe("something went wrong with the map service");
   });
 
-  it("says where the places it left went when there are any, and never the service's own answer", () => {
-    const busy = named("BusyError");
-    const [left] = namingFailures({ named: 0, toName: 2, toNamePhotos: 3, error: busy });
-    expect(left?.said).toBe("Couldn't look up place names: the map service is busy. These places are on the to-do list under Name places. Try Look up again later.");
-    expect(left?.error).toBe(busy);
-    const [none] = namingFailures({ named: 1, toName: 0, error: busy });
-    expect(none?.said).toBe("Couldn't look up place names: the map service is busy.");
-    expect(none?.said).not.toContain("502");
+  it("says where the places it left went when there are any, no longer asking the user to look up again", () => {
+    const down = Object.assign(new Error("Overpass answered 500"), { name: "Error" });
+    const [left] = namingFailures({ named: 0, toName: 2, toNamePhotos: 3, error: down });
+    expect(left?.said).toBe("Couldn't look up place names: something went wrong with the map service. These places are on the to-do list under Name places.");
+    expect(left?.error).toBe(down);
+    const [none] = namingFailures({ named: 1, toName: 0, error: down });
+    expect(none?.said).toBe("Couldn't look up place names: something went wrong with the map service.");
+    expect(none?.said).not.toContain("500");
+  });
+
+  it("never says Look up again, which is no longer offered", () => {
+    for (const name of ["BusyError", "TimeoutError", "Error"]) {
+      for (const f of namingFailures({ named: 0, toName: 3, error: named(name) })) expect(f.said ?? "").not.toMatch(/Look up again/);
+    }
   });
 });
