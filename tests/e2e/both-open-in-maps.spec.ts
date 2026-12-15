@@ -11,8 +11,9 @@ import { makeCurrent, mapArea } from "./map-helpers";
 // - spec/features/photo-import.md, "Dealing with the to-do list" (not offered in the read-only
 //   view or the demo; unlike the list's other actions it does not wait while the trip has work
 //   running) and "Name places" (beside "Type a name" on every row, with candidates or without; in
-//   the Android app a geo: link, in a browser Google Maps in a new tab; the point to six decimals;
-//   the list stays as it was; it changes nothing in the trip);
+//   mainland China Amap's marker page in a new tab, in the app and a browser alike; elsewhere a
+//   geo: link in the Android app and Google Maps in a new tab in a browser; the point to six
+//   decimals; the list stays as it was; it changes nothing in the trip);
 // - spec/features/map.md, "Editing a place" (the pin card of a place with no name offers it beside
 //   "Rename"; not in the read-only view or the demo, or while a log's edit form is open; it does
 //   not wait while the trip has work running);
@@ -20,7 +21,7 @@ import { makeCurrent, mapArea } from "./map-helpers";
 // How the link is built for every point is in src/platform/map-link.test.ts.
 //
 // What the screens are expected to offer: a link (role link) named "Open in maps", never disabled.
-// In a browser it has target="_blank" and rel holding "noopener"; in the app it has no target.
+// A web page opens with target="_blank" and rel holding "noopener"; a geo: link has no target.
 test.use({ timezoneId: "Asia/Shanghai" });
 
 // ---- The trip: two days in Shanghai, December 2026 (as in both-name-unnamed.spec.ts)
@@ -98,10 +99,15 @@ const tripNow = async (page: Page) => (await savedTrip(page)).tripJson;
 const pair = (p: { lat: number; lng: number }) => `${p.lat.toFixed(6)},${p.lng.toFixed(6)}`;
 const googleHref = (p: { lat: number; lng: number }) => `https://www.google.com/maps/search/?api=1&query=${pair(p)}`;
 const geoHref = (p: { lat: number; lng: number }) => `geo:${pair(p)}?q=${pair(p)}`;
+/** Amap's marker page, longitude first, the point marked as GPS's for Amap to convert. */
+const amapHref = (p: { lat: number; lng: number }) =>
+  `https://uri.amap.com/marker?position=${p.lng.toFixed(6)},${p.lat.toFixed(6)}&coordinate=wgs84&callnative=1&src=TravelKept`;
 
-/** Answers every Google page with a stub, so following a link needs no network. */
-async function stubGoogle(page: Page): Promise<void> {
-  await page.context().route("https://www.google.com/**", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>Map stub</title><p>Map stub</p>" }));
+/** Answers every Google and Amap page with a stub, so following a link needs no network. */
+async function stubMaps(page: Page): Promise<void> {
+  for (const site of ["https://www.google.com/**", "https://uri.amap.com/**"]) {
+    await page.context().route(site, (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>Map stub</title><p>Map stub</p>" }));
+  }
 }
 
 /** Follows `link` and gives the tab it opened, once loaded. */
@@ -160,9 +166,17 @@ async function expectSameLook(link: Locator, button: Locator): Promise<void> {
   expect(b.wordsOffCentre, "words centred on the button").toBeLessThan(1.5);
 }
 
+async function expectAmapLink(link: Locator, place: { lat: number; lng: number }): Promise<void> {
+  await expectWebLink(link, amapHref(place));
+}
+
 async function expectGoogleLink(link: Locator, place: { lat: number; lng: number }): Promise<void> {
+  await expectWebLink(link, googleHref(place));
+}
+
+async function expectWebLink(link: Locator, href: string): Promise<void> {
   await expect(link).toBeVisible();
-  await expect(link).toHaveAttribute("href", googleHref(place));
+  await expect(link).toHaveAttribute("href", href);
   await expect(link).toHaveAttribute("target", "_blank");
   await expect(link).toHaveAttribute("rel", /(^|\s)noopener(\s|$)/);
 }
@@ -179,7 +193,7 @@ test("every row of 'Name places' offers 'Open in maps' beside 'Type a name', at 
   await expect(candidateButtons(cornerRow(page))).toHaveCount(2);
 
   for (const [row, place] of [[laneRow(page), lane], [cornerRow(page), corner], [alleyRow(page), alley]] as const) {
-    await expectGoogleLink(openInMaps(row), place);
+    await expectAmapLink(openInMaps(row), place);
     await expect(openInMaps(row)).toHaveCount(1);
     await expectBeside(openInMaps(row), typeANameIn(row));
   }
@@ -189,14 +203,14 @@ test("every row of 'Name places' offers 'Open in maps' beside 'Type a name', at 
 
 // "Either way ... the list stays as it was"; "It changes nothing in the trip".
 test("'Open in maps' on a row without candidates opens the point in a new tab, the list open and the trip unchanged", async ({ page }) => {
-  await stubGoogle(page);
+  await stubMaps(page);
   await openShanghai(page);
   await openTodo(page);
   const before = await tripNow(page);
   const address = page.url();
 
   const tab = await followToNewTab(page, openInMaps(laneRow(page)));
-  expect(tab.url()).toBe(googleHref(lane));
+  expect(tab.url()).toBe(amapHref(lane));
   await expect(tab.getByText("Map stub")).toBeVisible();
 
   expect(page.url()).toBe(address);
@@ -208,13 +222,13 @@ test("'Open in maps' on a row without candidates opens the point in a new tab, t
 });
 
 test("'Open in maps' on a row with candidates opens that place's point, its candidates still offered", async ({ page }) => {
-  await stubGoogle(page);
+  await stubMaps(page);
   await openShanghai(page);
   await openTodo(page);
   const before = await tripNow(page);
 
   const tab = await followToNewTab(page, openInMaps(cornerRow(page)));
-  expect(tab.url()).toBe(googleHref(corner));
+  expect(tab.url()).toBe(amapHref(corner));
 
   await expect(todoHeading(page)).toBeVisible();
   await expect(candidateButtons(cornerRow(page))).toHaveCount(2);
@@ -225,19 +239,18 @@ test("'Open in maps' on a row with candidates opens that place's point, its cand
 // "In the Android app it is a geo: link to the point (geo:<lat>,<lng>?q=<lat>,<lng>), so Android
 // offers the phone's map apps"; spec/platform.md, "The Android app". Not followed here: the
 // browser under test has no app for geo: links.
-test("in the Android app, 'Open in maps' is a geo: link to the point, opened in place", async ({ page }) => {
+// "In mainland China ... it opens Amap's marker page in a new tab, in the Android app and a browser alike".
+test("in the Android app, 'Open in maps' for a point in mainland China is still Amap's marker page", async ({ page }) => {
   await runInApp(page);
   await openShanghai(page);
   await openTodo(page);
 
   for (const [row, place] of [[laneRow(page), lane], [cornerRow(page), corner], [alleyRow(page), alley]] as const) {
-    await expect(openInMaps(row)).toHaveAttribute("href", geoHref(place));
-    await expect(openInMaps(row)).not.toHaveAttribute("target");
+    await expectAmapLink(openInMaps(row), place);
   }
   await backToTrip(page);
   await pinStarting(page, "31.208, 121.464").click();
-  await expect(openInMaps(mapArea(page))).toHaveAttribute("href", geoHref(lane));
-  await expect(openInMaps(mapArea(page))).not.toHaveAttribute("target");
+  await expectAmapLink(openInMaps(mapArea(page)), lane);
 });
 
 // "all of it waits while the trip has work running, except 'Open in maps'"; map.md: "unlike it, it
@@ -245,7 +258,7 @@ test("in the Android app, 'Open in maps' is a geo: link to the point, opened in 
 // the disk, after a candidate names the corner.
 test("'Open in maps' is still followed while the trip has work running, on the list and on the pin card", async ({ page }) => {
   await installWriteGate(page);
-  await stubGoogle(page);
+  await stubMaps(page);
   await openShanghai(page);
   await openTodo(page);
   await expect(typeANameIn(laneRow(page))).toBeEnabled();
@@ -258,9 +271,9 @@ test("'Open in maps' is still followed while the trip has work running, on the l
 
   await expect(openInMaps(laneRow(page))).toBeEnabled();
   await expect(openInMaps(laneRow(page))).not.toHaveAttribute("aria-disabled", "true");
-  await expect(openInMaps(laneRow(page))).toHaveAttribute("href", googleHref(lane));
+  await expect(openInMaps(laneRow(page))).toHaveAttribute("href", amapHref(lane));
   const fromList = await followToNewTab(page, openInMaps(laneRow(page)));
-  expect(fromList.url()).toBe(googleHref(lane));
+  expect(fromList.url()).toBe(amapHref(lane));
   await fromList.close();
 
   await backToTrip(page);
@@ -269,7 +282,7 @@ test("'Open in maps' is still followed while the trip has work running, on the l
   await expect(openInMaps(mapArea(page))).toBeEnabled();
   await expect(openInMaps(mapArea(page))).not.toHaveAttribute("aria-disabled", "true");
   const fromCard = await followToNewTab(page, openInMaps(mapArea(page)));
-  expect(fromCard.url()).toBe(googleHref(lane));
+  expect(fromCard.url()).toBe(amapHref(lane));
 
   await releaseWrites(page);
   await expect(renameOnCard(page)).toBeEnabled();
@@ -279,18 +292,18 @@ test("'Open in maps' is still followed while the trip has work running, on the l
 
 // "The pin card of a place with no name offers 'Open in maps' beside 'Rename'".
 test("the pin card of an unnamed place visited twice offers 'Open in maps' beside 'Rename'", async ({ page }) => {
-  await stubGoogle(page);
+  await stubMaps(page);
   await openShanghai(page);
   await pinStarting(page, "31.208, 121.464, 2 visits").click();
   await expect(renameOnCard(page)).toBeVisible();
-  await expectGoogleLink(openInMaps(mapArea(page)), lane);
+  await expectAmapLink(openInMaps(mapArea(page)), lane);
   await expectBeside(openInMaps(mapArea(page)), renameOnCard(page));
   await expectSameLook(openInMaps(mapArea(page)), renameOnCard(page));
   await shot(page, "open-in-maps-pin-card.png");
 
   const before = await tripNow(page);
   const tab = await followToNewTab(page, openInMaps(mapArea(page)));
-  expect(tab.url()).toBe(googleHref(lane));
+  expect(tab.url()).toBe(amapHref(lane));
   await expect(renameOnCard(page)).toBeVisible();
   await page.waitForTimeout(300);
   expect(await tripNow(page)).toEqual(before);
@@ -302,7 +315,7 @@ test("the pin card of an unnamed place visited once offers 'Open in maps' beside
   await expect(pin).toHaveAccessibleName(/^31\.224, 121\.446$/);
   await pin.click();
   await expect(renameOnCard(page)).toBeVisible();
-  await expectGoogleLink(openInMaps(mapArea(page)), alley);
+  await expectAmapLink(openInMaps(mapArea(page)), alley);
   await expectBeside(openInMaps(mapArea(page)), renameOnCard(page));
   await expectSameLook(openInMaps(mapArea(page)), renameOnCard(page));
 });
@@ -324,7 +337,7 @@ test("a place whose name a rename cleared offers 'Open in maps' on its card", as
   // The card stays open on the place, now shown by its coordinates.
   await expect(pinStarting(page, "31.240, 121.490")).toBeVisible();
   await expect(renameOnCard(page)).toBeVisible();
-  await expectGoogleLink(openInMaps(mapArea(page)), bund);
+  await expectAmapLink(openInMaps(mapArea(page)), bund);
 });
 
 // "Like 'Rename' it is not offered ... while a log's edit form is open." On a phone the form is a
@@ -368,4 +381,50 @@ test("the demo's pin card of its place with no name does not offer 'Open in maps
   await current.click();
   await expect(mapArea(page).getByText(name, { exact: true })).toBeVisible();
   await expect(openInMaps(mapArea(page))).toHaveCount(0);
+});
+
+// ---- Outside mainland China ("Elsewhere, in the Android app it is a geo: link ...; in a browser it
+// opens Google Maps at the point in a new tab"). Hong Kong is outside by the outline, though a few
+// kilometres from Shenzhen.
+
+const harbour: SavedPlace = { id: "harbour", lat: 22.29534, lng: 114.17222, source: "inferred" };
+const hongKong = {
+  schemaVersion: 1,
+  trip: { id: "hong-kong-maps", name: "Hong Kong day", homeZone: "Asia/Shanghai" },
+  places: [harbour],
+  logs: [{ id: "harbour-1", time: at(dec3, "10:30"), createdAt: stamp, placeId: "harbour" }],
+  photos: [photo("h1", "harbour-1", dec3, "10:30", harbour)],
+} satisfies StoredTripJson;
+
+async function openHongKong(page: Page): Promise<void> {
+  await storeTrip(page, hongKong, { h1: "gps-and-zone.jpg" });
+  await expect(mapArea(page).locator(".maplibregl-canvas")).toBeVisible();
+}
+
+test("in a browser, 'Open in maps' for a point outside mainland China opens Google Maps in a new tab", async ({ page }) => {
+  await stubMaps(page);
+  await openHongKong(page);
+  await openTodo(page);
+  const row = rowAt(page, "10:30");
+  await expectGoogleLink(openInMaps(row), harbour);
+  const tab = await followToNewTab(page, openInMaps(row));
+  expect(tab.url()).toBe(googleHref(harbour));
+
+  await backToTrip(page);
+  await pinStarting(page, "22.295, 114.172").click();
+  await expectGoogleLink(openInMaps(mapArea(page)), harbour);
+});
+
+test("in the Android app, 'Open in maps' for a point outside mainland China is a geo: link, opened in place", async ({ page }) => {
+  await runInApp(page);
+  await openHongKong(page);
+  await openTodo(page);
+  const row = rowAt(page, "10:30");
+  await expect(openInMaps(row)).toHaveAttribute("href", geoHref(harbour));
+  await expect(openInMaps(row)).not.toHaveAttribute("target");
+
+  await backToTrip(page);
+  await pinStarting(page, "22.295, 114.172").click();
+  await expect(openInMaps(mapArea(page))).toHaveAttribute("href", geoHref(harbour));
+  await expect(openInMaps(mapArea(page))).not.toHaveAttribute("target");
 });

@@ -1,3 +1,4 @@
+import { inMainlandChina } from "../domain";
 import { currentMapLink } from "../platform";
 
 /**
@@ -5,7 +6,7 @@ import { currentMapLink } from "../platform";
  * runs on the trip (spec/features/photo-import.md, "Dealing with the to-do list").
  */
 export function OpenInMaps({ point, className }: { point: { lat: number; lng: number }; className: string }) {
-  const { href, newTab } = currentMapLink(point);
+  const { href, newTab } = currentMapLink(point, inMainlandChina(point.lat, point.lng));
   return (
     <a className={className} href={href} {...(newTab ? { target: "_blank", rel: "noopener noreferrer" } : {})}>Open in maps</a>
   );
