@@ -55,7 +55,9 @@ visit").
   does not appear on the map. A log without a place may instead have a place to find: a name, and
   an area, of a place whose point is not known yet ([map.md](features/map.md), "Places without a
   point").
-- Has an optional description and zero or more photos.
+- Has an optional title of its own, shown instead of its place's name
+  ([timeline.md](features/timeline.md), "Logs in the timeline"), an optional description, and
+  zero or more photos.
 - Its day in the timeline is derived from its time read in its own zone, never stored
   separately. The trip's home zone only fills in a zone the log's time does not carry (see
   "Time").

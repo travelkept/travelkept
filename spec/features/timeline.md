@@ -9,7 +9,7 @@ place. It is the primary view of a trip and the reason the other features exist
 - The trip's logs sorted by time, oldest first, arranged for the screen it is on (see "Layout").
 - Logs are grouped by day. The day comes from the log's time and zone
   ([concepts.md](../concepts.md), "Time").
-- Each log shows its time, its place name if any, its description, and its photos.
+- Each log shows its time, its title, its description, and its photos.
 - The map follows the timeline, and the timeline follows the map ([map.md](map.md)).
 
 ## Layout
@@ -170,6 +170,14 @@ back to the list.
 
 ## Logs in the timeline
 
+- **A log's title** is its own title when the user gave it one, and otherwise its place's name,
+  its place's coordinates when the place has none, the name of its place to find, or "Note" for a
+  log without a place (the user's decision, December 2026, after a trip to Shanghai where a log at
+  an unnamed point was really "捷運上", on the metro). A log with its own title shows that title
+  alone, wherever a log is named: its card, its sheet and the photo viewer, the logs "Move to…"
+  offers, the line saying which log is between logs being merged, and the merge's dialog. The place
+  line is not added; the place still shows in the edit form's Place and on the map's pin. A log
+  without a title of its own looks as it did before titles.
 - A log without a place appears in order like any other, with no place name. It is a note, not an
   error. A log with a place to find shows its name instead, with "No point on the map"
   ([map.md](map.md), "Places without a point").
@@ -193,7 +201,7 @@ The user's decisions on the prototype: editing is one form, photos move by selec
 log is split by moving its later photos to a new log.
 
 - **Edit** sits in the phone's sheet head beside Close, and at the top right of a desktop card. It
-  turns the sheet or the card into one form: time, place, description and photos. **Save** applies
+  turns the sheet or the card into one form: title, time, place, description and photos. **Save** applies
   all of it in one save of the trip; **Cancel** undoes all of it, including moves and a rename made
   in the form. Escape cancels, or closes the form's own dialog first when one is open, or stops a
   point being picked. The back button does the same, except where Escape would cancel a form
@@ -208,6 +216,11 @@ log is split by moving its later photos to a new log.
   keeps a strip of map above it, does not close by dragging, and shows Cancel and Save in place of
   Close. When the window's width crosses between the arrangements, the form moves with its log
   into the card or the sheet, its values kept.
+- **Title**: at the top of the form, above the date. Its placeholder, in grey, is the title the
+  log has without one of its own: its place's name or coordinates, or as "Logs in the timeline"
+  says. Under it: "Shown instead of the place's name. Leave empty to use it." An empty or blank
+  title is no title, and a title is kept as typed otherwise, spaces at its ends aside. The form's
+  heading follows what is typed, and the placeholder follows a place changed in the form.
 - **Time**: a date and a time, read and written as the clock showed them in the log's own zone,
   by the same rule as a photo's time ([concepts.md](../concepts.md), "Time"). Until the user sets
   it, the form says the time follows the first photo. A time the user sets is kept when later
@@ -231,7 +244,7 @@ log is split by moving its later photos to a new log.
   offers "A new log" at the same place and the logs nearest in time to this one; the moved photos
   leave the form and move on Save. A new log made this way is at the log's place, carries its "to
   do" mark for no place if it had one, its place to find if it had one, keeps that the user set or confirmed the place if they had,
-  and takes its time from its earliest photo. A log written by hand that photos move into keeps its
+  and takes its time from its earliest photo. It has no title of its own. A log written by hand that photos move into keeps its
   time as the user's, shown "set by you", and keeps vouching for its place
   ([photo-import.md](photo-import.md), "No coordinates"). A log keeps at
   least one photo: with all of its photos selected, Move waits and says so. Deleting a log is not
@@ -328,7 +341,7 @@ hand.
     on one day), and "<title> at 15:10 and 2 more are between them" when there are more. A log
     between them at the same place blocks too, until it is chosen.
 - **Confirming.** "Merge N logs" opens a dialog, "Merge N logs into one?", showing the log it will
-  make: its place, day and time (marked "set by you" when it is the user's), its photo count with
+  make: its title ("Logs in the timeline"), day and time (marked "set by you" when it is the user's), its photo count with
   how many are estimated, and its description. Merge applies it in one save of the trip, and
   waits, as "Merge N logs" does, while the trip has work running (an export, say); Cancel,
   Escape and back go back to choosing, and do nothing while the save runs. A save that fails
@@ -338,6 +351,7 @@ hand.
   - Its time follows its earliest photo, which is the earliest chosen log's time. When any chosen
     log has a time the user set, the earliest of those is kept instead and is the user's ("set by
     you", "Editing a log").
+  - Its title is the first title of its own among the chosen logs, in time order, or none.
   - Its description is the chosen logs' descriptions that are not empty, in time order, separated
     by a blank line.
   - Each photo keeps its own time, coordinates and estimated mark: marks follow the photos, as when

@@ -62,7 +62,7 @@ Plain JSON, indented, readable in a text editor. One object:
 | `schemaVersion` | The version of this format, `1`. Named as in other JSON formats that version their own structure, and not plain `version`, which would read as the trip's own revision |
 | `trip` | Identifier, name, home zone, the gap that groups photos that cannot be placed, in minutes, if the user chose one (`0` is off; absent is five minutes), and the cameras whose clock the user corrected or said was right (`cameraClocks`: each one's camera, as photos name it, and its correction in whole minutes, positive when the camera was behind, `0` when its clock is right; a camera at most once, and a correction beyond the 48 hours the app offers is read as written) |
 | `places` | Each place: identifier, coordinates, name if any, source (`search`, `manual`, `inferred`; a found point the user accepted is `manual`), the map provider's identifier for it if any, and, for an unnamed place, the points of interest offered to name it (found by an import or by "Look up again") (`candidates`: each one's name, kind as the provider's tag, distance in metres, provider identifier) |
-| `logs` | Each log: identifier, time, creation time, place identifier if any, the place to find if it has no place (`toFind`: its name, and its area if any; a log with both a place and a place to find, as an older app can write by giving it a place, is read as having the place only, and an empty name as no place to find), description if any, why it is on the to-do list, if the import left it there, and what the user set by hand: its time, its place (set or confirmed), its photos (moved in or out), each written only when true |
+| `logs` | Each log: identifier, time, creation time, place identifier if any, the place to find if it has no place (`toFind`: its name, and its area if any; a log with both a place and a place to find, as an older app can write by giving it a place, is read as having the place only, and an empty name as no place to find), its own title if any, description if any, why it is on the to-do list, if the import left it there, and what the user set by hand: its time, its place (set or confirmed), its photos (moved in or out), each written only when true |
 | `photos` | Each photo: identifier, content hash, log identifier, time (with the clock correction of its camera applied), where the time came from, the camera that took it if its metadata named one, coordinates as read (`present` with values, `absent`, `stripped`), and how its place was estimated, if it was (`neighbours`, or `history` for location history) |
 
 The fields follow [concepts.md](concepts.md); the code's types are the precise definition.
@@ -82,7 +82,8 @@ The fields follow [concepts.md](concepts.md); the code's types are the precise d
 - **Zone offsets** lie between `-12:00` and `+14:00`, the range clocks on Earth use.
 - **A photo with no keeping mode** was kept as a reduced copy only, the default
   ([photo-import.md](features/photo-import.md), "Keeping originals").
-- **Empty text is no text.** An empty name or description is not written, and reads as absent.
+- **Empty text is no text.** An empty name, title or description is not written, and reads as
+  absent; so does a title of spaces only.
 
 ## Changing the format
 

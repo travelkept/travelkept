@@ -299,8 +299,8 @@ Import ends by saying what happened, not with a silent result.
   whose card says "No point on the map" instead ([map.md](map.md), "Places without a point"). Marks are recorded at import
   ([trip-format.md](../trip-format.md), "trip.json"), so a log written by hand is never marked,
   and a mark clears when the user deals with it. The one exception is a log holding photos at a
-  place to name, whose mark is worked out from the place ("Name places"), however the log and the
-  place came about.
+  place to name and no title of its own, whose mark is worked out from the place ("Name places"),
+  however the log and the place came about.
 
 ## Dealing with the to-do list
 
@@ -370,13 +370,18 @@ where the list is for reading, and all of it waits while the trip has work runni
   - The group offers "Name places with an assistant" for all its rows, with candidates or without
     ("Naming places with an assistant").
 
-  Whether a place is on the list is worked out from the place, never recorded on its logs: once it
-  has a name, however it got one, its candidates no longer count, and are dropped the next time
-  the app names or renames it; moving logs to or from it changes only which photos the row shows.
-  Only logs holding photos count: they carry the "to do" mark, and each of their photos counts
+  Whether a place is on the list is worked out from the place and its logs, never recorded on
+  them: once it has a name, however it got one, its candidates no longer count, and are dropped
+  the next time the app names or renames it; moving logs to or from it changes only which photos
+  the row shows. Only logs holding photos and without a title of their own count
+  ([timeline.md](timeline.md), "Logs in the timeline"): a log the user titled already says what
+  it was, so it does not need its place named (the user's decision, December 2026). These logs
+  carry the "to do" mark, give the row its photos and first visit, and each of their photos counts
   once in the to-do count, on the trip page and in the summary alike, whatever other reasons the
-  log is on the list for. A log without photos at such a place is never marked ("Marks in the
-  timeline"), and a place with no name and no photos at it is not on the list.
+  log is on the list for. A log without photos or with its own title at such a place is not
+  marked for it ("Marks in the timeline"), and a place with no name and no such log at it is not
+  on the list: when every log at it has its own title, it leaves "Name places" and the count. A
+  place with some of its logs untitled stays, for those logs.
 - **Places to find.** The group's heading counts its rows ("Places to find · 6"); its logs count in
   the to-do count like any other. It offers "Find points with an assistant" ([map.md](map.md),
   "Finding points with an assistant"); each row offers "Give it a place" for all its logs, and a
