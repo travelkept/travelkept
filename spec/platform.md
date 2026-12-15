@@ -86,8 +86,8 @@ browser on Android cannot do, and for saving files, which the app's own page can
   Android opens in the Amap app if it claims such links, else in the browser, whose page is meant to
   offer the Amap app (unchecked, [open-questions.md](open-questions.md), "Trips in mainland China"). The app hands Android only web links and `geo:` links; a link of any
   other kind does nothing. The back button goes back within the app and closes it at the trip list.
-  On a trip, what is open closes first, one layer at a time: the photo viewer, an edit form, the
-  log's sheet ([timeline.md](features/timeline.md), "Layout"). The page adds a history step for
+  On a trip, what is open closes first, one layer at a time, such as the photo viewer, an edit form, the
+  log's sheet, then the to-do list ([timeline.md](features/timeline.md), "Layout"). The page adds a history step for
   each layer it opens, and the app's back walks the page's history, so the app itself needs
   nothing more.
 - **How it is installed and updated.** It is a file downloaded from the repository's Releases

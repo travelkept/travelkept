@@ -355,7 +355,7 @@ that searches the web (the user's decisions on the prototype, December 2026).
   that has no name (an import only a place it made), so it never overwrites the user's. Naming a
   place takes it off the to-do list and drops its candidates ([photo-import.md](photo-import.md),
   "Dealing with the to-do list"); moving the place drops the candidates too, since their
-  distances were from where it was, and leaves it on the list without them, to look up again. Not
+  distances were from where it was, and leaves it on the list without them, to be looked up again. Not
   offered in the read-only view or the demo, while the trip has work running, or while a log's edit
   form is open.
 - The pin card of a place with no name offers "Open in maps" beside "Rename", which opens the
@@ -461,9 +461,9 @@ never depends on which service drew it.
   the user is putting the place, the language asked for and how far to look, with the same
   addresses. After a photo import, looking up names for the places it made
   ([photo-import.md](photo-import.md), "Placing photos") sends each new place's point (taken from
-  the user's photos) and how far to look, one place at a time, with the same addresses; the
-  points-of-interest service learns where those photos were taken. "Look up again" on the to-do
-  list sends the same for the one place it asks about. Nothing
+  the user's photos) and how far to look, several places to an ask, with the same addresses; the
+  points-of-interest service learns where those photos were taken. Looking up names on the to-do
+  list sends the same for the places it asks about. Nothing
   else about the trip is sent by the app itself; the lists copied for an assistant leave only
   through the user's own paste ("Finding points with an assistant";
   [photo-import.md](photo-import.md), "Naming places with an assistant", whose list holds
@@ -476,14 +476,22 @@ never depends on which service drew it.
   nothing.
 - **A busy service.** Overpass, the points-of-interest service, answers 429, 502, 503 or 504
   when it is too busy ("This Overpass API server is currently at capacity", seen on a real trip,
-  December 2026), and asks to be asked again later. Each lookup then asks again, after about 1
+  December 2026), and asks to be asked again later. Each ask then asks again, after about 1
   second, then about 3, or after the wait its Retry-After asks for when that is no longer than 10
-  seconds; after three asks, or a Retry-After asking longer, the lookup fails as busy. Each ask is
-  given up on as any is. Any other failure is not asked again. A failed lookup is said in plain
-  words: the map service is busy, didn't answer, or something went wrong with it; what the
-  service answered is behind "View details". Asking again sends the same point to the same
-  service; no other service is asked ([open-questions.md](../open-questions.md), "A second
+  seconds; after three asks, or a Retry-After asking longer, the ask fails as busy. Each ask is
+  given up on as any is. Any other failure is not asked again. Asking again over minutes, for
+  the places left to name, is the to-do list's ([photo-import.md](photo-import.md), "Looking up
+  names"). A failed lookup is said in one plain sentence: the map service is busy, didn't
+  answer, or something went wrong with it, with the service's status code at most; what the
+  service wrote back is never shown, nor kept in the error, since it is long, in English, and
+  says nothing the user can act on. Asking again sends the same points to the same service; no
+  other service is asked ([open-questions.md](../open-questions.md), "A second
   points-of-interest service").
+- **Asking for many places at once.** Looking up names for several places, after an import or on
+  the to-do list, asks Overpass about up to 10 places in one ask, one query holding each place's
+  search around its point, and reads the answer back place by place, so each place gets only
+  what is near it. A busy service is asked once for many places, not once per place. When one
+  ask carries some places and another the rest, each ask's answer is applied as it comes.
 - **Place search and reverse geocoding need no key.** By default both are Photon
   (photon.komoot.io; reverse geocoding is its `/reverse`), a search over
   OpenStreetMap's data that allows asking while the user types. Its public service asks to be

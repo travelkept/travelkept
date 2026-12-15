@@ -120,7 +120,8 @@ for (const gesture of gestures) {
     await expect(panel(page)).toHaveCount(0);
     await expect(unnamedPin(page)).toHaveCount(1);
     const place = await addedPlace(page);
-    expect(place).toEqual({ id: expect.any(String), lat: expect.any(Number), lng: expect.any(Number), source: "manual" });
+    // Saved without a name, it is owed a lookup (spec/features/photo-import.md, "Looking up names").
+    expect(place).toEqual({ id: expect.any(String), lat: expect.any(Number), lng: expect.any(Number), source: "manual", lookUp: true });
     // At the point under the pointer: where the new pin sits against two others is where the click
     // was. The map may still be going to the new log, so it is read once it has stopped.
     await settledCentre(unnamedPin(page));

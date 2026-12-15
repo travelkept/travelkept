@@ -5,11 +5,14 @@ import type { CameraRow } from "./camera-rows";
 import { dayColor, formatDate, formatTime, formatTimes, plural } from "./format";
 import { gapHint, gapOptions } from "./gap-options";
 import { placeName } from "./log-parts";
+import { LookupLine } from "./LookupLine";
+import { rowWords, type LookupStatus } from "./lookup-schedule";
 import { pickedChoice } from "./edit-draft";
 import { OpenInMaps } from "./OpenInMaps";
 import { ChoosePlace } from "./PlaceDialogs";
 import { candidateLabel } from "./poi-kind";
 import type { ShownPhoto } from "./shown-photos";
+import { leftWords, type TodoLeft } from "./todo-words";
 import type { ScreenControls } from "./TripScreen";
 
 type PhotosByLog = Partial<Record<LogId, readonly ShownPhoto[]>>;
@@ -32,8 +35,8 @@ export interface TodoActions {
   onConfirmEstimates: (logId: LogId) => void;
   /** Closes the list and opens the log's edit form: for its time, or to name its place by typing. */
   onEditLog: (logId: LogId) => void;
-  /** Asks the points-of-interest service about one place again, saving what it learns. */
-  onLookUp: (placeId: PlaceId) => Promise<LookUpResult>;
+  /** "Look again now": looks up every place owed a lookup at once and starts the schedule again. */
+  onLookAgain: () => void;
   /** Closes the list and opens "Name places with an assistant". */
   onNamePlaces: () => void;
   /** Names a place after one of its candidates, by the provider's identifier. */
@@ -43,17 +46,6 @@ export interface TodoActions {
   /** Records that a camera's clock is right, a correction of none. */
   onClockIsRight: (camera: string) => void;
 }
-
-/** What "Look up again" came to; a failure has been reported as an error, and leaves the row as it was. */
-export type LookUpResult = "named" | "candidates" | "none" | "offline" | "failed";
-
-/** What a row without candidates says while, or after, "Look up again"; gone when the list closes. */
-type LookUpWords = "asking" | "still-none" | "offline";
-const lookUpWords: Record<LookUpWords, string> = {
-  asking: "Looking up…",
-  "still-none": "Still no nearby place found.",
-  offline: "You're offline. Look up again when you have a network.",
-};
 
 /**
  * The groups of the list, in the order shown; a reason a newer app wrote goes in the plain one. The
@@ -134,6 +126,12 @@ function photoCount(logs: readonly Log[], photos: PhotosByLog): number {
  * counts once, whatever else it is listed for.
  */
 export function todoCount(logs: readonly Log[], photos: PhotosByLog, toName: ReadonlySet<PlaceId>, cameraPhotos: ReadonlySet<PhotoId>): number {
+  const left = todoLeft(logs, photos, toName, cameraPhotos);
+  return left.photos + left.places;
+}
+
+/** What `todoCount` counts, apart: the photos, and the logs on the list without photos, each a place. */
+function todoLeft(logs: readonly Log[], photos: PhotosByLog, toName: ReadonlySet<PlaceId>, cameraPhotos: ReadonlySet<PhotoId>): TodoLeft {
   const counted = new Set<PhotoId>(cameraPhotos);
   let withoutPhotos = 0;
   for (const l of logs) {
@@ -142,7 +140,7 @@ export function todoCount(logs: readonly Log[], photos: PhotosByLog, toName: Rea
     if ((onList(l) || toFindLog(l)) && own.length === 0) withoutPhotos += 1;
     for (const p of atPlaceToName(l, toName, photos) || onList(l) || toFindLog(l) ? own : estimatedIn(own)) counted.add(p.id);
   }
-  return counted.size + withoutPhotos;
+  return { photos: counted.size, places: withoutPhotos };
 }
 
 /**
@@ -151,7 +149,7 @@ export function todoCount(logs: readonly Log[], photos: PhotosByLog, toName: Rea
  * group in time order, and the photos it placed by estimate. With `actions` each row has what to
  * do about it; without, the list is for reading.
  */
-export function TodoList({ tripName, logs, places, toName, toFind, photos, cameraRows, locations, actions, onBack }: {
+export function TodoList({ tripName, logs, places, toName, toFind, photos, cameraRows, locations, lookup = { kind: "idle" }, actions, onBack }: {
   tripName: string;
   logs: Log[];
   places: readonly Place[];
@@ -164,6 +162,8 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
   cameraRows: readonly CameraRow[];
   /** What this device lets an import know of locations, which words the reason for a removed one. */
   locations: PhotoLocations;
+  /** Where looking up names stands, which the "Name places" group says; none in the demo and the read-only view. */
+  lookup?: LookupStatus;
   actions?: TodoActions | undefined;
   onBack: () => void;
 }) {
@@ -175,7 +175,7 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
   const placeById = useMemo(() => new Map(places.map((p) => [p.id, p])), [places]);
   const toNameIds = useMemo(() => new Set(toName.map((p) => p.id)), [toName]);
   const cameraPhotoIds = useMemo(() => new Set(cameraRows.flatMap((r) => r.photos.map((p) => p.id))), [cameraRows]);
-  const total = todoCount(logs, photos, toNameIds, cameraPhotoIds);
+  const left = todoLeft(logs, photos, toNameIds, cameraPhotoIds);
   // One row per place, with the photos of every log at it and its first visit's day and time.
   const nameRows = toName.flatMap((place) => {
     const visits = rows.filter((r) => r.log.placeId === place.id && (photos[r.log.id]?.length ?? 0) > 0);
@@ -184,15 +184,6 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
     const shown = visits.flatMap((r) => photos[r.log.id] ?? []).sort((a, b) => a.time.instant - b.time.instant);
     return [{ place, first, shown }];
   });
-  // What each row without candidates says about "Look up again"; kept while the list is open.
-  const [looking, setLooking] = useState<Partial<Record<PlaceId, LookUpWords | undefined>>>({});
-  const lookUp = async (placeId: PlaceId) => {
-    if (!actions) return;
-    setLooking((l) => ({ ...l, [placeId]: "asking" }));
-    const result = await actions.onLookUp(placeId);
-    const words: LookUpWords | undefined = result === "none" ? "still-none" : result === "offline" ? "offline" : undefined;
-    setLooking((l) => ({ ...l, [placeId]: words }));
-  };
   // The log, or the row of a place to find, a place is being chosen for, from "Give it a place".
   const [placing, setPlacing] = useState<{ id: LogId; row: boolean }>();
   const pick = actions?.controls.pick;
@@ -217,7 +208,7 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
       </button>
       <div className="todo-title">
         <h2 id="todo-title">To do</h2>
-        <p>{`${String(total)} left · ${tripName}`}</p>
+        <p>{`${leftWords(left)} · ${tripName}`}</p>
       </div>
       <div className="todo-groups">
         {groups.map(({ key, title }) => {
@@ -316,12 +307,14 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
           <section className="todo-group">
             {/* Counts its rows, which are places; their photos count in the to-do count (spec/features/photo-import.md, "Name places"). */}
             <h3>{`Name places · ${String(nameRows.length)}`}</h3>
+            <LookupLine status={lookup} {...(actions && { onLookAgain: actions.onLookAgain, disabled: actions.waiting })} />
             {actions && <button type="button" className="secondary find-points" disabled={actions.waiting} onClick={actions.onNamePlaces}>Name places with an assistant</button>}
             <ul>
               {nameRows.map(({ place, first, shown }) => {
                 const own = photos[first.log.id] ?? [];
                 const candidates = place.candidates ?? [];
-                const words = looking[place.id];
+                // A row owed a lookup says what looking up is doing about it; one owed none has been answered.
+                const lookingWords = place.lookUp === true ? rowWords(lookup) : undefined;
                 return (
                   <li key={place.id} className="todo-row">
                     <PhotoMosaic photos={shown} />
@@ -333,12 +326,9 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
                       <span className="todo-time">{formatTimes(first.log.time, own[own.length - 1]?.time ?? first.log.time)}</span>
                       {/* Shown by its coordinates, as on its card, until it has a name (spec/features/photo-import.md, "After import"). */}
                       <span className="todo-why todo-where">{placeName(place)}</span>
-                      <span className="todo-why">{candidates.length === 0 ? (words ? lookUpWords[words] : "No nearby place found") : candidates.length === 1 && candidates.every((c) => !isCloseEnough(c)) ? "A place nearby, not close enough to be sure" : "Several places nearby"}</span>
+                      <span className="todo-why">{candidates.length === 0 ? (lookingWords ?? "No nearby place found") : candidates.length === 1 && candidates.every((c) => !isCloseEnough(c)) ? "A place nearby, not close enough to be sure" : "Several places nearby"}</span>
                       {actions && (
                         <span className="todo-actions">
-                          {candidates.length === 0 && (
-                            <button type="button" className="secondary" disabled={actions.waiting} onClick={() => { void lookUp(place.id); }}>Look up again</button>
-                          )}
                           {candidates.map((c) => (
                             <button key={c.providerId} type="button" className="secondary" disabled={actions.waiting} onClick={() => { actions.onNameFromCandidate(place.id, c.providerId); }}>{candidateLabel(c)}</button>
                           ))}

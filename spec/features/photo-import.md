@@ -116,16 +116,18 @@ point with an address is the fallback, not the goal.
     be named ("Dealing with the to-do list"). Photo coordinates are often tens of meters off, and a
     busy street has many candidates within that, so the app does not guess between them.
   - With no candidates, the place stays unnamed and shows its coordinates, and it is on the to-do
-    list to be named, to look up again, name by typing or ask an assistant about ("Dealing with
+    list to be named, looked up again by the app, named by typing or asked about with an assistant ("Dealing with
     the to-do list"). Points of interest are thin in some regions, mainland China among them, so
     this is common there.
   - Names are in the device's language when the data has a name in it, otherwise the place's own
     name, as the map's labels are ([map.md](map.md), "Labels in the device's language").
-  - Offline, nothing is asked and the new places stay unnamed; the summary says so. A service that
-    fails or does not answer leaves the place it was asked about, and the new places after it,
-    unnamed, and the summary shows the error beside what was named before it; nothing more is
-    asked in that import. Places left unnamed this way are on the to-do list too, where "Look up
-    again" asks for each ("Dealing with the to-do list"). An import never asks again for places
+  - Offline, nothing is asked and the new places stay unnamed; the summary says so. The new places
+    are asked about together, in as few asks as can carry them ([map.md](map.md), "Asking for
+    many places at once"), in time order. An ask that fails, is busy or does not answer leaves
+    its places, and the new places after them, unnamed, and the summary says so beside what was
+    named before it; nothing more is asked in that import. Places left unnamed this way are on
+    the to-do list too, where the app looks them up again ("Dealing with the to-do list",
+    "Looking up names"). An import never asks again for places
     an earlier import made: what it asks about is only its own new places.
   - Only places the import made are named. A place the import reuses is never renamed, so a name
     the user gave is never overwritten.
@@ -227,12 +229,13 @@ Import ends by saying what happened, not with a silent result.
   new place left without a name counts, whether it had candidates, none, or was not asked about,
   or its name was found but could not be saved; a place the import reused that still has no name
   is not counted here, since the import did not make it, though its new photos count on the list;
-  offline, also that new places were left unnamed; when the lookup failed, the error in plain
-  words, with where the places went: "Couldn't look up place names: the map service is busy.
-  These places are on the to-do list under Name places. Try Look up again later." (the second
-  part only when some are left to name; "didn't answer" or "something went wrong with the map
-  service" in place of "is busy", [map.md](map.md), "A busy service"), with what the service
-  answered a click away. When
+  offline, also that new places were left unnamed; when the service was busy or did not answer,
+  a line, not an error: "The place-lookup service is busy, so the app will look again for the places
+  left to name" ("didn't answer" in place of "is busy"), and the app looks again as on the to-do
+  list ("Looking up names"); when the lookup failed for another reason, the error in plain words,
+  "Couldn't look up place names: something went wrong with the map service. These places are on
+  the to-do list under Name places." (the second part only when some are left to name;
+  [map.md](map.md), "A busy service"), with what went wrong a click away. When
   the background photo reader did not start, it says so ("When something fails"). When
   coordinates were stripped by the device, it says so, in words that depend on where the import
   runs ("Platform limits"): in a browser on Android, with the suggestion to import from a
@@ -276,11 +279,13 @@ Import ends by saying what happened, not with a silent result.
   coordinates the device stripped say so in the "no place" group, in the words of the summary's
   note: "Location removed by the phone", or, in the Android app with access to all photos,
   "Location removed before it reached this phone". Counts of things to do, on the
-  trip page and in the summary, count photos, whether or not their copies have loaded, and the list's own heading says the same number as the trip page's "To do · 5" ("5 left · <trip>"), so a log without photos is not called a photo; a log on
-  the list with no photos (one a newer app wrote, or a place to find written by hand) counts as one. A reason this version of the app does not know, written by a newer one,
+  trip page and in the summary, count photos, whether or not their copies have loaded, and a log on
+  the list with no photos (one a newer app wrote, or a place to find written by hand) counts as one. The list's own heading counts the same, photos and such logs apart, so it never calls a log a photo: "20 photos left · <trip>", "2 places left · <trip>", or both, "18 photos · 2 places left · <trip>" ("1 photo", "1 place" for one); the trip page's "To do · 20" keeps one number, their sum. A reason this version of the app does not know, written by a newer one,
   shows in a plain "to do" group. Within a group, rows run in time order. The "no place" group
   offers importing location history ([location-history.md](location-history.md)). On a
   desktop the list sits beside the map. What the list offers is in "Dealing with the to-do list".
+  Back closes the list, and back from what it opens in its place, such as an edit form or an
+  assistant's sheet, returns to it ([timeline.md](timeline.md), "Layout").
   Showing on the map where the photos around a selected one were is for later.
 - A photo placed from its own coordinates is not on the list: the map shows it, and it can be
   changed there. A new place with no name shows its coordinates until named.
@@ -323,7 +328,7 @@ in maps" ("Name places"), which only opens a link and changes nothing in the tri
   count stays the same until it is named.
 - **Time may be wrong.** The reason also clears when a photo added by hand gives the log a time
   of its own ([timeline.md](timeline.md), "Editing a log"). Each row has "Time is right", which clears the row's reason, and "Edit
-  time", which closes the list and opens the log's edit form ([timeline.md](timeline.md), "Editing a
+  time", which opens the log's edit form in the list's place ([timeline.md](timeline.md), "Editing a
   log"). Confirming changes only the log's mark: the photo's time still came from the file, so it
   still never vouches or chains, and its file name stays undated
   ([open-questions.md](../open-questions.md), "A confirmed file time").
@@ -347,24 +352,64 @@ in maps" ("Name places"), which only opens a link and changes nothing in the tri
     first, each with its kind and distance ("Arashiyama Station · Station · 18 m"), and "Type a
     name". Choosing a candidate saves at once: the place takes its name and provider identifier,
     keeping its source, and the row goes, for every log at the place.
-  - Without candidates it says "No nearby place found", and offers "Look up again" and "Type a
-    name". It says so also when nothing was asked, offline or after a failed lookup: the app does
-    not record whether a place was asked about, and "Look up again" is the answer either way.
-  - "Look up again" asks the points-of-interest service about that one place, as an import does
-    ("Placing photos"), and applies the answer by the same rule: one candidate within 30 m names
-    the place and gives it the candidate's provider identifier, keeping its source (a point picked
-    by hand included), and the row goes; otherwise the candidates found become the
-    row's, nearest five first, and it offers them; with none the row stays and says "Still no
-    nearby place found." What it learns is saved at once. While it asks the row says "Looking
-    up…", and every action of the list waits, as for any work running on the trip. Offline nothing
-    is asked and the row says "You're offline. Look up again when you have a network." A service
-    that fails or does not answer, given up on as any lookup is ([map.md](map.md), "Map
-    provider", "A busy service"), shows the error in plain words, "Couldn't look up places nearby:
-    the map service is busy. Try Look up again later.", with what the service answered behind
-    "View details", and leaves the place as it was.
-    The row's words show until the list closes; a lookup under way when it closes still finishes,
-    and what it learns is saved.
-  - "Type a name" closes the list and opens the edit form of the place's first log, where "Rename
+  - Without candidates it says "No nearby place found" and offers "Type a name", or, while a
+    lookup is owed, what looking up says about it ("Looking up names").
+  - **Looking up names** (the user's decision, December 2026, after the points-of-interest
+    service kept answering "at capacity" on a real trip). The places to look up are the unnamed
+    places owed a lookup: those an import or a location history import made and could not ask
+    about, offline or because the ask was busy, did not answer or failed, or whose names could not
+    be saved; a point picked on the map and saved without a name; and an unnamed place the user moved, whose candidates were
+    dropped. The mark is saved with the place ([trip-format.md](../trip-format.md), "trip.json")
+    and clears once a lookup answers for it, whatever it found, or the place gets a name. A name
+    the user cleared, and a point made from location history while moving
+    ([location-history.md](location-history.md)), are not owed one, so the app never names what
+    the user or the app chose to leave unnamed; those rows are for "Type a name" or the
+    assistant (the user's decision, December 2026). Places saved before the mark existed carry
+    none and are not looked up: the app cannot tell a place from a photo stay from one made while
+    moving. Only places on the list are looked up and counted: an owed place with no photos at it
+    keeps its mark until photos are at it. The app looks them up all at once, never one row at a time, in as few
+    asks of the service as it can ([map.md](map.md), "Asking for many places at once"), and
+    applies each answer by the import's rule ("Placing photos"): one candidate within 30 m names
+    the place and gives it the candidate's provider identifier, keeping its source (a point
+    picked by hand included), and the row goes; otherwise the candidates found become the row's,
+    nearest five first, and it offers them; with none the row stays, "No nearby place found".
+    What each ask learns is saved at once, so an ask that answers is kept even when a later one
+    fails. Only one lookup runs at a time, and it is applied to the trip as it is when the answer
+    comes, so the user's edits meanwhile stand; while it saves, the trip's other actions wait as
+    for any save.
+  - **When it looks.** When the trip opens and when the device comes back online, once each,
+    while the trip has places to look up; and, while the trip is open and places to look up are
+    left after a lookup that was busy, did not answer or failed, again after 1 minute, then 3,
+    then 10, then every 10 minutes, until none is left or the trip closes. A place answered with
+    nothing found is no longer owed a lookup, so it is not asked about again. It waits while the trip has an import or other
+    work running, and starts when it ends.
+  - **One status line** at the top of the group says where looking up stands, in place of any
+    button on the rows:
+    - looking: a grey bar with a spinner, "Looking up names for 3 places…"; those rows say
+      "Looking up";
+    - busy, before anything was found: an orange bar, the to-do button's orange, "The
+      place-lookup service is busy, looking again in 0:59", counting down each second, with "Look
+      again now"; the rows say "Waiting";
+    - not answering, before anything was found: the same bar, "The place-lookup service didn't
+      answer, looking again in 0:59";
+    - failed for another reason, before anything was found: the same bar, "Couldn't look up
+      names, looking again in 0:59", and the error once, in plain words ([map.md](map.md), "A
+      busy service");
+    - after some places were named and others are left, whatever stopped the rest: "Found 2
+      names, 3 left · looking again in 2:59", with "Look again now"; the named rows have left the
+      list. "Found" counts the places named since the schedule began (when the trip opened, the
+      device came back online or "Look again now" was pressed), "left" the places still to look
+      up; a place that was given candidates is neither, as its row now offers them;
+    - offline, before or during an ask: "No network, will look again when connected"; the rows
+      say "Waiting for network". A network lost during an ask is not an error.
+    A busy service, or one that does not answer, is never shown as an error.
+    When a lookup ends with nothing left to look up, the bar goes; when the schedule named
+    places, a short note on the trip page, whether or not the list is open, says so for a few
+    seconds, "Found names for 2 places" ("1 place"), and the group goes when no rows are left.
+    "Look again now" looks up every place to look up, straight away, and starts the schedule
+    again from 1 minute. The read-only view and the demo look nothing up
+    and show no bar.
+  - "Type a name" opens, in the list's place, the edit form of the place's first log, where "Rename
     <place>" names it ([timeline.md](timeline.md), "Editing a log").
   - "Open in maps", beside "Type a name" on every row, with candidates or without, opens the
     place's point in a map app, where the user reads what is there and comes back to "Type a
@@ -456,7 +501,7 @@ sheet's steps and rules except where this says otherwise (the user's decision, D
   in one write: each place takes its name as a name the user gave, as a rename does
   ([map.md](map.md), "Editing a place"): its source and point are kept, its candidates dropped, and
   it has no provider identifier. Since only unnamed places are ever named by the app, no import or
-  "Look up again" renames it later. The sheet then says how many places were named and how many
+  lookup renames it later. The sheet then says how many places were named and how many
   are still to name, with Close. Not found and skipped places stay on the list, to try again.
 - Closing during the check, saving, waiting, where the sheet sits on a phone and a desktop, and
   not being offered in the read-only view or the demo, are as for finding points.

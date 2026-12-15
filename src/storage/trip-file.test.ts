@@ -298,6 +298,85 @@ describe("a place's candidates to name it from", () => {
   });
 });
 
+// spec/trip-format.md, "trip.json": a place keeps, "for an unnamed place the app still owes a
+// lookup of points of interest, `lookUp: true` (written only when true; absent in files from
+// before it, which are read as owing none)"; spec/features/photo-import.md, "Name places",
+// "Looking up names": "The mark is saved with the place".
+describe("a place owed a lookup", () => {
+  const owed: TripContents = {
+    ...contents,
+    places: [
+      { id: "place-1" as PlaceId, tripId, lat: 25.0333, lng: 121.5, source: "inferred", lookUp: true },
+      { id: "place-2" as PlaceId, tripId, lat: 25.0667, lng: 121.5, source: "manual" },
+    ],
+  };
+  const owedFile: TripFile = { contents: owed, unknown: new Map() };
+
+  it("is written with the place as lookUp: true and read back", () => {
+    const text = writeTripFile(owedFile);
+    expect(first(JSON.parse(text) as Json, "places").lookUp).toBe(true);
+    expect(readTripFile(text)).toEqual({ ok: true, file: owedFile });
+  });
+
+  it("is not written for a place owed none", () => {
+    const places = (JSON.parse(writeTripFile(owedFile)) as Json).places as Json[];
+    expect(places[1]).not.toHaveProperty("lookUp");
+    for (const p of (JSON.parse(writeTripFile(file)) as Json).places as Json[]) expect(p).not.toHaveProperty("lookUp");
+  });
+
+  // "absent in files from before it, which are read as owing none".
+  it("is read as owing none from a file written before it", () => {
+    const read = roundTrip();
+    expect(read.ok).toBe(true);
+    if (!read.ok) return;
+    for (const p of read.file.contents.places) expect(p.lookUp).toBeUndefined();
+  });
+
+  it("is kept beside the place's other fields and what a newer app added to it", () => {
+    const json = JSON.parse(writeTripFile(owedFile)) as Json;
+    Object.assign(first(json, "places"), { openingHours: "Mo-Su 06:00-24:00" });
+    const read = readTripFile(JSON.stringify(json));
+    expect(read.ok).toBe(true);
+    if (!read.ok) return;
+    expect(read.file.contents).toEqual(owed);
+    expect(first(JSON.parse(writeTripFile(read.file)) as Json, "places")).toMatchObject({ lookUp: true, openingHours: "Mo-Su 06:00-24:00" });
+  });
+
+  it.each<[string, unknown]>([
+    ["false", false],
+    ["text", "yes"],
+    ["a number", 1],
+    ["null", null],
+  ])("refuses a mark that is %s, naming the field", (_, value) => {
+    const json = JSON.parse(writeTripFile(owedFile)) as Json;
+    Object.assign(first(json, "places"), { lookUp: value });
+    const result = readTripFile(JSON.stringify(json));
+    expect(result).toMatchObject({ ok: false, reason: "invalid" });
+    expect(result.ok ? "" : result.detail).toContain("places[0].lookUp");
+  });
+
+  it("accepts whatever it writes, and writes it again unchanged", () => {
+    fc.assert(
+      fc.property(fc.array(fc.record({ owed: fc.boolean(), named: fc.boolean() }), { maxLength: 5 }), (specs) => {
+        const places = specs.map((s, i) => ({
+          id: `place-${String(i)}` as PlaceId,
+          tripId,
+          lat: 25 + i / 100,
+          lng: 121.5,
+          source: "inferred" as const,
+          ...(s.named && { name: `Spot ${String(i)}` }),
+          ...(s.owed && !s.named && { lookUp: true as const }),
+        }));
+        const f: TripFile = { contents: { ...contents, places, logs: [], photos: [] }, unknown: new Map() };
+        const text = writeTripFile(f);
+        const read = readTripFile(text);
+        expect(read).toEqual({ ok: true, file: f });
+        if (read.ok) expect(writeTripFile(read.file)).toBe(text);
+      }),
+    );
+  });
+});
+
 // spec/trip-format.md, "trip.json": a log records what the user set by hand, each written only
 // when true; the trip records the gap that groups photos that cannot be placed, if the user chose
 // one (0 is off; absent is five minutes).

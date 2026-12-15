@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  addLogToFind, addPlaceLog, applyFoundPoints, applyLookups, applyNames, canMerge, cameraTodos, cameras, confirmEstimates, correctClock, importFrame, confirmTime, editLog, logsAtPlace, mergeLogs, nameFromCandidate, placeLog, placeRow, placesToFind, placesToName, regroupUnplaced, renamePlace, timeline,
+  addLogToFind, addPlaceLog, applyFoundPoints, applyNames, canMerge, cameraTodos, cameras, confirmEstimates, correctClock, importFrame, confirmTime, editLog, logsAtPlace, markPickedPoints, mergeLogs, nameFromCandidate, placeLog, placeRow, placesToFind, placesToName, regroupUnplaced, renamePlace, timeline,
   type ImportFrame, type LogEdit, type LogId, type Photo, type PhotoId, type PlaceChoice, type PlaceId, type TripContents, type Zone,
 } from "../domain";
 import { promptInstall, type PhotoLocations } from "../platform";
@@ -13,7 +13,8 @@ import { createDropFlow } from "./drop-flow";
 import type { DroppedFiles } from "./dropped-files";
 import { errorReport, type ErrorReport } from "./ErrorNotice";
 import { FindPoints, type AcceptedName, type AcceptedPoint } from "./FindPoints";
-import { exportFileName } from "./format";
+import { exportFileName, plural } from "./format";
+import type { PageLayer } from "./history-layers";
 import { HistorySummary } from "./HistorySummary";
 import { ImportSummary } from "./ImportSummary";
 import { InstallDialog, useInstallHint } from "./Install";
@@ -25,11 +26,11 @@ import { runImport, type ImportOutcome } from "./run-import";
 import { photosByLog } from "./shown-photos";
 import { RenamePlace } from "./PlaceDialogs";
 import { ImportProgress, type ImportStage } from "./ImportProgress";
-import { TodoList, addsTodo, todoCount, type LookUpResult } from "./TodoList";
+import { TodoList, addsTodo, todoCount } from "./TodoList";
 import { DeleteTripDialog } from "./TripDialogs";
-import { lookupTrouble } from "./summary-lines";
 import { TripScreen, type ScreenControls } from "./TripScreen";
 import type { Track } from "./UpdateNotice";
+import { useNameLookup } from "./use-name-lookup";
 
 /** What working on a stored trip needs from the rest of the app; the composition root supplies it. */
 export interface TripServices extends PlaceServices {
@@ -46,6 +47,8 @@ export interface TripServices extends PlaceServices {
   photoLocations: () => Promise<PhotoLocations>;
   /** Names the places an import makes (spec/features/photo-import.md, "Placing photos"). */
   pointsOfInterest: PointsOfInterest;
+  /** Calls back each time the device comes back online, until the returned function is called. */
+  onOnline: (callback: () => void) => () => void;
 }
 
 /**
@@ -104,6 +107,37 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
   const [clocks, setClocks] = useState<{ kind: "list" } | { kind: "correct"; camera: string } | undefined>();
   // The import's summary opens the to-do list for a camera that was not on it before the import.
   const [newCamera, setNewCamera] = useState(false);
+  // What the to-do list opened in its place (an edit form, an assistant's sheet) is open, and the
+  // list waits behind it, its step of history kept: back from it returns to the list, any other
+  // way of closing it leaves the list closed (spec/features/timeline.md, "Layout").
+  const [todoBehind, setTodoBehind] = useState(false);
+  const inFront = editing || choosing || finding;
+  const seenInFront = useRef(false);
+  const closedByBack = useRef(false);
+  useEffect(() => {
+    if (!todoBehind) return;
+    // The form opens a render after the list hides, so the list waits until it has been seen.
+    if (inFront) {
+      seenInFront.current = true;
+      return;
+    }
+    if (!seenInFront.current) return;
+    setTodoBehind(false);
+    if (closedByBack.current) setShowTodo(true);
+    else setLocations(undefined);
+  }, [todoBehind, inFront]);
+  const putTodoBehind = () => {
+    seenInFront.current = false;
+    closedByBack.current = false;
+    setShowTodo(false);
+    setTodoBehind(true);
+  };
+  // The assistant's sheet closed itself while the back button asked it to, as its Escape would.
+  const sheetClosed = useRef(false);
+  const closeSheet = useCallback(() => {
+    sheetClosed.current = true;
+    setSheet(undefined);
+  }, []);
   const picker = useRef<HTMLInputElement>(null);
   const historyPicker = useRef<HTMLInputElement>(null);
 
@@ -166,6 +200,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
       const listed = new Set(clockTodos.map((t) => t.camera));
       setNewCamera(cameraTodos(result.contents).some((t) => !listed.has(t.camera)));
       setOutcome(result);
+      lookup.afterNaming(result.naming, result.contents);
     } catch (e) {
       // The trip as saved is unchanged, so the screen keeps showing it as it was.
       onError(errorReport("Couldn't save the imported photos", e));
@@ -198,6 +233,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
       // The places it placed photos at are framed, as after a photo import: its photos moved into logs.
       setFrame(importFrame(contents, result.contents, []));
       setHistoryOutcome(result);
+      lookup.afterNaming(result.naming, result.contents);
     } catch (e) {
       onError(errorReport("Couldn't import the location history", e));
     } finally {
@@ -208,7 +244,9 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
   // The save is work the update notice waits for; the open panel is not. A failed save leaves the
   // trip, on screen and as saved, as it was, and the panel open to try again.
   const addPlace = async (added: AddedPlace, controls: ScreenControls) => {
-    const result = addPlaceLog(contents, added, services.newIds(), Date.now());
+    const made = addPlaceLog(contents, added, services.newIds(), Date.now());
+    // A point picked on the map and saved without a name is owed a lookup (photo-import.md, "Looking up names"); one read from a link or coordinates is not.
+    const result = added.picked ? { ...made, contents: markPickedPoints(contents, made.contents) } : made;
     try {
       await track(services.store.save({ contents: result.contents, unknown: trip.file.unknown }));
     } catch (e) {
@@ -244,32 +282,6 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
 
   const applyNamed = (accepted: AcceptedName[]) => persist((c) => applyNames(c, accepted), "Couldn't save the names");
 
-  // "Look up again": the same asking as an import, for one place, applied to the latest trip. The
-  // list may have closed and the trip changed while the service answered, so nothing here reads
-  // the render's `contents`. Tracked, so the trip's other actions wait for it.
-  const lookUp = (placeId: PlaceId): Promise<LookUpResult> => {
-    const place = latest.current.file.contents.places.find((p) => p.id === placeId);
-    if (!place) return Promise.resolve("failed");
-    if (!services.isOnline()) return Promise.resolve("offline");
-    return track((async (): Promise<LookUpResult> => {
-      try {
-        const candidates = await services.pointsOfInterest.near({ lat: place.lat, lng: place.lng }, { language: services.language }, new AbortController().signal);
-        const current = latest.current;
-        const next = applyLookups(current.file.contents, new Map([[placeId, candidates]]));
-        const after = next.places.find((p) => p.id === placeId);
-        if (after !== current.file.contents.places.find((p) => p.id === placeId)) {
-          await services.store.save({ contents: next, unknown: current.file.unknown });
-          latest.current = { ...current, file: { ...current.file, contents: next } };
-          setTrip(latest.current);
-        }
-        return after?.name !== undefined ? "named" : (after?.candidates?.length ?? 0) > 0 ? "candidates" : "none";
-      } catch (e) {
-        onError(errorReport("Couldn't look up places nearby", e, `Couldn't look up places nearby: ${lookupTrouble(e)}. Try Look up again later.`));
-        return "failed";
-      }
-    })());
-  };
-
   // spec/features/trips.md, "Exporting a trip": the device's way of saving downloads saves the file,
   // and the export is work until it says the file is saved.
   // One save of the trip for an edit: the work is tracked as any save of the trip is, and a failed
@@ -292,7 +304,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
   // their names coming from their content.
   const saveEdit = async (edit: LogEdit, pixels: Map<string, Blob>): Promise<boolean> => {
     try {
-      const next = editLog(contents, edit, newIds, Date.now());
+      const next = markPickedPoints(contents, editLog(contents, edit, newIds, Date.now()));
       const before = new Set(contents.photos.map((p) => p.id));
       const copies = new Map<PhotoId, Blob>();
       await track((async () => {
@@ -333,6 +345,8 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
   // Work is running on the trip: what saves it waits.
   const working = busy || progress !== undefined || reading;
   const waiting = working || addingPlace !== undefined || editing || finding || choosing;
+  // Looks up names for the places owed a lookup while this trip is open (photo-import.md, "Looking up names").
+  const lookup = useNameLookup({ latest, setTrip, services, working, track, onError }, contents);
   const mergeableCount = contents.logs.filter((l) => canMerge(contents, l.id)).length;
 
   const menu = (
@@ -412,6 +426,31 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
     </button>
   );
 
+  // The back button on the page's own layers (spec/features/timeline.md, "Layout").
+  const closeLayer = (layer: PageLayer): boolean => {
+    switch (layer) {
+      case "todo":
+        // A dialog over the list, such as its "Choose a place", closes first, as Escape closes it.
+        // It is placed on the page itself, so it is found as any modal dialog open there.
+        if (document.querySelector("[role='dialog'][aria-modal='true']")) {
+          escape();
+          return false;
+        }
+        setShowTodo(false);
+        setTodoBehind(false);
+        setLocations(undefined);
+        return true;
+      case "clock":
+        setClocks(undefined);
+        return true;
+      case "assistant": {
+        const closed = escapeCloses(sheetClosed);
+        if (closed) closedByBack.current = true;
+        return closed;
+      }
+    }
+  };
+
   // Shown once the device has said what it lets the import know, since the list's words for a
   // removed location depend on it.
   const panel = progress ? <ImportProgress stage={progress} /> : showTodo && locations ? (controls: ScreenControls) => (
@@ -424,22 +463,21 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
       photos={shown}
       cameraRows={clockRows}
       locations={locations}
+      lookup={lookup.status}
       actions={{
         contents,
         controls,
         waiting: working,
         onGap: (minutes) => { void persist((c) => regroupUnplaced(c, minutes, Date.now()), "Couldn't save the change"); },
-        onPlace: (logId: LogId, choice: PlaceChoice) => { void persist((c) => placeLog(c, logId, choice, services.newIds().place), "Couldn't save the place"); },
-        onPlaceRow: (rowId: LogId, choice: PlaceChoice) => { void persist((c) => placeRow(c, rowId, choice, services.newIds().place), "Couldn't save the place"); },
-        onLookUp: lookUp,
+        onPlace: (logId: LogId, choice: PlaceChoice) => { void persist((c) => markPickedPoints(c, placeLog(c, logId, choice, services.newIds().place)), "Couldn't save the place"); },
+        onPlaceRow: (rowId: LogId, choice: PlaceChoice) => { void persist((c) => markPickedPoints(c, placeRow(c, rowId, choice, services.newIds().place)), "Couldn't save the place"); },
+        onLookAgain: lookup.lookAgain,
         onNamePlaces: () => {
-          setShowTodo(false);
-          setLocations(undefined);
+          putTodoBehind();
           setSheet("name");
         },
         onFindPoints: () => {
-          setShowTodo(false);
-          setLocations(undefined);
+          putTodoBehind();
           setSheet("find");
         },
         onConfirmTime: (logId) => { void persist((c) => confirmTime(c, logId), "Couldn't save the change"); },
@@ -449,8 +487,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
         onClockIsRight: (camera) => { void persist((c) => correctClock(c, camera, 0, Date.now()), "Couldn't save the change"); },
         onImportHistory: () => { historyPicker.current?.click(); },
         onEditLog: (logId) => {
-          setShowTodo(false);
-          setLocations(undefined);
+          putTodoBehind();
           controls.startEdit(logId);
         },
       }}
@@ -466,6 +503,12 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
         menu={menu}
         panel={panel}
         back={back}
+        layers={{
+          below: showTodo || todoBehind ? ["todo"] : [],
+          above: [...clocks ? ["clock" as const] : [], ...sheet ? ["assistant" as const] : []],
+          close: closeLayer,
+          onBackClosed: () => { closedByBack.current = true; },
+        }}
         add={add}
         edit={{ contents, waiting: working || addingPlace !== undefined || finding, onSave: saveEdit, readPhoto: services.readPhoto, makeUrl: (blob) => urls.make(blob), onError, onEditing: setEditing }}
         rename={{ onRename: setRenaming, waiting: working || finding }}
@@ -494,14 +537,17 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
             onClose={() => { setAddingPlace(undefined); }}
           />
         ) : sheet === "find" ? (controls) => (
-          <FindPoints mode="find" contents={contents} controls={controls} working={working} onApply={applyPoints} onClose={() => { setSheet(undefined); }} />
+          <FindPoints mode="find" contents={contents} controls={controls} working={working} onApply={applyPoints} onClose={closeSheet} />
         ) : sheet === "name" ? (controls) => (
-          <FindPoints mode="name" contents={contents} controls={controls} working={working} onApply={applyNamed} onClose={() => { setSheet(undefined); }} />
+          <FindPoints mode="name" contents={contents} controls={controls} working={working} onApply={applyNamed} onClose={closeSheet} />
         ) : undefined}
         // As "Add a place" from the add menu: not while other work runs or the panel is open, where
         // the preview is dragged instead (spec/features/map.md, "Adding a place on the map").
         onAddAt={busy || addingPlace || editing || finding || choosing ? undefined : (at) => { setAddingPlace({ at }); }}
       />
+      {lookup.foundNote !== undefined && (
+        <p className="found-note" role="status">{`Found names for ${String(lookup.foundNote)} ${plural(lookup.foundNote, "place", "places")}`}</p>
+      )}
       {renaming !== undefined && (
         <RenamePlace
           name={contents.places.find((p) => p.id === renaming)?.name ?? ""}
@@ -568,6 +614,18 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
       )}
     </>
   );
+}
+
+/** Presses Escape for the back button, so what is open answers it as it answers the key. */
+function escape(): void {
+  document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+}
+
+/** Presses Escape and says whether that closed what sets `closed` when it closes. */
+function escapeCloses(closed: { current: boolean }): boolean {
+  closed.current = false;
+  escape();
+  return closed.current;
 }
 
 /** A zone as the optional field of an accepted point: nothing when the browser does not know the zone. */

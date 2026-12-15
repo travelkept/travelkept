@@ -59,6 +59,12 @@ export interface Place {
    * dropped when the app next saves it.
    */
   candidates?: PoiCandidate[];
+  /**
+   * An unnamed place the app still owes a lookup of points of interest (spec/features/photo-import.md,
+   * "Looking up names"). Written only when true; cleared once a lookup answers for the place,
+   * whatever it found, or the place gets a name.
+   */
+  lookUp?: true;
 }
 
 /** A named point of interest near a place, as a provider found it. */

@@ -64,6 +64,16 @@ export function placesToName(contents: Pick<TripContents, "places" | "logs"> & {
     .map(({ place }) => place);
 }
 
+/**
+ * The places on the to-do list that are owed a lookup of points of interest (spec/features/
+ * photo-import.md, "Looking up names"): those `placesToName` lists that carry the mark, in the
+ * same order. An owed place with no photos at it is not on the list, so it is neither looked up
+ * nor counted, and keeps its mark until photos are at it.
+ */
+export function placesOwedLookup(contents: Pick<TripContents, "places" | "logs"> & { photos: readonly Pick<Photo, "logId">[] }): Place[] {
+  return placesToName(contents).filter((p) => p.lookUp === true);
+}
+
 /** The new inferred places an import made, in the time order of their first logs. */
 export function placesMadeBy(before: TripContents, after: TripContents): Place[] {
   const known = new Set(before.places.map((p) => p.id));
@@ -93,16 +103,29 @@ export function applyLookups(contents: TripContents, found: ReadonlyMap<PlaceId,
     const candidates = found.get(place.id);
     if (!candidates || !unnamed(place)) return place;
     const choice = chooseName(candidates);
+    // Any answer, nothing found included, settles what the place was owed.
+    const answered = withoutLookUp(place);
     switch (choice.kind) {
       case "none":
-        return place;
+        return answered;
       case "named":
-        return { ...withoutCandidates(place), name: choice.candidate.name, providerId: choice.candidate.providerId };
+        return { ...withoutCandidates(answered), name: choice.candidate.name, providerId: choice.candidate.providerId };
       case "choose":
-        return { ...place, candidates: choice.candidates };
+        return { ...answered, candidates: choice.candidates };
     }
   });
   return { ...contents, places };
+}
+
+/**
+ * Marks the places `after` has and `before` had not, hand-placed with no name, as owed a lookup
+ * (spec/features/photo-import.md, "Looking up names"): a point picked on the map and saved without
+ * a name. Places that came with a name, or from a search, are left as they are.
+ */
+export function markPickedPoints(before: TripContents, after: TripContents): TripContents {
+  const known = new Set(before.places.map((p) => p.id));
+  if (!after.places.some((p) => !known.has(p.id) && p.source === "manual" && unnamed(p) && p.lookUp !== true)) return after;
+  return { ...after, places: after.places.map((p) => (!known.has(p.id) && p.source === "manual" && unnamed(p) ? { ...p, lookUp: true as const } : p)) };
 }
 
 /**
@@ -114,8 +137,13 @@ export function nameFromCandidate(contents: TripContents, placeId: PlaceId, prov
   if (!place) throw new Error(`no place ${placeId}`);
   const chosen = place.candidates?.find((c) => c.providerId === providerId);
   if (!chosen) throw new Error(`place ${placeId} does not offer ${providerId}`);
-  const named = { ...withoutCandidates(place), name: chosen.name, providerId: chosen.providerId };
+  const named = { ...withoutCandidates(withoutLookUp(place)), name: chosen.name, providerId: chosen.providerId };
   return { ...contents, places: contents.places.map((p) => (p.id === placeId ? named : p)) };
+}
+
+/** The place without its mark of being owed a lookup, absent rather than undefined. */
+function withoutLookUp(place: Place): Omit<Place, "lookUp"> {
+  return Object.fromEntries(Object.entries(place).filter(([k]) => k !== "lookUp")) as Omit<Place, "lookUp">;
 }
 
 /** The place without its candidates, which is how they are made absent rather than undefined. */
@@ -230,8 +258,8 @@ export function applyNames(contents: TripContents, accepted: readonly { place: P
   const places = contents.places.map((place) => {
     const name = names.get(place.id);
     if (name === undefined || !unnamed(place)) return place;
-    const kept = Object.fromEntries(Object.entries(withoutCandidates(place)).filter(([k]) => k !== "providerId"));
-    return { ...(kept as Omit<Place, "candidates" | "providerId">), name };
+    const kept = Object.fromEntries(Object.entries(withoutCandidates(withoutLookUp(place))).filter(([k]) => k !== "providerId"));
+    return { ...(kept as Omit<Place, "candidates" | "providerId" | "lookUp">), name };
   });
   return { ...contents, places };
 }

@@ -8,13 +8,14 @@ import { createTrip, expectAddingWaits, fixturePaths, importFiles, savedTrip } f
 import { bareMapPoint, centre, mapArea } from "./map-helpers";
 import { dragBy, tapAt } from "./pick-helpers";
 
-// Every place with no name on the to-do list, "Look up again", and naming places with an assistant:
+// Every place with no name on the to-do list, and naming places with an assistant:
 // - spec/features/photo-import.md, "Placing photos" (with no candidates the place is on the list;
 //   places left unnamed offline or by a failure too), "After import" (the summary counts every new
 //   place left unnamed; "places with no name" on the list; the mark of a log at a place to name is
 //   worked out from the place), "Dealing with the to-do list" ("No place": a picked point is a new
-//   place with no name; "Name places": rows with and without candidates, "Look up again", "Type a
+//   place with no name, owed a lookup; "Name places": rows with and without candidates, "Type a
 //   name", the group's "Name places with an assistant") and "Naming places with an assistant";
+//   looking up names itself, its status line and its schedule, are in both-lookup-names.spec.ts;
 // - spec/features/map.md, "Finding points with an assistant" (the sheet this shares), "What is
 //   sent", "Editing a place" (an empty name leaves the place on the list);
 // - spec/features/timeline.md, "Reviewing imported logs" (the "to do" mark).
@@ -23,11 +24,9 @@ import { dragBy, tapAt } from "./pick-helpers";
 //
 // What the screens are expected to offer, by role and name, so the implementation follows them
 // (beside what tests/e2e/both-place-names.spec.ts and both-places-to-find.spec.ts list):
-// - a "Name places · N" row without candidates says "No nearby place found" and has the buttons
-//   "Look up again" and "Type a name"; while it asks it says "Looking up…"; after a lookup that
-//   found nothing "Still no nearby place found."; offline "You're offline. Look up again when you
-//   have a network."; a failed lookup is an alert holding "Couldn't look up places nearby" with
-//   "View details";
+// - a "Name places · N" row without candidates says "No nearby place found" and has the button
+//   "Type a name", and no "Look up again"; a row owed a lookup says what looking up says of it
+//   ("Waiting for network" offline), as both-lookup-names.spec.ts lists;
 // - the group has a button "Name places with an assistant", which opens a dialog of that name: a
 //   list of the places (list items, each with its coordinates and first visit's date and time),
 //   the box "Everything that leaves the app" and the privacy line, the buttons "Copy list and
@@ -51,7 +50,7 @@ interface Candidate {
   providerId: string;
 }
 interface PoiCall {
-  point: { lat: number; lng: number };
+  points: { lat: number; lng: number }[];
   options: { language: string };
 }
 interface FakePointsOfInterest {
@@ -90,8 +89,6 @@ const poiCalls = (page: Page): Promise<PoiCall[]> =>
 const jingan: Candidate = { name: "Jing'an Corner Café", tag: "amenity=cafe", distanceMeters: 14, providerId: "osm:N2001" };
 const changle: Candidate = { name: "Changle Road Station", tag: "railway=station", distanceMeters: 26, providerId: "osm:N2002" };
 const tianzifang: Candidate = { name: "Tianzifang", tag: "tourism=attraction", distanceMeters: 12, providerId: "osm:W3001" };
-const dapuqiao: Candidate = { name: "Dapuqiao Station", tag: "railway=station", distanceMeters: 64, providerId: "osm:N3002" };
-const shikumen: Candidate = { name: "Shikumen House", tag: "tourism=museum", distanceMeters: 21, providerId: "osm:W3003" };
 
 // ---- The trip: two days in Shanghai, December 2026
 
@@ -107,6 +104,7 @@ interface SavedPlace {
   source: string;
   providerId?: string;
   candidates?: Candidate[];
+  lookUp?: boolean;
 }
 const lane: SavedPlace = { id: "lane", lat: 31.20803, lng: 121.46417, source: "inferred" };
 const corner: SavedPlace = { id: "corner", lat: 31.21554, lng: 121.45596, source: "inferred", candidates: [jingan, changle] };
@@ -176,11 +174,8 @@ const candidateButtons = (where: Locator) => where.getByRole("button", { name: /
 const leftLine = (page: Page) => page.locator(".todo-title p");
 /** A place's pin, by the start of its name ("31.208, 121.464, 2 visits"). */
 const pinStarting = (page: Page, start: string) => mapArea(page).getByRole("button", { name: new RegExp(`^${start.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`) });
-const lookupNotice = (page: Page) => page.getByRole("alert").filter({ hasText: "Couldn't look up places nearby" });
 
 const noneFound = "No nearby place found";
-const stillNone = "Still no nearby place found.";
-const offlineWords = "You're offline. Look up again when you have a network.";
 
 const assistantButton = (page: Page) => page.getByRole("button", { name: "Name places with an assistant", exact: true });
 const sheet = (page: Page) => page.getByRole("dialog", { name: "Name places with an assistant", exact: true });
@@ -309,12 +304,13 @@ test("every unnamed place with photos is a row, with candidates or without, its 
   await expect(cornerRow(page)).toContainText("31.216, 121.456");
   await expect(alleyRow(page)).toContainText("31.224, 121.446");
 
-  // Without candidates: no nearby place found, look up again, or type a name.
+  // Without candidates: no nearby place found, or type a name; the app looks up names itself, so
+  // no row has "Look up again" ("Looking up names").
   await expect(laneRow(page)).toContainText(noneFound);
-  await expect(lookUpAgain(laneRow(page))).toBeVisible();
+  await expect(lookUpAgain(laneRow(page))).toHaveCount(0);
   await expect(typeAName(laneRow(page))).toBeVisible();
   await expect(alleyRow(page)).toContainText(noneFound);
-  await expect(lookUpAgain(alleyRow(page))).toBeVisible();
+  await expect(lookUpAgain(alleyRow(page))).toHaveCount(0);
   // With candidates: as before, and nothing to look up again.
   await expect(cornerRow(page)).toContainText("Several places nearby");
   await expect(cornerRow(page)).not.toContainText(noneFound);
@@ -324,7 +320,7 @@ test("every unnamed place with photos is a row, with candidates or without, its 
 
   await expect(assistantButton(page)).toBeEnabled();
   // The list's count agrees with the trip page's.
-  await expect(leftLine(page)).toHaveText("5 left · Shanghai walk");
+  await expect(leftLine(page)).toHaveText("5 photos left · Shanghai walk");
   await shot(page, "name-unnamed-todo.png");
 });
 
@@ -342,8 +338,13 @@ test("a place whose name is cleared by a rename comes onto the list, its log mar
   await openTodo(page);
   await expect(page.getByRole("heading", { name: "Name places · 4", exact: true })).toBeVisible();
   await expect(rowAt(page, "18:30")).toContainText(noneFound);
-  await expect(lookUpAgain(rowAt(page, "18:30"))).toBeVisible();
-  await expect(leftLine(page)).toHaveText("6 left · Shanghai walk");
+  // A name the user cleared is owed no lookup ("Looking up names"): the row is for "Type a name".
+  await expect(rowAt(page, "18:30")).not.toContainText(/Waiting|Looking up/);
+  await expect(typeAName(rowAt(page, "18:30"))).toBeVisible();
+  await expect(lookUpAgain(rowAt(page, "18:30"))).toHaveCount(0);
+  await expect(leftLine(page)).toHaveText("6 photos left · Shanghai walk");
+  await expect.poll(async () => (await savedPlace(page, "bund"))?.name).toBeUndefined();
+  expect((await savedPlace(page, "bund"))?.lookUp).toBeUndefined();
 });
 
 // ""Type a name" closes the list and opens the edit form of the place's first log, where "Rename
@@ -371,9 +372,12 @@ test("'Type a name' on a row without candidates opens the first visit's edit for
 });
 
 // "No place": "A picked point is a new place with no name, so its row moves to "Name places" ("No
-// nearby place found"), and the to-do count stays the same until it is named."
-test("giving a row with no place a point picked on the map moves it to 'Name places', the count unchanged", async ({ page }) => {
+// nearby place found"), and the to-do count stays the same until it is named." "Looking up names":
+// "a point picked on the map and saved without a name" is owed a lookup, saved with the place.
+test("giving a row with no place a point picked on the map moves it to 'Name places', the count unchanged, owed a lookup", async ({ page }) => {
   await openEditTrip(page);
+  // Busy, so whenever the app asks the point stays owed a lookup.
+  await failPoi(page, "Overpass is busy");
   await expect(todoButton(page)).toHaveText("To do · 5");
   await openTodo(page);
   await noPlace(page).getByRole("listitem").filter({ hasText: "15:20" }).getByRole("button", { name: "Give it a place", exact: true }).click();
@@ -386,19 +390,42 @@ test("giving a row with no place a point picked on the map moves it to 'Name pla
   await expect(todoHeading(page)).toBeVisible();
   await expect(noPlace(page).getByRole("listitem")).toHaveCount(1);
   await expect(page.getByRole("heading", { name: "Name places · 1", exact: true })).toBeVisible();
-  await expect(rowAt(page, "15:20")).toContainText(noneFound);
-  await expect(lookUpAgain(rowAt(page, "15:20"))).toBeVisible();
-  await expect(leftLine(page)).toHaveText(`5 left · ${editTrip.trip.name}`);
+  await expect(rowAt(page, "15:20")).toBeVisible();
+  await expect(lookUpAgain(rowAt(page, "15:20"))).toHaveCount(0);
+  await expect(leftLine(page)).toHaveText(`5 photos left · ${editTrip.trip.name}`);
   await backToTrip(page);
   await expect(todoButton(page)).toHaveText("To do · 5");
   await expect(card(page, "late")).toContainText("To do");
+
+  const placeOf = async () => {
+    const trip = await saved(page);
+    const placeId = trip.logs.find((l) => l.id === "late")?.placeId;
+    return (trip.places as SavedPlace[]).find((p) => p.id === placeId);
+  };
+  await expect.poll(async () => (await placeOf())?.source).toBe("manual");
+  expect(await placeOf()).toMatchObject({ lookUp: true });
+  expect((await placeOf())?.name).toBeUndefined();
+
+  // The trip opens again, the service no longer busy: the point is asked about, once.
+  const picked = await placeOf();
+  await page.reload();
+  await expect(card(page, "late")).toBeVisible();
+  await expect.poll(async () => (await poiCalls(page)).length).toBe(1);
+  const [ask] = await poiCalls(page);
+  expect(ask?.points.some((p) => nearPoint(p, picked ?? { lat: 0, lng: 0 }))).toBe(true);
+  // Nothing found is an answer: owed no more, the row says so.
+  await expect.poll(async () => (await placeOf())?.lookUp).toBeUndefined();
+  await openTodo(page);
+  await expect(rowAt(page, "15:20")).toContainText(noneFound);
 });
 
 // ---- After an import
 
 // "Offline, nothing is asked and the new places stay unnamed; the summary says so ... Places left
-// unnamed this way are on the to-do list too, where "Look up again" asks for each."
-test("an import offline counts its new places to name, opens the list, and 'Look up again' names one once online", async ({ page, context }) => {
+// unnamed this way are on the to-do list too, where the app looks them up again"; "One status
+// line": "offline: "No network, will look again when connected"; the rows say "Waiting for
+// network""; "When it looks": "when the device comes back online".
+test("an import offline counts its new places to name, opens the list, and the app looks them up once back online", async ({ page, context }) => {
   await createTrip(page);
   await context.setOffline(true);
   await importFiles(page, fixturePaths(["gps-and-zone.jpg", "large.jpg"]));
@@ -409,214 +436,23 @@ test("an import offline counts its new places to name, opens the list, and 'Look
   await summary.getByRole("button", { name: "Open to-do list (2)", exact: true }).click();
   await expect(todoHeading(page)).toBeVisible();
   await expect(page.getByRole("heading", { name: "Name places · 2", exact: true })).toBeVisible();
-  for (const row of await placeRows(page).all()) await expect(row).toContainText(noneFound);
-
-  // Still offline: nothing is asked.
-  await lookUpAgain(rowAt(page, "10:00")).click();
-  await expect(rowAt(page, "10:00")).toContainText(offlineWords);
+  await expect(namePlaces(page).getByRole("status")).toContainText("No network, will look again when connected");
+  for (const row of await placeRows(page).all()) {
+    await expect(row).toContainText("Waiting for network");
+    await expect(lookUpAgain(row)).toHaveCount(0);
+  }
   expect(await poiCalls(page)).toEqual([]);
+  await shot(page, "name-unnamed-offline.png");
 
-  await context.setOffline(false);
   await answerPoi(page, [{ ...tianzifang, name: "Ximen Station", providerId: "osm:N1001" }]);
-  await lookUpAgain(rowAt(page, "10:00")).click();
-  await expect(page.getByRole("heading", { name: "Name places · 1", exact: true })).toBeVisible();
-  await expect(rowAt(page, "10:00")).toHaveCount(0);
-  await expect(leftLine(page)).toHaveText(/^1 left · /);
-  await backToTrip(page);
-  await expect(page.locator("[data-log-id]").filter({ hasText: "10:00" })).toContainText("Ximen Station");
-  await expect(todoButton(page)).toHaveText("To do · 1");
-});
-
-// ---- Look up again
-
-// ""Look up again" asks the points-of-interest service about that one place, as an import does,
-// and applies the answer by the same rule: one candidate within 30 m names the place and gives it
-// the candidate's provider identifier, keeping its source ..., and the row goes"; map.md, "What is
-// sent": "the same for the one place it asks about".
-test("'Look up again' finding one place within 30 m names the place, takes its row off the list, and is kept", async ({ page }) => {
-  await openShanghai(page);
-  await openTodo(page);
-  await answerPoi(page, [dapuqiao, tianzifang]);
-  await lookUpAgain(laneRow(page)).click();
-
-  await expect(page.getByRole("heading", { name: "Name places · 2", exact: true })).toBeVisible();
-  await expect(laneRow(page)).toHaveCount(0);
-  await expect(leftLine(page)).toHaveText("2 left · Shanghai walk");
+  await context.setOffline(false);
+  await expect(page.getByRole("heading", { name: /^Name places/ })).toHaveCount(0);
   const calls = await poiCalls(page);
   expect(calls).toHaveLength(1);
-  expect(nearPoint(calls[0]?.point ?? { lat: 0, lng: 0 }, lane)).toBe(true);
-  expect(calls[0]?.options.language).toBe(await page.evaluate(() => navigator.language));
-
-  await expect.poll(async () => (await savedPlace(page, "lane"))?.name).toBe("Tianzifang");
-  const place = await savedPlace(page, "lane");
-  expect(place).toMatchObject({ providerId: "osm:W3001", source: "inferred", lat: lane.lat, lng: lane.lng });
-  expect(place?.candidates ?? []).toEqual([]);
-  // Nothing else was asked about or changed.
-  expect(await savedPlace(page, "alley")).toEqual(alley);
-  expect(await savedPlace(page, "corner")).toEqual(corner);
-
+  expect(calls[0]?.points).toHaveLength(2);
   await backToTrip(page);
-  await expect(card(page, "lane-1")).toContainText("Tianzifang");
-  await expect(card(page, "lane-1")).not.toContainText("To do");
-  await expect(todoButton(page)).toHaveText("To do · 2");
-  await page.reload();
-  await expect(card(page, "lane-2")).toContainText("Tianzifang");
-  await expect(pinStarting(page, "Tianzifang")).toBeVisible();
-});
-
-test("'Look up again' naming a point picked by hand keeps its source", async ({ page }) => {
-  await openShanghai(page);
-  await openTodo(page);
-  await answerPoi(page, [{ ...shikumen, distanceMeters: 9 }]);
-  await lookUpAgain(alleyRow(page)).click();
-
-  await expect(alleyRow(page)).toHaveCount(0);
-  await expect.poll(async () => (await savedPlace(page, "alley"))?.name).toBe("Shikumen House");
-  expect(await savedPlace(page, "alley")).toMatchObject({ source: "manual", providerId: "osm:W3003", lat: alley.lat, lng: alley.lng });
-});
-
-// "otherwise the candidates found become the row's, nearest five first, and it offers them";
-// "What it learns is saved at once."
-test("'Look up again' finding several places shows them on the row to choose from, and keeps them", async ({ page }) => {
-  await openShanghai(page);
-  await openTodo(page);
-  await answerPoi(page, [dapuqiao, shikumen, tianzifang]);
-  await lookUpAgain(laneRow(page)).click();
-
-  await expect(laneRow(page)).toContainText("Several places nearby");
-  await expect(laneRow(page)).not.toContainText(noneFound);
-  await expect(candidateButtons(laneRow(page))).toHaveText(["Tianzifang · Attraction · 12 m", "Shikumen House · Museum · 21 m", "Dapuqiao Station · Station · 64 m"]);
-  await expect(lookUpAgain(laneRow(page))).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "Name places · 3", exact: true })).toBeVisible();
-  await shot(page, "name-unnamed-looked-up.png");
-
-  await expect.poll(async () => (await savedPlace(page, "lane"))?.candidates?.length).toBe(3);
-  const place = await savedPlace(page, "lane");
-  expect(place?.candidates).toEqual([tianzifang, shikumen, dapuqiao]);
-  expect(place?.name).toBeUndefined();
-
-  await page.reload();
-  await openTodo(page);
-  await expect(candidateButtons(laneRow(page))).toHaveCount(3);
-});
-
-// "Name places": "with a single candidate farther than 30 m, "A place nearby, not close enough to be sure"".
-test("'Look up again' finding one place farther than 30 m offers it, not close enough to be sure, and keeps it", async ({ page }) => {
-  await openShanghai(page);
-  await openTodo(page);
-  await answerPoi(page, [dapuqiao]);
-  await lookUpAgain(laneRow(page)).click();
-
-  await expect(laneRow(page)).toContainText("A place nearby, not close enough to be sure");
-  await expect(candidateButtons(laneRow(page))).toHaveText(["Dapuqiao Station · Station · 64 m"]);
-  await expect.poll(async () => (await savedPlace(page, "lane"))?.candidates).toEqual([dapuqiao]);
-
-  await page.reload();
-  await openTodo(page);
-  await expect(laneRow(page)).toContainText("A place nearby, not close enough to be sure");
-  await expect(candidateButtons(laneRow(page))).toHaveText(["Dapuqiao Station · Station · 64 m"]);
-});
-
-// "with none the row stays and says "Still no nearby place found."" ... "The row's words show until the list closes".
-test("'Look up again' finding nothing says so on the row until the list closes, and leaves the place as it was", async ({ page }) => {
-  await openShanghai(page);
-  await openTodo(page);
-  await lookUpAgain(laneRow(page)).click();
-
-  await expect(laneRow(page)).toContainText(stillNone);
-  await expect(lookUpAgain(laneRow(page))).toBeVisible();
-  await expect(typeAName(laneRow(page))).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Name places · 3", exact: true })).toBeVisible();
-  expect(await poiCalls(page)).toHaveLength(1);
-  await page.waitForTimeout(300);
-  expect(await savedPlace(page, "lane")).toEqual(lane);
-
-  await backToTrip(page);
-  await openTodo(page);
-  await expect(laneRow(page)).toContainText(noneFound);
-  await expect(laneRow(page)).not.toContainText(stillNone);
-});
-
-// "Offline nothing is asked and the row says "You're offline. Look up again when you have a network.""
-test("'Look up again' offline asks nothing and says to look up again with a network", async ({ page, context }) => {
-  await openShanghai(page);
-  await openTodo(page);
-  await answerPoi(page, [tianzifang]);
-  await context.setOffline(true);
-  await lookUpAgain(laneRow(page)).click();
-
-  await expect(laneRow(page)).toContainText(offlineWords);
-  expect(await poiCalls(page)).toEqual([]);
-  await expect(lookUpAgain(laneRow(page))).toBeVisible();
-  await page.waitForTimeout(300);
-  expect(await savedPlace(page, "lane")).toEqual(lane);
-});
-
-// "A service that fails ... shows the error, "Couldn't look up places nearby", and leaves the
-// place as it was"; implementation-guidelines.md, "Errors": the full error is one click away.
-test("'Look up again' that fails shows the error and leaves the place as it was", async ({ page }) => {
-  await openShanghai(page);
-  await openTodo(page);
-  await failPoi(page, "Overpass answered 504 Gateway Timeout (test)");
-  await lookUpAgain(laneRow(page)).click();
-
-  await expect(lookupNotice(page)).toBeVisible();
-  await expect(lookupNotice(page)).toContainText("Couldn't look up places nearby: the map service is busy. Try Look up again later.");
-  await expect(lookupNotice(page)).not.toContainText("504 Gateway Timeout (test)");
-  await shot(page, "name-unnamed-lookup-busy.png");
-  await lookupNotice(page).getByRole("button", { name: "View details" }).click();
-  await expect(lookupNotice(page)).toContainText("504 Gateway Timeout (test)");
-  await expect(laneRow(page)).toContainText(noneFound);
-  await expect(lookUpAgain(laneRow(page))).toBeVisible();
-  await page.waitForTimeout(300);
-  expect(await savedPlace(page, "lane")).toEqual(lane);
-});
-
-// "... or does not answer, given up on as any lookup is" (map.md, "Map provider"; the fake gives up after 3 seconds).
-test("'Look up again' to a service that does not answer is given up on and shown as a failure", async ({ page }) => {
-  await openShanghai(page);
-  await openTodo(page);
-  await answerPoi(page, [tianzifang], 60_000);
-  await lookUpAgain(laneRow(page)).click();
-
-  await expect(lookupNotice(page)).toBeVisible({ timeout: 10_000 });
-  await expect(laneRow(page)).not.toContainText("Looking up…");
-  expect(await savedPlace(page, "lane")).toEqual(lane);
-});
-
-// "While it asks the row says "Looking up…", and every action of the list waits, as for any work running on the trip."
-test("while 'Look up again' asks, the row says 'Looking up…' and every action of the list waits", async ({ page }) => {
-  await openShanghai(page);
-  await openTodo(page);
-  await answerPoi(page, [dapuqiao, shikumen, tianzifang], 2000);
-  await lookUpAgain(laneRow(page)).click();
-
-  await expect(laneRow(page)).toContainText("Looking up…");
-  for (const button of await candidateButtons(cornerRow(page)).all()) await expect(button).toBeDisabled();
-  await expect(typeAName(cornerRow(page))).toBeDisabled();
-  await expect(typeAName(alleyRow(page))).toBeDisabled();
-  await expect(lookUpAgain(alleyRow(page))).toBeDisabled();
-  await expect(assistantButton(page)).toBeDisabled();
-
-  await expect(laneRow(page)).toContainText("Several places nearby", { timeout: 10_000 });
-  await expect(laneRow(page)).not.toContainText("Looking up…");
-  await expect(lookUpAgain(alleyRow(page))).toBeEnabled();
-  await expect(assistantButton(page)).toBeEnabled();
-  await expect(candidateButtons(cornerRow(page)).first()).toBeEnabled();
-});
-
-// "a lookup under way when it closes still finishes, and what it learns is saved."
-test("a lookup under way when the list closes still finishes and is saved", async ({ page }) => {
-  await openShanghai(page);
-  await openTodo(page);
-  await answerPoi(page, [tianzifang], 1500);
-  await lookUpAgain(laneRow(page)).click();
-  await expect(laneRow(page)).toContainText("Looking up…");
-  await backToTrip(page);
-
-  await expect.poll(async () => (await savedPlace(page, "lane"))?.name, { timeout: 10_000 }).toBe("Tianzifang");
-  await expect(card(page, "lane-1")).toContainText("Tianzifang");
-  await expect(todoButton(page)).toHaveText("To do · 2");
+  await expect(page.locator("[data-log-id]").filter({ hasText: "10:00" })).toContainText("Ximen Station");
+  await expect(todoButton(page)).toHaveCount(0);
 });
 
 // ---- Naming places with an assistant
@@ -904,7 +740,7 @@ test("a save of the accepted names that fails says so and leaves the trip as it 
   expect((await saved(page)).places).toEqual(shanghai.places);
 });
 
-// "Since only unnamed places are ever named by the app, no import or "Look up again" renames it later."
+// "Since only unnamed places are ever named by the app, no import or lookup renames it later."
 test("a name given with an assistant stays through a later import at that place", async ({ page }) => {
   await createTrip(page);
   await importFiles(page, fixturePaths(["gps-and-zone.jpg"]));
