@@ -225,6 +225,36 @@ export async function openTodo(page: Page): Promise<void> {
 }
 export const backToTrip = (page: Page) => page.getByRole("button", { name: "Back to the trip" }).click();
 
+/**
+ * A to-do row's buttons sit on a line of their own under its photos and words, the full width of
+ * the row, each with its words on one line (spec/features/photo-import.md, "Dealing with the
+ * to-do list"). `controls` are the row's buttons and links to check, by name; a candidate's may
+ * wrap and is left out by the caller.
+ */
+export async function expectButtonsOnOwnLine(row: Locator, controls: readonly string[]): Promise<void> {
+  const day = await row.getByText(/^Day \d+ · /).first().boundingBox();
+  const rowBox = await row.boundingBox();
+  if (!day || !rowBox) throw new Error("the row is not on screen");
+  for (const name of controls) {
+    const control = row.getByRole(/^Open in maps$/.test(name) ? "link" : "button", { name, exact: true });
+    await expect(control).toBeVisible();
+    const box = await control.boundingBox();
+    if (!box) throw new Error(`${name} is not on screen`);
+    expect(box.y, `${name} is under the row's words`).toBeGreaterThanOrEqual(day.y + day.height);
+    expect(box.x + box.width, `${name} is inside the row`).toBeLessThanOrEqual(rowBox.x + rowBox.width + 0.5);
+    const lines = await control.evaluate((node) => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      return new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top))).size;
+    });
+    expect(lines, `${name} keeps its words on one line`).toBe(1);
+  }
+  // The first button starts at the row's left, under the photos, not beside them.
+  const first = await row.getByRole("button").or(row.getByRole("link")).first().boundingBox();
+  if (!first) throw new Error("no first button");
+  expect(first.x, "the buttons start under the photos").toBeLessThan(day.x - 20);
+}
+
 export async function shot(page: Page, name: string): Promise<void> {
   await page.screenshot({ path: test.info().outputPath(name), animations: "disabled" });
 }
