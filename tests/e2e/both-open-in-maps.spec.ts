@@ -137,6 +137,29 @@ async function expectBeside(a: Locator, b: Locator): Promise<void> {
   expect(Math.abs(middle(boxA) - middle(boxB)), "on the same line").toBeLessThan(Math.max(boxA.height, boxB.height) / 2);
 }
 
+/**
+ * The link wears the look of the button beside it: same height, same corners, and its words
+ * centred top to bottom as the button's are.
+ */
+async function expectSameLook(link: Locator, button: Locator): Promise<void> {
+  const look = (el: Locator) => el.evaluate((node) => {
+    const box = node.getBoundingClientRect();
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const words = range.getBoundingClientRect();
+    return {
+      height: Math.round(box.height),
+      radius: getComputedStyle(node).borderTopLeftRadius,
+      wordsOffCentre: Math.abs(words.top + words.height / 2 - (box.top + box.height / 2)),
+    };
+  });
+  const [a, b] = [await look(link), await look(button)];
+  expect(a.height, "same height").toBe(b.height);
+  expect(a.radius, "same corners").toBe(b.radius);
+  expect(a.wordsOffCentre, "words centred").toBeLessThan(1.5);
+  expect(b.wordsOffCentre, "words centred on the button").toBeLessThan(1.5);
+}
+
 async function expectGoogleLink(link: Locator, place: { lat: number; lng: number }): Promise<void> {
   await expect(link).toBeVisible();
   await expect(link).toHaveAttribute("href", googleHref(place));
@@ -160,6 +183,7 @@ test("every row of 'Name places' offers 'Open in maps' beside 'Type a name', at 
     await expect(openInMaps(row)).toHaveCount(1);
     await expectBeside(openInMaps(row), typeANameIn(row));
   }
+  await expectSameLook(openInMaps(cornerRow(page)), candidateButtons(cornerRow(page)).first());
   await shot(page, "open-in-maps-todo.png");
 });
 
@@ -261,6 +285,7 @@ test("the pin card of an unnamed place visited twice offers 'Open in maps' besid
   await expect(renameOnCard(page)).toBeVisible();
   await expectGoogleLink(openInMaps(mapArea(page)), lane);
   await expectBeside(openInMaps(mapArea(page)), renameOnCard(page));
+  await expectSameLook(openInMaps(mapArea(page)), renameOnCard(page));
   await shot(page, "open-in-maps-pin-card.png");
 
   const before = await tripNow(page);
@@ -279,6 +304,7 @@ test("the pin card of an unnamed place visited once offers 'Open in maps' beside
   await expect(renameOnCard(page)).toBeVisible();
   await expectGoogleLink(openInMaps(mapArea(page)), alley);
   await expectBeside(openInMaps(mapArea(page)), renameOnCard(page));
+  await expectSameLook(openInMaps(mapArea(page)), renameOnCard(page));
 });
 
 test("a named place's pin card offers 'Rename' but not 'Open in maps'", async ({ page }) => {

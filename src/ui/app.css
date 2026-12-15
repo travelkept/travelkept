@@ -568,6 +568,8 @@ a.secondary, a.pin-rename { display: inline-flex; align-items: center; justify-c
 .pin-actions { display: flex; gap: 6px; align-self: flex-start; }
 .pin-rename:disabled { cursor: default; opacity: 0.55; }
 .pin-card.visits .pin-rename { display: inline-block; width: auto; padding: 0 10px; border: 1px solid var(--line); background: var(--surface); }
+/* The link beside "Rename" on a card of visits takes the visit buttons' corners, as "Rename" does. */
+.pin-card.visits a.pin-rename { display: inline-flex; border-radius: 6px; }
 /* Under its pin when the pin is too near the top of the map for a card above it. */
 .pin-card.below { bottom: auto; top: calc(100% + 12px); }
 
