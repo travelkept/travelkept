@@ -428,7 +428,7 @@ in maps" ("Name places"), which only opens a link and changes nothing in the tri
       - In the Android app it opens the Amap app itself, with Amap's own Android link:
         `androidamap://viewMap?sourceApplication=TravelKept&poiname=<lat>,<lng>&lat=<lat>&lon=<lng>&dev=1`,
         where `dev=1` says the point is in GPS coordinates and `poiname`, which Amap requires, is
-        the point as the row shows it, since the place has no name. On a phone without Amap it
+        the point itself, since the place has no name. On a phone without Amap it
         falls back to the `geo:` link below, so Android offers the map apps there are
         ([platform.md](../platform.md), "The Android app"). The app first tried Amap's marker page
         here, handed to the browser, which on a real trip in Shanghai (Brave, December 2026)
