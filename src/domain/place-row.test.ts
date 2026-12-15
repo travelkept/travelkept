@@ -38,6 +38,16 @@ describe("placeRow", () => {
     expect(after.logs.filter((l) => l.placeId === "new").map((l) => l.id)).toEqual(["a", "b"]);
   });
 
+  // spec/features/timeline.md, "Logs in the timeline": a log's own title stays when it gets a place.
+  it("keeps the title of its own of a log of the row", () => {
+    const titled = { ...trip, logs: trip.logs.map((l) => (l.id === "b" ? { ...l, title: "Coffee with Aki" } : l)) };
+    for (const choice of [{ kind: "existing" as const, id: temple.id }, { kind: "point" as const, lat: 34.9, lng: 135.7 }]) {
+      const after = placeRow(titled, "a" as LogId, choice, "new" as PlaceId);
+      expect(after.logs.find((l) => l.id === "b")?.title).toBe("Coffee with Aki");
+      expect(after.logs.find((l) => l.id === "a")).not.toHaveProperty("title");
+    }
+  });
+
   it("refuses a row that is not there", () => {
     expect(() => placeRow(trip, "zzz" as LogId, { kind: "existing", id: temple.id }, "new" as PlaceId)).toThrow();
     expect(placesToFind(trip)).toHaveLength(2);

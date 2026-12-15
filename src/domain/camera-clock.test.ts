@@ -482,6 +482,8 @@ describe("correctClock", () => {
     ["placed or confirmed", { placeSetByUser: true }],
     ["moved photos in or out of", { photosSetByUser: true }],
     ["wrote a description on", { description: "Tea at the temple" }],
+    // photo-import.md, "Later imports fill in, never undo": "written a description or a title on".
+    ["wrote a title on", { title: "Tea ceremony" }],
   ])("takes no photo from a log the user %s, though their times move", (_, dealt) => {
     const before = clockDay({ logs: [{ id: "k", place: C, ...dealt }], sony: sonyShots({ log: "k" }) });
     const after = correctClock(before, SONY, 60, NOW);

@@ -273,6 +273,26 @@ describe("the merged log", () => {
     expect(mergeLogs(trip, L("y14", "y15")).log.description ?? "").toBe("");
   });
 
+  // "Its title is the first title of its own among the chosen logs, in time order, or none."
+  describe("its title", () => {
+    it("is the earliest chosen log's own title when it has one", () => {
+      const titled = withLogs({ y10: { title: "Morning in the garden" }, y12: { title: "Lunch" } });
+      expect(mergeLogs(titled, L("y12", "y11", "y10")).log.title).toBe("Morning in the garden");
+    });
+
+    it("is the first title among the chosen logs in time order, taken from a later log", () => {
+      const titled = withLogs({ y11: { title: "On the bridge" }, y12: { title: "Lunch" } });
+      const { contents, log: made } = mergeLogs(titled, L("y12", "y10", "y11"));
+      expect(made.id).toBe("y10");
+      expect(made.title).toBe("On the bridge");
+      expect(logIn(contents, "y10")?.title).toBe("On the bridge");
+    });
+
+    it("is none when no chosen log has a title of its own", () => {
+      expect(merged.log).not.toHaveProperty("title");
+    });
+  });
+
   // concepts.md, "Invariants": "the merged log counts as one whose photos the user moved".
   it("counts as a log whose photos the user moved", () => {
     expect(merged.log.photosSetByUser).toBe(true);
@@ -325,13 +345,13 @@ describe("the merged log", () => {
 
 /** A trip of logs at three places, each with one to three photos, an hour or so apart. */
 const arbitraryTrip = fc
-  .array(fc.record({ place: fc.constantFrom(yu, tea, bund), photos: fc.integer({ min: 1, max: 3 }), described: fc.boolean(), setTime: fc.boolean() }), { minLength: 2, maxLength: 8 })
+  .array(fc.record({ place: fc.constantFrom(yu, tea, bund), photos: fc.integer({ min: 1, max: 3 }), described: fc.boolean(), setTime: fc.boolean(), titled: fc.boolean() }), { minLength: 2, maxLength: 8 })
   .map((specs): TripContents => {
     const logs: Log[] = [];
     const photos: Photo[] = [];
     specs.forEach((s, i) => {
       const id = `l${String(i)}`;
-      logs.push(log(id, at(8 + i), { placeId: s.place.id, createdAt: i, ...(s.described ? { description: `Note ${String(i)}` } : {}), ...(s.setTime ? { timeSetByUser: true } : {}) }));
+      logs.push(log(id, at(8 + i), { placeId: s.place.id, createdAt: i, ...(s.described ? { description: `Note ${String(i)}` } : {}), ...(s.setTime ? { timeSetByUser: true } : {}), ...(s.titled ? { title: `Title ${String(i)}` } : {}) }));
       for (let k = 0; k < s.photos; k++) photos.push(photo(`${id}-p${String(k)}`, id, at(8 + i, k * 10), { coords: present(s.place) }));
     });
     return { trip: { id: tripId, name: "Generated", homeZone: plus8 }, places: [yu, tea, bund], logs, photos };
@@ -392,6 +412,18 @@ describe("for every choice of logs", () => {
         expect(photosOf(after, made.id)).toEqual(chosenPhotos);
         expect(ids).toContain(made.id);
         for (const id of ids.filter((x) => x !== made.id)) expect(logIn(after, id)).toBeUndefined();
+      }),
+    );
+  });
+
+  it("gives the merged log the first own title among the chosen logs in time order, or none", () => {
+    fc.assert(
+      fc.property(withChoice, ({ contents, ids }) => {
+        if (mergeCheck(contents, ids).kind !== "ok") return;
+        const order = timeline(contents.logs).flatMap((d) => d.entries.map((e) => e.log));
+        const first = order.find((l) => ids.includes(l.id) && l.title !== undefined);
+        const { log: made } = mergeLogs(contents, ids);
+        expect(made.title).toBe(first?.title);
       }),
     );
   });

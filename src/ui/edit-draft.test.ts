@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Log, LogId, Place, PlaceId, TripContents, TripId, Zone } from "../domain";
+import { editLog, type Log, type LogId, type Place, type PlaceId, type TripContents, type TripId, type Zone } from "../domain";
 import { draftPlace, hasChanges, logEditOf, pickedChoice, startDraft, timeIsSet, withPlace, withTimeInputs } from "./edit-draft";
 
 // What the edit form holds until Save (spec/features/timeline.md, "Editing a log"). How a saved
@@ -80,5 +80,51 @@ describe("whether the form has changes", () => {
     expect(hasChanges({ ...start, placeName: { name: "Grand" } }, log)).toBe(true);
     expect(hasChanges({ ...start, moves: [{ photoIds: [], to: { kind: "new" } }] }, log)).toBe(true);
     expect(hasChanges({ ...start, reading: 1 }, log)).toBe(true);
+  });
+});
+
+// "Editing a log", "Title": "An empty or blank title is no title, and a title is kept as typed
+// otherwise, spaces at its ends aside." What a user sees is in tests/e2e/both-log-title.spec.ts.
+describe("the draft's title", () => {
+  const titled: Log = { ...log, title: "捷運上" };
+  const titledTrip: TripContents = { ...contents, logs: [titled, other] };
+  /** The log after saving `draft`'s edit to `trip`. */
+  function savedFrom(draft: ReturnType<typeof startDraft>, from: Log, trip: TripContents): Log | undefined {
+    const edit = logEditOf(draft, from);
+    if (!edit) throw new Error("expected an edit");
+    const after = editLog(trip, edit, { newPlace: () => "new-place" as PlaceId, newLog: () => "new-log" as LogId }, 1_000);
+    return after.logs.find((l) => l.id === from.id);
+  }
+
+  it("starts from the log's own title, or empty for a log without one", () => {
+    expect(startDraft(titled).title).toBe("捷運上");
+    expect(startDraft(log).title).toBe("");
+  });
+
+  it("has changes once a title is typed, or the title is changed or cleared", () => {
+    expect(hasChanges({ ...startDraft(log), title: "Night walk" }, log)).toBe(true);
+    expect(hasChanges({ ...startDraft(titled), title: "捷運" }, titled)).toBe(true);
+    expect(hasChanges({ ...startDraft(titled), title: "" }, titled)).toBe(true);
+  });
+
+  it("has none for a title of spaces only on a log without one", () => {
+    expect(hasChanges({ ...startDraft(log), title: "   " }, log)).toBe(false);
+  });
+
+  it("has none for the same title with spaces at its ends", () => {
+    expect(hasChanges({ ...startDraft(titled), title: "  捷運上 " }, titled)).toBe(false);
+  });
+
+  it("saves the title typed without spaces at its ends", () => {
+    expect(savedFrom({ ...startDraft(log), title: "  Night walk " }, log, contents)?.title).toBe("Night walk");
+  });
+
+  it("saves a cleared or blank title as no title", () => {
+    expect(savedFrom({ ...startDraft(titled), title: "" }, titled, titledTrip)).not.toHaveProperty("title");
+    expect(savedFrom({ ...startDraft(titled), title: "  " }, titled, titledTrip)).not.toHaveProperty("title");
+  });
+
+  it("keeps the log's title when only something else changed", () => {
+    expect(savedFrom({ ...startDraft(titled), description: "Red line" }, titled, titledTrip)?.title).toBe("捷運上");
   });
 });
