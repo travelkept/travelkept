@@ -96,6 +96,11 @@ describe("the draft's title", () => {
     return after.logs.find((l) => l.id === from.id);
   }
 
+  it("is unchanged on an untouched form whose saved title has spaces at its ends, as a hand-edited file can have", () => {
+    const spaced: Log = { ...log, title: "  捷運上 " };
+    expect(hasChanges(startDraft(spaced), spaced)).toBe(false);
+  });
+
   it("starts from the log's own title, or empty for a log without one", () => {
     expect(startDraft(titled).title).toBe("捷運上");
     expect(startDraft(log).title).toBe("");

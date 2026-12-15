@@ -153,7 +153,7 @@ test("gives a log at an unnamed point a title of its own, shown alone in place o
 
   // The form's heading follows what is typed.
   await titleField(form).fill("捷運上");
-  await expect(form).toContainText("捷運上");
+  await expect(onPhone() ? page.getByRole("dialog").getByRole("heading", { level: 2 }) : card(page, "ride").locator(".card-title")).toHaveText("捷運上");
   await shot(page, "log-title-form.png");
   await save(form);
 
@@ -166,6 +166,11 @@ test("gives a log at an unnamed point a title of its own, shown alone in place o
     const sheet = surface(page, "ride", "捷運上");
     await expect(sheet).toBeVisible();
     await expect(sheet).not.toContainText(metroName);
+    // The phone's viewer shows no title, but the title names it for assistive technology.
+    await mainPhoto(sheet).click();
+    await expect(viewer(page, "捷運上")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(viewer(page, "捷運上")).toHaveCount(0);
   }
   // The place still shows on the map's pin.
   await expect(pinStarting(page, metroName)).toHaveCount(1);
@@ -194,6 +199,9 @@ test("gives a log at an unnamed point a title of its own, shown alone in place o
   await expect(titleField(again)).toHaveValue("捷運上");
   await expect(placeButton(again)).toContainText(metroName);
   await titleField(again).fill("");
+  // With the title cleared, the heading is what the log will be called: its place's coordinates.
+  const heading = onPhone() ? page.getByRole("dialog").getByRole("heading", { level: 2 }) : card(page, "ride").locator(".card-title");
+  await expect(heading).toHaveText(metroName);
   await save(again);
 
   await expect(card(page, "ride")).toContainText(metroName);

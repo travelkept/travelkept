@@ -3,7 +3,7 @@ import { canMerge, localDate, mergeCheck, mergeLogs, routeSegments, timeline, ty
 import type { ReadPhoto } from "../providers";
 import { DesktopCard, LargePhoto } from "./DesktopCard";
 import type { DroppedItem } from "./dropped-files";
-import { hasChanges as draftHasChanges, pickedChoice, pixelsToWrite, startDraft, logEditOf, withPlace, type Draft } from "./edit-draft";
+import { draftPlaceholder, hasChanges as draftHasChanges, pickedChoice, pixelsToWrite, startDraft, logEditOf, withPlace, type Draft } from "./edit-draft";
 import type { ErrorReport } from "./ErrorNotice";
 import { useBackLayers, type Layer, type PageLayer } from "./history-layers";
 import { LogEditForm } from "./LogEditForm";
@@ -585,10 +585,12 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
       .sort((a, b) => a.i - b.i)
       .map(({ c }) => ({ id: c.entry.log.id, title: logTitle(c), date: formatDate(localDate(c.entry.log.time)), times: cardTimes(c), photos: c.photos.length }));
   }, [cards, editingCard]);
-  // While the form is open the log is called what is typed in it (spec/features/timeline.md, "Editing a log", "Title");
-  // with nothing typed it keeps the name it has, so a place changed in the form does not rename the open sheet.
+  // While the form is open the log is called what is typed in it (spec/features/timeline.md, "Editing a log", "Title").
+  // A title cleared in the form gives back what the log will be called without one; an untitled log keeps the name it
+  // has, so a place changed in the form does not rename the open sheet.
   const typed = editing?.draft.title.trim();
-  const heading = typed || undefined;
+  const cleared = editing && editingCard?.entry.log.title !== undefined && edit ? draftPlaceholder(editing.draft, editingCard.entry.log, edit.contents) : undefined;
+  const heading = typed || cleared;
   const form = editing && editingCard && edit && (
     <LogEditForm
       card={editingCard}

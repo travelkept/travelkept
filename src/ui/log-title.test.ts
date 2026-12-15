@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { placesToName, timeline, type Log, type LogId, type Photo, type PhotoId, type Place, type PlaceId, type TripContents, type TripId, type Zone } from "../domain";
-import { logTitle, type Card } from "./log-parts";
+import { hasTodoMark, logTitle, type Card } from "./log-parts";
 import { photosByLog } from "./shown-photos";
 import { todoCount } from "./TodoList";
 
@@ -77,5 +77,22 @@ describe("todoCount and logs with a title of their own", () => {
   it("still counts a titled log's photos for another reason it is on the list", () => {
     const listed = logs({ ride: "捷運上" }).map((l) => (l.id === "ride" ? { ...l, todo: ["time-from-file" as const] } : l));
     expect(countOf({ places, logs: listed, photos })).toBe(5);
+  });
+});
+
+describe("the card's to-do mark and a log's own title", () => {
+  // spec/features/timeline.md, "Reviewing imported logs"; photo-import.md, "Marks in the timeline".
+  const withPhotos = (l: Log, place: Place): Card => ({ ...cardOf(l, place), photos: photosByLog([photo(`${l.id}-p`, l.id, 9)], {})[l.id] ?? [] });
+
+  it("marks an untitled log holding photos at a place to name", () => {
+    expect(hasTodoMark(withPhotos(log("a", 9, { placeId: metro.id }), metro))).toBe(true);
+  });
+
+  it("does not mark a titled log there for the place alone", () => {
+    expect(hasTodoMark(withPhotos(log("a", 9, { placeId: metro.id, title: "捷運上" }), metro))).toBe(false);
+  });
+
+  it("still marks a titled log there for another reason it is on the list", () => {
+    expect(hasTodoMark(withPhotos(log("a", 9, { placeId: metro.id, title: "捷運上", todo: ["time-from-file"] }), metro))).toBe(true);
   });
 });

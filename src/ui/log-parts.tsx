@@ -91,14 +91,21 @@ export function EstimateRing() {
 }
 
 /**
+ * Whether a log's card carries the "to do" mark. A log holding photos at a place to name, without a
+ * title of its own, is on the list too; one written by hand or titled there is not, for that reason.
+ * A place to find says "No point on the map" instead (spec/features/map.md, "Places without a point").
+ */
+export const hasTodoMark = (card: Card): boolean =>
+  (card.entry.log.toFind === undefined && (card.entry.log.todo ?? []).length > 0) ||
+  (card.place !== undefined && awaitsName(card.place) && countsForNaming(card.entry.log, card.photos.length > 0));
+
+/**
  * What the import left on a log (spec/features/timeline.md, "Reviewing imported logs"): how many
  * of its photos were estimated, and whether it is on the to-do list. Marks come from the import, so
  * a log written by hand never has one.
  */
 export function Marks({ card }: { card: Card }) {
-  // A log holding photos at a place to name is on the list too; one written by hand there is not.
-  // A place to find says "No point on the map" instead (spec/features/map.md, "Places without a point").
-  const todo = (card.entry.log.toFind === undefined && (card.entry.log.todo ?? []).length > 0) || (card.place !== undefined && awaitsName(card.place) && countsForNaming(card.entry.log, card.photos.length > 0));
+  const todo = hasTodoMark(card);
   const estimated = estimatedCount(card);
   if (estimated === undefined && !todo) return null;
   return (

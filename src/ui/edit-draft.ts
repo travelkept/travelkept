@@ -110,7 +110,7 @@ export function hasChanges(draft: Draft, log: Log): boolean {
     draft.timeMode !== "kept" ||
     draft.place.kind !== "kept" ||
     draft.placeName !== undefined ||
-    draft.title.trim() !== start.title ||
+    draft.title.trim() !== start.title.trim() ||
     draft.description !== start.description ||
     draft.moves.length > 0 ||
     draft.added.length > 0 ||
