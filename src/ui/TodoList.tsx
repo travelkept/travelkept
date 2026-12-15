@@ -216,7 +216,7 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
       </button>
       <div className="todo-title">
         <h2 id="todo-title">To do</h2>
-        <p>{`${String(total)} left · ${tripName}`}</p>
+        <p>{`${String(total)} ${plural(total, "photo", "photos")} left · ${tripName}`}</p>
       </div>
       <div className="todo-groups">
         {groups.map(({ key, title }) => {

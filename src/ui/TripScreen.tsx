@@ -423,12 +423,12 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
   useEffect(() => {
     if (isList) setOpenId(undefined);
   }, [isList]);
-  // A panel takes the cards' place, and a sheet open on one of them closes with them, so it is not
-  // found open again when the panel goes.
-  const hasPanel = Boolean(panelNode);
+  // The to-do list takes the cards' place, and a sheet open on one of them closes with them, so it
+  // is not found open again when the list goes, as after back from a form the list opened.
+  const todoShown = Boolean(panelNode) && pageLayers?.below.includes("todo") === true;
   useEffect(() => {
-    if (hasPanel) setOpenId(undefined);
-  }, [hasPanel]);
+    if (todoShown) setOpenId(undefined);
+  }, [todoShown]);
   // The form moves with its log: a phone opens the sheet on it, in edit mode.
   const editingId = editing?.id;
   useEffect(() => {
