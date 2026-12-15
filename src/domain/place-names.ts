@@ -65,23 +65,13 @@ export function placesToName(contents: Pick<TripContents, "places" | "logs"> & {
 }
 
 /**
- * The unnamed places owed a lookup of points of interest (spec/features/photo-import.md, "Looking
- * up names"), in the time order of their first logs; those with no log come last.
+ * The places on the to-do list that are owed a lookup of points of interest (spec/features/
+ * photo-import.md, "Looking up names"): those `placesToName` lists that carry the mark, in the
+ * same order. An owed place with no photos at it is not on the list, so it is neither looked up
+ * nor counted, and keeps its mark until photos are at it.
  */
-export function placesOwedLookup(contents: Pick<TripContents, "places" | "logs">): Place[] {
-  const first = new Map<PlaceId, Log>();
-  for (const log of contents.logs) {
-    if (log.placeId === undefined) continue;
-    const seen = first.get(log.placeId);
-    if (!seen || byTime(log, seen) < 0) first.set(log.placeId, log);
-  }
-  return contents.places
-    .filter((p) => p.lookUp === true && unnamed(p))
-    .sort((a, b) => {
-      const [x, y] = [first.get(a.id), first.get(b.id)];
-      if (x && y) return byTime(x, y) || compare(a.id, b.id);
-      return x ? -1 : y ? 1 : compare(a.id, b.id);
-    });
+export function placesOwedLookup(contents: Pick<TripContents, "places" | "logs"> & { photos: readonly Pick<Photo, "logId">[] }): Place[] {
+  return placesToName(contents).filter((p) => p.lookUp === true);
 }
 
 /** The new inferred places an import made, in the time order of their first logs. */

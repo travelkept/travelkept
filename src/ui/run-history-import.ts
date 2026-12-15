@@ -6,7 +6,7 @@
 import { placeFromHistory, type HistoryPlacement, type TripContents } from "../domain";
 import { readLocationHistory } from "../providers";
 import type { TripFile, TripStore } from "../storage";
-import { nameAndSave, type NamingDeps, type NamingOutcome } from "./run-import";
+import { markOwed, nameAndSave, type NamingDeps, type NamingOutcome } from "./run-import";
 
 export interface HistoryOutcome {
   summary: HistoryPlacement["summary"];
@@ -38,7 +38,10 @@ export async function runHistoryImport(file: File, deps: HistoryDeps): Promise<H
   if (summary.fromHistory + summary.estimated === 0) return { summary, span, naming: { named: 0, toName: 0 }, contents };
 
   const unknown = deps.unknown ?? new Map<string, never>();
-  await store.save({ contents: placement.contents, unknown });
-  const { contents: saved, naming } = await nameAndSave(contents, placement.contents, { ...deps, store }, unknown, new Set(placement.fromStay));
+  // Only the places made from a stay are asked about, so only they are saved owed a lookup.
+  const stays = new Set(placement.fromStay);
+  const marked = markOwed(contents, placement.contents, stays);
+  await store.save({ contents: marked, unknown });
+  const { contents: saved, naming } = await nameAndSave(contents, marked, { ...deps, store }, unknown, stays);
   return { summary, span, naming, contents: saved };
 }

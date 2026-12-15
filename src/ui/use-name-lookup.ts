@@ -134,6 +134,12 @@ export function useNameLookup(deps: LookupDeps, contents: TripContents): { statu
           answers = await d.current.services.pointsOfInterest.nearEach(places.map((p) => ({ lat: p.lat, lng: p.lng })), { language: d.current.services.language }, signal);
         } catch (error) {
           if (closed()) return;
+          // A network lost while the ask was out is no failure of the service: wait for it to come back.
+          if (!d.current.services.isOnline()) {
+            clearTimeout(timer);
+            setPhase({ kind: "offline" });
+            return;
+          }
           const stopped = whyStopped(error);
           if ("busy" in stopped) {
             waitThenLook(stopped.busy);

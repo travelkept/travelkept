@@ -182,7 +182,10 @@ export async function runImport(files: File[], deps: ImportDeps): Promise<Import
   }
 
   const unknown = deps.unknown ?? new Map<string, never>();
-  await store.save({ contents: result.contents, unknown });
+  // The places it will ask about are saved owed a lookup, so they stay owed if their names are
+  // never saved; the naming save clears the marks of the places answered.
+  const marked = markOwed(contents, result.contents);
+  await store.save({ contents: marked, unknown });
 
   const outcome = (namingOutcome: NamingOutcome, saved: TripContents): ImportOutcome => {
     return {
@@ -201,7 +204,7 @@ export async function runImport(files: File[], deps: ImportDeps): Promise<Import
 
   // Names are what the app learns afterwards and saves as a second change, so an import cut short
   // while they are looked up is kept, its places unnamed.
-  const { contents: named, naming } = await nameAndSave(contents, result.contents, deps, unknown);
+  const { contents: named, naming } = await nameAndSave(contents, marked, deps, unknown);
   return outcome(naming, named);
 }
 
@@ -273,6 +276,14 @@ async function nameNewPlaces(before: TripContents, after: TripContents, deps: Na
   const saved = changed ? contents : after;
   for (const candidates of found.values()) if (chooseName(candidates).kind === "named") naming.named += 1;
   return { contents: saved, naming: { ...naming, ...leftToName(saved, made) } };
+}
+
+/**
+ * `after` with the places made since `before` marked as owed a lookup, those in `only` when given:
+ * the places the import is about to ask about.
+ */
+export function markOwed(before: TripContents, after: TripContents, only?: ReadonlySet<PlaceId>): TripContents {
+  return withOwed(after, placesMadeBy(before, after).filter((p) => only === undefined || only.has(p.id)).map((p) => p.id));
 }
 
 /** The trip with the places `ids` that still have no name marked as owed a lookup. */
