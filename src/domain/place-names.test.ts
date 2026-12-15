@@ -12,6 +12,7 @@ import {
   nameListText,
   nameRows,
   placesMadeBy,
+  placesOwedLookup,
   placesToName,
   readNames,
   renamePlace,
@@ -51,6 +52,7 @@ import {
 //   function applyLookups(contents: TripContents, found: ReadonlyMap<PlaceId, readonly PoiCandidate[]>): TripContents
 //   function nameFromCandidate(contents: TripContents, placeId: PlaceId, providerId: string): TripContents
 //   Place.lookUp?: true   // an unnamed place the app still owes a lookup ("Looking up names")
+//   function placesOwedLookup(contents: TripContents): Place[]      // the places on the list that carry the mark
 //
 // Naming with an assistant:
 //   interface NameRow { id: PlaceId; lat: number; lng: number; first: LocalTime }
@@ -494,6 +496,67 @@ describe("the mark of a place owed a lookup", () => {
           else expect(p).toEqual(placeIn(contents, p.id));
         }
       }),
+    );
+  });
+});
+
+// "Looking up names": "Only places on the list are looked up and counted: an owed place with no
+// photos at it keeps its mark until photos are at it." A place is on the list only when a log
+// holding photos is at it ("Name places", the closing paragraph).
+describe("placesOwedLookup", () => {
+  const owed = (id: string, fields: Partial<Place> = {}) => place(id, { lookUp: true, ...fields });
+  const withPhotos = owed("with-photos");
+  const noteOnly = owed("note-only", spotB);
+  const noLog = owed("no-log", { lat: 25.1, lng: 121.6 });
+  const contents = trip(
+    [withPhotos, noteOnly, noLog],
+    [log("seen", 10, { placeId: withPhotos.id }), log("note", 11, { placeId: noteOnly.id, description: "Tea" })],
+    [photo("seen", 10)],
+  );
+
+  it("gives an owed place with photos at it", () => {
+    expect(ids(placesOwedLookup(contents))).toEqual(["with-photos"]);
+  });
+
+  it("leaves out an owed place whose only log has no photos, and one no log is at, keeping their marks", () => {
+    const owedNow = ids(placesOwedLookup(contents));
+    expect(owedNow).not.toContain("note-only");
+    expect(owedNow).not.toContain("no-log");
+    // Nothing is changed by leaving them out: the mark stays until photos are at the place.
+    expect(contents.places.find((p) => p.id === noteOnly.id)?.lookUp).toBe(true);
+  });
+
+  it("gives the place once photos are at it", () => {
+    const later = { ...contents, photos: [...contents.photos, photo("note", 11)] };
+    expect(ids(placesOwedLookup(later))).toEqual(["with-photos", "note-only"]);
+  });
+
+  it("over any trip: gives exactly the places on the list that carry the mark", () => {
+    const spotsOf = [spotA, spotB, { lat: 25.1, lng: 121.6 }, { lat: 25.2, lng: 121.7 }];
+    const arbitraryPlace = fc.record({ name: fc.option(fc.constantFrom("", "Our hotel"), { nil: undefined }), lookUp: fc.boolean(), withCandidates: fc.boolean() });
+    fc.assert(
+      fc.property(
+        fc.array(arbitraryPlace, { minLength: 1, maxLength: 4 }),
+        fc.array(fc.record({ at: fc.nat(3), hour: fc.integer({ min: 6, max: 22 }), photos: fc.nat(2) }), { maxLength: 6 }),
+        (placeSpecs, logSpecs) => {
+          const places = placeSpecs.map((s, i) =>
+            place(`p${String(i)}`, {
+              ...spotsOf[i],
+              ...(s.name === undefined ? {} : { name: s.name }),
+              ...(s.lookUp ? { lookUp: true as const } : {}),
+              ...(s.withCandidates ? { candidates: [station, cafe] } : {}),
+            }),
+          );
+          const logs = logSpecs.map((s, i) => {
+            const at = places[s.at % places.length];
+            return log(`l${String(i)}`, s.hour, at ? { placeId: at.id } : {});
+          });
+          const photos = logSpecs.flatMap((s, i) => Array.from({ length: s.photos }, () => photo(`l${String(i)}`, s.hour)));
+          const c = trip(places, logs, photos);
+          const expected = placesToName(c).filter((p) => p.lookUp === true).map((p) => p.id).sort();
+          expect([...ids(placesOwedLookup(c))].sort()).toEqual(expected);
+        },
+      ),
     );
   });
 });

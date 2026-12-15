@@ -1,6 +1,7 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test";
+import { installWriteGate, holdWrites, releaseWrites } from "./add-place-helpers";
 import { logById, storeTrip, type StoredTripJson } from "./card-helpers";
-import { backToTrip, openTodo, renameTo, todoButton } from "./edit-helpers";
+import { backToTrip, onPhone, openTodo, renameTo, todoButton } from "./edit-helpers";
 import { chooseImport, fixturePaths, holdReads, installReadGate, releaseReads, savedTrip, spots } from "./import-helpers";
 import { mapArea } from "./map-helpers";
 import {
@@ -197,6 +198,89 @@ const lineColours = async (line: Locator) => [
   })),
 ];
 
+const mapError = "something went wrong with the map service";
+
+/**
+ * Counts every alert holding `text` that the page ever shows, from before the app loads: a notice
+ * that went and came back, or was replaced by a new one, counts again. Call before the page loads.
+ */
+async function watchAlerts(page: Page, text: string): Promise<void> {
+  await page.addInitScript((text: string) => {
+    const seen = new WeakSet<Element>();
+    let shown = 0;
+    const look = () => {
+      for (const el of document.querySelectorAll('[role="alert"]')) {
+        if (!seen.has(el) && el.textContent.includes(text)) {
+          seen.add(el);
+          shown += 1;
+        }
+      }
+    };
+    new MutationObserver(look).observe(document, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["role"] });
+    Object.assign(window, { alertsShown: () => shown });
+  }, text);
+}
+const alertsShown = (page: Page) => page.evaluate(() => (window as unknown as { alertsShown: () => number }).alertsShown());
+
+/** The seconds the status line's countdown says are left ("looking again in 0:57" is 57). */
+async function countdown(page: Page): Promise<number> {
+  const text = (await statusLine(page).textContent()) ?? "";
+  const m = /looking again in (\d+):(\d\d)/.exec(text);
+  if (!m) throw new Error(`no countdown in the status line: "${text}"`);
+  return Number(m[1]) * 60 + Number(m[2]);
+}
+
+interface Point {
+  lat: number;
+  lng: number;
+}
+type LosingWindow = Window & {
+  networkIsGone?: boolean;
+  pointsOfInterest?: { answer(found: (point: Point) => Candidate[], afterMs?: number): void; fail(error: Error | undefined): void };
+};
+
+/**
+ * From now on answers as the walk's answers, after `afterMs`, until the network goes
+ * (`loseNetwork`): then an ask still out fails as a fetch does when the connection drops.
+ */
+async function answerUntilNetworkGone(page: Page, afterMs: number): Promise<void> {
+  await page.evaluate(({ answers, afterMs }) => {
+    const w = window as LosingWindow;
+    const fake = w.pointsOfInterest;
+    if (!fake) throw new Error("No fake points of interest on window.pointsOfInterest");
+    const same = (a: Point, b: Point) => Math.abs(a.lat - b.lat) < 1e-6 && Math.abs(a.lng - b.lng) < 1e-6;
+    fake.fail(undefined);
+    fake.answer((point) => {
+      if (w.networkIsGone === true) throw new TypeError("Failed to fetch");
+      const hit = answers.find((a) => same(a.at, point));
+      return hit && "found" in hit ? hit.found : [];
+    }, afterMs);
+  }, { answers: walkAnswers, afterMs });
+}
+
+/** The device loses its network: the browser goes offline, and an ask still out fails. */
+async function loseNetwork(page: Page, context: BrowserContext): Promise<void> {
+  await context.setOffline(true);
+  await page.evaluate(() => {
+    (window as LosingWindow).networkIsGone = true;
+  });
+}
+
+/** Where a log's edit form is: its card on a desktop, the sheet on a phone. */
+const formOf = (page: Page, logId: string): Locator =>
+  onPhone() ? page.getByRole("dialog").filter({ has: page.getByRole("button", { name: "Save", exact: true }) }) : card(page, logId);
+
+/** An owed place with no photos at it: its only log is a note written by hand. */
+const ghost: SavedPlace = { id: "ghost", lat: 31.25, lng: 121.5, source: "inferred", lookUp: true };
+/** `trip` with `place` added, its only log a note at `hhmm` holding no photos. */
+function withNoteAt(trip: StoredTripJson, place: SavedPlace, hhmm: string, date = dec3): StoredTripJson {
+  return {
+    ...trip,
+    places: [...trip.places, place],
+    logs: [...trip.logs, { id: `${place.id}-log`, time: at(hhmm, date), createdAt: stamp, placeId: place.id, description: "Tea at the hostel" }],
+  };
+}
+
 // ---- Opening a trip
 
 // "Looking up names": "The app looks them up all at once ... applies each answer by the import's
@@ -309,6 +393,74 @@ test("a name the user clears is not looked up when the trip opens again", async 
   await expectNoMoreAsks(page, 0);
 });
 
+// ---- Only places on the list
+
+// "Looking up names": "Only places on the list are looked up and counted: an owed place with no
+// photos at it keeps its mark until photos are at it"; "Name places": "a place with no name and no
+// photos at it is not on the list".
+test("an owed place with no photos at it is neither asked about nor counted, and keeps its mark", async ({ page }) => {
+  await poiFromStart(page, { fail: busyFailure });
+  await openTrip(page, withNoteAt(walk, ghost, "16:00"));
+  const [first] = await expectAsks(page, 1);
+  expect(carried(first, owed), "only the owed places with photos are asked about").toBe(true);
+
+  await openTodo(page);
+  await expect(page.getByRole("heading", { name: "Name places · 6", exact: true })).toBeVisible();
+  await expect(rowAt(page, "16:00")).toHaveCount(0);
+
+  // Were it asked about, it would be named, and counted in the note.
+  await setPoi(page, { byPoint: [...walkAnswers, { at: ghost, found: [tianzifang] }], afterMs: 2500 });
+  await lookAgainNow(page).click();
+  // The line counts the rows that say "Looking up", and no more.
+  await expect(statusLine(page)).toContainText("Looking up names for 4 places…");
+  await expect(placeRows(page).filter({ hasText: "Looking up" })).toHaveCount(4);
+  const asks = await expectAsks(page, 2);
+  expect(carried(asks[1], owed), "the photoless place is not asked about").toBe(true);
+
+  await expect(foundNote(page, "Found names for 2 places")).toBeVisible({ timeout: 10_000 });
+  await expect(statusLine(page)).toHaveCount(0);
+  expect(await savedPlace(page, "ghost")).toEqual(ghost);
+});
+
+test("an owed place with no photos asks nothing and shows no note or line when it is the only one owed", async ({ page }) => {
+  await poiFromStart(page, { otherwise: [tianzifang] });
+  await openTrip(page, withNoteAt(tripOf("named-and-note", "Named and a note", [{ place: bund, hhmm: "15:00" }]), ghost, "16:00"));
+
+  await expectNoMoreAsks(page, 0);
+  await expect(foundNote(page)).toHaveCount(0);
+  await expect(todoButton(page)).toHaveCount(0);
+  expect(await savedPlace(page, "ghost")).toEqual(ghost);
+});
+
+// "... keeps its mark until photos are at it": then it is on the list, and looked up when the trip
+// opens. An import's photos at the place go to it ("Placing photos", "Near an existing place").
+test("once photos are at an owed place, it is looked up when the trip opens", async ({ page }) => {
+  const atA: SavedPlace = { ...ghost, lat: spots.A.lat, lng: spots.A.lng };
+  await poiFromStart(page, { otherwise: [tianzifang] });
+  await openTrip(page, withNoteAt(tripOf("note-at-a", "Note at A", [{ place: bund, hhmm: "15:00" }]), atA, "09:00", "2026-10-01"));
+  await expectNoMoreAsks(page, 0);
+
+  // gps-and-zone.jpg was taken at spot A, at 10:00 on 1 October.
+  await chooseImport(page, fixturePaths(["gps-and-zone.jpg"]));
+  const summary = page.getByRole("dialog", { name: /photos? imported$/ });
+  await expect(summary).toBeVisible({ timeout: 30_000 });
+  await summary.getByRole("button", { name: "Close" }).click();
+  await expect.poll(async () => {
+    const { tripJson } = await savedTrip(page);
+    const logs = tripJson.logs as { id: string; placeId?: string }[];
+    return tripJson.photos.some((p) => logs.find((l) => l.id === p.logId)?.placeId === "ghost");
+  }, { message: "the imported photo is at the owed place" }).toBe(true);
+
+  // The import made no place, so it asked nothing.
+  expect((await poiAsks(page)).length).toBe(0);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Note at A", exact: true })).toBeVisible();
+  await expect.poll(async () => (await poiAsks(page)).some((a) => carried(a, [atA])), { message: "asked about the place once photos were at it" }).toBe(true);
+  await expect.poll(async () => (await savedPlace(page, "ghost"))?.name).toBe("Tianzifang");
+  expect((await savedPlace(page, "ghost"))?.lookUp).toBeUndefined();
+  await expect(foundNote(page, "Found names for 1 place")).toBeVisible();
+});
+
 // ---- Looking
 
 // "looking: a grey bar with a spinner, "Looking up names for 3 places…"; those rows say "Looking
@@ -348,6 +500,67 @@ test("while it looks, the line says how many places it looks up names for and th
   await backToTrip(page);
   await expect(card(page, "corner-log")).toContainText("Jing'an Corner Café");
   await expect(card(page, "lane-log")).toContainText("Tianzifang");
+});
+
+// "while it saves, the trip's other actions wait as for any save".
+test("while a lookup's answer is being saved, the list's other actions wait until it is saved", async ({ page }) => {
+  await installWriteGate(page);
+  await poiFromStart(page, { fail: busyFailure });
+  await openTrip(page, walk);
+  await expectAsks(page, 1);
+  await openTodo(page);
+  await expect(statusLine(page)).toContainText(busyLine(60));
+
+  await setPoi(page, { byPoint: walkAnswers });
+  await holdWrites(page);
+  await lookAgainNow(page).click();
+  await expectAsks(page, 2);
+  const jingan = candidateButtons(cornerRow(page)).filter({ hasText: "Jing'an Corner Café" });
+  await expect(jingan).toBeDisabled();
+  await expect(typeAName(cornerRow(page))).toBeDisabled();
+  await page.waitForTimeout(500);
+  await expect(jingan, "still waiting while the save is held").toBeDisabled();
+
+  await releaseWrites(page);
+  await expect(laneRow(page)).toHaveCount(0);
+  await expect(jingan).toBeEnabled();
+  await expect(typeAName(cornerRow(page))).toBeEnabled();
+  await expect.poll(async () => (await savedPlace(page, "lane"))?.name).toBe("Tianzifang");
+});
+
+// "it is applied to the trip as it is when the answer comes, so the user's edits meanwhile stand";
+// "The mark ... clears once ... the place gets a name"; "Type a name" opens the first log's edit
+// form, where "Rename <place>" names it.
+test("a place the user names by 'Type a name' while its ask is out keeps the user's name when the answer comes", async ({ page }) => {
+  await page.clock.install();
+  await poiFromStart(page, { fail: busyFailure });
+  await openTrip(page, walk);
+  await expectAsks(page, 1);
+  await openTodo(page);
+  await expect(statusLine(page)).toContainText(busyLine(60));
+
+  // The lane's answer would name it Tianzifang.
+  await setPoi(page, { byPoint: walkAnswers, afterMs: 2000 });
+  await lookAgainNow(page).click();
+  await expectAsks(page, 2);
+  // The page's time stands still while the user names the lane, so the ask is still out.
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 10));
+  await typeAName(laneRow(page)).click();
+  const form = formOf(page, "lane-log");
+  await form.getByRole("button", { name: /^Rename / }).click();
+  await renameTo(page, "Lane Teahouse");
+  await form.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(form.getByRole("button", { name: "Save", exact: true })).toHaveCount(0);
+  await expect.poll(async () => (await savedPlace(page, "lane"))?.name).toBe("Lane Teahouse");
+  expect((await savedPlaces(page)).find((p) => p.id === "alley")?.name, "the answer has not come yet").toBeUndefined();
+
+  await page.clock.resume();
+  // The answer comes and is applied: the alley named, the lane's name the user's.
+  await expect.poll(async () => (await savedPlace(page, "alley"))?.name, { timeout: 10_000 }).toBe("Shikumen House");
+  expect(await savedPlace(page, "lane")).toEqual({ id: "lane", lat: lane.lat, lng: lane.lng, name: "Lane Teahouse", source: "inferred" });
+  await expect(foundNote(page, "Found names for 1 place")).toBeVisible();
+  await expect(card(page, "lane-log")).toContainText("Lane Teahouse");
+  await expect(card(page, "lane-log")).not.toContainText("Tianzifang");
 });
 
 // ---- A busy service
@@ -454,6 +667,7 @@ test("a service that does not answer shows 'didn't answer' counting down, rows '
 // service's status code at most".
 test("another failure shows 'Couldn't look up names' counting down, and the error once, in plain words", async ({ page }) => {
   await page.clock.install();
+  await watchAlerts(page, mapError);
   await poiFromStart(page, { fail: brokenFailure });
   await openTrip(page, walk);
   await expectAsks(page, 1);
@@ -475,7 +689,14 @@ test("another failure shows 'Couldn't look up names' counting down, and the erro
   await expectAsks(page, 2);
   await expect(statusLine(page)).toContainText(failedLine(180));
   await page.waitForTimeout(500);
-  await expect(page.getByRole("alert").filter({ hasText: "something went wrong with the map service" })).toHaveCount(dismissable ? 0 : 1);
+  await expect(page.getByRole("alert").filter({ hasText: mapError })).toHaveCount(dismissable ? 0 : 1);
+  // Once in all: not shown again, nor replaced by a notice of its own, across both failures.
+  expect(await alertsShown(page), "the error was shown once across both failures").toBe(1);
+  // Nor on a third.
+  await page.clock.fastForward(181_000);
+  await expectAsks(page, 3);
+  await page.waitForTimeout(500);
+  expect(await alertsShown(page), "the error was shown once across three failures").toBe(1);
 });
 
 // ---- Partly done
@@ -538,6 +759,33 @@ test("what an earlier ask learned is kept after a reload when a later ask was bu
   await expect(statusLine(page)).toContainText(busyLine(60));
 });
 
+// "after some places were named and others are left, whatever stopped the rest: "Found 2 names, 3
+// left · looking again in 2:59""; "failed for another reason ...: ... and the error once".
+test("when a second ask fails otherwise, the line says how many names were found and are left, and the error is said once", async ({ page }) => {
+  await page.clock.install();
+  await watchAlerts(page, mapError);
+  const broken = twelveAnswers("busy").map((a): PointAnswer => ("fails" in a ? { at: a.at, fails: brokenFailure } : a));
+  await poiFromStart(page, { byPoint: broken });
+  await openTrip(page, twelve);
+  await expectAsks(page, 2);
+
+  await openTodo(page);
+  await expect(statusLine(page)).toContainText(waitingLine("Found 4 names, 2 left ·", 60));
+  await expect(statusLine(page)).not.toContainText("Couldn't look up names");
+  await expect(lookAgainNow(page)).toBeVisible();
+  for (let i = 0; i < 4; i++) await expect(stopRow(page, i)).toHaveCount(0);
+  for (const i of [10, 11]) await expectWaiting(stopRow(page, i));
+  await expect(page.getByRole("alert").filter({ hasText: mapError })).toHaveCount(1);
+  await shot(page, "lookup-partly-done-failed.png");
+
+  // Failing again a minute later, the line keeps its count and the error is not said again.
+  await page.clock.fastForward(61_000);
+  await expectAsks(page, 3);
+  await expect(statusLine(page)).toContainText(waitingLine("Found 4 names, 2 left ·", 180));
+  await page.waitForTimeout(500);
+  expect(await alertsShown(page), "the error was shown once across both lookups").toBe(1);
+});
+
 // ---- Offline
 
 // "offline: "No network, will look again when connected"; the rows say "Waiting for network"";
@@ -593,6 +841,41 @@ test("a trip opened offline asks nothing and says it will look again when connec
   const asks = await expectAsks(page, 2, "asked once back online");
   expect(carried(asks[1], owed)).toBe(true);
   await expect(laneRow(page)).toHaveCount(0);
+});
+
+// "offline, before or during an ask: "No network, will look again when connected"; the rows say
+// "Waiting for network". A network lost during an ask is not an error"; "When it looks": "when the
+// device comes back online, once".
+test("a network lost while an ask is out shows the offline line, rows waiting for a network, and no error; back online it asks once", async ({ page, context }) => {
+  await watchAlerts(page, mapError);
+  await poiFromStart(page, { fail: busyFailure });
+  await openTrip(page, walk);
+  await expectAsks(page, 1);
+  await openTodo(page);
+  await expect(statusLine(page)).toContainText(busyLine(60));
+
+  await answerUntilNetworkGone(page, 2500);
+  await lookAgainNow(page).click();
+  await expect(statusLine(page)).toContainText("Looking up names for 4 places…");
+  await loseNetwork(page, context);
+
+  await expect(statusLine(page)).toContainText(offlineLine, { timeout: 10_000 });
+  await expect(statusLine(page)).not.toContainText(/Couldn't look up names|busy|didn't answer/);
+  for (const row of [laneRow(page), alleyRow(page), marketRow(page), quietRow(page)]) await expect(row).toContainText("Waiting for network");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await page.waitForTimeout(500);
+  expect(await alertsShown(page), "a lost network is not an error").toBe(0);
+  await expectNoMoreAsks(page, 2);
+  for (const p of owed) expect((await savedPlace(page, p.id))?.lookUp).toBe(true);
+  await shot(page, "lookup-network-lost.png");
+
+  await setPoi(page, { byPoint: walkAnswers });
+  await context.setOffline(false);
+  const asks = await expectAsks(page, 3, "asked once back online");
+  expect(carried(asks[2], owed)).toBe(true);
+  await expect(laneRow(page)).toHaveCount(0);
+  await expect(foundNote(page, "Found names for 2 places")).toBeVisible();
+  await expectNoMoreAsks(page, 3);
 });
 
 // ---- When it looks
@@ -692,6 +975,34 @@ for (const [kind, setup, line] of [
     for (const p of made) expect(p.lookUp).toBe(true);
   });
 }
+
+// "When it looks": "while the trip is open and places to look up are left after a lookup that was
+// busy ..., again after 1 minute"; an import's ask is such a lookup ("Looking up names": the
+// places an import "could not ask about ... because the ask was busy"). "One status line": busy.
+test("an import whose lookup was busy starts the schedule: the list shows the busy countdown and it asks again after a minute", async ({ page }) => {
+  await page.clock.install();
+  await poiFromStart(page, { fail: busyFailure });
+  await openTrip(page, tripOf("import-busy-schedule", "Import busy schedule", [{ place: bund, hhmm: "15:00" }]));
+  await chooseImport(page, fixturePaths(["gps-and-zone.jpg", "large.jpg"]));
+  const summary = page.getByRole("dialog", { name: /photos? imported$/ });
+  await expect(summary).toBeVisible({ timeout: 30_000 });
+  await summary.getByRole("button", { name: "Close" }).click();
+  await expectAsks(page, 1);
+
+  await openTodo(page);
+  await expect(statusLine(page)).toContainText(/The place-lookup service is busy, looking again in \d+:\d\d/);
+  await expect(lookAgainNow(page)).toBeVisible();
+  const left = await countdown(page);
+  expect(left, "about a minute").toBeLessThanOrEqual(60);
+  expect(left, "about a minute").toBeGreaterThan(30);
+  await page.clock.fastForward(Math.max(0, left - 3) * 1000);
+  await expectNoMoreAsks(page, 1);
+  await page.clock.fastForward(5_000);
+  const asks = await expectAsks(page, 2, "asked again a minute after the import was busy");
+  const made = (await savedPlaces(page)).filter((p) => p.id !== "bund");
+  expect(made).toHaveLength(2);
+  expect(carried(asks[1], made)).toBe(true);
+});
 
 // "when the lookup failed for another reason, the error in plain words, "Couldn't look up place
 // names: something went wrong with the map service. These places are on the to-do list under

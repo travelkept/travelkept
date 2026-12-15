@@ -552,6 +552,25 @@ describe("runImport naming the places it made", () => {
     expect(loaded.file.contents.photos).toHaveLength(2);
   });
 
+  // "Looking up names": the places owed a lookup are those an import made and could not ask about,
+  // "or whose names could not be saved"; "The mark is saved with the place", so a trip closed
+  // after the failed save still owes them one when it opens again.
+  it("leaves every new place owed a lookup when their names could not be saved, in the outcome and as saved", async () => {
+    let tripJsonWrites = 0;
+    const { folder, inner } = await folderFailing((path) => path.endsWith("trip.json") && (tripJsonWrites += 1) === 2);
+    const store = new TripStore(folder);
+    const { poi } = answeringByPoint([{ at: spotA, found: [ximen] }, { at: spotB, found: [ximen, fongDa, market] }]);
+    const { files, readPhoto } = photoFiles(twoSpots);
+
+    const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => true, language: "en-GB" });
+
+    expect(String(outcome.naming.saveError)).toMatch(/disk full/);
+    expect(outcome.contents.places.map((p) => p.lookUp)).toEqual([true, true]);
+    const loaded = await new TripStore(inner).load(tripId);
+    if (!loaded?.ok) throw new Error("no trip saved");
+    expect(loaded.file.contents.places.map((p) => [p.name, p.lookUp])).toEqual([[undefined, true], [undefined, true]]);
+  });
+
   // map.md, "Map provider": a service that does not answer is given up on; "After import": "when
   // the service was busy or did not answer, a line, not an error".
   it("says a service that does not answer didn't answer, not as an error, its places owed a lookup", async () => {

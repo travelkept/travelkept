@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { logById } from "./card-helpers";
 import { backToTrip, editTrip, estimatedPlace, noPlace, openEditTrip, openTodo, saved, shot, todoButton, todoHeading, utc, type EditTrip } from "./edit-helpers";
 import { createTrip, expectAddingWaits, fixturePaths, holdReads, importFiles, installReadGate, releaseReads, savedTrip, spots } from "./import-helpers";
+import { lookAgainNow, statusLine } from "./poi-helpers";
 import { dragMap, expectInView, inView, isPhone, makeCurrent, openStoredTrip, pin, settledCentre, type StoredTrip } from "./map-helpers";
 
 // Importing location history to place photos still without a place: spec/features/location-history.md,
@@ -385,6 +386,40 @@ test("when the points-of-interest service is busy, says so in a line, not an err
   await expect(card(page, "20:00").first()).toBeVisible();
   await expect.poll(async () => (await poiCalls(page)).length).toBe(1);
   const [ask] = await poiCalls(page);
+  expect(ask?.points).toHaveLength(1);
+  expect(ask?.points[0]?.lat).toBeCloseTo(spotF.lat, 4);
+  expect(ask?.points[0]?.lng).toBeCloseTo(spotF.lng, 4);
+});
+
+// photo-import.md, "Looking up names", "When it looks": "while the trip is open and places to look
+// up are left after a lookup that was busy ..., again after 1 minute"; a location history
+// import's ask is such a lookup. "One status line": the busy line, counting down.
+test("when the points-of-interest service was busy, the to-do list shows the busy countdown and asks again about the stay's place after a minute", async ({ page }) => {
+  await page.clock.install();
+  await fixtureTrip(page);
+  await page.evaluate(() => {
+    (window as FakeWindow).pointsOfInterest?.fail(Object.assign(new Error("Overpass is busy"), { name: "BusyError" }));
+  });
+  await importFromMenu(page, timelineFile());
+  const dialog = result(page);
+  await expect(dialog).toBeVisible({ timeout: 30_000 });
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  const asked = (await poiCalls(page)).length;
+
+  await openTodo(page);
+  await expect(statusLine(page)).toContainText(/The place-lookup service is busy, looking again in \d+:\d\d/);
+  await expect(lookAgainNow(page)).toBeVisible();
+  const text = (await statusLine(page).textContent()) ?? "";
+  const m = /looking again in (\d+):(\d\d)/.exec(text);
+  const left = Number(m?.[1]) * 60 + Number(m?.[2]);
+  expect(left, "about a minute").toBeLessThanOrEqual(60);
+  expect(left, "about a minute").toBeGreaterThan(30);
+  await page.clock.fastForward(Math.max(0, left - 3) * 1000);
+  await page.waitForTimeout(500);
+  expect((await poiCalls(page)).length, "not asked again before the minute is up").toBe(asked);
+  await page.clock.fastForward(5_000);
+  await expect.poll(async () => (await poiCalls(page)).length, { message: "asked again a minute after the busy lookup" }).toBe(asked + 1);
+  const ask = (await poiCalls(page))[asked];
   expect(ask?.points).toHaveLength(1);
   expect(ask?.points[0]?.lat).toBeCloseTo(spotF.lat, 4);
   expect(ask?.points[0]?.lng).toBeCloseTo(spotF.lng, 4);
