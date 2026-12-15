@@ -3,13 +3,14 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { unwrapLongitudes, type Log, type LogId, type MapView, type PlaceId, type RouteSegment } from "../domain";
+import { awaitsName, unwrapLongitudes, type Log, type LogId, type MapView, type PlaceId, type RouteSegment } from "../domain";
 import type { BaseMap } from "../providers";
 import type { ErrorReport } from "./ErrorNotice";
 import { loadBaseMap, routeData, type Spot } from "./map-drawing";
 import { moveDuration } from "./map-motion";
 import { insetsClearOf, PinButton, PreviewMark, readInsets, visitText, type Insets, type LatLng, type MapPin, type Picked, type Preview } from "./map-parts";
 import { MapMenu } from "./MapMenu";
+import { OpenInMaps } from "./OpenInMaps";
 import { PlainMap } from "./PlainMap";
 import { MapEmpty } from "./MapEmpty";
 
@@ -553,8 +554,12 @@ function PinCard({ pin, lean, room, below, current, onChoose, rename }: {
     for (const type of MAP_GESTURES) card.addEventListener(type, stop);
     return () => { for (const type of MAP_GESTURES) card.removeEventListener(type, stop); };
   }, []);
+  // Beside "Rename" on a place with no name, to read where it is in a map app; a link, so never disabled.
   const renameButton = rename && (
-    <button type="button" className="pin-rename" disabled={rename.waiting} onClick={() => { rename.onRename(pin.place.id); }}>Rename</button>
+    <span className="pin-actions">
+      <button type="button" className="pin-rename" disabled={rename.waiting} onClick={() => { rename.onRename(pin.place.id); }}>Rename</button>
+      {awaitsName(pin.place) && <OpenInMaps point={pin.place} className="pin-rename" />}
+    </span>
   );
   if (pin.visits.length === 1) {
     return (
