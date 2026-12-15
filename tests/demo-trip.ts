@@ -12,7 +12,7 @@ function place(id: string, name: string, lat: number, lng: number): Place {
   return { id: id as PlaceId, tripId: trip, name, lat, lng, source: "search" };
 }
 
-const places = [
+const places: Place[] = [
   place("nara-park", "Nara Park", 34.685, 135.843),
   place("kasuga", "Kasuga-taisha", 34.681, 135.848),
   place("uji", "Uji", 34.889, 135.807),
@@ -21,6 +21,8 @@ const places = [
   place("hnl", "Honolulu Airport", 21.325, -157.925),
   place("waikiki", "Waikiki Beach", 21.276, -157.827),
   place("waimea", "Waimea Bay", 21.642, -158.066),
+  // A point from photos that nothing nearby named, to be named from the to-do list (spec/features/photo-import.md, "Name places").
+  { id: "back-street" as PlaceId, tripId: trip, lat: 34.6837, lng: 135.8302, source: "inferred" },
 ];
 
 // Times are written in UTC; each comment gives the local time the log was experienced at.
@@ -37,6 +39,7 @@ function log(id: string, utc: number, zone: Zone, placeId: string, description =
 
 const logs = [
   log("nara", Date.UTC(2026, 9, 20, 0, 40), tokyo, "nara-park", "Deer everywhere. Bought shika senbei."), // Tue 20 Oct 09:40
+  log("back-street", Date.UTC(2026, 9, 20, 6, 50), tokyo, "back-street"), // 15:50
   log("kasuga", Date.UTC(2026, 9, 20, 4, 21), tokyo, "kasuga", "Stone lanterns all along the path."), // 13:21
   log("uji", Date.UTC(2026, 9, 21, 2, 24), tokyo, "uji", "Old wooden house above the river."), // Wed 21 Oct 11:24
   log("tsukiji", Date.UTC(2026, 9, 21, 23, 30), tokyo, "tsukiji", "Tamagoyaki for breakfast."), // Thu 22 Oct 08:30
@@ -75,6 +78,7 @@ export const demoTrip: TripView = {
   photos: {
     ["nara" as LogId]: shots("nara", 2),
     ["kasuga" as LogId]: shots("kasuga", 3, 1),
+    ["back-street" as LogId]: shots("back-street", 2, 2),
     ["uji" as LogId]: shots("uji", 1, 2),
     ["tsukiji" as LogId]: shots("tsukiji", 2, 3),
     ["arrive" as LogId]: shots("arrive", 4, 2),

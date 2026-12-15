@@ -2,7 +2,7 @@
  * Importing selected photos into a trip, from reading to saving (spec/features/photo-import.md):
  * read each file, place the photos, write their reduced copies, then `trip.json` last.
  */
-import { chooseName, importPhotos, nameImportedPlaces, placesMadeBy, type ImportResult, type Photo, type PhotoId, type PhotoReading, type PlaceId, type PoiCandidate, type TripContents } from "../domain";
+import { applyLookups, awaitsName, chooseName, importPhotos, placesMadeBy, type ImportResult, type Photo, type Place, type PhotoId, type PhotoReading, type PlaceId, type PoiCandidate, type TripContents } from "../domain";
 import type { PointsOfInterest, ReadPhoto } from "../providers";
 import type { TripFile, TripStore } from "../storage";
 
@@ -216,7 +216,8 @@ export async function nameAndSave(
   try {
     await deps.store.save({ contents: named, unknown });
   } catch (error) {
-    return { contents: saved, naming: { named: 0, toName: 0, saveError: error } };
+    const made = placesMadeBy(before, saved).filter((p) => only === undefined || only.has(p.id));
+    return { contents: saved, naming: { named: 0, ...leftToName(saved, made), saveError: error } };
   }
   return { contents: named, naming };
 }
@@ -230,7 +231,7 @@ export async function nameAndSave(
 async function nameNewPlaces(before: TripContents, after: TripContents, deps: NamingDeps, only?: ReadonlySet<PlaceId>): Promise<{ contents: TripContents; naming: NamingOutcome }> {
   const made = placesMadeBy(before, after).filter((p) => only === undefined || only.has(p.id));
   if (made.length === 0) return { contents: after, naming: { named: 0, toName: 0 } };
-  if (!deps.isOnline()) return { contents: after, naming: { named: 0, toName: 0, offline: true } };
+  if (!deps.isOnline()) return { contents: after, naming: { named: 0, ...leftToName(after, made), offline: true } };
   deps.onNaming?.();
   const found = new Map<PlaceId, PoiCandidate[]>();
   const naming: NamingOutcome = { named: 0, toName: 0 };
@@ -243,16 +244,26 @@ async function nameNewPlaces(before: TripContents, after: TripContents, deps: Na
       break;
     }
   }
-  const logPlace = new Map(after.logs.map((l) => [l.id, l.placeId]));
-  for (const [placeId, candidates] of found) {
-    const choice = chooseName(candidates).kind;
-    if (choice === "named") naming.named += 1;
-    if (choice === "choose") {
-      naming.toName += 1;
-      naming.toNamePhotos = (naming.toNamePhotos ?? 0) + after.photos.filter((ph) => logPlace.get(ph.logId) === placeId).length;
-    }
-  }
-  const contents = nameImportedPlaces(after, found);
+  const contents = applyLookups(after, found);
   const changed = contents.places.some((p, i) => p !== after.places[i]);
-  return { contents: changed ? contents : after, naming };
+  const saved = changed ? contents : after;
+  for (const candidates of found.values()) if (chooseName(candidates).kind === "named") naming.named += 1;
+  return { contents: saved, naming: { ...naming, ...leftToName(saved, made) } };
+}
+
+const stillUnnamed = (contents: TripContents, id: PlaceId) => contents.places.some((p) => p.id === id && awaitsName(p));
+
+/**
+ * What the summary says is left to name: every place the import made that has no name, however it
+ * came to have none, with the photos at them ("After import").
+ */
+function leftToName(contents: TripContents, made: readonly Place[]): { toName: number; toNamePhotos?: number } {
+  const unnamed = new Set(made.filter((m) => stillUnnamed(contents, m.id)).map((m) => m.id));
+  if (unnamed.size === 0) return { toName: 0 };
+  const logPlace = new Map(contents.logs.map((l) => [l.id, l.placeId]));
+  const photos = contents.photos.filter((ph) => {
+    const placeId = logPlace.get(ph.logId);
+    return placeId !== undefined && unnamed.has(placeId);
+  }).length;
+  return { toName: unnamed.size, toNamePhotos: photos };
 }

@@ -11,9 +11,13 @@ test.use({ timezoneId: "Asia/Taipei" });
 const summary = (page: Page) => page.getByRole("dialog", { name: /photos? imported$/ });
 // "After import": counts of things to do count photos, not logs.
 const onList = imported.filter((f) => (f.todo ?? []).length > 0);
-// The to-do count holds estimated photos still marked, on the trip page and in the summary alike
-// (spec/features/photo-import.md, "Dealing with the to-do list").
-const tripTodo = onList.length + count("estimated");
+// The to-do count holds estimated photos still marked, and those at a place with no name, on the
+// trip page and in the summary alike (spec/features/photo-import.md, "Dealing with the to-do
+// list"). The fake points of interest find nothing, so every place the import made is unnamed and
+// every imported photo is on the list, whether it is at a place or waits for one.
+const tripTodo = onList.length + count("estimated") + count("placed");
+/** A log at an unnamed place carries the "to do" mark with the ones the import marked ("Name places"). */
+const marked = (log: { todo: string[]; files: { outcome: string }[] }) => log.todo.length > 0 || log.files.some((f) => f.outcome !== "to-place");
 const logs = expectedLogs();
 const placedOnly = imported.filter((f) => f.outcome === "placed");
 const unnamed = (spot: { lat: number; lng: number }) => `${spot.lat.toFixed(3)}, ${spot.lng.toFixed(3)}`;
@@ -166,7 +170,7 @@ test("marks logs holding estimated photos with how many, and logs on the to-do l
     await expect(c).toHaveCount(1);
     if (log.estimated > 0) await expect(c).toContainText(`${String(log.estimated)} of ${String(log.files.length)} estimated`);
     else await expect(c).not.toContainText(/estimated/i);
-    if (log.todo.length > 0) await expect(c).toContainText("To do");
+    if (marked(log)) await expect(c).toContainText("To do");
     else await expect(c).not.toContainText("To do");
   }
   await page.screenshot({ path: test.info().outputPath("marks.png"), animations: "disabled" });
@@ -199,9 +203,10 @@ test("moves photos an earlier import left unplaced into the log they are estimat
   await expect(cards.locator(".photo-count")).toHaveText("3 photos");
   await expect(cards).toContainText("1 of 3 estimated");
   await expect(cards).toContainText(unnamed(spots.A));
-  await expect(cards.filter({ hasText: "To do" })).toHaveCount(0);
-  // Only the estimated photo, waiting to be confirmed, is left to do.
-  await expect(page.getByRole("button", { name: "To do · 1" })).toBeVisible();
+  // The log is at spot A, which has no name, so it is marked and its photos are to do: the
+  // estimated photo, waiting to be confirmed, and its two neighbours.
+  await expect(cards.filter({ hasText: "To do" })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "To do · 3" })).toBeVisible();
 
   // The emptied to-do log stays gone once saved.
   await page.reload();
@@ -388,6 +393,12 @@ test("offers no to-do list after an import that added nothing to it, though the 
 
 test("offers no to-do list when nothing needs a look", async ({ page }) => {
   await createTrip(page);
+  // A place with a name needs no look: the points of interest name every place the import makes.
+  await page.evaluate(() => {
+    const fake = (window as unknown as { pointsOfInterest?: { answer(c: unknown[]): void } }).pointsOfInterest;
+    if (!fake) throw new Error("No fake points of interest on window.pointsOfInterest");
+    fake.answer([{ name: "Taipei corner", tag: "amenity=cafe", distanceMeters: 8, providerId: "osm:N1" }]);
+  });
   await importFiles(page, placedPaths());
 
   await expect(summary(page)).not.toContainText("Open to-do list");

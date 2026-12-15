@@ -98,10 +98,10 @@ export function ImportSummary({ outcome, locations, todo, onClose, onOpenTodo, o
             {strippedNote(locations, strippedCount)}
           </p>
         )}
-        {[...startFailure(outcome.startError), ...namingFailures(outcome.naming)].map(({ what, error }) => (
+        {[...startFailure(outcome.startError), ...namingFailures(outcome.naming)].map(({ what, error, said }) => (
           <div key={what} className="not-imported">
-            <p>{errorReport(what, error).summary}</p>
-            <ErrorDetails report={errorReport(what, error)} />
+            <p>{errorReport(what, error, said).summary}</p>
+            <ErrorDetails report={errorReport(what, error, said)} />
           </div>
         ))}
         {outcome.readErrors.length > 0 && (
