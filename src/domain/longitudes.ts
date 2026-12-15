@@ -18,9 +18,12 @@ export function unwrapLongitudes(points: readonly { lng: number }[]): number[] {
     if (gap > widest) [widest, start] = [gap, k];
   }
 
-  // Each point goes to its meridian east of the arc's start, as a whole number of turns added to
-  // its original value, so points already in one piece keep their exact longitudes. Rounding the
-  // turns, rather than flooring, keeps a point a hair west of the start from jumping a full turn.
+  // Each point goes to its meridian nearest the arc's middle, as a whole number of turns added to
+  // its original value, so points already in one piece keep their exact longitudes. Measuring
+  // from the middle rather than the start leaves every point at least half the widest gap from
+  // the cut, so a point a hair west of the start, or a span of exactly 180° in floating point,
+  // can never jump a full turn.
   const anchor = points[sorted[start]?.i ?? 0]?.lng ?? 0;
-  return points.map((p) => p.lng + 360 * Math.round((anchor + turn(p.lng - anchor) - p.lng) / 360));
+  const middle = anchor + (360 - widest) / 2;
+  return points.map((p) => p.lng + 360 * Math.round((middle - p.lng) / 360));
 }
