@@ -22,7 +22,8 @@ const places: Place[] = [
   place("waikiki", "Waikiki Beach", 21.276, -157.827),
   place("waimea", "Waimea Bay", 21.642, -158.066),
   // A point from photos that nothing nearby named, to be named from the to-do list (spec/features/photo-import.md, "Name places").
-  { id: "back-street" as PlaceId, tripId: trip, lat: 34.6837, lng: 135.8302, source: "inferred" },
+  // Owed a lookup, so the demo shows it looks nothing up (photo-import.md, "One status line").
+  { id: "back-street" as PlaceId, tripId: trip, lat: 34.6837, lng: 135.8302, source: "inferred", lookUp: true },
 ];
 
 // Times are written in UTC; each comment gives the local time the log was experienced at.

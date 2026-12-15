@@ -282,7 +282,8 @@ test("a point picked on the map becomes a new place, shown by its coordinates, m
   await expect.poll(async () => (await saved(page)).places.length).toBe(editTrip.places.length + 1);
   const trip = await saved(page);
   const added = trip.places.find((p) => !editTrip.places.some((q) => q.id === p.id));
-  expect(added).toEqual({ id: expect.any(String), lat: expect.any(Number), lng: expect.any(Number), source: "manual" });
+  // Saved without a name, it is owed a lookup (spec/features/photo-import.md, "Looking up names").
+  expect(added).toEqual({ id: expect.any(String), lat: expect.any(Number), lng: expect.any(Number), source: "manual", lookUp: true });
   expect(trip.logs.find((l) => l.id === "burst")?.placeId).toBe(added?.id);
 });
 

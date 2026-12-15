@@ -196,7 +196,7 @@ When an item is settled, remove it from here and record the outcome in that spec
   whether to read it, is to be checked on an iPhone.
 - [ ] **Keeping names from OpenStreetMap.** A place picked from search keeps its name from
   OpenStreetMap's data (ODbL), and so does a place named from points of interest at import or by
-  "Look up again" on the to-do list, whose
+  the app's looking up names on the to-do list, whose
   unchosen candidates are kept too until it is named. Whether keeping and exporting such names
   needs attribution beyond the map's own ([map.md](features/map.md), "Map provider").
 - [ ] **A trip spanning more than half the globe.** Places are unwrapped to the smallest arc

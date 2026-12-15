@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { logById } from "./card-helpers";
 import { backToTrip, editTrip, estimatedPlace, noPlace, openEditTrip, openTodo, saved, shot, todoButton, todoHeading, utc, type EditTrip } from "./edit-helpers";
 import { createTrip, expectAddingWaits, fixturePaths, holdReads, importFiles, installReadGate, releaseReads, savedTrip, spots } from "./import-helpers";
+import { lookAgainNow, statusLine } from "./poi-helpers";
 import { dragMap, expectInView, inView, isPhone, makeCurrent, openStoredTrip, pin, settledCentre, type StoredTrip } from "./map-helpers";
 
 // Importing location history to place photos still without a place: spec/features/location-history.md,
@@ -211,13 +212,13 @@ async function estimatedWhy(where: Locator, hhmm: string): Promise<Locator> {
 }
 
 interface FakePointsOfInterest {
-  calls: { point: { lat: number; lng: number } }[];
+  calls: { points: { lat: number; lng: number }[] }[];
   answer(candidates: { name: string; tag: string; distanceMeters: number; providerId: string }[], afterMs?: number): void;
   fail(error: Error | undefined): void;
 }
 type FakeWindow = Window & { pointsOfInterest?: FakePointsOfInterest };
 const poiCalls = (page: Page) =>
-  page.evaluate(() => JSON.parse(JSON.stringify((window as FakeWindow).pointsOfInterest?.calls ?? [])) as { point: { lat: number; lng: number } }[]);
+  page.evaluate(() => JSON.parse(JSON.stringify((window as FakeWindow).pointsOfInterest?.calls ?? [])) as { points: { lat: number; lng: number }[] }[]);
 
 // ---- The main flow: the trip menu, a GPX track, the result, the marks ----
 
@@ -329,8 +330,9 @@ test("imports a Google Maps Timeline export, naming the places made from stays f
   // Only the place made from the stay at spot F was looked up, not the one on the path at spot E.
   const calls = (await poiCalls(page)).slice(poiBefore);
   expect(calls).toHaveLength(1);
-  expect(calls[0]?.point.lat).toBeCloseTo(spotF.lat, 4);
-  expect(calls[0]?.point.lng).toBeCloseTo(spotF.lng, 4);
+  expect(calls[0]?.points).toHaveLength(1);
+  expect(calls[0]?.points[0]?.lat).toBeCloseTo(spotF.lat, 4);
+  expect(calls[0]?.points[0]?.lng).toBeCloseTo(spotF.lng, 4);
   await expect(card(page, "20:00").filter({ hasText: "Riverside Park" })).toHaveCount(1);
   await expect(card(page, "15:00 – 15:04")).toContainText(unnamed(spotE));
 });
@@ -351,11 +353,13 @@ test("offline, says the new places were left unnamed", async ({ page, context })
 });
 
 // "... when the lookup fails, the result says so as an import's summary does" (photo-import.md,
-// "Otherwise a new place": the error, with the full error a click away).
-test("when the points-of-interest lookup fails, says so with the error a click away, and leaves the place unnamed", async ({ page }) => {
+// "After import": a busy service is "a line, not an error"); "Looking up names": the places "a
+// location history import made and could not ask about" are owed a lookup, "a point made from
+// location history while moving" is not.
+test("when the points-of-interest service is busy, says so in a line, not an error, the stay's place owed a lookup and the moving point's not", async ({ page }) => {
   await fixtureTrip(page);
   await page.evaluate(() => {
-    (window as FakeWindow).pointsOfInterest?.fail(Object.assign(new Error("Overpass answered 504 Gateway Timeout (test)"), { name: "BusyError" }));
+    (window as FakeWindow).pointsOfInterest?.fail(Object.assign(new Error("Overpass is busy"), { name: "BusyError" }));
   });
 
   await importFromMenu(page, timelineFile());
@@ -363,14 +367,62 @@ test("when the points-of-interest lookup fails, says so with the error a click a
   const dialog = result(page);
   await expect(dialog).toBeVisible({ timeout: 30_000 });
   await expect(dialog).toContainText("3 placed from location history");
-  await expect(dialog).toContainText("Couldn't look up place names: the map service is busy. These places are on the to-do list under Name places. Try Look up again later.");
-  await expect(dialog).not.toContainText("504 Gateway Timeout (test)");
+  await expect(dialog).toContainText("The place-lookup service is busy, so the app will look again for the places left to name");
+  await expect(dialog).not.toContainText("Couldn't look up");
   await expect(dialog).not.toContainText("Named");
-  await shot(page, "location-history-poi-error.png");
-  await dialog.getByRole("button", { name: "View details" }).click();
-  await expect(dialog).toContainText("504 Gateway Timeout (test)");
+  await expect(dialog.getByRole("button", { name: "View details" })).toHaveCount(0);
+  await shot(page, "location-history-poi-busy.png");
   await dialog.getByRole("button", { name: "Close", exact: true }).click();
   await expect(card(page, "20:00").first()).toContainText(unnamed(spotF));
+
+  const places = (await savedTrip(page)).tripJson.places as { lat: number; lng: number; name?: string; lookUp?: boolean }[];
+  const at = (spot: { lat: number; lng: number }) => places.find((p) => Math.abs(p.lat - spot.lat) < 1e-4 && Math.abs(p.lng - spot.lng) < 1e-4);
+  expect(at(spotF)?.lookUp).toBe(true);
+  expect(at(spotE)).toBeDefined();
+  expect(at(spotE)?.lookUp).toBeUndefined();
+
+  // The trip opens again, the service no longer busy: only the stay's place is asked about.
+  await page.reload();
+  await expect(card(page, "20:00").first()).toBeVisible();
+  await expect.poll(async () => (await poiCalls(page)).length).toBe(1);
+  const [ask] = await poiCalls(page);
+  expect(ask?.points).toHaveLength(1);
+  expect(ask?.points[0]?.lat).toBeCloseTo(spotF.lat, 4);
+  expect(ask?.points[0]?.lng).toBeCloseTo(spotF.lng, 4);
+});
+
+// photo-import.md, "Looking up names", "When it looks": "while the trip is open and places to look
+// up are left after a lookup that was busy ..., again after 1 minute"; a location history
+// import's ask is such a lookup. "One status line": the busy line, counting down.
+test("when the points-of-interest service was busy, the to-do list shows the busy countdown and asks again about the stay's place after a minute", async ({ page }) => {
+  await page.clock.install();
+  await fixtureTrip(page);
+  await page.evaluate(() => {
+    (window as FakeWindow).pointsOfInterest?.fail(Object.assign(new Error("Overpass is busy"), { name: "BusyError" }));
+  });
+  await importFromMenu(page, timelineFile());
+  const dialog = result(page);
+  await expect(dialog).toBeVisible({ timeout: 30_000 });
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  const asked = (await poiCalls(page)).length;
+
+  await openTodo(page);
+  await expect(statusLine(page)).toContainText(/The place-lookup service is busy, looking again in \d+:\d\d/);
+  await expect(lookAgainNow(page)).toBeVisible();
+  const text = (await statusLine(page).textContent()) ?? "";
+  const m = /looking again in (\d+):(\d\d)/.exec(text);
+  const left = Number(m?.[1]) * 60 + Number(m?.[2]);
+  expect(left, "about a minute").toBeLessThanOrEqual(60);
+  expect(left, "about a minute").toBeGreaterThan(30);
+  await page.clock.fastForward(Math.max(0, left - 3) * 1000);
+  await page.waitForTimeout(500);
+  expect((await poiCalls(page)).length, "not asked again before the minute is up").toBe(asked);
+  await page.clock.fastForward(5_000);
+  await expect.poll(async () => (await poiCalls(page)).length, { message: "asked again a minute after the busy lookup" }).toBe(asked + 1);
+  const ask = (await poiCalls(page))[asked];
+  expect(ask?.points).toHaveLength(1);
+  expect(ask?.points[0]?.lat).toBeCloseTo(spotF.lat, 4);
+  expect(ask?.points[0]?.lng).toBeCloseTo(spotF.lng, 4);
 });
 
 // photo-import.md, "Otherwise a new place": several points of interest leave the place to name,

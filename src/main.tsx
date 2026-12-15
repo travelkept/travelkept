@@ -4,7 +4,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import type { LogId, PlaceId, TripId } from "./domain";
 import {
-  browserUpdates, canDrawMap, canWorkInBackground, deviceLanguage, deviceStorageTop, deviceZone, isOnline, keepStorage, labelLanguages, noUpdates, photoLocations, readyUpdates, saveDownload, watchInstallOffers,
+  browserUpdates, canDrawMap, canWorkInBackground, deviceLanguage, deviceStorageTop, deviceZone, isOnline, keepStorage, labelLanguages, noUpdates, onOnline, photoLocations, readyUpdates, saveDownload, watchInstallOffers,
 } from "./platform";
 import { fakePlaceSearch, fakePointsOfInterest, fakeReverseGeocoder, openFreeMap, overpass, photon, photonReverse, photoWorkers, plainMap, rankedSearch, zoneAt } from "./providers";
 import { TripStore, deviceFolder } from "./storage";
@@ -91,6 +91,7 @@ async function load(): Promise<Start> {
       pointsOfInterest,
       language: deviceLanguage(),
       isOnline,
+      onOnline,
       zoneAt,
       keepData: keepStorage,
     },

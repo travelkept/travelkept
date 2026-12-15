@@ -29,6 +29,8 @@ export interface PlaceServices {
 export interface AddedPlace {
   place: PlaceCandidate;
   asNewPlace: boolean;
+  /** The point was picked or moved on the map, so a name left empty is owed a lookup (photo-import.md, "Looking up names"). */
+  picked: boolean;
   time: LocalTime;
 }
 
@@ -467,7 +469,7 @@ function Confirm({ chosen, contents, controls, panel, services, onAdd, onMove, o
     setSaving(true);
     // Held still from this very click, not from a later render, so no drag slips in before the save.
     setPreview({ lat: candidate.lat, lng: candidate.lng, clearOf: panel.current, onMove: undefined });
-    void onAdd({ place: { ...candidate, name: match ? candidate.name : name }, asNewPlace, time }).finally(() => { setSaving(false); });
+    void onAdd({ place: { ...candidate, name: match ? candidate.name : name }, asNewPlace, picked: chosen.lookUp === true, time }).finally(() => { setSaving(false); });
   };
 
   return (
