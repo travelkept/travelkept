@@ -168,9 +168,10 @@ test("gives a log at an unnamed point a title of its own, shown alone in place o
     await expect(sheet).not.toContainText(metroName);
     // The phone's viewer shows no title, but the title names it for assistive technology.
     await mainPhoto(sheet).click();
-    await expect(viewer(page, "捷運上")).toBeVisible();
+    const phoneViewer = page.locator("section.viewer");
+    await expect(phoneViewer).toHaveAccessibleName("捷運上");
     await page.keyboard.press("Escape");
-    await expect(viewer(page, "捷運上")).toHaveCount(0);
+    await expect(phoneViewer).toHaveCount(0);
   }
   // The place still shows on the map's pin.
   await expect(pinStarting(page, metroName)).toHaveCount(1);
