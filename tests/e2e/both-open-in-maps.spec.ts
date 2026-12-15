@@ -18,7 +18,8 @@ import { makeCurrent, mapArea } from "./map-helpers";
 // - spec/features/map.md, "Editing a place" (the pin card of a place with no name offers it beside
 //   "Rename"; not in the read-only view or the demo, or while a log's edit form is open; it does
 //   not wait while the trip has work running);
-// - spec/platform.md, "The Android app" (a geo: link is handed to Android, which offers the map apps).
+// - spec/platform.md, "The Android app" (a geo: link is handed to Android, which offers the map apps;
+//   an androidamap: link goes to the Amap app).
 // How the link is built for every point is in src/platform/map-link.test.ts.
 //
 // What the screens are expected to offer: a link (role link) named "Open in maps", never disabled.
@@ -243,7 +244,6 @@ test("'Open in maps' on a row with candidates opens that place's point, its cand
 // "In the Android app it is a geo: link to the point (geo:<lat>,<lng>?q=<lat>,<lng>), so Android
 // offers the phone's map apps"; spec/platform.md, "The Android app". Not followed here: the
 // browser under test has no app for geo: links.
-// "In mainland China ... it opens Amap's marker page in a new tab, in the Android app and a browser alike".
 // "In the Android app it opens the Amap app itself, with Amap's own Android link".
 test("in the Android app, 'Open in maps' for a point in mainland China is Amap's own Android link, opened in place", async ({ page }) => {
   await runInApp(page);

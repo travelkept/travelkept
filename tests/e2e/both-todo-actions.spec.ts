@@ -236,13 +236,16 @@ test("an import that only estimated offers no to-do list in its summary, while t
 });
 
 // "Dealing with the to-do list": every group's row has its buttons on a line of their own under its
-// photos and words, each with its words on one line, at a 360 px phone and on a desktop.
-test("every group's buttons sit on their own line under the row, each on one line", async ({ page }) => {
-  if (onPhone()) await page.setViewportSize({ width: 360, height: 800 });
-  await openEditTrip(page);
-  await openTodo(page);
-  await expectButtonsOnOwnLine(rows(noPlace(page)).first(), ["Give it a place"]);
-  await expectButtonsOnOwnLine(rows(timeMayBeWrong(page)).first(), ["Time is right", "Edit time"]);
-  await expectButtonsOnOwnLine(rows(estimatedPlace(page)).first(), [/* named for its place */ await rows(estimatedPlace(page)).first().getByRole("button", { name: /^Confirm / }).innerText()]);
-  await shot(page, "todo-buttons.png");
-});
+// photos and words, each with its words on one line, at 360 and 390 px phones and on a desktop.
+for (const width of [360, 390, undefined]) {
+  test(`every group's buttons sit on their own line under the row, each on one line${width ? ` (${String(width)} px)` : ""}`, async ({ page }) => {
+    test.skip(onPhone() !== (width !== undefined), width ? "a phone's width" : "the project's own size");
+    if (width) await page.setViewportSize({ width, height: 800 });
+    await openEditTrip(page);
+    await openTodo(page);
+    await expectButtonsOnOwnLine(rows(noPlace(page)).first(), ["Give it a place"]);
+    await expectButtonsOnOwnLine(rows(timeMayBeWrong(page)).first(), ["Time is right", "Edit time"]);
+    await expectButtonsOnOwnLine(rows(estimatedPlace(page)).first(), [/* named for its place */ await rows(estimatedPlace(page)).first().getByRole("button", { name: /^Confirm / }).innerText()]);
+    await shot(page, `todo-buttons${width ? `-${String(width)}` : ""}.png`);
+  });
+}

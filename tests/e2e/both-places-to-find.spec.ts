@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { addButton, answerSearches, failSearches, openAddPlace, panel, pasteIntoField, placeField, preview } from "./add-place-helpers";
 import { logById, storeTrip } from "./card-helpers";
-import { backToTrip, choice, chooser, editButton, onPhone, openEdit, openTodo, placeButton, save, saved, savedLog, shot, todoButton, todoHeading, type EditLog } from "./edit-helpers";
+import { backToTrip, choice, chooser, editButton, expectButtonsOnOwnLine, onPhone, openEdit, openTodo, placeButton, save, saved, savedLog, shot, todoButton, todoHeading, type EditLog } from "./edit-helpers";
 import { addControl, expectAddingWaits, holdReads, installReadGate, releaseReads } from "./import-helpers";
 import { isPhone, mapArea, pin, settledCentre } from "./map-helpers";
 import { dragBy } from "./pick-helpers";
@@ -305,6 +305,8 @@ test("adds a place a search does not find without a point: a card with no pin, o
   await expect(tiles(findRows(page).nth(1))).toHaveCount(1);
   await expect(tiles(findRows(page).nth(1)).locator("img")).toHaveCount(0);
   for (const row of await findRows(page).all()) await expect(row.getByRole("button", { name: "Give it a place", exact: true })).toBeVisible();
+  // photo-import.md, "Dealing with the to-do list": the row's buttons on a line of their own.
+  await expectButtonsOnOwnLine(first, ["Give it a place"], noPoint);
   // The list counts what the trip page's "To do · 5" sums, apart: the kissa's photo, and four logs
   // without photos (the first kissa, the stall, the ramen and the shop), each a place.
   await expect(page.locator(".todo-title p")).toHaveText("1 photo · 4 places left · Kyoto finds");

@@ -5,7 +5,7 @@ import { mapLink } from "./map-link";
 // "Open in maps": spec/features/photo-import.md, "Dealing with the to-do list", "Name places"; the
 // pin card's, spec/features/map.md, "Editing a place"; the Android app's geo: links,
 // spec/platform.md, "The Android app". Outside mainland China: a geo: link in the app, Google Maps
-// in a browser; inside: Amap's marker page, in the app and a browser alike. The point is the
+// in a browser; inside: Amap's own Android link in the app, Amap's marker page in a browser. The point is the
 // place's own, in GPS coordinates, to six decimals; nothing else from the trip is in the link.
 describe("mapLink", () => {
   const shanghai = { lat: 31.20803, lng: 121.46417 };

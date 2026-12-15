@@ -229,10 +229,11 @@ export const backToTrip = (page: Page) => page.getByRole("button", { name: "Back
  * A to-do row's buttons sit on a line of their own under its photos and words, the full width of
  * the row, each with its words on one line (spec/features/photo-import.md, "Dealing with the
  * to-do list"). `controls` are the row's buttons and links to check, by name; a candidate's may
- * wrap and is left out by the caller.
+ * wrap and is left out by the caller. `words` is the row's last line of words above its buttons,
+ * by default its day line.
  */
-export async function expectButtonsOnOwnLine(row: Locator, controls: readonly string[]): Promise<void> {
-  const day = await row.getByText(/^Day \d+ · /).first().boundingBox();
+export async function expectButtonsOnOwnLine(row: Locator, controls: readonly string[], words: RegExp | string = /^Day \d+ · /): Promise<void> {
+  const day = await row.getByText(words).last().boundingBox();
   const rowBox = await row.boundingBox();
   if (!day || !rowBox) throw new Error("the row is not on screen");
   for (const name of controls) {

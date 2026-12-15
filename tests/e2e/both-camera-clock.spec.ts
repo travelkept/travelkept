@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { holdWrites, installWriteGate, releaseWrites } from "./add-place-helpers";
-import { backToTrip, gapControl, openEditTrip, openTodo, saved, shot, todoButton, todoHeading, type EditTrip } from "./edit-helpers";
+import { backToTrip, expectButtonsOnOwnLine, gapControl, openEditTrip, openTodo, saved, shot, todoButton, todoHeading, type EditTrip } from "./edit-helpers";
 import exifr from "exifr";
 import { chooseImport, createTrip, fixturePaths, holdReads, importFiles, installReadGate, releaseReads, savedTrip, sha256, spots } from "./import-helpers";
 
@@ -143,6 +143,8 @@ test("an import whose camera lines up with the phone only after a shift lists th
   await expect(row).toContainText(rowSentence);
   await expect(correctButton(row)).toBeVisible();
   await expect(rightButton(row)).toBeVisible();
+  // photo-import.md, "Dealing with the to-do list": the row's buttons on a line of their own.
+  await expectButtonsOnOwnLine(row, [await correctButton(row).innerText(), "Clock is right"], rowSentence);
   // The phone is the reference: it is never on the list.
   await expect(cameraRow(page, phone)).toHaveCount(0);
   await shot(page, "camera-clock-row.png");
