@@ -587,9 +587,10 @@ describe("runImport naming the places it made", () => {
     let asked!: () => void;
     const askedYet = new Promise<void>((resolve) => (asked = resolve));
     const never: PointsOfInterest = {
-      near: () => {
+      near: () => new Promise<PoiCandidate[]>(() => undefined),
+      nearEach: () => {
         asked();
-        return new Promise<PoiCandidate[]>(() => undefined);
+        return new Promise<PoiCandidate[][]>(() => undefined);
       },
     };
     const { files, readPhoto } = photoFiles(twoSpots);

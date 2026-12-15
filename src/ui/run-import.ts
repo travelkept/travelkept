@@ -18,6 +18,12 @@ export interface NamingOutcome {
   /** How many photos are at the places left to name; written only when there are places to name. */
   toNamePhotos?: number;
   offline?: true;
+  /**
+   * An ask was busy or did not answer (a BusyError or a TimeoutError). That is a line of the
+   * summary and no error, since the app looks again by itself (spec/features/photo-import.md, "After import").
+   */
+  busy?: "busy" | "timeout";
+  /** What another failure of the lookup was, beside what it had named before that. */
   error?: unknown;
   /**
    * Saving the names failed, though the lookup did not: the import stays as first saved, its places
@@ -222,33 +228,58 @@ export async function nameAndSave(
   return { contents: named, naming };
 }
 
+/** How many places one ask of the service carries (spec/features/map.md, "Asking for many places at once"). */
+export const PLACES_PER_ASK = 10;
+
+/** Why a lookup stopped, as the summary tells it: busy and not answering are no error. */
+export function whyStopped(error: unknown): { busy: "busy" | "timeout" } | { error: unknown } {
+  const name = error instanceof Error ? error.name : "";
+  if (name === "BusyError") return { busy: "busy" };
+  if (name === "TimeoutError") return { busy: "timeout" };
+  return { error };
+}
+
 /**
- * Asks for points of interest near each place the import made, one at a time in time order, and
- * stops at the first failure, since the next ask would most likely fail too. Offline nothing is
- * asked. Only places the import made are asked about, so a place the user named is never renamed;
- * `only` narrows them further, to the ones worth a lookup.
+ * Asks for points of interest near the places the import made, up to 10 to an ask, in time order,
+ * and stops at the first ask that fails, since the next would most likely fail too. Offline nothing
+ * is asked. Only places the import made are asked about, so a place the user named is never
+ * renamed; `only` narrows them further, to the ones worth a lookup. A place that was not asked
+ * about is saved as owed a lookup, which the open trip makes later ("Looking up names").
  */
 async function nameNewPlaces(before: TripContents, after: TripContents, deps: NamingDeps, only?: ReadonlySet<PlaceId>): Promise<{ contents: TripContents; naming: NamingOutcome }> {
   const made = placesMadeBy(before, after).filter((p) => only === undefined || only.has(p.id));
   if (made.length === 0) return { contents: after, naming: { named: 0, toName: 0 } };
-  if (!deps.isOnline()) return { contents: after, naming: { named: 0, ...leftToName(after, made), offline: true } };
+  if (!deps.isOnline()) {
+    const owed = withOwed(after, made.map((p) => p.id));
+    return { contents: owed, naming: { named: 0, ...leftToName(owed, made), offline: true } };
+  }
   deps.onNaming?.();
   const found = new Map<PlaceId, PoiCandidate[]>();
   const naming: NamingOutcome = { named: 0, toName: 0 };
   const signal = new AbortController().signal;
-  for (const place of made) {
+  for (let i = 0; i < made.length; i += PLACES_PER_ASK) {
+    const chunk = made.slice(i, i + PLACES_PER_ASK);
     try {
-      found.set(place.id, await deps.pointsOfInterest.near({ lat: place.lat, lng: place.lng }, { language: deps.language }, signal));
+      const answers = await deps.pointsOfInterest.nearEach(chunk.map((p) => ({ lat: p.lat, lng: p.lng })), { language: deps.language }, signal);
+      chunk.forEach((place, k) => found.set(place.id, answers[k] ?? []));
     } catch (error) {
-      naming.error = error;
+      Object.assign(naming, whyStopped(error));
       break;
     }
   }
-  const contents = applyLookups(after, found);
+  const looked = applyLookups(after, found);
+  const contents = withOwed(looked, made.filter((p) => !found.has(p.id)).map((p) => p.id));
   const changed = contents.places.some((p, i) => p !== after.places[i]);
   const saved = changed ? contents : after;
   for (const candidates of found.values()) if (chooseName(candidates).kind === "named") naming.named += 1;
   return { contents: saved, naming: { ...naming, ...leftToName(saved, made) } };
+}
+
+/** The trip with the places `ids` that still have no name marked as owed a lookup. */
+function withOwed(contents: TripContents, ids: readonly PlaceId[]): TripContents {
+  if (ids.length === 0) return contents;
+  const owed = new Set(ids);
+  return { ...contents, places: contents.places.map((p) => (owed.has(p.id) && awaitsName(p) && p.lookUp !== true ? { ...p, lookUp: true as const } : p)) };
 }
 
 const stillUnnamed = (contents: TripContents, id: PlaceId) => contents.places.some((p) => p.id === id && awaitsName(p));
