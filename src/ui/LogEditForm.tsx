@@ -15,7 +15,7 @@ type Dialogs = "place" | "rename" | "move" | undefined;
  * description and photos. It holds nothing of its own that matters: the draft is the screen's, so
  * the form can move between a phone's sheet and a desktop's card with its values kept.
  */
-export function LogEditForm({ card, contents, draft, update, picking, asking, saving, onPick, moveTargets, reader, actions, onEscape, onCancel }: {
+export function LogEditForm({ card, contents, draft, update, picking, asking, saving, onPick, moveTargets, reader, merge, actions, onEscape, onCancel }: {
   card: Card;
   contents: TripContents;
   draft: Draft;
@@ -32,6 +32,8 @@ export function LogEditForm({ card, contents, draft, update, picking, asking, sa
   moveTargets: MoveTarget[];
   /** How files chosen for "Add photo" are read, and where one that cannot be is reported. */
   reader: { read: (file: File) => Promise<ReadPhoto>; makeUrl: (blob: Blob) => string; onError: (report: ErrorReport) => void };
+  /** "Merge with…" at the foot; undefined for a log that cannot be merged (spec/features/timeline.md, "Merging logs"). */
+  merge: { waiting: boolean; changed: boolean; onMerge: () => void } | undefined;
   /** The card's own Cancel and Save; the phone's sheet has them in its head. */
   actions: { saving: boolean; canSave: boolean; onSave: () => void } | undefined;
   /** Escape with nothing of the form's own to close: the screen decides, since the back button asks before cancelling changes. */
@@ -203,6 +205,13 @@ export function LogEditForm({ card, contents, draft, update, picking, asking, sa
           </>
         )}
       </div>
+
+      {merge && (
+        <div className="field">
+          <button type="button" className="secondary merge-with" disabled={merge.changed || merge.waiting} onClick={merge.onMerge}>Merge with…</button>
+          {merge.changed && <p className="field-note">Save or cancel your changes first</p>}
+        </div>
+      )}
 
       {actions && (
         <div className="summary-actions form-actions">

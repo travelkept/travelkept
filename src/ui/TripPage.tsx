@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  addLogToFind, addPlaceLog, applyFoundPoints, applyLookups, applyNames, cameraTodos, cameras, confirmEstimates, correctClock, importFrame, confirmTime, editLog, logsAtPlace, nameFromCandidate, placeLog, placeRow, placesToFind, placesToName, regroupUnplaced, renamePlace, timeline,
+  addLogToFind, addPlaceLog, applyFoundPoints, applyLookups, applyNames, canMerge, cameraTodos, cameras, confirmEstimates, correctClock, importFrame, confirmTime, editLog, logsAtPlace, mergeLogs, nameFromCandidate, placeLog, placeRow, placesToFind, placesToName, regroupUnplaced, renamePlace, timeline,
   type ImportFrame, type LogEdit, type LogId, type Photo, type PhotoId, type PlaceChoice, type PlaceId, type TripContents, type Zone,
 } from "../domain";
 import { promptInstall, type PhotoLocations } from "../platform";
@@ -95,6 +95,9 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
   const finding = sheet !== undefined;
   // A form for editing a log is open on the screen: adding and the to-do list wait for it.
   const [editing, setEditing] = useState(false);
+  // The logs ticked while choosing logs to merge; undefined when not choosing.
+  const [merging, setMerging] = useState<ReadonlySet<LogId> | undefined>();
+  const choosing = merging !== undefined;
   // The place whose name is being changed from its pin's card.
   const [renaming, setRenaming] = useState<PlaceId>();
   // "Camera clocks…" while its list is open, or the correction of one camera.
@@ -329,7 +332,8 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
 
   // Work is running on the trip: what saves it waits.
   const working = busy || progress !== undefined || reading;
-  const waiting = working || addingPlace !== undefined || editing || finding;
+  const waiting = working || addingPlace !== undefined || editing || finding || choosing;
+  const mergeableCount = contents.logs.filter((l) => canMerge(contents, l.id)).length;
 
   const menu = (
     <Menu
@@ -339,10 +343,11 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
       buttonClassName="trip-menu-button"
       itemsClassName="add-menu trip-menu-items"
       items={[
-        { label: "Camera clocks…", onChoose: () => { setClocks({ kind: "list" }); } },
+        { label: "Merge logs…", disabled: waiting || showTodo || mergeableCount < 2, onChoose: () => { setMerging(new Set()); } },
+        { label: "Camera clocks…", disabled: choosing, onChoose: () => { setClocks({ kind: "list" }); } },
         { label: "Import location history…", disabled: waiting, onChoose: () => { historyPicker.current?.click(); } },
         { label: "Export trip", onChoose: () => { void track(exportTrip()); } },
-        { label: "Delete trip", disabled: busy, onChoose: () => { setConfirmDelete(true); } },
+        { label: "Delete trip", disabled: busy || choosing, onChoose: () => { setConfirmDelete(true); } },
         ...(installHint
           ? [{ label: installHint === "get-android-app" ? "Get the Android app" : "Install app", onChoose: () => { if (installHint === "prompt") void promptInstall(); else setInstallSteps(true); } }]
           : []),
@@ -352,7 +357,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
 
   const tools = (
     <>
-      {todo > 0 && progress === undefined && (
+      {todo > 0 && progress === undefined && !choosing && (
         <button type="button" className="todo-button" disabled={editing || finding} onClick={() => { setShowTodo(true); }}>{`To do · ${String(todo)}`}</button>
       )}
       <input
@@ -387,7 +392,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
   const dialogOpen = outcome !== undefined || historyOutcome !== undefined || confirmDelete || installSteps || clocks !== undefined;
   // Asked again once a drop's folders are read, by when the screen may have changed.
   const accepting = useRef(false);
-  accepting.current = !(busy || progress !== undefined || addingPlace !== undefined || editing || finding || dialogOpen);
+  accepting.current = !(busy || progress !== undefined || addingPlace !== undefined || editing || finding || choosing || dialogOpen);
   const flow = useRef<ReturnType<typeof createDropFlow>>(undefined);
   const start = useRef<(found: DroppedFiles) => void>(() => undefined);
   start.current = ({ files, errors }) => { void track(importFiles(files, errors)); };
@@ -464,6 +469,19 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
         add={add}
         edit={{ contents, waiting: working || addingPlace !== undefined || finding, onSave: saveEdit, readPhoto: services.readPhoto, makeUrl: (blob) => urls.make(blob), onError, onEditing: setEditing }}
         rename={{ onRename: setRenaming, waiting: working || finding }}
+        merge={{
+          contents,
+          chosen: merging,
+          start: (first) => { setMerging(new Set(first === undefined ? [] : [first])); },
+          toggle: (id) => { setMerging((m) => { if (!m) return m; const next = new Set(m); if (!next.delete(id)) next.add(id); return next; }); },
+          end: () => { setMerging(undefined); },
+          // One plain save: photo files keep their names, which follow each photo's own time.
+          save: (ids) => {
+            const merged = mergeLogs(contents, ids).contents;
+            return persist(() => merged, "Couldn't merge the logs");
+          },
+          working,
+        }}
         frame={frame}
         overlay={addingPlace ? (controls) => (
           <AddPlace
@@ -482,7 +500,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
         ) : undefined}
         // As "Add a place" from the add menu: not while other work runs or the panel is open, where
         // the preview is dragged instead (spec/features/map.md, "Adding a place on the map").
-        onAddAt={busy || addingPlace || editing || finding ? undefined : (at) => { setAddingPlace({ at }); }}
+        onAddAt={busy || addingPlace || editing || finding || choosing ? undefined : (at) => { setAddingPlace({ at }); }}
       />
       {renaming !== undefined && (
         <RenamePlace

@@ -1051,6 +1051,8 @@ test("keeps both, adding the zip's trip as a copy with its photos", async ({ pag
   await expect.poll(async () => (await storedTripIds(page)).length).toBe(3);
   const [copyId] = (await storedTripIds(page)).filter((id) => id !== "kyoto" && id !== "lisbon");
   if (copyId === undefined) throw new Error("no copy stored");
+  // The copy's folder appears with its photos, before its trip.json is written.
+  await expect.poll(async () => Object.keys(await filesUnder(page, copyId))).toContain(`${copyId}/trip.json`);
   expect(await storedJson(page, copyId)).toMatchObject({ trip: { id: copyId, name: "Kyoto weekend (copy)" } });
   const copied = await filesUnder(page, copyId);
   expect(copied[`${copyId}/photos/2026-10-22_12-00-00_dddddddddddd.jpg`]).toBe(fixtureBytes("visit-a-fourth.jpg").toString("base64"));

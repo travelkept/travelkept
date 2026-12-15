@@ -1,0 +1,34 @@
+import type { MergeCheck } from "../domain";
+
+/** A log as the line that says why a merge waits names it. */
+export interface LogWords {
+  title: string;
+  /** "15:10", the log's own time. */
+  time: string;
+  /** The number of its day in the timeline. */
+  day: number;
+}
+
+/**
+ * The line that says why "Merge N logs" waits (spec/features/timeline.md, "Merging logs", "What can
+ * be merged"); none when it can be merged. `way` describes the logs in the way, in order, and
+ * `chosenDays` the day of each chosen log: the day is named when they are not all on one.
+ */
+export function mergeReason(check: MergeCheck, way: readonly LogWords[], chosenDays: readonly number[]): string | undefined {
+  switch (check.kind) {
+    case "ok":
+      return undefined;
+    case "too-few":
+      return "Choose two or more logs at one place, one after another";
+    case "different-places":
+      return "These logs are at different places";
+    case "between": {
+      const [first, ...rest] = way;
+      if (!first) return undefined;
+      const acrossDays = new Set(chosenDays).size > 1;
+      const named = `${first.title}${acrossDays ? ` on Day ${String(first.day)}` : ""} at ${first.time}`;
+      if (rest.length === 0) return `${named} is between them`;
+      return `${named} and ${String(rest.length)} more are between them`;
+    }
+  }
+}

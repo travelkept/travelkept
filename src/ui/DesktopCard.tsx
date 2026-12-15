@@ -1,7 +1,7 @@
 import { memo, useEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
 import type { LogId } from "../domain";
 import { dayColor, plural } from "./format";
-import { cardTimes, EstimateRing, EstimateTag, Marks, photoLabel, logTitle, NoPoint, photoPosition, SetByYou, ShiftMark, thumbLabel, type Card } from "./log-parts";
+import { cardTimes, ChoiceBox, EstimateRing, EstimateTag, Marks, photoLabel, logTitle, NoPoint, photoPosition, SetByYou, ShiftMark, thumbLabel, type Card, type Choice } from "./log-parts";
 import { coverIndex, type ShownPhoto } from "./shown-photos";
 
 /** A photo shown large, or a plain tile saying so when its copy did not load; it still counts. */
@@ -72,7 +72,7 @@ export function PhotoSteps({ photos, index, onShow }: { photos: readonly ShownPh
  * re-renders that card alone; it is memoized for the same reason, since a trip can hold many.
  * `viewedIndex` is the photo the viewer shows while it is open on this log, which the card follows.
  */
-export const DesktopCard = memo(function DesktopCard({ card, current, viewedIndex, onSelect, onView, edit, onEdit, form }: {
+export const DesktopCard = memo(function DesktopCard({ card, current, viewedIndex, onSelect, onView, edit, onEdit, form, choice, onToggle }: {
   card: Card;
   current: boolean;
   viewedIndex: number | undefined;
@@ -83,6 +83,9 @@ export const DesktopCard = memo(function DesktopCard({ card, current, viewedInde
   onEdit: (id: LogId) => void;
   /** The edit form, while this card's log is being edited: it takes the card's place of reading. */
   form: ReactNode;
+  /** While logs are chosen to merge: a click ticks the card instead of making it current. */
+  choice: Choice | undefined;
+  onToggle: ((id: LogId) => void) | undefined;
 }) {
   const id = card.entry.log.id;
   const photos = card.photos;
@@ -97,14 +100,18 @@ export const DesktopCard = memo(function DesktopCard({ card, current, viewedInde
   // A click anywhere on the card makes it current, except on its photo controls, which act on the
   // photos alone, and on its buttons, which do their own thing.
   const onClick = (e: MouseEvent) => {
-    if (e.target instanceof Element && e.target.closest("button, .log-photos, .edit-form")) return;
-    onSelect(id);
+    if (e.target instanceof Element && e.target.closest("button, input, .log-photos, .edit-form")) return;
+    choose();
+  };
+  const choose = () => {
+    if (choice === undefined) onSelect(id);
+    else if (choice !== "dim") onToggle?.(id);
   };
 
   return (
     <article
       ref={self}
-      className={current ? "log-card current" : "log-card"}
+      className={`log-card${current ? " current" : ""}${choice === "dim" ? " merge-dim" : ""}`}
       data-log-id={id}
       aria-current={current ? "true" : undefined}
       style={current ? { outlineColor: dayColor(card.day.number) } : undefined}
@@ -112,7 +119,8 @@ export const DesktopCard = memo(function DesktopCard({ card, current, viewedInde
     >
       <Marks card={card} />
       <div className="card-head">
-        <button type="button" className="card-title" onClick={() => { onSelect(id); }}>{logTitle(card)}</button>
+        {choice !== undefined && choice !== "dim" && <ChoiceBox card={card} checked={choice === "on"} onToggle={onToggle} />}
+        <button type="button" className="card-title" onClick={choose}>{logTitle(card)}</button>
         {!form && edit !== "none" && <button type="button" className="edit-button" disabled={edit === "wait"} onClick={() => { onEdit(id); }}>Edit</button>}
       </div>
       {!form && (

@@ -2,9 +2,10 @@ import { useEffect, useLayoutEffect, useRef } from "react";
 
 /**
  * What can be open over the trip page, lowest first (spec/features/timeline.md, "Layout", the
- * paragraph on the back button): a phone's sheet, an edit form, the photo viewer.
+ * paragraph on the back button): a phone's sheet or the choosing of logs to merge, an edit form or
+ * a merge's confirmation, the photo viewer.
  */
-export type Layer = "sheet" | "form" | "viewer";
+export type Layer = "sheet" | "merge" | "form" | "confirm" | "viewer";
 
 /** How many layer entries sit above the trip's own entry in the history, as the current entry says. */
 function layerDepth(): number {
