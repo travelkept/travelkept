@@ -214,6 +214,9 @@ When an item is settled, remove it from here and record the outcome in that spec
   shifted (GCJ-02) coordinates in photos is unchecked. Google is not reachable there; a Chinese
   provider (Amap, Tianditu) would need the user's key and a datum conversion. Whether the hosted
   copy is reachable from mainland China is unchecked ([map.md](features/map.md), "Map provider").
+  "Open in maps" sends a `geo:` link in GPS coordinates, as the `geo:` standard says
+  ([photo-import.md](features/photo-import.md), "Name places"); whether Amap reads it as GPS's
+  or shows the pin a few hundred metres off is to be checked on a phone in China.
 - [ ] **If a free service stops or limits us.** OpenFreeMap, and later Photon and Overpass, are
   free and promise nothing; Photon and Overpass count use per app, not per user. What to move to:
   a self-hosted Protomaps or OpenFreeMap, a keyed provider the project pays for, or the user's own

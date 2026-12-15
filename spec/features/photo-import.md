@@ -304,7 +304,8 @@ Import ends by saying what happened, not with a silent result.
 
 Each group of the list offers the fix its rows need, one tap per row where one tap is enough
 (the user's decision on the prototype). None of it is offered in the read-only view or the demo,
-where the list is for reading, and all of it waits while the trip has work running.
+where the list is for reading, and all of it waits while the trip has work running, except "Open
+in maps" ("Name places"), which only opens a link and changes nothing in the trip.
 
 - **No place.** The group starts with "Group photos taken within": Off, 5 min or 30 min, the trip's
   gap for chaining photos that cannot be placed ("Placing photos"). Five minutes until the user
@@ -365,6 +366,18 @@ where the list is for reading, and all of it waits while the trip has work runni
     and what it learns is saved.
   - "Type a name" closes the list and opens the edit form of the place's first log, where "Rename
     <place>" names it ([timeline.md](timeline.md), "Editing a log").
+  - "Open in maps", beside "Type a name" on every row, with candidates or without, opens the
+    place's point in a map app, where the user reads what is there and comes back to "Type a
+    name" (the user's decision, December 2026, after a trip to Shanghai where lookups and the
+    assistant often could not name a place). In the Android app it is a `geo:` link to the point
+    (`geo:<lat>,<lng>?q=<lat>,<lng>`), so Android offers the phone's map apps (Google Maps, Amap,
+    …) ([platform.md](../platform.md), "The Android app"); in a browser it opens Google Maps at the
+    point in a new tab (`https://www.google.com/maps/search/?api=1&query=<lat>,<lng>`), which is
+    not reachable in mainland China ([open-questions.md](../open-questions.md), "Trips in mainland
+    China"). Either way the point is the place's own, in GPS coordinates (WGS-84) to six decimals,
+    and the list stays as it was. It is a link the user follows: the app sends nothing by itself,
+    and the map app or site learns the point and nothing else from the trip. It changes nothing
+    in the trip, so it does not wait for work running on the trip.
   - The group offers "Name places with an assistant" for all its rows, with candidates or without
     ("Naming places with an assistant").
 
