@@ -55,7 +55,9 @@ visit").
   does not appear on the map. A log without a place may instead have a place to find: a name, and
   an area, of a place whose point is not known yet ([map.md](features/map.md), "Places without a
   point").
-- Has an optional description and zero or more photos.
+- Has an optional title of its own, shown instead of its place's name
+  ([timeline.md](features/timeline.md), "Logs in the timeline"), an optional description, and
+  zero or more photos.
 - Its day in the timeline is derived from its time read in its own zone, never stored
   separately. The trip's home zone only fills in a zone the log's time does not carry (see
   "Time").
@@ -102,7 +104,8 @@ Times are the backbone of the timeline, and the messiest input the app receives.
 - A place or log belongs to exactly one trip.
 - Any value the app inferred (place from coordinates, time zone, day) can be changed by the user
   and, once changed, is never re-inferred. A log records that the user set its time, set or
-  confirmed its place, or moved its photos, so no later import or regrouping undoes it.
+  confirmed its place, or moved its photos, so no later import or regrouping undoes it; a log the
+  user gave a description or a title is theirs too, and no import takes its photos.
 - Logs already in a trip are never merged on their own; the user merges logs one after another
   by hand, choosing which place the merged log keeps when they were at more than one, and the merged log counts as one whose photos the user moved
   ([timeline.md](features/timeline.md), "Merging logs").

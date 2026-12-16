@@ -403,6 +403,14 @@ describe("applyFoundPoints", () => {
     }
   });
 
+  // spec/features/timeline.md, "Logs in the timeline": a log's own title stays when it gets a place.
+  it("keeps the title of its own of a log of the row", () => {
+    const titled = { ...trip, logs: trip.logs.map((l) => (l.id === "kissa-again" ? { ...l, title: "Second coffee" } : l)) };
+    const after = applyFoundPoints(titled, [kissaAt], newIds);
+    expect(logIn(after, "kissa-again")).toMatchObject({ placeId: "found-0", title: "Second coffee" });
+    expect(logIn(after, "kissa")).not.toHaveProperty("title");
+  });
+
   it("leaves rows not accepted, and every other log and photo, as they were", () => {
     const after = applyFoundPoints(trip, [kissaAt], newIds);
     for (const id of ["station", "stall", "shop", "note"]) expect(logIn(after, id)).toEqual(logIn(trip, id));

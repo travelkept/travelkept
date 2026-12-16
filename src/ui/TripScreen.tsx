@@ -3,7 +3,7 @@ import { canMerge, localDate, mergeCheck, mergeLogs, mergePlaces, mergeSpread, r
 import type { ReadPhoto } from "../providers";
 import { DesktopCard, LargePhoto } from "./DesktopCard";
 import type { DroppedItem } from "./dropped-files";
-import { hasChanges as draftHasChanges, pickedChoice, pixelsToWrite, startDraft, logEditOf, withPlace, type Draft } from "./edit-draft";
+import { draftPlaceholder, hasChanges as draftHasChanges, pickedChoice, pixelsToWrite, startDraft, logEditOf, withPlace, type Draft } from "./edit-draft";
 import type { ErrorReport } from "./ErrorNotice";
 import { useBackLayers, type Layer, type PageLayer } from "./history-layers";
 import { LogEditForm } from "./LogEditForm";
@@ -585,6 +585,12 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
       .sort((a, b) => a.i - b.i)
       .map(({ c }) => ({ id: c.entry.log.id, title: logTitle(c), date: formatDate(localDate(c.entry.log.time)), times: cardTimes(c), photos: c.photos.length }));
   }, [cards, editingCard]);
+  // While the form is open the log is called what is typed in it (spec/features/timeline.md, "Editing a log", "Title").
+  // A title cleared in the form gives back what the log will be called without one; an untitled log keeps the name it
+  // has, so a place changed in the form does not rename the open sheet.
+  const typed = editing?.draft.title.trim();
+  const cleared = editing && editingCard?.entry.log.title !== undefined && edit ? draftPlaceholder(editing.draft, editingCard.entry.log, edit.contents) : undefined;
+  const heading = typed || cleared;
   const form = editing && editingCard && edit && (
     <LogEditForm
       card={editingCard}
@@ -762,7 +768,7 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
                   const id = card.entry.log.id;
                   const choice: Choice | undefined = !merging ? undefined : !mergeable.has(id) ? "dim" : chosenIds.includes(id) ? "on" : "off";
                   return isList
-                    ? <DesktopCard key={id} card={card} current={id === currentId} viewedIndex={id === viewing?.id ? viewedIndex : undefined} onSelect={select} onView={view} edit={editState} onEdit={startEdit} form={id === editing?.id ? form : undefined} choice={choice} onToggle={toggleChoice} />
+                    ? <DesktopCard key={id} card={card} current={id === currentId} viewedIndex={id === viewing?.id ? viewedIndex : undefined} onSelect={select} onView={view} edit={editState} onEdit={startEdit} form={id === editing?.id ? form : undefined} heading={id === editing?.id ? heading : undefined} choice={choice} onToggle={toggleChoice} />
                     : <LogCard key={id} card={card} current={id === currentId} choice={choice} onToggle={toggleChoice} onOpen={() => { setOpenId(id); select(id); }} />;
                 })}
             </div>
@@ -804,7 +810,7 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
           card={open}
           edit={editState}
           onEdit={() => { startEdit(open.entry.log.id); }}
-          form={editing?.id === open.entry.log.id ? { node: form, saving, canSave, onSave: () => { void save(); }, onCancel: endEdit } : undefined}
+          form={editing?.id === open.entry.log.id ? { node: form, heading, saving, canSave, onSave: () => { void save(); }, onCancel: endEdit } : undefined}
           viewedIndex={open.entry.log.id === viewing?.id ? viewedIndex : undefined}
           onView={(index) => { view(open.entry.log.id, index); }}
           onClose={() => { setOpenId(undefined); }}
@@ -934,7 +940,7 @@ function LogSheet({ card, edit, onEdit, form, viewedIndex, onView, onClose }: {
   edit: EditState;
   onEdit: () => void;
   /** The open edit form and what its Save and Cancel do, in the sheet's head in place of Close. */
-  form: { node: ReactNode; saving: boolean; canSave: boolean; onSave: () => void; onCancel: () => void } | undefined;
+  form: { node: ReactNode; heading: string | undefined; saving: boolean; canSave: boolean; onSave: () => void; onCancel: () => void } | undefined;
   /** The photo the viewer shows while it is open on this log, which the sheet follows. */
   viewedIndex: number | undefined;
   /** Opens the viewer on the photo shown. */
@@ -974,7 +980,7 @@ function LogSheet({ card, edit, onEdit, form, viewedIndex, onView, onClose }: {
         )}
         <div className="sheet-head">
           <div>
-            <h2 id={titleId}>{logTitle(card)}</h2>
+            <h2 id={titleId}>{form?.heading ?? logTitle(card)}</h2>
             <p className="when">
               {`${cardTimes(card)} · ${formatDate(card.day.date, card.entry.dateShift)}${estimated ? ` · ${estimated}` : ""}`}
               <NoPoint card={card} />

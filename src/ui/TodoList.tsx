@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useState } from "react";
 import type { PhotoLocations } from "../platform";
-import { isCloseEnough, placeChoices, timeline, type Log, type LogId, type Photo, type PhotoId, type Place, type PlaceChoice, type PlaceId, type ToFindRow, type TodoReason, type TripContents } from "../domain";
+import { countsForNaming, isCloseEnough, placeChoices, timeline, type Log, type LogId, type Photo, type PhotoId, type Place, type PlaceChoice, type PlaceId, type ToFindRow, type TodoReason, type TripContents } from "../domain";
 import type { CameraRow } from "./camera-rows";
 import { dayColor, formatDate, formatTime, formatTimes, plural } from "./format";
 import { gapHint, gapOptions } from "./gap-options";
@@ -104,12 +104,12 @@ export function addsTodo(logs: readonly Log[], photos: readonly Photo[], isNew: 
 }
 
 /**
- * Whether a log is at a place to name and holds photos: only such logs count for a place's row, are
+ * Whether a log is at a place to name, holds photos and has no title of its own: only such logs count for a place's row, are
  * marked, and have their photos counted (spec/features/photo-import.md, "Dealing with the to-do
  * list", "Name places"). A log written by hand there never is.
  */
 const atPlaceToName = (log: Log, toName: ReadonlySet<PlaceId>, photos: PhotosByLog) =>
-  log.placeId !== undefined && toName.has(log.placeId) && (photos[log.id]?.length ?? 0) > 0;
+  log.placeId !== undefined && toName.has(log.placeId) && countsForNaming(log, (photos[log.id]?.length ?? 0) > 0);
 
 /**
  * How many photos `logs` put on the list: counts of things to do count photos
@@ -178,7 +178,7 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
   const left = todoLeft(logs, photos, toNameIds, cameraPhotoIds);
   // One row per place, with the photos of every log at it and its first visit's day and time.
   const nameRows = toName.flatMap((place) => {
-    const visits = rows.filter((r) => r.log.placeId === place.id && (photos[r.log.id]?.length ?? 0) > 0);
+    const visits = rows.filter((r) => r.log.placeId === place.id && countsForNaming(r.log, (photos[r.log.id]?.length ?? 0) > 0));
     const [first] = visits;
     if (!first) return [];
     const shown = visits.flatMap((r) => photos[r.log.id] ?? []).sort((a, b) => a.time.instant - b.time.instant);

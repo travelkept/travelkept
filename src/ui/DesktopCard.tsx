@@ -72,7 +72,7 @@ export function PhotoSteps({ photos, index, onShow }: { photos: readonly ShownPh
  * re-renders that card alone; it is memoized for the same reason, since a trip can hold many.
  * `viewedIndex` is the photo the viewer shows while it is open on this log, which the card follows.
  */
-export const DesktopCard = memo(function DesktopCard({ card, current, viewedIndex, onSelect, onView, edit, onEdit, form, choice, onToggle }: {
+export const DesktopCard = memo(function DesktopCard({ card, current, viewedIndex, onSelect, onView, edit, onEdit, form, heading, choice, onToggle }: {
   card: Card;
   current: boolean;
   viewedIndex: number | undefined;
@@ -83,6 +83,8 @@ export const DesktopCard = memo(function DesktopCard({ card, current, viewedInde
   onEdit: (id: LogId) => void;
   /** The edit form, while this card's log is being edited: it takes the card's place of reading. */
   form: ReactNode;
+  /** What the card is called while its form is open: the title typed in it. */
+  heading: string | undefined;
   /** While logs are chosen to merge: a click ticks the card instead of making it current. */
   choice: Choice | undefined;
   onToggle: ((id: LogId) => void) | undefined;
@@ -120,7 +122,7 @@ export const DesktopCard = memo(function DesktopCard({ card, current, viewedInde
       <Marks card={card} />
       <div className="card-head">
         {choice !== undefined && choice !== "dim" && <ChoiceBox card={card} checked={choice === "on"} onToggle={onToggle} />}
-        <button type="button" className="card-title" onClick={choose}>{logTitle(card)}</button>
+        <button type="button" className="card-title" onClick={choose}>{heading ?? logTitle(card)}</button>
         {!form && edit !== "none" && <button type="button" className="edit-button" disabled={edit === "wait"} onClick={() => { onEdit(id); }}>Edit</button>}
       </div>
       {!form && (

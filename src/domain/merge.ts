@@ -82,6 +82,7 @@ export function mergeLogs(contents: TripContents, ids: readonly LogId[], keep?: 
   if (placeId === undefined || !offered.some((x) => x.place.id === placeId)) throw new Error("That place is not one of the chosen logs' places");
   const userSet = chosen.find((l) => l.timeSetByUser === true);
 
+  const title = chosen.find((l) => l.title !== undefined)?.title;
   const description = chosen.map((l) => l.description ?? "").filter((d) => d !== "").join("\n\n");
   // A time the user set is not doubted, and the earliest log's doubt is the merged time's; a later
   // log's doubt was about its own time, which is gone.
@@ -98,6 +99,7 @@ export function mergeLogs(contents: TripContents, ids: readonly LogId[], keep?: 
     createdAt: earliest.createdAt,
     placeId,
     time: (userSet ?? earliest).time,
+    ...(title !== undefined ? { title } : {}),
     ...(description !== "" ? { description } : {}),
     ...(todo.length > 0 ? { todo } : {}),
     ...(userSet ? { timeSetByUser: true as const } : {}),

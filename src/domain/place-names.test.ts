@@ -285,6 +285,77 @@ describe("placesToName", () => {
   });
 });
 
+// "Name places": "Only logs holding photos and without a title of their own count ... when every
+// log at it has its own title, it leaves "Name places" and the count. A place with some of its logs
+// untitled stays, for those logs." (the user's decision, December 2026).
+describe("placesToName and logs with a title of their own", () => {
+  const metro = place("metro");
+  const lane = place("lane", { ...spotB, candidates: [station, cafe] });
+
+  it("does not list an unnamed place whose only log holding photos has a title", () => {
+    const contents = trip([metro], [log("ride", 9, { placeId: metro.id, title: "捷運上" })], [photo("ride", 9)]);
+    expect(placesToName(contents)).toEqual([]);
+  });
+
+  it("does not list an unnamed place, with candidates, whose every log holding photos has a title", () => {
+    const contents = trip(
+      [lane],
+      [log("noodles", 12, { placeId: lane.id, title: "Noodle stall" }), log("again", 15, { placeId: lane.id, title: "Back for more" })],
+      [photo("noodles", 12), photo("again", 15)],
+    );
+    expect(placesToName(contents)).toEqual([]);
+  });
+
+  it("lists a place while one log holding photos there has no title", () => {
+    const contents = trip(
+      [lane],
+      [log("noodles", 12, { placeId: lane.id, title: "Noodle stall" }), log("again", 15, { placeId: lane.id })],
+      [photo("noodles", 12), photo("again", 15)],
+    );
+    expect(ids(placesToName(contents))).toEqual(["lane"]);
+  });
+
+  it("does not keep a place on the list for an untitled log without photos beside titled ones", () => {
+    const contents = trip(
+      [metro],
+      [log("ride", 9, { placeId: metro.id, title: "捷運上" }), log("note", 10, { placeId: metro.id, description: "Crowded" })],
+      [photo("ride", 9)],
+    );
+    expect(placesToName(contents)).toEqual([]);
+  });
+
+  it("orders by the first untitled visit holding photos, not a titled one before it", () => {
+    // lane's first visit, at 8, has a title; its untitled one is at 11, after metro's at 10.
+    const contents = trip(
+      [lane, metro],
+      [log("noodles", 8, { placeId: lane.id, title: "Noodle stall" }), log("ride", 10, { placeId: metro.id }), log("again", 11, { placeId: lane.id })],
+      [photo("noodles", 8), photo("ride", 10), photo("again", 11)],
+    );
+    expect(ids(placesToName(contents))).toEqual(["metro", "lane"]);
+  });
+
+  it("lists the place again once its titled log's title is cleared", () => {
+    const contents = trip([metro], [log("ride", 9, { placeId: metro.id, title: "捷運上" })], [photo("ride", 9)]);
+    const cleared = editLog(contents, { logId: "ride" as LogId, time: { kind: "kept" }, place: { kind: "kept" }, title: "", moves: [] }, { newPlace: () => "np" as PlaceId, newLog: () => "nl" as LogId }, 9_000);
+    expect(ids(placesToName(cleared))).toEqual(["metro"]);
+  });
+
+  it("over any titles: lists exactly the unnamed places with an untitled log holding photos", () => {
+    const places = [metro, lane, place("named", { lat: 25.1, lng: 121.6, name: "Garden" })];
+    fc.assert(
+      fc.property(
+        fc.array(fc.record({ at: fc.constantFrom(0, 1, 2), titled: fc.boolean(), photos: fc.boolean() }), { maxLength: 8 }),
+        (specs) => {
+          const logs = specs.map((s, i) => { const at = places[s.at]; return log(`l${String(i)}`, 8 + i, { ...(at && { placeId: at.id }), ...(s.titled ? { title: `Title ${String(i)}` } : {}) }); });
+          const photos = specs.flatMap((s, i) => (s.photos ? [photo(`l${String(i)}`, 8 + i)] : []));
+          const expected = places.filter((p) => p.name === undefined && specs.some((s) => places[s.at] === p && s.photos && !s.titled));
+          expect(ids(placesToName(trip(places, logs, photos))).sort()).toEqual(ids(expected).sort());
+        },
+      ),
+    );
+  });
+});
+
 describe("placesMadeBy", () => {
   const reading = (hash: string, hour: number, spot: { lat: number; lng: number }): PhotoReading => ({
     contentHash: hash.repeat(64),
@@ -675,6 +746,18 @@ describe("nameRows", () => {
 
   it("is empty when every place has a name", () => {
     expect(nameRows(trip([garden], [log("lunch", 12, { placeId: garden.id })], [photo("lunch", 12)]))).toEqual([]);
+  });
+
+  // "Name places": untitled logs "give the row its photos and first visit"; a place whose every
+  // log has its own title is not on the list.
+  it("gives the first untitled visit holding photos as the row's time, not a titled one before it", () => {
+    const titledFirst = { ...naming, logs: naming.logs.map((l) => (l.id === "lane-1" ? { ...l, title: "Silk shop" } : l)) };
+    expect(nameRows(titledFirst).find((r) => r.id === "lane")?.first).toEqual(at(15, 0, 1));
+  });
+
+  it("leaves out a place whose every log holding photos has a title", () => {
+    const allTitled = { ...naming, logs: naming.logs.map((l) => (l.id === "lane-1" || l.id === "lane-2" ? { ...l, title: `Lane ${l.id}` } : l)) };
+    expect(nameRows(allTitled).map((r) => r.id)).toEqual(["corner", "dropped"]);
   });
 });
 

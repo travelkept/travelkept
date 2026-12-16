@@ -88,6 +88,7 @@ export function writeTripFile({ contents, unknown }: TripFile): string {
       ...(l.placeId !== undefined && { placeId: l.placeId }),
       // A log has a place or a place to find, never both (spec/concepts.md, "Invariants").
       ...(l.placeId === undefined && l.toFind && { toFind: { ...extra(`log:${l.id}.toFind`), name: l.toFind.name, ...text("area", l.toFind.area) } }),
+      ...text("title", l.title?.trim() ? l.title : undefined),
       ...text("description", l.description),
       ...(l.timeSetByUser && { timeSetByUser: true }),
       ...(l.placeSetByUser && { placeSetByUser: true }),
@@ -225,10 +226,13 @@ class Reader {
 
     const logs = list(file.logs, "logs", (o, at): Log => {
       const logId = id(o, at);
-      this.keep(`log:${logId}`, o, ["id", "time", "createdAt", "placeId", "toFind", "description", "todo", "timeSetByUser", "placeSetByUser", "photosSetByUser"]);
+      this.keep(`log:${logId}`, o, ["id", "time", "createdAt", "placeId", "toFind", "title", "description", "todo", "timeSetByUser", "placeSetByUser", "photosSetByUser"]);
       const placeId = o.placeId === undefined ? undefined : id(o, at, "placeId");
       if (placeId !== undefined && !placeIds.has(placeId)) throw new Invalid(`${at}.placeId: no place "${placeId}"`);
       const toFind = this.toFind(o.toFind, `${at}.toFind`, `log:${logId}.toFind`, placeId !== undefined);
+      const rawTitle = text(o, "title", at);
+      // A title of spaces only is no title (spec/trip-format.md, "Empty text is no text").
+      const title = rawTitle?.trim() ? rawTitle : undefined;
       const description = text(o, "description", at);
       const todo = this.todo(o, at, `log:${logId}.values`);
       const [timeSetByUser, placeSetByUser, photosSetByUser] = ["timeSetByUser", "placeSetByUser", "photosSetByUser"].map((k) => setByUser(o, k, at));
@@ -239,6 +243,7 @@ class Reader {
         createdAt: instant(o.createdAt, `${at}.createdAt`),
         ...(placeId !== undefined && { placeId: placeId as PlaceId }),
         ...(toFind !== undefined && { toFind }),
+        ...(title !== undefined && { title }),
         ...(description !== undefined && { description }),
         ...(todo !== undefined && { todo }),
         ...(timeSetByUser && { timeSetByUser }),

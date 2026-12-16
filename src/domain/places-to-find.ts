@@ -206,7 +206,7 @@ export function applyFoundPoints(
 
 function placed(log: Log, placeId: PlaceId, zone: Zone | undefined): Log {
   // Built field by field so the place to find and the "no place" reason are left behind.
-  const { id, tripId, createdAt, description, timeSetByUser, photosSetByUser } = log;
+  const { id, tripId, createdAt, title, description, timeSetByUser, photosSetByUser } = log;
   const left = log.todo?.filter((r) => r !== "no-place");
   const time: LocalTime =
     zone && log.time.zoneSource === "trip"
@@ -218,6 +218,7 @@ function placed(log: Log, placeId: PlaceId, zone: Zone | undefined): Log {
     time,
     createdAt,
     placeId,
+    ...(title !== undefined && { title }),
     ...(description !== undefined && { description }),
     ...(left && left.length > 0 && { todo: left }),
     ...(timeSetByUser && { timeSetByUser }),

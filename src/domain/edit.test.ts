@@ -567,6 +567,8 @@ describe("regroupUnplaced", () => {
     ["split or had photos moved", { photosSetByUser: true }],
     ["timed", { timeSetByUser: true }],
     ["written on", { description: "Train" }],
+    // photo-import.md, "Later imports fill in, never undo": a log with a title is the user's too.
+    ["gave a title", { title: "Ferry" }],
   ])("leaves a row the user %s as it is", (_, fields) => {
     const u3 = hashLog(unplaced, "u3") ?? "";
     const dealt = withLog(u3, fields, unplaced);
@@ -1151,6 +1153,84 @@ describe("a log with a place to find", () => {
           expect(after.logs.filter((l) => l.placeId !== undefined && l.toFind !== undefined)).toEqual([]);
         },
       ),
+    );
+  });
+});
+
+// ---- A log's own title: spec/features/timeline.md, "Editing a log" ("Title": "An empty or blank
+// title is no title, and a title is kept as typed otherwise, spaces at its ends aside"; "Photos": a
+// new log made by Move "has no title of its own"); spec/concepts.md, "Log". What a user sees of it
+// is in tests/e2e/both-log-title.spec.ts.
+describe("a log's own title", () => {
+  const titled = withLog("burst", { title: "捷運上" });
+
+  it("writes the title typed", () => {
+    expect(logIn(edited("morning", { title: "Breakfast walk" }), "morning").title).toBe("Breakfast walk");
+  });
+
+  it("keeps the title as typed apart from spaces at its ends", () => {
+    expect(logIn(edited("morning", { title: "  Deer  park \n" }), "morning").title).toBe("Deer  park");
+  });
+
+  it.each([
+    ["an empty title", ""],
+    ["a title of spaces only", "   "],
+  ])("removes the title for %s", (_, title) => {
+    expect(logIn(edited("burst", { title }, titled), "burst")).not.toHaveProperty("title");
+  });
+
+  it("writes no title for a blank one on a log without a title", () => {
+    expect(logIn(edited("morning", { title: " " }), "morning")).not.toHaveProperty("title");
+  });
+
+  it("leaves the title as it was when the form saves no title", () => {
+    expect(logIn(edited("burst", { description: "Red line" }, titled), "burst").title).toBe("捷運上");
+    expect(logIn(edited("burst", { place: { kind: "existing", id: shop.id } }, titled), "burst").title).toBe("捷運上");
+  });
+
+  // sync.md, "Conflicts": edits change only the items they are about.
+  it("changes only the log edited", () => {
+    const after = edited("morning", { title: "Breakfast walk" });
+    expect(others(after, ["morning"])).toEqual(others(trip, ["morning"]));
+    expect(after.photos).toEqual(trip.photos);
+    expect(after.places).toEqual(trip.places);
+  });
+
+  it("gives no title to a new log split off from a titled log, which keeps its own", () => {
+    const after = edited("burst", { moves: [{ photoIds: pids("b2"), to: { kind: "new" } }] }, titled);
+    expect(logIn(after, "new-log-1")).not.toHaveProperty("title");
+    expect(logIn(after, "burst").title).toBe("捷運上");
+  });
+
+  it("gives no title to a new log split off in the same edit that gave the log its title", () => {
+    const after = edited("morning", { title: "Breakfast walk", moves: [{ photoIds: pids("m3"), to: { kind: "new" } }] });
+    expect(logIn(after, "new-log-1")).not.toHaveProperty("title");
+    expect(logIn(after, "morning").title).toBe("Breakfast walk");
+  });
+
+  it("keeps the title of a log photos move into or out of", () => {
+    const lunch = withLog("lunch", { title: "Picnic" });
+    const after = edited("morning", { moves: [{ photoIds: pids("m3"), to: { kind: "log", id: "lunch" as LogId } }] }, lunch);
+    expect(logIn(after, "lunch").title).toBe("Picnic");
+    const out = edited("lunch", { moves: [{ photoIds: pids("l2"), to: { kind: "new" } }] }, lunch);
+    expect(logIn(out, "lunch").title).toBe("Picnic");
+  });
+
+  // photo-import.md, "Dealing with the to-do list", "No place": giving the log a place keeps what
+  // the user wrote on it.
+  it("keeps the title when the to-do list gives the log a place", () => {
+    expect(logIn(placeLog(titled, "burst" as LogId, { kind: "point", lat: 34.75, lng: 135.9 }, "picked" as PlaceId), "burst").title).toBe("捷運上");
+    expect(logIn(placeLog(titled, "burst" as LogId, { kind: "existing", id: shop.id }, "picked" as PlaceId), "burst").title).toBe("捷運上");
+  });
+
+  it("over any title typed: keeps it trimmed, or none when it is blank", () => {
+    fc.assert(
+      fc.property(fc.oneof(fc.string(), fc.stringMatching(/^[ \t\n]*$/), fc.string().map((s) => `  ${s} `)), (title) => {
+        const after = logIn(edited("burst", { title }, titled), "burst");
+        const kept = title.trim();
+        if (kept === "") expect(after).not.toHaveProperty("title");
+        else expect(after.title).toBe(kept);
+      }),
     );
   });
 });

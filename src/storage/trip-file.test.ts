@@ -613,6 +613,70 @@ describe("a log's place to find", () => {
   });
 });
 
+// spec/trip-format.md, "trip.json": a log has "its own title if any"; "Empty text is no text. An
+// empty name, title or description is not written, and reads as absent; so does a title of spaces
+// only." spec/features/timeline.md, "Logs in the timeline".
+describe("a log's own title", () => {
+  const titledLog = { ...(contents.logs[0] as TripContents["logs"][number]), title: "捷運上" };
+  const titled: TripContents = { ...contents, logs: [titledLog, contents.logs[1] as TripContents["logs"][number]] };
+  const titledFile: TripFile = { contents: titled, unknown: new Map() };
+  const written = () => JSON.parse(writeTripFile(titledFile)) as Json;
+  const readLog = (result: ReturnType<typeof readTripFile>, i: number) => {
+    if (!result.ok) throw new Error(result.detail);
+    return result.file.contents.logs[i];
+  };
+  /** Writes the titled trip, lets `edit` change the JSON, and reads it back. */
+  function roundTripTitled(edit: (json: Json) => void) {
+    const json = written();
+    edit(json);
+    return readTripFile(JSON.stringify(json));
+  }
+
+  it("is written with the log and read back", () => {
+    expect(first(written(), "logs").title).toBe("捷運上");
+    expect(readTripFile(writeTripFile(titledFile))).toEqual({ ok: true, file: titledFile });
+  });
+
+  it("is not written for a log without one", () => {
+    expect((written().logs as Json[])[1]).not.toHaveProperty("title");
+  });
+
+  it("reads a log an older app wrote, with no title, as having none", () => {
+    const read = roundTrip();
+    if (!read.ok) throw new Error(read.detail);
+    for (const log of read.file.contents.logs) expect(log).not.toHaveProperty("title");
+  });
+
+  it.each([
+    ["empty", ""],
+    ["of spaces only", "  "],
+  ])("is not written when %s", (_, title) => {
+    const empty = { ...contents, logs: [{ ...contents.logs[0], title }] } as TripContents;
+    expect(writeTripFile({ contents: empty, unknown: new Map() })).not.toContain('"title"');
+  });
+
+  it.each([
+    ["an empty title", ""],
+    ["a title of spaces only", "   "],
+  ])("reads %s as none", (_, title) => {
+    expect(readLog(roundTripTitled((j) => Object.assign(first(j, "logs"), { title })), 0)).not.toHaveProperty("title");
+  });
+
+  it("reads a title with words as written", () => {
+    expect(readLog(roundTripTitled((j) => Object.assign(first(j, "logs"), { title: "On the Red line" })), 0)?.title).toBe("On the Red line");
+  });
+
+  // "Changing the format": fields the app does not know are kept. A title is one it knows, so a
+  // title the user removed is gone when the trip is written back, not kept as an unknown field.
+  it("is read as the log's own, so a title removed is not written back", () => {
+    const read = roundTrip((j) => Object.assign(first(j, "logs"), { title: "捷運上" }));
+    if (!read.ok) throw new Error(read.detail);
+    const logs = read.file.contents.logs.map((l) => Object.fromEntries(Object.entries(l).filter(([k]) => k !== "title")) as typeof l);
+    const again = JSON.parse(writeTripFile({ ...read.file, contents: { ...read.file.contents, logs } })) as Json;
+    expect(first(again, "logs")).not.toHaveProperty("title");
+  });
+});
+
 describe("photo file names", () => {
   it("start with the local time and end with the start of the hash", () => {
     expect(photoBaseName(photo)).toBe("2026-10-22_13-21-19_3f9a1c2e04d7");
@@ -663,6 +727,7 @@ const tripContents: fc.Arbitrary<TripContents> = fc
         time,
         createdAt: time.map((t) => t.instant),
         description: fc.option(fc.string(), { nil: undefined }),
+        title: fc.option(fc.string(), { nil: undefined }),
         placeIndex: fc.nat(),
         toFind: fc.option(fc.record({ name: fc.stringMatching(/^[A-Za-z](?:[A-Za-z ]{0,9}[A-Za-z])?$/), area: fc.option(fc.stringMatching(/^[A-Za-z](?:[A-Za-z ]{0,9}[A-Za-z])?$/), { nil: undefined }) }), { nil: undefined }),
         todo: fc.option(fc.subarray(["no-place" as const, "time-from-file" as const], { minLength: 1 }), { nil: undefined }),
@@ -688,7 +753,7 @@ const tripContents: fc.Arbitrary<TripContents> = fc
   .map(({ name, homeZone, unplacedGapMinutes, places, logs, photos }) => ({
     trip: { id: tripId, name, homeZone, ...(unplacedGapMinutes !== undefined && { unplacedGapMinutes }) },
     places: places.map(({ name: placeName, ...p }) => ({ ...p, id: p.id as PlaceId, tripId, ...(placeName !== undefined && { name: placeName }) })),
-    logs: logs.map(({ placeIndex, description, toFind, todo, timeSetByUser, placeSetByUser, photosSetByUser, ...l }) => {
+    logs: logs.map(({ placeIndex, description, title, toFind, todo, timeSetByUser, placeSetByUser, photosSetByUser, ...l }) => {
       const place = places.length > 0 ? places[placeIndex % places.length] : undefined;
       return {
         ...l,
@@ -698,6 +763,7 @@ const tripContents: fc.Arbitrary<TripContents> = fc
         // A log has a place or a place to find, never both (spec/concepts.md, "Invariants").
         ...(!place && toFind && { toFind: { name: toFind.name, ...(toFind.area !== undefined && { area: toFind.area }) } }),
         ...(description !== undefined && { description }),
+        ...(title !== undefined && { title }),
         ...(todo !== undefined && { todo }),
         ...(timeSetByUser && { timeSetByUser: true as const }),
         ...(placeSetByUser && place && { placeSetByUser: true as const }),

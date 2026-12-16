@@ -1,6 +1,6 @@
 import { localDate, type Log, type Photo, type Place, type PlaceId } from "../domain";
 import { formatDate, formatTime, plural } from "./format";
-import { placeName } from "./log-parts";
+import { placeName, titleOf } from "./log-parts";
 import { Dialog } from "./TripDialogs";
 
 /** The bar over the timeline while logs are chosen to merge (spec/features/timeline.md, "Merging logs"). */
@@ -72,7 +72,7 @@ export function MergeConfirm({ count, log, place, photos, choices, keep, onKeep,
       {apart !== undefined && <p className="merge-note">{apart}</p>}
       {nameGoes !== undefined && <p className="merge-note">{nameGoes}</p>}
       <div className="merge-result">
-        <strong>{placeName(place)}</strong>
+        <strong>{titleOf(log, place)}</strong>
         <span>
           {`${formatDate(localDate(log.time))} · ${formatTime({ time: log.time })}`}
           {log.timeSetByUser === true && <span className="set-by-you">set by you</span>}

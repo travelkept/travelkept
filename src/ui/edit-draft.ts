@@ -17,6 +17,8 @@ export interface Draft {
   place: LogEdit["place"];
   /** A new name for the place the log will be at. */
   placeName?: { name: string | undefined };
+  /** The log's own title as typed; blank is no title. */
+  title: string;
   description: string;
   moves: LogEdit["moves"];
   /** Photos chosen to add, each once, with what Save will do with it. */
@@ -47,7 +49,7 @@ export interface RejectedFile {
 }
 
 export function startDraft(log: Log): Draft {
-  return { ...inputsAt(log.time.instant, log.time.zone), timeMode: "kept", place: { kind: "kept" }, description: log.description ?? "", moves: [], added: [], rejected: [], reading: 0 };
+  return { ...inputsAt(log.time.instant, log.time.zone), timeMode: "kept", place: { kind: "kept" }, title: log.title ?? "", description: log.description ?? "", moves: [], added: [], rejected: [], reading: 0 };
 }
 
 /**
@@ -92,7 +94,7 @@ export const timeIsSet = (draft: Draft, log: Log): boolean => draft.timeMode ===
 
 /** The draft with another place; a rename of the place left no longer applies. */
 export function withPlace(draft: Draft, place: Draft["place"]): Draft {
-  return { date: draft.date, time: draft.time, timeMode: draft.timeMode, place, description: draft.description, moves: draft.moves, added: draft.added, rejected: draft.rejected, reading: draft.reading };
+  return { date: draft.date, time: draft.time, timeMode: draft.timeMode, place, title: draft.title, description: draft.description, moves: draft.moves, added: draft.added, rejected: draft.rejected, reading: draft.reading };
 }
 
 /**
@@ -108,6 +110,7 @@ export function hasChanges(draft: Draft, log: Log): boolean {
     draft.timeMode !== "kept" ||
     draft.place.kind !== "kept" ||
     draft.placeName !== undefined ||
+    draft.title.trim() !== start.title.trim() ||
     draft.description !== start.description ||
     draft.moves.length > 0 ||
     draft.added.length > 0 ||
@@ -129,7 +132,7 @@ export function logEditOf(draft: Draft, log: Log): LogEdit | undefined {
     if (instant === undefined) return undefined;
     time = { kind: "user", time: { instant, zone: log.time.zone, zoneSource: log.time.zoneSource } };
   } else time = { kind: draft.timeMode };
-  return { logId: log.id, time, place: draft.place, ...(draft.placeName && { placeName: draft.placeName }), description: draft.description, moves: draft.moves, add: draft.added.filter((a) => a.fate.kind !== "refused").map((a) => a.reading) };
+  return { logId: log.id, time, place: draft.place, ...(draft.placeName && { placeName: draft.placeName }), title: draft.title, description: draft.description, moves: draft.moves, add: draft.added.filter((a) => a.fate.kind !== "refused").map((a) => a.reading) };
 }
 
 /** The place the log will be at once the draft is saved, as the form names it. */
@@ -169,4 +172,10 @@ export function pickedChoice(contents: TripContents, picked: Picked): PlaceChoic
   if (picked.kind === "place") return { kind: "existing", id: picked.id };
   const near = placeAtPoint(contents, picked);
   return near ? { kind: "existing", id: near.id } : picked;
+}
+
+/** The title the log would have without one, at the place the draft leaves it at (the Title field's placeholder). */
+export function draftPlaceholder(draft: Draft, log: Log, contents: TripContents): string {
+  const place = draftPlace(draft, log, contents);
+  return place.name ?? place.toFind?.name ?? "Note";
 }

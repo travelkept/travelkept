@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { awaitsName, cardTimeRange, type Day, type EstimateKind, type Entry, type LogId, type Place } from "../domain";
+import { awaitsName, countsForNaming, cardTimeRange, type Day, type EstimateKind, type Entry, type Log, type LogId, type Place } from "../domain";
 import { formatDate, formatTime, formatTimes } from "./format";
 import { coverIndex, type ShownPhoto } from "./shown-photos";
 
@@ -40,10 +40,13 @@ export function placeName(place: Place | undefined): string {
 }
 
 /**
- * What a log is called: its place's name, the name of its place to find, or "Note"
- * (spec/features/map.md, "Places without a point").
+ * What a log is called: its own title when it has one, else its place's name, the name of its place
+ * to find, or "Note" (spec/features/timeline.md, "Logs in the timeline"). The one place this is worked out.
  */
-export const logTitle = (card: Card): string => (card.place ? placeName(card.place) : (card.entry.log.toFind?.name ?? placeName(undefined)));
+export const titleOf = (log: Log, place: Place | undefined): string => log.title ?? (place ? placeName(place) : (log.toFind?.name ?? placeName(undefined)));
+
+/** What the log on `card` is called. */
+export const logTitle = (card: Card): string => titleOf(card.entry.log, card.place);
 
 /** "No point on the map", beside the name of a place to find, which has no pin. */
 export function NoPoint({ card }: { card: Card }) {
@@ -88,14 +91,21 @@ export function EstimateRing() {
 }
 
 /**
+ * Whether a log's card carries the "to do" mark. A log holding photos at a place to name, without a
+ * title of its own, is on the list too; one written by hand or titled there is not, for that reason.
+ * A place to find says "No point on the map" instead (spec/features/map.md, "Places without a point").
+ */
+export const hasTodoMark = (card: Card): boolean =>
+  (card.entry.log.toFind === undefined && (card.entry.log.todo ?? []).length > 0) ||
+  (card.place !== undefined && awaitsName(card.place) && countsForNaming(card.entry.log, card.photos.length > 0));
+
+/**
  * What the import left on a log (spec/features/timeline.md, "Reviewing imported logs"): how many
  * of its photos were estimated, and whether it is on the to-do list. Marks come from the import, so
  * a log written by hand never has one.
  */
 export function Marks({ card }: { card: Card }) {
-  // A log holding photos at a place to name is on the list too; one written by hand there is not.
-  // A place to find says "No point on the map" instead (spec/features/map.md, "Places without a point").
-  const todo = (card.entry.log.toFind === undefined && (card.entry.log.todo ?? []).length > 0) || (card.place !== undefined && awaitsName(card.place) && card.photos.length > 0);
+  const todo = hasTodoMark(card);
   const estimated = estimatedCount(card);
   if (estimated === undefined && !todo) return null;
   return (

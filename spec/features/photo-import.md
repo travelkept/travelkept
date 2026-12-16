@@ -165,7 +165,7 @@ point with an address is the fallback, not the goal.
     later imports never undo ("Later imports fill in, never undo").
   - A log the user wrote (with a place and no photos), or whose time the user set, never takes a
     visit this way. Any other log can, including one the user placed, confirmed, wrote a
-    description on, or moved photos into or out of: the visit's photos join it and change nothing
+    description or a title on, or moved photos into or out of: the visit's photos join it and change nothing
     the user wrote.
   - Adding photos never changes what the user wrote on a log or the place it is at. A log's time
     follows its earliest photo; a time the user set is kept instead ([timeline.md](timeline.md),
@@ -205,7 +205,7 @@ point with an address is the fallback, not the goal.
   undoes an earlier decision: what an earlier import placed, estimated or kept apart stays as it
   was, even where importing everything at once would have decided differently. Logs the user has
   dealt with (placed, confirmed, edited, split or moved photos in or out of), or written a
-  description on, are never taken photos from. Correcting a camera's clock is the one thing that
+  description or a title on, are never taken photos from. Correcting a camera's clock is the one thing that
   places again photos an import estimated, since their estimate rested on a wrong time
   ("Correcting a camera's clock")
   ([concepts.md](../concepts.md), "Invariants").
@@ -228,7 +228,8 @@ Import ends by saying what happened, not with a silent result.
   how many photos those hold, in the unit of the to-do count ("1 place to name · 2 photos"): every
   new place left without a name counts, whether it had candidates, none, or was not asked about,
   or its name was found but could not be saved; a place the import reused that still has no name
-  is not counted here, since the import did not make it, though its new photos count on the list;
+  is not counted here, since the import did not make it, though its new photos in logs without a
+  title of their own count on the list;
   offline, also that new places were left unnamed; when the service was busy or did not answer,
   a line, not an error: "The place-lookup service is busy, so the app will look again for the places
   left to name" ("didn't answer" in place of "is busy"), and the app looks again as on the to-do
@@ -306,8 +307,8 @@ Import ends by saying what happened, not with a silent result.
   whose card says "No point on the map" instead ([map.md](map.md), "Places without a point"). Marks are recorded at import
   ([trip-format.md](../trip-format.md), "trip.json"), so a log written by hand is never marked,
   and a mark clears when the user deals with it. The one exception is a log holding photos at a
-  place to name, whose mark is worked out from the place ("Name places"), however the log and the
-  place came about.
+  place to name and no title of its own, whose mark is worked out from the place ("Name places"),
+  however the log and the place came about.
 
 ## Dealing with the to-do list
 
@@ -329,7 +330,8 @@ in maps" ("Name places"), which only opens a link and changes nothing in the tri
   the point is picked. Choosing saves at once: the log is at that place, its "no place" reason
   clears, and it vouches for the place at its own time in later imports. A picked point is a new
   place with no name, so its row moves to "Name places" ("No nearby place found"), and the to-do
-  count stays the same until it is named.
+  count stays the same until it is named; a log with its own title leaves the list instead, as it
+  needs no place named ("Name places").
 - **Time may be wrong.** The reason also clears when a photo added by hand gives the log a time
   of its own ([timeline.md](timeline.md), "Editing a log"). Each row has "Time is right", which clears the row's reason, and "Edit
   time", which opens the log's edit form in the list's place ([timeline.md](timeline.md), "Editing a
@@ -413,7 +415,7 @@ in maps" ("Name places"), which only opens a link and changes nothing in the tri
     "Look again now" looks up every place to look up, straight away, and starts the schedule
     again from 1 minute. The read-only view and the demo look nothing up
     and show no bar.
-  - "Type a name" opens, in the list's place, the edit form of the place's first log, where "Rename
+  - "Type a name" opens, in the list's place, the edit form of the row's first visit, where "Rename
     <place>" names it ([timeline.md](timeline.md), "Editing a log").
   - "Open in maps", beside "Type a name" on every row, with candidates or without, opens the
     place's point in a map app, where the user reads what is there and comes back to "Type a
@@ -451,13 +453,18 @@ in maps" ("Name places"), which only opens a link and changes nothing in the tri
   - The group offers "Name places with an assistant" for all its rows, with candidates or without
     ("Naming places with an assistant").
 
-  Whether a place is on the list is worked out from the place, never recorded on its logs: once it
-  has a name, however it got one, its candidates no longer count, and are dropped the next time
-  the app names or renames it; moving logs to or from it changes only which photos the row shows.
-  Only logs holding photos count: they carry the "to do" mark, and each of their photos counts
+  Whether a place is on the list is worked out from the place and its logs, never recorded on
+  them: once it has a name, however it got one, its candidates no longer count, and are dropped
+  the next time the app names or renames it; moving logs to or from it changes only which photos
+  the row shows. Only logs holding photos and without a title of their own count
+  ([timeline.md](timeline.md), "Logs in the timeline"): a log the user titled already says what
+  it was, so it does not need its place named (the user's decision, December 2026). These logs
+  carry the "to do" mark, give the row its photos and first visit, and each of their photos counts
   once in the to-do count, on the trip page and in the summary alike, whatever other reasons the
-  log is on the list for. A log without photos at such a place is never marked ("Marks in the
-  timeline"), and a place with no name and no photos at it is not on the list.
+  log is on the list for. A log without photos or with its own title at such a place is not
+  marked for it ("Marks in the timeline"), and a place with no name and no such log at it is not
+  on the list: when every log at it has its own title, it leaves "Name places" and the count. A
+  place with some of its logs untitled stays, for those logs.
 - **Places to find.** The group's heading counts its rows ("Places to find · 6"); its logs count in
   the to-do count like any other. It offers "Find points with an assistant" ([map.md](map.md),
   "Finding points with an assistant"); each row offers "Give it a place" for all its logs, and a
