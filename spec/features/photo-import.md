@@ -275,7 +275,11 @@ Import ends by saying what happened, not with a silent result.
   time, in "Camera clock may be wrong", where each row is a camera, and in "Places to find", where each
   row is a place to find, its logs together. A row shows its photos large enough to recognise (up to four tiles in one square, the
   fourth saying "+N" when there are more, so every row is the same height), its day and time, and why it is
-  there in words, never only as a badge, in the words of the group it is in (a log on the list for two reasons shows in both groups, each with its own reason): photos whose
+  there in words, never only as a badge, with its buttons on a line of their own under the photos
+  and words, the full width of the row. A button's words stay on one line, moving the button to
+  the next line when there is no room beside the one before (the user's decision, December 2026,
+  after "Open in maps" and "Type a name" each broke onto two lines beside the photos on a 390 px
+  phone), except a candidate's, which is the place's name and may be long. Its reason is in the words of the group it is in (a log on the list for two reasons shows in both groups, each with its own reason): photos whose
   coordinates the device stripped say so in the "no place" group, in the words of the summary's
   note: "Location removed by the phone", or, in the Android app with access to all photos,
   "Location removed before it reached this phone". Counts of things to do, on the
@@ -417,12 +421,24 @@ in maps" ("Name places"), which only opens a link and changes nothing in the tri
     assistant often could not name a place). Where it opens depends on the point:
     - In mainland China (not Hong Kong, Macau or Taiwan, by the same outline that decides where
       Amap's coordinates are converted, [map.md](map.md), "What a map app shares, and
-      coordinates"), it opens Amap's marker page in a new tab, in the Android app and a browser
-      alike: `https://uri.amap.com/marker?position=<lng>,<lat>&coordinate=wgs84&callnative=1&src=TravelKept`.
-      `coordinate=wgs84` tells Amap the point is in GPS coordinates, so Amap converts it to its own
-      (GCJ-02) and the pin lands on the place, where a `geo:` link's GPS point would land a few
-      hundred metres off; `callnative=1` asks the page to open the Amap app on a phone that has
-      it. Google is not reachable there without a VPN (the user's decision, December 2026).
+      coordinates"), it opens Amap, which draws its map in China's GCJ-02 system, told that the
+      point is in GPS coordinates so it converts it and the pin lands on the place, where a
+      `geo:` link's GPS point would land a few hundred metres off. Google is not reachable there
+      without a VPN (the user's decision, December 2026).
+      - In the Android app it opens the Amap app itself, with Amap's own Android link:
+        `androidamap://viewMap?sourceApplication=TravelKept&poiname=<lat>,<lng>&lat=<lat>&lon=<lng>&dev=1`,
+        where `dev=1` says the point is in GPS coordinates and `poiname`, which Amap requires, is
+        the point itself, since the place has no name. On a phone without Amap it
+        falls back to the `geo:` link below, so Android offers the map apps there are
+        ([platform.md](../platform.md), "The Android app"). The app first tried Amap's marker page
+        here, handed to the browser, which on a real trip in Shanghai (Brave, December 2026)
+        stopped at a blank page with a spinner and never opened the Amap app (the user's
+        decision to use Amap's own link).
+      - In a browser it opens Amap's marker page in a new tab:
+        `https://uri.amap.com/marker?position=<lng>,<lat>&coordinate=wgs84&callnative=1&src=TravelKept`,
+        where `coordinate=wgs84` says the point is in GPS coordinates and `callnative=1` asks the
+        page to open the Amap app on a phone that has it. In Brave on Android this page was seen
+        to hang on a blank page; a desktop browser shows Amap's web map.
     - Elsewhere, in the Android app it is a `geo:` link to the point
       (`geo:<lat>,<lng>?q=<lat>,<lng>`), so Android offers the phone's map apps (Google Maps,
       …) ([platform.md](../platform.md), "The Android app"); in a browser it opens Google Maps at

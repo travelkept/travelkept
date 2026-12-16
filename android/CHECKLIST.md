@@ -64,8 +64,10 @@ and a few photos that have locations. Start from a clean install, so uninstall t
       the back button returns to the app.
 - [ ] In a trip with a place that has no name, open the to-do list and tap "Open in maps" on its
       row under "Name places". Android offers the phone's map apps (or opens the only one); the
-      chosen app shows a pin at the place, and the back button returns to the list. In mainland
-      China, check whether Amap's pin is on the place or a few hundred metres off.
+      chosen app shows a pin at the place, and the back button returns to the list.
+- [ ] In mainland China, with Amap installed, "Open in maps" opens the Amap app itself (not a
+      browser), with its pin on the place rather than a few hundred metres off.
+- [ ] In mainland China, with Amap not installed, "Open in maps" offers the phone's map apps instead.
 - [ ] Tap "Open in maps" on the pin card of a place with no name: the same happens.
 - [ ] There is no "Install app" hint anywhere.
 
