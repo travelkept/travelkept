@@ -1,6 +1,6 @@
-import { localDate, type Log, type Photo, type Place } from "../domain";
+import { localDate, type Log, type Photo, type Place, type PlaceId } from "../domain";
 import { formatDate, formatTime, plural } from "./format";
-import { titleOf } from "./log-parts";
+import { placeName, titleOf } from "./log-parts";
 import { Dialog } from "./TripDialogs";
 
 /** The bar over the timeline while logs are chosen to merge (spec/features/timeline.md, "Merging logs"). */
@@ -27,11 +27,19 @@ export function MergeBar({ count, reason, ready, onMerge, onCancel }: {
  * The confirmation that shows the log the merge will make: its place, day and time, its photos and
  * its description. Cancel waits while the save runs.
  */
-export function MergeConfirm({ count, log, place, photos, saving, working, onMerge, onCancel }: {
+export function MergeConfirm({ count, log, place, photos, choices, keep, onKeep, nameGoes, apart, saving, working, onMerge, onCancel }: {
   count: number;
   log: Log;
   place: Place | undefined;
   photos: readonly Photo[];
+  /** The places the chosen logs are at, the default first; the choice shows only when there are several. */
+  choices: readonly { place: Place; photos: number; /** "09:30", the time of its first chosen log. */ from: string }[];
+  keep: PlaceId | undefined;
+  onKeep: (id: PlaceId) => void;
+  /** The line naming the places' names a merge loses, when the place kept has none. */
+  nameGoes: string | undefined;
+  /** How far apart the farthest two places are, when far. */
+  apart: string | undefined;
   saving: boolean;
   /** The trip has other work running: Merge waits. */
   working: boolean;
@@ -50,6 +58,19 @@ export function MergeConfirm({ count, log, place, photos, saving, working, onMer
         </>
       }
     >
+      {choices.length > 1 && (
+        <fieldset className="merge-places" disabled={saving}>
+          <legend>Keep which place?</legend>
+          {choices.map((c) => (
+            <label key={c.place.id} className="merge-place">
+              <input type="radio" name="merge-place" checked={c.place.id === keep} onChange={() => { onKeep(c.place.id); }} />
+              {`${placeName(c.place)} · ${String(c.photos)} ${plural(c.photos, "photo", "photos")} · from ${c.from}`}
+            </label>
+          ))}
+        </fieldset>
+      )}
+      {apart !== undefined && <p className="merge-note">{apart}</p>}
+      {nameGoes !== undefined && <p className="merge-note">{nameGoes}</p>}
       <div className="merge-result">
         <strong>{titleOf(log, place)}</strong>
         <span>

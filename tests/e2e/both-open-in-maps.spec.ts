@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { holdWrites, installWriteGate, releaseWrites } from "./add-place-helpers";
 import { runInApp } from "./android-helpers";
 import { storeTrip, type StoredTripJson } from "./card-helpers";
-import { backToTrip, onPhone, openTodo, renameTo, shot, todoHeading } from "./edit-helpers";
+import { backToTrip, expectButtonsOnOwnLine, onPhone, openTodo, renameTo, shot, todoHeading } from "./edit-helpers";
 import { savedTrip } from "./import-helpers";
 import { makeCurrent, mapArea } from "./map-helpers";
 
@@ -11,13 +11,15 @@ import { makeCurrent, mapArea } from "./map-helpers";
 // - spec/features/photo-import.md, "Dealing with the to-do list" (not offered in the read-only
 //   view or the demo; unlike the list's other actions it does not wait while the trip has work
 //   running) and "Name places" (beside "Type a name" on every row, with candidates or without; in
-//   mainland China Amap's marker page in a new tab, in the app and a browser alike; elsewhere a
-//   geo: link in the Android app and Google Maps in a new tab in a browser; the point to six
+//   mainland China Amap's own androidamap: link in the Android app and Amap's marker page in a new
+//   tab in a browser; elsewhere a geo: link in the Android app and Google Maps in a new tab in a
+//   browser; the point to six
 //   decimals; the list stays as it was; it changes nothing in the trip);
 // - spec/features/map.md, "Editing a place" (the pin card of a place with no name offers it beside
 //   "Rename"; not in the read-only view or the demo, or while a log's edit form is open; it does
 //   not wait while the trip has work running);
-// - spec/platform.md, "The Android app" (a geo: link is handed to Android, which offers the map apps).
+// - spec/platform.md, "The Android app" (a geo: link is handed to Android, which offers the map apps;
+//   an androidamap: link goes to the Amap app).
 // How the link is built for every point is in src/platform/map-link.test.ts.
 //
 // What the screens are expected to offer: a link (role link) named "Open in maps", never disabled.
@@ -99,6 +101,9 @@ const tripNow = async (page: Page) => (await savedTrip(page)).tripJson;
 const pair = (p: { lat: number; lng: number }) => `${p.lat.toFixed(6)},${p.lng.toFixed(6)}`;
 const googleHref = (p: { lat: number; lng: number }) => `https://www.google.com/maps/search/?api=1&query=${pair(p)}`;
 const geoHref = (p: { lat: number; lng: number }) => `geo:${pair(p)}?q=${pair(p)}`;
+/** Amap's own Android link, the point named by itself and marked as GPS's (dev=1) for Amap to convert. */
+const amapAppHref = (p: { lat: number; lng: number }) =>
+  `androidamap://viewMap?sourceApplication=TravelKept&poiname=${pair(p)}&lat=${p.lat.toFixed(6)}&lon=${p.lng.toFixed(6)}&dev=1`;
 /** Amap's marker page, longitude first, the point marked as GPS's for Amap to convert. */
 const amapHref = (p: { lat: number; lng: number }) =>
   `https://uri.amap.com/marker?position=${p.lng.toFixed(6)},${p.lat.toFixed(6)}&coordinate=wgs84&callnative=1&src=TravelKept`;
@@ -239,18 +244,20 @@ test("'Open in maps' on a row with candidates opens that place's point, its cand
 // "In the Android app it is a geo: link to the point (geo:<lat>,<lng>?q=<lat>,<lng>), so Android
 // offers the phone's map apps"; spec/platform.md, "The Android app". Not followed here: the
 // browser under test has no app for geo: links.
-// "In mainland China ... it opens Amap's marker page in a new tab, in the Android app and a browser alike".
-test("in the Android app, 'Open in maps' for a point in mainland China is still Amap's marker page", async ({ page }) => {
+// "In the Android app it opens the Amap app itself, with Amap's own Android link".
+test("in the Android app, 'Open in maps' for a point in mainland China is Amap's own Android link, opened in place", async ({ page }) => {
   await runInApp(page);
   await openShanghai(page);
   await openTodo(page);
 
   for (const [row, place] of [[laneRow(page), lane], [cornerRow(page), corner], [alleyRow(page), alley]] as const) {
-    await expectAmapLink(openInMaps(row), place);
+    await expect(openInMaps(row)).toHaveAttribute("href", amapAppHref(place));
+    await expect(openInMaps(row)).not.toHaveAttribute("target");
   }
   await backToTrip(page);
   await pinStarting(page, "31.208, 121.464").click();
-  await expectAmapLink(openInMaps(mapArea(page)), lane);
+  await expect(openInMaps(mapArea(page))).toHaveAttribute("href", amapAppHref(lane));
+  await expect(openInMaps(mapArea(page))).not.toHaveAttribute("target");
 });
 
 // "all of it waits while the trip has work running, except 'Open in maps'"; map.md: "unlike it, it
@@ -427,4 +434,31 @@ test("in the Android app, 'Open in maps' for a point outside mainland China is a
   await pinStarting(page, "22.295, 114.172").click();
   await expect(openInMaps(mapArea(page))).toHaveAttribute("href", geoHref(harbour));
   await expect(openInMaps(mapArea(page))).not.toHaveAttribute("target");
+});
+
+// ---- The row's buttons ("Dealing with the to-do list": a row's buttons on a line of their own under
+// its photos and words, each with its words on one line). Phones as narrow as 360 and 390 px, where
+// the user saw "Open in / maps" and "Type a / name" beside the photos; and the desktop's panel.
+
+for (const width of [360, 390]) {
+  test(`at ${String(width)} px, each Name places row has its buttons on their own line, each on one line`, async ({ page }) => {
+    test.skip(!onPhone(), "a phone's width");
+    await page.setViewportSize({ width, height: 800 });
+    await openShanghai(page);
+    await openTodo(page);
+    for (const row of [laneRow(page), cornerRow(page), alleyRow(page)]) {
+      await expectButtonsOnOwnLine(row, ["Open in maps", "Type a name"]);
+      await expectBeside(openInMaps(row), typeANameIn(row));
+    }
+    await shot(page, `open-in-maps-todo-${String(width)}.png`);
+  });
+}
+
+test("on a desktop, each Name places row has its buttons on their own line, each on one line", async ({ page }) => {
+  test.skip(onPhone(), "the desktop's panel");
+  await openShanghai(page);
+  await openTodo(page);
+  for (const row of [laneRow(page), cornerRow(page), alleyRow(page)]) {
+    await expectButtonsOnOwnLine(row, ["Open in maps", "Type a name"]);
+  }
 });

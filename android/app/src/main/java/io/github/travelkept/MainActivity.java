@@ -41,8 +41,8 @@ public class MainActivity extends Activity {
     private static final int REQUEST_FILE = 2;
     private static final String PREFS = "travelkept";
     private static final String ASKED_FOR_PHOTOS = "askedForPhotos";
-    /** The kinds of link handed to Android: web links, and geo: links to a point. */
-    private static final List<String> OUTSIDE_SCHEMES = Arrays.asList("http", "https", "geo");
+    /** The kinds of link handed to Android: web links, geo: links to a point, and Amap's own links. */
+    private static final List<String> OUTSIDE_SCHEMES = Arrays.asList("http", "https", "geo", "androidamap");
 
     private WebView webView;
     private AppBridge bridge;
@@ -164,15 +164,26 @@ public class MainActivity extends Activity {
 
     /**
      * Hands a link to whatever app opens it: a web link usually to the browser, a geo: link to the
-     * map apps on the phone ("Open in maps"). A link of any other kind does nothing.
+     * map apps on the phone, an Amap link to the Amap app ("Open in maps"). On a phone without Amap,
+     * an Amap link's point goes to the map apps as a geo: link. A link of any other kind does nothing.
      */
     private void openOutside(Uri url) {
         String scheme = url.getScheme() == null ? "" : url.getScheme().toLowerCase(Locale.ROOT);
         if (!OUTSIDE_SCHEMES.contains(scheme)) return;
+        if (view(url)) return;
+        if (scheme.equals("androidamap")) {
+            String geo = MapLinks.geoFallback(url.getQueryParameter("lat"), url.getQueryParameter("lon"));
+            if (geo != null) view(Uri.parse(geo));
+        }
+    }
+
+    /** Opens a link in the app Android picks for it; false when no app on the phone opens it. */
+    private boolean view(Uri url) {
         try {
             startActivity(new Intent(Intent.ACTION_VIEW, url));
+            return true;
         } catch (ActivityNotFoundException e) {
-            // Nothing on the phone opens this kind of link, so it does nothing.
+            return false;
         }
     }
 

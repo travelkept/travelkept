@@ -254,7 +254,7 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 .todo-group { display: flex; flex-direction: column; gap: 8px; }
 .todo-group h3 { margin: 0; font-size: 13px; font-weight: 600; color: var(--shift-ink); text-transform: uppercase; letter-spacing: 0.04em; }
 .todo-group ul { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.todo-row { display: flex; align-items: center; gap: 12px; padding: 8px; border: 1px solid var(--line); border-radius: 12px; }
+.todo-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 8px; border: 1px solid var(--line); border-radius: 12px; }
 /* A row is a log: its photos as up to four tiles in one fixed square beside the text. */
 .todo-photos { flex-shrink: 0; display: grid; gap: 2px; width: 88px; height: 88px; border-radius: 8px; overflow: hidden; grid-template: 1fr / 1fr; }
 .todo-photos.tiles-2 { grid-template: 1fr / 1fr 1fr; }
@@ -264,7 +264,7 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 .todo-tile { position: relative; min-width: 0; min-height: 0; background: #e8e8e4; }
 .todo-tile img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .todo-more { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(20, 24, 22, 0.55); color: #fff; font-size: 15px; font-weight: 600; }
-.todo-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.todo-text { display: flex; flex: 1 1 0; flex-direction: column; gap: 2px; min-width: 0; }
 .todo-day { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
 .todo-time { font-size: 15px; font-weight: 600; }
 .todo-intro { margin: 0; font-size: 13px; line-height: 1.4; color: var(--muted); }
@@ -560,9 +560,13 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 }
 
 /* The to-do list's actions (spec/features/photo-import.md, "Dealing with the to-do list"). */
-.todo-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
-.todo-actions .primary, .todo-actions .secondary { flex: 0 1 auto; max-width: 100%; height: auto; overflow-wrap: anywhere; text-align: left; min-height: 36px; padding: 6px 14px; font-size: 13px; }
-.todo-actions-pair { display: flex; gap: 8px; max-width: 100%; }
+/* The buttons take a line of their own under the photos and words, the row's full width, and keep
+   their words on one line, moving to the next line when there is no room; only a candidate, a
+   place's name, may wrap. */
+.todo-actions { display: flex; flex: 1 0 100%; flex-wrap: wrap; gap: 8px; }
+.todo-actions .primary, .todo-actions .secondary { flex: 0 0 auto; max-width: 100%; height: auto; white-space: nowrap; text-align: left; min-height: 36px; padding: 6px 14px; font-size: 13px; }
+.todo-actions .todo-candidate { flex-shrink: 1; white-space: normal; overflow-wrap: anywhere; }
+.todo-actions-pair { display: flex; flex: 0 0 auto; gap: 8px; }
 .gap-box { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: #f9f9f7; }
 .gap-label { font-size: 13px; font-weight: 600; color: var(--ink); }
 .segmented { display: inline-flex; align-self: flex-start; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--surface); }
@@ -632,6 +636,10 @@ textarea.find-box[readonly] { font-family: ui-monospace, monospace; background: 
 .merge-bar { pointer-events: none; }
 .merge-actions button { pointer-events: auto; }
 .merge-actions button { min-height: 40px; }
+.merge-places { border: 0; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 15px; }
+.merge-places legend { font-weight: 600; padding: 0; margin-bottom: 6px; }
+.merge-place { display: flex; gap: 8px; align-items: center; }
+.merge-note { margin: 0 0 12px; font-size: 14px; }
 .merge-result { display: flex; flex-direction: column; gap: 4px; font-size: 15px; }
 .merge-result .set-by-you { margin-left: 8px; }
 .merge-description { margin: 4px 0 0; white-space: pre-line; color: #35352f; }

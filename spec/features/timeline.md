@@ -329,42 +329,63 @@ hand.
   and the pin card's Rename are not offered. When the window's width crosses between the
   arrangements, the choice is kept and the bar moves with the timeline. Cancel, Escape and back
   end choosing with nothing changed.
-- **What can be merged.** Two or more logs at the same place, one after another in the timeline:
-  no other log is between them, whatever its place, so coming back after going somewhere else
-  stays a separate log ([photo-import.md](photo-import.md), "One log per visit"). Logs on
+- **What can be merged.** Two or more logs one after another in the timeline: no other log is
+  between them, whatever its place, so coming back after going somewhere else stays a separate
+  log ([photo-import.md](photo-import.md), "One log per visit"). Their places may differ (the
+  user's decision, December 2026: on the Bund, two logs in a row about 110 m apart had become two
+  unnamed places, as an import counts photos as one place only within 100 m), and logs on
   different days can be merged. Otherwise "Merge N logs" waits and the line says why, the first
   of these that applies:
-  - fewer than two chosen: "Choose two or more logs at one place, one after another";
-  - at different places: "These logs are at different places";
+  - fewer than two chosen: "Choose two or more logs one after another";
   - another log between them: "<title> at 15:10 is between them", naming the first log in the
     way by its title and time (with its day, "on Day 3 at 15:10", when the chosen logs are not all
     on one day), and "<title> at 15:10 and 2 more are between them" when there are more. A log
-    between them at the same place blocks too, until it is chosen.
+    between them blocks whatever its place, until it is chosen.
 - **Confirming.** "Merge N logs" opens a dialog, "Merge N logs into one?", showing the log it will
-  make: its title ("Logs in the timeline"), day and time (marked "set by you" when it is the user's), its photo count with
-  how many are estimated, and its description. Merge applies it in one save of the trip, and
+  make: its title ("Logs in the timeline"), which is the place kept's name or coordinates when no
+  chosen log has a title of its own, day and time (marked "set by you" when it is the user's), its photo count with
+  how many are estimated, and its description. When the chosen logs are at more than one place,
+  the dialog asks which place the merged log keeps, one choice per place by its name, or its
+  coordinates when it has none, with how many of the chosen logs' photos are there and the time
+  of its first chosen log, so two places with the same name can be told apart ("FamilyMart · 3
+  photos · from 10:00"). The choice starts on a named place over an unnamed one, then the one
+  with the most of those photos, then the one whose first chosen log is earliest. The preview
+  follows the choice. When the place kept has no name and a named place would be removed, a line
+  says so, "The name Shanghai Tower goes with its place", naming each such place when there are
+  several ("The names Shanghai Tower and The Bund go with their places"); a named place another
+  log is still at stays, and is not named. When any two of the places are more
+  than 1 km apart, a line says how far apart the farthest two are, rounded up to a tenth of a
+  kilometre, "These places are 2.3 km apart"; it warns and does not stop the merge. Merge applies it in one save of the trip, and
   waits, as "Merge N logs" does, while the trip has work running (an export, say); Cancel,
   Escape and back go back to choosing, and do nothing while the save runs. A save that fails
   shows the error and leaves the trip and the choice as they were.
-- **The merged log.** One log at that place holding every photo of the chosen logs. It is the
-  earliest chosen log, kept, and the other chosen logs are gone.
+- **The merged log.** One log at the place kept, holding every photo of the chosen logs. It is
+  the earliest chosen log, kept, and the other chosen logs are gone.
   - Its time follows its earliest photo, which is the earliest chosen log's time. When any chosen
     log has a time the user set, the earliest of those is kept instead and is the user's ("set by
     you", "Editing a log").
   - Its title is the first title of its own among the chosen logs, in time order, or none.
   - Its description is the chosen logs' descriptions that are not empty, in time order, separated
     by a blank line.
-  - Each photo keeps its own time, coordinates and estimated mark: marks follow the photos, as when
-    photos are moved. Its "time may be wrong" reason is the earliest chosen log's, since its time
+  - Each photo keeps its own time and coordinates, even far from the place kept. A photo keeps its
+    estimated mark when its log was already at the place kept: marks follow the photos, as when
+    photos are moved. A photo whose log was at another place loses it, as when a log is given a
+    different place ("Editing a log"): the user chose where it goes. Its "time may be wrong" reason is the earliest chosen log's, since its time
     is that log's, so a time the user said was right stays off the to-do list; with a time the
     user set it has none ([photo-import.md](photo-import.md), "Dealing with the to-do list"). It
     keeps any other reason a chosen log had.
-  - It counts as a log whose photos the user moved, and as one whose place the user set when any
-    chosen log was, so no later import regroups it or takes photos from it
+  - It counts as a log whose photos the user moved, and as one whose place the user set when the
+    chosen logs were at more than one place (the user chose it) or any chosen log's place was
+    set by the user, so no later import regroups it or takes photos from it
     ([concepts.md](../concepts.md), "Invariants").
   - Photo files keep their names, which follow each photo's own time, not its log's
     ([trip-format.md](../trip-format.md), "Layout").
+  - The place kept keeps its own name, candidates and marks. Each other chosen place that no log
+    is at any more is removed, with its name, its candidates and its marks; a place another log
+    is still at stays. Unlike a place an edit leaves with no logs ([map.md](map.md), "Editing a
+    place"), the user has said these places are one.
   - Choosing ends, and the merged log is current and in view, on a phone in the middle of the row.
+    A pin card open for a place the merge removed closes.
 - Merging is not undone as such: the merged log's photos can be moved back to new logs
   ("Editing a log", "Photos").
 

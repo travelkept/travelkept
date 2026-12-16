@@ -296,9 +296,11 @@ test("closes with a tap on the dark area around the photo", async ({ page }) => 
 // the content is scrolled to the top and the drag starts downward (otherwise the content scrolls).
 // Let go past a quarter of the sheet's height, or flicked down, it closes; otherwise it springs back."
 
+// A flick (ms 0) is sent in a few touch moves: each move is a round trip to the browser, and twenty
+// of them on a busy machine can take long enough that the "quick" flick is read as a slow drag.
 async function dragHandle(page: Page, dy: number, ms: number): Promise<void> {
   const from = centre(await box(page.locator(".sheet .sheet-handle")));
-  await swipe(page, from, { x: from.x, y: from.y + dy }, { steps: 20, ms });
+  await swipe(page, from, { x: from.x, y: from.y + dy }, { steps: ms === 0 ? 3 : 20, ms });
 }
 
 test("closes the sheet when its handle is dragged down past a quarter of its height", async ({ page }) => {

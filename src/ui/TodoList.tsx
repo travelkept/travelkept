@@ -242,23 +242,23 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
                         {reasons.map((line) => (
                           <span key={line} className="todo-why">{line}</span>
                         ))}
-                        {actions && (
-                          <span className="todo-actions">
-                            {key === "no-place" && (
-                              <button type="button" className="primary" disabled={actions.waiting} onClick={() => { setPlacing({ id: log.id, row: false }); }}>Give it a place</button>
-                            )}
-                            {key === "time-from-file" && (
-                              <>
-                                <button type="button" className="primary" disabled={actions.waiting} onClick={() => { actions.onConfirmTime(log.id); }}>Time is right</button>
-                                <button type="button" className="secondary" disabled={actions.waiting} onClick={() => { actions.onEditLog(log.id); }}>Edit time</button>
-                              </>
-                            )}
-                            {key === "estimated" && (
-                              <button type="button" className="primary" disabled={actions.waiting} onClick={() => { actions.onConfirmEstimates(log.id); }}>{`Confirm ${placeName(place)}`}</button>
-                            )}
-                          </span>
-                        )}
                       </span>
+                      {actions && (
+                        <span className="todo-actions">
+                          {key === "no-place" && (
+                            <button type="button" className="primary" disabled={actions.waiting} onClick={() => { setPlacing({ id: log.id, row: false }); }}>Give it a place</button>
+                          )}
+                          {key === "time-from-file" && (
+                            <>
+                              <button type="button" className="primary" disabled={actions.waiting} onClick={() => { actions.onConfirmTime(log.id); }}>Time is right</button>
+                              <button type="button" className="secondary" disabled={actions.waiting} onClick={() => { actions.onEditLog(log.id); }}>Edit time</button>
+                            </>
+                          )}
+                          {key === "estimated" && (
+                            <button type="button" className="primary" disabled={actions.waiting} onClick={() => { actions.onConfirmEstimates(log.id); }}>{`Confirm ${placeName(place)}`}</button>
+                          )}
+                        </span>
+                      )}
                     </li>
                   );
                 })}
@@ -291,12 +291,12 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
                       <span className="todo-find-name">{row.name}</span>
                       {row.area && <span className="todo-why">{row.area}</span>}
                       <span className="todo-why">No point on the map</span>
-                      {actions && (
-                        <span className="todo-actions">
-                          <button type="button" className="primary" disabled={actions.waiting} onClick={() => { setPlacing({ id: row.id, row: true }); }}>Give it a place</button>
-                        </span>
-                      )}
                     </span>
+                    {actions && (
+                      <span className="todo-actions">
+                        <button type="button" className="primary" disabled={actions.waiting} onClick={() => { setPlacing({ id: row.id, row: true }); }}>Give it a place</button>
+                      </span>
+                    )}
                   </li>
                 );
               })}
@@ -327,19 +327,19 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
                       {/* Shown by its coordinates, as on its card, until it has a name (spec/features/photo-import.md, "After import"). */}
                       <span className="todo-why todo-where">{placeName(place)}</span>
                       <span className="todo-why">{candidates.length === 0 ? (lookingWords ?? "No nearby place found") : candidates.length === 1 && candidates.every((c) => !isCloseEnough(c)) ? "A place nearby, not close enough to be sure" : "Several places nearby"}</span>
-                      {actions && (
-                        <span className="todo-actions">
-                          {candidates.map((c) => (
-                            <button key={c.providerId} type="button" className="secondary" disabled={actions.waiting} onClick={() => { actions.onNameFromCandidate(place.id, c.providerId); }}>{candidateLabel(c)}</button>
-                          ))}
-                          {/* The two ways to act on the place itself wrap as a pair, so the link is always beside "Type a name". */}
-                          <span className="todo-actions-pair">
-                            <OpenInMaps point={place} className="secondary" />
-                            <button type="button" className="primary" disabled={actions.waiting} onClick={() => { actions.onEditLog(first.log.id); }}>Type a name</button>
-                          </span>
-                        </span>
-                      )}
                     </span>
+                    {actions && (
+                      <span className="todo-actions">
+                        {candidates.map((c) => (
+                          <button key={c.providerId} type="button" className="secondary todo-candidate" disabled={actions.waiting} onClick={() => { actions.onNameFromCandidate(place.id, c.providerId); }}>{candidateLabel(c)}</button>
+                        ))}
+                        {/* The two ways to act on the place itself move as a pair, so the link is always beside "Type a name". */}
+                        <span className="todo-actions-pair">
+                          <OpenInMaps point={place} className="secondary" />
+                          <button type="button" className="primary" disabled={actions.waiting} onClick={() => { actions.onEditLog(first.log.id); }}>Type a name</button>
+                        </span>
+                      </span>
+                    )}
                   </li>
                 );
               })}
@@ -358,13 +358,13 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
                     <span className="todo-time">{row.camera}</span>
                     <span className="todo-day">{`${String(row.photos.length)} ${plural(row.photos.length, "photo", "photos")}`}</span>
                     <span className="todo-why">{row.reason}</span>
-                    {actions && (
-                      <span className="todo-actions">
-                        <button type="button" className="primary" disabled={actions.waiting} onClick={() => { actions.onCorrectClock(row.camera); }}>Correct clock…</button>
-                        <button type="button" className="secondary" disabled={actions.waiting} onClick={() => { actions.onClockIsRight(row.camera); }}>Clock is right</button>
-                      </span>
-                    )}
                   </span>
+                  {actions && (
+                    <span className="todo-actions">
+                      <button type="button" className="primary" disabled={actions.waiting} onClick={() => { actions.onCorrectClock(row.camera); }}>Correct clock…</button>
+                      <button type="button" className="secondary" disabled={actions.waiting} onClick={() => { actions.onClockIsRight(row.camera); }}>Clock is right</button>
+                    </span>
+                  )}
                 </li>
               ))}
             </ul>

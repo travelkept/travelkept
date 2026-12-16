@@ -106,6 +106,6 @@ Times are the backbone of the timeline, and the messiest input the app receives.
   and, once changed, is never re-inferred. A log records that the user set its time, set or
   confirmed its place, or moved its photos, so no later import or regrouping undoes it; a log the
   user gave a description or a title is theirs too, and no import takes its photos.
-- Logs already in a trip are never merged on their own; the user merges logs at one place, one
-  after another, by hand, and the merged log counts as one whose photos the user moved
+- Logs already in a trip are never merged on their own; the user merges logs one after another
+  by hand, choosing which place the merged log keeps when they were at more than one, and the merged log counts as one whose photos the user moved
   ([timeline.md](features/timeline.md), "Merging logs").

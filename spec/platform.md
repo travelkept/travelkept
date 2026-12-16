@@ -82,10 +82,11 @@ browser on Android cannot do, and for saving files, which the app's own page can
   the phone's browser, or in the app Android opens such a link with. A `geo:` link to a point ("Open in maps",
   [photo-import.md](features/photo-import.md), "Name places") is handed to Android, which offers
   the map apps on the phone; with none that opens it, the tap does nothing. For a point in
-  mainland China "Open in maps" is Amap's marker page instead, a web link like any other, which
-  Android opens in the Amap app if it claims such links, else in the browser, whose page is meant to
-  offer the Amap app (unchecked, [open-questions.md](open-questions.md), "Trips in mainland China"). The app hands Android only web links and `geo:` links; a link of any
-  other kind does nothing. The back button goes back within the app and closes it at the trip list.
+  mainland China "Open in maps" is Amap's own Android link instead (`androidamap://viewMap?…`),
+  handed to Android, which opens the Amap app; on a phone without Amap the app opens the same
+  point as a `geo:` link, read from the Amap link's `lat` and `lon`, and with neither the tap
+  does nothing. The app hands Android only web links, `geo:` links and `androidamap:` links; a
+  link of any other kind does nothing. The back button goes back within the app and closes it at the trip list.
   On a trip, what is open closes first, one layer at a time, such as the photo viewer, an edit form, the
   log's sheet, then the to-do list ([timeline.md](features/timeline.md), "Layout"). The page adds a history step for
   each layer it opens, and the app's back walks the page's history, so the app itself needs

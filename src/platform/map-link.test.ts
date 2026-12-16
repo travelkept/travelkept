@@ -5,7 +5,7 @@ import { mapLink } from "./map-link";
 // "Open in maps": spec/features/photo-import.md, "Dealing with the to-do list", "Name places"; the
 // pin card's, spec/features/map.md, "Editing a place"; the Android app's geo: links,
 // spec/platform.md, "The Android app". Outside mainland China: a geo: link in the app, Google Maps
-// in a browser; inside: Amap's marker page, in the app and a browser alike. The point is the
+// in a browser; inside: Amap's own Android link in the app, Amap's marker page in a browser. The point is the
 // place's own, in GPS coordinates, to six decimals; nothing else from the trip is in the link.
 describe("mapLink", () => {
   const shanghai = { lat: 31.20803, lng: 121.46417 };
@@ -62,22 +62,25 @@ describe("mapLink", () => {
     expect(mapLink(shanghai, { geoLinks: false, mainlandChina: true })).toEqual({ href: amap("121.464170", "31.208030"), newTab: true });
   });
 
-  it("in mainland China is Amap's marker page in the Android app too, not a geo: link", () => {
-    expect(mapLink(shanghai, { geoLinks: true, mainlandChina: true })).toEqual({ href: amap("121.464170", "31.208030"), newTab: true });
+  const amapApp = (lat: string, lng: string) => `androidamap://viewMap?sourceApplication=TravelKept&poiname=${lat},${lng}&lat=${lat}&lon=${lng}&dev=1`;
+
+  it("in mainland China in the Android app is Amap's own Android link, the point marked as GPS's, opened in place", () => {
+    expect(mapLink(shanghai, { geoLinks: true, mainlandChina: true })).toEqual({ href: amapApp("31.208030", "121.464170"), newTab: false });
   });
 
   it("gives Amap the point to six decimals, rounding what is finer", () => {
     expect(mapLink({ lat: 39.9087243, lng: 116.3974978 }, { geoLinks: false, mainlandChina: true }).href).toBe(amap("116.397498", "39.908724"));
   });
 
-  it("holds the point to six decimals and nothing else in Amap's page, for every point", () => {
+  it("holds the point to six decimals and nothing else in Amap's links, for every point", () => {
     const point = fc.record({
       lat: fc.double({ min: -90, max: 90, noNaN: true, noDefaultInfinity: true }),
       lng: fc.double({ min: -180, max: 180, noNaN: true, noDefaultInfinity: true }),
     });
     fc.assert(
-      fc.property(point, fc.boolean(), ({ lat, lng }, geoLinks) => {
-        expect(mapLink({ lat, lng }, { geoLinks, mainlandChina: true })).toEqual({ href: amap(lng.toFixed(6), lat.toFixed(6)), newTab: true });
+      fc.property(point, ({ lat, lng }) => {
+        expect(mapLink({ lat, lng }, { geoLinks: false, mainlandChina: true })).toEqual({ href: amap(lng.toFixed(6), lat.toFixed(6)), newTab: true });
+        expect(mapLink({ lat, lng }, { geoLinks: true, mainlandChina: true })).toEqual({ href: amapApp(lat.toFixed(6), lng.toFixed(6)), newTab: false });
       }),
     );
   });
