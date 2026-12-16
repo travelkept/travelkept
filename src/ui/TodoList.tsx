@@ -37,6 +37,8 @@ export interface TodoActions {
   onEditLog: (logId: LogId) => void;
   /** "Look again now": looks up every place owed a lookup at once and starts the schedule again. */
   onLookAgain: () => void;
+  /** Marks every place with no candidates as owed a lookup, then looks them up. */
+  onLookUpAgain: () => void;
   /** Closes the list and opens "Name places with an assistant". */
   onNamePlaces: () => void;
   /** Names a place after one of its candidates, by the provider's identifier. */
@@ -308,6 +310,10 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
             {/* Counts its rows, which are places; their photos count in the to-do count (spec/features/photo-import.md, "Name places"). */}
             <h3>{`Name places · ${String(nameRows.length)}`}</h3>
             <LookupLine status={lookup} {...(actions && { onLookAgain: actions.onLookAgain, disabled: actions.waiting })} />
+            {/* Only when nothing is owed a lookup: otherwise a lookup is already on its way. */}
+            {actions && nameRows.some((r) => (r.place.candidates?.length ?? 0) === 0) && !nameRows.some((r) => r.place.lookUp === true) && (
+              <button type="button" className="secondary group-button" disabled={actions.waiting} onClick={actions.onLookUpAgain}>Look up again</button>
+            )}
             {actions && <button type="button" className="secondary find-points" disabled={actions.waiting} onClick={actions.onNamePlaces}>Name places with an assistant</button>}
             <ul>
               {nameRows.map(({ place, first, shown }) => {
