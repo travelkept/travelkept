@@ -94,7 +94,7 @@ export function placesToLookUpAgain(contents: Listed): Place[] {
 
 /**
  * Marks the places `placesToLookUpAgain` lists as owed a lookup. Returns `contents` itself when
- * there are none, so a caller can tell nothing changed.
+ * there are none.
  */
 export function markToLookUpAgain(contents: TripContents): TripContents {
   const ids = new Set(placesToLookUpAgain(contents).map((p) => p.id));

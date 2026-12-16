@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useState } from "react";
 import type { PhotoLocations } from "../platform";
-import { countsForNaming, isCloseEnough, placeChoices, timeline, type Log, type LogId, type Photo, type PhotoId, type Place, type PlaceChoice, type PlaceId, type ToFindRow, type TodoReason, type TripContents } from "../domain";
+import { countsForNaming, isCloseEnough, placeChoices, placesOwedLookup, placesToLookUpAgain, timeline, type Log, type LogId, type Photo, type PhotoId, type Place, type PlaceChoice, type PlaceId, type ToFindRow, type TodoReason, type TripContents } from "../domain";
 import type { CameraRow } from "./camera-rows";
 import { dayColor, formatDate, formatTime, formatTimes, plural } from "./format";
 import { gapHint, gapOptions } from "./gap-options";
@@ -311,7 +311,7 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
             <h3>{`Name places · ${String(nameRows.length)}`}</h3>
             <LookupLine status={lookup} {...(actions && { onLookAgain: actions.onLookAgain, disabled: actions.waiting })} />
             {/* Only when nothing is owed a lookup: otherwise a lookup is already on its way. */}
-            {actions && nameRows.some((r) => (r.place.candidates?.length ?? 0) === 0) && !nameRows.some((r) => r.place.lookUp === true) && (
+            {actions && placesToLookUpAgain(actions.contents).length > 0 && placesOwedLookup(actions.contents).length === 0 && (
               <button type="button" className="secondary group-button" disabled={actions.waiting} onClick={actions.onLookUpAgain}>Look up again</button>
             )}
             {actions && <button type="button" className="secondary find-points" disabled={actions.waiting} onClick={actions.onNamePlaces}>Name places with an assistant</button>}

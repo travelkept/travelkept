@@ -436,7 +436,8 @@ in maps" ("Name places"), which only opens a link and changes nothing in the tri
       asked about too. The user accepted that risk, since they asked (the user's decision,
       December 2026); the name can be changed like any other.
     - The read-only view and the demo show no button. While the trip has other work running it
-      waits, as every action does.
+      waits, as every action does. When the marks cannot be saved, the error says so, nothing is
+      asked and the button stays.
   - "Type a name" opens, in the list's place, the edit form of the row's first visit, where "Rename
     <place>" names it ([timeline.md](timeline.md), "Editing a log").
   - "Open in maps", beside "Type a name" on every row, with candidates or without, opens the
