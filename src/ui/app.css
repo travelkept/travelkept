@@ -634,6 +634,10 @@ textarea.find-box[readonly] { font-family: ui-monospace, monospace; background: 
 .merge-bar { pointer-events: none; }
 .merge-actions button { pointer-events: auto; }
 .merge-actions button { min-height: 40px; }
+.merge-places { border: 0; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 15px; }
+.merge-places legend { font-weight: 600; padding: 0; margin-bottom: 6px; }
+.merge-place { display: flex; gap: 8px; align-items: center; }
+.merge-note { margin: 0 0 12px; font-size: 14px; }
 .merge-result { display: flex; flex-direction: column; gap: 4px; font-size: 15px; }
 .merge-result .set-by-you { margin-left: 8px; }
 .merge-description { margin: 4px 0 0; white-space: pre-line; color: #35352f; }

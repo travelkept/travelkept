@@ -160,12 +160,17 @@ When an item is settled, remove it from here and record the outcome in that spec
   Amap's (against "No server", [platform.md](platform.md); the link would pass through it).
   Whether the friction is worth that, and whether a share target (the installed app receiving
   what another app shares) helps.
-- [ ] **More of merging logs.** Decided December 2026: only logs at one place, one after another,
-  each with a place and photos, are merged, after a confirmation ([timeline.md](features/timeline.md),
+- [ ] **More of merging logs.** Decided December 2026: only logs one after another, each with a
+  place and photos, are merged, after a confirmation, at one place the user chooses when they
+  were at more than one ([timeline.md](features/timeline.md),
   "Merging logs"). Still open: merging a log written by hand or one with a place to find into
   another; deleting a log; an undo for a merge, beyond moving its photos back; and sync: the
   merged-away logs are deleted, so an edit made to one on another device after the merge brings it
-  back without photos ([sync.md](features/sync.md), "Conflicts").
+  back without photos ([sync.md](features/sync.md), "Conflicts"); and a merge at different places removes the places it
+  empties, so a log another device moved to one of them meanwhile would point at a removed place.
+  Also open: an import after such a merge can make a new place again where the removed one was,
+  as photos join a place only within 100 m of its point ([photo-import.md](features/photo-import.md),
+  "Placing photos").
 - [ ] **Correcting a place to find.** A place to find's name and area cannot be corrected, nor
   the place to find dropped, short of giving its log a place; a wrong one stays on the to-do list
   ([map.md](features/map.md), "Places without a point"). Whether the edit form offers both.

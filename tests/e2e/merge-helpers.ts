@@ -18,13 +18,24 @@
 // - the bar holds a button "Merge N logs" ("Merge 1 log", "Merge 0 logs" are fine too while it
 //   waits), disabled unless the choice can be merged, and a button "Cancel". One line above the
 //   buttons says why it waits, in the spec's exact words and with no full stop:
-//   "Choose two or more logs at one place, one after another", "These logs are at different
-//   places", "Teahouse at 13:00 is between them", "Yu Garden at 11:00 and 2 more are between
-//   them", "Teahouse on Day 1 at 13:00 and 2 more are between them";
+//   "Choose two or more logs one after another", "Teahouse at 13:00 is between them", "Yu Garden
+//   at 11:00 and 2 more are between them", "Teahouse on Day 1 at 13:00 and 2 more are between
+//   them". Logs at different places one after another can be merged, so no line names places;
 // - "Merge N logs" opens a dialog (or alertdialog) named "Merge N logs into one?", showing the
 //   place's name, the day ("Thu 1 Oct"), the time ("10:00", with "set by you" when the user's),
 //   "N photos", "N estimated" when any are, and the description; with buttons "Merge" and
 //   "Cancel". While the save runs, Cancel waits and Escape and back do nothing;
+// - when the chosen logs are at more than one place, the dialog holds a radio group ("Keep which
+//   place?"), one radio per place in it and none when there is one place. Each radio's accessible
+//   name holds the place's name, or its coordinates ("31.240, 121.486") when it has none, then
+//   "N photos" (the chosen logs' photos there; "1 photo" is fine) and "from HH:MM" (its first
+//   chosen log's time), as "FamilyMart · 3 photos · from 10:00". The default is checked; the
+//   preview (place, "N estimated") follows the checked radio;
+// - with the chosen place unnamed and a named place to be removed, the dialog shows the line
+//   "The name Shanghai Tower goes with its place";
+// - with any two places more than 1 km apart, the dialog shows the line "These places are 2.0 km
+//   apart" (the farthest two, rounded up to a tenth of a km), and Merge stays enabled;
+// - after the merge, a place no log is at any more has no pin, and a pin card open for it closes;
 // - a failed save shows an alert, with "View details" revealing the error.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { logById, storeTrip, type StoredTripJson } from "./card-helpers";
@@ -44,11 +55,19 @@ const bund = { id: "bund", lat: 31.2400, lng: 121.4900, name: "The Bund", source
 const present = (p: { lat: number; lng: number }) => ({ kind: "present", lat: p.lat, lng: p.lng });
 const absent = { kind: "absent" };
 
+export interface MergePlace {
+  id: string;
+  lat: number;
+  lng: number;
+  name?: string;
+  source: string;
+  candidates?: { name: string; tag: string; distanceMeters: number; providerId: string }[];
+}
 export type MergeLog = EditLog & { toFind?: { name: string; area?: string } };
 export interface MergeTrip {
   schemaVersion: number;
   trip: { id: string; name: string; homeZone: string };
-  places: { id: string; lat: number; lng: number; name?: string; source: string }[];
+  places: MergePlace[];
   logs: MergeLog[];
   photos: EditPhoto[];
 }
@@ -109,6 +128,55 @@ export const oneMergeable: MergeTrip = {
   logs: mergeTrip.logs.filter((l) => ["note", "find", "y10"].includes(l.id)),
   photos: mergeTrip.photos.filter((p) => ["find", "y10"].includes(p.logId)),
 };
+
+// Places by the Bund: two unnamed ones an import made about 110 m apart (more than the 100 m
+// within which it counts photos as one place), the first with candidates; and Shanghai Tower,
+// about 2 km from them across the river.
+export const bundNorth: MergePlace = {
+  id: "bund-n", lat: 31.241, lng: 121.486, source: "inferred",
+  candidates: [{ name: "Peace Hotel", tag: "tourism=hotel", distanceMeters: 30, providerId: "osm:W1" }],
+};
+export const bundSouth: MergePlace = { id: "bund-s", lat: 31.240, lng: 121.486, source: "inferred" };
+export const tower: MergePlace = { id: "tower", lat: 31.2335, lng: 121.5055, name: "Shanghai Tower", source: "search" };
+/** How the screens show an unnamed place: its coordinates to three places. */
+export const coordsOf = (p: { lat: number; lng: number }) => `${p.lat.toFixed(3)}, ${p.lng.toFixed(3)}`;
+
+/**
+ * Thursday 1 October 2026 by the Bund (spec/features/timeline.md, "Merging logs", the Bund case):
+ * - n9, the north Bund spot (unnamed), 09:00: one photo, estimated;
+ * - s930, the south Bund spot (unnamed), 09:30: photos at 09:30 (with coordinates) and 09:40
+ *   (estimated);
+ * - tower, Shanghai Tower, 10:30: one photo;
+ * - yu, Yu Garden, 12:00: one photo;
+ * - s14, the south Bund spot again, 14:00: one photo.
+ * Every log can be merged. Merging n9 and s930 is the Bund case; s930 and tower are a named and
+ * an unnamed place about 2.0 km apart, the earliest log at the unnamed one.
+ */
+export const placesTrip: MergeTrip = {
+  schemaVersion: 1,
+  trip: { id: "bund-merge", name: "Bund merges", homeZone: "Asia/Shanghai" },
+  places: [bundSouth, tower, bundNorth, yu],
+  logs: [
+    log("n9", at("09:00"), { placeId: "bund-n" }),
+    log("s930", at("09:30"), { placeId: "bund-s" }),
+    log("tower", at("10:30"), { placeId: "tower" }),
+    log("yu", at("12:00"), { placeId: "yu" }),
+    log("s14", at("14:00"), { placeId: "bund-s" }),
+  ],
+  photos: [
+    photo("p1", "n9", at("09:00"), { coords: absent, estimated: "neighbours" }),
+    photo("p2", "s930", at("09:30"), { coords: present(bundSouth) }),
+    photo("p3", "s930", at("09:40"), { coords: absent, estimated: "neighbours" }),
+    photo("p4", "tower", at("10:30"), { coords: present(tower) }),
+    photo("p5", "yu", at("12:00")),
+    photo("p6", "s14", at("14:00"), { coords: present(bundSouth) }),
+  ],
+};
+
+/** The dialog's choice of place: one radio per place. */
+export const placeChoices = (dialog: Locator) => dialog.getByRole("radio");
+/** The radio for a place, by its name or coordinates. */
+export const placeChoice = (dialog: Locator, label: string) => dialog.getByRole("radio", { name: new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`) });
 
 /** Writes the trip, with a copy of a fixture photo for each of its photos, and opens it. */
 export async function openMergeTrip(page: Page, trip: MergeTrip = mergeTrip): Promise<void> {
@@ -187,8 +255,7 @@ export const mergeButton = (page: Page) => page.getByRole("button", { name: /^Me
 export const bar = (page: Page) => mergeButton(page).locator("xpath=ancestor::*[.//button[normalize-space()='Cancel']][1]");
 export const barCancel = (page: Page) => bar(page).getByRole("button", { name: "Cancel", exact: true });
 export const reason = (page: Page, text: string) => page.getByText(text, { exact: true });
-export const chooseTwoOrMore = "Choose two or more logs at one place, one after another";
-export const differentPlaces = "These logs are at different places";
+export const chooseTwoOrMore = "Choose two or more logs one after another";
 
 const confirmDialog = (page: Page, count: number) => {
   const name = `Merge ${String(count)} logs into one?`;
