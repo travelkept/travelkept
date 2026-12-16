@@ -101,9 +101,9 @@ const tripNow = async (page: Page) => (await savedTrip(page)).tripJson;
 const pair = (p: { lat: number; lng: number }) => `${p.lat.toFixed(6)},${p.lng.toFixed(6)}`;
 const googleHref = (p: { lat: number; lng: number }) => `https://www.google.com/maps/search/?api=1&query=${pair(p)}`;
 const geoHref = (p: { lat: number; lng: number }) => `geo:${pair(p)}?q=${pair(p)}`;
-/** Amap's own Android link, the point named by itself and marked as GPS's (dev=1) for Amap to convert. */
+/** Amap's own Android link to the places around the point, of the kinds a trip visits, the point marked as GPS's (dev=1) for Amap to convert. */
 const amapAppHref = (p: { lat: number; lng: number }) =>
-  `androidamap://viewMap?sourceApplication=TravelKept&poiname=${pair(p)}&lat=${p.lat.toFixed(6)}&lon=${p.lng.toFixed(6)}&dev=1`;
+  `androidamap://arroundpoi?sourceApplication=TravelKept&keywords=${encodeURIComponent("美食|景点|购物|咖啡|酒店|交通")}&lat=${p.lat.toFixed(6)}&lon=${p.lng.toFixed(6)}&dev=1`;
 /** Amap's marker page, longitude first, the point marked as GPS's for Amap to convert. */
 const amapHref = (p: { lat: number; lng: number }) =>
   `https://uri.amap.com/marker?position=${p.lng.toFixed(6)},${p.lat.toFixed(6)}&coordinate=wgs84&callnative=1&src=TravelKept`;
@@ -244,8 +244,8 @@ test("'Open in maps' on a row with candidates opens that place's point, its cand
 // "In the Android app it is a geo: link to the point (geo:<lat>,<lng>?q=<lat>,<lng>), so Android
 // offers the phone's map apps"; spec/platform.md, "The Android app". Not followed here: the
 // browser under test has no app for geo: links.
-// "In the Android app it opens the Amap app itself, with Amap's own Android link".
-test("in the Android app, 'Open in maps' for a point in mainland China is Amap's own Android link, opened in place", async ({ page }) => {
+// "In the Android app it opens the Amap app itself on its list of places around the point".
+test("in the Android app, 'Open in maps' for a point in mainland China is Amap's list of places around it, opened in place", async ({ page }) => {
   await runInApp(page);
   await openShanghai(page);
   await openTodo(page);
