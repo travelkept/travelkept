@@ -57,7 +57,8 @@ again (the user's decision, December 2026).
   ([photo-import.md](photo-import.md), "Otherwise a new place"); offline or when the lookup fails,
   the result says so as an import's summary does. A new place made from a point while moving is
   not looked up: it stays unnamed and shows its coordinates, since a point on a railway would
-  take the name of whatever is beside it (the user's decision, December 2026).
+  take the name of whatever is beside it (the user's decision, December 2026), unless the user
+  asks with "Look up again" on the to-do list ([photo-import.md](photo-import.md), "Name places").
 - Rows of photos with no place that the history emptied go; a row it placed only some photos of
   keeps the rest, its time following its earliest remaining photo, and they are chained again by
   the trip's gap ([photo-import.md](photo-import.md), "Photos that cannot be placed"). A photo

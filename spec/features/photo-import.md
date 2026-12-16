@@ -359,7 +359,8 @@ in maps" ("Name places"), which only opens a link and changes nothing in the tri
     name". Choosing a candidate saves at once: the place takes its name and provider identifier,
     keeping its source, and the row goes, for every log at the place.
   - Without candidates it says "No nearby place found" and offers "Type a name", or, while a
-    lookup is owed, what looking up says about it ("Looking up names").
+    lookup is owed, what looking up says about it ("Looking up names"). The user can have such
+    rows looked up again ("Look up again").
   - **Looking up names** (the user's decision, December 2026, after the points-of-interest
     service kept answering "at capacity" on a real trip). The places to look up are the unnamed
     places owed a lookup: those an import or a location history import made and could not ask
@@ -370,9 +371,9 @@ in maps" ("Name places"), which only opens a link and changes nothing in the tri
     the user cleared, and a point made from location history while moving
     ([location-history.md](location-history.md)), are not owed one, so the app never names what
     the user or the app chose to leave unnamed; those rows are for "Type a name" or the
-    assistant (the user's decision, December 2026). Places saved before the mark existed carry
-    none and are not looked up: the app cannot tell a place from a photo stay from one made while
-    moving. Only places on the list are looked up and counted: an owed place with no photos at it
+    assistant (the user's decision, December 2026), unless the user asks with "Look up again".
+    Places saved before the mark existed carry none and are not looked up by the app on its own:
+    the app cannot tell one never asked about from a name the user cleared or a point made while moving. Only places on the list are looked up and counted: an owed place with no photos at it
     keeps its mark until photos are at it. The app looks them up all at once, never one row at a time, in as few
     asks of the service as it can ([map.md](map.md), "Asking for many places at once"), and
     applies each answer by the import's rule ("Placing photos"): one candidate within 30 m names
@@ -387,7 +388,8 @@ in maps" ("Name places"), which only opens a link and changes nothing in the tri
     while the trip has places to look up; and, while the trip is open and places to look up are
     left after a lookup that was busy, did not answer or failed, again after 1 minute, then 3,
     then 10, then every 10 minutes, until none is left or the trip closes. A place answered with
-    nothing found is no longer owed a lookup, so it is not asked about again. It waits while the trip has an import or other
+    nothing found is no longer owed a lookup, so it is not asked about again unless the user asks
+    with "Look up again". It waits while the trip has an import or other
     work running, and starts when it ends.
   - **One status line** at the top of the group says where looking up stands, in place of any
     button on the rows:
@@ -404,7 +406,7 @@ in maps" ("Name places"), which only opens a link and changes nothing in the tri
     - after some places were named and others are left, whatever stopped the rest: "Found 2
       names, 3 left · looking again in 2:59", with "Look again now"; the named rows have left the
       list. "Found" counts the places named since the schedule began (when the trip opened, the
-      device came back online or "Look again now" was pressed), "left" the places still to look
+      device came back online, or "Look again now" or "Look up again" was pressed), "left" the places still to look
       up; a place that was given candidates is neither, as its row now offers them;
     - offline, before or during an ask: "No network, will look again when connected"; the rows
       say "Waiting for network". A network lost during an ask is not an error.
@@ -415,6 +417,26 @@ in maps" ("Name places"), which only opens a link and changes nothing in the tri
     "Look again now" looks up every place to look up, straight away, and starts the schedule
     again from 1 minute. The read-only view and the demo look nothing up
     and show no bar.
+  - **Look up again** (the user's decision, December 2026, after a trip to Japan imported before
+    the mark existed listed 28 places as "No nearby place found", most never asked about, with no
+    way to ask again). When the group has rows without candidates and no place on the list is
+    owed a lookup, a "Look up again" button sits at the top of the group, where the status line
+    would be. It asks about every unnamed place on the list that has no candidates, however it
+    came to have none: never asked, answered with nothing found, a name the user cleared, or a
+    point from location history. It marks them as owed a lookup, saved with each place, and
+    looks them up as "Look again now" does: the same asks, status line, waits while busy and
+    looks again on the same schedule, the rows saying what looking up says about them. Because the
+    user asked, each answer is applied by the usual rule: one candidate within 30 m names the
+    place, several become the row's choices, and with none the row stays, "No nearby place
+    found", no longer owed, so the button shows again. A place with candidates is not asked about
+    again: its row already offers them.
+    - A place from location history made from a point while moving would be left out, since a
+      point on a railway would take the name of whatever is beside it, but the trip does not keep
+      whether a place came from a stay or a point while moving, so it cannot be told apart and is
+      asked about too. The user accepted that risk, since they asked (the user's decision,
+      December 2026); the name can be changed like any other.
+    - The read-only view and the demo show no button. While the trip has other work running it
+      waits, as every action does.
   - "Type a name" opens, in the list's place, the edit form of the row's first visit, where "Rename
     <place>" names it ([timeline.md](timeline.md), "Editing a log").
   - "Open in maps", beside "Type a name" on every row, with candidates or without, opens the
