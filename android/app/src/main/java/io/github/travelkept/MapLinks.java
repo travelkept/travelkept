@@ -13,10 +13,13 @@ final class MapLinks {
     private MapLinks() {}
 
     /**
-     * The geo: link for the point of an Amap link (androidamap://viewMap?…&lat=…&lon=…), for a phone
-     * without Amap; null when the link holds no point on Earth.
+     * The geo: link for the point of an Amap link, for a phone without Amap: its list of places
+     * around a point (androidamap://arroundpoi?…&lat=…&lon=…), which "Open in maps" sends, or a pin
+     * at a point (androidamap://viewMap?…). Null for another Amap action, or a link with no point
+     * on Earth.
      */
-    static String geoFallback(String lat, String lon) {
+    static String geoFallback(String action, String lat, String lon) {
+        if (!"arroundpoi".equals(action) && !"viewMap".equals(action)) return null;
         if (lat == null || lon == null || !NUMBER.matcher(lat).matches() || !NUMBER.matcher(lon).matches()) return null;
         if (Math.abs(Double.parseDouble(lat)) > 90 || Math.abs(Double.parseDouble(lon)) > 180) return null;
         return "geo:" + lat + "," + lon + "?q=" + lat + "," + lon;

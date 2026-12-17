@@ -172,7 +172,7 @@ public class MainActivity extends Activity {
         if (!OUTSIDE_SCHEMES.contains(scheme)) return;
         if (view(url)) return;
         if (scheme.equals("androidamap")) {
-            String geo = MapLinks.geoFallback(url.getQueryParameter("lat"), url.getQueryParameter("lon"));
+            String geo = MapLinks.geoFallback(url.getHost(), url.getQueryParameter("lat"), url.getQueryParameter("lon"));
             if (geo != null) view(Uri.parse(geo));
         }
     }

@@ -220,9 +220,11 @@ When an item is settled, remove it from here and record the outcome in that spec
   provider (Amap, Tianditu) would need the user's key and a datum conversion. Whether the hosted
   copy is reachable from mainland China is unchecked ([map.md](features/map.md), "Map provider").
   "Open in maps" opens Amap for a point in mainland China, with the point marked as GPS's for
-  Amap to convert ([photo-import.md](features/photo-import.md), "Name places"); whether the pin
-  lands on the place is to be checked on a phone in China. That `dev=1` in Amap's Android link
-  means GPS coordinates is from write-ups of Amap's link, not read in Amap's own documentation.
+  Amap to convert ([photo-import.md](features/photo-import.md), "Name places"). Its pin landed
+  on the place in Shanghai (December 2026). Its list of places around the point
+  (`androidamap://arroundpoi`) is read from Amap's guide through search results, not on a phone:
+  whether it takes several keywords separated by `|`, as Amap's place search does, and whether
+  its `dev=1` converts the point as the pin's did, are to be checked on a phone in China.
 - [ ] **If a free service stops or limits us.** OpenFreeMap, and later Photon and Overpass, are
   free and promise nothing; Photon and Overpass count use per app, not per user. What to move to:
   a self-hosted Protomaps or OpenFreeMap, a keyed provider the project pays for, or the user's own
