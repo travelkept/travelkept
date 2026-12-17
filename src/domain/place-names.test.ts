@@ -8,11 +8,13 @@ import {
   editLog,
   importPhotos,
   instantFromWallClock,
+  markToLookUpAgain,
   nameFromCandidate,
   nameListText,
   nameRows,
   placesMadeBy,
   placesOwedLookup,
+  placesToLookUpAgain,
   placesToName,
   readNames,
   renamePlace,
@@ -53,6 +55,8 @@ import {
 //   function nameFromCandidate(contents: TripContents, placeId: PlaceId, providerId: string): TripContents
 //   Place.lookUp?: true   // an unnamed place the app still owes a lookup ("Looking up names")
 //   function placesOwedLookup(contents: TripContents): Place[]      // the places on the list that carry the mark
+//   function placesToLookUpAgain(contents: TripContents): Place[]   // the places on the list with no candidates ("Look up again")
+//   function markToLookUpAgain(contents: TripContents): TripContents // marks them owed; the same object when there are none
 //
 // Naming with an assistant:
 //   interface NameRow { id: PlaceId; lat: number; lng: number; first: LocalTime }
@@ -626,6 +630,171 @@ describe("placesOwedLookup", () => {
           const c = trip(places, logs, photos);
           const expected = placesToName(c).filter((p) => p.lookUp === true).map((p) => p.id).sort();
           expect([...ids(placesOwedLookup(c))].sort()).toEqual(expected);
+        },
+      ),
+    );
+  });
+});
+
+// "Name places", "Look up again": "When the group has rows without candidates and no place on the
+// list is owed a lookup, a "Look up again" button ... asks about every unnamed place on the list
+// that has no candidates, however it came to have none: never asked, answered with nothing found,
+// a name the user cleared, or a point from location history. It marks them as owed a lookup, saved
+// with each place ... A place with candidates is not asked about again: its row already offers
+// them." The screen is in tests/e2e/both-look-up-again.spec.ts.
+describe("placesToLookUpAgain and markToLookUpAgain", () => {
+  const spotC = { lat: 25.1, lng: 121.6 };
+  const spotD = { lat: 25.2, lng: 121.7 };
+  const spotE = { lat: 25.3, lng: 121.8 };
+  // Never asked: saved before the mark existed, no candidates, no mark.
+  const neverAsked = place("never-asked");
+  // Answered with nothing found: an empty list, or none kept.
+  const nothingFound = place("nothing-found", { ...spotB, candidates: [] });
+  // A name the user cleared.
+  const clearedName = place("cleared-name", { ...spotC, source: "search", name: "" });
+  // A place a location history made: inferred, its photo's place estimated from the history.
+  const fromHistory = place("from-history", spotD);
+  const withCandidates = place("with-candidates", { ...spotE, candidates: [station, cafe] });
+  const named = place("named", { lat: 25.4, lng: 121.9, name: "Our hotel" });
+  const noteOnly = place("note-only", { lat: 25.5, lng: 122 });
+  const noLog = place("no-log", { lat: 25.6, lng: 122.1 });
+  const titledOnly = place("titled-only", { lat: 25.7, lng: 122.2 });
+  const contents = trip(
+    [neverAsked, nothingFound, clearedName, fromHistory, withCandidates, named, noteOnly, noLog, titledOnly],
+    [
+      log("l-never", 9, { placeId: neverAsked.id }),
+      log("l-nothing", 10, { placeId: nothingFound.id }),
+      log("l-cleared", 11, { placeId: clearedName.id }),
+      log("l-history", 12, { placeId: fromHistory.id }),
+      log("l-candidates", 13, { placeId: withCandidates.id }),
+      log("l-named", 14, { placeId: named.id }),
+      log("l-note", 15, { placeId: noteOnly.id, description: "Tea" }),
+      log("l-titled", 16, { placeId: titledOnly.id, title: "On the train" }),
+    ],
+    [
+      photo("l-never", 9),
+      photo("l-nothing", 10),
+      photo("l-cleared", 11),
+      photo("l-history", 12, { coords: { kind: "absent" }, estimated: "history" }),
+      photo("l-candidates", 13),
+      photo("l-named", 14),
+      photo("l-titled", 16),
+    ],
+  );
+  const placeIn = (x: TripContents, id: string) => x.places.find((p) => p.id === id);
+  const toAsk = ["never-asked", "nothing-found", "cleared-name", "from-history"];
+
+  it("gives every unnamed place on the list without candidates, however it came to have none, in the list's order", () => {
+    expect(ids(placesToLookUpAgain(contents))).toEqual(toAsk);
+  });
+
+  // "A place with candidates is not asked about again: its row already offers them."
+  it("leaves out a place with candidates", () => {
+    expect(ids(placesToLookUpAgain(contents))).not.toContain("with-candidates");
+  });
+
+  // "every unnamed place on the list".
+  it("leaves out a named place, and unnamed places not on the list: no photos at it, no log, or only titled logs", () => {
+    const given = ids(placesToLookUpAgain(contents));
+    for (const id of ["named", "note-only", "no-log", "titled-only"]) expect(given).not.toContain(id);
+  });
+
+  it("gives a place already owed a lookup that has no candidates too", () => {
+    const owedAlready = { ...contents, places: contents.places.map((p) => (p.id === neverAsked.id ? { ...p, lookUp: true as const } : p)) };
+    expect(ids(placesToLookUpAgain(owedAlready))).toEqual(toAsk);
+  });
+
+  it("gives nothing for a trip whose unnamed places on the list all have candidates", () => {
+    const c = trip([withCandidates, named], [log("a", 9, { placeId: withCandidates.id }), log("b", 10, { placeId: named.id })], [photo("a", 9), photo("b", 10)]);
+    expect(placesToLookUpAgain(c)).toEqual([]);
+  });
+
+  // "It marks them as owed a lookup, saved with each place".
+  it("marks exactly those places owed a lookup", () => {
+    const marked = markToLookUpAgain(contents);
+    for (const id of toAsk) expect(placeIn(marked, id)?.lookUp).toBe(true);
+    expect(ids(placesOwedLookup(marked))).toEqual(toAsk);
+  });
+
+  it("changes nothing else: the marked places otherwise as they were, every other place, log and photo as it was", () => {
+    const marked = markToLookUpAgain(contents);
+    for (const p of marked.places) {
+      const before = placeIn(contents, p.id);
+      if (toAsk.includes(p.id)) expect(p).toEqual({ ...before, lookUp: true });
+      else expect(p).toEqual(before);
+    }
+    expect(marked.places).toHaveLength(contents.places.length);
+    expect(marked.trip).toEqual(contents.trip);
+    expect(marked.logs).toEqual(contents.logs);
+    expect(marked.photos).toEqual(contents.photos);
+  });
+
+  it("does not change the trip it is given", () => {
+    const copy = structuredClone(contents);
+    markToLookUpAgain(contents);
+    expect(contents).toEqual(copy);
+  });
+
+  it("gives back the same trip, unchanged, when there is nothing to mark", () => {
+    const c = trip([withCandidates, named], [log("a", 9, { placeId: withCandidates.id }), log("b", 10, { placeId: named.id })], [photo("a", 9), photo("b", 10)]);
+    expect(markToLookUpAgain(c)).toBe(c);
+    const empty = trip([], [], []);
+    expect(markToLookUpAgain(empty)).toBe(empty);
+  });
+
+  // "with none the row stays, "No nearby place found", no longer owed, so the button shows again."
+  it("a place answered with nothing after being marked is no longer owed and can be looked up again", () => {
+    const marked = markToLookUpAgain(contents);
+    const answered = applyLookups(marked, new Map(toAsk.map((id) => [id as PlaceId, []])));
+    expect(placesOwedLookup(answered)).toEqual([]);
+    expect(ids(placesToLookUpAgain(answered))).toEqual(toAsk);
+  });
+
+  // "one candidate within 30 m names the place, several become the row's choices".
+  it("a marked place answered with candidates leaves what is looked up again", () => {
+    const marked = markToLookUpAgain(contents);
+    const answered = applyLookups(marked, new Map([[neverAsked.id, [station]], [nothingFound.id, [station, cafe]]]));
+    expect(ids(placesToLookUpAgain(answered))).toEqual(["cleared-name", "from-history"]);
+  });
+
+  it("over any trip: marks exactly the places on the list without candidates, leaves every other place as it was, and marking twice changes nothing more", () => {
+    const spotsOf = [spotA, spotB, spotC, spotD];
+    const arbitraryPlace = fc.record({
+      name: fc.option(fc.constantFrom("", "Our hotel"), { nil: undefined }),
+      lookUp: fc.boolean(),
+      candidates: fc.constantFrom<"none" | "empty" | "some">("none", "empty", "some"),
+    });
+    fc.assert(
+      fc.property(
+        fc.array(arbitraryPlace, { minLength: 1, maxLength: 4 }),
+        fc.array(fc.record({ at: fc.nat(3), hour: fc.integer({ min: 6, max: 22 }), photos: fc.nat(2), titled: fc.boolean() }), { maxLength: 6 }),
+        (placeSpecs, logSpecs) => {
+          const places = placeSpecs.map((s, i) =>
+            place(`p${String(i)}`, {
+              ...spotsOf[i],
+              ...(s.name === undefined ? {} : { name: s.name }),
+              ...(s.lookUp ? { lookUp: true as const } : {}),
+              ...(s.candidates === "some" ? { candidates: [station, cafe] } : s.candidates === "empty" ? { candidates: [] } : {}),
+            }),
+          );
+          const logs = logSpecs.map((s, i) => {
+            const at = places[s.at % places.length];
+            return log(`l${String(i)}`, s.hour, { ...(at ? { placeId: at.id } : {}), ...(s.titled ? { title: "A title" } : {}) });
+          });
+          const photos = logSpecs.flatMap((s, i) => Array.from({ length: s.photos }, () => photo(`l${String(i)}`, s.hour)));
+          const c = trip(places, logs, photos);
+
+          const expected = placesToName(c).filter((p) => (p.candidates ?? []).length === 0).map((p) => p.id);
+          expect(ids(placesToLookUpAgain(c))).toEqual(expected);
+
+          const marked = markToLookUpAgain(c);
+          if (expected.length === 0) expect(marked).toBe(c);
+          for (const p of marked.places) {
+            const before = placeIn(c, p.id);
+            if (expected.includes(p.id)) expect(p).toEqual({ ...before, lookUp: true });
+            else expect(p).toEqual(before);
+          }
+          expect(markToLookUpAgain(marked)).toEqual(marked);
         },
       ),
     );

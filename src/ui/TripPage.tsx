@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  addLogToFind, addPlaceLog, applyFoundPoints, applyNames, canMerge, cameraTodos, cameras, confirmEstimates, correctClock, importFrame, confirmTime, editLog, logsAtPlace, markPickedPoints, mergeLogs, nameFromCandidate, placeLog, placeRow, placesToFind, placesToName, regroupUnplaced, renamePlace, timeline,
+  addLogToFind, addPlaceLog, applyFoundPoints, applyNames, canMerge, cameraTodos, cameras, confirmEstimates, correctClock, importFrame, confirmTime, editLog, logsAtPlace, markPickedPoints, markToLookUpAgain, mergeLogs, nameFromCandidate, placeLog, placeRow, placesToFind, placesToName, regroupUnplaced, renamePlace, timeline,
   type ImportFrame, type LogEdit, type LogId, type Photo, type PhotoId, type PlaceChoice, type PlaceId, type TripContents, type Zone,
 } from "../domain";
 import { promptInstall, type PhotoLocations } from "../platform";
@@ -298,6 +298,15 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
       return false;
     }
   };
+  // The lookup reads `latest`, which `persist` leaves stale until the next render, so it is set
+  // here, and only once the marks are saved: a failed save asks nothing.
+  const lookUpAgain = async () => {
+    const marked = markToLookUpAgain(contents);
+    if (!(await persist(() => marked, "Couldn't save the change"))) return;
+    latest.current = { ...trip, file: { ...trip.file, contents: marked } };
+    setTrip(latest.current);
+    lookup.lookAgain();
+  };
   const newIds = { newPlace: () => services.newIds().place, newLog: () => services.newIds().log };
   // The copies of photos the edit adds are written before trip.json, as an import's are, so a save
   // that fails leaves the trip as it was; copies already written are reused when saving again,
@@ -472,6 +481,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
         onPlace: (logId: LogId, choice: PlaceChoice) => { void persist((c) => markPickedPoints(c, placeLog(c, logId, choice, services.newIds().place)), "Couldn't save the place"); },
         onPlaceRow: (rowId: LogId, choice: PlaceChoice) => { void persist((c) => markPickedPoints(c, placeRow(c, rowId, choice, services.newIds().place)), "Couldn't save the place"); },
         onLookAgain: lookup.lookAgain,
+        onLookUpAgain: () => { void lookUpAgain(); },
         onNamePlaces: () => {
           putTodoBehind();
           setSheet("name");

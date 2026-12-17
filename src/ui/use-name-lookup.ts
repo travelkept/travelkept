@@ -179,6 +179,7 @@ export function useNameLookup(deps: LookupDeps, contents: TripContents): { statu
 
     /** A schedule from the start: nothing counted yet, the first wait 1 minute. */
     const start = () => {
+      // Safe for "Look up again" too: its button shows only when nothing is owed, so none is running.
       if (running || closed()) return;
       clearTimeout(timer);
       failures = 0;

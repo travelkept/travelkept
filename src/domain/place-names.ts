@@ -81,6 +81,27 @@ export function placesOwedLookup(contents: Pick<TripContents, "places" | "logs">
   return placesToName(contents).filter((p) => p.lookUp === true);
 }
 
+type Listed = Pick<TripContents, "places" | "logs"> & { photos: readonly Pick<Photo, "logId">[] };
+
+/**
+ * The places on the to-do list that have no candidates, in the same order: the ones a lookup can
+ * still help, since those with candidates already have choices (spec/features/photo-import.md,
+ * "Name places", "Look up again").
+ */
+export function placesToLookUpAgain(contents: Listed): Place[] {
+  return placesToName(contents).filter((p) => (p.candidates?.length ?? 0) === 0);
+}
+
+/**
+ * Marks the places `placesToLookUpAgain` lists as owed a lookup. Returns `contents` itself when
+ * there are none.
+ */
+export function markToLookUpAgain(contents: TripContents): TripContents {
+  const ids = new Set(placesToLookUpAgain(contents).map((p) => p.id));
+  if (ids.size === 0) return contents;
+  return { ...contents, places: contents.places.map((p) => (ids.has(p.id) ? { ...p, lookUp: true as const } : p)) };
+}
+
 /** The new inferred places an import made, in the time order of their first logs. */
 export function placesMadeBy(before: TripContents, after: TripContents): Place[] {
   const known = new Set(before.places.map((p) => p.id));

@@ -85,7 +85,7 @@ describe("a failed lookup in plain words", () => {
     expect(lookupTrouble("not an error")).toBe("something went wrong with the map service");
   });
 
-  it("says where the places it left went when there are any, no longer asking the user to look up again", () => {
+  it("says where the places it left went when there are any, without sending the user to look up again", () => {
     const down = Object.assign(new Error("Overpass answered 500"), { name: "Error" });
     const [left] = namingFailures({ named: 0, toName: 2, toNamePhotos: 3, error: down });
     expect(left?.said).toBe("Couldn't look up place names: something went wrong with the map service. These places are on the to-do list under Name places.");
@@ -95,7 +95,7 @@ describe("a failed lookup in plain words", () => {
     expect(none?.said).not.toContain("500");
   });
 
-  it("never says Look up again, which is no longer offered", () => {
+  it("never sends the user to \"Look up again\": the app looks again for those places itself", () => {
     for (const name of ["BusyError", "TimeoutError", "Error"]) {
       for (const f of namingFailures({ named: 0, toName: 3, error: named(name) })) expect(f.said ?? "").not.toMatch(/Look up again/);
     }
