@@ -280,7 +280,11 @@ Import ends by saying what happened, not with a silent result.
   and words, the full width of the row. A button's words stay on one line, moving the button to
   the next line when there is no room beside the one before (the user's decision, December 2026,
   after "Open in maps" and "Type a name" each broke onto two lines beside the photos on a 390 px
-  phone), except a candidate's, which is the place's name and may be long. Its reason is in the words of the group it is in (a log on the list for two reasons shows in both groups, each with its own reason): photos whose
+  phone), except a candidate's, which is the place's name and may be long. Tapping a row's photos
+  opens the photo viewer on them, the ones its tiles stand for, in time order, from the first
+  ([timeline.md](timeline.md), "Layout"); a row of "Name places" covering several logs at its
+  place shows the photos of all of them as one run (the user's decision, December 2026, from a
+  prototype). A row without photos has nothing to open. Its reason is in the words of the group it is in (a log on the list for two reasons shows in both groups, each with its own reason): photos whose
   coordinates the device stripped say so in the "no place" group, in the words of the summary's
   note: "Location removed by the phone", or, in the Android app with access to all photos,
   "Location removed before it reached this phone". Counts of things to do, on the
@@ -440,6 +444,10 @@ in maps" ("Name places"), which only opens a link and changes nothing in the tri
       asked and the button stays.
   - "Type a name" opens, in the list's place, the edit form of the row's first visit, where "Rename
     <place>" names it ([timeline.md](timeline.md), "Editing a log").
+  - **In the edit form** (the user's decision, December 2026, from a prototype). The edit form of
+    a log that counts for a row of this group shows the row's state in a "To do" box under the
+    place, so a place can be named from the log as well as from the list ([timeline.md](timeline.md),
+    "Editing a log").
   - "Open in maps", beside "Type a name" on every row, with candidates or without, opens the
     place's point in a map app, where the user reads what is there and comes back to "Type a
     name" (the user's decision, December 2026, after a trip to Shanghai where lookups and the
