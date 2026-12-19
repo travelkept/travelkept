@@ -471,13 +471,19 @@ never depends on which service drew it.
   coordinates and times). What a map app shares, and coordinates, are read on the device and
   sent nowhere.
 - **A service that does not answer** is given up on after about 8 seconds, and that counts as a
-  failure, shown as each failure is: a search that fails is an error with its details, a lookup
+  failure; looking up names for places ("Asking for many places at once") waits about 30 seconds,
+  a little longer than the 25 it asks Overpass to finish within, so the app never gives up on an
+  answer Overpass is still allowed to send (after a trip of 28 places in Japan kept saying the
+  service "didn't answer", December 2026). Either way it is a failure, shown as each failure is: a search that fails is an error with its details, a lookup
   of what is there says so quietly. While a search or a lookup is under way, the panel says so
   ("Searching…", "Looking up what is here…"), so a slow service never looks like an answer of
   nothing.
 - **A busy service.** Overpass, the points-of-interest service, answers 429, 502, 503 or 504
   when it is too busy ("This Overpass API server is currently at capacity", seen on a real trip,
-  December 2026), and asks to be asked again later. Each ask then asks again, after about 1
+  December 2026), and asks to be asked again later. An answer the browser cannot read at all
+  while the device is online ("Failed to fetch") counts as busy too: Overpass's busy and
+  time-out pages can come without the headers that let the app read them, so the app cannot
+  tell them apart (seen on the same trip, December 2026). Each ask then asks again, after about 1
   second, then about 3, or after the wait its Retry-After asks for when that is no longer than 10
   seconds; after three asks, or a Retry-After asking longer, the ask fails as busy. Each ask is
   given up on as any is. Any other failure is not asked again. Asking again over minutes, for
@@ -489,9 +495,11 @@ never depends on which service drew it.
   other service is asked ([open-questions.md](../open-questions.md), "A second
   points-of-interest service").
 - **Asking for many places at once.** Looking up names for several places, after an import or on
-  the to-do list, asks Overpass about up to 10 places in one ask, one query holding each place's
+  the to-do list, asks Overpass about up to 5 places in one ask, one query holding each place's
   search around its point, and reads the answer back place by place, so each place gets only
-  what is near it. A busy service is asked once for many places, not once per place. When one
+  what is near it. Each place costs one search around its point, whose kinds are then picked
+  out of what it found, and one look at the areas it lies in, so an ask grows with the places it
+  carries and not with the kinds it looks for, and stays well within Overpass's time. A busy service is asked once for many places, not once per place. When one
   ask carries some places and another the rest, each ask's answer is applied as it comes.
 - **Place search and reverse geocoding need no key.** By default both are Photon
   (photon.komoot.io; reverse geocoding is its `/reverse`), a search over
