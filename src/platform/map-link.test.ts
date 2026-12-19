@@ -5,8 +5,8 @@ import { mapLink } from "./map-link";
 // "Open in maps": spec/features/photo-import.md, "Dealing with the to-do list", "Name places"; the
 // pin card's, spec/features/map.md, "Editing a place"; the Android app's geo: links,
 // spec/platform.md, "The Android app". Outside mainland China: a geo: link in the app, Google Maps
-// in a browser; inside: Amap's own Android link to the places around the point in the app, Amap's
-// marker page in a browser. The point is the
+// in a browser; inside: Amap's own Android link to a pin at the point in the app, Amap's marker
+// page in a browser. The point is the
 // place's own, in GPS coordinates, to six decimals; nothing else from the trip is in the link.
 describe("mapLink", () => {
   const shanghai = { lat: 31.20803, lng: 121.46417 };
@@ -63,15 +63,10 @@ describe("mapLink", () => {
     expect(mapLink(shanghai, { geoLinks: false, mainlandChina: true })).toEqual({ href: amap("121.464170", "31.208030"), newTab: true });
   });
 
-  // 美食|景点|购物|咖啡|酒店|交通, encoded: the kinds of place a trip visits, for Amap's list around the point.
-  const keywords = "%E7%BE%8E%E9%A3%9F%7C%E6%99%AF%E7%82%B9%7C%E8%B4%AD%E7%89%A9%7C%E5%92%96%E5%95%A1%7C%E9%85%92%E5%BA%97%7C%E4%BA%A4%E9%80%9A";
-  const amapApp = (lat: string, lng: string) => `androidamap://arroundpoi?sourceApplication=TravelKept&keywords=${keywords}&lat=${lat}&lon=${lng}&dev=1`;
+  // A pin at the point, named by the point itself (the place has none), marked as GPS's for Amap to convert.
+  const amapApp = (lat: string, lng: string) => `androidamap://viewMap?sourceApplication=TravelKept&poiname=${lat},${lng}&lat=${lat}&lon=${lng}&dev=1`;
 
-  it("keeps the kinds of place a trip visits as Amap's keywords", () => {
-    expect(decodeURIComponent(keywords)).toBe("美食|景点|购物|咖啡|酒店|交通");
-  });
-
-  it("in mainland China in the Android app is Amap's list of places around the point, marked as GPS's, opened in place", () => {
+  it("in mainland China in the Android app is Amap's pin at the point, marked as GPS's, opened in place", () => {
     expect(mapLink(shanghai, { geoLinks: true, mainlandChina: true })).toEqual({ href: amapApp("31.208030", "121.464170"), newTab: false });
   });
 
