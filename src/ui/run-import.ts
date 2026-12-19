@@ -232,7 +232,7 @@ export async function nameAndSave(
 }
 
 /** How many places one ask of the service carries (spec/features/map.md, "Asking for many places at once"). */
-export const PLACES_PER_ASK = 10;
+export const PLACES_PER_ASK = 5;
 
 /** Why a lookup stopped, as the summary tells it: busy and not answering are no error. */
 export function whyStopped(error: unknown): { busy: "busy" | "timeout" } | { error: unknown } {
@@ -243,7 +243,7 @@ export function whyStopped(error: unknown): { busy: "busy" | "timeout" } | { err
 }
 
 /**
- * Asks for points of interest near the places the import made, up to 10 to an ask, in time order,
+ * Asks for points of interest near the places the import made, up to 5 to an ask, in time order,
  * and stops at the first ask that fails, since the next would most likely fail too. Offline nothing
  * is asked. Only places the import made are asked about, so a place the user named is never
  * renamed; `only` narrows them further, to the ones worth a lookup. A place that was not asked

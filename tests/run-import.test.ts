@@ -575,7 +575,7 @@ describe("runImport naming the places it made", () => {
   // the service was busy or did not answer, a line, not an error".
   it("says a service that does not answer didn't answer, not as an error, its places owed a lookup", async () => {
     const { store, savedContents } = await seededStore();
-    const slow = fakePointsOfInterest(30);
+    const slow = fakePointsOfInterest(30, 30);
     slow.answer([ximen], 60_000);
     const { files, readPhoto } = photoFiles(twoSpots);
 
