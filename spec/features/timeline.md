@@ -57,6 +57,11 @@ On a phone:
   arrow keys, Escape, a tap on the dark area around the photo, notices staying above it and focus
   work as on a desktop. The sheet's photo follows the viewer, so closing it returns to the sheet on
   the last photo shown, with focus on that photo.
+- The to-do list opens the same viewer on a row's photos, which may come from several logs: its
+  head shows the photo's time and position as here, and its gestures are as here, except that
+  closing it returns to the list, with focus on the row's photos. When the row leaves the list
+  while the viewer is open (a lookup named its place), the viewer keeps its photos, and closing
+  it returns focus to the list's heading.
 
 On a desktop:
 
@@ -81,6 +86,11 @@ On a desktop:
   stay above it. Touch gestures are the phone's: a desktop's viewer moves with its buttons, the
   arrow keys and its thumbnails' card. If the window narrows to a phone's width with the viewer
   open, closing it returns focus to the log's card, since no sheet is open.
+- Opened from the to-do list's row of photos, the viewer is titled as the row is: its place's name
+  or coordinates for a place to name, the log's title for a log, the place to find's name for a
+  place to find, the camera for a camera; under
+  it the row's day and date, where the row has one. The previous and next buttons move through
+  the row's photos, and closing it returns focus to the row's photos.
 - Editing lives in the card on a desktop and in the sheet on a phone (see "Editing a log").
 
 What is open over the trip page closes one layer at a time with the back button, the phone's and
@@ -107,7 +117,8 @@ list opens in its place keeps the list's step under its own: the edit form that 
 to merge started from that form. Back from it, or Discard after back asked about changes, returns
 to the list in one press. Closed any other way (Save, Cancel, Close, Escape, a merge confirmed) it shows
 the trip as before, and the list's step goes with it. What opens over the list without taking its
-place, a point picked for a row, the list's "Choose a place" or a camera clock's dialog, closes
+place, a point picked for a row, the list's "Choose a place", a camera clock's dialog or the photo
+viewer opened from a row's photos ([photo-import.md](photo-import.md), "After import"), closes
 back to the list.
 - The to-do list takes the list's place, at the same width. When the cards come back, after the
   to-do list or an import's progress, the current log is in view again, on a phone in the middle
@@ -210,7 +221,8 @@ log is split by moving its later photos to a new log.
   changes just closes. Back does nothing while a save runs. A save that
   fails shows the error and keeps the form as it was.
 - One form is open at a time. While it is, Edit on other logs waits, adding to the trip waits as it
-  does while "Add a place" is open, and the to-do list and the pin card's Rename are not offered.
+  does while "Add a place" is open, and the to-do list and the pin card's Rename are not offered,
+  except the form's own "See all to do", which closes the form first.
   The edited log stays current: scrolling the row and choosing a marker or a visit on the map do not
   change it, except a marker tapped to pick a place. On a phone the sheet rises for the form but
   keeps a strip of map above it, does not close by dragging, and shows Cancel and Save in place of
@@ -239,6 +251,31 @@ log is split by moving its later photos to a new log.
   picked and comes back with the form as it was.
 - **Renaming the place**: "Rename <place>" under the place renames it in every log there, and says
   how many logs that is. In the form it applies on Save.
+- **To do** (the user's decision, December 2026, from a prototype): under the place and its
+  Rename link, a box in the orange of the to-do list's status line, shown while the log, as
+  saved, has no title of its own and holds photos at a place on "Name places"
+  ([photo-import.md](photo-import.md), "Name places"), and the form has neither changed the
+  log's place nor renamed it. It holds:
+  - the place's state in the words of its row in the list: "Several places nearby", or "A place
+    nearby, not close enough to be sure", with the candidates as buttons; "No nearby place
+    found"; or, while a lookup is owed, what looking up says about it ("Looking up", "Waiting",
+    "Waiting for network"). Choosing a candidate names the place at once, as in the list, apart
+    from the form's Save and Cancel: the box goes, and the place shows its new name;
+  - "Look up again", which asks about this one place as the list's "Look up again" asks about
+    all of them, shown when the list's own would be (no place on the list is owed a lookup, so
+    none is on its way) and this place has no candidates; and "Open in maps", as on the row;
+  - at its foot, "See all to do (N)", N being the trip page's to-do count, which closes the form
+    and opens the to-do list. A form with changes first asks "Discard your changes?", as back
+    does: Discard closes it and opens the list, Keep editing stays. It waits only while the form
+    saves, as the trip page's "To do" waits for no other work. Closing the form this way, like
+    any way other than back, takes the list's step with it when the form was opened from the
+    list ("Layout"), and the list it opens has a step of its own, so one back from it shows the
+    map.
+
+  It offers no "Type a name": the form's Rename does that. The read-only view and the demo have
+  no form, so no box; its candidates and "Look up again" wait while the trip has work running.
+  A candidate's name is not one of the form's changes: Cancel keeps it and back does not ask
+  about it.
 - **Description**: a text area.
 - **Photos**: the log's photos with their times. Tapping selects them, several at once. "Move to…"
   offers "A new log" at the same place and the logs nearest in time to this one; the moved photos

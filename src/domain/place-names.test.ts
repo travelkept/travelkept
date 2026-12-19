@@ -56,7 +56,8 @@ import {
 //   Place.lookUp?: true   // an unnamed place the app still owes a lookup ("Looking up names")
 //   function placesOwedLookup(contents: TripContents): Place[]      // the places on the list that carry the mark
 //   function placesToLookUpAgain(contents: TripContents): Place[]   // the places on the list with no candidates ("Look up again")
-//   function markToLookUpAgain(contents: TripContents): TripContents // marks them owed; the same object when there are none
+//   function markToLookUpAgain(contents: TripContents, only?: ReadonlySet<PlaceId>): TripContents
+//     // marks them owed (only those in `only`, when given); the same object when there are none
 //
 // Naming with an assistant:
 //   interface NameRow { id: PlaceId; lat: number; lng: number; first: LocalTime }
@@ -798,6 +799,65 @@ describe("placesToLookUpAgain and markToLookUpAgain", () => {
         },
       ),
     );
+  });
+
+  // The edit form's "To do" box: "Look up again", which asks about this one place as the list's
+  // "Look up again" asks about all of them (spec/features/timeline.md, "Editing a log", "To do").
+  //   function markToLookUpAgain(contents: TripContents, only?: ReadonlySet<PlaceId>): TripContents
+  // marks only the places of `only` among those placesToLookUpAgain lists.
+  describe("limited to some places", () => {
+    const only = (...placeIds: string[]): ReadonlySet<PlaceId> => new Set(placeIds as PlaceId[]);
+
+    it("marks only the one place asked about, leaving the other places to look up again unmarked", () => {
+      const marked = markToLookUpAgain(contents, only("nothing-found"));
+      expect(ids(placesOwedLookup(marked))).toEqual(["nothing-found"]);
+      for (const p of marked.places) {
+        const before = placeIn(contents, p.id);
+        expect(p).toEqual(p.id === "nothing-found" ? { ...before, lookUp: true } : before);
+      }
+      expect(marked.logs).toEqual(contents.logs);
+      expect(marked.photos).toEqual(contents.photos);
+    });
+
+    it("marks nothing for a place that would not be looked up again: one with candidates, a named place, or one off the list", () => {
+      for (const id of ["with-candidates", "named", "note-only", "no-log", "titled-only", "nowhere"]) {
+        expect(markToLookUpAgain(contents, only(id)), id).toBe(contents);
+      }
+    });
+
+    it("marks those of several places asked about that are to be looked up again, and no others", () => {
+      const marked = markToLookUpAgain(contents, only("never-asked", "with-candidates", "from-history"));
+      expect(ids(placesOwedLookup(marked))).toEqual(["never-asked", "from-history"]);
+    });
+
+    it("gives back the same trip for an empty set", () => {
+      expect(markToLookUpAgain(contents, only())).toBe(contents);
+    });
+
+    it("does not change the trip it is given", () => {
+      const copy = structuredClone(contents);
+      markToLookUpAgain(contents, only("never-asked"));
+      expect(contents).toEqual(copy);
+    });
+
+    it("over any choice of places: marks exactly those both chosen and to be looked up again", () => {
+      const all = contents.places.map((p) => p.id);
+      fc.assert(
+        fc.property(fc.subarray(all), (chosen) => {
+          const set = new Set(chosen);
+          const expected = ids(placesToLookUpAgain(contents)).filter((id) => set.has(id));
+          const marked = markToLookUpAgain(contents, set);
+          if (expected.length === 0) expect(marked).toBe(contents);
+          expect(ids(placesOwedLookup(marked))).toEqual(expected);
+          for (const p of marked.places) {
+            const before = placeIn(contents, p.id);
+            expect(p).toEqual(expected.includes(p.id) ? { ...before, lookUp: true } : before);
+          }
+          // Asking about every place is asking about all of them.
+          expect(markToLookUpAgain(contents, new Set(all))).toEqual(markToLookUpAgain(contents));
+        }),
+      );
+    });
   });
 });
 

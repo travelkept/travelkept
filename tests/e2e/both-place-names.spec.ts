@@ -451,8 +451,11 @@ test("a place visited twice is one row, with the photos of both visits and the f
   await expect(page.getByRole("heading", { name: "Name places · 1", exact: true })).toBeVisible();
   await expect(placeRows(page)).toHaveCount(1);
   const row = placeRows(page).first();
-  await expect(row).toContainText("10:00");
-  await expect(row).not.toContainText("19:00");
+  // The first visit's time, and the visits it covers ("Name places", the visits lines).
+  await expect(row.locator(".todo-time")).toContainText("10:00");
+  await expect(row.locator(".todo-time")).not.toContainText("19:00");
+  await expect(row).toContainText("2 visits · 3 photos");
+  await expect(row).toContainText("10:00, 19:00");
   await expect(row.locator("img")).toHaveCount(3);
   await expect(candidateButtons(row)).toHaveText(buttonNames);
   await shot(page, "place-names-two-visits.png");

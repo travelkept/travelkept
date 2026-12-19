@@ -284,7 +284,11 @@ Import ends by saying what happened, not with a silent result.
   and words, the full width of the row. A button's words stay on one line, moving the button to
   the next line when there is no room beside the one before (the user's decision, December 2026,
   after "Open in maps" and "Type a name" each broke onto two lines beside the photos on a 390 px
-  phone), except a candidate's, which is the place's name and may be long. Its reason is in the words of the group it is in (a log on the list for two reasons shows in both groups, each with its own reason): photos whose
+  phone), except a candidate's, which is the place's name and may be long. Tapping a row's photos
+  opens the photo viewer on them, the ones its tiles stand for, in time order, from the first
+  ([timeline.md](timeline.md), "Layout"); a row of "Name places" covering several logs at its
+  place shows the photos of all of them as one run (the user's decision, December 2026, from a
+  prototype). A row without photos has nothing to open. Its reason is in the words of the group it is in (a log on the list for two reasons shows in both groups, each with its own reason): photos whose
   coordinates the device stripped say so in the "no place" group, in the words of the summary's
   note: "Location removed by the phone", or, in the Android app with access to all photos,
   "Location removed before it reached this phone". Counts of things to do, on the
@@ -351,7 +355,13 @@ in maps" ("Name places"), which only opens a link and changes nothing in the tri
   timeline; it keeps "1 of 4 estimated" until confirmed. Its photos count in the to-do count, on the trip page and in the summary alike, so the two
   agree; but an import that only estimated does not open the list by itself ("After import").
 - **Name places.** The group's heading counts its rows, which are places ("Name places · 2"),
-  while their photos count in the to-do count like any other. One row per place that has no name,
+  while their photos count in the to-do count like any other. A row whose place has more than one
+  visit (logs counting for it, below) says what it covers, so its tiles' count does not read as
+  the first visit's (the user's decision, December 2026, after a row showing "+9" beside one
+  visit's time looked wrong): a line "3 visits · 13 photos", and the visits' start times in time
+  order, "16:43, 18:10 · Mon 09:02", the times on the first visit's day alone and each later day's
+  led by its short weekday; past five times the rest are "and 2 more" ("…, 15:10 and 2 more"). A row with one visit
+  shows neither line. One row per place that has no name,
   however it came to have none: an import that found several candidates, one too far to be sure,
   or none, or that asked nothing because it was offline or the lookup failed; a point dropped on
   the map and never named; a name cleared by a rename (the user's decision, December 2026, after a
@@ -444,6 +454,10 @@ in maps" ("Name places"), which only opens a link and changes nothing in the tri
       asked and the button stays.
   - "Type a name" opens, in the list's place, the edit form of the row's first visit, where "Rename
     <place>" names it ([timeline.md](timeline.md), "Editing a log").
+  - **In the edit form** (the user's decision, December 2026, from a prototype). The edit form of
+    a log that counts for a row of this group shows the row's state in a "To do" box under the
+    place, so a place can be named from the log as well as from the list ([timeline.md](timeline.md),
+    "Editing a log").
   - "Open in maps", beside "Type a name" on every row, with candidates or without, opens the
     place's point in a map app, where the user reads what is there and comes back to "Type a
     name" (the user's decision, December 2026, after a trip to Shanghai where lookups and the

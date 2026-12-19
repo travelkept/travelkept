@@ -7,6 +7,7 @@ import { errorReport, type ErrorReport } from "./ErrorNotice";
 import { formatTime } from "./format";
 import type { Card } from "./log-parts";
 import { ChoosePlace, MovePhotos, RenamePlace, type MoveTarget } from "./PlaceDialogs";
+import { TodoBox, type TodoBoxProps } from "./TodoBox";
 
 type Dialogs = "place" | "rename" | "move" | undefined;
 
@@ -15,7 +16,7 @@ type Dialogs = "place" | "rename" | "move" | undefined;
  * description and photos. It holds nothing of its own that matters: the draft is the screen's, so
  * the form can move between a phone's sheet and a desktop's card with its values kept.
  */
-export function LogEditForm({ card, contents, draft, update, picking, asking, saving, onPick, moveTargets, reader, merge, actions, onEscape, onCancel }: {
+export function LogEditForm({ card, contents, draft, update, picking, asking, saving, onPick, moveTargets, reader, todoBox, merge, actions, onEscape, onCancel }: {
   card: Card;
   contents: TripContents;
   draft: Draft;
@@ -32,6 +33,8 @@ export function LogEditForm({ card, contents, draft, update, picking, asking, sa
   moveTargets: MoveTarget[];
   /** How files chosen for "Add photo" are read, and where one that cannot be is reported. */
   reader: { read: (file: File) => Promise<ReadPhoto>; makeUrl: (blob: Blob) => string; onError: (report: ErrorReport) => void };
+  /** The place's "To do" box under it; undefined for a log whose place is not waiting for a name (spec/features/timeline.md, "Editing a log"). */
+  todoBox: TodoBoxProps | undefined;
   /** "Merge with…" at the foot; undefined for a log that cannot be merged (spec/features/timeline.md, "Merging logs"). */
   merge: { waiting: boolean; changed: boolean; onMerge: () => void } | undefined;
   /** The card's own Cancel and Save; the phone's sheet has them in its head. */
@@ -135,6 +138,7 @@ export function LogEditForm({ card, contents, draft, update, picking, asking, sa
             {" (renames it in every log there)"}
           </p>
         )}
+        {todoBox && <TodoBox {...todoBox} />}
       </div>
 
       <div className="field">

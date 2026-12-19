@@ -259,6 +259,8 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 .todo-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 8px; border: 1px solid var(--line); border-radius: 12px; }
 /* A row is a log: its photos as up to four tiles in one fixed square beside the text. */
 .todo-photos { flex-shrink: 0; display: grid; gap: 2px; width: 88px; height: 88px; border-radius: 8px; overflow: hidden; grid-template: 1fr / 1fr; }
+/* Where the viewer can open on them, the tiles are a button with nothing of a button's own showing. */
+button.todo-photos { padding: 0; border: 0; background: none; cursor: pointer; }
 .todo-photos.tiles-2 { grid-template: 1fr / 1fr 1fr; }
 .todo-photos.tiles-3 { grid-template: 1fr 1fr / 1fr 1fr; }
 .todo-photos.tiles-3 > :first-child { grid-row: span 2; }
@@ -277,6 +279,12 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 .lookup-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: #f1f1ee; color: var(--ink); font-size: 13px; line-height: 1.4; }
 .lookup-line.waiting { border-color: var(--todo-border); background: var(--todo-bg); color: var(--shift-ink); }
 .lookup-line button { min-height: 32px; padding: 0 12px; }
+/* A log's edit form shows its place's state in the orange of the status line above. */
+.todo-box { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-top: 8px; padding: 10px 12px; border: 1px solid var(--todo-border); border-radius: 10px; background: var(--todo-bg); color: var(--shift-ink); font-size: 13px; line-height: 1.4; }
+.todo-box-title { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+.todo-box-state { margin: 0; }
+.todo-box .todo-actions { flex: 0 0 auto; }
+.todo-box-all { min-height: 36px; padding: 6px 14px; font-size: 13px; }
 .lookup-spinner { flex-shrink: 0; width: 14px; height: 14px; box-sizing: border-box; border: 2px solid var(--line); border-top-color: var(--muted); border-radius: 50%; animation: lookup-spin 0.9s linear infinite; }
 @keyframes lookup-spin { to { transform: rotate(360deg); } }
 /* The note on the trip page that names were found, for a few seconds. */
