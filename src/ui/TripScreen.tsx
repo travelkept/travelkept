@@ -24,6 +24,9 @@ import { useFileDrop } from "./use-file-drop";
 /** How long the map stays still before the phone's "+" comes back. */
 const HAND_MOVE_SETTLE_MS = 600;
 
+/** What can be open under a card: a layer, or "Add a place", which is no layer yet. */
+type Held = Layer | "add";
+
 /**
  * The layers the trip page holds, each with a step of history among the screen's own
  * (spec/features/timeline.md, "Layout", the paragraphs on the back button).
@@ -228,6 +231,8 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
   const [currentId, setCurrentId] = useState<LogId | undefined>(cards[0]?.entry.log.id);
   // The log open in the phone's sheet. A desktop has nothing to open: its cards show everything.
   const [openId, setOpenId] = useState<LogId | undefined>();
+  // The place whose card is open on the map, with what was open over the trip when it opened.
+  const [cardOpen, setCardOpen] = useState<{ id: PlaceId; under: readonly Held[] }>();
   // The desktop's photo viewer: whose photos, and which is shown.
   const [viewing, setViewing] = useState<{ id: LogId; index: number } | undefined>();
   // Whether the current log was last chosen from a pin, which leaves the map where it is, rather
@@ -631,6 +636,21 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
   layers.push(...pageLayers?.above ?? []);
   // A point picked for a form is the form's to stop, as Escape does.
   if (prompt && !editing) layers.push("pick");
+  // A pin's card is the top layer while it is open, and closes as anything else opens over the trip
+  // (spec/features/map.md, "Map and timeline together"): once a layer is open that was not when the
+  // card opened. The layers are compared, never counted: one closing as another opens leaves the
+  // count as it was. A phone's sheet is the exception: the card stays above its marker in the strip
+  // of map left, and back closes the card first. "Add a place" takes the map over, so it counts as one. Its pin going takes it too.
+  const under: Held[] = [...layers];
+  if (overlay) under.push("add");
+  // A point picked for a form is no layer of its own, but it takes the map over just the same.
+  if (prompt) under.push("pick");
+  const cardLive = cardOpen !== undefined && pins.some((p) => p.place.id === cardOpen.id) && under.every((l) => l === "sheet" || cardOpen.under.includes(l));
+  const card = cardLive ? cardOpen.id : undefined;
+  if (cardOpen && !cardLive) setCardOpen(undefined);
+  // What was under the card and has closed is no longer under it, so opening it again is a new layer.
+  else if (cardOpen && cardOpen.under.some((l) => !under.includes(l))) setCardOpen({ ...cardOpen, under: cardOpen.under.filter((l) => under.includes(l)) });
+  if (card !== undefined) layers.push("card");
   useBackLayers(layers, (layer) => {
     switch (layer) {
       case "todo":
@@ -639,6 +659,9 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
         return pageLayers?.close(layer) ?? true;
       case "pick":
         prompt?.onCancel();
+        return true;
+      case "card":
+        setCardOpen(undefined);
         return true;
       case "sheet":
         setOpenId(undefined);
@@ -746,6 +769,8 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
         onDrawn={onDrawn}
         empty={cards.length === 0}
         onHandMove={handMove}
+        card={card}
+        onCard={(id) => { setCardOpen(id === undefined ? undefined : { id, under }); }}
       />
 
       {tools && <div className="trip-tools">{tools}</div>}

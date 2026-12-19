@@ -84,8 +84,8 @@ On a desktop:
 - Editing lives in the card on a desktop and in the sheet on a phone (see "Editing a log").
 
 What is open over the trip page closes one layer at a time with the back button, the phone's and
-the browser's alike ([platform.md](../platform.md), "The Android app"): a point being picked
-first (as Escape stops it), then an assistant's sheet ([map.md](map.md), "Finding points with an
+the browser's alike ([platform.md](../platform.md), "The Android app"): a pin's card on the map
+first ([map.md](map.md), "Map and timeline together"), then a point being picked (as Escape stops it), then an assistant's sheet ([map.md](map.md), "Finding points with an
 assistant"; [photo-import.md](photo-import.md), "Naming places with an assistant") or a camera
 clock's dialog ([photo-import.md](photo-import.md), "Correcting a camera's clock"), then the photo
 viewer, then an open edit form (asking first when it has changes, "Editing a log") or a merge's
@@ -97,7 +97,7 @@ does), applying nothing during the check, and does nothing while what was accept
 on a camera clock's dialog cancels it. "Add a place" and the trip's other dialogs (renaming a
 place, deleting the trip, an import's summary) are not layers yet. Each layer adds a step to the browser's history when it
 opens and takes it away when it closes some other way (Close, Escape, a swipe, Save, the width
-crossing), so back never lands on a step where nothing closes. The address does not change, so a
+crossing; for a pin's card, a tap outside it, its marker selected again or the map moving), so back never lands on a step where nothing closes. The address does not change, so a
 link to the trip still opens it with nothing open, and so does reloading. The trip page's own
 round back button leaves the trip in one press, whatever is open.
 

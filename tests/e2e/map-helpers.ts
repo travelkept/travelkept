@@ -16,6 +16,13 @@ export const mapArea = (page: Page) => page.getByLabel("Map", { exact: true });
 /** A place's pin, looked for on the map: a desktop card's title button carries the same name. */
 export const pin = (page: Page, name: string) => mapArea(page).getByRole("button", { name, exact: true });
 export const isPhone = () => test.info().project.name === "phone";
+/**
+ * The card a selected pin shows (spec/features/map.md, "Map and timeline together"): the nearest
+ * box on the map around the place's name, as the card shows it, that also holds a day line or a
+ * visit ("Day 5 · Thu 22 Oct"). None while the card is closed.
+ */
+export const pinCard = (page: Page, place: string) =>
+  mapArea(page).getByText(place, { exact: true }).locator("xpath=ancestor::*[.//text()[starts-with(normalize-space(.), 'Day ')]][1]");
 
 const overlaps = (a: Box, b: Box) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 

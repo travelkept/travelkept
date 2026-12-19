@@ -389,8 +389,30 @@ The map and the timeline are two views of the same ordered logs:
 - Selecting a marker highlights that place, scrolls the timeline to the first log at it (or to
   the current log, when that is one of its visits), and shows a small card above the marker:
   the day and date of that log and the place's name. The
-  card closes when the marker is selected again, another is selected, or the map is tapped. The
   map itself stays where it is: the marker was already in view where the user tapped it.
+- The card is above everything else on the map: every other marker, the route and its arrows, so
+  a pin near the selected one never covers the card or takes a tap meant for it. It is still
+  below what floats over the map (the title, the tools, the cards, a sheet, a menu).
+- The card closes when the marker is selected again, the map is tapped outside it, or the map
+  is moved: by hand (a drag, a pinch, a wheel, a double tap, a key on the map) or to show
+  something else (a log made current from the timeline that pans or flies to its place, an
+  import's frame, a preview while adding a place). Selecting another marker moves the card to
+  that marker rather than only closing it. Nothing else closes it, and nothing the card itself
+  does: choosing a visit leaves the map where it is; keys pressed in the card are the card's, not
+  the map's; the map keeping its view when its size changes (the window resized, or the phone's
+  sheet opening or closing) or when places are added or changed leaves the card above its marker; a log made
+  current whose place is already well in view moves nothing. When its place has no marker any
+  more (it was removed, or its last log moved away), the card goes with it.
+- The card is a layer for the back button ([timeline.md](timeline.md), "Layout"): back closes it
+  and the trip stays. It is the top layer while it is open: anything else that opens over the
+  trip (choosing logs to merge, a form, the photo viewer, the to-do list, a camera clock's
+  dialog, an assistant's sheet, a point being picked) closes it as it opens, and so does opening
+  "Add a place", which takes the map over. A log's sheet on a phone is the exception: it only
+  shrinks the map to a strip, and the card stays above its marker there, with its place's name
+  inside the strip; back then closes the card first, then the sheet. Choosing "Rename" on the card closes it as the
+  rename dialog opens, so back never closes a card hidden under that dialog. A card opened over a
+  layer that is already open (a desktop edit form, a log's sheet) closes first on back, then that
+  layer.
 - For a place visited more than once, the card shows the place's name and, in place of one
   day and date, lists every visit in time order: its day, its date (shifted and marked as the
   timeline shows it) and its time as its timeline card shows it, the current one marked.
