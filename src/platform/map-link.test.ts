@@ -19,17 +19,17 @@ describe("mapLink", () => {
   });
 
   it("in the Android app is a geo: link to the point, opened in place for Android to hand on", () => {
-    expect(mapLink(shanghai, { geoLinks: true, mainlandChina: false })).toEqual({ href: "geo:31.208030,121.464170?q=31.208030,121.464170", newTab: false });
+    expect(mapLink(shanghai, { geoLinks: true, mainlandChina: false })).toEqual({ href: "geo:31.208030,121.464170?z=18&q=31.208030,121.464170", newTab: false });
   });
 
   it("gives the coordinates to six decimals, rounding what is finer", () => {
     expect(mapLink({ lat: 25.0339687, lng: 121.5644722 }, { geoLinks: false, mainlandChina: false }).href).toBe("https://www.google.com/maps/search/?api=1&query=25.033969,121.564472");
-    expect(mapLink({ lat: 25.0339687, lng: 121.5644722 }, { geoLinks: true, mainlandChina: false }).href).toBe("geo:25.033969,121.564472?q=25.033969,121.564472");
+    expect(mapLink({ lat: 25.0339687, lng: 121.5644722 }, { geoLinks: true, mainlandChina: false }).href).toBe("geo:25.033969,121.564472?z=18&q=25.033969,121.564472");
   });
 
   it("pads whole and short coordinates to six decimals", () => {
     expect(mapLink({ lat: 35, lng: 139.7 }, { geoLinks: false, mainlandChina: false }).href).toBe("https://www.google.com/maps/search/?api=1&query=35.000000,139.700000");
-    expect(mapLink({ lat: 0, lng: 0 }, { geoLinks: true, mainlandChina: false }).href).toBe("geo:0.000000,0.000000?q=0.000000,0.000000");
+    expect(mapLink({ lat: 0, lng: 0 }, { geoLinks: true, mainlandChina: false }).href).toBe("geo:0.000000,0.000000?z=18&q=0.000000,0.000000");
   });
 
   it("keeps the sign of southern latitudes and western longitudes", () => {
@@ -38,7 +38,7 @@ describe("mapLink", () => {
     const santiago = { lat: -33.4489, lng: -70.6693 };
     expect(mapLink(honolulu, { geoLinks: false, mainlandChina: false }).href).toBe("https://www.google.com/maps/search/?api=1&query=21.276600,-157.827700");
     expect(mapLink(sydney, { geoLinks: false, mainlandChina: false }).href).toBe("https://www.google.com/maps/search/?api=1&query=-33.856800,151.215300");
-    expect(mapLink(santiago, { geoLinks: true, mainlandChina: false }).href).toBe("geo:-33.448900,-70.669300?q=-33.448900,-70.669300");
+    expect(mapLink(santiago, { geoLinks: true, mainlandChina: false }).href).toBe("geo:-33.448900,-70.669300?z=18&q=-33.448900,-70.669300");
   });
 
   // Every point: the link names that point to six decimals and nothing more, as a web page in a
@@ -52,7 +52,7 @@ describe("mapLink", () => {
       fc.property(point, ({ lat, lng }) => {
         const pair = `${lat.toFixed(6)},${lng.toFixed(6)}`;
         expect(mapLink({ lat, lng }, { geoLinks: false, mainlandChina: false })).toEqual({ href: `https://www.google.com/maps/search/?api=1&query=${pair}`, newTab: true });
-        expect(mapLink({ lat, lng }, { geoLinks: true, mainlandChina: false })).toEqual({ href: `geo:${pair}?q=${pair}`, newTab: false });
+        expect(mapLink({ lat, lng }, { geoLinks: true, mainlandChina: false })).toEqual({ href: `geo:${pair}?z=18&q=${pair}`, newTab: false });
       }),
     );
   });

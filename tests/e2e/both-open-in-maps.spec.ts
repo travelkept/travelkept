@@ -100,7 +100,7 @@ const tripNow = async (page: Page) => (await savedTrip(page)).tripJson;
 
 const pair = (p: { lat: number; lng: number }) => `${p.lat.toFixed(6)},${p.lng.toFixed(6)}`;
 const googleHref = (p: { lat: number; lng: number }) => `https://www.google.com/maps/search/?api=1&query=${pair(p)}`;
-const geoHref = (p: { lat: number; lng: number }) => `geo:${pair(p)}?q=${pair(p)}`;
+const geoHref = (p: { lat: number; lng: number }) => `geo:${pair(p)}?z=18&q=${pair(p)}`;
 /** Amap's own Android link to a pin at the point, named by the point itself and marked as GPS's (dev=1) for Amap to convert. */
 const amapAppHref = (p: { lat: number; lng: number }) =>
   `androidamap://viewMap?sourceApplication=TravelKept&poiname=${pair(p)}&lat=${p.lat.toFixed(6)}&lon=${p.lng.toFixed(6)}&dev=1`;
