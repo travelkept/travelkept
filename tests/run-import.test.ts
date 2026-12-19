@@ -588,6 +588,24 @@ describe("runImport naming the places it made", () => {
     expect(saved.places.map((p) => p.lookUp)).toEqual([true, true]);
   });
 
+  // photo-import.md, "Placing photos": "Each ask is given up on after about 8 seconds, as any ask of a
+  // service is, since the summary waits for it; the places left are owed a lookup"
+  it("gives up on its own lookup after the time for one ask, not the longer wait, its places owed a lookup", async () => {
+    const { store, savedContents } = await seededStore();
+    const slow = fakePointsOfInterest(30, 60_000);
+    slow.answer([ximen], 1_000);
+    const { files, readPhoto } = photoFiles(twoSpots);
+
+    const started = Date.now();
+    const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: slow, isOnline: () => true, language: "en-GB" });
+
+    expect(Date.now() - started).toBeLessThan(900);
+    expect(slow.calls[0]?.options).toEqual({ language: "en-GB", waiting: true });
+    expect(outcome.naming).toEqual({ named: 0, toName: 2, toNamePhotos: 2, busy: "timeout" });
+    const saved = await savedContents();
+    expect(saved.places.map((p) => p.lookUp)).toEqual([true, true]);
+  });
+
   // "A network lost while an ask is out counts as offline too, not as a busy or failed service."
   it("says a network lost while the ask was out as offline, not as a busy service, its places owed a lookup", async () => {
     const { store, savedContents } = await seededStore();

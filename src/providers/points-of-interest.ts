@@ -18,6 +18,12 @@ export const MANY_TIMEOUT_MS = 30_000;
 export interface PoiOptions {
   /** The device's language, as a locale such as "en-GB" or "zh-TW". */
   language: string;
+  /**
+   * Someone is waiting on the answer, as an import's summary does: `nearEach` gives up after the
+   * time for one ask, not the longer wait for many places (spec/features/map.md, "A service that
+   * does not answer").
+   */
+  waiting?: true;
 }
 
 export interface PointsOfInterest {
@@ -299,7 +305,7 @@ export function overpass(send: typeof globalThis.fetch = fetch, timeoutMs = SERV
       return candidatesIn(await ask(query(point), timeoutMs, signal), point, options.language);
     },
     async nearEach(points, options, signal) {
-      const parts = splitByMarker(await ask(queryEach(points), manyTimeoutMs, signal), points.length);
+      const parts = splitByMarker(await ask(queryEach(points), options.waiting ? timeoutMs : manyTimeoutMs, signal), points.length);
       return points.map((point, k) => candidatesIn(parts[k] ?? [], point, options.language));
     },
   };
@@ -363,6 +369,6 @@ export function fakePointsOfInterest(timeoutMs = SERVICE_TIMEOUT_MS, manyTimeout
     async near(point, options, signal) {
       return (await askEach([point], options, signal, timeoutMs))[0] ?? [];
     },
-    nearEach: (points, options, signal) => askEach(points, options, signal),
+    nearEach: (points, options, signal) => askEach(points, options, signal, options.waiting ? timeoutMs : manyTimeoutMs),
   };
 }

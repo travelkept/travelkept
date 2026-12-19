@@ -263,7 +263,7 @@ async function nameNewPlaces(before: TripContents, after: TripContents, deps: Na
   for (let i = 0; i < made.length; i += PLACES_PER_ASK) {
     const chunk = made.slice(i, i + PLACES_PER_ASK);
     try {
-      const answers = await deps.pointsOfInterest.nearEach(chunk.map((p) => ({ lat: p.lat, lng: p.lng })), { language: deps.language }, signal);
+      const answers = await deps.pointsOfInterest.nearEach(chunk.map((p) => ({ lat: p.lat, lng: p.lng })), { language: deps.language, waiting: true }, signal);
       chunk.forEach((place, k) => found.set(place.id, answers[k] ?? []));
     } catch (error) {
       // A network lost while the ask was out is no failure of the service, whatever the provider

@@ -934,6 +934,15 @@ describe.each(waitHarnesses)("$name waits longer for many places than for one", 
     expect(got.ms).toBeGreaterThanOrEqual(180);
   });
 
+  // map.md, "A service that does not answer": "An import's own lookup, which its summary waits for,
+  // keeps the 8 seconds, so a slow or unreachable service never holds the summary back"
+  it("gives up on many places after the time for one ask when someone is waiting on the answer", async () => {
+    const got = await timed(h.answeringAfter(20, 2_000, 300).nearEach([arashiyamaPoint, templePoint], { language: "en", waiting: true }, signal()));
+    expect(got.ok).toBe(false);
+    expect(got.ok ? undefined : got.error).toMatchObject({ name: "TimeoutError" });
+    expect(got.ms).toBeLessThan(250);
+  });
+
   it("still gives up on one place after the time for one place", async () => {
     const got = await timed(h.answeringAfter(20, 2_000, 300).near(arashiyamaPoint, { language: "en" }, signal()));
     expect(got.ok).toBe(false);

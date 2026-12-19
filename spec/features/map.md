@@ -471,10 +471,12 @@ never depends on which service drew it.
   coordinates and times). What a map app shares, and coordinates, are read on the device and
   sent nowhere.
 - **A service that does not answer** is given up on after about 8 seconds, and that counts as a
-  failure; looking up names for places ("Asking for many places at once") waits about 30 seconds,
-  a little longer than the 25 it asks Overpass to finish within, so the app never gives up on an
-  answer Overpass is still allowed to send (after a trip of 28 places in Japan kept saying the
-  service "didn't answer", December 2026). Either way it is a failure, shown as each failure is: a search that fails is an error with its details, a lookup
+  failure; looking up names on the to-do list ("Asking for many places at once") waits about 30
+  seconds, a little longer than the 25 it asks Overpass to finish within, so the app never gives
+  up on an answer Overpass is still allowed to send (after a trip of 28 places in Japan kept
+  saying the service "didn't answer", December 2026). An import's own lookup, which its summary
+  waits for, keeps the 8 seconds, so a slow or unreachable service never holds the summary back;
+  the places it could not ask about are looked up on the to-do list, with the longer wait. Either way it is a failure, shown as each failure is: a search that fails is an error with its details, a lookup
   of what is there says so quietly. While a search or a lookup is under way, the panel says so
   ("Searching…", "Looking up what is here…"), so a slow service never looks like an answer of
   nothing.
