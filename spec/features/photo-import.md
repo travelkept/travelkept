@@ -121,7 +121,8 @@ point with an address is the fallback, not the goal.
     this is common there.
   - Names are in the device's language when the data has a name in it, otherwise the place's own
     name, as the map's labels are ([map.md](map.md), "Labels in the device's language").
-  - Offline, nothing is asked and the new places stay unnamed; the summary says so. The new places
+  - Offline, nothing is asked and the new places stay unnamed; the summary says so. A network
+    lost while an ask is out counts as offline too, not as a busy or failed service. The new places
     are asked about together, in as few asks as can carry them ([map.md](map.md), "Asking for
     many places at once"), in time order. An ask that fails, is busy or does not answer leaves
     its places, and the new places after them, unnamed, and the summary says so beside what was

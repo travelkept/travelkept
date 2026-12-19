@@ -266,7 +266,10 @@ async function nameNewPlaces(before: TripContents, after: TripContents, deps: Na
       const answers = await deps.pointsOfInterest.nearEach(chunk.map((p) => ({ lat: p.lat, lng: p.lng })), { language: deps.language }, signal);
       chunk.forEach((place, k) => found.set(place.id, answers[k] ?? []));
     } catch (error) {
-      Object.assign(naming, whyStopped(error));
+      // A network lost while the ask was out is no failure of the service, whatever the provider
+      // made of it (spec/features/photo-import.md, "Placing photos").
+      if (!deps.isOnline()) naming.offline = true;
+      else Object.assign(naming, whyStopped(error));
       break;
     }
   }

@@ -588,6 +588,21 @@ describe("runImport naming the places it made", () => {
     expect(saved.places.map((p) => p.lookUp)).toEqual([true, true]);
   });
 
+  // "A network lost while an ask is out counts as offline too, not as a busy or failed service."
+  it("says a network lost while the ask was out as offline, not as a busy service, its places owed a lookup", async () => {
+    const { store, savedContents } = await seededStore();
+    let online = true;
+    const busy = Object.assign(new Error("Overpass is busy"), { name: "BusyError" });
+    const { poi } = answeringByPoint([{ at: spotA, found: busy }], () => { online = false; });
+    const { files, readPhoto } = photoFiles(twoSpots);
+
+    const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => online, language: "en-GB" });
+
+    expect(outcome.naming).toEqual({ named: 0, toName: 2, toNamePhotos: 2, offline: true });
+    const saved = await savedContents();
+    expect(saved.places.map((p) => p.lookUp)).toEqual([true, true]);
+  });
+
   it("says a busy service was busy, not as an error, its places owed a lookup", async () => {
     const { store, savedContents } = await seededStore();
     const busy = Object.assign(new Error("Overpass is busy"), { name: "BusyError" });
