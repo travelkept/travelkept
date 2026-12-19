@@ -450,20 +450,20 @@ in maps" ("Name places"), which only opens a link and changes nothing in the tri
       point is in GPS coordinates so it converts it and the pin lands on the place, where a
       `geo:` link's GPS point would land a few hundred metres off. Google is not reachable there
       without a VPN (the user's decision, December 2026).
-      - In the Android app it opens the Amap app itself on its list of places around the point
-        (周边), so the user reads the names of what is there rather than scanning the map around a
-        lone pin, with Amap's own Android link:
-        `androidamap://arroundpoi?sourceApplication=TravelKept&keywords=<keywords>&lat=<lat>&lon=<lng>&dev=1`
-        (Amap spells the action `arroundpoi`). `dev=1` says the point is in GPS coordinates, for
-        Amap to convert. Amap requires keywords, so the link asks for the kinds of place a trip
-        visits, `美食|景点|购物|咖啡|酒店|交通` (food, sights, shops, cafés, hotels, transport),
-        encoded for the link; Amap's link takes no radius, so how far the list reaches is
-        Amap's. On a phone without Amap it falls back to the `geo:` link below, so Android offers
-        the map apps there are ([platform.md](../platform.md), "The Android app"). (The user's
-        decision, December 2026. The app first tried Amap's marker page here, handed to the
-        browser, which on a real trip in Shanghai, in Brave, stopped at a blank page with a
-        spinner; then Amap's own link to a pin at the point, `androidamap://viewMap`, which put
-        the pin on the place, but a lone pin "doesn't tell you anything".)
+      - In the Android app it opens the Amap app itself with a pin at the point, with Amap's own
+        Android link:
+        `androidamap://viewMap?sourceApplication=TravelKept&poiname=<lat>,<lng>&lat=<lat>&lon=<lng>&dev=1`,
+        where `dev=1` says the point is in GPS coordinates, for Amap to convert, and `poiname`,
+        which Amap requires, is the point itself, since the place has no name. Amap's guide gives
+        this link no zoom, so how close the map opens is Amap's; the user zooms in to read the
+        shop names around the pin. On a phone without Amap it falls back to the `geo:` link
+        below, so Android offers the map apps there are ([platform.md](../platform.md), "The
+        Android app"). (The user's decision, December 2026, after trying each on a real trip in
+        Shanghai: Amap's marker page, handed to the browser (Brave), stopped at a blank page
+        with a spinner; the pin landed on the place, next to the restaurant the photos were
+        taken in; Amap's list of places around the point, `androidamap://arroundpoi` with the
+        keywords `美食|景点|购物|咖啡|酒店|交通`, took them as one keyword and listed only hotel
+        offers 600 m and more away, so it was tested and rejected.)
       - In a browser it opens Amap's marker page in a new tab:
         `https://uri.amap.com/marker?position=<lng>,<lat>&coordinate=wgs84&callnative=1&src=TravelKept`,
         where `coordinate=wgs84` says the point is in GPS coordinates and `callnative=1` asks the
