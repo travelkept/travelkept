@@ -632,15 +632,6 @@ test("closes as a point starts being picked from an edit form", async ({ page })
   await expect(pinCard(page, "Garden")).toHaveCount(0);
 });
 
-/** Drags the map until the pin stands at `to`, in a few drags since each starts on a bare spot. */
-async function bringPinTo(page: Page, pinName: string, to: { x: number; y: number }): Promise<void> {
-  for (let i = 0; i < 6; i++) {
-    const at = await settledCentre(pin(page, pinName));
-    if (Math.hypot(to.x - at.x, to.y - at.y) < 4) return;
-    await dragMap(page, to.x - at.x, to.y - at.y);
-  }
-}
-
 /** What is drawn at a point: inside the card, inside `over`, or something else. */
 async function drawnAt(page: Page, place: string, over: Locator, p: { x: number; y: number }): Promise<"card" | "over" | "other"> {
   const inCard = await pinCard(page, place).evaluate((el, q) => el.contains(document.elementFromPoint(q.x, q.y)), p);
@@ -656,41 +647,21 @@ const middleOfOverlap = (a: Box, b: Box) => {
 };
 
 // "It is still below what floats over the map (the title, the tools, ...)". On a phone the trip's
-// name and its round buttons float over the top of the map (timeline.md, "Layout"). With a log's
-// sheet open the map is a strip under them, and a card opened before the sheet stays above its
-// marker there, reaching up over them. (On the full map the card keeps clear of them; on a desktop
-// the title, tools and menus are in the timeline's column beside the map, not over it.)
-test.describe("in the strip above a phone's sheet, stays below what floats over the map", () => {
-  test.beforeEach(async ({ page }) => {
-    test.skip(!isPhone(), "Only a phone opens a log in a sheet; nothing floats over a desktop's map");
-    await openEditTrip(page);
-    // The Temple's pin near the top right corner, where a strip's card has least room.
-    await bringPinTo(page, "Temple, 2 visits", { x: 370, y: 160 });
-    await openCard(page, "Temple, 2 visits", "Temple");
-    await settle(page);
-    await logById(page, "morning").click();
-    await expect(sheet(page)).toBeVisible();
-    await settle(page);
-    await expect(pinCard(page, "Temple")).toBeVisible();
-  });
-
-  const floating = [
-    ["the trip's name", (page: Page) => page.locator(".trip-title")],
-    ["the back button", (page: Page) => page.getByRole("button", { name: "Back to trips", exact: true })],
-  ] as const;
-
-  for (const [what, locate] of floating) {
-    test(what, async ({ page }) => {
-      const over = locate(page);
-      const [c, t] = [await pinCard(page, "Temple").boundingBox(), await over.boundingBox()];
-      if (!c || !t) throw new Error(`no card or no ${what} on screen`);
-      const at = middleOfOverlap(c, t);
-      expect(at, `the card reaches over ${what}`).toBeDefined();
-      if (!at) return;
-      await shot(page, "pin-card-in-strip.png");
-      expect(await drawnAt(page, "Temple", over, at), `what is drawn where the card and ${what} meet`).toBe("over");
-    });
-  }
+// title row (its back button, name and buttons) floats over the top of the map (timeline.md,
+// "Layout"). Where the card falls depends on how much room its pin has, so the open card is moved
+// under the title row by hand: what is drawn there then says only which is above the other. (On a
+// desktop the title, tools and menus are in the timeline's column beside the map, not over it.)
+test("stays below the title row that floats over the map", async ({ page }) => {
+  test.skip(!isPhone(), "nothing floats over a desktop's map");
+  await openEditTrip(page);
+  await openCard(page, "Temple, 2 visits", "Temple");
+  const bar = page.locator("header.trip-bar");
+  const [c, b] = [await pinCard(page, "Temple").boundingBox(), await bar.boundingBox()];
+  if (!c || !b) throw new Error("no card or no title row on screen");
+  const at = { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+  await pinCard(page, "Temple").evaluate((el, d) => { el.style.translate = `${String(d.x)}px ${String(d.y)}px`; }, { x: at.x - (c.x + c.width / 2), y: at.y - (c.y + c.height / 2) });
+  await shot(page, "pin-card-under-title.png");
+  expect(await drawnAt(page, "Temple", bar, at), "what is drawn where the card and the title row meet").toBe("over");
 });
 
 /**
