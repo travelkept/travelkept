@@ -1,11 +1,23 @@
-import { useEffect, useRef, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { LargePhoto, PhotoSteps } from "./DesktopCard";
 import { useViewerTouch } from "./use-viewer-touch";
-import { dayAndDate, EstimateTag, logTitle, photoPosition, ShiftMark, type Card } from "./log-parts";
+import { EstimateTag, photoPosition } from "./log-parts";
+import type { ShownPhoto } from "./shown-photos";
 
 /**
- * A log's photos over the whole window, opened from a desktop card's main photo
- * (spec/features/timeline.md, "Layout"). It is modal: focus stays inside, the arrow keys move
+ * What the viewer shows: a run of photos under a title and, where there is one, a line beneath it.
+ * A log's card gives its own photos; a row of the to-do list gives the photos its tiles stand for,
+ * which may come from several logs.
+ */
+export interface PhotoRun {
+  title: string;
+  subtitle?: ReactNode;
+  photos: readonly ShownPhoto[];
+}
+
+/**
+ * A run of photos over the whole window, opened from a desktop card's main photo or a to-do row's
+ * photos (spec/features/timeline.md, "Layout"). It is modal: focus stays inside, the arrow keys move
  * through the photos, and Escape or a click on the dark area around the photo closes it. Whoever opened it holds which photo is shown, so the
  * card or sheet follows and the viewer outlives a change of arrangement.
  *
@@ -13,11 +25,12 @@ import { dayAndDate, EstimateTag, logTitle, photoPosition, ShiftMark, type Card 
  * stays as the dialog's name for assistive technology), and touch takes the place of the step
  * buttons: swipes, pinch and double tap ("On a phone").
  */
-export function PhotoViewer({ card, index, phone, onShow, onClose }: { card: Card; index: number; phone: boolean; onShow: (i: number) => void; onClose: () => void }) {
+export function PhotoViewer({ run, index, phone, onShow, onClose }: { run: PhotoRun; index: number; phone: boolean; onShow: (i: number) => void; onClose: () => void }) {
   const dialog = useRef<HTMLElement>(null);
   const close = useRef<HTMLButtonElement>(null);
-  const titleId = `viewer-${card.entry.log.id}`;
-  const last = card.photos.length - 1;
+  const titleId = useId();
+  const { photos } = run;
+  const last = photos.length - 1;
   const touch = useViewerTouch({ enabled: phone, index, last, onShow, onClose });
 
   // Listened for on the document, so the keys work wherever focus is inside, and only while open.
@@ -59,20 +72,17 @@ export function PhotoViewer({ card, index, phone, onShow, onClose }: { card: Car
     <section ref={dialog} className={phone ? "viewer phone" : "viewer"} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} onKeyDown={trapTab}>
       <header className="viewer-head">
         <div>
-          <h2 id={titleId}>{logTitle(card)}</h2>
-          <p>
-            {dayAndDate(card)}
-            <ShiftMark card={card} long />
-          </p>
+          <h2 id={titleId}>{run.title}</h2>
+          {run.subtitle !== undefined && <p>{run.subtitle}</p>}
         </div>
-        <span className="viewer-count">{photoPosition(card.photos, index)}</span>
+        <span className="viewer-count">{photoPosition(photos, index)}</span>
         <button ref={close} type="button" className="close" onClick={onClose}>Close</button>
       </header>
       {/* The dark area around the photo closes the viewer; the photo and the controls on it do not. */}
       <div className="viewer-stage" {...touch} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-        <LargePhoto photos={card.photos} index={index} />
-        {card.photos[index]?.estimated !== undefined && <EstimateTag key={index} kind={card.photos[index].estimated} />}
-        {!phone && <PhotoSteps photos={card.photos} index={index} onShow={onShow} />}
+        <LargePhoto photos={photos} index={index} />
+        {photos[index]?.estimated !== undefined && <EstimateTag key={index} kind={photos[index].estimated} />}
+        {!phone && <PhotoSteps photos={photos} index={index} onShow={onShow} />}
       </div>
     </section>
   );

@@ -1,18 +1,21 @@
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import type { PhotoLocations } from "../platform";
-import { countsForNaming, isCloseEnough, placeChoices, placesOwedLookup, placesToLookUpAgain, timeline, type Log, type LogId, type Photo, type PhotoId, type Place, type PlaceChoice, type PlaceId, type ToFindRow, type TodoReason, type TripContents } from "../domain";
+import { countsForNaming, placeChoices, placesOwedLookup, placesToLookUpAgain, timeline, type Log, type LogId, type Photo, type PhotoId, type Place, type PlaceChoice, type PlaceId, type ToFindRow, type TodoReason, type TripContents } from "../domain";
 import type { CameraRow } from "./camera-rows";
 import { dayColor, formatDate, formatTime, formatTimes, plural } from "./format";
 import { gapHint, gapOptions } from "./gap-options";
-import { placeName } from "./log-parts";
+import { placeName, titleOf } from "./log-parts";
+import { CandidateChips } from "./CandidateChips";
 import { LookupLine } from "./LookupLine";
-import { rowWords, type LookupStatus } from "./lookup-schedule";
+import type { LookupStatus } from "./lookup-schedule";
+import { nameStateWords } from "./name-state";
 import { pickedChoice } from "./edit-draft";
 import { OpenInMaps } from "./OpenInMaps";
 import { ChoosePlace } from "./PlaceDialogs";
-import { candidateLabel } from "./poi-kind";
+import type { PhotoRun } from "./PhotoViewer";
 import type { ShownPhoto } from "./shown-photos";
 import { leftWords, type TodoLeft } from "./todo-words";
+import { visitLines } from "./visit-lines";
 import type { ScreenControls } from "./TripScreen";
 
 type PhotosByLog = Partial<Record<LogId, readonly ShownPhoto[]>>;
@@ -151,7 +154,7 @@ function todoLeft(logs: readonly Log[], photos: PhotosByLog, toName: ReadonlySet
  * group in time order, and the photos it placed by estimate. With `actions` each row has what to
  * do about it; without, the list is for reading.
  */
-export function TodoList({ tripName, logs, places, toName, toFind, photos, cameraRows, locations, lookup = { kind: "idle" }, actions, onBack }: {
+export function TodoList({ tripName, logs, places, toName, toFind, photos, cameraRows, locations, lookup = { kind: "idle" }, actions, onView, onBack }: {
   tripName: string;
   logs: Log[];
   places: readonly Place[];
@@ -167,6 +170,11 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
   /** Where looking up names stands, which the "Name places" group says; none in the demo and the read-only view. */
   lookup?: LookupStatus;
   actions?: TodoActions | undefined;
+  /**
+   * Opens the photo viewer on a row's photos; closing it calls the function given, which returns
+   * focus to the row's photos. Opening photos changes nothing, so the demo's list has it too.
+   */
+  onView?: ((run: PhotoRun, returnFocus: () => void) => void) | undefined;
   onBack: () => void;
 }) {
   // Days are numbered over the whole trip, so a row says the same day as the timeline.
@@ -184,9 +192,22 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
     const [first] = visits;
     if (!first) return [];
     const shown = visits.flatMap((r) => photos[r.log.id] ?? []).sort((a, b) => a.time.instant - b.time.instant);
-    return [{ place, first, shown }];
+    return [{ place, first, shown, visits: visits.map((v) => v.log) }];
   });
   // The log, or the row of a place to find, a place is being chosen for, from "Give it a place".
+  // Where focus goes when the viewer closes over a row that has left the list.
+  const heading = useRef<HTMLHeadingElement>(null);
+  /** The row's photos as a button opening the viewer on `photos`; none when there is nothing to open or no viewer. */
+  const photosOf = (photos: readonly ShownPhoto[], title: string, subtitle?: ReactNode) => (
+    <PhotoMosaic
+      photos={photos}
+      {...(onView && photos.length > 0 && {
+        onOpen: (button: HTMLElement) => {
+          onView({ title, ...(subtitle !== undefined && { subtitle }), photos }, () => { (button.isConnected ? button : heading.current)?.focus(); });
+        },
+      })}
+    />
+  );
   const [placing, setPlacing] = useState<{ id: LogId; row: boolean }>();
   const pick = actions?.controls.pick;
   // Closing the list while picking for it stops the pick.
@@ -209,7 +230,7 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
         <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
       </button>
       <div className="todo-title">
-        <h2 id="todo-title">To do</h2>
+        <h2 id="todo-title" ref={heading} tabIndex={-1}>To do</h2>
         <p>{`${leftWords(left)} · ${tripName}`}</p>
       </div>
       <div className="todo-groups">
@@ -234,7 +255,7 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
                   const reasons = key === "estimated" ? estimateLines(shown, own.length, placeName(place)) : why(key, own, locations);
                   return (
                     <li key={log.id} className="todo-row">
-                      <PhotoMosaic photos={shown} />
+                      {photosOf(shown, titleOf(log, place), `Day ${String(day)} · ${date}`)}
                       <span className="todo-text">
                         <span className="todo-day">
                           <span className="day-dot" style={{ background: dayColor(day) }} aria-hidden="true" />
@@ -281,7 +302,7 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
                 const shown = row.logs.flatMap((l) => photos[l.id] ?? []).sort((a, b) => a.time.instant - b.time.instant);
                 return (
                   <li key={row.id} className="todo-row">
-                    <PhotoMosaic photos={shown} />
+                    {photosOf(shown, row.name, first && `Day ${String(first.day)} · ${first.date}`)}
                     <span className="todo-text">
                       {first && (
                         <span className="todo-day">
@@ -316,29 +337,28 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
             )}
             {actions && <button type="button" className="secondary find-points" disabled={actions.waiting} onClick={actions.onNamePlaces}>Name places with an assistant</button>}
             <ul>
-              {nameRows.map(({ place, first, shown }) => {
+              {nameRows.map(({ place, first, shown, visits }) => {
                 const own = photos[first.log.id] ?? [];
                 const candidates = place.candidates ?? [];
-                // A row owed a lookup says what looking up is doing about it; one owed none has been answered.
-                const lookingWords = place.lookUp === true ? rowWords(lookup) : undefined;
                 return (
                   <li key={place.id} className="todo-row">
-                    <PhotoMosaic photos={shown} />
+                    {photosOf(shown, placeName(place), `Day ${String(first.day)} · ${first.date}`)}
                     <span className="todo-text">
                       <span className="todo-day">
                         <span className="day-dot" style={{ background: dayColor(first.day) }} aria-hidden="true" />
                         {`Day ${String(first.day)} · ${first.date}`}
                       </span>
                       <span className="todo-time">{formatTimes(first.log.time, own[own.length - 1]?.time ?? first.log.time)}</span>
+                      {visitLines(visits, shown.length).map((line) => (
+                        <span key={line} className="todo-why">{line}</span>
+                      ))}
                       {/* Shown by its coordinates, as on its card, until it has a name (spec/features/photo-import.md, "After import"). */}
                       <span className="todo-why todo-where">{placeName(place)}</span>
-                      <span className="todo-why">{candidates.length === 0 ? (lookingWords ?? "No nearby place found") : candidates.length === 1 && candidates.every((c) => !isCloseEnough(c)) ? "A place nearby, not close enough to be sure" : "Several places nearby"}</span>
+                      <span className="todo-why">{nameStateWords(place, lookup)}</span>
                     </span>
                     {actions && (
                       <span className="todo-actions">
-                        {candidates.map((c) => (
-                          <button key={c.providerId} type="button" className="secondary todo-candidate" disabled={actions.waiting} onClick={() => { actions.onNameFromCandidate(place.id, c.providerId); }}>{candidateLabel(c)}</button>
-                        ))}
+                        <CandidateChips candidates={candidates} disabled={actions.waiting} onChoose={(providerId) => { actions.onNameFromCandidate(place.id, providerId); }} />
                         {/* The two ways to act on the place itself move as a pair, so the link is always beside "Type a name". */}
                         <span className="todo-actions-pair">
                           <OpenInMaps point={place} className="secondary" />
@@ -359,7 +379,7 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
             <ul>
               {cameraRows.map((row) => (
                 <li key={row.camera} className="todo-row">
-                  <PhotoMosaic photos={row.photos} />
+                  {photosOf(row.photos, row.camera)}
                   <span className="todo-text">
                     <span className="todo-time">{row.camera}</span>
                     <span className="todo-day">{`${String(row.photos.length)} ${plural(row.photos.length, "photo", "photos")}`}</span>
@@ -419,11 +439,11 @@ function GapControl({ minutes, waiting, onGap }: { minutes: number | undefined; 
  * sit side by side, three put the first on the left, four make a grid, and more turn the last
  * tile into "+N".
  */
-function PhotoMosaic({ photos }: { photos: readonly { url?: string | undefined }[] }) {
+function PhotoMosaic({ photos, onOpen }: { photos: readonly { url?: string | undefined }[]; onOpen?: (button: HTMLElement) => void }) {
   const shown = photos.length > 4 ? photos.slice(0, 4) : photos;
   const more = photos.length - 3;
-  return (
-    <span className={`todo-photos tiles-${String(Math.max(1, shown.length))}`}>
+  const tiles = (
+    <>
       {shown.length === 0 && <span className="todo-tile" aria-hidden="true" />}
       {shown.map((p, i) => {
         const last = photos.length > 4 && i === 3;
@@ -434,6 +454,13 @@ function PhotoMosaic({ photos }: { photos: readonly { url?: string | undefined }
           </span>
         );
       })}
-    </span>
+    </>
+  );
+  const className = `todo-photos tiles-${String(Math.max(1, shown.length))}`;
+  // With photos and a viewer to open them in, the tiles are one button: it names what it opens.
+  return onOpen ? (
+    <button type="button" className={className} aria-label={photos.length === 1 ? "Show the photo" : `Show the ${String(photos.length)} photos`} onClick={(e) => { onOpen(e.currentTarget); }}>{tiles}</button>
+  ) : (
+    <span className={className}>{tiles}</span>
   );
 }

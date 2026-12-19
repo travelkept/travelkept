@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { placesToFind, placesToName, type LogId } from "../domain";
 import { ReadOnlyCameraClocks } from "./CameraClock";
 import { TodoList, todoCount } from "./TodoList";
-import { TripScreen, type TripView } from "./TripScreen";
+import { TripScreen, type ScreenControls, type TripView } from "./TripScreen";
 
 /**
  * The made-up trip, read-only: the timeline and map, and the to-do list for reading, with no
@@ -24,7 +24,7 @@ export function DemoTrip({ trip }: { trip: TripView }) {
       trip={trip}
       menu={<ReadOnlyCameraClocks cameras={[]} />}
       tools={todo > 0 && <button type="button" className="todo-button" onClick={() => { setShowTodo(true); }}>{`To do · ${String(todo)}`}</button>}
-      panel={showTodo ? (
+      panel={showTodo ? (controls: ScreenControls) => (
         <TodoList
           tripName={trip.name}
           logs={trip.logs}
@@ -34,6 +34,7 @@ export function DemoTrip({ trip }: { trip: TripView }) {
           photos={trip.photos}
           cameraRows={[]}
           locations="lost-on-this-device"
+          onView={controls.viewRun}
           onBack={() => { setShowTodo(false); }}
         />
       ) : undefined}

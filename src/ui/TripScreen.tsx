@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
-import { canMerge, localDate, mergeCheck, mergeLogs, mergePlaces, mergeSpread, routeSegments, timeline, type ImportFrame, type Log, type LogEdit, type LogId, type MapView, type Place, type PlaceId, type TripContents } from "../domain";
+import { canMerge, countsForNaming, localDate, mergeCheck, mergeLogs, mergePlaces, mergeSpread, placesOwedLookup, placesToName, routeSegments, timeline, type ImportFrame, type Log, type LogEdit, type LogId, type MapView, type Place, type PlaceId, type TripContents } from "../domain";
 import type { ReadPhoto } from "../providers";
 import { DesktopCard, LargePhoto } from "./DesktopCard";
 import type { DroppedItem } from "./dropped-files";
@@ -7,13 +7,14 @@ import { draftPlaceholder, hasChanges as draftHasChanges, pickedChoice, pixelsTo
 import type { ErrorReport } from "./ErrorNotice";
 import { useBackLayers, type Layer, type PageLayer } from "./history-layers";
 import { LogEditForm } from "./LogEditForm";
+import type { LookupStatus } from "./lookup-schedule";
 import { MergeBar, MergeConfirm } from "./MergeLogs";
 import { apartWords, mergeReason, namesGoWords } from "./merge-words";
 import { Menu, menuIsOpen } from "./Menu";
 import { dayColor, formatDate, formatSpan, formatTime, plural } from "./format";
-import { cardTimes, ChoiceBox, coverOf, EstimateRing, EstimateTag, estimatedCount, logTitle, markedDate, Marks, NoPoint, photoPosition, placeName, SetByYou, ShiftMark, thumbLabel, type Card, type Choice } from "./log-parts";
+import { cardTimes, ChoiceBox, coverOf, dayAndDate, EstimateRing, EstimateTag, estimatedCount, logTitle, markedDate, Marks, NoPoint, photoPosition, placeName, SetByYou, ShiftMark, thumbLabel, type Card, type Choice } from "./log-parts";
 import type { LatLng, MapPin, Picked, Preview } from "./map-parts";
-import { PhotoViewer } from "./PhotoViewer";
+import { PhotoViewer, type PhotoRun } from "./PhotoViewer";
 import type { MoveTarget } from "./PlaceDialogs";
 import { coverIndex, type ShownPhoto } from "./shown-photos";
 import { Dialog } from "./TripDialogs";
@@ -72,6 +73,11 @@ export interface ScreenControls {
   pick: (onPick: ((picked: Picked) => void) | undefined, prompt?: PickPrompt) => void;
   /** Makes a log current and opens its edit form; the caller has closed whatever covered the timeline. */
   startEdit: (id: LogId) => void;
+  /**
+   * Opens the photo viewer on a run of photos that is not a log's, as the to-do list's rows do.
+   * Closing it calls `returnFocus`, once the viewer is gone.
+   */
+  viewRun: (run: PhotoRun, returnFocus: () => void) => void;
 }
 
 /** The bar shown while a point is picked for a form or the to-do list. */
@@ -98,6 +104,24 @@ export interface EditActions {
   onError: (report: ErrorReport) => void;
   /** Told when a form opens or closes, so the page can make what must wait wait. */
   onEditing: (editing: boolean) => void;
+  /** What the form's "To do" box does; absent where nothing can be saved or looked up. */
+  todo?: TodoInEdit | undefined;
+}
+
+/** What the "To do" box in a log's edit form needs of the page (spec/features/timeline.md, "Editing a log"). */
+export interface TodoInEdit {
+  /** Where looking up names stands, which the box says for a place owed a lookup. */
+  lookup: LookupStatus;
+  /** The trip page's to-do count. */
+  count: number;
+  /** The trip has work running: the candidates and "Look up again" wait. */
+  working: boolean;
+  /** Names the place after one of its candidates, as the list does. */
+  onName: (placeId: PlaceId, providerId: string) => void;
+  /** Looks up this one place again. */
+  onLookUp: (placeId: PlaceId) => void;
+  /** Opens the to-do list; the form has been closed. */
+  onSeeAll: () => void;
 }
 
 /** Renaming a place from its pin's card; absent where it is not offered. */
@@ -230,6 +254,9 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
   const [openId, setOpenId] = useState<LogId | undefined>();
   // The desktop's photo viewer: whose photos, and which is shown.
   const [viewing, setViewing] = useState<{ id: LogId; index: number } | undefined>();
+  // The viewer opened on a run that is no log's, from the to-do list. It keeps its photos whatever
+  // happens to the row it came from, and says where focus goes when it closes.
+  const [runViewing, setRunViewing] = useState<{ run: PhotoRun; index: number; returnFocus: () => void } | undefined>();
   // Whether the current log was last chosen from a pin, which leaves the map where it is, rather
   // than from the timeline, which flies the map to it (spec/features/map.md, "Map and timeline together").
   const [chosenOnMap, setChosenOnMap] = useState(false);
@@ -289,6 +316,8 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
   const [saving, setSaving] = useState(false);
   // The back button is asking whether to discard the form's changes (spec/features/timeline.md, "Editing a log").
   const [discarding, setDiscarding] = useState(false);
+  // The question was asked by the form's "See all to do", so Discard opens the list.
+  const [seeingAll, setSeeingAll] = useState(false);
   const editingNow = useRef(editing);
   const savingNow = useRef(saving);
   useLayoutEffect(() => {
@@ -312,9 +341,13 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
     setEditing((e) => e && (form === undefined || e.form === form) ? { ...e, draft: change(e.draft) } : e);
   }, []);
   const stopPicking = useCallback(() => { pick(undefined); }, [pick]);
+  const stopAsking = () => {
+    setDiscarding(false);
+    setSeeingAll(false);
+  };
   const endEdit = () => {
     stopPicking();
-    setDiscarding(false);
+    stopAsking();
     setEditing(undefined);
   };
   const hasChanges = () => {
@@ -341,7 +374,7 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
    */
   const backOnForm = (): boolean => {
     if (savingNow.current) return false;
-    setDiscarding(false);
+    stopAsking();
     // Back again while it asks keeps editing.
     if (discarding) return false;
     formEnded.current = false;
@@ -414,9 +447,10 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
     setScrollTo(id);
   }, []);
 
+  const viewRun = useCallback((run: PhotoRun, returnFocus: () => void) => { setRunViewing({ run, index: 0, returnFocus }); }, []);
   const arrangement = useArrangement(screen);
   const isList = arrangement === "list";
-  const controls: ScreenControls = { arrangement, current: currentId, view: () => mapView.current, setPreview, goTo, canPick, pick, startEdit };
+  const controls: ScreenControls = { arrangement, current: currentId, view: () => mapView.current, setPreview, goTo, canPick, pick, startEdit, viewRun };
   const panelNode = typeof panel === "function" ? panel(controls) : panel;
   // A sheet open on a phone has no place on a desktop, whose card shows the same; its log, made
   // current when it opened, stays current. The viewer covers the window in both, so it stays.
@@ -487,6 +521,19 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
   const toggleChoice = merge?.toggle;
   const view = useCallback((id: LogId, index: number) => { setViewing({ id, index }); }, []);
   const showInViewer = useCallback((index: number) => { setViewing((v) => v && { ...v, index }); }, []);
+  const showInRunViewer = useCallback((index: number) => { setRunViewing((v) => v && { ...v, index }); }, []);
+  // Focus goes back once the viewer has left the page, so the viewer does not take it again.
+  const runFocus = useRef<(() => void) | undefined>(undefined);
+  const closeRunViewer = useCallback(() => {
+    runFocus.current = runViewing?.returnFocus;
+    setRunViewing(undefined);
+  }, [runViewing]);
+  const noRunViewer = runViewing === undefined;
+  useEffect(() => {
+    if (!noRunViewer) return;
+    runFocus.current?.();
+    runFocus.current = undefined;
+  }, [noRunViewer]);
   // The card the viewer was opened from, waiting for focus to come back to it once the viewer closes.
   const [returnTo, setReturnTo] = useState<LogId | undefined>();
   const closeViewer = useCallback(() => {
@@ -565,7 +612,7 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
   }, [stripShown, currentId, isList]);
 
   // A drop is ignored while a dialog of the screen's own is open, as well as when the caller says so.
-  const dragging = useFileDrop(viewing === undefined ? add?.onDrop : undefined);
+  const dragging = useFileDrop(viewing === undefined && runViewing === undefined ? add?.onDrop : undefined);
 
   const current = cards.find((c) => c.entry.log.id === currentId);
   const open = merging ? undefined : cards.find((c) => c.entry.log.id === openId);
@@ -591,6 +638,26 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
   const typed = editing?.draft.title.trim();
   const cleared = editing && editingCard?.entry.log.title !== undefined && edit ? draftPlaceholder(editing.draft, editingCard.entry.log, edit.contents) : undefined;
   const heading = typed || cleared;
+  // The "To do" box: for a log that, as saved, counts for a place on "Name places", while the form
+  // has changed neither the log's place nor its name (spec/features/timeline.md, "Editing a log").
+  const boxPlace = editing && editingCard && edit?.todo && editing.draft.place.kind === "kept" && editing.draft.placeName === undefined && countsForNaming(editingCard.entry.log, editingCard.photos.length > 0)
+    ? placesToName(edit.contents).find((p) => p.id === editingCard.entry.log.placeId)
+    : undefined;
+  const seeAll = () => {
+    if (savingNow.current) return;
+    if (hasChanges()) {
+      setSeeingAll(true);
+      setDiscarding(true);
+      return;
+    }
+    openList();
+  };
+  // The form closes without saving, and the list takes its place.
+  const openList = () => {
+    endEdit();
+    setOpenId(undefined);
+    edit?.todo?.onSeeAll();
+  };
   const form = editing && editingCard && edit && (
     <LogEditForm
       card={editingCard}
@@ -602,6 +669,18 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
       moveTargets={moveTargets}
       reader={{ read: edit.readPhoto, makeUrl: edit.makeUrl, onError: edit.onError }}
       actions={isList ? { saving, canSave, onSave: () => { void save(); } } : undefined}
+      todoBox={boxPlace && edit.todo && {
+        place: boxPlace,
+        lookup: edit.todo.lookup,
+        count: edit.todo.count,
+        working: edit.todo.working,
+        saving,
+        // Only when the list's own button would show: no place is owed a lookup, so none is on its way.
+        canLookUpAgain: placesOwedLookup(edit.contents).length === 0 && (boxPlace.candidates?.length ?? 0) === 0,
+        onName: (providerId) => { edit.todo?.onName(boxPlace.id, providerId); },
+        onLookUp: () => { edit.todo?.onLookUp(boxPlace.id); },
+        onSeeAll: seeAll,
+      }}
       merge={merge && mergeable.has(editing.id) && mergeable.size >= 2 ? {
         waiting: edit.waiting || saving,
         changed: draftHasChanges(editing.draft, editingCard.entry.log),
@@ -618,6 +697,7 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
   );
 
   const viewed = cards.find((c) => c.entry.log.id === viewing?.id);
+  const viewedRun: PhotoRun | undefined = viewed && { title: logTitle(viewed), subtitle: <>{dayAndDate(viewed)}<ShiftMark card={viewed} long /></>, photos: viewed.photos };
   // An import can take photos away from the viewed log while the viewer is open.
   const viewedIndex = viewed && viewing ? Math.min(viewing.index, viewed.photos.length - 1) : undefined;
 
@@ -627,7 +707,7 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
   if (merging) layers.push("merge");
   if (editing) layers.push("form");
   if (confirming) layers.push("confirm");
-  if (viewed && viewedIndex !== undefined && viewedIndex >= 0) layers.push("viewer");
+  if ((viewed && viewedIndex !== undefined && viewedIndex >= 0) || runViewing) layers.push("viewer");
   layers.push(...pageLayers?.above ?? []);
   // A point picked for a form is the form's to stop, as Escape does.
   if (prompt && !editing) layers.push("pick");
@@ -644,7 +724,8 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
         setOpenId(undefined);
         return true;
       case "viewer":
-        closeViewer();
+        if (runViewing) closeRunViewer();
+        else closeViewer();
         return true;
       case "form": {
         const closed = backOnForm();
@@ -665,7 +746,7 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
   // Escape ends choosing, unless the confirmation, the photo viewer or an open menu has it to
   // answer. Heard before the document's listeners, so a menu that closes on this Escape is still
   // open when asked.
-  const viewerOpen = viewed !== undefined;
+  const viewerOpen = viewed !== undefined || runViewing !== undefined;
   useEffect(() => {
     if (!merging || confirming || viewerOpen) return;
     const stop = (e: KeyboardEvent) => { if (e.key === "Escape" && !menuIsOpen()) stopMerging(); };
@@ -816,7 +897,8 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
           onClose={() => { setOpenId(undefined); }}
         />
       )}
-      {viewed && viewedIndex !== undefined && viewedIndex >= 0 && <PhotoViewer card={viewed} index={viewedIndex} phone={!isList} onShow={showInViewer} onClose={closeViewer} />}
+      {viewedRun && viewedIndex !== undefined && viewedIndex >= 0 && <PhotoViewer run={viewedRun} index={viewedIndex} phone={!isList} onShow={showInViewer} onClose={closeViewer} />}
+      {runViewing && <PhotoViewer run={runViewing.run} index={runViewing.index} phone={!isList} onShow={showInRunViewer} onClose={closeRunViewer} />}
       {mergePreview && offered && mergeContents && chosenIds && (() => {
         const chosenLogs = mergeContents.logs.filter((l) => chosenIds.includes(l.id));
         const choices = offered.map((x) => {
@@ -848,11 +930,18 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
       {discarding && editing && (
         <Dialog
           title="Discard your changes?"
-          onClose={() => { setDiscarding(false); }}
+          onClose={stopAsking}
           actions={
             <>
-              <button type="button" className="secondary" autoFocus onClick={() => { setDiscarding(false); }}>Keep editing</button>
-              <button type="button" className="primary danger" onClick={() => { endEdit(); pageLayers?.onBackClosed(); }}>Discard</button>
+              <button type="button" className="secondary" autoFocus onClick={stopAsking}>Keep editing</button>
+              <button type="button" className="primary danger" onClick={() => {
+                if (seeingAll) {
+                  openList();
+                } else {
+                  endEdit();
+                  pageLayers?.onBackClosed();
+                }
+              }}>Discard</button>
             </>
           }
         >

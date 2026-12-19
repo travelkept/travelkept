@@ -44,14 +44,10 @@ describe("nameStateWords", () => {
       expect(nameStateWords(place({ candidates: [candidate("Night Market", 60)] }), idle)).toBe(notSure);
     });
 
-    // "farther than 30 m": 30 m itself is close enough, as for naming (src/domain, `isCloseEnough`).
-    it("counts a single candidate at exactly 30 m as close, and one just beyond as not", () => {
-      expect(nameStateWords(place({ candidates: [candidate("Edge Café", 30)] }), idle)).toBe(several);
+    // "farther than 30 m": a single candidate at 30 m or nearer names the place, so never shows here;
+    // one just beyond is not close enough to be sure.
+    it("says not close enough to be sure for a single candidate just beyond 30 m", () => {
       expect(nameStateWords(place({ candidates: [candidate("Beyond Café", 30.5)] }), idle)).toBe(notSure);
-    });
-
-    it("says several places nearby for a single candidate within 30 m", () => {
-      expect(nameStateWords(place({ candidates: [candidate("Tianzifang", 12)] }), idle)).toBe(several);
     });
 
     // A row with candidates offers them, whatever looking up is doing.

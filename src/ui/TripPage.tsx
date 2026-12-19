@@ -28,7 +28,7 @@ import { RenamePlace } from "./PlaceDialogs";
 import { ImportProgress, type ImportStage } from "./ImportProgress";
 import { TodoList, addsTodo, todoCount } from "./TodoList";
 import { DeleteTripDialog } from "./TripDialogs";
-import { TripScreen, type ScreenControls } from "./TripScreen";
+import { TripScreen, type ScreenControls, type TodoInEdit } from "./TripScreen";
 import type { Track } from "./UpdateNotice";
 import { useNameLookup } from "./use-name-lookup";
 
@@ -300,8 +300,8 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
   };
   // The lookup reads `latest`, which `persist` leaves stale until the next render, so it is set
   // here, and only once the marks are saved: a failed save asks nothing.
-  const lookUpAgain = async () => {
-    const marked = markToLookUpAgain(contents);
+  const lookUpAgain = async (only?: ReadonlySet<PlaceId>) => {
+    const marked = markToLookUpAgain(contents, only);
     if (!(await persist(() => marked, "Couldn't save the change"))) return;
     latest.current = { ...trip, file: { ...trip.file, contents: marked } };
     setTrip(latest.current);
@@ -460,6 +460,22 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
     }
   };
 
+  // What a log's edit form does about its place's "To do" box.
+  const todoInEdit: TodoInEdit = {
+    lookup: lookup.status,
+    count: todo,
+    // Not `waiting`, which holds for the open form itself.
+    working,
+    onName: (placeId, providerId) => { void persist((c) => nameFromCandidate(c, placeId, providerId), "Couldn't save the name"); },
+    onLookUp: (placeId) => { void lookUpAgain(new Set([placeId])); },
+    // The form has closed. As after back from what the list opened, a list put behind comes back
+    // with its step; otherwise the list opens with one of its own.
+    onSeeAll: () => {
+      closedByBack.current = true;
+      setShowTodo(true);
+    },
+  };
+
   // Shown once the device has said what it lets the import know, since the list's words for a
   // removed location depend on it.
   const panel = progress ? <ImportProgress stage={progress} /> : showTodo && locations ? (controls: ScreenControls) => (
@@ -473,6 +489,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
       cameraRows={clockRows}
       locations={locations}
       lookup={lookup.status}
+      onView={controls.viewRun}
       actions={{
         contents,
         controls,
@@ -520,7 +537,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
           onBackClosed: () => { closedByBack.current = true; },
         }}
         add={add}
-        edit={{ contents, waiting: working || addingPlace !== undefined || finding, onSave: saveEdit, readPhoto: services.readPhoto, makeUrl: (blob) => urls.make(blob), onError, onEditing: setEditing }}
+        edit={{ contents, waiting: working || addingPlace !== undefined || finding, onSave: saveEdit, readPhoto: services.readPhoto, makeUrl: (blob) => urls.make(blob), onError, onEditing: setEditing, todo: todoInEdit }}
         rename={{ onRename: setRenaming, waiting: working || finding }}
         merge={{
           contents,

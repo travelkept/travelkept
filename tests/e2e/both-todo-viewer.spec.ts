@@ -276,6 +276,61 @@ test("on a desktop, previous, next and the arrow keys move through the row's pho
   await expect(count(page)).toHaveText("14:20 · 1 / 3");
 });
 
+// "in time order, from the first": the photos' time order, not the order of the logs they are in.
+// The square's first visit was set by hand to 09:00, earlier than its photos (16:00, 16:05); its
+// second visit, at 12:00, has a photo at 12:10, so the run starts in the second log.
+test("a row's run of photos is in the photos' time order, whatever order its logs are in", async ({ page }) => {
+  const square: SavedPlace = { id: "square", lat: 31.2001, lng: 121.5001, source: "inferred" };
+  await openShanghai(page, {
+    schemaVersion: 1,
+    trip: { id: "shanghai-run-order", name: "Shanghai square", homeZone: "Asia/Shanghai" },
+    places: [square],
+    logs: [
+      { id: "square-1", time: at(dec3, "09:00"), createdAt: stamp, placeId: "square" },
+      { id: "square-2", time: at(dec3, "12:00"), createdAt: stamp, placeId: "square" },
+    ],
+    photos: [
+      photo("s1", "square-1", dec3, "16:00", present(square)),
+      photo("s2", "square-1", dec3, "16:05", present(square)),
+      photo("s3", "square-2", dec3, "12:10", present(square)),
+    ],
+  });
+  await openTodo(page);
+  await expect(placeRows(page)).toHaveCount(1);
+  const row = placeRows(page).first();
+  await expect(photosButton(row)).toHaveAccessibleName("Show the 3 photos");
+
+  await openFrom(row);
+  await expect(count(page)).toHaveText("12:10 · 1 / 3");
+  await nextPhoto(page);
+  await expect(count(page)).toHaveText("16:00 · 2 / 3");
+  await nextPhoto(page);
+  await expect(count(page)).toHaveText("16:05 · 3 / 3");
+});
+
+// timeline.md, "Layout": closing the viewer opened from the to-do list returns to the list with
+// focus on the row's photos at either size, so a width change while it is open changes neither its
+// place in the run nor where closing it goes.
+test("the row's viewer keeps its photo across a width change, and closing it focuses the row's photos", async ({ page }) => {
+  await openShanghai(page);
+  await openTodo(page);
+  await openFrom(laneRow(page));
+  await nextPhoto(page);
+  await expect(count(page)).toHaveText("14:25 · 2 / 3");
+
+  const startedOnPhone = onPhone();
+  await page.setViewportSize(startedOnPhone ? { width: 1280, height: 800 } : { width: 412, height: 839 });
+  // The viewer has taken the new width's form: a desktop's previous and next, a phone's none.
+  if (startedOnPhone) await expect(nextButton(page)).toBeVisible();
+  else await expect(nextButton(page)).toHaveCount(0);
+  await expect(anyViewer(page)).toBeVisible();
+  await expect(count(page)).toHaveText("14:25 · 2 / 3");
+
+  await closeButton(page).click();
+  await expectListAlone(page);
+  await expect(photosButton(laneRow(page))).toBeFocused();
+});
+
 // ---- Other rows
 
 // "Estimated place": "its tiles showing those photos": the viewer opens on those, not the log's others.

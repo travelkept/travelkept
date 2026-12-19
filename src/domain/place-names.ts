@@ -93,11 +93,11 @@ export function placesToLookUpAgain(contents: Listed): Place[] {
 }
 
 /**
- * Marks the places `placesToLookUpAgain` lists as owed a lookup. Returns `contents` itself when
- * there are none.
+ * Marks the places `placesToLookUpAgain` lists as owed a lookup, or only those of them in `only`
+ * (a log's edit form asks about its one place). Returns `contents` itself when there are none.
  */
-export function markToLookUpAgain(contents: TripContents): TripContents {
-  const ids = new Set(placesToLookUpAgain(contents).map((p) => p.id));
+export function markToLookUpAgain(contents: TripContents, only?: ReadonlySet<PlaceId>): TripContents {
+  const ids = new Set(placesToLookUpAgain(contents).filter((p) => only === undefined || only.has(p.id)).map((p) => p.id));
   if (ids.size === 0) return contents;
   return { ...contents, places: contents.places.map((p) => (ids.has(p.id) ? { ...p, lookUp: true as const } : p)) };
 }

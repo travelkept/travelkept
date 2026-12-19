@@ -77,7 +77,7 @@ const photo = (id: string, logId: string, date: string, hhmm: string, where: Sav
  * Places to name: the lane, the corner, the far spot and the alley; the to-do count is their six
  * photos (the titled log's not counted).
  */
-function shanghaiTrip(changes: { alley?: SavedPlace } = {}): StoredTripJson {
+function shanghaiTrip(changes: { alley?: SavedPlace; logs?: StoredTripJson["logs"] } = {}): StoredTripJson {
   return {
     schemaVersion: 1,
     trip: { id: "shanghai-todo-edit", name: "Shanghai walk", homeZone: "Asia/Shanghai" },
@@ -91,6 +91,7 @@ function shanghaiTrip(changes: { alley?: SavedPlace } = {}): StoredTripJson {
       { id: "noodles", time: at(dec4, "12:00"), createdAt: stamp, placeId: "lane", title: "Noodles" },
       { id: "lane-2", time: at(dec4, "15:00"), createdAt: stamp, placeId: "lane" },
       { id: "tea", time: at(dec4, "17:00"), createdAt: stamp, placeId: "quiet", description: "Tea" },
+      ...(changes.logs ?? []),
     ],
     photos: [
       photo("l1", "lane-1", dec3, "14:20", lane),
@@ -127,6 +128,7 @@ const titles: Record<string, string> = {
   "bund-1": "The Bund",
   noodles: "Noodles",
   tea: "31.195, 121.437",
+  "lane-note": "31.208, 121.464",
 };
 
 /** Where a log's edit form is: on a phone the open sheet holding Save, on a desktop the log's card. */
@@ -247,7 +249,7 @@ test("a place with a single candidate farther than 30 m says so, with the candid
 
   await expect(box).toContainText("A place nearby, not close enough to be sure");
   await expect(chips(box)).toHaveCount(1);
-  await expect(chip(box, "Night Market")).toHaveAccessibleName(/ · 60 m$/);
+  await expect(chip(box, "Night Market")).toHaveAccessibleName(/ · 60\u00a0m$/);
   await expect(lookUpAgainIn(box)).toHaveCount(0);
 });
 
@@ -304,10 +306,16 @@ test("offline, a place owed a lookup says it waits for the network", async ({ pa
 
 // ---- When it is not shown
 
+// "holds photos at a place on "Name places"": "lane-note" is written by hand at the lane, which is on
+// the list through lane-1 and lane-2, and holds no photos.
 test("the box is not shown for a titled log, a log at a named place, or a log without photos", async ({ page }) => {
   await poiFromStart(page, { otherwise: [] });
-  await openShanghai(page);
-  for (const id of ["noodles", "bund-1", "tea"]) {
+  await openShanghai(page, shanghaiTrip({ logs: [{ id: "lane-note", time: at(dec4, "16:00"), createdAt: stamp, placeId: "lane", description: "Bought tea" }] }));
+  await openTodo(page);
+  await expect(laneRow(page), "the lane is on the list").toBeVisible();
+  await page.getByRole("button", { name: "Back to the trip" }).click();
+  await expectBareTrip(page);
+  for (const id of ["noodles", "bund-1", "tea", "lane-note"]) {
     const form = await openForm(page, id);
     await expect(placeButton(form), id).toBeVisible();
     await expect(todoBox(form), id).toHaveCount(0);
@@ -428,6 +436,8 @@ test("while the trip saves other work, the candidates wait and 'Open in maps' do
   await expect(chip(box, "Changle Road Station")).toBeDisabled();
   await expect(openInMaps(box)).toBeVisible();
   await expect(openInMaps(box)).not.toHaveAttribute("aria-disabled", "true");
+  // "It waits only while the form saves, as the trip page's "To do" waits for no other work."
+  await expect(seeAll(box)).toBeEnabled();
 
   await releaseSaving(page);
   await expect(chip(box, "Jing'an Corner Café")).toBeEnabled();
@@ -495,8 +505,9 @@ test("while the mark saves, 'Look up again' waits and 'Open in maps' does not", 
 
   await page.evaluate(() => Object.assign(window, { holdSaving: true }));
   await lookUpAgainIn(box).click();
-  // Pressed once, it cannot be pressed again while the save runs: disabled or gone.
-  for (const b of await lookUpAgainIn(box).all()) await expect(b).toBeDisabled();
+  // Pressed once, it waits while the save runs.
+  await expect(lookUpAgainIn(box)).toBeVisible();
+  await expect(lookUpAgainIn(box)).toBeDisabled();
   await expect(openInMaps(box)).toBeVisible();
   await expect(openInMaps(box)).not.toHaveAttribute("aria-disabled", "true");
   await page.waitForTimeout(300);
@@ -582,6 +593,50 @@ test("'See all to do' from a form 'Type a name' opened leaves one step: one back
 
   await seeAll(todoBox(form)).click();
   await expectListShowing(page);
+
+  await page.goBack();
+  await expectBareTrip(page);
+});
+
+// "It waits only while the form saves."
+test("while the form saves, 'See all to do' waits", async ({ page }) => {
+  await installSaveControl(page);
+  await poiFromStart(page, { otherwise: [] });
+  await openShanghai(page);
+  const form = await openForm(page, "lane-1");
+  const box = todoBox(form);
+  await expect(seeAll(box)).toBeEnabled();
+
+  await descriptionField(form).fill("Dumplings in the lane");
+  await page.evaluate(() => Object.assign(window, { holdSaving: true }));
+  await saveButton(form).click();
+  await page.waitForFunction(() => typeof (window as unknown as { releaseSaving?: unknown }).releaseSaving === "function");
+  await expect(seeAll(box)).toBeVisible();
+  await expect(seeAll(box)).toBeDisabled();
+  await page.waitForTimeout(300);
+  await expect(seeAll(box)).toBeDisabled();
+
+  await releaseSaving(page);
+  await expect(saveButton(form)).toHaveCount(0);
+  await expect.poll(async () => (await savedLog(page, "lane-1"))?.description).toBe("Dumplings in the lane");
+});
+
+// "Discard closes it and opens the list"; "Closing the form this way ... takes the list's step with
+// it when the form was opened from the list ... so one back from it shows the map."
+test("Discard after 'See all to do' on a changed form 'Type a name' opened shows the list; one back shows the map", async ({ page }) => {
+  await poiFromStart(page, { otherwise: [] });
+  await openShanghai(page);
+  await openTodo(page);
+  await typeAName(laneRow(page)).click();
+  await expect(todoHeading(page)).toHaveCount(0);
+  const form = formOf(page, "lane-1");
+  await expect(saveButton(form)).toBeVisible();
+  await descriptionField(form).fill("Dumplings in the lane");
+
+  await seeAll(todoBox(form)).click();
+  await discardDialog(page).getByRole("button", { name: "Discard", exact: true }).click();
+  await expectListShowing(page);
+  expect((await savedLog(page, "lane-1"))?.description).toBeUndefined();
 
   await page.goBack();
   await expectBareTrip(page);
