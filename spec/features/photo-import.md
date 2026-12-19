@@ -355,8 +355,8 @@ in maps" ("Name places"), which only opens a link and changes nothing in the tri
   visit (logs counting for it, below) says what it covers, so its tiles' count does not read as
   the first visit's (the user's decision, December 2026, after a row showing "+9" beside one
   visit's time looked wrong): a line "3 visits · 13 photos", and the visits' start times in time
-  order, "16:43, 18:10 · Mon 9:02", the times on the first visit's day alone and each later day's
-  led by its short weekday; past five times the rest are "and 2 more". A row with one visit
+  order, "16:43, 18:10 · Mon 09:02", the times on the first visit's day alone and each later day's
+  led by its short weekday; past five times the rest are "and 2 more" ("…, 15:10 and 2 more"). A row with one visit
   shows neither line. One row per place that has no name,
   however it came to have none: an import that found several candidates, one too far to be sure,
   or none, or that asked nothing because it was offline or the lookup failed; a point dropped on
