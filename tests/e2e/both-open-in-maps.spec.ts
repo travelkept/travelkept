@@ -241,7 +241,7 @@ test("'Open in maps' on a row with candidates opens that place's point, its cand
   expect(await tripNow(page)).toEqual(before);
 });
 
-// "In the Android app it is a geo: link to the point (geo:<lat>,<lng>?q=<lat>,<lng>), so Android
+// "In the Android app it is a geo: link to the point (geo:<lat>,<lng>?z=18&q=<lat>,<lng>), so Android
 // offers the phone's map apps"; spec/platform.md, "The Android app". Not followed here: the
 // browser under test has no app for geo: links.
 // "In the Android app it opens the Amap app itself with a pin at the point".
