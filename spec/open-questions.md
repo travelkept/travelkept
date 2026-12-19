@@ -221,9 +221,11 @@ When an item is settled, remove it from here and record the outcome in that spec
   copy is reachable from mainland China is unchecked ([map.md](features/map.md), "Map provider").
   "Open in maps" opens Amap for a point in mainland China, with the point marked as GPS's for
   Amap to convert ([photo-import.md](features/photo-import.md), "Name places"). Its pin landed
-  on the place in Shanghai (December 2026). Whether Amap's pin link takes a zoom, so the map
-  opens close enough to read shop names, is unknown: Amap's guide, read through search results,
-  lists none.
+  on the place in Shanghai (December 2026). Whether any Amap Android link takes a zoom, so the
+  map opens close enough to read shop names, is unknown: Amap's guide, read through search
+  results, lists none for its Android links, only for its PC embedded map. Whether Google Maps
+  honours `z` beside `q` in a `geo:` link is reported by users, not by Google's documentation;
+  to be checked on a phone.
 - [ ] **If a free service stops or limits us.** OpenFreeMap, and later Photon and Overpass, are
   free and promise nothing; Photon and Overpass count use per app, not per user. What to move to:
   a self-hosted Protomaps or OpenFreeMap, a keyed provider the project pays for, or the user's own

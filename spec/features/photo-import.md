@@ -454,9 +454,10 @@ in maps" ("Name places"), which only opens a link and changes nothing in the tri
         Android link:
         `androidamap://viewMap?sourceApplication=TravelKept&poiname=<lat>,<lng>&lat=<lat>&lon=<lng>&dev=1`,
         where `dev=1` says the point is in GPS coordinates, for Amap to convert, and `poiname`,
-        which Amap requires, is the point itself, since the place has no name. Amap's guide gives
-        this link no zoom, so how close the map opens is Amap's; the user zooms in to read the
-        shop names around the pin. On a phone without Amap it falls back to the `geo:` link
+        which Amap requires, is the point itself, since the place has no name. The user wanted the
+        map to open at street level, but no Amap Android link found in its guide takes a zoom (the
+        pin's, the list around a point's, or another), so how close the map opens is Amap's and
+        the user zooms in to read the shop names around the pin. On a phone without Amap it falls back to the `geo:` link
         below, so Android offers the map apps there are ([platform.md](../platform.md), "The
         Android app"). (The user's decision, December 2026, after trying each on a real trip in
         Shanghai: Amap's marker page, handed to the browser (Brave), stopped at a blank page
@@ -469,10 +470,13 @@ in maps" ("Name places"), which only opens a link and changes nothing in the tri
         where `coordinate=wgs84` says the point is in GPS coordinates and `callnative=1` asks the
         page to open the Amap app on a phone that has it. In Brave on Android this page was seen
         to hang on a blank page; a desktop browser shows Amap's web map.
-    - Elsewhere, in the Android app it is a `geo:` link to the point
-      (`geo:<lat>,<lng>?q=<lat>,<lng>`), so Android offers the phone's map apps (Google Maps,
-      …) ([platform.md](../platform.md), "The Android app"); in a browser it opens Google Maps at
-      the point in a new tab (`https://www.google.com/maps/search/?api=1&query=<lat>,<lng>`).
+    - Elsewhere, in the Android app it is a `geo:` link to the point, asking for street level
+      (`geo:<lat>,<lng>?z=18&q=<lat>,<lng>`), so Android offers the phone's map apps (Google Maps,
+      …) ([platform.md](../platform.md), "The Android app"); `q` puts a marker at the point, and
+      `z=18` asks a map app that reads it to open close enough to read shop names, which one that
+      does not ignores. In a browser it opens Google Maps at the point in a new tab
+      (`https://www.google.com/maps/search/?api=1&query=<lat>,<lng>`), with a marker; Google's
+      documented search link takes no zoom, so how close it opens is Google's.
 
     Either way the point is the place's own, in GPS coordinates (WGS-84) to six decimals, and the
     list stays as it was. It is a link the user follows: the app sends nothing by itself,
