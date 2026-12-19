@@ -24,7 +24,7 @@ import {
 // - spec/principles.md: working offline, and nothing silently dropped.
 // The rules with many cases are in src/ui/lookup-schedule.test.ts (the delays, the countdown and
 // the line's words), src/providers/points-of-interest.test.ts (one ask for many places),
-// tests/run-import.test.ts (an import's asks of 10) and src/storage/trip-file.test.ts (the mark).
+// tests/run-import.test.ts (an import's asks of 5) and src/storage/trip-file.test.ts (the mark).
 //
 // What the screens are expected to offer, by role and name, so the implementation follows them:
 // - at the top of the "Name places · N" group, an element with role "status" holding the line:
@@ -122,8 +122,8 @@ const stopTime = (i: number) => `${String(8 + Math.floor(i / 2)).padStart(2, "0"
 const twelve = tripOf("twelve-stops", "Twelve stops", stops.map((place, i) => ({ place, hhmm: stopTime(i) })));
 const teahouse = (i: number): Candidate => ({ name: `Stop ${String(i + 1)} Teahouse`, tag: "amenity=cafe", distanceMeters: 8, providerId: `osm:N${String(8000 + i)}` });
 /**
- * The first ask, the first ten stops: four named, the fifth with two farther off, five with
- * nothing. The second, the last two stops, is busy.
+ * Asked 5 to an ask: the first ask, the first five stops, four named and the fifth with two
+ * farther off; the second, the next five, nothing; the third, the last two stops, busy.
  */
 const twelveAnswers = (last: "busy" | "named"): PointAnswer[] => stops.map((at, i): PointAnswer => {
   if (i < 4) return { at, found: [teahouse(i)] };
@@ -705,15 +705,17 @@ test("another failure shows 'Couldn't look up names' counting down, and the erro
 // left · looking again in 2:59", with "Look again now"; the named rows have left the list.
 // "Found" counts the places named since the schedule began ..., "left" the places still to look
 // up; a place that was given candidates is neither"; map.md, "Asking for many places at once":
-// "up to 10 places in one ask ... each ask's answer is applied as it comes".
-test("when a second ask is busy, the line says how many names were found and how many are left, the named rows gone", async ({ page }) => {
+// "up to 5 places in one ask ... each ask's answer is applied as it comes".
+test("when a later ask is busy, the line says how many names were found and how many are left, the named rows gone", async ({ page }) => {
   await page.clock.install();
   await poiFromStart(page, { byPoint: twelveAnswers("busy") });
   await openTrip(page, twelve);
 
-  const asks = await expectAsks(page, 2);
-  expect(asks.map((a) => a.points.length)).toEqual([10, 2]);
-  expect(carried(asks[1], stops.slice(10))).toBe(true);
+  const asks = await expectAsks(page, 3);
+  expect(asks.map((a) => a.points.length)).toEqual([5, 5, 2]);
+  expect(carried(asks[0], stops.slice(0, 5))).toBe(true);
+  expect(carried(asks[1], stops.slice(5, 10))).toBe(true);
+  expect(carried(asks[2], stops.slice(10))).toBe(true);
   await openTodo(page);
   await expect(statusLine(page)).toContainText(waitingLine("Found 4 names, 2 left ·", 60));
   await expect(lookAgainNow(page)).toBeVisible();
@@ -729,8 +731,8 @@ test("when a second ask is busy, the line says how many names were found and how
   // schedule found.
   await setPoi(page, { byPoint: twelveAnswers("named") });
   await page.clock.fastForward(61_000);
-  const later = await expectAsks(page, 3);
-  expect(carried(later[2], stops.slice(10))).toBe(true);
+  const later = await expectAsks(page, 4);
+  expect(carried(later[3], stops.slice(10))).toBe(true);
   await expect(statusLine(page)).toHaveCount(0);
   await expect(foundNote(page, "Found names for 6 places")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Name places · 6", exact: true })).toBeVisible();
@@ -740,7 +742,7 @@ test("when a second ask is busy, the line says how many names were found and how
 test("what an earlier ask learned is kept after a reload when a later ask was busy, and only the rest are asked about", async ({ page }) => {
   await poiFromStart(page, { byPoint: twelveAnswers("busy") });
   await openTrip(page, twelve);
-  await expectAsks(page, 2);
+  await expectAsks(page, 3);
   await expect.poll(async () => (await savedPlaces(page)).filter((p) => p.name !== undefined).length).toBe(4);
 
   await page.reload();
@@ -761,13 +763,13 @@ test("what an earlier ask learned is kept after a reload when a later ask was bu
 
 // "after some places were named and others are left, whatever stopped the rest: "Found 2 names, 3
 // left · looking again in 2:59""; "failed for another reason ...: ... and the error once".
-test("when a second ask fails otherwise, the line says how many names were found and are left, and the error is said once", async ({ page }) => {
+test("when a later ask fails otherwise, the line says how many names were found and are left, and the error is said once", async ({ page }) => {
   await page.clock.install();
   await watchAlerts(page, mapError);
   const broken = twelveAnswers("busy").map((a): PointAnswer => ("fails" in a ? { at: a.at, fails: brokenFailure } : a));
   await poiFromStart(page, { byPoint: broken });
   await openTrip(page, twelve);
-  await expectAsks(page, 2);
+  await expectAsks(page, 3);
 
   await openTodo(page);
   await expect(statusLine(page)).toContainText(waitingLine("Found 4 names, 2 left ·", 60));
@@ -780,7 +782,7 @@ test("when a second ask fails otherwise, the line says how many names were found
 
   // Failing again a minute later, the line keeps its count and the error is not said again.
   await page.clock.fastForward(61_000);
-  await expectAsks(page, 3);
+  await expectAsks(page, 4);
   await expect(statusLine(page)).toContainText(waitingLine("Found 4 names, 2 left ·", 180));
   await page.waitForTimeout(500);
   expect(await alertsShown(page), "the error was shown once across both lookups").toBe(1);

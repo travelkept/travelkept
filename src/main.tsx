@@ -51,7 +51,7 @@ const placeSearch = rankedSearch(searchService);
 const reverseGeocoder = e2e ? fakeReverseGeocoder(undefined, E2E_TIMEOUT_MS) : photonReverse();
 // Points of interest, which name the places an import makes, are Overpass's, and in e2e mode a
 // fake the same way.
-const pointsOfInterest = e2e ? fakePointsOfInterest(E2E_TIMEOUT_MS) : overpass();
+const pointsOfInterest = e2e ? fakePointsOfInterest(E2E_TIMEOUT_MS, E2E_TIMEOUT_MS) : overpass();
 if (e2e) Object.assign(window, { placeSearch: searchService, reverseGeocoder, pointsOfInterest });
 
 // Photos are read and their copies written in background workers, so a large import keeps the
