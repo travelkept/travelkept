@@ -24,7 +24,8 @@ export function mapLink(point: { lat: number; lng: number }, { geoLinks, mainlan
   const lng = point.lng.toFixed(6);
   if (mainlandChina && geoLinks) return { href: `androidamap://viewMap?sourceApplication=TravelKept&poiname=${lat},${lng}&lat=${lat}&lon=${lng}&dev=1`, newTab: false };
   if (mainlandChina) return { href: `https://uri.amap.com/marker?position=${lng},${lat}&coordinate=wgs84&callnative=1&src=TravelKept`, newTab: true };
-  if (geoLinks) return { href: `geo:${lat},${lng}?q=${lat},${lng}`, newTab: false };
+  // z=18 asks for street level, where shop names show; q puts the marker at the point.
+  if (geoLinks) return { href: `geo:${lat},${lng}?z=18&q=${lat},${lng}`, newTab: false };
   return { href: `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`, newTab: true };
 }
 
