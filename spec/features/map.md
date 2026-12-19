@@ -389,8 +389,30 @@ The map and the timeline are two views of the same ordered logs:
 - Selecting a marker highlights that place, scrolls the timeline to the first log at it (or to
   the current log, when that is one of its visits), and shows a small card above the marker:
   the day and date of that log and the place's name. The
-  card closes when the marker is selected again, another is selected, or the map is tapped. The
   map itself stays where it is: the marker was already in view where the user tapped it.
+- The card is above everything else on the map: every other marker, the route and its arrows, so
+  a pin near the selected one never covers the card or takes a tap meant for it. It is still
+  below what floats over the map (the title, the tools, the cards, a sheet, a menu).
+- The card closes when the marker is selected again, the map is tapped outside it, or the map
+  is moved: by hand (a drag, a pinch, a wheel, a double tap, a key on the map) or to show
+  something else (a log made current from the timeline that pans or flies to its place, an
+  import's frame, a preview while adding a place). Selecting another marker moves the card to
+  that marker rather than only closing it. Nothing else closes it, and nothing the card itself
+  does: choosing a visit leaves the map where it is; keys pressed in the card are the card's, not
+  the map's; the map keeping its view when its size changes (the window resized, or the phone's
+  sheet opening or closing) or when places are added or changed leaves the card above its marker; a log made
+  current whose place is already well in view moves nothing. When its place has no marker any
+  more (it was removed, or its last log moved away), the card goes with it.
+- The card is a layer for the back button ([timeline.md](timeline.md), "Layout"): back closes it
+  and the trip stays. It is the top layer while it is open: anything else that opens over the
+  trip (choosing logs to merge, a form, the photo viewer, the to-do list, a camera clock's
+  dialog, an assistant's sheet, a point being picked) closes it as it opens, and so does opening
+  "Add a place", which takes the map over. A log's sheet on a phone is the exception: it only
+  shrinks the map to a strip, and the card stays above its marker there, with its place's name
+  inside the strip; back then closes the card first, then the sheet. Choosing "Rename" on the card closes it as the
+  rename dialog opens, so back never closes a card hidden under that dialog. A card opened over a
+  layer that is already open (a desktop edit form, a log's sheet) closes first on back, then that
+  layer.
 - For a place visited more than once, the card shows the place's name and, in place of one
   day and date, lists every visit in time order: its day, its date (shifted and marked as the
   timeline shows it) and its time as its timeline card shows it, the current one marked.
@@ -471,13 +493,21 @@ never depends on which service drew it.
   coordinates and times). What a map app shares, and coordinates, are read on the device and
   sent nowhere.
 - **A service that does not answer** is given up on after about 8 seconds, and that counts as a
-  failure, shown as each failure is: a search that fails is an error with its details, a lookup
+  failure; looking up names on the to-do list ("Asking for many places at once") waits about 30
+  seconds, a little longer than the 25 it asks Overpass to finish within, so the app never gives
+  up on an answer Overpass is still allowed to send (after a trip of 28 places in Japan kept
+  saying the service "didn't answer", December 2026). An import's own lookup, which its summary
+  waits for, keeps the 8 seconds, so a slow or unreachable service never holds the summary back;
+  the places it could not ask about are looked up on the to-do list, with the longer wait. Either way it is a failure, shown as each failure is: a search that fails is an error with its details, a lookup
   of what is there says so quietly. While a search or a lookup is under way, the panel says so
   ("Searching…", "Looking up what is here…"), so a slow service never looks like an answer of
   nothing.
 - **A busy service.** Overpass, the points-of-interest service, answers 429, 502, 503 or 504
   when it is too busy ("This Overpass API server is currently at capacity", seen on a real trip,
-  December 2026), and asks to be asked again later. Each ask then asks again, after about 1
+  December 2026), and asks to be asked again later. An answer the browser cannot read at all
+  while the device is online ("Failed to fetch") counts as busy too: Overpass's busy and
+  time-out pages can come without the headers that let the app read them, so the app cannot
+  tell them apart (seen on the same trip, December 2026). Each ask then asks again, after about 1
   second, then about 3, or after the wait its Retry-After asks for when that is no longer than 10
   seconds; after three asks, or a Retry-After asking longer, the ask fails as busy. Each ask is
   given up on as any is. Any other failure is not asked again. Asking again over minutes, for
@@ -489,9 +519,11 @@ never depends on which service drew it.
   other service is asked ([open-questions.md](../open-questions.md), "A second
   points-of-interest service").
 - **Asking for many places at once.** Looking up names for several places, after an import or on
-  the to-do list, asks Overpass about up to 10 places in one ask, one query holding each place's
+  the to-do list, asks Overpass about up to 5 places in one ask, one query holding each place's
   search around its point, and reads the answer back place by place, so each place gets only
-  what is near it. A busy service is asked once for many places, not once per place. When one
+  what is near it. Each place costs one search around its point, whose kinds are then picked
+  out of what it found, and one look at the areas it lies in, so an ask grows with the places it
+  carries and not with the kinds it looks for, and stays well within Overpass's time. A busy service is asked once for many places, not once per place. When one
   ask carries some places and another the rest, each ask's answer is applied as it comes.
 - **Place search and reverse geocoding need no key.** By default both are Photon
   (photon.komoot.io; reverse geocoding is its `/reverse`), a search over

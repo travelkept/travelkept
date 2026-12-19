@@ -8,9 +8,22 @@
 import type { PoiCandidate } from "../domain";
 import { giveUpAfter, SERVICE_TIMEOUT_MS } from "./give-up";
 
+/**
+ * How long looking up names for places waits (spec/features/map.md, "A service that does not
+ * answer"): a little longer than the time its query asks Overpass to finish within, so an answer
+ * Overpass may still send is never given up on.
+ */
+export const MANY_TIMEOUT_MS = 30_000;
+
 export interface PoiOptions {
   /** The device's language, as a locale such as "en-GB" or "zh-TW". */
   language: string;
+  /**
+   * Someone is waiting on the answer, as an import's summary does: `nearEach` gives up after the
+   * time for one ask, not the longer wait for many places (spec/features/map.md, "A service that
+   * does not answer").
+   */
+  waiting?: true;
 }
 
 export interface PointsOfInterest {
@@ -21,7 +34,7 @@ export interface PointsOfInterest {
    */
   near(point: { lat: number; lng: number }, options: PoiOptions, signal: AbortSignal): Promise<PoiCandidate[]>;
   /**
-   * `near` for up to 10 points in one ask (spec/features/map.md, "Asking for many places at once"):
+   * `near` for up to 5 points in one ask (spec/features/map.md, "Asking for many places at once"):
    * one list per point, in the order of `points`, each holding only what is near that point. The
    * whole ask fails together, with the errors `near` fails with.
    */
@@ -40,13 +53,23 @@ const KIND_KEYS = ["amenity", "tourism", "shop", "leisure", "historic"] as const
 /** Tags that make a thing one by their value: stations, which have no key of their own. */
 const KIND_TAGS = [["railway", "station"], ["public_transport", "station"]] as const;
 
-/** The statements for what is near a point and what it lies in; `area` names the set of areas. */
-function statements({ lat, lng }: Point, area: string): string[] {
+/**
+ * The statements for what is near a point and what it lies in, the sets named after `key`. One
+ * search around the point, whose kinds are picked out of what it found, and one look at the areas
+ * it lies in: a query grows with its points, not with the kinds it looks for.
+ */
+function statements({ lat, lng }: Point, key: string): string[] {
   const filters = [...KIND_KEYS.map((k) => `["${k}"]`), ...KIND_TAGS.map(([k, v]) => `["${k}"="${v}"]`)];
-  const near = filters.map((f) => `  nwr(around:${String(RADIUS_METERS)},${String(lat)},${String(lng)})["name"]${f};`);
-  const within = filters.map((f) => `  .${area}["name"]${f};`);
-  // `out tags geom` gives the shape of each way and relation, which the distance is measured to.
-  return ["(", ...near, ");", "out tags geom;", `is_in(${String(lat)},${String(lng)})->.${area};`, "(", ...within, ");", "out tags;"];
+  const near = `near${key}`, within = `inside${key}`;
+  return [
+    `nwr(around:${String(RADIUS_METERS)},${String(lat)},${String(lng)})["name"]->.${near};`,
+    "(", ...filters.map((f) => `  nwr.${near}${f};`), ");",
+    // `out tags geom` gives the shape of each way and relation, which the distance is measured to.
+    "out tags geom;",
+    `is_in(${String(lat)},${String(lng)})->.${within};`,
+    "(", ...filters.map((f) => `  area.${within}["name"]${f};`), ");",
+    "out tags;",
+  ];
 }
 
 /**
@@ -54,7 +77,7 @@ function statements({ lat, lng }: Point, area: string): string[] {
  * names are chosen on the device, so the query is the same in any language.
  */
 function query(point: Point): string {
-  return ["[out:json][timeout:8];", ...statements(point, "here")].join("\n");
+  return ["[out:json][timeout:8];", ...statements(point, "")].join("\n");
 }
 
 /**
@@ -62,7 +85,7 @@ function query(point: Point): string {
  * answer is split at those markers into what belongs to each point.
  */
 function queryEach(points: Point[]): string {
-  return ["[out:json][timeout:25];", ...points.flatMap((p, k) => [`make sep i=${String(k)}; out;`, ...statements(p, `here${String(k)}`)])].join("\n");
+  return ["[out:json][timeout:25];", ...points.flatMap((p, k) => [`make sep i=${String(k)}; out;`, ...statements(p, String(k))])].join("\n");
 }
 
 type Json = Record<string, unknown>;
@@ -250,13 +273,21 @@ function retryAfterMs(response: Response): number | undefined {
  * on as any ask is; any other failure fails at once. `send` is the browser's fetch, given so tests
  * can answer for it.
  */
-export function overpass(send: typeof globalThis.fetch = fetch, timeoutMs = SERVICE_TIMEOUT_MS, retry: Retry = RETRY): PointsOfInterest {
-  /** Asks `data` until it is answered or given up on, and returns the answer's elements. */
-  async function ask(data: string, signal: AbortSignal): Promise<unknown[]> {
+export function overpass(send: typeof globalThis.fetch = fetch, timeoutMs = SERVICE_TIMEOUT_MS, retry: Retry = RETRY, manyTimeoutMs = MANY_TIMEOUT_MS): PointsOfInterest {
+  /** Asks `data` until it is answered or given up on after `waitMs` each time, and returns the answer's elements. */
+  async function ask(data: string, waitMs: number, signal: AbortSignal): Promise<unknown[]> {
     for (let attempt = 0; ; attempt++) {
       // The answer is read within the same time, so a body that never ends is given up on too.
-      const answer = await giveUpAfter("Overpass", timeoutMs, signal, async (giveUp) => {
-        const response = await send(OVERPASS, { method: "POST", body: new URLSearchParams({ data }), signal: giveUp });
+      const answer = await giveUpAfter("Overpass", waitMs, signal, async (giveUp) => {
+        let response: Response;
+        try {
+          response = await send(OVERPASS, { method: "POST", body: new URLSearchParams({ data }), signal: giveUp });
+        } catch (error) {
+          // An answer the browser cannot read at all ("Failed to fetch"), as Overpass's busy and
+          // time-out pages without their headers are, counts as busy (map.md, "A busy service").
+          if (error instanceof TypeError && !giveUp.aborted) return { ok: false as const, status: 503, retryAfter: undefined };
+          throw error;
+        }
         // What the service wrote on failure is never read: it is long, in English, and says nothing to act on.
         return response.ok
           ? { ok: true as const, body: (await response.json()) as unknown }
@@ -271,10 +302,10 @@ export function overpass(send: typeof globalThis.fetch = fetch, timeoutMs = SERV
   }
   return {
     async near(point, options, signal) {
-      return candidatesIn(await ask(query(point), signal), point, options.language);
+      return candidatesIn(await ask(query(point), timeoutMs, signal), point, options.language);
     },
     async nearEach(points, options, signal) {
-      const parts = splitByMarker(await ask(queryEach(points), signal), points.length);
+      const parts = splitByMarker(await ask(queryEach(points), options.waiting ? timeoutMs : manyTimeoutMs, signal), points.length);
       return points.map((point, k) => candidatesIn(parts[k] ?? [], point, options.language));
     },
   };
@@ -299,15 +330,15 @@ interface FakePointsOfInterest extends PointsOfInterest {
  * otherwise. They answer on a later turn, never at once, so an ask aborted just after it is made
  * still rejects, as a real one would.
  */
-export function fakePointsOfInterest(timeoutMs = SERVICE_TIMEOUT_MS): FakePointsOfInterest {
+export function fakePointsOfInterest(timeoutMs = SERVICE_TIMEOUT_MS, manyTimeoutMs = MANY_TIMEOUT_MS): FakePointsOfInterest {
   let answer: { found: PoiCandidate[] | ((point: Point) => PoiCandidate[]); afterMs: number } = { found: [], afterMs: 0 };
   let failure: Error | undefined;
   const calls: { points: Point[]; options: PoiOptions }[] = [];
-  function askEach(points: Point[], options: PoiOptions, outer: AbortSignal): Promise<PoiCandidate[][]> {
+  function askEach(points: Point[], options: PoiOptions, outer: AbortSignal, waitMs = manyTimeoutMs): Promise<PoiCandidate[][]> {
     calls.push({ points: points.map((p) => ({ lat: p.lat, lng: p.lng })), options });
     const given = answer, failing = failure;
     // Given up on as the real one is, so a test can make the service seem not to answer.
-    return giveUpAfter("The lookup", timeoutMs, outer, (signal) => new Promise<PoiCandidate[][]>((resolve, reject) => {
+    return giveUpAfter("The lookup", waitMs, outer, (signal) => new Promise<PoiCandidate[][]>((resolve, reject) => {
       const aborted = () => { reject(new DOMException("The lookup was aborted.", "AbortError")); };
       if (signal.aborted) {
         aborted();
@@ -336,8 +367,8 @@ export function fakePointsOfInterest(timeoutMs = SERVICE_TIMEOUT_MS): FakePoints
       failure = error;
     },
     async near(point, options, signal) {
-      return (await askEach([point], options, signal))[0] ?? [];
+      return (await askEach([point], options, signal, timeoutMs))[0] ?? [];
     },
-    nearEach: askEach,
+    nearEach: (points, options, signal) => askEach(points, options, signal, options.waiting ? timeoutMs : manyTimeoutMs),
   };
 }

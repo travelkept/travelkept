@@ -232,7 +232,7 @@ export async function nameAndSave(
 }
 
 /** How many places one ask of the service carries (spec/features/map.md, "Asking for many places at once"). */
-export const PLACES_PER_ASK = 10;
+export const PLACES_PER_ASK = 5;
 
 /** Why a lookup stopped, as the summary tells it: busy and not answering are no error. */
 export function whyStopped(error: unknown): { busy: "busy" | "timeout" } | { error: unknown } {
@@ -243,7 +243,7 @@ export function whyStopped(error: unknown): { busy: "busy" | "timeout" } | { err
 }
 
 /**
- * Asks for points of interest near the places the import made, up to 10 to an ask, in time order,
+ * Asks for points of interest near the places the import made, up to 5 to an ask, in time order,
  * and stops at the first ask that fails, since the next would most likely fail too. Offline nothing
  * is asked. Only places the import made are asked about, so a place the user named is never
  * renamed; `only` narrows them further, to the ones worth a lookup. A place that was not asked
@@ -263,10 +263,13 @@ async function nameNewPlaces(before: TripContents, after: TripContents, deps: Na
   for (let i = 0; i < made.length; i += PLACES_PER_ASK) {
     const chunk = made.slice(i, i + PLACES_PER_ASK);
     try {
-      const answers = await deps.pointsOfInterest.nearEach(chunk.map((p) => ({ lat: p.lat, lng: p.lng })), { language: deps.language }, signal);
+      const answers = await deps.pointsOfInterest.nearEach(chunk.map((p) => ({ lat: p.lat, lng: p.lng })), { language: deps.language, waiting: true }, signal);
       chunk.forEach((place, k) => found.set(place.id, answers[k] ?? []));
     } catch (error) {
-      Object.assign(naming, whyStopped(error));
+      // A network lost while the ask was out is no failure of the service, whatever the provider
+      // made of it (spec/features/photo-import.md, "Placing photos").
+      if (!deps.isOnline()) naming.offline = true;
+      else Object.assign(naming, whyStopped(error));
       break;
     }
   }

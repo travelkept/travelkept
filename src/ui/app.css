@@ -46,7 +46,9 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 .map.compact { height: 32%; --fit-top: 72px; --fit-bottom: 40px; }
 .map > .route { position: absolute; inset: 0; width: 100%; height: 100%; }
 /* MapLibre's container: it fills the map and holds the pins and the attribution. */
-.map > .map-canvas { position: absolute; inset: 0; background: var(--map); }
+/* Isolated, so the markers' z-indexes (the card's above every pin's) order them among themselves
+   and never against the title, tools and cards that float over the map. */
+.map > .map-canvas { position: absolute; inset: 0; background: var(--map); isolation: isolate; }
 /* The attribution stays readable above the sheet's overlap. */
 .map.compact .maplibregl-ctrl-bottom-left, .map.compact .maplibregl-ctrl-bottom-right { bottom: 20px; }
 .map-note { position: absolute; left: 12px; right: 12px; top: 72px; width: fit-content; margin: 0; font-size: 11px; color: var(--route); background: rgba(255, 255, 255, 0.85); padding: 2px 8px; border-radius: 10px; }
@@ -70,13 +72,13 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 .marker .pin.arrived { animation: pin-pulse 0.6s ease-out 1; }
 @media (prefers-reduced-motion: reduce) { .marker .pin.arrived { animation: none; } }
 /* The card a pin selected on the map shows above it: its first log's day and date, and its name. */
-.pin-card { position: absolute; left: 50%; bottom: calc(100% + 12px); transform: translateX(-50%); display: flex; flex-direction: column; gap: 2px; padding: 6px 10px; border-radius: 10px; background: var(--surface); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25); white-space: nowrap; font-size: 12px; color: var(--muted); pointer-events: none; }
+.pin-card { position: absolute; left: 50%; bottom: calc(100% + 12px); transform: translateX(-50%); display: flex; flex-direction: column; gap: 2px; padding: 6px 10px; border-radius: 10px; background: var(--surface); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25); white-space: nowrap; font-size: 12px; color: var(--muted); pointer-events: auto; }
 .pin-card strong { font-size: 14px; color: var(--ink); }
 .pin-card.start { left: 0; transform: none; }
 .pin-card.end { left: auto; right: 0; transform: none; }
-/* A place visited more than once lists its visits to choose from, so its card takes input; the
-   most height it may take is set inline, and a long list scrolls under the place's name. */
-.pin-card.visits { pointer-events: auto; gap: 4px; color: var(--ink); }
+/* A place visited more than once lists its visits to choose from; the most height it may take is
+   set inline, and a long list scrolls under the place's name. */
+.pin-card.visits { gap: 4px; color: var(--ink); }
 .pin-card.visits ul { min-height: 0; margin: 0; padding: 0; overflow-y: auto; overscroll-behavior: contain; list-style: none; }
 .pin-card.visits button { display: block; width: 100%; padding: 4px 6px; border: 0; border-radius: 6px; background: none; font-size: 12px; text-align: left; cursor: pointer; }
 .pin-card.visits button[aria-current] { background: #e8eef0; font-weight: 600; }
@@ -451,6 +453,8 @@ button.todo-photos { padding: 0; border: 0; background: none; cursor: pointer; }
    is drawn by the pin itself, so the pin is what a tap at its middle reaches. */
 .preview-mark { display: block; width: 30px; height: 30px; box-sizing: border-box; margin-bottom: 6px; border: 3px solid #fff; border-radius: 50% 50% 50% 0; background: radial-gradient(circle, #fff 0 4px, #dc2626 5px); transform: rotate(-45deg); box-shadow: -2px 2px 6px rgba(0, 0, 0, 0.35); }
 .marker.preview { z-index: 2; }
+/* A pin's card is a marker of its own, the size of a pin so the card's offsets hold, above every other marker. */
+.marker.card-marker { z-index: 3; width: 36px; height: 36px; }
 .map > .preview-mark { position: absolute; z-index: 2; margin: 0; transform: translate(-50%, calc(-100% - 6px)) rotate(-45deg); }
 /* The sheet holds the bottom, with its buttons, so the notices move to the top. */
 @media (max-width: 899px) {
@@ -585,8 +589,6 @@ button.todo-photos { padding: 0; border: 0; background: none; cursor: pointer; }
 .segment input:disabled { cursor: default; }
 .gap-hint { margin: 0; font-size: 13px; color: var(--muted); }
 
-/* A pin's card with a button takes input. */
-.pin-card.acts { pointer-events: auto; }
 .pin-rename { align-self: flex-start; min-height: 28px; margin-top: 2px; padding: 0 10px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); font-size: 12px; cursor: pointer; }
 /* "Open in maps" is a link wearing a button's look. */
 a.secondary, a.pin-rename { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; color: inherit; text-decoration: none; }

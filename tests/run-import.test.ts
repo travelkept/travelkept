@@ -328,7 +328,7 @@ describe("runImport reading a few files at once", () => {
 // spec/features/photo-import.md, "Placing photos" (the new-place bullets) and "Choosing photos":
 // once the import is saved, the points-of-interest service is asked for named points of interest
 // near the new places' points: "The new places are asked about together, in as few asks as can
-// carry them ([map.md], "Asking for many places at once"), in time order" (up to 10 places to an
+// carry them ([map.md], "Asking for many places at once"), in time order" (up to 5 places to an
 // ask, `PointsOfInterest.nearEach`). What the app learns is saved as a second change, so an import
 // cut short while names are looked up is kept, its places unnamed. Offline, nothing is asked. "An
 // ask that fails, is busy or does not answer leaves its places, and the new places after them,
@@ -575,7 +575,7 @@ describe("runImport naming the places it made", () => {
   // the service was busy or did not answer, a line, not an error".
   it("says a service that does not answer didn't answer, not as an error, its places owed a lookup", async () => {
     const { store, savedContents } = await seededStore();
-    const slow = fakePointsOfInterest(30);
+    const slow = fakePointsOfInterest(30, 30);
     slow.answer([ximen], 60_000);
     const { files, readPhoto } = photoFiles(twoSpots);
 
@@ -585,6 +585,39 @@ describe("runImport naming the places it made", () => {
     expect(outcome.naming).toEqual({ named: 0, toName: 2, toNamePhotos: 2, busy: "timeout" });
     const saved = await savedContents();
     expect(saved.places.map((p) => p.name)).toEqual([undefined, undefined]);
+    expect(saved.places.map((p) => p.lookUp)).toEqual([true, true]);
+  });
+
+  // photo-import.md, "Placing photos": "Each ask is given up on after about 8 seconds, as any ask of a
+  // service is, since the summary waits for it; the places left are owed a lookup"
+  it("gives up on its own lookup after the time for one ask, not the longer wait, its places owed a lookup", async () => {
+    const { store, savedContents } = await seededStore();
+    const slow = fakePointsOfInterest(30, 60_000);
+    slow.answer([ximen], 1_000);
+    const { files, readPhoto } = photoFiles(twoSpots);
+
+    const started = Date.now();
+    const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: slow, isOnline: () => true, language: "en-GB" });
+
+    expect(Date.now() - started).toBeLessThan(900);
+    expect(slow.calls[0]?.options).toEqual({ language: "en-GB", waiting: true });
+    expect(outcome.naming).toEqual({ named: 0, toName: 2, toNamePhotos: 2, busy: "timeout" });
+    const saved = await savedContents();
+    expect(saved.places.map((p) => p.lookUp)).toEqual([true, true]);
+  });
+
+  // "A network lost while an ask is out counts as offline too, not as a busy or failed service."
+  it("says a network lost while the ask was out as offline, not as a busy service, its places owed a lookup", async () => {
+    const { store, savedContents } = await seededStore();
+    let online = true;
+    const busy = Object.assign(new Error("Overpass is busy"), { name: "BusyError" });
+    const { poi } = answeringByPoint([{ at: spotA, found: busy }], () => { online = false; });
+    const { files, readPhoto } = photoFiles(twoSpots);
+
+    const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => online, language: "en-GB" });
+
+    expect(outcome.naming).toEqual({ named: 0, toName: 2, toNamePhotos: 2, offline: true });
+    const saved = await savedContents();
     expect(saved.places.map((p) => p.lookUp)).toEqual([true, true]);
   });
 
@@ -692,7 +725,7 @@ describe("runImport naming the places it made", () => {
   });
 });
 
-// map.md, "Asking for many places at once": "asks Overpass about up to 10 places in one ask ...
+// map.md, "Asking for many places at once": "asks Overpass about up to 5 places in one ask ...
 // When one ask carries some places and another the rest, each ask's answer is applied as it
 // comes." photo-import.md, "Placing photos": "in time order. An ask that fails, is busy or does
 // not answer leaves its places, and the new places after them, unnamed ...; nothing more is asked
@@ -716,25 +749,30 @@ describe("runImport naming many new places", () => {
   }
   const clear = (i: number): PoiCandidate => ({ name: `Spot ${String(i)} Teahouse`, tag: "amenity=cafe", distanceMeters: 8, providerId: `osm:N${String(7000 + i)}` });
 
-  it("asks about up to 10 places to an ask, in time order, every new place once", async () => {
-    const spots = manySpots(23);
+  it.each([
+    [6, [5, 1]],
+    [10, [5, 5]],
+    [23, [5, 5, 5, 5, 3]],
+  ])("asks about up to 5 places to an ask, in time order, every new place once: %i places as %j", async (n, sizes) => {
+    const spots = manySpots(n);
     const { store } = await seededStore();
     const { poi, calls } = answeringByPoint([]);
     const { files, readPhoto } = manyPhotos(spots);
 
     const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => true, language: "en-GB" });
 
-    expect(outcome.contents.places).toHaveLength(23);
-    expect(calls.map((c) => c.points.length)).toEqual([10, 10, 3]);
+    expect(outcome.contents.places).toHaveLength(n);
+    expect(calls.map((c) => c.points.length)).toEqual(sizes);
     expect(calls.flatMap((c) => c.points)).toEqual(spots);
-    expect(outcome.naming).toEqual({ named: 0, toName: 23, toNamePhotos: 23 });
+    expect(outcome.naming).toEqual({ named: 0, toName: n, toNamePhotos: n });
   });
 
   it("keeps what an earlier ask named when a later one is busy, asks nothing after it, and leaves the rest owed a lookup", async () => {
     const spots = manySpots(23);
     const { store, savedContents } = await seededStore();
     const busy = Object.assign(new Error("Overpass is busy"), { name: "BusyError" });
-    // The first ask names its first four places and finds several for the fifth; the second is busy.
+    // The first ask names its first four places and finds several for the fifth; the second finds
+    // nothing; the third, holding the thirteenth place, is busy.
     const { poi, calls } = answeringByPoint([
       ...spots.slice(0, 4).map((at, i) => ({ at, found: [clear(i)] })),
       { at: spots[4] ?? spotA, found: [ximen, fongDa] },
@@ -744,7 +782,7 @@ describe("runImport naming many new places", () => {
 
     const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => true, language: "en-GB" });
 
-    expect(calls.map((c) => c.points.length)).toEqual([10, 10]);
+    expect(calls.map((c) => c.points.length)).toEqual([5, 5, 5]);
     expect(outcome.naming).toEqual({ named: 4, toName: 19, toNamePhotos: 19, busy: "busy" });
     const saved = await savedContents();
     expect(saved).toEqual(outcome.contents);
@@ -782,11 +820,12 @@ describe("runImport naming many new places", () => {
 
     const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => true, language: "en-GB" });
 
-    expect(calls).toHaveLength(2);
+    // Asks of 5: the sixteenth place is in the fourth ask, and nothing is asked after it.
+    expect(calls).toHaveLength(4);
     expect(outcome.naming).toEqual({ named: 0, toName: 25, toNamePhotos: 25, error: down });
     const saved = await savedContents();
     spots.forEach((spot, i) => {
-      expect([i, placeAt(saved, spot)?.lookUp]).toEqual([i, i < 10 ? undefined : true]);
+      expect([i, placeAt(saved, spot)?.lookUp]).toEqual([i, i < 15 ? undefined : true]);
     });
   });
 
