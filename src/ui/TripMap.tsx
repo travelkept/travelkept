@@ -73,10 +73,17 @@ interface MapProps {
   onHandMove?: ((moving: boolean) => void) | undefined;
   /** Offers "Rename" on a pin's card (spec/features/map.md, "Editing a place"); `waiting` while work runs on the trip. */
   rename?: { onRename: (id: PlaceId) => void; waiting: boolean } | undefined;
+  /**
+   * The place whose card shows above its pin. The trip screen holds it, since the card is a layer
+   * for the back button (spec/features/map.md, "Map and timeline together").
+   */
+  card?: PlaceId | undefined;
+  /** Told when the map opens a card (a place) or closes it (undefined). */
+  onCard?: ((id: PlaceId | undefined) => void) | undefined;
 }
 
 /** The trip's map: drawn with MapLibre, or the plain drawing where the browser cannot. */
-export function TripMap({ pins, segments, current, follow, compact, onSelect, onChooseVisit, preview, onView, onAddHere, picking, onDrawn, empty, onHandMove, rename, frame }: MapProps) {
+export function TripMap({ pins, segments, current, follow, compact, onSelect, onChooseVisit, preview, onView, onAddHere, picking, onDrawn, empty, onHandMove, rename, frame, card, onCard }: MapProps) {
   const setup = useContext(MapContext);
   if (!setup) throw new Error("TripMap is used outside a MapContext");
   // A log whose place is not among the pins, such as one pointing at a deleted place, has none.
@@ -101,6 +108,8 @@ export function TripMap({ pins, segments, current, follow, compact, onSelect, on
         onHandMove={onHandMove}
         rename={rename}
         frame={frame}
+        card={card}
+        onCard={onCard}
         setup={setup}
       />
     )
@@ -175,7 +184,7 @@ function arrowImage(): ImageData | undefined {
  * The map drawn with MapLibre from the base map (spec/features/map.md). Pins are the same buttons
  * as the plain drawing, placed as MapLibre markers; the lines are a layer of the map's own.
  */
-function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSelect, onChooseVisit, preview, onView, onAddHere, picking, onDrawn, empty, onHandMove, rename, frame, setup }: MapProps & {
+function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSelect, onChooseVisit, preview, onView, onAddHere, picking, onDrawn, empty, onHandMove, rename, frame, card, onCard, setup }: MapProps & {
   currentPlace: PlaceId | undefined;
   setup: MapEnv;
 }) {
@@ -193,8 +202,8 @@ function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSe
   const route = useMemo(() => routeData(segments, spots, current?.id), [segments, spots, current?.id]);
 
   // What the map's own event handlers read, kept current on every render.
-  const latest = useRef({ spots, route, currentPlace, onView, picking, onDrawn, preview, onHandMove });
-  useLayoutEffect(() => { latest.current = { spots, route, currentPlace, onView, picking, onDrawn, preview, onHandMove }; });
+  const latest = useRef({ spots, route, currentPlace, onView, picking, onDrawn, preview, onHandMove, card, onCard });
+  useLayoutEffect(() => { latest.current = { spots, route, currentPlace, onView, picking, onDrawn, preview, onHandMove, card, onCard }; });
   // Which style is drawn: a point is picked only on the base map, never on the plain background
   // that stands in for it (spec/features/map.md, "Adding a place on the map").
   const [drawn, setDrawn] = useState<"base" | "plain">();
@@ -244,16 +253,22 @@ function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSe
       if (!spot || inView(m, el, spot, i)) return;
       m.easeTo({ center: [nearCentre(m, spot[0]), spot[1]], offset: offsetFor(i), duration: 0 });
     };
-    // Moved by hand: a drag or a pinch starts its move with the input event; a wheel zoom starts
-    // without one, so its own event says so.
+    // Moved by hand: a drag, a pinch or a key starts its move with the input event; a wheel zoom
+    // starts without one, so its own event says so. These close a pin's card; the map's other
+    // moves do not, only those that show something else, which close it where they are made
+    // (spec/features/map.md, "Map and timeline together").
     let handMoving = false;
     m.on("movestart", (e) => {
       if (!e.originalEvent) return;
+      latest.current.onCard?.(undefined);
       framing.current = "moved";
       handMoving = true;
       latest.current.onHandMove?.(true);
     });
-    m.on("wheel", () => { framing.current = "moved"; });
+    m.on("wheel", () => {
+      latest.current.onCard?.(undefined);
+      framing.current = "moved";
+    });
     // Tapping the map closes a pin's card, or while picking picks the point. A tap on a pin is the
     // pin's, not the map's.
     m.on("click", (e) => {
@@ -263,7 +278,7 @@ function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSe
       if (pick) {
         const at = e.lngLat.wrap();
         pick({ kind: "point", lat: at.lat, lng: at.lng });
-      } else setCard(undefined);
+      } else latest.current.onCard?.(undefined);
     });
     // A flight under way ends on the current place anyway; whether it is still in view is checked
     // once it lands.
@@ -294,8 +309,9 @@ function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSe
     // An open card's room depends on where its pin is on the map and how big the map is, so it is
     // measured again whenever either changes, such as the phone sheet shrinking the map to a strip.
     const remeasureCard = () => {
-      setCard((c) => {
-        const spot = c && latest.current.spots.get(c.id);
+      setShape((c) => {
+        const { card: id, spots: all } = latest.current;
+        const spot = id && all.get(id);
         if (!c || !spot) return c;
         const { room, below } = cardRoom(m, el, spot);
         return room === c.room && below === c.below ? c : { ...c, room, below };
@@ -360,6 +376,7 @@ function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSe
     measuring.current = false;
     fitPlaces(map, inFrame, readInsets(el));
     framing.current = "moved";
+    latest.current.onCard?.(undefined);
   }, [map, frame]);
 
   // A place being added: a marker at its point, which the map pans to, clear of the panel, unless
@@ -413,6 +430,7 @@ function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSe
     const padding = insetsClearOf(el, readInsets(el), preview.clearOf);
     if (!inView(map, el, [preview.lng, preview.lat], padding)) {
       framing.current = "moved";
+      latest.current.onCard?.(undefined);
       const screens = map.project(centre).dist(map.project(map.getCenter())) / el.clientWidth;
       map.flyTo({ center: centre, zoom: map.getZoom(), offset: offsetFor(padding), duration: preview.instant ? 0 : moveDuration(screens), essential: true });
     }
@@ -422,11 +440,10 @@ function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSe
     void map?.getSource<GeoJSONSource>("route")?.setData(route);
   }, [map, route]);
 
-  // The place whose card shows above its pin, after it was selected on the map; which way the
-  // card leans so a pin near a side of the map keeps its card inside it, set when it opens; and
-  // how tall it may grow (cardRoom), measured when it opens and again whenever the map resizes or
-  // moves. A long list of visits scrolls inside that height.
-  const [card, setCard] = useState<{ id: PlaceId; lean: "start" | "middle" | "end"; room: number; below: boolean }>();
+  // How the open card sits: which way it leans so a pin near a side of the map keeps its card
+  // inside it, set when it opens; and how tall it may grow (cardRoom), measured when it opens and
+  // again whenever the map resizes or moves. A long list of visits scrolls inside that height.
+  const [shape, setShape] = useState<{ lean: "start" | "middle" | "end"; room: number; below: boolean }>();
   // Selecting a pin shows its card, and selecting it again closes it.
   const select = (id: PlaceId) => {
     // While picking, a marker picks its place (spec/features/map.md, "Adding a place on the map", "From the panel").
@@ -435,13 +452,35 @@ function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSe
       return;
     }
     const spot = spots.get(id), el = area.current;
-    if (card?.id === id || !map || !spot || !el) setCard(undefined);
+    if (card === id || !map || !spot || !el) onCard?.(undefined);
     else {
       const x = map.project([nearCentre(map, spot[0]), spot[1]]).x / el.clientWidth;
-      setCard({ id, lean: x < 1 / 3 ? "start" : x > 2 / 3 ? "end" : "middle", ...cardRoom(map, el, spot) });
+      setShape({ lean: x < 1 / 3 ? "start" : x > 2 / 3 ? "end" : "middle", ...cardRoom(map, el, spot) });
+      onCard?.(id);
     }
     onSelect(id);
   };
+  // The card is a marker of its own, above every pin's: each marker is a stacking context of its
+  // own, so a card inside its pin's marker could never rise over a pin added after it (spec/features/map.md,
+  // "Map and timeline together"). It is made when a card opens and moved with its place; it stays
+  // while the places change around it.
+  const [cardAnchor, setCardAnchor] = useState<HTMLElement>();
+  const cardSpot = card ? spots.get(card) : undefined;
+  const [cardLng, cardLat] = cardSpot ?? [];
+  useEffect(() => {
+    if (!map || cardLng === undefined || cardLat === undefined) return;
+    const el = document.createElement("div");
+    el.className = "marker card-marker";
+    const marker = new Marker({ element: el }).setLngLat([cardLng, cardLat]).addTo(map);
+    // Drawn above by its z-index, but kept right after its pin in the page, so Tab goes from the
+    // pin into its card.
+    anchors.find(([id]) => id === card)?.[1].after(el);
+    setCardAnchor(el);
+    return () => {
+      marker.remove();
+      setCardAnchor(undefined);
+    };
+  }, [map, anchors, card, cardLng, cardLat]);
   // The place the map last arrived at, whose pin pulses once.
   const [arrived, setArrived] = useState<PlaceId>();
   const moves = useRef(0);
@@ -480,6 +519,7 @@ function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSe
       return;
     }
     framing.current = "moved";
+    latest.current.onCard?.(undefined);
     const centre = new LngLat(nearCentre(map, spot[0]), spot[1]);
     const screens = map.project(centre).dist(map.project(map.getCenter())) / el.clientWidth;
     map.flyTo({ center: centre, zoom: map.getZoom(), offset: offsetFor(padding), duration: moveDuration(screens), essential: true });
@@ -495,20 +535,19 @@ function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSe
   }, [map, current, currentPlace, spots, follow]);
 
   const pinById = new Map(pins.map((p) => [p.place.id, p]));
+  const cardPin = card ? pinById.get(card) : undefined;
+  const cardRename = rename && { waiting: rename.waiting, onRename: (id: PlaceId) => { onCard?.(undefined); rename.onRename(id); } };
   return (
     <div className={`map${compact ? " compact" : ""}${picking ? " picking" : ""}`} aria-label="Map">
       <div ref={area} className="map-canvas" />
       {anchors.map(([id, el]) => {
         const pin = pinById.get(id);
-        return pin && createPortal(
-          <>
-            <PinButton pin={pin} current={id === currentPlace} pulse={id === arrived} onSelect={select} />
-            {id === card?.id && <PinCard pin={pin} lean={card.lean} room={card.room} below={card.below} current={current?.id} onChoose={onChooseVisit} rename={rename} />}
-          </>,
-          el,
-          id,
-        );
+        return pin && createPortal(<PinButton pin={pin} current={id === currentPlace} pulse={id === arrived} onSelect={select} />, el, id);
       })}
+      {cardAnchor && cardPin && shape && createPortal(
+        <PinCard pin={cardPin} lean={shape.lean} room={shape.room} below={shape.below} current={current?.id} onChoose={onChooseVisit} rename={cardRename} />,
+        cardAnchor,
+      )}
       {previewMarker && createPortal(<PreviewMark />, previewMarker.getElement())}
       <MapMenu map={map} onAddHere={drawn === "base" ? onAddHere : undefined} />
       {empty && <MapEmpty />}
@@ -516,14 +555,17 @@ function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSe
   );
 }
 
-/**
- * Pointer and wheel input the map would take as a pan or zoom.
- *
- * NOTE: keys are not stopped, so arrow keys pressed in a card's list of visits still reach
- * MapLibre's keyboard pan. spec/features/map.md allows that: it is panning by hand, kept until the
- * current log changes.
- */
+/** Pointer and wheel input the map would take as a pan or zoom. */
 const MAP_GESTURES = ["pointerdown", "mousedown", "touchstart", "touchmove", "wheel", "dblclick"] as const;
+
+/**
+ * The keys MapLibre's keyboard handler pans or zooms with.
+ *
+ * NOTE: keys pressed in the card are the card's, not the map's (spec/features/map.md, "Map and
+ * timeline together"), so these are stopped there. Other keys, Escape and Tab among them, are
+ * left to reach the page.
+ */
+const MAP_KEYS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "+", "=", "-", "_"]);
 
 /**
  * The card a pin shows above it (spec/features/map.md, "Map and timeline together"): a place
@@ -551,8 +593,13 @@ function PinCard({ pin, lean, room, below, current, onChoose, rename }: {
     const card = el.current;
     if (!card) return;
     const stop = (e: Event) => { e.stopPropagation(); };
+    const stopKey = (e: KeyboardEvent) => { if (MAP_KEYS.has(e.key)) e.stopPropagation(); };
     for (const type of MAP_GESTURES) card.addEventListener(type, stop);
-    return () => { for (const type of MAP_GESTURES) card.removeEventListener(type, stop); };
+    card.addEventListener("keydown", stopKey);
+    return () => {
+      for (const type of MAP_GESTURES) card.removeEventListener(type, stop);
+      card.removeEventListener("keydown", stopKey);
+    };
   }, []);
   // Beside "Rename" on a place with no name, to read where it is in a map app; a link, so never disabled.
   const renameButton = rename && (

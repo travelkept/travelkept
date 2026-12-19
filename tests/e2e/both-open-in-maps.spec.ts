@@ -341,8 +341,11 @@ test("a place whose name a rename cleared offers 'Open in maps' on its card", as
   await renameOnCard(page).click();
   await renameTo(page, "");
 
-  // The card stays open on the place, now shown by its coordinates.
+  // Rename closes the card as its dialog opens (map.md, "Map and timeline together"); selected
+  // again, it shows the place by its coordinates.
   await expect(pinStarting(page, "31.240, 121.490")).toBeVisible();
+  await expect(renameOnCard(page)).toHaveCount(0);
+  await pinStarting(page, "31.240, 121.490").click();
   await expect(renameOnCard(page)).toBeVisible();
   await expectAmapLink(openInMaps(mapArea(page)), bund);
 });

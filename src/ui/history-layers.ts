@@ -4,9 +4,10 @@ import { useEffect, useLayoutEffect, useRef } from "react";
  * What can be open over the trip page, lowest first (spec/features/timeline.md, "Layout", the
  * paragraphs on the back button): the to-do list, a phone's sheet or the choosing of logs to merge,
  * an edit form or a merge's confirmation, the photo viewer, a camera clock's dialog, an assistant's
- * sheet, a point being picked.
+ * sheet, a point being picked, a pin's card on the map (spec/features/map.md, "Map and timeline
+ * together").
  */
-export type Layer = PageLayer | "sheet" | "merge" | "form" | "confirm" | "viewer" | "pick";
+export type Layer = PageLayer | "sheet" | "merge" | "form" | "confirm" | "viewer" | "pick" | "card";
 
 /** The layers the trip page holds rather than its screen: the to-do list, a camera clock's dialog, an assistant's sheet. */
 export type PageLayer = "todo" | "clock" | "assistant";
