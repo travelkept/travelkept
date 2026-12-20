@@ -188,6 +188,36 @@ point with an address is the fallback, not the goal.
   neighbours at different places, the user may have moved, however quickly, and nothing is
   guessed ([open-questions.md](../open-questions.md), "Estimating from one side"). An estimated
   photo keeps its zone; it is not re-read from the place.
+- **A time the user sets on a log with no place** (the user's decision, December 2026: a
+  screenshot or a shared image has no time and no coordinates, so it was a "Note" with no place,
+  and setting its time left the user placing it by hand). When the user saves a log's edit form
+  with a time they set ([timeline.md](timeline.md), "Editing a log"), whether opened from the log
+  or from the to-do list's "Edit time", and the log as saved has no place and no place to find,
+  held photos before the save, and none of the photos it holds as saved has coordinates of its
+  own (missing, zeroed or invalid, "Reading metadata"), the log is placed by the rule
+  of "No coordinates" above, at the time the user set, which counts as a time that can be
+  trusted: the nearest voucher before that time and the nearest after it, the log's own photos
+  aside, when both share a place and are at most an hour apart. The photos' own times do not
+  count, only the time the user set. The log is then at that place and its photos are marked
+  estimated from the time the user set (kept as `set-time`, [trip-format.md](../trip-format.md),
+  "trip.json"), so it leaves "No place" and is on "Estimated place" until confirmed ("Dealing with
+  the to-do list"). The "Estimated" tag on such a photo says: "This photo had no location. You set
+  this log's time, and the photos just before and just after that time were both here, so it was
+  placed here too."; its row on "Estimated place" says "1 of 2 photos placed at <place> by
+  estimate, from the time you set and the photos around it.". It stays its own log, at its own time,
+  rather than its photos joining the neighbour's log: a log whose time the user set is one the
+  user dealt with, and no import takes photos from it ("Later imports fill in, never undo"). So
+  its title, its description and the time the user set are kept. Its place is an estimate, not
+  the user's: it does not vouch, and its "no place" reason clears as giving it a place would.
+  Otherwise nothing is guessed and the log stays on "No place". A log the user placed, wrote by
+  hand (one that held no photos before the save, even if the save adds some) or gave a place to
+  find is never placed this way, nor is a log whose place the same save
+  chose; and only a time set in that save counts, so saving a form whose time the user did not
+  change places nothing. "Time is right" on the to-do list confirms the file's time, which is not
+  a time the user set, so it places nothing either. Once placed, the log has a place, so a later
+  change of its time, set again or back to the first photo's, does not place it again or take its
+  place away: the place and the marks stay until the user confirms or changes the place
+  ([open-questions.md](../open-questions.md), "An estimate from a time the user changes").
 - **Photos that cannot be placed** go into a log without a place, on the to-do list. They chain
   in time, each within the trip's gap of the one before (five minutes unless the user chose
   otherwise, "Dealing with the to-do list"), and a chain shares one log, so a burst of
@@ -196,8 +226,9 @@ point with an address is the fallback, not the goal.
   With the gap off, each such photo is its own log. A chain breaks at anything that can
   vouch for a place in between: a photo placed from its own coordinates whose time came from the
   photo, or a log the user placed by hand or whose place the user set or confirmed.
-- **A photo whose time came from the file** is never estimated and never vouches for others, since
-  its time is what an estimate would rest on. It is its own log, on the to-do list, placed from
+- **A photo whose time came from the file** is never estimated from its own time and never vouches
+  for others, since its time is what an estimate would rest on; once the user sets its log's time,
+  that time can place the log ("A time the user sets on a log with no place"). It is its own log, on the to-do list, placed from
   its own coordinates if it has them (an existing place nearby, or a new one), and it takes no
   part in chaining visits or unplaceable photos.
 - **Later imports fill in, never undo.** Each import also looks again at photos an earlier import
@@ -312,7 +343,8 @@ Import ends by saying what happened, not with a silent result.
   place, and a log's mark is on its card (a log placed from location history too,
   [location-history.md](location-history.md), "Marks"). A log on the to-do list shows a "to do"
   mark ([timeline.md](timeline.md), "Reviewing imported logs"), except one with a place to find,
-  whose card says "No point on the map" instead ([map.md](map.md), "Places without a point"). Marks are recorded at import
+  whose card says "No point on the map" instead ([map.md](map.md), "Places without a point"). Marks are recorded at import,
+  or when a time the user set places a log ("A time the user sets on a log with no place")
   ([trip-format.md](../trip-format.md), "trip.json"), so a log written by hand is never marked,
   and a mark clears when the user deals with it. The one exception is a log holding photos at a
   place to name and no title of its own, whose mark is worked out from the place ("Name places"),
@@ -348,7 +380,8 @@ in maps" ("Name places"), which only opens a link and changes nothing in the tri
   ([open-questions.md](../open-questions.md), "A confirmed file time").
 - **Estimated place.** One row per log holding photos still marked estimated, its tiles showing
   those photos, saying how many of its photos were placed by estimate and where, and how: from
-  the photos before and after, or from location history, a line for each
+  the photos before and after, from location history, or from the time the user set ("A time the
+  user sets on a log with no place"), a line for each way
   ([location-history.md](location-history.md), "Marks"), with
   "Confirm <place>". Confirming clears the marks of that log's estimated photos, and the log vouches
   for its place at its own time in later imports. Such a log carries no "to do" mark in the

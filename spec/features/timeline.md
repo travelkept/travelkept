@@ -238,7 +238,10 @@ log is split by moving its later photos to a new log.
   it, the form says the time follows the first photo. A time the user sets is kept when later
   imports add photos, and the card and the sheet mark it "set by you" beside the time; the form
   offers "Use the first photo's time" to go back. A log without photos has no such mark or link:
-  its time is always the user's.
+  its time is always the user's. Setting the time of a log with no place whose photos have no
+  coordinates places it, on Save, where the photos and logs around that time agree, marked
+  estimated, as an import places a photo with no coordinates; otherwise it stays with no place
+  ([photo-import.md](photo-import.md), "A time the user sets on a log with no place").
 - **Place**: the place's name, the name to find with "No point on the map", or "No place", with Change. Change offers "Pick a point on the map"
   and the trip's places that have a log, those visited nearest in time to this log first, each
   with how many logs it has, the current one marked. Removing a log's place is not offered. A point
@@ -462,7 +465,8 @@ order like any other. A log holding photos whose place was estimated says how ma
 estimated"), and one on the import's to-do list (no place, a time from the file, or at a place to name, without a title of its own) carries a
 "to do" mark, until the user deals with it ([photo-import.md](photo-import.md), "Dealing with the
 to-do list"), so a freshly imported trip can be reviewed by scrolling it once. Marks come from the
-import, except the mark of a log at a place to name, which is worked out from the place; a log written by hand without a place is a note and is never marked. A log with a place to
+import, or from a time the user set placing a log with no place ([photo-import.md](photo-import.md),
+"A time the user sets on a log with no place"), except the mark of a log at a place to name, which is worked out from the place; a log written by hand without a place is a note and is never marked. A log with a place to
 find is on the to-do list, but its card says "No point on the map" rather than carrying the mark
 ([map.md](map.md), "Places without a point").
 
