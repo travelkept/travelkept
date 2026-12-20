@@ -292,7 +292,8 @@ log is split by moving its later photos to a new log.
   "Undo" on it, which unmarks it, and it cannot be selected (marking a selected photo unselects
   it). A note under the photos says what Save will do, "1 photo will be removed when you save."
   ("3 photos will…"), or, when every photo the log had is marked and no photo is being added,
-  "All 2 photos will be removed. The log stays, without photos." Save removes them from the trip
+  "All 2 photos will be removed. The log stays, without photos." ("The photo will be removed. The
+  log stays, without photos." for a log's only photo). Save removes them from the trip
   as deleting a log removes its photos ("Deleting logs", "What goes"); Cancel unmarks them. A new
   photo has no ×, as it cannot be taken out on its own.
   - The log stays, with its title, place or place to find, and description. Its time follows its
@@ -307,6 +308,8 @@ log is split by moving its later photos to a new log.
   - With every photo marked and photos being added, the note says "2 photos will be removed when
     you save." as for some.
   - Adding a photo that is in this log and marked to be removed unmarks it.
+  - Once photos are moved in the form, the × of the last photo left waits, as moving never leaves
+    a log with no photos; Cancel undoes the move.
   - The log counts as one whose photos the user set, so no later import takes photos from it or
     regroups it ([concepts.md](../concepts.md), "Invariants").
 - **Adding photos** (the user's decision on the prototype): "Add photo" sits beside the Photos
@@ -370,7 +373,7 @@ visit"), and logs already in a trip are never merged on their own. Deleting came
 decision, December 2026, from a prototype), with choosing started from the logs themselves.
 
 - **Starting.** A long press on a log's card, on a phone, and a right click or a long press on a
-  desktop card, anywhere on it, its photos included, starts choosing with that log ticked. "Merge logs…" in the trip's menu starts it
+  desktop card (a held mouse button included), anywhere on it, its photos included, starts choosing with that log ticked. "Merge logs…" in the trip's menu starts it
   with none ticked, and "Merge with…" at the foot of a log's edit form with that log ticked.
   "Merge logs…" is offered only while the trip has two or more logs that can be merged ("What can
   be merged"), and "Merge with…" only for a log that can be, when the trip has two or more. "Merge

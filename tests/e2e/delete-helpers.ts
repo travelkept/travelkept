@@ -3,8 +3,8 @@
 // log", "Removing photos"). The trips and the bar are merge-helpers.ts's and edit-helpers.ts's.
 //
 // What the screens are expected to offer, by role and name, so the implementation follows them:
-// - a long press on a log's card (a touch held still), on a phone or a desktop, and a right click
-//   on a desktop card, anywhere on it, its photos included, starts choosing with that log ticked.
+// - a long press on a log's card (a touch held still), on a phone or a desktop, a held mouse button
+//   (the main one) and a right click on a desktop card, anywhere on it, its photos included, starts choosing with that log ticked.
 //   A right click that starts choosing, or ticks while choosing, is the app's: its contextmenu
 //   event is default-prevented. One that does not (while choosing cannot start, in the demo) is
 //   left to the browser: not prevented;
@@ -124,17 +124,59 @@ export const undoButtons = (where: Locator) => where.getByRole("button", { name:
 /** The picture of a marked photo: the nearest picture around its Undo. */
 export const markedPicture = (where: Locator, n: number) => undoRemove(where, n).locator("xpath=ancestor::*[.//img][1]").locator("img").first();
 
+/** How a control uses red: its text, its border, its background; and whether its background is clear (transparent or white). */
+export interface RedParts {
+  text: boolean;
+  border: boolean;
+  background: boolean;
+  clearBackground: boolean;
+}
+
 /**
- * Whether a control is drawn in red: its text, border or background has a clearly red colour
- * (spec/features/timeline.md, "Delete" outlined in red, Delete in red, a red text button).
+ * Where a control is drawn in red (spec/features/timeline.md: the bar's "Delete" outlined in red,
+ * the dialog's Delete in red, "Delete log" a red text button). A colour is red when it is clearly
+ * red and not see-through; a background is clear when it is see-through or white.
  */
-export const isRed = (el: Locator) =>
+export const redParts = (el: Locator): Promise<RedParts> =>
   el.evaluate((e) => {
     const style = getComputedStyle(e);
-    return [style.color, style.borderTopColor, style.backgroundColor].some((c) => {
+    const parse = (c: string) => {
       const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/.exec(c);
-      if (!m) return false;
-      const [r, g, b, a] = [Number(m[1]), Number(m[2]), Number(m[3]), m[4] === undefined ? 1 : Number(m[4])];
-      return a > 0.5 && r > 150 && r > g + 60 && r > b + 60;
-    });
+      if (!m) return undefined;
+      return { r: Number(m[1]), g: Number(m[2]), b: Number(m[3]), a: m[4] === undefined ? 1 : Number(m[4]) };
+    };
+    const red = (c: string) => {
+      const x = parse(c);
+      return x !== undefined && x.a > 0.5 && x.r > 150 && x.r > x.g + 60 && x.r > x.b + 60;
+    };
+    const bg = parse(style.backgroundColor);
+    const borderShown = parseFloat(style.borderTopWidth) > 0 && style.borderTopStyle !== "none";
+    return {
+      text: red(style.color),
+      border: borderShown && red(style.borderTopColor),
+      background: red(style.backgroundColor),
+      clearBackground: bg === undefined || bg.a < 0.1 || (bg.r > 240 && bg.g > 240 && bg.b > 240),
+    };
   });
+
+/**
+ * A long press with the mouse on `target`: the main button held `holdMs` without moving, then let
+ * go. `whileHeld` runs after the hold, with the button still down.
+ */
+export async function mouseHold(
+  page: Page,
+  target: Locator,
+  { holdMs = 800, whileHeld }: { holdMs?: number; whileHeld?: () => Promise<void> } = {},
+): Promise<void> {
+  await target.scrollIntoViewIfNeeded();
+  const box = await target.boundingBox();
+  if (!box) throw new Error("not on screen");
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(holdMs);
+  try {
+    if (whileHeld) await whileHeld();
+  } finally {
+    await page.mouse.up();
+  }
+}

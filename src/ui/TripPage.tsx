@@ -599,11 +599,13 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
         // As "Add a place" from the add menu: not while other work runs or the panel is open, where
         // the preview is dragged instead (spec/features/map.md, "Adding a place on the map").
         onAddAt={busy || addingPlace || editing || finding || choosing ? undefined : (at) => { setAddingPlace({ at }); }}
+        notes={<>
+          {deleted !== undefined && <p className="found-note" role="status">{deletedNote(deleted.logs)}</p>}
+          {lookup.foundNote !== undefined && (
+            <p className="found-note" role="status">{`Found names for ${String(lookup.foundNote)} ${plural(lookup.foundNote, "place", "places")}`}</p>
+          )}
+        </>}
       />
-      {deleted !== undefined && <p className="found-note" role="status">{deletedNote(deleted.logs)}</p>}
-      {lookup.foundNote !== undefined && (
-        <p className="found-note" role="status">{`Found names for ${String(lookup.foundNote)} ${plural(lookup.foundNote, "place", "places")}`}</p>
-      )}
       {renaming !== undefined && (
         <RenamePlace
           name={contents.places.find((p) => p.id === renaming)?.name ?? ""}

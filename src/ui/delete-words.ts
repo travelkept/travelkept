@@ -16,6 +16,6 @@ export function deletedNote(logs: number): string {
  */
 export function removeNote(removed: number, had: number, adding: number): string | undefined {
   if (removed === 0) return undefined;
-  if (removed === had && adding === 0) return `All ${plural(removed, "photo", "photos")} will be removed. The log stays, without photos.`;
+  if (removed === had && adding === 0) return `${removed === 1 ? "The photo" : `All ${String(removed)} photos`} will be removed. The log stays, without photos.`;
   return `${plural(removed, "photo", "photos")} will be removed when you save.`;
 }

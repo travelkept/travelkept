@@ -207,7 +207,7 @@ function useArrangement(screen: RefObject<HTMLElement | null>): Arrangement {
  * `tools` are the trip's actions, shown over the map. `back`, the way to the trip list, and `menu` sit beside the trip's title. `panel`, such as the to-do list, takes the
  * timeline's place while it is open: beside the map on a desktop, over everything on a phone.
  */
-export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, add, edit, merge, rename, frame, layers: pageLayers }: {
+export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onAddAt, add, edit, merge, rename, frame, layers: pageLayers }: {
   trip: TripView;
   layers?: PageLayers | undefined;
   add?: AddActions | undefined;
@@ -226,6 +226,8 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
    * covers the list on a desktop and the lower part of the map on a phone.
    */
   overlay?: ((controls: ScreenControls) => ReactNode) | undefined;
+  /** Short notes shown for a few seconds over the map: above the row of cards on a phone. */
+  notes?: ReactNode;
   /** Offers the map's "Add a place here", which gives the point chosen; undefined where adding is not offered. */
   onAddAt?: ((at: LatLng) => void) | undefined;
 }) {
@@ -562,8 +564,9 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
   const stripGestures = merge && {
     onPointerDown: (e: PointerEvent<HTMLElement>) => {
       swallowClick.current = false;
-      if (e.pointerType === "mouse") return;
-      touching.current = true;
+      // A held mouse button is a long press too; only the main button, as a right click is its own.
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      touching.current = e.pointerType !== "mouse";
       pressedId.current = cardIdOf(e.target);
       if (pressedId.current !== undefined && canPress) holder.down(e.pointerId, e.clientX, e.clientY);
     },
@@ -987,6 +990,7 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
       )}
 
       {overlay?.(controls)}
+      {notes}
 
       {prompt && (
         <div className="pick-bar">

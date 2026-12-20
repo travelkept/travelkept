@@ -1,14 +1,16 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { logById } from "./card-helpers";
+import { logById, selectLog } from "./card-helpers";
 import {
-  cancelDelete, confirmDelete, deleteDialog, deleteLogButton, deletedNote, isRed, markedPicture, photosLine, removeButtons, removePhoto, undoButtons, undoRemove,
+  cancelDelete, confirmDelete, deleteDialog, deleteLogButton, deletedNote, markedPicture, photosLine, redParts, removeButtons, removePhoto, undoButtons, undoRemove,
 } from "./delete-helpers";
 import {
-  cancelButton, descriptionField, editButton, editTrip, firstPhotoTime, moveButton, onPhone, openEdit, openEditTrip, openTodo, photoToggle, photoToggles, save, saveButton, saved, savedLog,
+  cancelButton, dateField, descriptionField, editButton, editTrip, firstPhotoTime, moveButton, moveDialog, onPhone, openEdit, openEditTrip, openTodo, photoToggle, photoToggles, placeButton,
+  save, saveButton, saved, savedLog, timeField,
   shot, surface, timeMayBeWrong, todoButton, todoHeading, utc, withLogs, type EditPhoto, type EditTrip,
 } from "./edit-helpers";
 import { fixturePaths, holdReads, installReadGate, releaseReads, sha256 } from "./import-helpers";
-import { isDimmed, mergeButton, openMergeTrip, photoFiles, reason, startHeldExport, startMerging, tick } from "./merge-helpers";
+import { mapArea } from "./map-helpers";
+import { installSaveControl, isDimmed, mergeButton, openMergeTrip, photoFiles, reason, startHeldExport, startMerging, tick } from "./merge-helpers";
 
 // Removing photos in a log's edit form, and deleting a log from it: spec/features/timeline.md,
 // "Editing a log" ("Photos": Move never leaves a log with no photos; "Removing photos"; "Adding
@@ -23,9 +25,12 @@ test.use({ timezoneId: "Asia/Taipei" });
 const card = logById;
 const cards = (page: Page) => page.locator("[data-log-id]");
 const line = (where: Locator, text: string) => where.getByText(text, { exact: true });
+const discardDialog = (page: Page) =>
+  page.getByRole("alertdialog", { name: "Discard your changes?", exact: true }).or(page.getByRole("dialog", { name: "Discard your changes?", exact: true }));
 const oneMarked = "1 photo will be removed when you save.";
 const allThreeMarked = "All 3 photos will be removed. The log stays, without photos.";
 const keepsOne = "A log keeps at least one photo.";
+const onlyMarked = "The photo will be removed. The log stays, without photos.";
 
 /** The names of the photo files of these photos of `trip`, found by their hash. */
 const filesOf = (files: string[], trip: { photos: EditPhoto[] }, ...photoIds: string[]) =>
@@ -65,6 +70,7 @@ test("marks a photo to be removed, dimmed with Undo on it, and Save takes it out
   await expect(line(form, oneMarked)).toBeVisible();
   // Nothing goes until Save.
   expect((await saved(page)).photos.filter((p) => p.logId === "morning")).toHaveLength(3);
+  await line(form, oneMarked).scrollIntoViewIfNeeded();
   await shot(page, "remove-photo-marked.png");
   await save(form);
 
@@ -136,6 +142,7 @@ test("with every photo marked the note says the log stays, and Save leaves it wi
   const form = await openEdit(page, "morning", "Temple");
   for (const n of [1, 2, 3]) await mark(form, n);
   await expect(line(form, allThreeMarked)).toBeVisible();
+  await line(form, allThreeMarked).scrollIntoViewIfNeeded();
   await shot(page, "remove-photo-all.png");
   await save(form);
 
@@ -190,14 +197,24 @@ test("'Use the first photo's time' is not offered once every photo is marked", a
   await expect(firstPhotoTime(form)).toBeVisible();
 });
 
+// "('The photo will be removed. The log stays, without photos.' for a log's only photo)".
+test("with a log's only photo marked, the note says the photo will be removed and the log stays", async ({ page }) => {
+  await openEditTrip(page);
+  const form = await openEdit(page, "lunch", "Garden");
+  await mark(form, 1);
+  await expect(line(form, onlyMarked)).toBeVisible();
+  await expect(form.getByText(/^All \d+ photos? will be removed/)).toHaveCount(0);
+  await undoRemove(form, 1).click();
+  await expect(line(form, onlyMarked)).toHaveCount(0);
+});
+
 // "and it cannot be merged": a log emptied in the form is named as one with no photos.
 test("a log left without photos cannot be merged: Merge names it as having no photos", async ({ page }) => {
   await openMergeTrip(page);
   const form = await openEdit(page, "y12", "Yu Garden");
   await mark(form, 1);
-  // Its only photo marked: the note says the log stays without photos (the exact words for one
-  // photo are not given by the spec; "All 2 photos ..." is its example).
-  await expect(form.getByText(/The log stays, without photos\.$/)).toBeVisible();
+  // Its only photo marked: "The photo will be removed. The log stays, without photos."
+  await expect(line(form, onlyMarked)).toBeVisible();
   await save(form);
   await expect.poll(async () => (await saved(page)).photos.some((p) => p.logId === "y12")).toBe(false);
 
@@ -239,6 +256,102 @@ test("with every photo not marked selected, Move waits and says a log keeps at l
   await undoRemove(form, 1).click();
   await expect(moveButton(form)).toBeEnabled();
   await expect(form).not.toContainText(keepsOne);
+});
+
+// "Once photos are moved in the form, the × of the last photo left waits, as moving never leaves a
+// log with no photos; Cancel undoes the move."
+test("after a move in the form, the last photo left cannot be marked, and Cancel brings its × back", async ({ page }) => {
+  await openEditTrip(page);
+  const form = await openEdit(page, "morning", "Temple");
+  await photoToggle(form, "10:10").click();
+  await photoToggle(form, "10:20").click();
+  await moveButton(form).click();
+  await moveDialog(page, 2).getByRole("button", { name: /^A new log at Temple/ }).click();
+  await expect(moveDialog(page, 2)).toHaveCount(0);
+
+  await expect(photoToggles(form)).toHaveCount(1);
+  await expect(removeButtons(form)).toHaveCount(1);
+  await expect(removeButtons(form).first()).toBeDisabled();
+  await removeButtons(form).first().click({ force: true });
+  await expect(undoButtons(form)).toHaveCount(0);
+
+  await cancelButton(form).click();
+  await expect(saveButton(form)).toHaveCount(0);
+  expect(await saved(page)).toEqual(editTrip);
+  await editButton(form).click();
+  await expect(saveButton(form)).toBeVisible();
+  await expect(removeButtons(form)).toHaveCount(3);
+  for (const n of [1, 2, 3]) await expect(removePhoto(form, n)).toBeEnabled();
+});
+
+// The same rule with two photos left after a move: marking one leaves the other the last.
+test("after a move leaves two photos, marking one makes the other's × wait, and Undo frees it", async ({ page }) => {
+  await openEditTrip(page);
+  const form = await openEdit(page, "morning", "Temple");
+  await photoToggle(form, "10:20").click();
+  await moveButton(form).click();
+  await moveDialog(page, 1).getByRole("button", { name: /^A new log at Temple/ }).click();
+  await expect(photoToggles(form)).toHaveCount(2);
+  await expect(removeButtons(form)).toHaveCount(2);
+  await expect(removePhoto(form, 1)).toBeEnabled();
+  await expect(removePhoto(form, 2)).toBeEnabled();
+
+  await mark(form, 2);
+  await expect(removePhoto(form, 1)).toBeDisabled();
+  await expect(line(form, oneMarked)).toBeVisible();
+  await undoRemove(form, 2).click();
+  await expect(removePhoto(form, 1)).toBeEnabled();
+});
+
+// "Cancel unmarks them" and "Discard your changes?" (Editing a log): a marked photo is a change.
+test("back on a form whose only change is a marked photo asks to discard it", async ({ page }) => {
+  await openEditTrip(page);
+  const form = await openEdit(page, "morning", "Temple");
+  await mark(form, 2);
+  await page.goBack();
+  const ask = discardDialog(page);
+  await expect(ask).toBeVisible();
+  await ask.getByRole("button", { name: "Keep editing", exact: true }).click();
+  await expect(ask).toHaveCount(0);
+  await expect(undoRemove(form, 2)).toBeVisible();
+
+  await page.goBack();
+  await expect(ask).toBeVisible();
+  await ask.getByRole("button", { name: "Discard", exact: true }).click();
+  await expect(saveButton(form)).toHaveCount(0);
+  expect(await saved(page)).toEqual(editTrip);
+});
+
+// "Removing photos": Save removes them "as deleting a log removes its photos", whose "save that
+// fails shows the error and leaves the trip ... as they were"; trip-format.md, "Deleting photos":
+// trip.json is saved first, then the files are removed.
+test("a failed save after marking photos keeps the form, its marks and the photos' files", async ({ page }) => {
+  await installSaveControl(page);
+  await openEditTrip(page);
+  const filesBefore = await photoFiles(page);
+  const form = await openEdit(page, "morning", "Temple");
+  await mark(form, 1);
+  await mark(form, 3);
+  await page.evaluate(() => Object.assign(window, { failSaving: true }));
+  await saveButton(form).click();
+
+  const notice = page.getByRole("alert");
+  await expect(notice).toBeVisible();
+  await notice.getByRole("button", { name: "View details" }).click();
+  await expect(notice).toContainText("The disk is full (test)");
+  await expect(saveButton(form)).toBeVisible();
+  await expect(undoRemove(form, 1)).toBeVisible();
+  await expect(undoRemove(form, 3)).toBeVisible();
+  await expect(line(form, "2 photos will be removed when you save.")).toBeVisible();
+  await page.evaluate(() => Object.assign(window, { failSaving: false }));
+  expect(await saved(page)).toEqual(editTrip);
+  await page.waitForTimeout(500);
+  expect(await photoFiles(page)).toEqual(filesBefore);
+
+  // Saved again, it goes through.
+  await save(form);
+  await expect(card(page, "morning")).toContainText("1 photo");
+  await expect.poll(async () => filesOf(await photoFiles(page), editTrip, "m1", "m3")).toEqual([]);
 });
 
 // "A new photo has no ×, as it cannot be taken out on its own."
@@ -295,7 +408,8 @@ test("'Delete log' asks with the photos as saved, Cancel goes back to the form a
   await openEditTrip(page);
   const form = await openEdit(page, "morning", "Temple");
   await expect(deleteLogButton(form)).toBeEnabled();
-  expect(await isRed(deleteLogButton(form)), "a red text button").toBe(true);
+  // "a red text button": red words, no red fill.
+  expect(await redParts(deleteLogButton(form)), "a red text button").toMatchObject({ text: true, background: false });
 
   // "and not for the form's changes".
   await descriptionField(form).fill("Typed before");
@@ -338,6 +452,137 @@ test("'Delete log' on a log written by hand asks 'Delete 1 log?' without the pho
   await confirmDelete(dialog).click();
   await expect(deletedNote(page, "1 log deleted")).toBeVisible();
   await expect(card(page, "note")).toHaveCount(0);
+});
+
+// "'Delete log', a red text button at the foot of a log's edit form, above Cancel and Save". On a
+// phone, Cancel and Save are in the sheet's head, so only the form's fields are compared there.
+test("'Delete log' sits below the form's fields, and on a desktop above Cancel and Save", async ({ page }) => {
+  await openEditTrip(page);
+  const form = await openEdit(page, "morning", "Temple");
+  await deleteLogButton(form).scrollIntoViewIfNeeded();
+  const del = await deleteLogButton(form).boundingBox();
+  if (!del) throw new Error("'Delete log' is not on screen");
+  const fields = [dateField(form), timeField(form), placeButton(form), descriptionField(form), removePhoto(form, 3), photoToggle(form, "10:20")];
+  for (const field of fields) {
+    const box = await field.boundingBox();
+    if (!box) throw new Error("a field is not on screen");
+    expect(del.y, "below the form's fields").toBeGreaterThanOrEqual(box.y + box.height);
+  }
+  if (!onPhone()) {
+    for (const button of [cancelButton(form), saveButton(form)]) {
+      const box = await button.boundingBox();
+      if (!box) throw new Error("Cancel or Save is not on screen");
+      expect(del.y + del.height, "above Cancel and Save").toBeLessThanOrEqual(box.y);
+    }
+  }
+});
+
+// "counting the photos it has as saved": a photo being added is not counted, and goes with the log.
+test("'Delete log' counts only the saved photos, not one being added, and the added one goes too", async ({ page }) => {
+  await openEditTrip(page);
+  const form = await openEdit(page, "lunch", "Garden");
+  await addPhotos(page, form, ["visit-a-second.jpg"]);
+  await expect(newTiles(form)).toHaveCount(1);
+  await deleteLogButton(form).click();
+  const dialog = deleteDialog(page, "Delete 1 log and 1 photo?");
+  await expect(dialog).toBeVisible();
+  await expect(deleteDialog(page, "Delete 1 log and 2 photos?")).toHaveCount(0);
+  await confirmDelete(dialog).click();
+  await expect(deletedNote(page, "1 log deleted")).toBeVisible();
+  await expect(card(page, "lunch")).toHaveCount(0);
+
+  await expect.poll(async () => (await saved(page)).logs.some((l) => l.id === "lunch")).toBe(false);
+  const trip = await saved(page);
+  expect(trip.photos.map((p) => p.id).sort()).toEqual(editTrip.photos.filter((p) => p.id !== "l1").map((p) => p.id).sort());
+  expect(trip.photos.some((p) => p.contentHash === sha256("visit-a-second.jpg"))).toBe(false);
+});
+
+// "It waits ... while the form saves".
+test("'Delete log' waits while the form saves", async ({ page }) => {
+  await installSaveControl(page);
+  await openEditTrip(page);
+  const form = await openEdit(page, "lunch", "Garden");
+  await descriptionField(form).fill("Noodles");
+  await expect(deleteLogButton(form)).toBeEnabled();
+  await page.evaluate(() => Object.assign(window, { holdSaving: true }));
+  await saveButton(form).click();
+  await page.waitForFunction(() => typeof (window as unknown as { releaseSaving?: unknown }).releaseSaving === "function");
+
+  await expect(deleteLogButton(form)).toBeDisabled();
+  await deleteLogButton(form).click({ force: true });
+  await expect(deleteDialog(page, "Delete 1 log and 1 photo?")).toHaveCount(0);
+
+  await page.evaluate(() => {
+    const w = window as unknown as { holdSaving: boolean; releaseSaving: () => void };
+    w.holdSaving = false;
+    w.releaseSaving();
+  });
+  await expect(saveButton(form)).toHaveCount(0);
+  await expect.poll(async () => (await savedLog(page, "lunch"))?.description).toBe("Noodles");
+});
+
+// "Cancel, Escape and back ... do nothing while the save runs", for the dialog opened from the form.
+test("while a delete from the form saves, the dialog's Cancel, Escape and back do nothing", async ({ page }) => {
+  await installSaveControl(page);
+  await openEditTrip(page);
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Trips", exact: true })).toBeVisible();
+  await page.getByRole("listitem").filter({ hasText: editTrip.trip.name }).getByText(editTrip.trip.name, { exact: true }).click();
+  const tripHeading = page.getByRole("heading", { name: editTrip.trip.name, exact: true });
+  await expect(tripHeading).toBeVisible();
+
+  const form = await openEdit(page, "lunch", "Garden");
+  await deleteLogButton(form).click();
+  const dialog = deleteDialog(page, "Delete 1 log and 1 photo?");
+  await expect(dialog).toBeVisible();
+  await page.evaluate(() => Object.assign(window, { holdSaving: true }));
+  await confirmDelete(dialog).click();
+  await page.waitForFunction(() => typeof (window as unknown as { releaseSaving?: unknown }).releaseSaving === "function");
+
+  await expect(cancelDelete(dialog)).toBeDisabled();
+  await cancelDelete(dialog).click({ force: true });
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(300);
+  await expect(dialog).toBeVisible();
+  await page.goBack();
+  await page.waitForTimeout(300);
+  await expect(tripHeading).toBeVisible();
+  await expect(dialog).toBeVisible();
+  await expect(saveButton(form)).toBeVisible();
+
+  await page.evaluate(() => {
+    const w = window as unknown as { holdSaving: boolean; releaseSaving: () => void };
+    w.holdSaving = false;
+    w.releaseSaving();
+  });
+  await expect(dialog).toHaveCount(0);
+  await expect(saveButton(page.locator("body"))).toHaveCount(0);
+  await expect(card(page, "lunch")).toHaveCount(0);
+  await expect.poll(async () => (await saved(page)).logs.some((l) => l.id === "lunch")).toBe(false);
+});
+
+// "After": "the first log after it that is left becomes current ... and it is in view, on a phone
+// in the middle of the row", for a delete from the form.
+test("after 'Delete log', the first log after it becomes current and is in view", async ({ page }) => {
+  await openEditTrip(page);
+  if (!onPhone()) await selectLog(card(page, "late"));
+  const form = await openEdit(page, "late", "Note");
+  await deleteLogButton(form).click();
+  await confirmDelete(deleteDialog(page, "Delete 1 log and 1 photo?")).click();
+  await expect(deletedNote(page, "1 log deleted")).toBeVisible();
+  await expect(card(page, "late")).toHaveCount(0);
+
+  const next = card(page, "filetime");
+  await expect(mapArea(page).getByRole("button", { name: /^Garden, \d+ visits?$/ })).toHaveAttribute("aria-current", "location");
+  if (!onPhone()) await expect(next).toHaveAttribute("aria-current", "true");
+  await expect(next).toBeInViewport();
+  if (onPhone()) {
+    await expect.poll(async () => {
+      const shown = await next.boundingBox();
+      const width = page.viewportSize()?.width ?? 0;
+      return shown ? Math.abs(shown.x + shown.width / 2 - width / 2) < shown.width / 2 : false;
+    }, { message: "in the middle of the row" }).toBe(true);
+  }
 });
 
 // "Layout": a delete's confirmation is a layer above the edit form.

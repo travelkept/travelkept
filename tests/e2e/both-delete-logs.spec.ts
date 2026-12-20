@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
-import { logById, mainPhoto, thumbnails } from "./card-helpers";
+import { logById, mainPhoto, thumbnails, viewer } from "./card-helpers";
 import {
-  cancelDelete, confirmDelete, contextMenus, deleteButton, deleteDialog, deletedNote, gestureHere, gesturesHere, isRed, longPress, openDelete, photosLine, press, startChoosingAt, watchContextMenus,
+  cancelDelete, confirmDelete, contextMenus, deleteButton, deleteDialog, deletedNote, gestureHere, gesturesHere, longPress, mouseHold, openDelete, photosLine, press, redParts, startChoosingAt, watchContextMenus,
   type Gesture,
 } from "./delete-helpers";
 import { openEdit } from "./edit-helpers";
@@ -9,7 +9,7 @@ import { chooseImport, emptyPanel, fixturePaths, sha256 } from "./import-helpers
 import { mapArea, pin, pinCard } from "./map-helpers";
 import {
   allCheckboxes, barCancel, cards, checkbox, choose, expectNotChoosing, installSaveControl, mergeButton, mergeTrip, oneMergeable, onPhone, openMergeTrip, photoFiles, reason, saved, shot,
-  startHeldExport, startMerging, tick, type MergeTrip,
+  startHeldExport, startMerging, tick, tripMenu as tripMenuButton, type MergeTrip,
 } from "./merge-helpers";
 
 // Choosing logs from the cards and deleting them: spec/features/timeline.md, "Choosing logs"
@@ -86,20 +86,30 @@ test("deletes two logs chosen from their cards, after asking, and says so", asyn
   await expect(barCancel(page)).toBeVisible();
   await expect(mergeButton(page)).toHaveText("Merge 2 logs");
   await expect(deleteButton(page)).toBeEnabled();
-  expect(await isRed(deleteButton(page)), "Delete is outlined in red").toBe(true);
+  // "Delete" (outlined in red): a red border on a clear background.
+  expect(await redParts(deleteButton(page)), "Delete is outlined in red").toMatchObject({ border: true, background: false, clearBackground: true });
   await shot(page, "delete-choose.png");
 
   // "counting the chosen logs and the photos they hold".
   const dialog = await openDelete(page, "Delete 2 logs and 3 photos?");
   await expect(dialog.getByText(photosLine, { exact: true })).toBeVisible();
   await expect(cancelDelete(dialog)).toBeVisible();
-  expect(await isRed(confirmDelete(dialog)), "the dialog's Delete is red").toBe(true);
+  // "Delete in red": filled.
+  expect(await redParts(confirmDelete(dialog)), "the dialog's Delete is red").toMatchObject({ background: true });
   await shot(page, "delete-confirm.png");
 
   await confirmDelete(dialog).click();
   await expect(dialog).toHaveCount(0);
   await expectNotChoosing(page);
   await expect(deletedNote(page, "2 logs deleted")).toBeVisible();
+  // The note is over the map, clear of the cards: on a phone above the row, on a desktop not over the list.
+  const note = await deletedNote(page, "2 logs deleted").boundingBox();
+  const map = await mapArea(page).boundingBox();
+  const firstCard = await cards(page).first().boundingBox();
+  if (!note || !map || !firstCard) throw new Error("the note, the map and a card are on screen");
+  expect(note.x).toBeGreaterThanOrEqual(map.x);
+  expect(note.x + note.width).toBeLessThanOrEqual(map.x + map.width);
+  expect(note.y + note.height).toBeLessThanOrEqual(onPhone() ? firstCard.y : map.y + map.height);
   await expect(cards(page)).toHaveCount(mergeTrip.logs.length - 2);
   await expect(logById(page, "y11")).toHaveCount(0);
   await expect(logById(page, "y12")).toHaveCount(0);
@@ -140,6 +150,41 @@ for (const gesture of ["long press", "right-click"] as const) {
     if (gesture === "right-click") expect(await contextMenus(page), "the app's own right click").toEqual([true]);
   });
 }
+
+// "a right click or a long press on a desktop card (a held mouse button included)": held, it
+// starts choosing; letting go does not untick; a short click starts nothing.
+test("holding the mouse button on a desktop card starts choosing with it ticked, and a short click does not", async ({ page }) => {
+  test.skip(onPhone(), "a mouse is a desktop's");
+  await openMergeTrip(page);
+  await watchContextMenus(page);
+  // A short click makes the card current, as usual.
+  await logById(page, "y12").getByText("Lunch nearby").click();
+  await page.waitForTimeout(800);
+  await expect(allCheckboxes(page)).toHaveCount(0);
+  await expect(logById(page, "y12")).toHaveAttribute("aria-current", "true");
+
+  // Held: ticked before the button is let go, and still after.
+  await mouseHold(page, logById(page, "y11").getByText("Zigzag bridge"), { holdMs: 700, whileHeld: () => expect(checkbox(page, "y11")).toBeChecked({ timeout: 1000 }) });
+  await page.waitForTimeout(600);
+  await expect(checkbox(page, "y11")).toBeChecked();
+  await expect(allCheckboxes(page)).toHaveCount(mergeTrip.logs.length);
+  for (const { id } of mergeTrip.logs.filter((l) => l.id !== "y11")) await expect(checkbox(page, id)).not.toBeChecked();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  // No right click was involved.
+  expect(await contextMenus(page)).toEqual([]);
+});
+
+// "anywhere on it, its photos included": a held mouse button on a desktop card's main photo does
+// not open the viewer, and starts choosing.
+test("holding the mouse button on a desktop card's main photo starts choosing without opening the viewer", async ({ page }) => {
+  test.skip(onPhone(), "a mouse is a desktop's");
+  await openMergeTrip(page);
+  await mouseHold(page, mainPhoto(logById(page, "y10")), { holdMs: 700 });
+  await expect(checkbox(page, "y10")).toBeChecked();
+  await page.waitForTimeout(500);
+  await expect(viewer(page, "Yu Garden")).toHaveCount(0);
+  await expect(checkbox(page, "y10")).toBeChecked();
+});
 
 test("a long press on a log written by hand starts choosing with it ticked", async ({ page }) => {
   await openMergeTrip(page);
@@ -217,6 +262,34 @@ test("a right click on another card starts nothing while a form is open, and is 
   await page.waitForTimeout(500);
   await expect(allCheckboxes(page)).toHaveCount(0);
   expect(await contextMenus(page)).toEqual([false]);
+});
+
+// "A desktop card's photo controls (the main photo, previous and next, the thumbnails) work as
+// usual, and the photo viewer opens."
+test("while choosing, a desktop card's photo controls and the viewer work, ticking nothing", async ({ page }) => {
+  test.skip(onPhone(), "a desktop card's photos");
+  await openMergeTrip(page);
+  await startChoosingAt(page, "y11");
+  const y10 = logById(page, "y10");
+  await expect(y10).toContainText("1 / 2");
+
+  await y10.getByRole("button", { name: /^Next( photo)?$/ }).click();
+  await expect(y10).toContainText("10:20 · 2 / 2");
+  await expect(checkbox(page, "y10")).not.toBeChecked();
+
+  await thumbnails(y10).first().click();
+  await expect(y10).toContainText("10:00 · 1 / 2");
+  await expect(checkbox(page, "y10")).not.toBeChecked();
+
+  await mainPhoto(y10).click();
+  const shown = viewer(page, "Yu Garden");
+  await expect(shown).toBeVisible();
+  await expect(shown).toContainText("1 / 2");
+  await shown.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(shown).toHaveCount(0);
+  await expect(checkbox(page, "y10")).not.toBeChecked();
+  await expect(checkbox(page, "y11")).toBeChecked();
+  await expect(deleteButton(page)).toBeEnabled();
 });
 
 // ---- What can be deleted.
@@ -388,6 +461,23 @@ test("'Delete' waits while an export runs", async ({ page }) => {
   await startHeldExport(page);
   await expect(deleteButton(page)).toBeDisabled();
   await expect(checkbox(page, "y10")).toBeChecked();
+});
+
+// "Delete applies it in one save of the trip, and waits while the trip has work running".
+test("the dialog's Delete waits while an export runs", async ({ page }) => {
+  await openMergeTrip(page);
+  await choose(page, "y10");
+  const dialog = await openDelete(page, "Delete 1 log and 2 photos?");
+  await expect(confirmDelete(dialog)).toBeEnabled();
+  // The export is started from the trip menu under the dialog, as work already running would be.
+  await page.evaluate(() => {
+    FileSystemFileHandle.prototype.getFile = () => new Promise<File>(() => undefined);
+  });
+  await tripMenuButton(page).dispatchEvent("click");
+  await page.getByText("Export trip", { exact: true }).dispatchEvent("click");
+  await expect(confirmDelete(dialog)).toBeDisabled();
+  await expect(cancelDelete(dialog)).toBeEnabled();
+  await expect(logById(page, "y10")).toHaveCount(1);
 });
 
 // ---- After.

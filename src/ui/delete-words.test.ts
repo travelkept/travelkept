@@ -51,7 +51,8 @@ describe("deletedNote", () => {
 // "A note under the photos says what Save will do, '1 photo will be removed when you save.' ('3
 // photos will…'), or, when every photo the log had is marked and no photo is being added, 'All 2
 // photos will be removed. The log stays, without photos.' ... With every photo marked and photos
-// being added, the note says '2 photos will be removed when you save.' as for some."
+// being added, the note says '2 photos will be removed when you save.' as for some." ("The photo
+// will be removed. The log stays, without photos." for a log's only photo.)
 // removeNote(removed, had, adding): photos marked, photos the log had, photos being added.
 describe("removeNote", () => {
   it("says nothing while no photo is marked", () => {
@@ -69,8 +70,9 @@ describe("removeNote", () => {
     expect(removeNote(3, 3, 0)).toBe("All 3 photos will be removed. The log stays, without photos.");
   });
 
-  it("says the log stays without photos when its only photo is marked", () => {
-    expect(removeNote(1, 1, 0)).toContain("The log stays, without photos.");
+  // "('The photo will be removed. The log stays, without photos.' for a log's only photo)".
+  it("says the photo will be removed and the log stays when its only photo is marked", () => {
+    expect(removeNote(1, 1, 0)).toBe("The photo will be removed. The log stays, without photos.");
   });
 
   it("counts the photos as for some when every photo is marked but photos are being added", () => {
@@ -84,7 +86,9 @@ describe("removeNote", () => {
         const marked = Math.min(had, extra + 1);
         const words = removeNote(marked, had, adding) ?? "";
         expect(words.includes("The log stays, without photos.")).toBe(marked === had && adding === 0);
-        expect(words).toContain(String(marked));
+        // The count is said, except for a log's only photo, which is "The photo".
+        if (marked === 1 && had === 1 && adding === 0) expect(words.startsWith("The photo ")).toBe(true);
+        else expect(words).toContain(String(marked));
       }),
     );
   });
