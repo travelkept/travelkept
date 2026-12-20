@@ -280,7 +280,7 @@ button.todo-photos { padding: 0; border: 0; background: none; cursor: pointer; }
 .lookup-line.waiting { border-color: var(--todo-border); background: var(--todo-bg); color: var(--shift-ink); }
 .lookup-line button { min-height: 32px; padding: 0 12px; }
 /* A log's edit form shows its place's state in the orange of the status line above. */
-.todo-box { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-top: 8px; padding: 10px 12px; border: 1px solid var(--todo-border); border-radius: 10px; background: var(--todo-bg); color: var(--shift-ink); font-size: 13px; line-height: 1.4; }
+.todo-box { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-top: 8px; align-self: stretch; padding: 10px 12px; border: 1px solid var(--todo-border); border-radius: 10px; background: var(--todo-bg); color: var(--shift-ink); font-size: 13px; line-height: 1.4; }
 .todo-box-title { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
 .todo-box-state { margin: 0; }
 .todo-box .todo-actions { flex: 0 0 auto; }
@@ -670,3 +670,5 @@ textarea.find-box[readonly] { font-family: ui-monospace, monospace; background: 
 .todo-box-small .secondary { display: inline-flex; align-items: center; min-height: 32px; padding: 4px 12px; font-size: 12px; text-decoration: none; color: inherit; }
 .todo-box .link-button.todo-box-all { font-size: 12px; font-weight: 400; color: inherit; }
 .todo-box .link-button:disabled { opacity: 0.55; cursor: default; }
+/* Under the box, as quiet as its "See all to do": moving the log is not the to-do item. */
+.link-button.place-move-quiet { align-self: flex-start; margin-top: 6px; font-size: 13px; font-weight: 400; color: var(--muted); }

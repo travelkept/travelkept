@@ -139,7 +139,7 @@ export function LogEditForm({ card, contents, draft, update, picking, asking, sa
             onText={(boxText) => { update((d) => ({ ...d, boxText })); }}
             onOk={() => { update((d) => ({ ...d, placeName: { name: d.boxText.trim() || undefined }, boxText: "" })); }}
           />
-          <button type="button" className="link-button" onClick={() => { setDialog("place"); }}>Move to another place</button>
+          <button type="button" className="link-button place-move-quiet" onClick={() => { setDialog("place"); }}>Move to another place</button>
         </div>
       ) : (
         <div className="field" role="group" aria-labelledby={placeLabelId}>

@@ -250,6 +250,13 @@ test("a log at a place with candidates shows the To do box in the place field's 
     return (move?.getBoundingClientRect().top ?? -Infinity) - (boxEl?.getBoundingClientRect().bottom ?? Infinity);
   });
   expect(gap, "Move to another place is under the box").toBeGreaterThanOrEqual(-0.5);
+  // A quiet link: regular weight and smaller than the page's text, as "See all to do" is.
+  const quiet = await placeButton(form).evaluate((el) => {
+    const style = getComputedStyle(el);
+    return { weight: Number(style.fontWeight), size: parseFloat(style.fontSize), bodySize: parseFloat(getComputedStyle(document.body).fontSize) };
+  });
+  expect(quiet.weight, "regular weight").toBeLessThanOrEqual(400);
+  expect(quiet.size, "smaller than the page's text").toBeLessThan(quiet.bodySize);
   // In the orange of the to-do list's status line, the to-do button's.
   expect((await colours(box)).some((c) => todoOrange.includes(c)), "drawn in the to-do button's orange").toBe(true);
 
@@ -744,12 +751,16 @@ test("with candidates, the box holds the header, the state, the candidates, then
   await shot(page, "place-section-several.png");
 });
 
-test("the box with no nearby place found, for the screenshot", async ({ page }) => {
+test("the box with no nearby place found is as wide as the form's fields (screenshot)", async ({ page }) => {
   await poiFromStart(page, { otherwise: [] });
   await openShanghai(page);
-  const box = todoBox(await openForm(page, "lane-1"));
+  const form = await openForm(page, "lane-1");
+  const box = todoBox(form);
   await expect(header(box)).toHaveText(/^Name this place · 31\.208, 121\.464$/i);
   await expect(nameInput(box)).toBeVisible();
+  // In the field's place, as wide as the form's other fields, however little it holds.
+  const [boxWidth, fieldWidth] = [(await box.boundingBox())?.width ?? 0, (await descriptionField(form).boundingBox())?.width ?? 0];
+  expect(Math.abs(boxWidth - fieldWidth), "as wide as the description").toBeLessThan(1);
   await box.scrollIntoViewIfNeeded();
   await shot(page, "place-section-none.png");
 });
