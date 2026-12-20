@@ -295,6 +295,7 @@ test("choosing only logs without a place says to choose one with a place, and Me
   await expect(mergeButton(page)).toBeDisabled();
   await expect(reason(page, chooseOneWithPlace)).toBeVisible();
   await expect(reason(page, chooseTwoOrMore)).toHaveCount(0);
+  await shot(page, "merge-no-place-waits.png");
 
   await tick(page, "y2");
   await expect(mergeButton(page)).toBeEnabled();
