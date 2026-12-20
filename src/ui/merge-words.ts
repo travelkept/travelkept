@@ -20,6 +20,8 @@ export function mergeReason(check: MergeCheck, way: readonly LogWords[], chosenD
       return undefined;
     case "too-few":
       return "Choose two or more logs one after another";
+    case "no-place":
+      return "Choose at least one log with a place";
     case "between": {
       const [first, ...rest] = way;
       if (!first) return undefined;
