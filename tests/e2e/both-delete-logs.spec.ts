@@ -313,6 +313,7 @@ test("deletes a log written by hand and a place to find, which cannot be merged,
   await tick(page, "find");
   await expect(mergeButton(page)).toBeDisabled();
   await expect(reason(page, "The Bund at 08:00 has no photos and 1 more can't be merged")).toBeVisible();
+  await shot(page, "merge-cannot.png");
 
   const dialog = await openDelete(page, "Delete 2 logs and 1 photo?");
   await confirmDelete(dialog).click();
