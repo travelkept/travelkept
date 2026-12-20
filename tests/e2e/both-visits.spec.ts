@@ -104,7 +104,7 @@ test("shows a visit with every photo, marking the estimated one and explaining i
 
 // "Marks in the timeline": the cover, which is also what the place's pin shows, is the log's
 // earliest photo placed from its own coordinates. Both photos at spot B were placed from their
-// own coordinates, so this shows only that the earlier one is the cover: large.jpg (2048 wide
+// own coordinates, so this shows only that the earlier one is the cover: large.jpg (1600 wide
 // once reduced), not rotated.jpg (200 wide once upright). Skipping an earlier estimated photo is
 // checked below, on a trip written straight into storage.
 test("covers a visit's card and its place's pin with its earliest photo", async ({ page }) => {
@@ -113,8 +113,8 @@ test("covers a visit's card and its place's pin with its earliest photo", async 
   const pinB = pin(page, unnamed(spots.B));
 
   const cover = await shownImage(visitB);
-  expect(await widthOf(page, cover)).toBe(2048);
-  expect(await widthOf(page, await shownImage(pinB))).toBe(2048);
+  expect(await widthOf(page, cover)).toBe(1600);
+  expect(await widthOf(page, await shownImage(pinB))).toBe(1600);
 });
 
 // "Later imports fill in": a later visit joins the log it would have joined, at the log's place
