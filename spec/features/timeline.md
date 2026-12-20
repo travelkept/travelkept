@@ -105,7 +105,7 @@ does back leave the trip as before. Back on an assistant's sheet does what its E
 do, whatever its step: it closes the sheet (not stepping back within it as its own Back button
 does), applying nothing during the check, and does nothing while what was accepted is saved. Back
 on a camera clock's dialog cancels it. "Add a place" and the trip's other dialogs (renaming a
-place, deleting the trip, an import's summary) are not layers yet. Each layer adds a step to the browser's history when it
+place, renaming or deleting the trip, an import's summary) are not layers yet. Each layer adds a step to the browser's history when it
 opens and takes it away when it closes some other way (Close, Escape, a swipe, Save, the width
 crossing; for a pin's card, a tap outside it, its marker selected again or the map moving), so back never lands on a step where nothing closes. The address does not change, so a
 link to the trip still opens it with nothing open, and so does reloading. The trip page's own
@@ -362,7 +362,7 @@ hand.
   foot of the list, with one line above the buttons. The map works as usual: a marker scrolls to
   its log and makes it current, and ticks nothing. While logs are chosen, a log's sheet does not
   open; Edit, adding to the trip (dropping photos included) and the trip menu's items that change
-  the trip ("Import location history…", "Camera clocks…", "Delete trip") wait; and the to-do list
+  the trip ("Import location history…", "Camera clocks…", "Rename trip", "Delete trip") wait; and the to-do list
   and the pin card's Rename are not offered. When the window's width crosses between the
   arrangements, the choice is kept and the bar moves with the timeline. Cancel, Escape and back
   end choosing with nothing changed.
