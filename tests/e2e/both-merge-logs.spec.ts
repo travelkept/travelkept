@@ -307,6 +307,8 @@ test("'Merge with…' is offered for a log without a place and starts with it ch
   await openMergeTrip(page);
   const form = await openEdit(page, "lost", "Note");
   await expect(mergeWith(form)).toBeEnabled();
+  await mergeWith(form).scrollIntoViewIfNeeded();
+  await shot(page, "merge-no-place-merge-with.png");
   await mergeWith(form).click();
 
   await expect(saveButton(page.locator("body"))).toHaveCount(0);
