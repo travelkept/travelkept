@@ -411,8 +411,8 @@ in maps" ("Name places"), which only opens a link and changes nothing in the tri
     work running, and starts when it ends.
   - **One status line** at the top of the group says where looking up stands, in place of any
     button on the rows:
-    - looking: a grey bar with a spinner, "Looking up names for 3 places…"; those rows say
-      "Looking up";
+    - looking: a grey bar with a spinner, "Looking up names for 3 places…", counting the places
+      owed a lookup now; those rows say "Looking up";
     - busy, before anything was found: an orange bar, the to-do button's orange, "The
       place-lookup service is busy, looking again in 0:59", counting down each second, with "Look
       again now"; the rows say "Waiting";
@@ -425,7 +425,7 @@ in maps" ("Name places"), which only opens a link and changes nothing in the tri
       names, 3 left · looking again in 2:59", with "Look again now"; the named rows have left the
       list. "Found" counts the places named since the schedule began (when the trip opened, the
       device came back online, "Look again now" or "Look up again" was pressed, or the note's Undo
-      put back a place owed a lookup), "left" the places still to look
+      put back a place owed a lookup while no lookup was running), "left" the places still to look
       up; a place that was given candidates is neither, as its row now offers them;
     - offline, before or during an ask: "No network, will look again when connected"; the rows
       say "Waiting for network". A network lost during an ask is not an error.

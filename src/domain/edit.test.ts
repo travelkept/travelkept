@@ -433,6 +433,49 @@ describe("renamePlace and logsAtPlace", () => {
   });
 });
 
+// "No name needed": spec/features/photo-import.md, "Name places", "No name needed" ("Naming the
+// place, however it is named, ends the choice: "Rename <place>" in a log's edit form or on the pin
+// card ... A name cleared later puts the place back on the list, as any cleared name does, since
+// naming dropped the choice"); spec/trip-format.md, `noNameNeeded: true` ("ignored once the place
+// has a name, and dropped when the place is named or its name is cleared").
+describe("renaming a place the user said needs no name", () => {
+  const passing: Place = { id: "passing" as PlaceId, tripId, lat: 34.7, lng: 135.85, source: "inferred", noNameNeeded: true };
+  const withPassing: TripContents = {
+    ...trip,
+    places: [...trip.places, passing],
+    logs: [...trip.logs, log("train", at(16), { placeId: passing.id })],
+    photos: [...trip.photos, photo("t1", "train", at(16), { coords: present(passing) })],
+  };
+
+  it("a name drops the mark", () => {
+    const after = placeIn(renamePlace(withPassing, passing.id, "Uji River"), "passing");
+    expect(after).toEqual({ id: passing.id, tripId, lat: passing.lat, lng: passing.lng, source: "inferred", name: "Uji River" });
+  });
+
+  it("an empty name leaves the place unnamed and still marked", () => {
+    for (const name of [undefined, ""]) {
+      expect(placeIn(renamePlace(withPassing, passing.id, name), "passing").noNameNeeded).toBe(true);
+    }
+  });
+
+  it("clearing the name of a named place carrying a leftover mark drops the mark", () => {
+    const leftover: TripContents = { ...trip, places: trip.places.map((p) => (p.id === hotel.id ? { ...p, noNameNeeded: true as const } : p)) };
+    const after = placeIn(renamePlace(leftover, hotel.id, ""), "hotel");
+    expect(after.name).toBeUndefined();
+    expect(Object.keys(after)).not.toContain("noNameNeeded");
+  });
+
+  it("naming it in a log's edit form drops the mark", () => {
+    const after = edited("train", { placeName: { name: "Uji River" } }, withPassing);
+    expect(placeIn(after, "passing")).toMatchObject({ name: "Uji River" });
+    expect(Object.keys(placeIn(after, "passing"))).not.toContain("noNameNeeded");
+  });
+
+  it("an empty name in a log's edit form leaves the mark", () => {
+    expect(placeIn(edited("train", { placeName: { name: undefined } }, withPassing), "passing").noNameNeeded).toBe(true);
+  });
+});
+
 describe("placeLog", () => {
   const newId = "picked" as PlaceId;
 

@@ -65,6 +65,12 @@ export interface Place {
    * whatever it found, or the place gets a name.
    */
   lookUp?: true;
+  /**
+   * The user said this unnamed place needs no name (spec/features/photo-import.md, "Name places",
+   * "No name needed"). Written only when true; ignored once the place has a name, and dropped when
+   * the place is named or its name is cleared.
+   */
+  noNameNeeded?: true;
 }
 
 /** A named point of interest near a place, as a provider found it. */

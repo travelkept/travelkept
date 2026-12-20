@@ -5,10 +5,13 @@ import {
   applyNames,
   awaitsName,
   chooseName,
+  clearNoNameNeeded,
   editLog,
   importPhotos,
   instantFromWallClock,
+  markNoNameNeeded,
   markToLookUpAgain,
+  mergeLogs,
   nameFromCandidate,
   nameListText,
   nameRows,
@@ -18,6 +21,7 @@ import {
   placesToName,
   readNames,
   renamePlace,
+  toBeNamed,
   type FoundName,
   type Log,
   type LogId,
@@ -1233,6 +1237,325 @@ describe("applyNames", () => {
           });
           const looked = applyLookups(named, new Map(placeIds.map((id) => [id, found])));
           for (const a of accepted) expect(placeIn(looked, a.place)).toEqual(placeIn(named, a.place));
+        },
+      ),
+    );
+  });
+});
+
+// ---- No name needed: spec/features/photo-import.md, "Dealing with the to-do list", "Name places",
+// "No name needed" ("Every row, with candidates or without, offers ... "No name needed" ...
+// Tapping it saves at once: the row leaves the list, for every log at the place ... Undo puts the
+// place back as it was, its row, its candidates, its counts and any lookup it was owed"; "It drops
+// any lookup the place was owed, and the app never looks it up again, on its own or with "Look up
+// again""; "photos that come to it later, from an import, a merge of logs or a log moved there,
+// stay off the list with it"; "Naming the place, however it is named, ends the choice"), "Looking
+// up names" (the mark clears when the user says it needs none), and the closing paragraph
+// ("Whether a place is on the list is worked out from the place and its logs, never recorded on
+// them, apart from the user's "No name needed""); spec/features/timeline.md, "Editing a log", "To
+// do" (the box's Undo: "a place put back this way is owed no lookup"); spec/trip-format.md,
+// `noNameNeeded: true` ("such a place is not looked up, whatever else it carries; ignored once the
+// place has a name"). What a user sees of it is in tests/e2e/both-no-name-needed.spec.ts.
+//
+// Signatures, exported from src/domain/index.ts:
+//   Place.noNameNeeded?: true
+//   function toBeNamed(place: Place): boolean        // unnamed and not marked "No name needed"
+//   function markNoNameNeeded(contents: TripContents, placeId: PlaceId): TripContents
+//     // sets the mark, drops `lookUp`, keeps candidates; throws for an unknown or named place
+//   function clearNoNameNeeded(contents: TripContents, placeId: PlaceId, restore?: { lookUp?: true }): TripContents
+//     // removes the mark, with `restore.lookUp` owing the lookup again; the same contents when
+//     // the place is not marked or has a name by now
+describe("No name needed", () => {
+  const placeIn = (c: TripContents, id: string) => c.places.find((p) => p.id === id);
+  const spotC = { lat: 25.1, lng: 121.6 };
+  const spotD = { lat: 25.2, lng: 121.7 };
+  // A place taken from a train window, never asked about; a corner with candidates; a market owed a
+  // lookup; a named garden.
+  const trainView = place("window");
+  const corner = place("corner", { ...spotB, candidates: [station, cafe] });
+  const market = place("market", { ...spotC, lookUp: true });
+  const garden = place("garden", { ...spotD, name: "Garden", source: "search" });
+  const contents = trip(
+    [trainView, corner, market, garden],
+    [
+      log("w1", 9, { placeId: trainView.id }),
+      log("c1", 10, { placeId: corner.id }),
+      log("m1", 11, { placeId: market.id }),
+      log("g1", 12, { placeId: garden.id }),
+      log("w2", 15, { placeId: trainView.id }),
+    ],
+    [photo("w1", 9), photo("c1", 10), photo("m1", 11), photo("g1", 12), photo("w2", 15)],
+  );
+  const marked = (c: TripContents, id: string) => markNoNameNeeded(c, id as PlaceId);
+
+  describe("toBeNamed", () => {
+    it("is true for an unnamed place not marked, with candidates or without", () => {
+      expect(toBeNamed(trainView)).toBe(true);
+      expect(toBeNamed(corner)).toBe(true);
+      expect(toBeNamed(market)).toBe(true);
+    });
+
+    it("counts an empty name as none", () => {
+      expect(toBeNamed(place("blank", { name: "" }))).toBe(true);
+      expect(toBeNamed(place("blank", { name: "", noNameNeeded: true }))).toBe(false);
+    });
+
+    it("is false for an unnamed place the user said needs no name, whatever else it carries", () => {
+      expect(toBeNamed(place("x", { noNameNeeded: true }))).toBe(false);
+      expect(toBeNamed(place("x", { noNameNeeded: true, candidates: [station, cafe], lookUp: true }))).toBe(false);
+    });
+
+    it("is false for a named place, with a leftover mark or without", () => {
+      expect(toBeNamed(garden)).toBe(false);
+      expect(toBeNamed({ ...garden, noNameNeeded: true })).toBe(false);
+    });
+  });
+
+  describe("markNoNameNeeded", () => {
+    it("marks the place, keeping its point, source and candidates", () => {
+      expect(placeIn(marked(contents, "corner"), "corner")).toEqual({ ...corner, noNameNeeded: true });
+      expect(placeIn(marked(contents, "window"), "window")).toEqual({ ...trainView, noNameNeeded: true });
+    });
+
+    // "It drops any lookup the place was owed".
+    it("drops a lookup the place was owed, leaving no key behind", () => {
+      const after = placeIn(marked(contents, "market"), "market");
+      expect(after).toEqual({ id: market.id, tripId, ...spotC, source: "inferred", noNameNeeded: true });
+      expect(Object.keys(after ?? {})).not.toContain("lookUp");
+    });
+
+    // "the row leaves the list, for every log at the place".
+    it("takes the place off the list for every log at it, and leaves the other places on it", () => {
+      expect(ids(placesToName(contents))).toEqual(["window", "corner", "market"]);
+      expect(ids(placesToName(marked(contents, "window")))).toEqual(["corner", "market"]);
+    });
+
+    it("changes nothing else: every other place, log, photo and the trip as they were", () => {
+      const after = marked(contents, "corner");
+      expect(after.places.filter((p) => p.id !== corner.id)).toEqual(contents.places.filter((p) => p.id !== corner.id));
+      expect(after.logs).toEqual(contents.logs);
+      expect(after.photos).toEqual(contents.photos);
+      expect(after.trip).toEqual(contents.trip);
+    });
+
+    it("does not change the trip it is given", () => {
+      const copy = structuredClone(contents);
+      marked(contents, "market");
+      expect(contents).toEqual(copy);
+    });
+
+    it("marking twice is marking once", () => {
+      const once = marked(contents, "market");
+      expect(marked(once, "market")).toEqual(once);
+    });
+
+    it("refuses a place the trip does not have, and a named place", () => {
+      expect(() => marked(contents, "nowhere")).toThrow();
+      expect(() => marked(contents, "garden")).toThrow();
+    });
+  });
+
+  describe("clearNoNameNeeded", () => {
+    // The edit form's box: "Undo puts the place back on the list at once, with its candidates ...
+    // a place put back this way is owed no lookup".
+    it("puts the place back on the list with its candidates, owed no lookup", () => {
+      const back = clearNoNameNeeded(marked(contents, "corner"), corner.id);
+      expect(placeIn(back, "corner")).toEqual(corner);
+      expect(ids(placesToName(back))).toEqual(["window", "corner", "market"]);
+      const market2 = clearNoNameNeeded(marked(contents, "market"), market.id);
+      expect(placeIn(market2, "market")?.lookUp).toBeUndefined();
+      expect(ids(placesOwedLookup(market2))).toEqual([]);
+    });
+
+    // The note's Undo: "Undo puts the place back as it was ... and any lookup it was owed".
+    it("with the lookup to restore, puts the place back owed a lookup, as it was", () => {
+      const back = clearNoNameNeeded(marked(contents, "market"), market.id, { lookUp: true });
+      expect(placeIn(back, "market")).toEqual(market);
+      expect(ids(placesOwedLookup(back))).toEqual(["market"]);
+    });
+
+    it("leaves no key behind", () => {
+      const back = clearNoNameNeeded(marked(contents, "window"), trainView.id);
+      expect(Object.keys(placeIn(back, "window") ?? {})).not.toContain("noNameNeeded");
+    });
+
+    it("gives back the same trip for a place not marked", () => {
+      expect(clearNoNameNeeded(contents, trainView.id)).toBe(contents);
+      expect(clearNoNameNeeded(contents, trainView.id, { lookUp: true })).toBe(contents);
+    });
+
+    // A name given meanwhile stands: the place is named, so there is nothing to put back.
+    it("gives back the same trip for a place named by now, even carrying the mark", () => {
+      const named = { ...contents, places: contents.places.map((p) => (p.id === garden.id ? { ...p, noNameNeeded: true as const } : p)) };
+      expect(clearNoNameNeeded(named, garden.id, { lookUp: true })).toBe(named);
+    });
+
+    it("over any unnamed place: marking and then undoing with what it was owed gives it back exactly as it was", () => {
+      fc.assert(
+        fc.property(
+          fc.record({ lookUp: fc.boolean(), candidates: fc.constantFrom<"none" | "empty" | "some">("none", "empty", "some"), source: fc.constantFrom<Place["source"]>("inferred", "manual", "search") }),
+          (s) => {
+            const before = place("spot", {
+              source: s.source,
+              ...(s.lookUp ? { lookUp: true as const } : {}),
+              ...(s.candidates === "some" ? { candidates: [station, cafe] } : s.candidates === "empty" ? { candidates: [] } : {}),
+            });
+            const c = trip([before], [log("l", 10, { placeId: before.id })], [photo("l", 10)]);
+            const after = markNoNameNeeded(c, before.id);
+            expect(placesToName(after)).toEqual([]);
+            const undone = clearNoNameNeeded(after, before.id, before.lookUp === true ? { lookUp: true } : undefined);
+            expect(undone).toEqual(c);
+          },
+        ),
+      );
+    });
+  });
+
+  // "It drops any lookup the place was owed, and the app never looks it up again, on its own or
+  // with "Look up again", since it is no longer on the list"; trip-format.md: "such a place is not
+  // looked up, whatever else it carries".
+  describe("a marked place is not looked up", () => {
+    // As read from a file that carries both marks.
+    const both = trip(
+      [place("both", { lookUp: true, noNameNeeded: true }), place("plain", spotB)],
+      [log("b", 10, { placeId: "both" as PlaceId }), log("p", 11, { placeId: "plain" as PlaceId })],
+      [photo("b", 10), photo("p", 11)],
+    );
+
+    it("is not owed a lookup, even carrying the mark of one", () => {
+      expect(ids(placesOwedLookup(both))).toEqual([]);
+      expect(ids(placesOwedLookup(marked(contents, "market")))).toEqual([]);
+    });
+
+    it("is not looked up again, and 'Look up again' does not mark it", () => {
+      const c = marked(contents, "window");
+      expect(ids(placesToLookUpAgain(c))).toEqual(["market"]);
+      expect(placeIn(markToLookUpAgain(c), "window")).toEqual({ ...trainView, noNameNeeded: true });
+      expect(placeIn(markToLookUpAgain(c, new Set([trainView.id])), "window")).toEqual({ ...trainView, noNameNeeded: true });
+      expect(markToLookUpAgain(c, new Set([trainView.id]))).toBe(c);
+      expect(ids(placesToLookUpAgain(both))).toEqual(["plain"]);
+    });
+
+    // "Looking up names": a lookup "is applied to the trip as it is when the answer comes, so the
+    // user's edits meanwhile stand".
+    it("is left as it is by a lookup that answers for it, whatever it found", () => {
+      for (const found of [[station], [station, cafe], []]) {
+        const c = marked(contents, "market");
+        const after = applyLookups(c, new Map([[market.id, found]]));
+        expect(placeIn(after, "market")).toEqual(placeIn(c, "market"));
+      }
+    });
+
+    it("is not given to an assistant to name", () => {
+      expect(nameRows(marked(contents, "window")).map((r) => r.id)).toEqual(["corner", "market"]);
+    });
+  });
+
+  // "Naming the place, however it is named, ends the choice ... A name cleared later puts the
+  // place back on the list, as any cleared name does, since naming dropped the choice";
+  // trip-format.md: "dropped when the place is named or its name is cleared".
+  describe("naming ends the choice", () => {
+    const withMarkedCorner = () => marked(contents, "corner");
+
+    it("a chosen candidate names the place and drops the mark", () => {
+      const after = placeIn(nameFromCandidate(withMarkedCorner(), corner.id, cafe.providerId), "corner");
+      expect(after).toMatchObject({ name: "Fong Da Coffee" });
+      expect(Object.keys(after ?? {})).not.toContain("noNameNeeded");
+    });
+
+    it("a rename names the place and drops the mark", () => {
+      const after = placeIn(renamePlace(withMarkedCorner(), corner.id, "Corner café"), "corner");
+      expect(after).toMatchObject({ name: "Corner café" });
+      expect(Object.keys(after ?? {})).not.toContain("noNameNeeded");
+    });
+
+    it("an assistant's name names the place and drops the mark", () => {
+      const after = placeIn(applyNames(withMarkedCorner(), [{ place: corner.id, name: "Corner café" }]), "corner");
+      expect(after).toMatchObject({ name: "Corner café" });
+      expect(Object.keys(after ?? {})).not.toContain("noNameNeeded");
+    });
+
+    it("a name cleared after naming puts the place back on the list", () => {
+      const renamed = renamePlace(withMarkedCorner(), corner.id, "Corner café");
+      const cleared = renamePlace(renamed, corner.id, "");
+      expect(ids(placesToName(cleared))).toContain("corner");
+      expect(placeIn(cleared, "corner")?.noNameNeeded).toBeUndefined();
+    });
+  });
+
+  // "The choice is about the place, not its photos: photos that come to it later, from an import,
+  // a merge of logs or a log moved there, stay off the list with it".
+  describe("photos that come to a marked place later", () => {
+    const reading = (hash: string, hour: number, spot: { lat: number; lng: number }): PhotoReading => ({
+      contentHash: hash.repeat(64),
+      capturedAt: { year: 2026, month: 10, day: 1, hour, minute: 0, second: 0 },
+      offset: plus8,
+      coords: { kind: "present", ...spot },
+      modifiedAt: 0,
+    });
+
+    it("from an import, leave it off the list and marked", () => {
+      const before = importPhotos(trip([], [], []), [reading("a", 10, spotA)], 1_000).contents;
+      const placeId = before.places[0]?.id;
+      if (placeId === undefined) throw new Error("the import made no place");
+      const dismissed = markNoNameNeeded(before, placeId);
+      const after = importPhotos(dismissed, [reading("b", 17, spotA)], 2_000).contents;
+      expect(after.places).toHaveLength(1);
+      expect(after.photos).toHaveLength(2);
+      expect(after.places[0]?.noNameNeeded).toBe(true);
+      expect(placesToName(after)).toEqual([]);
+    });
+
+    it("from a log moved there, leave it off the list and marked", () => {
+      const c = marked(contents, "window");
+      const moved = editLog(c, { logId: "c1" as LogId, time: { kind: "kept" }, place: { kind: "existing", id: trainView.id }, moves: [] }, { newPlace: () => "np" as PlaceId, newLog: () => "nl" as LogId }, 9_000);
+      expect(ids(placesToName(moved))).not.toContain("window");
+      expect(placeIn(moved, "window")?.noNameNeeded).toBe(true);
+    });
+
+    it("from a merge of logs, leave it off the list and marked", () => {
+      const c = marked(contents, "window");
+      const { contents: merged } = mergeLogs(c, ["w1" as LogId, "c1" as LogId], trainView.id);
+      expect(ids(placesToName(merged))).not.toContain("window");
+      expect(placeIn(merged, "window")?.noNameNeeded).toBe(true);
+    });
+  });
+
+  it("over any trip: lists exactly the unnamed, unmarked places with an untitled log holding photos, and no marked place is owed or looked up again", () => {
+    const spotsOf = [spotA, spotB, spotC, spotD];
+    const arbitraryPlace = fc.record({
+      name: fc.option(fc.constantFrom("", "Our hotel"), { nil: undefined }),
+      lookUp: fc.boolean(),
+      noNameNeeded: fc.boolean(),
+      withCandidates: fc.boolean(),
+    });
+    fc.assert(
+      fc.property(
+        fc.array(arbitraryPlace, { minLength: 1, maxLength: 4 }),
+        fc.array(fc.record({ at: fc.nat(3), hour: fc.integer({ min: 6, max: 22 }), photos: fc.nat(2), titled: fc.boolean() }), { maxLength: 6 }),
+        (placeSpecs, logSpecs) => {
+          const places = placeSpecs.map((s, i) =>
+            place(`p${String(i)}`, {
+              ...spotsOf[i],
+              ...(s.name === undefined ? {} : { name: s.name }),
+              ...(s.lookUp ? { lookUp: true as const } : {}),
+              ...(s.noNameNeeded ? { noNameNeeded: true as const } : {}),
+              ...(s.withCandidates ? { candidates: [station, cafe] } : {}),
+            }),
+          );
+          const logs = logSpecs.map((s, i) => {
+            const at = places[s.at % places.length];
+            return log(`l${String(i)}`, s.hour, { ...(at ? { placeId: at.id } : {}), ...(s.titled ? { title: "A title" } : {}) });
+          });
+          const photos = logSpecs.flatMap((s, i) => Array.from({ length: s.photos }, () => photo(`l${String(i)}`, s.hour)));
+          const c = trip(places, logs, photos);
+          const counting = new Set(logs.filter((l, i) => (logSpecs[i]?.photos ?? 0) > 0 && l.title === undefined).map((l) => l.placeId));
+          const expected = places.filter((p) => (p.name ?? "") === "" && p.noNameNeeded !== true && counting.has(p.id)).map((p) => p.id).sort();
+          expect([...ids(placesToName(c))].sort()).toEqual(expected);
+          for (const p of placesToName(c)) expect(toBeNamed(p)).toBe(true);
+          const markedIds = places.filter((p) => p.noNameNeeded === true).map((p) => p.id);
+          for (const p of [...placesOwedLookup(c), ...placesToLookUpAgain(c)]) expect(markedIds).not.toContain(p.id);
+          for (const p of markToLookUpAgain(c).places) if (p.noNameNeeded === true) expect(p).toEqual(placeIn(c, p.id));
         },
       ),
     );

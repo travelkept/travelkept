@@ -7,7 +7,7 @@
  * has other work running, and each ask's answer is applied to the trip as it is by then.
  */
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { applyLookups, placesOwedLookup, type Place, type PoiCandidate, type TripContents } from "../domain";
+import { applyLookups, placesOwedLookup, type Place, type PlaceId, type PoiCandidate, type TripContents } from "../domain";
 import type { PointsOfInterest } from "../providers";
 import type { TripStore } from "../storage";
 import { errorReport, type ErrorReport } from "./ErrorNotice";
@@ -37,7 +37,7 @@ export interface LookupDeps {
   onError: (report: ErrorReport) => void;
 }
 
-type Phase = { kind: "idle" } | { kind: "looking"; places: number } | { kind: "waiting"; why: "busy" | "timeout" | "failed"; found: number; at: number } | { kind: "offline" };
+type Phase = { kind: "idle" } | { kind: "looking" } | { kind: "waiting"; why: "busy" | "timeout" | "failed"; found: number; at: number } | { kind: "offline" };
 
 interface Controls {
   lookAgain: () => void;
@@ -111,60 +111,65 @@ export function useNameLookup(deps: LookupDeps, contents: TripContents): { statu
     };
 
     const attempt = async () => {
-      await idle();
-      if (closed()) return;
-      const all = owed();
-      if (all.length === 0) {
-        finish();
-        return;
-      }
-      if (!d.current.services.isOnline()) {
-        clearTimeout(timer);
-        setPhase({ kind: "offline" });
-        return;
-      }
-      setPhase({ kind: "looking", places: all.length });
-      for (let i = 0; i < all.length; i += PLACES_PER_ASK) {
-        // Whatever was named meanwhile is not asked about.
-        const stillOwed = new Set(owed().map((p) => p.id));
-        const places = all.slice(i, i + PLACES_PER_ASK).filter((p) => stillOwed.has(p.id));
-        if (places.length === 0) continue;
-        let answers: PoiCandidate[][];
-        try {
-          answers = await d.current.services.pointsOfInterest.nearEach(places.map((p) => ({ lat: p.lat, lng: p.lng })), { language: d.current.services.language }, signal);
-        } catch (error) {
-          if (closed()) return;
-          // A network lost while the ask was out is no failure of the service: wait for it to come back.
-          if (!d.current.services.isOnline()) {
-            clearTimeout(timer);
-            setPhase({ kind: "offline" });
-            return;
-          }
-          const stopped = whyStopped(error);
-          if ("busy" in stopped) {
-            waitThenLook(stopped.busy);
-            return;
-          }
-          // Said once for the schedule, in plain words, with the service's own words a click away.
-          if (!said) {
-            said = true;
-            d.current.onError(errorReport("Couldn't look up names", error, `Couldn't look up names: ${lookupTrouble(error)}.`));
-          }
-          waitThenLook("failed");
-          return;
-        }
+      // The places asked about in this run: a place owed since the run began (an Undo, a point saved
+      // meanwhile) is asked in the same run, but never one twice, so a run always ends.
+      const asked = new Set<PlaceId>();
+      for (;;) {
         await idle();
         if (closed()) return;
-        try {
-          found += await apply(places, answers);
-        } catch (error) {
-          d.current.onError(errorReport("Couldn't save the names", error));
-          said = true;
-          waitThenLook("failed");
+        const all = owed().filter((p) => !asked.has(p.id));
+        if (all.length === 0) {
+          finish();
           return;
         }
+        if (!d.current.services.isOnline()) {
+          clearTimeout(timer);
+          setPhase({ kind: "offline" });
+          return;
+        }
+        setPhase({ kind: "looking" });
+        for (const p of all) asked.add(p.id);
+        for (let i = 0; i < all.length; i += PLACES_PER_ASK) {
+          // Whatever was named meanwhile is not asked about.
+          const stillOwed = new Set(owed().map((p) => p.id));
+          const places = all.slice(i, i + PLACES_PER_ASK).filter((p) => stillOwed.has(p.id));
+          if (places.length === 0) continue;
+          let answers: PoiCandidate[][];
+          try {
+            answers = await d.current.services.pointsOfInterest.nearEach(places.map((p) => ({ lat: p.lat, lng: p.lng })), { language: d.current.services.language }, signal);
+          } catch (error) {
+            if (closed()) return;
+            // A network lost while the ask was out is no failure of the service: wait for it to come back.
+            if (!d.current.services.isOnline()) {
+              clearTimeout(timer);
+              setPhase({ kind: "offline" });
+              return;
+            }
+            const stopped = whyStopped(error);
+            if ("busy" in stopped) {
+              waitThenLook(stopped.busy);
+              return;
+            }
+            // Said once for the schedule, in plain words, with the service's own words a click away.
+            if (!said) {
+              said = true;
+              d.current.onError(errorReport("Couldn't look up names", error, `Couldn't look up names: ${lookupTrouble(error)}.`));
+            }
+            waitThenLook("failed");
+            return;
+          }
+          await idle();
+          if (closed()) return;
+          try {
+            found += await apply(places, answers);
+          } catch (error) {
+            d.current.onError(errorReport("Couldn't save the names", error));
+            said = true;
+            waitThenLook("failed");
+            return;
+          }
+        }
       }
-      finish();
     };
 
     const run = async () => {
@@ -221,7 +226,9 @@ export function useNameLookup(deps: LookupDeps, contents: TripContents): { statu
 
   const left = placesOwedLookup(contents).length;
   // Nothing owed is nothing to say, whatever the schedule last said: the user may have named the rest.
-  const status: LookupStatus = left === 0 || phase.kind === "idle" ? { kind: "idle" } : phase.kind === "waiting" ? { ...phase, left } : phase;
+  // While looking, the bar counts the places owed now, the rows that say "Looking up": one dismissed or
+  // named meanwhile leaves the count, and one put back joins it.
+  const status: LookupStatus = left === 0 || phase.kind === "idle" ? { kind: "idle" } : phase.kind === "waiting" ? { ...phase, left } : phase.kind === "looking" ? { kind: "looking", places: left } : phase;
   return {
     status,
     foundNote,
