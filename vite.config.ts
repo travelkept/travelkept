@@ -11,6 +11,9 @@ export default defineConfig({
     // every copy of the build.
     license: { fileName: "licenses.md" },
   },
+  // Workers as modules, so the HEIC decoder loads on demand in the photo worker too: the default
+  // worker format would fold a dynamic import into the worker's one file.
+  worker: { format: "es" },
   plugins: [
     react(),
     // The service worker that keeps every file of the build for offline use (spec/platform.md,

@@ -40,3 +40,10 @@ What the app should do is in [`spec/`](spec/README.md); how to work on it is in
 
 [MIT](LICENSE). Forks are welcome; if you publish your own copy, please give it
 a different name and icon so people don't mistake it for this one.
+
+The HEIC decoder ([libheif](https://github.com/strukturag/libheif) with libde265, built for the
+browser by [libheif-js](https://github.com/catdad-experiments/libheif-js) 1.23.7, which is libheif
+1.23) is LGPL-3.0. It ships
+unmodified as its own files, loaded only when needed, so it can be replaced; its licence and every
+other bundled package's are listed in `licenses.md` in each build, and its source is at those
+links.

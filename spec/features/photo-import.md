@@ -41,8 +41,9 @@ Import starts from the trip's add menu, or the empty trip's "Import photos" ([ti
   it, however deep.
 - **Files that are not photos** (a folder's videos, sidecar files, notes) are skipped, and the
   summary says how many. A file is a photo when the browser calls it an image, or its signature
-  names an image format: JPEG, PNG, WebP, GIF, AVIF or BMP, which the browser opens, or HEIC or
-  TIFF, which are "not supported yet" ("When something fails"). This is decided from the file's
+  names an image format: JPEG, PNG, WebP, GIF, AVIF or BMP, which the browser opens, HEIC (HEIF),
+  which the app opens itself where the browser cannot ("Reading metadata"), or TIFF, which is "not
+  supported yet" ("When something fails"). This is decided from the file's
   type and first bytes, so a video is skipped without being read. A folder that cannot be read
   shows its error, and what was read from the rest still imports.
 - A drop does nothing, and the screen shows no "Drop photos to import", while the trip has work
@@ -77,11 +78,25 @@ metadata"). The app reads what it can and shows the user what it found.
   limits").
 - Time zone comes from the metadata's offset when present, else from the coordinates, else from
   the trip's home zone ([concepts.md](../concepts.md), "Time").
-- Formats the browser cannot display are converted to one it can for the stored copy. The
-  metadata is read from the original before conversion. Until conversion exists, such photos
-  are not imported and are named in the import's summary, never dropped silently
-  ([open-questions.md](../open-questions.md), "Converting photos the browser cannot open"). Whether
-  a photo can be opened is found by trying, never by checking the browser.
+- Whether a photo can be opened is found by trying, never by checking the browser.
+- **HEIC (HEIF)**, the format iPhones save photos in, is imported like any other photo. Where the
+  browser opens it, as Safari does, the browser's own decoder is used. Elsewhere the app decodes
+  it on the device with a decoder that is part of the app, loaded only when an import (or adding
+  a photo to a log) meets a HEIC the browser could not open, so an import of JPEGs never loads
+  it. It is one of the app's own files, kept for offline use like the rest ([platform.md](../platform.md),
+  "Working offline"), and never fetched from anywhere else; the photo never leaves the device.
+  - Its capture time, zone offset, coordinates and camera are read from the HEIC's own metadata,
+    as for a JPEG, so placing, visits and the to-do list treat it the same.
+  - It is turned upright by the rotation the HEIC itself records, once: an iPhone also writes the
+    same turn as an orientation in its metadata, which is not applied a second time.
+  - Its stored copy is a JPEG, as for every photo, and its hash is that of the HEIC file the user
+    imported, so importing the same HEIC again is a duplicate ([trip-format.md](../trip-format.md),
+    "Layout").
+- TIFF is not imported yet and is named in the import's summary, never dropped silently
+  ([open-questions.md](../open-questions.md), "Converting photos the browser cannot open"). A
+  camera's raw file built on TIFF (such as NEF, CR2, ARW or DNG) starts as a TIFF does, so it is
+  named as TIFF; another raw file is skipped and counted as not a photo, unless the browser
+  calls it an image ("Choosing photos"), when it "could not be read" ("When something fails").
 - The stored copy is at most 2048 pixels on its long edge, turned upright, as JPEG
   ([trip-format.md](../trip-format.md), "Layout").
 
@@ -693,9 +708,10 @@ one camera's photos at once, by a fixed amount, and suggests the amount from the
 
 ## When something fails
 
-- **A photo that cannot be read** does not stop the import. If it is in a format the browser
-  cannot open (its file signature names one, such as HEIC or TIFF), it is "not supported yet";
-  anything else, such as a damaged JPEG, is "could not be read", with the error a click away
+- **A photo that cannot be read** does not stop the import. If the browser cannot open it and its
+  file signature names TIFF, it is "not supported yet"; anything else, such as a damaged JPEG, or
+  a HEIC that neither the browser nor the app's decoder can read, or whose decoder did not load
+  (such as in a browser that cannot run it), is "could not be read", with the error a click away
   ([implementation-guidelines.md](../implementation-guidelines.md), "Errors"). Either way the
   summary names it and the rest import.
 - **Saving that fails** stops the import and shows the error. Reduced copies are written before
@@ -739,7 +755,7 @@ is kept as well is the user's choice, from two modes:
 - **Compressed once.** An original is compressed a single time, from the file the user imported.
   It is never recompressed from an already compressed copy, since every lossy pass loses more.
 - **Formats the exact mode cannot shrink.** When the original is not in a format that can be
-  recompressed without loss, the exact mode keeps the file unchanged.
+  recompressed without loss, such as HEIC, the exact mode keeps the file unchanged.
 - **The space cost is shown before it is spent.** Choosing a mode shows an estimate for the trip's
   photos against the space left in the user's storage.
 - **Getting the original back.** A photo kept in the exact mode can be downloaded as the
