@@ -109,3 +109,9 @@ Times are the backbone of the timeline, and the messiest input the app receives.
 - Logs already in a trip are never merged on their own; the user merges logs one after another
   by hand, choosing which place the merged log keeps when they were at more than one, and the merged log counts as one whose photos the user moved
   ([timeline.md](features/timeline.md), "Merging logs").
+- Logs and photos leave a trip only when the user merges or deletes logs, after a confirmation, or
+  removes photos in a log's edit form and saves ([timeline.md](features/timeline.md), "Deleting
+  logs", "Editing a log"), or when an import or a clock correction leaves a log an import made
+  with no photos ([photo-import.md](features/photo-import.md), "Later imports fill in, never undo").
+  A deleted photo is not remembered by imports: importing it again adds it as new. Deletion
+  records for sync are open ([open-questions.md](open-questions.md), "More of merging logs").

@@ -714,7 +714,8 @@ one camera's photos at once, by a fixed amount, and suggests the amount from the
 Importing the same photo twice keeps one copy of it, not two. A photo is the same if its content
 matches a photo already in the trip, so re-running an import after adding a few photos is safe.
 Adding such a photo to a log by hand moves it there instead ([timeline.md](timeline.md), "Editing
-a log").
+a log"). A photo the user deleted is not in the trip any more, so importing it again adds it as a
+new photo ([timeline.md](timeline.md), "Deleting logs").
 
 ## Keeping originals
 

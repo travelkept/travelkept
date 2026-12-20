@@ -34,6 +34,15 @@ One folder per trip:
   copies; the user's own photo stays wherever they keep it, untouched. Renaming moves no data, in Drive or
   on the device. If a rename is interrupted, the hash still finds the files and the app corrects
   the name the next time it opens the trip.
+- **Deleting photos.** When the user deletes logs, or removes photos in a log's edit form
+  ([timeline.md](features/timeline.md), "Deleting logs"), `trip.json` is saved first without
+  them, then their files are removed. A removal that fails, or a stop between the two, leaves
+  files no record names, which are ignored, as an interrupted replace leaves them ("Where the
+  folders live"), and never exported. Only files whose hash no photo in the saved `trip.json`
+  has are removed, so a photo imported again meanwhile keeps its file; the delete is work running
+  on the trip until its files are removed. Nothing in the folder records that a photo was deleted;
+  deletion records for sync are open ([open-questions.md](open-questions.md), "More of merging
+  logs").
 - **The reduced copy carries its own metadata.** It is JPEG, the format every browser and image
   viewer opens, with the photo's time, zone offset and coordinates written into it as the photo's
   own metadata. A photo copied out of the folder, or a folder without its `trip.json`, still says
@@ -120,7 +129,8 @@ The fields follow [concepts.md](concepts.md); the code's types are the precise d
   move to another device or browser, with no Drive ([trips.md](features/trips.md), "Exporting a
   trip"). Keeping trips safe from a lost device is Drive's job, not this.
   - The archive is a zip holding one folder, named by the trip's identifier, with the trip's
-    files exactly as the device keeps them. Entries are stored, not compressed, since JPEG does
+    files as the device keeps them, but only the photo files a record in `trip.json` names: a
+    file left by a delete or a replace that stopped halfway is not taken. Entries are stored, not compressed, since JPEG does
     not shrink. Any computer opens it without the app.
   - Importing reads any zip of that folder, compressed or not, so a user may unzip one, look, and
     zip the folder again with any tool. A `\` in an entry's path is read as `/`, as some
