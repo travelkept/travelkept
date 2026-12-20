@@ -71,6 +71,7 @@ test("Rename opens a text input under the field holding the place's name, with O
   const nameBox = await rectOf(formPlace(form).getByText("Temple", { exact: true }));
   expect((await rectOf(renameInput(form))).y, "under the field").toBeGreaterThanOrEqual(nameBox.y + nameBox.height - 0.5);
   await expect(saveButton(form), "the form stays open").toBeVisible();
+  await shot(page, "place-section-rename.png");
 });
 
 test("Rename's hint says '1 log' for a place with one log", async ({ page }) => {
