@@ -1,7 +1,9 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { storeTrip, type StoredTripJson } from "./card-helpers";
 import { editTrip, openEdit, openEditTrip, openTodo, saved, shot, type EditTrip } from "./edit-helpers";
-import { chooseImport, expectAddingWaits, fixturePaths, holdReads, installReadGate, releaseReads } from "./import-helpers";
+import { holdWrites, installWriteGate, releaseWrites } from "./add-place-helpers";
+import { chooseImport, expectAddingWaits, fixturePaths, holdReads, installReadGate, releaseReads, savedTrip } from "./import-helpers";
+import { busyFailure, expectAsks, poiFromStart, setPoi } from "./poi-helpers";
 import { choose, expectMenuItemOffered, expectMenuItemWaits, installSaveControl, menuItem, openMergeTrip, startHeldExport, tripMenu } from "./merge-helpers";
 
 // Renaming a trip: spec/features/trips.md, "Renaming a trip" (in the trip menu and the row menu,
@@ -179,6 +181,9 @@ test("a save that fails says so and leaves the trip as it was saved", async ({ p
 
   const notice = page.getByRole("alert");
   await expect(notice).toContainText("Couldn't rename the trip");
+  await expect(dialog(page)).toBeVisible();
+  await expect(title(page, oldName)).toBeVisible();
+  await expect(title(page, newName)).toHaveCount(0);
   await page.evaluate(() => Object.assign(window, { failSaving: false }));
   await expectUnchanged(page);
   await page.reload();
@@ -237,6 +242,48 @@ test("Rename trip waits while logs are being chosen to merge", async ({ page }) 
   await expectMenuItemOffered(page, renameItem(page));
   await choose(page, "y10");
   await expectMenuItemWaits(page, renameItem(page));
+});
+
+// "Save waits while such work runs, so a save never overwrites the work's": here the work is a
+// background name lookup (spec/features/photo-import.md, "Name places", "When it looks") whose
+// retry comes and is saved while the dialog is open. The staging follows both-lookup-names.spec.ts.
+const lane = { id: "lane", lat: 31.20803, lng: 121.46417, source: "inferred", lookUp: true };
+const laneTime = { instant: "2026-12-03T01:00:00Z", zone: "+08:00", zoneSource: "metadata" };
+const laneTrip: StoredTripJson = {
+  schemaVersion: 1,
+  trip: { id: "shanghai-rename", name: "Shanghai walk", homeZone: "Asia/Shanghai" },
+  places: [lane],
+  logs: [{ id: "lane-log", time: laneTime, createdAt: "2026-12-05T01:00:00Z", placeId: "lane" }],
+  photos: [{ id: "lane-photo", logId: "lane-log", contentHash: "7".repeat(12).padEnd(64, "d"), time: laneTime, timeSource: "metadata", coords: { kind: "present", lat: lane.lat, lng: lane.lng } }],
+};
+const tianzifang = { name: "Tianzifang", tag: "tourism=attraction", distanceMeters: 12, providerId: "osm:W3001" };
+
+test("Save waits while a name lookup that came after the dialog opened is being saved", async ({ page }) => {
+  await page.clock.install();
+  await installWriteGate(page);
+  await poiFromStart(page, { fail: busyFailure });
+  await storeTrip(page, laneTrip, { "lane-photo": "gps-and-zone.jpg" });
+  await expectAsks(page, 1);
+
+  await openRename(page);
+  await nameField(page).fill(newName);
+  await expect(saveButton(page)).toBeEnabled();
+
+  await setPoi(page, { byPoint: [{ at: lane, found: [tianzifang] }] });
+  await holdWrites(page);
+  await page.clock.fastForward(61_000);
+  await expectAsks(page, 2);
+  await expect(saveButton(page)).toBeDisabled();
+  await page.waitForTimeout(500);
+  await expect(saveButton(page), "still waiting while the lookup's save is held").toBeDisabled();
+
+  await releaseWrites(page);
+  await expect(saveButton(page)).toBeEnabled();
+  await saveButton(page).click();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(title(page, newName)).toBeVisible();
+  await expect.poll(async () => (await savedTrip(page)).tripJson.trip.name).toBe(newName);
+  expect((await savedTrip(page)).tripJson.places.find((p) => p.id === "lane")?.name).toBe("Tianzifang");
 });
 
 // "Never cutting off work": Reload waits while a trip is being renamed.
@@ -399,6 +446,24 @@ test("a row's Rename trip waits while the trip's photos are being imported", asy
   });
   await openRowMenu(page, "Lisbon");
   await expect(renameItem(page)).toBeEnabled({ timeout: 30_000 });
+});
+
+// "A save that fails says so and leaves the trip as it was saved", from a row too.
+test("a save that fails from a row says so and leaves the trip as it was saved", async ({ page }) => {
+  await installSaveControl(page);
+  await seedList(page, [lisbon, porto, kyoto]);
+  await openRowMenu(page, "Porto");
+  await renameItem(page).click();
+  await nameField(page).fill("Algarve");
+  await page.evaluate(() => Object.assign(window, { failSaving: true }));
+  await saveButton(page).click();
+
+  await expect(page.getByRole("alert")).toContainText("Couldn't rename the trip");
+  await expect(dialog(page)).toBeVisible();
+  await expect(row(page, "Porto")).toBeVisible();
+  await expect(row(page, "Algarve")).toHaveCount(0);
+  await page.evaluate(() => Object.assign(window, { failSaving: false }));
+  expect(await storedJson(page, "porto")).toEqual(porto);
 });
 
 // "It is not offered for a trip that cannot be read, since the app never rewrites a file it cannot read."
