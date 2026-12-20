@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { logById } from "./card-helpers";
-import { cancelButton, descriptionField, openEdit, openEditTrip, pickBar, pickCancel, pickPoint, placeButton, save, saveButton, savedLog, shot, timeField } from "./edit-helpers";
+import { cancelButton, descriptionField, openEdit, openEditTrip, pickBar, pickCancel, pickPoint, formPlace, placeButton, save, saveButton, savedLog, shot, timeField } from "./edit-helpers";
 import { bareMapPoint, mapArea } from "./map-helpers";
 import { coordinates, tapAt } from "./pick-helpers";
 
@@ -42,7 +42,7 @@ test("the sheet hides while a point is picked and comes back with the form as it
   await expect(sheet(page, "Note")).toBeVisible();
   await expect(descriptionField(form)).toHaveValue("Typed before picking");
   await expect(timeField(form)).toHaveValue("14:55");
-  await expect(placeButton(form)).toContainText(coordinates);
+  await expect(formPlace(form)).toContainText(coordinates);
   await save(form);
   await expect(logById(page, "burst")).toContainText(coordinates);
   await expect.poll(async () => (await savedLog(page, "burst"))?.description).toBe("Typed before picking");
@@ -59,7 +59,7 @@ test("Cancel while picking brings the sheet back with the form as it was", async
   await pickCancel(page).click();
 
   await expect(sheet(page, "Temple")).toBeVisible();
-  await expect(placeButton(form)).toContainText("Temple");
+  await expect(formPlace(form)).toContainText("Temple");
   await expect(descriptionField(form)).toHaveValue("Kept through a cancelled pick");
 });
 

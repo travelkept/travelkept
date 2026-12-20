@@ -133,3 +133,24 @@ describe("the draft's title", () => {
     expect(savedFrom({ ...startDraft(titled), description: "Red line" }, titled, titledTrip)?.title).toBe("捷運上");
   });
 });
+
+// "Renaming the place" and "To do" (spec/features/timeline.md, "Editing a log"): a name typed and
+// not confirmed with OK is not lost to Save.
+describe("a name typed for the place and not confirmed", () => {
+  it("in the box is a change of the form, and Save applies it as OK would", () => {
+    const draft = { ...startDraft(log), boxText: "  Longshan  " };
+    expect(hasChanges(draft, log)).toBe(true);
+    expect(hasChanges({ ...draft, boxText: "   " }, log)).toBe(false);
+    expect(logEditOf(draft, log)?.placeName).toEqual({ name: "Longshan" });
+  });
+
+  it("in Rename's open input is applied by Save, and a blank one leaves the place unnamed", () => {
+    expect(logEditOf({ ...startDraft(log), renaming: " Longshan " }, log)?.placeName).toEqual({ name: "Longshan" });
+    expect(logEditOf({ ...startDraft(log), renaming: " " }, log)?.placeName).toEqual({ name: undefined });
+  });
+
+  it("is dropped with the place when another place is chosen", () => {
+    const moved = withPlace({ ...startDraft(log), boxText: "Longshan", renaming: "x" }, { kind: "existing", id: temple.id });
+    expect(moved).toMatchObject({ boxText: "", renaming: undefined });
+  });
+});

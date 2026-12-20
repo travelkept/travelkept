@@ -452,11 +452,11 @@ in maps" ("Name places"), which only opens a link and changes nothing in the tri
     - The read-only view and the demo show no button. While the trip has other work running it
       waits, as every action does. When the marks cannot be saved, the error says so, nothing is
       asked and the button stays.
-  - "Type a name" opens, in the list's place, the edit form of the row's first visit, where "Rename
-    <place>" names it ([timeline.md](timeline.md), "Editing a log").
+  - "Type a name" opens, in the list's place, the edit form of the row's first visit, where the "To do" box's own "Type a
+    name", or the place's Rename when the log has a title of its own, names it ([timeline.md](timeline.md), "Editing a log").
   - **In the edit form** (the user's decision, December 2026, from a prototype). The edit form of
-    a log that counts for a row of this group shows the row's state in a "To do" box under the
-    place, so a place can be named from the log as well as from the list ([timeline.md](timeline.md),
+    a log that counts for a row of this group shows the row's state in a "To do" box in the
+    place field's place, so a place can be named from the log as well as from the list ([timeline.md](timeline.md),
     "Editing a log").
   - "Open in maps", beside "Type a name" on every row, with candidates or without, opens the
     place's point in a map app, where the user reads what is there and comes back to "Type a

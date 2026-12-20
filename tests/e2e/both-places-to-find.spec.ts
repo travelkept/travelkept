@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { addButton, answerSearches, failSearches, openAddPlace, panel, pasteIntoField, placeField, preview } from "./add-place-helpers";
 import { logById, storeTrip } from "./card-helpers";
-import { backToTrip, choice, chooser, editButton, expectButtonsOnOwnLine, onPhone, openEdit, openTodo, placeButton, save, saved, savedLog, shot, todoButton, todoHeading, type EditLog } from "./edit-helpers";
+import { backToTrip, choice, chooser, editButton, expectButtonsOnOwnLine, onPhone, openEdit, openTodo, formPlace, placeButton, renameButton, save, saved, savedLog, shot, todoButton, todoHeading, type EditLog } from "./edit-helpers";
 import { addControl, expectAddingWaits, holdReads, installReadGate, releaseReads } from "./import-helpers";
 import { isPhone, mapArea, pin, settledCentre } from "./map-helpers";
 import { dragBy } from "./pick-helpers";
@@ -747,8 +747,11 @@ test("'Give it a place' on a row places every log of the row and takes the row o
 test("the edit form shows the place to find, and giving the log a place there takes it off the list", async ({ page }) => {
   await openFindTrip(page);
   const form = await openEdit(page, "stall", "Tofu stall");
-  await expect(placeButton(form)).toContainText("Tofu stall");
-  await expect(placeButton(form)).toContainText(noPoint);
+  await expect(formPlace(form)).toContainText("Tofu stall");
+  await expect(formPlace(form)).toContainText(noPoint);
+  // timeline.md, "Editing a log", "Place": Rename only for a place on the map; Move for any.
+  await expect(renameButton(form)).toHaveCount(0);
+  await expect(placeButton(form)).toHaveText("Move");
   await shot(page, "places-to-find-edit-form.png");
   await placeButton(form).click();
   await choice(page, "Arashiyama Station").click();

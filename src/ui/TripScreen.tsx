@@ -648,6 +648,12 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
   const boxPlace = editing && editingCard && edit?.todo && editing.draft.place.kind === "kept" && editing.draft.placeName === undefined && countsForNaming(editingCard.entry.log, editingCard.photos.length > 0)
     ? placesToName(edit.contents).find((p) => p.id === editingCard.entry.log.placeId)
     : undefined;
+  // A name typed in the box goes with the box: once a candidate or a lookup names the place, Save
+  // must not rename it to text no longer shown (spec/features/timeline.md, "Editing a log", "To do").
+  const boxGone = editing !== undefined && boxPlace === undefined && editing.draft.boxText !== "";
+  useEffect(() => {
+    if (boxGone) updateDraft((d) => ({ ...d, boxText: "" }));
+  }, [boxGone, updateDraft]);
   const seeAll = () => {
     if (savingNow.current) return;
     if (hasChanges()) {

@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { logById, mainPhoto, viewer } from "./card-helpers";
 import { kyotoAndTokyo } from "./add-place-helpers";
 import { dropFiles } from "./drop-helpers";
-import { cancelButton, chooser, descriptionField, editButton, editTrip, openEdit, openEditTrip, pickBar, pickPoint, placeButton, save, saveButton, savedLog } from "./edit-helpers";
+import { cancelButton, chooser, descriptionField, editButton, editTrip, openEdit, openEditTrip, pickBar, pickPoint, formPlace, placeButton, save, saveButton, savedLog } from "./edit-helpers";
 import { holdDecodes, installDecodeGate, releaseDecodes } from "./import-helpers";
 import { mapArea, openStoredTrip } from "./map-helpers";
 
@@ -297,7 +297,7 @@ test("stops picking a point on back, keeping the form and its values", async ({ 
   await expect(discardDialog(page)).toHaveCount(0);
   if (onPhone()) await expect(sheet(page)).toBeVisible();
   await expect(saveButton(form)).toBeVisible();
-  await expect(placeButton(form)).toContainText("Temple");
+  await expect(formPlace(form)).toContainText("Temple");
   await expect(descriptionField(form)).toHaveValue("Kept through back while picking");
   await expect(tripHeading(page)).toBeVisible();
 });

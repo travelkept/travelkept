@@ -1,7 +1,7 @@
 import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { installWriteGate, holdWrites, releaseWrites } from "./add-place-helpers";
 import { logById, storeTrip, type StoredTripJson } from "./card-helpers";
-import { backToTrip, onPhone, openTodo, renameTo, todoButton } from "./edit-helpers";
+import { backToTrip, nameInBox, onPhone, openTodo, renameTo, todoButton } from "./edit-helpers";
 import { chooseImport, fixturePaths, holdReads, installReadGate, releaseReads, savedTrip, spots } from "./import-helpers";
 import { mapArea } from "./map-helpers";
 import {
@@ -530,7 +530,7 @@ test("while a lookup's answer is being saved, the list's other actions wait unti
 
 // "it is applied to the trip as it is when the answer comes, so the user's edits meanwhile stand";
 // "The mark ... clears once ... the place gets a name"; "Type a name" opens the first log's edit
-// form, where "Rename <place>" names it.
+// form, where the "To do" box's own "Type a name" names it.
 test("a place the user names by 'Type a name' while its ask is out keeps the user's name when the answer comes", async ({ page }) => {
   await page.clock.install();
   await poiFromStart(page, { fail: busyFailure });
@@ -547,8 +547,7 @@ test("a place the user names by 'Type a name' while its ask is out keeps the use
   await page.clock.pauseAt(await page.evaluate(() => Date.now() + 10));
   await typeAName(laneRow(page)).click();
   const form = formOf(page, "lane-log");
-  await form.getByRole("button", { name: /^Rename / }).click();
-  await renameTo(page, "Lane Teahouse");
+  await nameInBox(form, "Lane Teahouse");
   await form.getByRole("button", { name: "Save", exact: true }).click();
   await expect(form.getByRole("button", { name: "Save", exact: true })).toHaveCount(0);
   await expect.poll(async () => (await savedPlace(page, "lane"))?.name).toBe("Lane Teahouse");

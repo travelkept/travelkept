@@ -12,14 +12,22 @@
 //   the log's zone) and "Description" (a text area). Under the time, one line: "Follows the first
 //   photo until you set it." or "Set by you. It is kept when later imports add photos.", with a
 //   button or link "Use the first photo's time" when the log has photos and its time is set;
-// - the place is a button whose name holds the place's name (or "No place") and "Change". It opens
+// - the place is a field, a group named "Place" (a fieldset with the legend "Place", or an element
+//   with role group labelled "Place"), showing the place's name or coordinates, the name to find
+//   with "No point on the map", or "No place", with the buttons "Rename" (only for a place on the
+//   map) and "Move" beside it. While the form shows the "To do" box (a region labelled "To do"), the
+//   box is shown in the field's place and Move is a quiet link or button "Move to another place"
+//   under it. Move opens
 //   a dialog "Choose a place": a button "Pick a point on the map", then one choice per place with a
 //   log (a button, option or radio whose name starts with the place's name and holds "2 logs" or
 //   "1 log"), the current one marked (aria-current, aria-selected, aria-checked or aria-pressed);
 // - picking shows "Tap the map to pick a point" with a "Cancel" button;
-// - under the place, a button "Rename <place>" opens a dialog that says "Renames it in N logs."
-//   ("1 log." for one) with a field "Name" and the buttons "Rename" and "Cancel". The map's pin
-//   card has a button "Rename" that opens the same step;
+// - the form's Rename opens, under the field, a text input labelled "Name" holding the place's name
+//   as the form has it, with a button "OK" and the hint "Renames it in every log there (N logs)"
+//   ("1 log" for one). The "To do" box holds a text input labelled "Type a name" with a button "OK"
+//   and the hint "Names it in every log there (N logs)";
+// - the map's pin card has a button "Rename" that opens a dialog that says "Renames it in N logs."
+//   ("1 log." for one) with a field "Name" and the buttons "Rename" and "Cancel";
 // - each photo of the log is a toggle (a checkbox, or a button with aria-pressed) named "Select
 //   photo N, HH:MM"; with photos selected, a button "Move N to…" opens a dialog "Move N photos to"
 //   ("Move 1 photo to") whose choices are buttons: "A new log at <place>" (or "A new log with no
@@ -169,7 +177,14 @@ export const setHint = "Set by you. It is kept when later imports add photos.";
 export const firstPhotoTime = (where: Locator) =>
   where.getByRole("button", { name: "Use the first photo's time", exact: true }).or(where.getByRole("link", { name: "Use the first photo's time", exact: true }));
 
-export const placeButton = (where: Locator) => where.getByRole("button", { name: /Change/ });
+/** The form's place field: the place's name or coordinates, with Rename and Move. */
+export const formPlace = (where: Locator) => where.getByRole("group", { name: "Place", exact: true });
+/** The form's way to another place: "Move" beside the field, or "Move to another place" under the "To do" box. */
+export const placeButton = (where: Locator) =>
+  where
+    .getByRole("button", { name: "Move", exact: true })
+    .or(where.getByRole("button", { name: "Move to another place", exact: true }))
+    .or(where.getByRole("link", { name: "Move to another place", exact: true }));
 export const chooser = (page: Page) => page.getByRole("dialog", { name: "Choose a place", exact: true });
 export const pickPoint = (page: Page) => chooser(page).getByRole("button", { name: "Pick a point on the map", exact: true });
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -192,8 +207,35 @@ export const pickBar = (page: Page) => page.getByText("Tap the map to pick a poi
 /** The picking bar's Cancel: the nearest Cancel button around "Tap the map to pick a point". */
 export const pickCancel = (page: Page) => pickBar(page).locator("xpath=ancestor::*[.//button][1]").getByRole("button", { name: "Cancel", exact: true });
 
-export const renameButton = (where: Locator, place: string) => where.getByRole("button", { name: `Rename ${place}`, exact: true });
-/** The rename step, from the form or the pin card. */
+/** The form's Rename, beside the place field. */
+export const renameButton = (where: Locator) => where.getByRole("button", { name: "Rename", exact: true });
+/** The text input the form's Rename opens under the field. */
+export const renameInput = (where: Locator) => where.getByRole("textbox", { name: "Name", exact: true });
+/** The OK beside an open input of the place: Rename's or the "To do" box's "Type a name". */
+export const okButton = (where: Locator) => where.getByRole("button", { name: "OK", exact: true });
+const logsCount = (n: number) => `${String(n)} ${n === 1 ? "log" : "logs"}`;
+/** Rename's hint in the form: "Renames it in every log there (3 logs)". */
+export const renameHint = (n: number) => `Renames it in every log there (${logsCount(n)})`;
+/** The "To do" box's hint under "Type a name": "Names it in every log there (3 logs)". */
+export const namesHint = (n: number) => `Names it in every log there (${logsCount(n)})`;
+/** Renames the place in the form, as far as the form goes: Rename, the name, OK. */
+export async function renameInForm(where: Locator, name: string): Promise<void> {
+  await renameButton(where).click();
+  await renameInput(where).fill(name);
+  await okButton(where).click();
+  await expect(renameInput(where)).toHaveCount(0);
+}
+/** The form's "To do" box (spec/features/timeline.md, "Editing a log", "To do"). */
+export const formTodoBox = (where: Locator) => where.getByRole("region", { name: "To do", exact: true }).or(where.getByRole("group", { name: "To do", exact: true }));
+/** The "To do" box's own "Type a name". */
+export const boxNameInput = (where: Locator) => formTodoBox(where).getByRole("textbox", { name: "Type a name", exact: true });
+/** Names the place from the "To do" box, as far as the form goes: the name, OK; the box goes. */
+export async function nameInBox(where: Locator, name: string): Promise<void> {
+  await boxNameInput(where).fill(name);
+  await okButton(formTodoBox(where)).click();
+  await expect(formTodoBox(where)).toHaveCount(0);
+}
+/** The pin card's rename step. */
 export const renameStep = (page: Page) => page.getByRole("dialog").filter({ hasText: /Renames it in \d+ logs?\./ });
 export async function renameTo(page: Page, name: string): Promise<void> {
   await renameStep(page).getByLabel("Name", { exact: true }).fill(name);
