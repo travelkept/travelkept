@@ -197,7 +197,8 @@ point with an address is the fallback, not the goal.
   own (missing, zeroed or invalid, "Reading metadata"), the log is placed by the rule
   of "No coordinates" above, at the time the user set, which counts as a time that can be
   trusted: the nearest voucher before that time and the nearest after it, the log's own photos
-  aside, when both share a place and are at most an hour apart. The photos' own times do not
+  aside (one at exactly that time, as a photo taken at 10:00:00 is for a time set to 10:00, counts
+  as before it), when both share a place and are at most an hour apart. The photos' own times do not
   count, only the time the user set. The log is then at that place and its photos are marked
   estimated from the time the user set (kept as `set-time`, [trip-format.md](../trip-format.md),
   "trip.json"), so it leaves "No place" and is on "Estimated place" until confirmed ("Dealing with

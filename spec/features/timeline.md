@@ -199,7 +199,7 @@ back to the list.
   Either is where the user edits its title, time, place, description and photos (see "Editing a log").
 - A log's time is its earliest photo's unless the user set it ("Editing a log"). The log's day
   comes from its time, as for any log.
-- A card's time, in the card and the sheet, runs from the log's time to its last photo whose time
+- A card's time, in the card, the sheet and the log's rows on the to-do list, runs from the log's time to its last photo whose time
   came from the photo, when that is later, and is the log's time alone otherwise. A photo whose
   time came from the file (often when it was copied) never stretches the range, and a time the
   user set is shown alone, "21:30 · set by you": the user said when, and each photo still shows

@@ -30,7 +30,7 @@ const tripWithScreenshot: EditTrip = { ...editTrip, logs: [...editTrip.logs, scr
 
 const card = logById;
 const setTimeWhy = "This photo had no location. You set this log's time, and the photos just before and just after that time were both here, so it was placed here too.";
-const setTimeLine = /1 of 1 photos? placed at Temple by estimate, from the time you set and the photos around it\./;
+const setTimeLine = "1 of 1 photo placed at Temple by estimate, from the time you set and the photos around it.";
 
 /** The trip's to-do count, from "To do · 6". */
 async function todoCount(page: Page): Promise<number> {
@@ -73,7 +73,6 @@ test("a time set from the to-do list places a screenshot where the photos around
 
   // The photo's "Estimated" tag says why.
   const where = await openLog(page, "screenshot", "Temple");
-  await where.getByRole("button", { name: /^Show photo \d+, .*estimated$/ }).first().click();
   const tag = where.getByRole("button", { name: "Estimated", exact: true });
   await expect(tag).toBeVisible();
   const why = where.getByText(/^This photo had no location\./);
@@ -105,6 +104,8 @@ test("a time set from the to-do list places a screenshot where the photos around
   await expect(row).toHaveCount(1);
   await expect(row).toContainText(setTimeLine);
   await expect(row.getByRole("button", { name: "Confirm Temple", exact: true })).toBeVisible();
+  // Its time is the one the user set, alone: the photo's file time (21:30) never stretches it, as on the card.
+  await expect(row.locator(".todo-time")).toHaveText("10:15");
   await expect(estimatedPlace(page).getByRole("listitem").filter({ hasText: "1 of 3 photos placed at Temple by estimate, from the photos before and after." })).toHaveCount(1);
   await row.scrollIntoViewIfNeeded();
   await shot(page, "place-after-time-todo.png");

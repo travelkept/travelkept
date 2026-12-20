@@ -4,6 +4,7 @@ import {
   addedPhotoFate,
   confirmEstimates,
   confirmTime,
+  correctClock,
   editLog,
   importPhotos,
   instantFromWallClock,
@@ -1444,13 +1445,56 @@ describe("a time the user sets on a log with no place", () => {
     expect(photoIn(after, "x1").estimated).toBeUndefined();
   });
 
+  // "one at exactly that time ... counts as before it".
+  it("counts a photo at the very time set as before it", () => {
+    expect(logIn(timed(10, 0), "shot").placeId).toBe(hotel.id);
+    // At 10:40 the hotel's last photo is before, the shop's after: they disagree.
+    expectUnplaced(timed(10, 40));
+    // At 11:00 the shop's photo is before, and nothing after.
+    expectUnplaced(timed(11, 0));
+  });
+
+  it("places nothing when a photo with coordinates moves in from another log in the same save", () => {
+    const second = dayPlusPhoto(photo("s2", "stop", at(11, 10), { coords: present(shop) }));
+    // The shot takes the shop's photo by "Add photo" (it is already in the trip, so it moves).
+    expectUnplaced(timed(10, 20, second, { add: [readingOf("s2", second)] }));
+  });
+
+  /** `day` with the shot already placed at the hotel from a time the user set at 10:20, and the hotel's 10:00 photo gone. */
+  const placedAlone = (): TripContents => withoutPhoto("h1", timed(10, 20));
+  it("does not count a log it placed as a neighbour", () => {
+    expect(logIn(placedAlone(), "shot").placeId).toBe(hotel.id);
+    // Another screenshot set to 10:30 has the shot (10:20) before it only if the shot vouched.
+    const two = dayPlusPhoto(photo("y1", "shot2", at(21), { coords: absent, timeSource: "file" }), plusLog(log("shot2", at(21), { todo: ["no-place", "time-from-file"] }), placedAlone()));
+    expectUnplaced(edited("shot2", setTime(10, 30), two), "shot2");
+    // Nor does an import count it for a photo with no coordinates.
+    const imported = importPhotos(placedAlone(), [picked("z9", 10, 30, { coords: absent })], 1).contents;
+    expect(photoIn(imported, "photo-z9").estimated).toBeUndefined();
+  });
+
+  it("leaves a log it placed alone in later imports and clock corrections", () => {
+    const placed = timed(10, 20);
+    // A photo with no coordinates between the hotel's photos joins the hotel's log, not the shot.
+    const imported = importPhotos(placed, [picked("z8", 10, 25, { coords: absent })], 1).contents;
+    expect(photoIn(imported, "photo-z8")).toMatchObject({ logId: "stay", estimated: "neighbours" });
+    expect(imported.photos.filter((p) => p.logId === "shot")).toEqual(placed.photos.filter((p) => p.logId === "shot"));
+    expect(logIn(imported, "shot")).toEqual(logIn(placed, "shot"));
+    // A photo with a time of its own, placed from the time set, stays where it is when its camera's clock is corrected.
+    const camShot = dayPhoto("x1", { timeSource: "metadata", camera: "Cam" });
+    const placedCam = timed(10, 20, camShot);
+    expect(photoIn(placedCam, "x1").estimated).toBe("set-time");
+    const corrected = correctClock(placedCam, "Cam", 120, 1);
+    expect(photoIn(corrected, "x1")).toMatchObject({ logId: "shot", estimated: "set-time" });
+    expect(logIn(corrected, "shot").placeId).toBe(hotel.id);
+  });
+
   it("over any time set: places the log exactly when it falls between two neighbours at one place", () => {
-    // The hotel's photos are at 10:00 and 10:40, the shop's at 11:00; times on a neighbour are left out.
-    const minutes = fc.integer({ min: 8 * 60, max: 13 * 60 }).filter((m) => ![600, 640, 660].includes(m));
+    // The hotel's photos are at 10:00 and 10:40, the shop's at 11:00; a photo at the very time set counts as before it.
+    const minutes = fc.integer({ min: 8 * 60, max: 13 * 60 });
     fc.assert(
       fc.property(minutes, (m) => {
         const after = timed(Math.floor(m / 60), m % 60);
-        const between = m > 600 && m < 640;
+        const between = m >= 600 && m < 640;
         expect(logIn(after, "shot").placeId).toBe(between ? hotel.id : undefined);
         expect(photoIn(after, "x1").estimated).toBe(between ? "set-time" : undefined);
         expect(logIn(after, "shot")).toMatchObject({ time: typed(Math.floor(m / 60), m % 60), timeSetByUser: true, title: "Ticket" });
