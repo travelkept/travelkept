@@ -346,7 +346,8 @@ hand.
 
 - **Starting.** "Merge logs…" in the trip's menu, and "Merge with…" at the foot of a log's edit
   form, which starts with that log chosen. Either is offered only while the trip has two or more
-  logs that can be merged (below), and "Merge with…" only for a log that can be. "Merge with…"
+  logs that can be merged (below), at least one of them with a place, and "Merge with…" only for
+  a log that can be. "Merge with…"
   waits while the form has changes, saying "Save or cancel your changes first", and while the
   trip has work running; choosing it closes the form. "Merge logs…" waits while the trip has work
   running, a form is open, "Add a place", "Find points with an assistant" or "Name places with an assistant" is open, the to-do
@@ -356,8 +357,11 @@ hand.
   list, and each log that can be merged gets a checkbox; tapping its card ticks or unticks it,
   instead of opening it on a phone or making it current on a desktop. A desktop card's photo
   controls (the main photo, previous and next, the thumbnails) work as usual, and the photo viewer
-  opens. A log can be merged when it has a place and at least one photo. A log without photos
-  (written by hand) or without a place (a place to find included) has no checkbox and is dimmed.
+  opens. A log can be merged when it has at least one photo and does not have a place to find:
+  one with a place, or one without a place, such as a log the to-do list holds for photos with
+  no place (the user's decision, December 2026: on a trip to Shanghai, a log of photos with no
+  place, taken just after a restaurant's 19:44–19:54, belonged with the restaurant). A log without
+  photos (written by hand) or with a place to find has no checkbox and is dimmed.
   A bar shows "Merge N logs" and Cancel, on a phone just above the cards and on a desktop at the
   foot of the list, with one line above the buttons. The map works as usual: a marker scrolls to
   its log and makes it current, and ticks nothing. While logs are chosen, a log's sheet does not
@@ -377,12 +381,15 @@ hand.
   - another log between them: "<title> at 15:10 is between them", naming the first log in the
     way by its title and time (with its day, "on Day 3 at 15:10", when the chosen logs are not all
     on one day), and "<title> at 15:10 and 2 more are between them" when there are more. A log
-    between them blocks whatever its place, until it is chosen.
+    between them blocks whatever its place, until it is chosen;
+  - no chosen log has a place: "Choose at least one log with a place", since the merged log
+    needs one to be at.
 - **Confirming.** "Merge N logs" opens a dialog, "Merge N logs into one?", showing the log it will
   make: its title ("Logs in the timeline"), which is the place kept's name or coordinates when no
   chosen log has a title of its own, day and time (marked "set by you" when it is the user's), its photo count with
-  how many are estimated, and its description. When the chosen logs are at more than one place,
-  the dialog asks which place the merged log keeps, one choice per place by its name, or its
+  how many are estimated, and its description. When the chosen logs are at more than one place
+  (a log without a place is at none), the dialog asks which place the merged log keeps, offering only the places of chosen logs that
+  have one, one choice per place by its name, or its
   coordinates when it has none, with how many of the chosen logs' photos are there and the time
   of its first chosen log, so two places with the same name can be told apart ("FamilyMart · 3
   photos · from 10:00"). The choice starts on a named place over an unnamed one, then the one
@@ -407,13 +414,18 @@ hand.
   - Each photo keeps its own time and coordinates, even far from the place kept. A photo keeps its
     estimated mark when its log was already at the place kept: marks follow the photos, as when
     photos are moved. A photo whose log was at another place loses it, as when a log is given a
-    different place ("Editing a log"): the user chose where it goes. Its "time may be wrong" reason is the earliest chosen log's, since its time
+    different place ("Editing a log"): the user chose where it goes. A photo whose log had no
+    place joins the place kept without an estimated mark, as when the to-do list's "Give it a
+    place" places its log ([photo-import.md](photo-import.md), "No place"): the user said where it
+    was. Its "time may be wrong" reason is the earliest chosen log's, since its time
     is that log's, so a time the user said was right stays off the to-do list; with a time the
     user set it has none ([photo-import.md](photo-import.md), "Dealing with the to-do list"). It
-    keeps any other reason a chosen log had.
+    keeps any other reason a chosen log had, except "no place": it has a place, so a log without
+    one that was on the to-do list for it leaves the list.
   - It counts as a log whose photos the user moved, and as one whose place the user set when the
-    chosen logs were at more than one place (the user chose it) or any chosen log's place was
-    set by the user, so no later import regroups it or takes photos from it
+    chosen logs were at more than one place (the user chose it), any chosen log had no place (the
+    user said where its photos were, so the merged log vouches for the place at its own time, as
+    a log placed from the to-do list does) or any chosen log's place was set by the user, so no later import regroups it or takes photos from it
     ([concepts.md](../concepts.md), "Invariants").
   - Photo files keep their names, which follow each photo's own time, not its log's
     ([trip-format.md](../trip-format.md), "Layout").
