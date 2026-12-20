@@ -263,7 +263,15 @@ log is split by moving its later photos to a new log.
     from the form's Save and Cancel: the box goes, and the place shows its new name;
   - "Look up again", which asks about this one place as the list's "Look up again" asks about
     all of them, shown when the list's own would be (no place on the list is owed a lookup, so
-    none is on its way) and this place has no candidates; and "Open in maps", as on the row;
+    none is on its way) and this place has no candidates; "Open in maps", as on the row; and "No
+    name needed", as on the row, which saves at once, apart from the form's Save and Cancel, and
+    leaves the box in its next state, below, with no note on the trip page;
+  - for a log at a place the user marked "No name needed" ([photo-import.md](photo-import.md),
+    "No name needed"), and otherwise shown as above, the box says "No name needed" with "Undo"
+    and holds nothing else but "See all to do (N)": no candidates, "Look up again" or "Open in
+    maps". Undo puts the place back on the list at once, with its candidates, and the box shows
+    its state on the list again; unlike the note's Undo, a place put back this way is owed no
+    lookup, as a place answered with nothing found is;
   - at its foot, "See all to do (N)", N being the trip page's to-do count, which closes the form
     and opens the to-do list. A form with changes first asks "Discard your changes?", as back
     does: Discard closes it and opens the list, Keep editing stays. It waits only while the form
@@ -274,8 +282,8 @@ log is split by moving its later photos to a new log.
 
   It offers no "Type a name": the form's Rename does that. The read-only view and the demo have
   no form, so no box; its candidates and "Look up again" wait while the trip has work running.
-  A candidate's name is not one of the form's changes: Cancel keeps it and back does not ask
-  about it.
+  A candidate's name, "No name needed" and its "Undo" are not among the form's changes: Cancel
+  keeps them and back does not ask about them.
 - **Description**: a text area.
 - **Photos**: the log's photos with their times. Tapping selects them, several at once. "Move to…"
   offers "A new log" at the same place and the logs nearest in time to this one; the moved photos
