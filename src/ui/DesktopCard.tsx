@@ -85,7 +85,7 @@ export const DesktopCard = memo(function DesktopCard({ card, current, viewedInde
   form: ReactNode;
   /** What the card is called while its form is open: the title typed in it. */
   heading: string | undefined;
-  /** While logs are chosen to merge: a click ticks the card instead of making it current. */
+  /** While logs are chosen: a click ticks the card instead of making it current. */
   choice: Choice | undefined;
   onToggle: ((id: LogId) => void) | undefined;
 }) {
@@ -107,13 +107,13 @@ export const DesktopCard = memo(function DesktopCard({ card, current, viewedInde
   };
   const choose = () => {
     if (choice === undefined) onSelect(id);
-    else if (choice !== "dim") onToggle?.(id);
+    else onToggle?.(id);
   };
 
   return (
     <article
       ref={self}
-      className={`log-card${current ? " current" : ""}${choice === "dim" ? " merge-dim" : ""}`}
+      className={`log-card${current ? " current" : ""}`}
       data-log-id={id}
       aria-current={current ? "true" : undefined}
       style={current ? { outlineColor: dayColor(card.day.number) } : undefined}
@@ -121,7 +121,7 @@ export const DesktopCard = memo(function DesktopCard({ card, current, viewedInde
     >
       <Marks card={card} />
       <div className="card-head">
-        {choice !== undefined && choice !== "dim" && <ChoiceBox card={card} checked={choice === "on"} onToggle={onToggle} />}
+        {choice !== undefined && <ChoiceBox card={card} checked={choice === "on"} onToggle={onToggle} />}
         <button type="button" className="card-title" onClick={choose}>{heading ?? logTitle(card)}</button>
         {!form && edit !== "none" && <button type="button" className="edit-button" disabled={edit === "wait"} onClick={() => { onEdit(id); }}>Edit</button>}
       </div>

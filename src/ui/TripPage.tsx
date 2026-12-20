@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  addLogToFind, addPlaceLog, applyFoundPoints, applyNames, canMerge, cameraTodos, cameras, confirmEstimates, correctClock, importFrame, confirmTime, editLog, logsAtPlace, markPickedPoints, markToLookUpAgain, mergeLogs, nameFromCandidate, placeLog, placeRow, placesToFind, placesToName, regroupUnplaced, renamePlace, timeline,
+  addLogToFind, addPlaceLog, applyFoundPoints, applyNames, canMerge, cameraTodos, cameras, confirmEstimates, correctClock, deleteLogs, importFrame, confirmTime, editLog, logsAtPlace, markPickedPoints, markToLookUpAgain, mergeLogs, nameFromCandidate, placeLog, placeRow, placesToFind, placesToName, regroupUnplaced, renamePlace, timeline,
   type ImportFrame, type LogEdit, type LogId, type Photo, type PhotoId, type PlaceChoice, type PlaceId, type TripContents, type Zone,
 } from "../domain";
 import { promptInstall, type PhotoLocations } from "../platform";
@@ -9,6 +9,7 @@ import type { TripStore } from "../storage";
 import { AddPlace, type AddedPlace, type AddedToFind, type PlaceServices } from "./AddPlace";
 import { CameraClocksDialog, CorrectClockDialog } from "./CameraClock";
 import { cameraRows } from "./camera-rows";
+import { deletedNote } from "./delete-words";
 import { createDropFlow } from "./drop-flow";
 import type { DroppedFiles } from "./dropped-files";
 import { errorReport, type ErrorReport } from "./ErrorNotice";
@@ -31,6 +32,9 @@ import { DeleteTripDialog } from "./TripDialogs";
 import { TripScreen, type ScreenControls, type TodoInEdit } from "./TripScreen";
 import type { Track } from "./UpdateNotice";
 import { useNameLookup } from "./use-name-lookup";
+
+/** How long the note after a delete stays, as the note after finding names does. */
+const DELETED_NOTE_MS = 5000;
 
 /** What working on a stored trip needs from the rest of the app; the composition root supplies it. */
 export interface TripServices extends PlaceServices {
@@ -101,6 +105,13 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
   // The logs ticked while choosing logs to merge; undefined when not choosing.
   const [merging, setMerging] = useState<ReadonlySet<LogId> | undefined>();
   const choosing = merging !== undefined;
+  // How many logs a delete just removed, said for a few seconds.
+  const [deleted, setDeleted] = useState<{ logs: number } | undefined>();
+  useEffect(() => {
+    if (!deleted) return;
+    const timer = setTimeout(() => { setDeleted(undefined); }, DELETED_NOTE_MS);
+    return () => { clearTimeout(timer); };
+  }, [deleted]);
   // The place whose name is being changed from its pin's card.
   const [renaming, setRenaming] = useState<PlaceId>();
   // "Camera clocks…" while its list is open, or the correction of one camera.
@@ -325,7 +336,9 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
           await services.store.savePhoto(photo, copy);
           copies.set(photo.id, copy);
         }
-        await services.store.save({ contents: next, unknown: trip.file.unknown });
+        // Photos the edit removed go with the same save, their files once trip.json is written.
+        const kept = new Set(next.photos.map((p) => p.id));
+        await services.store.saveRemovingPhotos({ contents: next, unknown: trip.file.unknown }, contents.photos.filter((p) => !kept.has(p.id)));
       })());
       const photos = { ...trip.photos };
       for (const [id, copy] of copies) photos[id] = urls.make(copy);
@@ -550,6 +563,21 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
             const merged = mergeLogs(contents, ids, keep).contents;
             return persist(() => merged, "Couldn't merge the logs");
           },
+          // Logs and their photos go in one save; the files go once trip.json is written.
+          delete: async (ids) => {
+            try {
+              const result = deleteLogs(contents, ids);
+              await track(services.store.saveRemovingPhotos({ contents: result.contents, unknown: trip.file.unknown }, result.photos));
+              setTrip({ ...trip, file: { ...trip.file, contents: result.contents } });
+              setDeleted({ logs: ids.length });
+              return true;
+            } catch (e) {
+              onError(errorReport("Couldn't delete the logs", e));
+              return false;
+            }
+          },
+          // As "Merge logs…" waits, though one log is enough to start from a card.
+          canStart: !waiting && !showTodo && !todoBehind,
           working,
         }}
         frame={frame}
@@ -572,6 +600,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
         // the preview is dragged instead (spec/features/map.md, "Adding a place on the map").
         onAddAt={busy || addingPlace || editing || finding || choosing ? undefined : (at) => { setAddingPlace({ at }); }}
       />
+      {deleted !== undefined && <p className="found-note" role="status">{deletedNote(deleted.logs)}</p>}
       {lookup.foundNote !== undefined && (
         <p className="found-note" role="status">{`Found names for ${String(lookup.foundNote)} ${plural(lookup.foundNote, "place", "places")}`}</p>
       )}

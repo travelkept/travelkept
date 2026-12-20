@@ -91,6 +91,24 @@ export class TripStore {
     await this.folder.write(`${file.contents.trip.id}/trip.json`, new Blob([text], { type: "application/json" }));
   }
 
+  /**
+   * Saves the trip without `photos`, then removes their files (spec/trip-format.md, "Deleting
+   * photos"). trip.json goes first, so a stop between the two leaves files no record names, which
+   * are ignored. A file is kept when a photo in the saved trip has the same hash, as one imported
+   * again meanwhile does; a removal that fails is left, not reported.
+   */
+  async saveRemovingPhotos(file: TripFile, photos: Photo[]): Promise<void> {
+    await this.save(file);
+    if (photos.length === 0) return;
+    const dir = `${file.contents.trip.id}/photos`;
+    const kept = new Set(file.contents.photos.map((p) => p.contentHash));
+    const names = await this.folder.list(dir).catch((): string[] => []);
+    for (const photo of photos) {
+      if (kept.has(photo.contentHash)) continue;
+      for (const name of findPhotoFiles(names, photo)) await this.folder.remove(`${dir}/${name}`).catch(() => undefined);
+    }
+  }
+
   /** Stores a photo's reduced copy under its name. The photo's record goes in with the next save. */
   async savePhoto(photo: Photo, jpeg: Blob): Promise<void> {
     await this.folder.write(`${photo.tripId}/photos/${photoBaseName(photo)}.jpg`, jpeg);

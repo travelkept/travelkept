@@ -30,6 +30,11 @@ export interface LogEdit {
    * its own coordinates say.
    */
   add?: PhotoReading[];
+  /**
+   * Photos of this log to remove from the trip (spec/features/timeline.md, "Removing photos"). A
+   * log left with none, and none added, stays as a log written by hand.
+   */
+  remove?: PhotoId[];
 }
 
 /** What Save does with one photo chosen to add, as the form's line for it says. */
@@ -78,7 +83,13 @@ export function editLog(contents: TripContents, edit: LogEdit, ids: { newPlace: 
       moved.add(id);
     }
   }
-  if (moved.size >= own.length && moved.size > 0) throw new Error("a log keeps at least one photo");
+  const removing = new Set<PhotoId>();
+  for (const id of edit.remove ?? []) {
+    if (!own.some((p) => p.id === id)) throw new Error(`photo ${id} is not in log ${source.id}`);
+    if (moved.has(id)) throw new Error(`photo ${id} is both moved and removed`);
+    removing.add(id);
+  }
+  if (moved.size > 0 && moved.size >= own.length - removing.size) throw new Error("a log keeps at least one photo");
 
   // Photos added by hand: new ones are made, ones the trip has move here. Chosen in any order, the
   // result is the same.
@@ -95,6 +106,8 @@ export function editLog(contents: TripContents, edit: LogEdit, ids: { newPlace: 
   });
   fresh.sort((a, b) => a.time.instant - b.time.instant || (a.contentHash < b.contentHash ? -1 : 1));
   const addedAny = fresh.length > 0 || taken.size > 0;
+  // Every photo removed and none coming in: the log is left as one written by hand.
+  const emptied = own.length > 0 && removing.size === own.length && !addedAny;
 
   // Place: the form's choice, then the name given to whichever place the log ends up at.
   let places = contents.places;
@@ -160,7 +173,12 @@ export function editLog(contents: TripContents, edit: LogEdit, ids: { newPlace: 
     for (const id of move.photoIds) destination.set(id, to);
   }
   for (const id of taken.keys()) destination.set(id, source.id);
-  if (destination.size > 0 || addedAny) next = { ...next, photosSetByUser: true };
+  if (destination.size > 0 || addedAny || removing.size > 0) next = { ...next, photosSetByUser: true };
+  if (emptied) {
+    // It keeps its time and place as the user's, so it vouches in later imports, and it is never
+    // marked for the to-do list, as a log written by hand is not.
+    next = { ...omit(next, "todo"), timeSetByUser: true, ...(next.placeId !== undefined && { placeSetByUser: true as const }) };
+  }
   // A log written by hand keeps its time, and its place, as the user's once photos come into it.
   if (addedAny && own.length === 0 && edit.time.kind !== "photos") {
     next = { ...next, timeSetByUser: true, ...(next.placeId !== undefined && { placeSetByUser: true as const }) };
@@ -173,7 +191,7 @@ export function editLog(contents: TripContents, edit: LogEdit, ids: { newPlace: 
     const rest = omit(p, "estimated");
     return to === undefined ? rest : { ...rest, logId: to };
   });
-  const allPhotos = [...photos, ...fresh];
+  const allPhotos = [...photos.filter((p) => !removing.has(p.id)), ...fresh];
 
   // Logs photos joined keep their own place and marks; one written by hand keeps its time and its
   // place as the user's, so it keeps vouching.
@@ -193,11 +211,12 @@ export function editLog(contents: TripContents, edit: LogEdit, ids: { newPlace: 
     if (l.timeSetByUser || mine.length === 0) return l;
     const first = earliest(mine);
     // Adding photos is what makes "time may be wrong" come or go with the photo the time follows.
-    const touched = addedAny && (l.id === source.id || left.has(l.id));
+    // Removing the photo the time followed does the same.
+    const touched = (addedAny && (l.id === source.id || left.has(l.id))) || (removing.size > 0 && l.id === source.id && earliest(own).id !== first.id);
     const marked = touched ? (first.timeSource === "file" ? withReason(l, "time-from-file") : withoutReason(l, "time-from-file")) : l;
     return first.time.instant === marked.time.instant ? marked : { ...marked, time: first.time };
   };
-  const retimes = (id: LogId) => destination.size > 0 || addedAny || (edit.time.kind === "photos" && id === source.id);
+  const retimes = (id: LogId) => destination.size > 0 || addedAny || (removing.size > 0 && id === source.id) || (edit.time.kind === "photos" && id === source.id);
   const logs = [...contents.logs.map((l) => changes.get(l.id) ?? l), ...made].map((l) => (changes.has(l.id) || made.includes(l)) && retimes(l.id) ? followed(l) : l);
 
   const unchanged = logs.every((l, i) => l === contents.logs[i] || i >= contents.logs.length) && places === contents.places && allPhotos.length === contents.photos.length && allPhotos.every((p, i) => p === contents.photos[i]);

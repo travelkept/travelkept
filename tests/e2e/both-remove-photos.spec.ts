@@ -64,7 +64,7 @@ test("marks a photo to be removed, dimmed with Undo on it, and Save takes it out
   await expect(removePhoto(form, 2)).toHaveCount(0);
   await expect(line(form, oneMarked)).toBeVisible();
   // Nothing goes until Save.
-  await expect(card(page, "morning")).toContainText("3 photos");
+  expect((await saved(page)).photos.filter((p) => p.logId === "morning")).toHaveLength(3);
   await shot(page, "remove-photo-marked.png");
   await save(form);
 
@@ -142,7 +142,8 @@ test("with every photo marked the note says the log stays, and Save leaves it wi
   await expect(cards(page)).toHaveCount(editTrip.logs.length);
   await expect(card(page, "morning")).toContainText("Temple");
   await expect(card(page, "morning")).toContainText("10:00");
-  await expect(card(page, "morning")).toContainText("Breakfast");
+  // A phone's card shows no description (its sheet does); a desktop card shows it.
+  if (!onPhone()) await expect(card(page, "morning")).toContainText("Breakfast");
   await expect(card(page, "morning")).not.toContainText(/\d photos?/);
   // "its time is the user's, with no 'set by you' mark".
   await expect(card(page, "morning")).not.toContainText("set by you");
@@ -154,7 +155,8 @@ test("with every photo marked the note says the log stays, and Save leaves it wi
   await expect.poll(async () => filesOf(await photoFiles(page), editTrip, "m1", "m2", "m3")).toEqual([]);
 
   await page.reload();
-  await expect(card(page, "morning")).toContainText("Breakfast");
+  // A phone's card shows no description (its sheet does); a desktop card shows it.
+  if (!onPhone()) await expect(card(page, "morning")).toContainText("Breakfast");
   expect(filesOf(await photoFiles(page), editTrip, "m1", "m2", "m3")).toEqual([]);
 });
 

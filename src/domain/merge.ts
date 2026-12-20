@@ -9,6 +9,8 @@ import { timeline } from "./timeline";
 export type MergeCheck =
   | { kind: "ok" }
   | { kind: "too-few" }
+  /** The chosen logs that cannot be merged (no place, or no photo), in the timeline's order. */
+  | { kind: "cannot"; logs: LogId[] }
   /** The logs in the way, in the timeline's order. */
   | { kind: "between"; logs: LogId[] };
 
@@ -18,10 +20,13 @@ export function canMerge(contents: TripContents, logId: LogId): boolean {
   return log?.placeId !== undefined && contents.photos.some((p) => p.logId === logId);
 }
 
-/** The ids in the timeline's order, without repeats; throws for one that cannot be merged. */
-function inTimelineOrder(contents: TripContents, ids: readonly LogId[]): { order: LogId[]; chosen: Log[] } {
+/** The ids in the timeline's order, without repeats; throws for one the trip does not have, and for one that cannot be merged unless `lenient`. */
+function inTimelineOrder(contents: TripContents, ids: readonly LogId[], lenient = false): { order: LogId[]; chosen: Log[] } {
   const wanted = new Set(ids);
-  for (const id of wanted) if (!canMerge(contents, id)) throw new Error(`Log ${id} cannot be merged`);
+  for (const id of wanted) {
+    if (!contents.logs.some((l) => l.id === id)) throw new Error(`No log ${id}`);
+    if (!lenient && !canMerge(contents, id)) throw new Error(`Log ${id} cannot be merged`);
+  }
   const order = timeline(contents.logs).flatMap((day) => day.entries.map((e) => e.log.id));
   const chosen = order.filter((id) => wanted.has(id)).map((id) => contents.logs.find((l) => l.id === id)).filter((l): l is Log => l !== undefined);
   return { order, chosen };
@@ -29,8 +34,10 @@ function inTimelineOrder(contents: TripContents, ids: readonly LogId[]): { order
 
 /** Whether the chosen logs can be merged, in whatever order they are given. */
 export function mergeCheck(contents: TripContents, ids: readonly LogId[]): MergeCheck {
-  const { order, chosen } = inTimelineOrder(contents, ids);
+  const { order, chosen } = inTimelineOrder(contents, ids, true);
   if (chosen.length < 2) return { kind: "too-few" };
+  const cannot = chosen.filter((l) => !canMerge(contents, l.id)).map((l) => l.id);
+  if (cannot.length > 0) return { kind: "cannot", logs: cannot };
   const first = order.indexOf(chosen[0]?.id as LogId);
   const last = order.indexOf(chosen[chosen.length - 1]?.id as LogId);
   const chosenIds = new Set(chosen.map((l) => l.id));
