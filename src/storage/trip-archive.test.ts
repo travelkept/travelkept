@@ -147,6 +147,26 @@ describe("TripStore.exportArchive", () => {
     expect(Object.keys(entries).sort()).toEqual(["trip-1/photos/2026-10-22_13-21-19_3f9a1c2e04d7.jpg", "trip-1/photos/undated_bbbbbbbbbbbb.jpg", "trip-1/trip.json"]);
   });
 
+  // "only the photo files a record in trip.json names: a file left by a delete or a replace that
+  // stopped halfway is not taken" (spec/trip-format.md, "Deleting photos").
+  it("leaves out a photo file no record in trip.json names", async () => {
+    const { folder, store } = await storedTrip();
+    await folder.write("trip-1/photos/2026-10-22_08-00-00_cccccccccccc.jpg", new Blob([new Uint8Array([0xff, 0xd8, 4, 4, 0xff, 0xd9])]));
+
+    const entries = await unzipped(await store.exportArchive(tripId));
+
+    expect(Object.keys(entries).sort()).toEqual(["trip-1/photos/2026-10-22_13-21-19_3f9a1c2e04d7.jpg", "trip-1/photos/undated_bbbbbbbbbbbb.jpg", "trip-1/trip.json"]);
+  });
+
+  it("leaves out the file of a photo removed from trip.json", async () => {
+    const { store } = await storedTrip();
+    await store.save({ contents: { ...contents, photos: [dated] }, unknown: new Map() });
+
+    const entries = await unzipped(await store.exportArchive(tripId));
+
+    expect(Object.keys(entries).sort()).toEqual(["trip-1/photos/2026-10-22_13-21-19_3f9a1c2e04d7.jpg", "trip-1/trip.json"]);
+  });
+
   // "Entries are stored, not compressed, since JPEG does not shrink."
   it("stores its entries without compressing them", async () => {
     const { store } = await storedTrip();

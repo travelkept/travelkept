@@ -143,29 +143,64 @@ test("merges three logs at one place into one, after showing what it will make",
 
 // ---- Starting.
 
-test("'Merge logs…' gives each log that can be merged a checkbox named for its title and time", async ({ page }) => {
+// "Choosing": "every log gets a checkbox".
+test("'Merge logs…' gives every log a checkbox named for its title and time, none ticked", async ({ page }) => {
   await openMergeTrip(page);
   await expect(allCheckboxes(page)).toHaveCount(0);
   await startMerging(page);
 
-  await expect(allCheckboxes(page)).toHaveCount(mergeable.length);
-  for (const id of mergeable) await expect(checkbox(page, id)).not.toBeChecked();
+  await expect(allCheckboxes(page)).toHaveCount(mergeTrip.logs.length);
+  for (const { id } of mergeTrip.logs) await expect(checkbox(page, id)).not.toBeChecked();
   await expect(checkbox(page, "y10")).toHaveAccessibleName(/Yu Garden.*10:00/s);
   await expect(checkbox(page, "tea")).toHaveAccessibleName(/Teahouse.*13:00/s);
 });
 
-// "A log without photos (written by hand) or without a place (a place to find included) has no
-// checkbox and is dimmed."
-test("a log written by hand and a place to find have no checkbox and are dimmed", async ({ page }) => {
+// "Choosing": a log written by hand and a log with a place to find get a checkbox too, as any
+// log can be deleted; they are not dimmed.
+test("a log written by hand and a place to find have a checkbox and can be ticked", async ({ page }) => {
   await openMergeTrip(page);
-  expect(await isDimmed(logById(page, "note"))).toBe(false);
   await startMerging(page);
 
   for (const id of ["note", "find"]) {
-    await expect(checkbox(page, id)).toHaveCount(0);
-    await expect.poll(() => isDimmed(logById(page, id)), { message: `${id} is dimmed` }).toBe(true);
+    await tick(page, id);
+    expect(await isDimmed(logById(page, id)), `${id} is not dimmed`).toBe(false);
   }
-  expect(await isDimmed(logById(page, "y10"))).toBe(false);
+});
+
+// "What can be merged": "a chosen log that cannot be merged: '<title> at 15:10 has no photos' for
+// one written by hand, '<title> at 15:10 has no place' for one without a place (a place to find
+// included)", after "fewer than two chosen" and before "another log between them".
+test("with a log written by hand chosen, 'Merge N logs' waits and says it has no photos", async ({ page }) => {
+  await openMergeTrip(page);
+  await startMerging(page);
+  await tick(page, "note");
+  await expect(reason(page, chooseTwoOrMore)).toBeVisible();
+
+  // The place to find lies between them too, but the log that cannot be merged is named first.
+  await tick(page, "y10");
+  await expect(reason(page, "The Bund at 08:00 has no photos")).toBeVisible();
+  await expect(mergeButton(page)).toBeDisabled();
+  await expect(page.getByText(/between them/)).toHaveCount(0);
+});
+
+test("with a place to find chosen, 'Merge N logs' waits and says it has no place", async ({ page }) => {
+  await openMergeTrip(page);
+  await choose(page, "find", "y10");
+  await expect(reason(page, "Dumpling shop at 08:30 has no place")).toBeVisible();
+  await expect(mergeButton(page)).toBeDisabled();
+
+  await checkbox(page, "find").click();
+  await tick(page, "y11");
+  await expect(mergeButton(page)).toBeEnabled();
+});
+
+// "naming the first such log ... (with its day, 'on Day 3 at 15:10', when the chosen logs are not
+// all on one day), and adding 'and 2 more can't be merged' when there are more".
+test("names the first log that cannot be merged with its day, and counts the rest", async ({ page }) => {
+  await openMergeTrip(page);
+  await choose(page, "y2", "find", "note");
+  await expect(reason(page, "The Bund on Day 1 at 08:00 has no photos and 1 more can't be merged")).toBeVisible();
+  await expect(mergeButton(page)).toBeDisabled();
 });
 
 test("with fewer than two chosen, 'Merge N logs' waits and says to choose two or more", async ({ page }) => {
@@ -531,7 +566,7 @@ test("while choosing, no log can be edited and a log's sheet does not open", asy
   await openMergeTrip(page);
   await choose(page, "y10");
   await expect(page.locator("button:enabled").filter({ hasText: /^Edit$/ }).filter({ visible: true })).toHaveCount(0);
-  // A card that cannot be merged opens nothing either.
+  // A card that cannot be merged opens nothing either: it is ticked, as any card is.
   await logById(page, "note").click();
   await page.waitForTimeout(300);
   await expect(page.getByRole("dialog", { name: "The Bund", exact: true })).toHaveCount(0);

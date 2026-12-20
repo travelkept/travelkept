@@ -11,16 +11,19 @@
 //   place and at least one photo) while the trip has two or more such logs; absent otherwise. It
 //   is disabled while the form has changes, and the form then shows "Save or cancel your changes
 //   first";
-// - while choosing, each card of a log that can be merged ([data-log-id]) holds one checkbox, whose
-//   accessible name holds the log's title and time ("Yu Garden, 10:00"); its checked state is the
-//   choice. A card that cannot be merged has no checkbox and is dimmed: its computed opacity is
-//   below 1. Tapping a phone's card, or a desktop card's title, ticks or unticks it;
+// - while choosing (spec/features/timeline.md, "Choosing logs"), every card ([data-log-id]) holds
+//   one checkbox, whose accessible name holds the log's title and time ("Yu Garden, 10:00"); its
+//   checked state is the choice. Logs that cannot be merged (written by hand, without a place) get
+//   one too, since they can be deleted. Tapping a phone's card, or a desktop card's title, ticks or
+//   unticks it;
 // - the bar holds a button "Merge N logs" ("Merge 1 log", "Merge 0 logs" are fine too while it
-//   waits), disabled unless the choice can be merged, and a button "Cancel". One line above the
-//   buttons says why it waits, in the spec's exact words and with no full stop:
-//   "Choose two or more logs one after another", "Teahouse at 13:00 is between them", "Yu Garden
-//   at 11:00 and 2 more are between them", "Teahouse on Day 1 at 13:00 and 2 more are between
-//   them". Logs at different places one after another can be merged, so no line names places;
+//   waits), disabled unless the choice can be merged, a button "Delete" and a button "Cancel".
+//   One line above the buttons says why Merge waits, in the spec's exact words and with no full
+//   stop: "Choose two or more logs one after another", "The Bund at 08:00 has no photos",
+//   "Dumpling shop at 08:30 has no place", "The Bund on Day 1 at 08:00 has no photos and 1 more
+//   can't be merged", "Teahouse at 13:00 is between them", "Yu Garden at 11:00 and 2 more are
+//   between them", "Teahouse on Day 1 at 13:00 and 2 more are between them". Logs at different
+//   places one after another can be merged, so no line names places;
 // - "Merge N logs" opens a dialog (or alertdialog) named "Merge N logs into one?", showing the
 //   place's name, the day ("Thu 1 Oct"), the time ("10:00", with "set by you" when the user's),
 //   "N photos", "N estimated" when any are, and the description; with buttons "Merge" and
@@ -90,7 +93,8 @@ const photo = (id: string, logId: string, time: ReturnType<typeof at>, fields: P
  * - y14, Yu Garden, 14:00: a photo;
  * - y15, Yu Garden, 15:00 set by the user: a photo at 15:20;
  * - y2, Yu Garden, 09:00 on Day 2: a photo.
- * Seven logs can be merged; note and find cannot. The to-do list holds the estimated photo.
+ * Seven logs can be merged; note and find cannot, though every log can be chosen (and deleted).
+ * The to-do list holds the estimated photo.
  */
 export const mergeTrip: MergeTrip = {
   schemaVersion: 1,

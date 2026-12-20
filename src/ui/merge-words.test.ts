@@ -31,6 +31,37 @@ describe("mergeReason", () => {
   });
 });
 
+// "What can be merged", a chosen log that cannot be merged: "<title> at 15:10 has no photos" for one
+// written by hand, "<title> at 15:10 has no place" for one without a place, naming the first such
+// log in the timeline (with its day when the chosen logs are not all on one day), and adding "and
+// 2 more can't be merged" when there are more. `way` describes the logs the check names, here the
+// chosen logs that cannot be merged, each saying what it lacks.
+describe("mergeReason for a chosen log that cannot be merged", () => {
+  const note = { title: "The Bund", time: "08:00", day: 1, lacks: "photos" as const };
+  const find = { title: "Dumpling shop", time: "08:30", day: 1, lacks: "place" as const };
+  const loose = { title: "Note", time: "15:10", day: 3, lacks: "place" as const };
+  const cannot = (n: number) => ({ kind: "cannot" as const, logs: Array.from({ length: n }, (_, i) => `c${String(i)}` as LogId) });
+
+  it("says a log written by hand has no photos", () => {
+    expect(mergeReason(cannot(1), [note], [1, 1])).toBe("The Bund at 08:00 has no photos");
+  });
+
+  it("says a log without a place, a place to find included, has no place", () => {
+    expect(mergeReason(cannot(1), [find], [1, 1])).toBe("Dumpling shop at 08:30 has no place");
+    expect(mergeReason(cannot(1), [loose], [3, 3])).toBe("Note at 15:10 has no place");
+  });
+
+  it("names the day when the chosen logs are not all on one", () => {
+    expect(mergeReason(cannot(1), [loose], [1, 3])).toBe("Note on Day 3 at 15:10 has no place");
+    expect(mergeReason(cannot(1), [note], [1, 2])).toBe("The Bund on Day 1 at 08:00 has no photos");
+  });
+
+  it("names the first and counts the rest", () => {
+    expect(mergeReason(cannot(2), [note, find], [1, 1])).toBe("The Bund at 08:00 has no photos and 1 more can't be merged");
+    expect(mergeReason(cannot(3), [find, note, loose], [1, 3])).toBe("Dumpling shop on Day 1 at 08:30 has no place and 2 more can't be merged");
+  });
+});
+
 // "Confirming": "When any two of the places are more than 1 km apart, a line says how far apart the
 // farthest two are, rounded up to a tenth of a kilometre, 'These places are 2.3 km apart'."
 describe("apartWords", () => {
