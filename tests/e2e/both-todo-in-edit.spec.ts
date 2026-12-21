@@ -5,7 +5,7 @@ import {
   saveButton, shot, todoButton, todoHeading,
 } from "./edit-helpers";
 import { savedTrip } from "./import-helpers";
-import { mapArea } from "./map-helpers";
+import { goOffline, mapArea } from "./map-helpers";
 import { busyFailure, carried, expectAsks, placeRows, poiAsks, poiFromStart, shownBackground, typeAName, type Candidate } from "./poi-helpers";
 
 // The "To do" box in a log's edit form:
@@ -317,7 +317,7 @@ test("offline, a place owed a lookup says it waits for the network", async ({ pa
   await openShanghai(page, shanghaiTrip({ alley: { ...alley, lookUp: true } }));
   await expectAsks(page, 1);
   // Offline when it looks again, a minute later.
-  await context.setOffline(true);
+  await goOffline(page, context);
   await page.clock.fastForward(61_000);
 
   const box = todoBox(await openForm(page, "alley-1"));

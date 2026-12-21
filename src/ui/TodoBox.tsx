@@ -25,32 +25,53 @@ export interface TodoBoxProps {
   onOk: () => void;
   onName: (providerId: string) => void;
   onLookUp: () => void;
+  /** Says the place needs no name. */
+  onNoNameNeeded: () => void;
+  /** Puts a place marked "No name needed" back on the list. */
+  onUndoNoName: () => void;
   onSeeAll: () => void;
 }
 
 /**
+/**
  * Where a log's place stands on the to-do list, shown in the log's edit form in place of the place
  * field, so the place can be named from the log (spec/features/timeline.md, "Editing a log",
- * "To do"): the row's words and candidates, "Type a name", "Open in maps" and "Look up again", and
- * the way to the whole list.
+ * "To do"): the row's words and candidates, "Type a name", a row of smaller buttons ("Open in
+ * maps", "Look up again", "No name needed"), and the way to the whole list. A place marked "No
+ * name needed" keeps "Type a name", and its row holds only that mark and its "Undo".
  */
-export function TodoBox({ place, lookup, count, working, saving, canLookUpAgain, logs, text, onText, onOk, onName, onLookUp, onSeeAll }: TodoBoxProps) {
+export function TodoBox({ place, lookup, count, working, saving, canLookUpAgain, logs, text, onText, onOk, onName, onLookUp, onNoNameNeeded, onUndoNoName, onSeeAll }: TodoBoxProps) {
   const blank = text.trim() === "";
+  const marked = place.noNameNeeded === true;
   return (
     <section className="todo-box" aria-label="To do">
       <span className="todo-box-title">{`Name this place · ${coordinates(place.lat, place.lng)}`}</span>
-      <p className="todo-box-state">{nameStateWords(place, lookup)}</p>
-      <div className="todo-actions">
-        <CandidateChips candidates={place.candidates ?? []} disabled={working} onChoose={onName} />
-      </div>
+      {!marked && (
+        <>
+          <p className="todo-box-state">{nameStateWords(place, lookup)}</p>
+          <div className="todo-actions">
+            <CandidateChips candidates={place.candidates ?? []} disabled={working} onChoose={onName} />
+          </div>
+        </>
+      )}
       <div className="place-name-row">
         <input type="text" aria-label="Type a name" value={text} placeholder="Type a name" onChange={(e) => { onText(e.target.value); }} onKeyDown={(e) => { if (e.key === "Enter" && !blank) onOk(); }} />
         <button type="button" className="primary" disabled={blank} onClick={onOk}>OK</button>
       </div>
       <p className="todo-box-hint">{`Names it in every log there (${String(logs)} ${logs === 1 ? "log" : "logs"})`}</p>
       <div className="todo-actions todo-box-small">
-        <OpenInMaps point={place} className="secondary" />
-        {canLookUpAgain && <button type="button" className="secondary" disabled={working} onClick={onLookUp}>Look up again</button>}
+        {marked ? (
+          <p className="todo-box-state">
+            {"No name needed · "}
+            <button type="button" className="link-button" disabled={working} onClick={onUndoNoName}>Undo</button>
+          </p>
+        ) : (
+          <>
+            <OpenInMaps point={place} className="secondary" />
+            {canLookUpAgain && <button type="button" className="secondary" disabled={working} onClick={onLookUp}>Look up again</button>}
+            <button type="button" className="secondary" disabled={working} onClick={onNoNameNeeded}>No name needed</button>
+          </>
+        )}
       </div>
       <button type="button" className="link-button todo-box-all" disabled={saving} onClick={onSeeAll}>{`See all to do (${String(count)})`}</button>
     </section>

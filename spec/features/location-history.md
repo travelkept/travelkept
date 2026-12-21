@@ -97,7 +97,7 @@ decision, December 2026):
   location history, which says you were here when it was taken.";
 - it is on the to-do list's "Estimated place" group until the user confirms or changes the place;
   the row says "2 of 4 photos placed at <place> from your location history.", one line per way a
-  log's photos were estimated when they were estimated both ways;
+  log's photos were estimated when they were estimated more than one way;
 - the map pin carries no mark, as for any estimate.
 
 A camera clock correction places such photos again like any estimated photo of that camera, since

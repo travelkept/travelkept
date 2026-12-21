@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { logById } from "./card-helpers";
 import { dragEvent, dragOver, dropOverlay, filesToDrop } from "./drop-helpers";
-import { descriptionField, openEdit, saveButton, todoButton, openTodo } from "./edit-helpers";
+import { backToTrip, descriptionField, noPlace, openEdit, saveButton, todoButton, openTodo } from "./edit-helpers";
 import { expectAddingWaits } from "./import-helpers";
 import { mapArea, pin } from "./map-helpers";
 import {
@@ -11,6 +11,7 @@ import {
   cards,
   checkbox,
   choose,
+  chooseOneWithPlace,
   chooseTwoOrMore,
   expectMenuItemOffered,
   expectMenuItemWaits,
@@ -27,6 +28,7 @@ import {
   openConfirm,
   openMergeTrip,
   photoFiles,
+  placelessOnly,
   reason,
   saveOrCancelFirst,
   saved,
@@ -44,7 +46,7 @@ import {
 // offer are in merge-helpers.ts. The rule's many cases are in src/domain/merge.test.ts.
 test.use({ timezoneId: "Asia/Shanghai" });
 
-const mergeable = ["y10", "y11", "y12", "tea", "y14", "y15", "y2"];
+const mergeable = ["y10", "y11", "y12", "tea", "y14", "y15", "y2", "lost", "lost2"];
 const tripName = mergeTrip.trip.name;
 const tripHeading = (page: Page) => page.getByRole("heading", { name: tripName, exact: true });
 const listHeading = (page: Page) => page.getByRole("heading", { name: "Trips", exact: true });
@@ -129,7 +131,7 @@ test("merges three logs at one place into one, after showing what it will make",
   // One save: the earliest chosen log is kept with every photo; the others are gone.
   await expect.poll(async () => (await saved(page)).logs.length).toBe(mergeTrip.logs.length - 2);
   const trip = await saved(page);
-  expect(trip.logs.map((l) => l.id).sort()).toEqual(["find", "note", "tea", "y10", "y14", "y15", "y2"]);
+  expect(trip.logs.map((l) => l.id).sort()).toEqual(["find", "lost", "lost2", "note", "tea", "y10", "y14", "y15", "y2"]);
   const merged = trip.logs.find((l) => l.id === "y10");
   expect(merged).toMatchObject({ placeId: "yu", description: "Zigzag bridge\n\nLunch nearby", photosSetByUser: true });
   expect(merged?.time.instant).toBe(mergeTrip.logs.find((l) => l.id === "y10")?.time.instant);
@@ -154,8 +156,7 @@ test("'Merge logs…' gives each log that can be merged a checkbox named for its
   await expect(checkbox(page, "tea")).toHaveAccessibleName(/Teahouse.*13:00/s);
 });
 
-// "A log without photos (written by hand) or without a place (a place to find included) has no
-// checkbox and is dimmed."
+// "A log without photos (written by hand) or with a place to find has no checkbox and is dimmed."
 test("a log written by hand and a place to find have no checkbox and are dimmed", async ({ page }) => {
   await openMergeTrip(page);
   expect(await isDimmed(logById(page, "note"))).toBe(false);
@@ -205,6 +206,126 @@ test("tapping a card's title ticks it, and tapping again unticks it, opening not
   if (!onPhone()) await expect(card).not.toHaveAttribute("aria-current", "true");
   await target.click();
   await expect(checkbox(page, "y12")).not.toBeChecked();
+});
+
+// ---- Logs without a place: "A log can be merged when it has at least one photo and does not have
+// a place to find: one with a place, or one without a place, such as a log the to-do list holds
+// for photos with no place".
+
+test("a log with photos and no place gets a checkbox and is not dimmed, while a note and a place to find stay dimmed", async ({ page }) => {
+  await openMergeTrip(page);
+  await startMerging(page);
+
+  for (const id of ["lost", "lost2"]) {
+    await expect(checkbox(page, id)).toHaveCount(1);
+    await expect(checkbox(page, id)).not.toBeChecked();
+    expect(await isDimmed(logById(page, id)), `${id} is not dimmed`).toBe(false);
+  }
+  await expect(checkbox(page, "lost")).toHaveAccessibleName(/Note.*09:30/s);
+  for (const id of ["note", "find"]) {
+    await expect(checkbox(page, id)).toHaveCount(0);
+    await expect.poll(() => isDimmed(logById(page, id)), { message: `${id} is dimmed` }).toBe(true);
+  }
+});
+
+/** The trip page's to-do count, "To do · 5". */
+async function todoCount(page: Page): Promise<number> {
+  await expect(todoButton(page)).toBeVisible();
+  return Number(/(\d+)$/.exec((await todoButton(page).textContent()) ?? "")?.[1]);
+}
+
+// "The merged log": "One log at the place kept, holding every photo"; "A photo whose log had no
+// place joins the place kept without an estimated mark"; "except 'no place' ... a log without one
+// that was on the to-do list for it leaves the list"; set by the user, "any chosen log had no place".
+test("merges a log with no place into the named log just before it, at that place, and it leaves the to-do list", async ({ page }) => {
+  await openMergeTrip(page);
+  const before = await todoCount(page);
+  await openTodo(page);
+  await expect(noPlace(page).getByRole("listitem")).toHaveCount(2);
+  await expect(noPlace(page)).toContainText("09:30");
+  await backToTrip(page);
+
+  await startMerging(page);
+  await tick(page, "y2");
+  await tick(page, "lost");
+  await expect(mergeButton(page)).toHaveText("Merge 2 logs");
+  await expect(mergeButton(page)).toBeEnabled();
+  await expect(reason(page, chooseOneWithPlace)).toHaveCount(0);
+  await shot(page, "merge-no-place-choose.png");
+
+  const dialog = await openConfirm(page, 2);
+  await expect(dialog).toContainText("Yu Garden");
+  await expect(dialog).toContainText("09:00");
+  await expect(dialog).toContainText("3 photos");
+  // One place: a log without a place is at none, so there is nothing to choose.
+  await expect(dialog.getByRole("radio")).toHaveCount(0);
+  await shot(page, "merge-no-place-confirm.png");
+  await dialog.getByRole("button", { name: "Merge", exact: true }).click();
+
+  await expect(dialog).toHaveCount(0);
+  await expectNotChoosing(page);
+  await expect(logById(page, "lost")).toHaveCount(0);
+  await expect(logById(page, "y2")).toContainText("Yu Garden");
+  await expect(logById(page, "y2")).toContainText("3 photos");
+  await expect(todoButton(page)).toHaveText(`To do · ${String(before - 2)}`);
+
+  await expect.poll(async () => (await saved(page)).logs.some((l) => l.id === "lost")).toBe(false);
+  const trip = await saved(page);
+  const merged = trip.logs.find((l) => l.id === "y2");
+  expect(merged).toMatchObject({ placeId: "yu", placeSetByUser: true, photosSetByUser: true });
+  expect(merged?.todo ?? []).not.toContain("no-place");
+  expect(trip.photos.filter((p) => p.logId === "y2").map((p) => p.id).sort()).toEqual(["g1", "m1", "m2"]);
+  for (const id of ["m1", "m2"]) expect(trip.photos.find((p) => p.id === id)?.estimated).toBeUndefined();
+
+  // Its row on the to-do list's "No place" is gone; the other log without a place stays.
+  await openTodo(page);
+  await expect(noPlace(page).getByRole("listitem")).toHaveCount(1);
+  await expect(noPlace(page)).toContainText("10:30");
+  await expect(noPlace(page)).not.toContainText("09:30");
+});
+
+// "no chosen log has a place: 'Choose at least one log with a place'", after "fewer than two".
+test("choosing only logs without a place says to choose one with a place, and Merge waits", async ({ page }) => {
+  await openMergeTrip(page);
+  await choose(page, "lost");
+  await expect(reason(page, chooseTwoOrMore)).toBeVisible();
+  await expect(reason(page, chooseOneWithPlace)).toHaveCount(0);
+
+  await tick(page, "lost2");
+  await expect(mergeButton(page)).toBeDisabled();
+  await expect(reason(page, chooseOneWithPlace)).toBeVisible();
+  await expect(reason(page, chooseTwoOrMore)).toHaveCount(0);
+  await shot(page, "merge-no-place-waits.png");
+
+  await tick(page, "y2");
+  await expect(mergeButton(page)).toBeEnabled();
+  await expect(mergeButton(page)).toHaveText("Merge 3 logs");
+  await expect(reason(page, chooseOneWithPlace)).toHaveCount(0);
+});
+
+test("'Merge with…' is offered for a log without a place and starts with it chosen", async ({ page }) => {
+  await openMergeTrip(page);
+  const form = await openEdit(page, "lost", "Note");
+  await expect(mergeWith(form)).toBeEnabled();
+  await mergeWith(form).scrollIntoViewIfNeeded();
+  await shot(page, "merge-no-place-merge-with.png");
+  await mergeWith(form).click();
+
+  await expect(saveButton(page.locator("body"))).toHaveCount(0);
+  await expect(checkbox(page, "lost")).toBeChecked();
+  for (const id of mergeable.filter((x) => x !== "lost")) await expect(checkbox(page, id)).not.toBeChecked();
+  await tick(page, "y2");
+  await expect(mergeButton(page)).toBeEnabled();
+});
+
+// "Either is offered only while the trip has two or more logs that can be merged, at least one of
+// them with a place."
+test("neither 'Merge logs…' nor 'Merge with…' is offered while no log that can be merged has a place", async ({ page }) => {
+  await openMergeTrip(page, placelessOnly);
+  await expectMenuItemWaits(page, mergeMenuItem(page));
+  const form = await openEdit(page, "lost", "Note");
+  await expect(saveButton(form)).toBeVisible();
+  await expect(mergeWith(form)).toHaveCount(0);
 });
 
 // ---- What can be merged: the line that says why "Merge N logs" waits.

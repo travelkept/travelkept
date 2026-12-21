@@ -5,7 +5,7 @@ import {
   backToTrip, editButton, formTodoBox, nameInBox, namesHint, editTrip, noPlace, onPhone, openEditTrip, openTodo, pickBar, pickPoint, renameTo, saved, todoButton, todoHeading,
 } from "./edit-helpers";
 import { createTrip, expectAddingWaits, fixturePaths, importFiles, savedTrip } from "./import-helpers";
-import { bareMapPoint, centre, mapArea } from "./map-helpers";
+import { bareMapPoint, centre, goOffline, mapArea } from "./map-helpers";
 import { dragBy, tapAt } from "./pick-helpers";
 
 // Every place with no name on the to-do list, and naming places with an assistant:
@@ -426,7 +426,7 @@ test("giving a row with no place a point picked on the map moves it to 'Name pla
 // network""; "When it looks": "when the device comes back online".
 test("an import offline counts its new places to name, opens the list, and the app looks them up once back online", async ({ page, context }) => {
   await createTrip(page);
-  await context.setOffline(true);
+  await goOffline(page, context);
   await importFiles(page, fixturePaths(["gps-and-zone.jpg", "large.jpg"]));
 
   const summary = page.getByRole("dialog", { name: /photos? imported$/ });

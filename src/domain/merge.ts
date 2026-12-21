@@ -10,12 +10,20 @@ export type MergeCheck =
   | { kind: "ok" }
   | { kind: "too-few" }
   /** The logs in the way, in the timeline's order. */
-  | { kind: "between"; logs: LogId[] };
+  | { kind: "between"; logs: LogId[] }
+  /** None of the chosen logs has a place for the merged log to be at. */
+  | { kind: "no-place" };
 
-/** A log can be merged when it has a place and at least one photo. */
+/** A log can be merged when it has at least one photo and no place to find; a place is optional. */
 export function canMerge(contents: TripContents, logId: LogId): boolean {
   const log = contents.logs.find((l) => l.id === logId);
-  return log?.placeId !== undefined && contents.photos.some((p) => p.logId === logId);
+  return log !== undefined && log.toFind === undefined && contents.photos.some((p) => p.logId === logId);
+}
+
+/** Whether merging is offered: two or more logs can be merged and at least one of them has a place. */
+export function mergeOffered(contents: TripContents): boolean {
+  const logs = contents.logs.filter((l) => canMerge(contents, l.id));
+  return logs.length >= 2 && logs.some((l) => l.placeId !== undefined);
 }
 
 /** The ids in the timeline's order, without repeats; throws for one that cannot be merged. */
@@ -35,7 +43,8 @@ export function mergeCheck(contents: TripContents, ids: readonly LogId[]): Merge
   const last = order.indexOf(chosen[chosen.length - 1]?.id as LogId);
   const chosenIds = new Set(chosen.map((l) => l.id));
   const between = order.slice(first, last + 1).filter((id) => !chosenIds.has(id));
-  return between.length === 0 ? { kind: "ok" } : { kind: "between", logs: between };
+  if (between.length > 0) return { kind: "between", logs: between };
+  return chosen.some((l) => l.placeId !== undefined) ? { kind: "ok" } : { kind: "no-place" };
 }
 
 /**
@@ -88,7 +97,8 @@ export function mergeLogs(contents: TripContents, ids: readonly LogId[], keep?: 
   // log's doubt was about its own time, which is gone.
   const todo: TodoReason[] = [];
   for (const reason of chosen.flatMap((l) => l.todo ?? [])) {
-    if (reason === "time-from-file") continue;
+    // The merged log has a place, so a "no place" reason leaves the to-do list with it.
+    if (reason === "time-from-file" || reason === "no-place") continue;
     if (!todo.includes(reason)) todo.push(reason);
   }
   if (userSet === undefined && earliest.todo?.includes("time-from-file")) todo.unshift("time-from-file");
@@ -103,7 +113,7 @@ export function mergeLogs(contents: TripContents, ids: readonly LogId[], keep?: 
     ...(description !== "" ? { description } : {}),
     ...(todo.length > 0 ? { todo } : {}),
     ...(userSet ? { timeSetByUser: true as const } : {}),
-    ...(offered.length > 1 || chosen.some((l) => l.placeSetByUser === true) ? { placeSetByUser: true as const } : {}),
+    ...(offered.length > 1 || chosen.some((l) => l.placeSetByUser === true || l.placeId === undefined) ? { placeSetByUser: true as const } : {}),
     photosSetByUser: true,
   };
   const gone = new Set(others.map((l) => l.id));

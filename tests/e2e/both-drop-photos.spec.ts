@@ -178,15 +178,18 @@ test("imports a dropped photo with no type and no extension, told by its signatu
   await expect(summary(page)).not.toContainText("skipped");
 });
 
-// A HEIC with no type is still a photo by its signature: "not supported yet", never skipped.
-test("names a dropped HEIC with no type as not supported yet rather than skipping it", async ({ page }) => {
+// A HEIC with no type is still a photo by its signature, and imported like any other
+// (spec/features/photo-import.md, "Choosing photos", "Reading metadata"): never skipped.
+test("imports a dropped HEIC with no type, told by its signature", async ({ page }) => {
   await createTrip(page);
 
-  await dropOnMap(page, ["gps-and-zone.jpg", "unsupported.heic"]);
+  await dropOnMap(page, ["gps-and-zone.jpg", "iphone.heic"]);
 
-  await expect(summary(page)).toBeVisible({ timeout: 30_000 });
-  await expect(summary(page).getByRole("listitem").filter({ hasText: "unsupported.heic" })).toContainText("HEIC, a format not supported yet");
+  await expect(summary(page)).toHaveAccessibleName("2 photos imported", { timeout: 30_000 });
+  await expect(summary(page)).toContainText("2 on the map");
+  await expect(summary(page)).not.toContainText("Not imported");
   await expect(summary(page)).not.toContainText("skipped");
+  expect((await savedTrip(page)).tripJson.photos).toHaveLength(2);
 });
 
 // ---- When a drop does nothing: "while the trip has work running, while 'Add a place' or a dialog

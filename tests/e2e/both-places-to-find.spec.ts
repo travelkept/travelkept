@@ -3,7 +3,7 @@ import { addButton, answerSearches, failSearches, openAddPlace, panel, pasteInto
 import { logById, storeTrip } from "./card-helpers";
 import { backToTrip, choice, chooser, editButton, expectButtonsOnOwnLine, onPhone, openEdit, openTodo, formPlace, placeButton, renameButton, save, saved, savedLog, shot, todoButton, todoHeading, type EditLog } from "./edit-helpers";
 import { addControl, expectAddingWaits, holdReads, installReadGate, releaseReads } from "./import-helpers";
-import { isPhone, mapArea, pin, settledCentre } from "./map-helpers";
+import { goOffline, isPhone, mapArea, pin, settledCentre } from "./map-helpers";
 import { dragBy } from "./pick-helpers";
 
 // Places without a point: spec/features/map.md, "Places without a point" ("Adding a place without
@@ -371,7 +371,7 @@ test("offers adding without a point after a failed search, for a link with no po
   await expect(panel(page)).toContainText(/latitude/i);
   await expect(addWithoutPoint(page)).toHaveCount(0);
 
-  await context.setOffline(true);
+  await goOffline(page, context);
   await placeField(page).fill("Kissa Master");
   await expect(panel(page)).toContainText(/network/i);
   await expect(addWithoutPoint(page)).toBeVisible();

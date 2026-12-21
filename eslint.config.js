@@ -111,6 +111,21 @@ export default tseslint.config(
     files: ["src/ui/**/*.tsx", "src/ui/**/*.ts", "src/main.tsx", "src/storage/trip-file.ts", "src/storage/trip-archive.ts"],
     rules: { "no-restricted-syntax": ["error", ...envSyntax, ...uiTextSyntax] },
   },
+  // The development server's specs go offline through goOffline (tests/e2e/map-helpers.ts), which
+  // first lets the map fetch its worker: cut off before that, the map shows an error over the
+  // screen. The built app's specs have it from the offline copy and may go offline at once.
+  {
+    files: ["tests/e2e/both-*.ts", "tests/e2e/phone-*.ts", "tests/e2e/desktop-*.ts"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "CallExpression[callee.property.name='setOffline'][arguments.0.value=true]",
+          message: "Go offline with goOffline(page, context) from tests/e2e/map-helpers.ts, which waits for the map's worker first.",
+        },
+      ],
+    },
+  },
   {
     files: ["**/*.{js,mjs}"],
     ...tseslint.configs.disableTypeChecked,

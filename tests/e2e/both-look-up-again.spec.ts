@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { logById, storeTrip, type StoredTripJson } from "./card-helpers";
 import { openTodo } from "./edit-helpers";
 import { savedTrip } from "./import-helpers";
-import { mapArea } from "./map-helpers";
+import { goOffline, mapArea } from "./map-helpers";
 import {
   busyFailure, busyLine, carried, expectAsks, foundNote, lookAgainNow, lookUpAgain, namePlaces, offlineLine, placeRows, poiAsks, poiFromStart, setPoi, statusLine, typeAName,
   type Candidate, type PointAnswer,
@@ -366,7 +366,7 @@ test("pressing it offline saves the marks, says it will look again when connecte
   await openTrip(page, olderWalk);
   await openTodo(page);
 
-  await context.setOffline(true);
+  await goOffline(page, context);
   await button(page).click();
   await expect(statusLine(page)).toContainText(offlineLine);
   for (const row of askedRows(page)) await expect(row).toContainText("Waiting for network");

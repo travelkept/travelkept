@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
-  apart, attributionText, centre, dragMap, expectInView, inView, isPhone, kyotoDay, lineDrawnBetween, makeCurrent, mapArea, opacity, openStoredTrip, pin, settledCentre, tapMap, zoomInAt,
+  apart, attributionText, centre, dragMap, expectInView, inView, isPhone, kyotoDay, lineDrawnBetween, makeCurrent, mapArea, opacity, openStoredTrip, pin, recordPath, settledCentre, tapMap, zoomInAt,
 } from "./map-helpers";
 
 // The real map under a trip (spec/features/map.md), drawn here from the plain base map that the
@@ -215,12 +215,18 @@ test("still animates the pan when the device reduces motion, without the pulse",
   await page.goto("/?demo");
   await zoomInAt(page, "Nara Park", uji23kmAway(page));
 
+  // Every frame the page draws, from before the log is made current: a move made at once goes
+  // from start to end in one frame, an animated pan passes through places in between. Read from
+  // the page's own frames, so a slow machine reading late cannot miss the pan.
+  const path = await recordPath(pin(page, "Uji"));
   await makeCurrent(page, "uji");
   await expect(pin(page, "Uji")).toHaveAttribute("aria-current", "location");
-  // Read at once and again later: a move made at once would already be where it ends up.
-  const atOnce = await centre(pin(page, "Uji"));
-  const ended = await settledCentre(pin(page, "Uji"));
-  expect(Math.hypot(ended.x - atOnce.x, ended.y - atOnce.y)).toBeGreaterThan(20);
+  await settledCentre(pin(page, "Uji"));
+  const seen = await path();
+  const [start, end] = [seen[0] ?? { x: 0, y: 0 }, seen.at(-1) ?? { x: 0, y: 0 }];
+  const far = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y) > 2;
+  expect(Math.hypot(end.x - start.x, end.y - start.y), "how far the map pans to Uji").toBeGreaterThan(20);
+  expect(seen.filter((p) => far(p, start) && far(p, end)).length, "frames between where Uji was and where it ends").toBeGreaterThanOrEqual(3);
   await expectInView(page, "Uji");
   expect(await pin(page, "Uji").evaluate((el) => getComputedStyle(el).animationName)).toBe("none");
 });

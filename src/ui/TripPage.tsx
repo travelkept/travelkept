@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  addLogToFind, addPlaceLog, applyFoundPoints, applyNames, canMerge, cameraTodos, cameras, confirmEstimates, correctClock, importFrame, confirmTime, editLog, logsAtPlace, markPickedPoints, markToLookUpAgain, mergeLogs, nameFromCandidate, placeLog, placeRow, placesToFind, placesToName, regroupUnplaced, renamePlace, timeline,
+  addLogToFind, addPlaceLog, applyFoundPoints, applyNames, cameraTodos, cameras, clearNoNameNeeded, confirmEstimates, correctClock, importFrame, confirmTime, editLog, logsAtPlace, markNoNameNeeded, markPickedPoints, markToLookUpAgain, mergeLogs, mergeOffered, nameFromCandidate, placeLog, placeRow, placesToFind, placesToName, regroupUnplaced, renamePlace, renameTrip, timeline,
   type ImportFrame, type LogEdit, type LogId, type Photo, type PhotoId, type PlaceChoice, type PlaceId, type TripContents, type Zone,
 } from "../domain";
 import { promptInstall, type PhotoLocations } from "../platform";
@@ -27,10 +27,13 @@ import { photosByLog } from "./shown-photos";
 import { RenamePlace } from "./PlaceDialogs";
 import { ImportProgress, type ImportStage } from "./ImportProgress";
 import { TodoList, addsTodo, todoCount } from "./TodoList";
-import { DeleteTripDialog } from "./TripDialogs";
+import { DeleteTripDialog, RenameTripDialog } from "./TripDialogs";
 import { TripScreen, type ScreenControls, type TodoInEdit } from "./TripScreen";
 import type { Track } from "./UpdateNotice";
 import { useNameLookup } from "./use-name-lookup";
+
+/** How long the note "Removed from to do" stays, once no work is running. */
+const REMOVED_NOTE_MS = 6000;
 
 /** What working on a stored trip needs from the rest of the app; the composition root supplies it. */
 export interface TripServices extends PlaceServices {
@@ -86,6 +89,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
   // the to-do list, never remembered, so a change in Android's settings shows at once.
   const [locations, setLocations] = useState<PhotoLocations | undefined>();
   const [showTodo, setShowTodo] = useState(false);
+  const [renamingTrip, setRenamingTrip] = useState(false);
   const installHint = useInstallHint();
   const [installSteps, setInstallSteps] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -356,7 +360,33 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
   const waiting = working || addingPlace !== undefined || editing || finding || choosing;
   // Looks up names for the places owed a lookup while this trip is open (photo-import.md, "Looking up names").
   const lookup = useNameLookup({ latest, setTrip, services, working, track, onError }, contents);
-  const mergeableCount = contents.logs.filter((l) => canMerge(contents, l.id)).length;
+
+  // The note "Removed from to do", with its Undo, for the place last dismissed from the list. Its
+  // seconds count from when work ends, so it is not gone before Undo, which waits for the work, can
+  // be used. A later dismissal replaces it.
+  const [removed, setRemoved] = useState<{ placeId: PlaceId; lookUp: boolean }>();
+  useEffect(() => {
+    if (removed === undefined || working) return;
+    const timer = setTimeout(() => { setRemoved(undefined); }, REMOVED_NOTE_MS);
+    return () => { clearTimeout(timer); };
+  }, [removed, working]);
+  const dismiss = async (placeId: PlaceId) => {
+    const lookUp = contents.places.find((p) => p.id === placeId)?.lookUp === true;
+    if (await persist((c) => markNoNameNeeded(c, placeId), "Couldn't save the change")) setRemoved({ placeId, lookUp });
+  };
+  // Puts the place back as it was. One that was owed a lookup is asked about at once; the lookup
+  // reads `latest`, which `persist` leaves stale until the next render, so it is set here.
+  const undoRemoved = async () => {
+    if (removed === undefined) return;
+    const { placeId, lookUp } = removed;
+    const restored = clearNoNameNeeded(contents, placeId, lookUp ? { lookUp: true } : undefined);
+    if (!(await persist(() => restored, "Couldn't save the change"))) return;
+    setRemoved(undefined);
+    if (!lookUp) return;
+    latest.current = { ...trip, file: { ...trip.file, contents: restored } };
+    setTrip(latest.current);
+    lookup.lookAgain();
+  };
 
   const menu = (
     <Menu
@@ -366,9 +396,10 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
       buttonClassName="trip-menu-button"
       itemsClassName="add-menu trip-menu-items"
       items={[
-        { label: "Merge logs…", disabled: waiting || showTodo || mergeableCount < 2, onChoose: () => { setMerging(new Set()); } },
+        { label: "Merge logs…", disabled: waiting || showTodo || !mergeOffered(contents), onChoose: () => { setMerging(new Set()); } },
         { label: "Camera clocks…", disabled: choosing, onChoose: () => { setClocks({ kind: "list" }); } },
         { label: "Import location history…", disabled: waiting, onChoose: () => { historyPicker.current?.click(); } },
+        { label: "Rename trip", disabled: waiting || showTodo, onChoose: () => { setRenamingTrip(true); } },
         { label: "Export trip", onChoose: () => { void track(exportTrip()); } },
         { label: "Delete trip", disabled: busy || choosing, onChoose: () => { setConfirmDelete(true); } },
         ...(installHint
@@ -412,7 +443,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
   );
 
   // Nothing is dropped while work runs, "Add a place" is open or a dialog covers the screen.
-  const dialogOpen = outcome !== undefined || historyOutcome !== undefined || confirmDelete || installSteps || clocks !== undefined;
+  const dialogOpen = outcome !== undefined || historyOutcome !== undefined || confirmDelete || renamingTrip || installSteps || clocks !== undefined;
   // Asked again once a drop's folders are read, by when the screen may have changed.
   const accepting = useRef(false);
   accepting.current = !(busy || progress !== undefined || addingPlace !== undefined || editing || finding || choosing || dialogOpen);
@@ -468,6 +499,9 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
     working,
     onName: (placeId, providerId) => { void persist((c) => nameFromCandidate(c, placeId, providerId), "Couldn't save the name"); },
     onLookUp: (placeId) => { void lookUpAgain(new Set([placeId])); },
+    // Unlike the list's, the box shows its own state and no note; its Undo owes no lookup.
+    onNoNameNeeded: (placeId) => { void persist((c) => markNoNameNeeded(c, placeId), "Couldn't save the change"); },
+    onUndoNoName: (placeId) => { void persist((c) => clearNoNameNeeded(c, placeId), "Couldn't save the change"); },
     // The form has closed. As after back from what the list opened, a list put behind comes back
     // with its step; otherwise the list opens with one of its own.
     onSeeAll: () => {
@@ -510,6 +544,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
         onConfirmTime: (logId) => { void persist((c) => confirmTime(c, logId), "Couldn't save the change"); },
         onConfirmEstimates: (logId) => { void persist((c) => confirmEstimates(c, logId), "Couldn't save the change"); },
         onNameFromCandidate: (placeId, providerId) => { void persist((c) => nameFromCandidate(c, placeId, providerId), "Couldn't save the name"); },
+        onNoNameNeeded: (placeId) => { void dismiss(placeId); },
         onCorrectClock: (camera) => { setClocks({ kind: "correct", camera }); },
         onClockIsRight: (camera) => { void persist((c) => correctClock(c, camera, 0, Date.now()), "Couldn't save the change"); },
         onImportHistory: () => { historyPicker.current?.click(); },
@@ -574,6 +609,22 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
       />
       {lookup.foundNote !== undefined && (
         <p className="found-note" role="status">{`Found names for ${String(lookup.foundNote)} ${plural(lookup.foundNote, "place", "places")}`}</p>
+      )}
+      {removed !== undefined && (
+        <p className={lookup.foundNote === undefined ? "found-note undo-note" : "found-note undo-note above-found"} role="status">
+          <span className="undo-note-text">Removed from to do</span>
+          <button type="button" className="link-button" disabled={working} onClick={() => { void undoRemoved(); }}>Undo</button>
+        </p>
+      )}
+      {renamingTrip && (
+        <RenameTripDialog
+          name={contents.trip.name}
+          busy={working}
+          onCancel={() => { setRenamingTrip(false); }}
+          onSave={(name) => {
+            void persist((c) => renameTrip(c, name), "Couldn't rename the trip").then((saved) => { if (saved) setRenamingTrip(false); });
+          }}
+        />
       )}
       {renaming !== undefined && (
         <RenamePlace

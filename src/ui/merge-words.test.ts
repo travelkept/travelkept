@@ -25,6 +25,12 @@ describe("mergeReason", () => {
     expect(mergeReason({ kind: "between", logs: ["y" as LogId, "t" as LogId, "z" as LogId] }, [yu, tea, tea], [1, 1])).toBe("Yu Garden at 11:00 and 2 more are between them");
   });
 
+  // "no chosen log has a place: 'Choose at least one log with a place'".
+  it("asks for a log with a place when no chosen log has one", () => {
+    expect(mergeReason({ kind: "no-place" }, [], [1, 1])).toBe("Choose at least one log with a place");
+    expect(mergeReason({ kind: "no-place" }, [], [1, 2])).toBe("Choose at least one log with a place");
+  });
+
   it("names the day when the chosen logs are not all on one", () => {
     expect(mergeReason({ kind: "between", logs: ["t" as LogId] }, [tea], [1, 3])).toBe("Teahouse on Day 1 at 13:00 is between them");
     expect(mergeReason({ kind: "between", logs: ["t" as LogId, "y" as LogId] }, [tea, yu], [1, 3])).toBe("Teahouse on Day 1 at 13:00 and 1 more are between them");

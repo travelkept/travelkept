@@ -684,6 +684,29 @@ describe("runImport naming the places it made", () => {
     expect(placeAt(outcome.contents, spotB)?.name).toBeUndefined();
   });
 
+  // spec/features/photo-import.md, "Name places", "No name needed": "photos that come to it later,
+  // from an import ..., stay off the list with it, and an import does not ask about it again."
+  it("asks nothing about a place the user said needs no name, and leaves it so, when an import adds photos at it", async () => {
+    const first = await seededStore();
+    const once = photoFiles({ "a.jpg": readingAt("a", 10, spotA) });
+    const imported = await runImport(once.files, { contents, store: first.store, readPhoto: once.readPhoto, writeCopy, now: 1_000, pointsOfInterest: answeringByPoint([]).poi, isOnline: () => true, language: "en-GB" });
+    const passing = placeAt(imported.contents, spotA);
+    if (!passing) throw new Error("no place at spot A");
+    const dismissed: TripContents = { ...imported.contents, places: imported.contents.places.map((p) => (p.id === passing.id ? { ...p, noNameNeeded: true as const } : p)) };
+    const { store, savedContents } = await seededStore(dismissed);
+    const { poi, calls } = answeringByPoint([{ at: spotA, found: [ximen] }]);
+    const again = photoFiles({ "a2.jpg": readingAt("c", 15, spotA) });
+
+    const outcome = await runImport(again.files, { contents: dismissed, store, readPhoto: again.readPhoto, writeCopy, now: 2_000, pointsOfInterest: poi, isOnline: () => true, language: "en-GB" });
+
+    expect(calls).toEqual([]);
+    expect(outcome.contents.places).toHaveLength(1);
+    expect(outcome.contents.photos).toHaveLength(2);
+    expect(placeAt(outcome.contents, spotA)).toEqual(placeAt(dismissed, spotA));
+    expect(placeAt(await savedContents(), spotA)?.noNameNeeded).toBe(true);
+    expect(placeAt(await savedContents(), spotA)?.lookUp).toBeUndefined();
+  });
+
   // spec/implementation-guidelines.md, "Properties": importing the same photos twice changes
   // nothing, and the result does not depend on the order photos were selected in.
   it("asks nothing when the same photos are imported again", async () => {
