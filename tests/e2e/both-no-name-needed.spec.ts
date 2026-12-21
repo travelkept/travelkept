@@ -763,7 +763,9 @@ test("the To do box's 'No name needed' saves at once; the box then says so with 
     };
   });
   const { maps, mark, input } = at;
-  expect(maps && mark && Math.abs((mark.y + mark.height / 2) - (maps.y + maps.height / 2)) < 6 && mark.x > maps.x, "beside Open in maps").toBeTruthy();
+  // After "Open in maps": beside it, or on the next line where the row does not fit the width.
+  const sameLine = maps && mark && Math.abs((mark.y + mark.height / 2) - (maps.y + maps.height / 2)) < 6;
+  expect(maps && mark && (sameLine ? mark.x > maps.x : mark.y >= maps.y + maps.height - 1), "after Open in maps").toBeTruthy();
   expect(input && mark && mark.y > input.y + input.height, "below Type a name").toBeTruthy();
   await box.scrollIntoViewIfNeeded();
   await shot(page, "no-name-needed-box.png");
