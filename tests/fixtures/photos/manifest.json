@@ -199,13 +199,33 @@
     "format": "TIFF"
   },
   {
-    "file": "unsupported.heic",
-    "outcome": "unsupported",
-    "format": "HEIC"
+    "file": "damaged.heic",
+    "outcome": "unreadable"
   },
   {
     "file": "damaged.jpg",
     "outcome": "unreadable"
+  },
+  {
+    "file": "iphone.heic",
+    "coords": "present",
+    "captureTime": true,
+    "zoneOffset": true,
+    "make": "Apple",
+    "model": "iPhone 15",
+    "camera": "Apple iPhone 15",
+    "orientation": 6,
+    "width": 640,
+    "height": 480,
+    "format": "HEIC",
+    "wholeSet": false,
+    "outcome": "placed",
+    "todo": [],
+    "localTime": "2026-10-01 12:00:00",
+    "zone": "+08:00",
+    "zoneSource": "metadata",
+    "spot": "A",
+    "log": "iphone"
   },
   {
     "file": "photo-without-extension",

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import fc from "fast-check";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -6,8 +7,9 @@ import { readPhoto } from "./index";
 // spec/features/photo-import.md, "Choosing photos": "Files that are not photos (a folder's videos,
 // sidecar files, notes) are skipped, and the summary says how many. A file is a photo when the
 // browser calls it an image, or its signature names an image format: JPEG, PNG, WebP, GIF, AVIF or
-// BMP, which the browser opens, or HEIC or TIFF, which are 'not supported yet'. This is decided from
-// the file's type and first bytes, so a video is skipped without being read."
+// BMP, which the browser opens, HEIC (HEIF), which the app opens itself where the browser cannot,
+// or TIFF, which is 'not supported yet'. This is decided from the file's type and first bytes, so a
+// video is skipped without being read."
 //
 // The real reader runs here on the fixtures (tests/fixtures/photos, scripts/make-photo-fixtures.mjs)
 // and on files made of a signature alone. A file it skips reads as { kind: "not-a-photo" }. Opening
@@ -76,8 +78,9 @@ describe("readPhoto, telling photos from other files", () => {
     expect(await verdict(fileOf(fixture("photo-without-extension"), "photo-without-extension", ""))).toBe("read on");
   });
 
-  it("does not skip the fixtures the browser cannot open, HEIC and TIFF, so they are named as not supported", async () => {
-    expect(await verdict(fileOf(fixture("unsupported.heic"), "unsupported.heic", ""))).toBe("read on");
+  it("does not skip the fixtures a browser may not open, HEIC and TIFF, so they are read or named", async () => {
+    expect(await verdict(fileOf(fixture("iphone.heic"), "iphone.heic", ""))).toBe("read on");
+    expect(await verdict(fileOf(fixture("damaged.heic"), "damaged.heic", ""))).toBe("read on");
     expect(await verdict(fileOf(fixture("unsupported.tiff"), "unsupported.tiff", ""))).toBe("read on");
   });
 
@@ -188,5 +191,90 @@ describe("readPhoto, reading the camera", () => {
   it("names no camera for a photo whose metadata names none", async () => {
     expect(await cameraOf("gps-and-zone.jpg")).toBeUndefined();
     expect(await cameraOf("no-metadata.jpg")).toBeUndefined();
+  });
+});
+
+/** Stands in for the browser's decoder and canvas, which this is not, with ones that open any file. */
+function browserOpensEverything() {
+  vi.stubGlobal("createImageBitmap", () => Promise.resolve({ width: 480, height: 640, close: () => undefined }));
+  vi.stubGlobal(
+    "OffscreenCanvas",
+    class {
+      getContext() {
+        return { imageSmoothingQuality: "low", drawImage: () => undefined };
+      }
+      convertToBlob() {
+        return Promise.resolve(new Blob([], { type: "image/jpeg" }));
+      }
+    },
+  );
+}
+
+// spec/features/photo-import.md, "Reading metadata": a HEIC's "capture time, zone offset,
+// coordinates and camera are read from the HEIC's own metadata, as for a JPEG", and "its hash is
+// that of the HEIC file the user imported". Decoding is stood in for, as above; reading the
+// metadata is the reader's own work. The fixture is the manifest's iphone.heic: an iPhone 15 at
+// spot A, 2026-10-01 12:00:00 at +08:00.
+describe("readPhoto, reading a HEIC's metadata", () => {
+  beforeEach(browserOpensEverything);
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("reads a HEIC's capture time, zone offset, coordinates and camera, and hashes the HEIC file", async () => {
+    const bytes = fixture("iphone.heic");
+    const result = await readPhoto(fileOf(bytes, "iphone.heic", "image/heic"));
+    if (result.kind !== "read") throw new Error(`iphone.heic was not read: ${JSON.stringify(result)}`);
+    const { reading } = result;
+
+    expect(reading.capturedAt).toEqual({ year: 2026, month: 10, day: 1, hour: 12, minute: 0, second: 0 });
+    expect(reading.offset).toEqual({ kind: "offset", minutes: 480 });
+    if (reading.coords.kind !== "present") throw new Error(`coordinates ${reading.coords.kind}`);
+    expect(reading.coords.lat).toBeCloseTo(25 + 2 / 60, 6);
+    expect(reading.coords.lng).toBeCloseTo(121.5, 6);
+    expect(reading.camera).toBe("Apple iPhone 15");
+    expect(reading.contentHash).toBe(createHash("sha256").update(bytes).digest("hex"));
+  });
+
+  it("reads a HEIC's metadata when the file has no type, told by its signature", async () => {
+    const result = await readPhoto(fileOf(fixture("iphone.heic"), "iphone.heic", ""));
+    if (result.kind !== "read") throw new Error(`iphone.heic was not read: ${JSON.stringify(result)}`);
+    expect(result.reading.camera).toBe("Apple iPhone 15");
+  });
+});
+
+// spec/features/photo-import.md, "When something fails": "If the browser cannot open it and its file
+// signature names TIFF, it is 'not supported yet'; anything else, such as ... a HEIC that neither
+// the browser nor the app's decoder can read ... is 'could not be read'", which the reader says by
+// throwing. The browser's decoder is stood in for by one that opens nothing.
+describe("readPhoto, a photo the browser cannot open", () => {
+  beforeEach(() => {
+    vi.stubGlobal("createImageBitmap", () => Promise.reject(new DOMException("The source image could not be decoded.", "InvalidStateError")));
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("names a TIFF as a format not supported yet", async () => {
+    expect(await readPhoto(fileOf(fixture("unsupported.tiff"), "unsupported.tiff", "image/tiff"))).toEqual({ kind: "unsupported", format: "TIFF" });
+  });
+
+  // "Reading metadata": a raw file built on TIFF starts as a TIFF does, so it is named as TIFF;
+  // another raw file (a CR3 is an ISO box file of brand "crx") is not a photo by its bytes, and
+  // "could not be read" when the browser calls it an image.
+  it("names a raw file built on TIFF as TIFF, and skips or cannot read another raw file", async () => {
+    const tiff = fixture("unsupported.tiff");
+    expect(await readPhoto(fileOf(tiff, "DSC_0001.NEF", ""))).toEqual({ kind: "unsupported", format: "TIFF" });
+    expect(await readPhoto(fileOf(tiff, "DSC_0001.NEF", "image/x-nikon-nef"))).toEqual({ kind: "unsupported", format: "TIFF" });
+    const cr3 = new Uint8Array(64);
+    cr3.set([0, 0, 0, 24], 0);
+    cr3.set(new TextEncoder().encode("ftypcrx \0\0\0\x01crx isom"), 4);
+    expect(await readPhoto(fileOf(cr3, "IMG_0001.CR3", ""))).toEqual({ kind: "not-a-photo" });
+    await expect(readPhoto(fileOf(cr3, "IMG_0001.CR3", "image/x-canon-cr3"))).rejects.toThrow();
+  });
+
+  it("throws for a damaged HEIC, which could not be read, rather than calling it unsupported", async () => {
+    await expect(readPhoto(fileOf(fixture("damaged.heic"), "damaged.heic", "image/heic"))).rejects.toThrow();
+    await expect(readPhoto(fileOf(fixture("damaged.heic"), "damaged.heic", ""))).rejects.toThrow();
   });
 });

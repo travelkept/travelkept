@@ -191,7 +191,9 @@ markers and lines never do, and a place added from a map link, coordinates or a 
 the map needs none beyond the base map it was picked on ([map.md](features/map.md), "Adding a place").
 
 - **What is kept.** A service worker keeps the app's own files at its own address: its page,
-  code, styles, manifest and icons, every file of the build. It also keeps, up to a bounded
+  code, styles, manifest and icons, every file of the build, the HEIC decoder among them, which
+  the app loads only when it meets a HEIC the browser could not open ([photo-import.md](features/photo-import.md), "Reading
+  metadata"). It also keeps, up to a bounded
   amount, the map background already seen ([map.md](features/map.md), "Map provider"), so a trip
   viewed online shows its map offline. Trips and photos never go through it; they are already in
   the device's storage. None in development, so nothing is served stale while working on the
