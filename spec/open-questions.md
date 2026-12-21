@@ -262,7 +262,8 @@ When an item is settled, remove it from here and record the outcome in that spec
     isolation headers.
 
   For comparison, the exact original mode is lossless JPEG XL recompression at 83% of the
-  original, and the reduced copy is 2048 pixels on the long edge at about 19%.
+  original, and the reduced copy was 2048 pixels on the long edge at about 19%; at 1600 pixels and
+  quality 0.8 it is about half that.
 - [ ] **Scope of the original-keeping mode.** One setting for all trips, or one per trip
   ([photo-import.md](features/photo-import.md), "Keeping originals"). Either way a change
   applies to new imports only.
@@ -333,6 +334,11 @@ When an item is settled, remove it from here and record the outcome in that spec
   last photo, say) is not estimated today ([photo-import.md](features/photo-import.md), "Placing
   photos"). A short window, such as ten minutes after a placed photo with none following, might
   be safe. Decide after real trips show how often it happens.
+- [ ] **An estimate from a time the user changes.** A log with no place placed from the time the
+  user set keeps its place and its marks when the user later changes that time or goes back to
+  the first photo's ([photo-import.md](features/photo-import.md), "A time the user sets on a log
+  with no place"). Working the place out again, or taking it away, might suit better. Decide once
+  real trips show whether users change such a time again before confirming.
 - [ ] **The gap that groups unplaceable photos.** Five minutes is a guess for the default
   ([photo-import.md](features/photo-import.md), "Placing photos"); the to-do list lets the user
   choose off, five or thirty minutes per trip ("Dealing with the to-do list"). Tune the default on a

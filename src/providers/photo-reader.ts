@@ -19,8 +19,8 @@ export type ReadPhoto =
   | { kind: "not-a-photo" };
 
 /** The long edge of a stored copy (spec/trip-format.md, "Layout"). */
-const LONG_EDGE = 2048;
-const QUALITY = 0.85;
+const LONG_EDGE = 1600;
+const QUALITY = 0.8;
 
 interface Exif {
   Orientation?: unknown;

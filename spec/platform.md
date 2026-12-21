@@ -204,7 +204,7 @@ the map needs none beyond the base map it was picked on ([map.md](features/map.m
   the app has been closed; a plain browser reload does not start it. No notice on the first
   install.
 - **Never cutting off work.** Reload is disabled, saying to finish first, while photos, an export,
-  an imported trip, a trip being deleted or a place being added are being processed (the saving,
+  an imported trip, a trip being renamed or deleted, or a place being added are being processed (the saving,
   not the open "Add a place" panel). When another window starts the new version, this
   window shows the same notice and never reloads by itself.
 - **"Update the app".** When a trip was saved by a newer version, the refusal also checks for a

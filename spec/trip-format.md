@@ -43,8 +43,9 @@ One folder per trip:
   file's date, and with its camera's clock correction applied), its offset only when the photo recorded one (never a zone the app inferred from
   coordinates or the trip), and its coordinates when present (never the zeros of stripped ones).
   It holds no orientation, since its pixels are already upright.
-- **The reduced copy is at most 2048 pixels on its long edge**, JPEG at quality 0.85, about a
-  fifth of a phone photo's size.
+- **The reduced copy is at most 1600 pixels on its long edge**, JPEG at quality 0.8, about a
+  tenth of a phone photo's size. Copies written before this size (2048 pixels, quality 0.85) are
+  kept as they are; only new imports use it, and nothing is encoded again.
 - **The original is never rewritten.** It is kept only where
   [photo-import.md](features/photo-import.md), "Keeping originals", allows: in remote storage,
   never in the browser's own storage. Its extension says how it was kept (`.jxl` for a
@@ -63,7 +64,7 @@ Plain JSON, indented, readable in a text editor. One object:
 | `trip` | Identifier, name, home zone, the gap that groups photos that cannot be placed, in minutes, if the user chose one (`0` is off; absent is five minutes), and the cameras whose clock the user corrected or said was right (`cameraClocks`: each one's camera, as photos name it, and its correction in whole minutes, positive when the camera was behind, `0` when its clock is right; a camera at most once, and a correction beyond the 48 hours the app offers is read as written) |
 | `places` | Each place: identifier, coordinates, name if any, source (`search`, `manual`, `inferred`; a found point the user accepted is `manual`), the map provider's identifier for it if any, and, for an unnamed place, the points of interest offered to name it (found by an import or by looking up names on the to-do list) (`candidates`: each one's name, kind as the provider's tag, distance in metres, provider identifier), and, for an unnamed place the app still owes a lookup of points of interest, including one the user asked to look up again, `lookUp: true` (written only when true; absent in files from before it, which are read as owing none) |
 | `logs` | Each log: identifier, time, creation time, place identifier if any, the place to find if it has no place (`toFind`: its name, and its area if any; a log with both a place and a place to find, as an older app can write by giving it a place, is read as having the place only, and an empty name as no place to find), its own title if any, description if any, why it is on the to-do list, if the import left it there, and what the user set by hand: its time, its place (set or confirmed), its photos (moved in or out), each written only when true |
-| `photos` | Each photo: identifier, content hash, log identifier, time (with the clock correction of its camera applied), where the time came from, the camera that took it if its metadata named one, coordinates as read (`present` with values, `absent`, `stripped`), and how its place was estimated, if it was (`neighbours`, or `history` for location history) |
+| `photos` | Each photo: identifier, content hash, log identifier, time (with the clock correction of its camera applied), where the time came from, the camera that took it if its metadata named one, coordinates as read (`present` with values, `absent`, `stripped`), and how its place was estimated, if it was (`neighbours`, `history` for location history, or `set-time` for a log placed from the time the user set, [photo-import.md](features/photo-import.md), "A time the user sets on a log with no place") |
 
 The fields follow [concepts.md](concepts.md); the code's types are the precise definition.
 
