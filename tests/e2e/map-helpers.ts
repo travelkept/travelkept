@@ -1,7 +1,7 @@
 // Shared steps for the map specs (spec/features/map.md): find pins, tell whether one is where a
 // user can see it, how dimmed it looks, and move the map by hand. Everything is read from what is
 // on screen, never from the map's internals.
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import jpeg from "jpeg-js";
 import { titleButton } from "./card-helpers";
 
@@ -13,6 +13,28 @@ interface Box {
 }
 
 export const mapArea = (page: Page) => page.getByLabel("Map", { exact: true });
+
+/**
+ * Takes the device offline once the page has what it still had to fetch from the development
+ * server. The map starts its background worker just after it appears, from a script fetched then;
+ * cut off before that script has run, the worker fails to load and the map reports an error whose
+ * notice can sit over what the test taps next, which tests the server rather than the app (offline
+ * the built app has the worker from its offline copy, tests/e2e/built-app.spec.ts).
+ */
+export async function goOffline(page: Page, context: BrowserContext): Promise<void> {
+  if ((await mapArea(page).count()) > 0) await expect.poll(() => mapWorkerRunning(page), { message: "the map's worker is running" }).toBe(true);
+  await context.setOffline(true);
+}
+
+/** Whether the map's background worker has run its script, which ends by setting `self.worker`. */
+async function mapWorkerRunning(page: Page): Promise<boolean> {
+  for (const worker of page.workers()) {
+    if (!/\/maplibre-gl-worker\.mjs$/.test(worker.url())) continue;
+    if (await worker.evaluate(() => "worker" in self).catch(() => false)) return true;
+  }
+  return false;
+}
+
 /** A place's pin, looked for on the map: a desktop card's title button carries the same name. */
 export const pin = (page: Page, name: string) => mapArea(page).getByRole("button", { name, exact: true });
 export const isPhone = () => test.info().project.name === "phone";
@@ -80,6 +102,33 @@ export async function settledCentre(locator: Locator): Promise<{ x: number; y: n
     last = now;
   }
   throw new Error("the map is still moving");
+}
+
+/**
+ * Starts recording where the pin is on every frame the page draws, from now. The returned
+ * function stops recording and gives every distinct centre seen, in order, so a move is measured
+ * from the page's own frames rather than from when a test happens to read.
+ */
+export async function recordPath(locator: Locator): Promise<() => Promise<{ x: number; y: number }[]>> {
+  await locator.evaluate((el) => {
+    const path: { x: number; y: number }[] = [];
+    const record = { path, on: true };
+    const frame = () => {
+      const b = el.getBoundingClientRect();
+      const at = { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+      const last = path.at(-1);
+      if (!last || last.x !== at.x || last.y !== at.y) path.push(at);
+      if (record.on) requestAnimationFrame(frame);
+    };
+    frame();
+    Object.assign(window, { pinPath: record });
+  });
+  return () =>
+    locator.page().evaluate(() => {
+      const record = (window as unknown as { pinPath: { path: { x: number; y: number }[]; on: boolean } }).pinPath;
+      record.on = false;
+      return record.path;
+    });
 }
 
 /** How opaque the pin looks: its own opacity times every enclosing element's. */
