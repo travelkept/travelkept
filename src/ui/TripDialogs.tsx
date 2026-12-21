@@ -1,4 +1,5 @@
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { tripSummary, type TripSummary } from "../domain";
 import type { ReadArchive } from "../storage";
 import { formatTripSpan, plural } from "./format";
@@ -51,6 +52,54 @@ export function DeleteTripDialog({ name, busy, onExport, onDelete, onCancel }: {
     >
       <p className="summary-aside">Its photos are removed from this device. This cannot be undone.</p>
     </Dialog>
+  );
+}
+
+/**
+ * Renaming a trip (spec/features/trips.md, "Renaming a trip"): the name prefilled and selected, so
+ * typing replaces it. Save, and Enter, wait for a name that leaves something and for work running.
+ */
+export function RenameTripDialog({ name, busy, onSave, onCancel }: {
+  name: string;
+  /** The trip has work running, so it cannot be renamed yet. */
+  busy: boolean;
+  onSave: (name: string) => void;
+  onCancel: () => void;
+}) {
+  const [text, setText] = useState(name);
+  const fieldId = useId();
+  const field = useRef<HTMLInputElement>(null);
+  const canSave = text.trim() !== "" && !busy;
+  const save = () => { if (canSave) onSave(text); };
+
+  useEffect(() => {
+    field.current?.select();
+  }, []);
+
+  return createPortal(
+    <Dialog
+      title="Rename trip"
+      onClose={onCancel}
+      actions={
+        <>
+          <button type="button" className="secondary" onClick={onCancel}>Cancel</button>
+          <button type="button" className="primary" disabled={!canSave} onClick={save}>Save</button>
+        </>
+      }
+    >
+      <div className="add-place-row">
+        <label htmlFor={fieldId}>Name</label>
+        <input
+          ref={field}
+          id={fieldId}
+          value={text}
+          autoFocus
+          onChange={(e) => { setText(e.target.value); }}
+          onKeyDown={(e) => { if (e.key === "Enter") save(); }}
+        />
+      </div>
+    </Dialog>,
+    document.body,
   );
 }
 

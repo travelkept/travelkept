@@ -186,7 +186,7 @@ export function estimateFromNeighbours(plan: Plan, unplaced: Shot[], vouchers: V
     return logId;
   };
   for (const p of [...unplaced].sort(byShotTime)) {
-    const estimate = vouchers.agreeAround(p);
+    const estimate = vouchers.agreeAround(keyOf(p));
     if (!estimate) {
       stillUnplaced.push(p);
       continue;
@@ -195,6 +195,21 @@ export function estimateFromNeighbours(plan: Plan, unplaced: Shot[], vouchers: V
   }
   return stillUnplaced;
 }
+
+const keyOf = (p: Shot) => ({ instant: p.time.instant, key: p.contentHash });
+
+/**
+ * The place the photos just before and just after a moment agree on, by the rule an import uses
+ * for a photo with no coordinates, so a time the user sets places a log exactly as an import
+ * would (spec/features/photo-import.md, "A time the user sets on a log with no place"). A voucher
+ * at exactly `instant` counts as before it.
+ */
+export function placeFromNeighbours(contents: TripContents, instant: number): PlaceId | undefined {
+  return new Plan(contents, [], 0).vouchers().agreeAround({ instant, key: AFTER_EVERY_KEY })?.placeId;
+}
+
+/** Sorts after every voucher's key (content hashes and log identifiers), so a tie in time puts the voucher first. */
+const AFTER_EVERY_KEY = "\uffff";
 
 /** A photo, new ones before this import gives them a log. */
 export type Shot = Omit<Photo, "logId"> & { logId?: LogId };
@@ -463,20 +478,19 @@ export class Vouchers {
    * needs a new log at that place, shared by the photos of the same `gap`. A burst of photos
    * without coordinates between the two is judged as a whole, since only vouchers count.
    */
-  agreeAround(p: Shot): { logId: LogId } | { placeId: PlaceId; gap: number } | undefined {
+  agreeAround(p: { instant: number; key: string }): { logId: LogId; placeId: PlaceId } | { placeId: PlaceId; gap: number } | undefined {
     const i = this.indexOf(p);
     const before = this.all[i - 1];
     const after = this.all[i];
     if (!before || !after || before.placeId !== after.placeId) return undefined;
     if (after.instant - before.instant > NEIGHBOURS_GAP_MS) return undefined;
-    if (!before.written) return { logId: before.logId };
-    if (!after.written) return { logId: after.logId };
+    if (!before.written) return { logId: before.logId, placeId: before.placeId };
+    if (!after.written) return { logId: after.logId, placeId: after.placeId };
     return { placeId: before.placeId, gap: i };
   }
 
   /** How many vouchers come before `p`: two photos with the same count have none between them. */
-  indexOf(p: Shot): number {
-    const at = { instant: p.time.instant, key: p.contentHash };
+  indexOf(at: { instant: number; key: string }): number {
     let lo = 0;
     let hi = this.all.length;
     while (lo < hi) {
@@ -539,7 +553,7 @@ function chains(photos: Shot[], vouchers: Vouchers, gapMs: number): Shot[][] {
   for (const p of photos) {
     const last = current.at(-1);
     // A gap of nothing is "off": every photo is its own chain, even at the same instant.
-    if (last && (gapMs === 0 || p.time.instant - last.time.instant > gapMs || vouchers.indexOf(p) !== vouchers.indexOf(last))) {
+    if (last && (gapMs === 0 || p.time.instant - last.time.instant > gapMs || vouchers.indexOf(keyOf(p)) !== vouchers.indexOf(keyOf(last)))) {
       result.push(current);
       current = [];
     }

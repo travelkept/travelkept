@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import type { PhotoLocations } from "../platform";
-import { countsForNaming, placeChoices, placesOwedLookup, placesToLookUpAgain, timeline, type Log, type LogId, type Photo, type PhotoId, type Place, type PlaceChoice, type PlaceId, type ToFindRow, type TodoReason, type TripContents } from "../domain";
+import { cardTimeRange, countsForNaming, placeChoices, placesOwedLookup, placesToLookUpAgain, timeline, type Log, type LogId, type Photo, type PhotoId, type Place, type PlaceChoice, type PlaceId, type ToFindRow, type TodoReason, type TripContents } from "../domain";
 import type { CameraRow } from "./camera-rows";
 import { dayColor, formatDate, formatTime, formatTimes, plural } from "./format";
 import { gapHint, gapOptions } from "./gap-options";
@@ -87,16 +87,28 @@ function why(reason: TodoReason, photos: readonly ShownPhoto[], locations: Photo
 
 /**
  * How a log's estimated photos were placed, one line per way, so a log estimated both ways says
- * both (spec/features/location-history.md, "Marks"). A mark a newer app wrote counts with the photos'
+ * both (spec/features/location-history.md, "Marks"); photos placed from a time the user set say
+ * so too (photo-import.md, "Estimated place"). A mark a newer app wrote counts with the photos'
  * neighbours, as before.
  */
 function estimateLines(estimated: readonly ShownPhoto[], of: number, place: string): string[] {
   const fromHistory = estimated.filter((p) => p.estimated === "history").length;
-  const fromNeighbours = estimated.length - fromHistory;
+  const fromSetTime = estimated.filter((p) => p.estimated === "set-time").length;
+  const fromNeighbours = estimated.length - fromHistory - fromSetTime;
   return [
-    ...(fromNeighbours > 0 ? [`${String(fromNeighbours)} of ${String(of)} photos placed at ${place} by estimate, from the photos before and after.`] : []),
-    ...(fromHistory > 0 ? [`${String(fromHistory)} of ${String(of)} photos placed at ${place} from your location history.`] : []),
+    ...(fromNeighbours > 0 ? [`${String(fromNeighbours)} of ${String(of)} ${plural(of, "photo", "photos")} placed at ${place} by estimate, from the photos before and after.`] : []),
+    ...(fromSetTime > 0 ? [`${String(fromSetTime)} of ${String(of)} ${plural(of, "photo", "photos")} placed at ${place} by estimate, from the time you set and the photos around it.`] : []),
+    ...(fromHistory > 0 ? [`${String(fromHistory)} of ${String(of)} ${plural(of, "photo", "photos")} placed at ${place} from your location history.`] : []),
   ];
+}
+
+/**
+ * A row's time, as its log's card gives it (spec/features/timeline.md, "Logs in the timeline"): a
+ * file's time never stretches it, and a time the user set stands alone.
+ */
+function rowTimes(log: Log, own: readonly ShownPhoto[]): string {
+  const { start, end } = cardTimeRange(log, own);
+  return end ? formatTimes(start, end) : formatTime({ time: start });
 }
 
 const onList = (log: Log) => (log.todo ?? []).length > 0;
@@ -263,7 +275,7 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
                           <span className="day-dot" style={{ background: dayColor(day) }} aria-hidden="true" />
                           {`Day ${String(day)} · ${date}`}
                         </span>
-                        <span className="todo-time">{own.length > 0 ? formatTimes(log.time, own[own.length - 1]?.time ?? log.time) : formatTime(log)}</span>
+                        <span className="todo-time">{rowTimes(log, own)}</span>
                         {reasons.map((line) => (
                           <span key={line} className="todo-why">{line}</span>
                         ))}
@@ -312,7 +324,7 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
                           {`Day ${String(first.day)} · ${first.date}`}
                         </span>
                       )}
-                      <span className="todo-time">{row.logs[0] && (own.length > 0 ? formatTimes(row.logs[0].time, own[own.length - 1]?.time ?? row.logs[0].time) : formatTime(row.logs[0]))}</span>
+                      <span className="todo-time">{row.logs[0] && rowTimes(row.logs[0], own)}</span>
                       <span className="todo-find-name">{row.name}</span>
                       {row.area && <span className="todo-why">{row.area}</span>}
                       <span className="todo-why">No point on the map</span>
@@ -350,7 +362,7 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
                         <span className="day-dot" style={{ background: dayColor(first.day) }} aria-hidden="true" />
                         {`Day ${String(first.day)} · ${first.date}`}
                       </span>
-                      <span className="todo-time">{formatTimes(first.log.time, own[own.length - 1]?.time ?? first.log.time)}</span>
+                      <span className="todo-time">{rowTimes(first.log, own)}</span>
                       {visitLines(visits, shown.length).map((line) => (
                         <span key={line} className="todo-why">{line}</span>
                       ))}

@@ -128,6 +128,8 @@ function whyEstimated(kind: EstimateKind): string {
       return "This photo had no location. The photos taken just before it and just after it were both here, so it was placed here too.";
     case "history":
       return "This photo had no location. It was placed from your location history, which says you were here when it was taken.";
+    case "set-time":
+      return "This photo had no location. You set this log's time, and the photos just before and just after that time were both here, so it was placed here too.";
     case "other":
       return "This photo had no location. A newer version of the app placed it here.";
   }

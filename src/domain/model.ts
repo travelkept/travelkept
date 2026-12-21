@@ -122,7 +122,7 @@ export interface PlaceToFind {
  * "other" stands for a value a newer version of the app wrote, which this one cannot name
  * (spec/trip-format.md, "Changing the format"). The screens show it as a plain mark.
  */
-export type EstimateKind = "neighbours" | "history" | "other";
+export type EstimateKind = "neighbours" | "history" | "set-time" | "other";
 export type TodoReason = "no-place" | "time-from-file" | "other";
 
 /** An image attached to a log. Time and coordinates are what its metadata said at import. */

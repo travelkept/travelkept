@@ -107,6 +107,17 @@ describe("trip.json", () => {
     expect(readTripFile(text)).toEqual({ ok: true, file: fromHistory });
   });
 
+  // spec/trip-format.md, "trip.json": `set-time` for a log placed from the time the user set
+  // (spec/features/photo-import.md, "A time the user sets on a log with no place").
+  it("writes and reads a photo placed from the time the user set as estimated from that time", () => {
+    const fromSetTime = { ...file, contents: { ...contents, photos: contents.photos.map((p, i) => (i === 1 ? { ...p, estimated: "set-time" as const } : p)) } };
+    const text = writeTripFile(fromSetTime);
+    const photos = (JSON.parse(text) as Json).photos as Json[];
+    expect(photos[0]).not.toHaveProperty("estimated");
+    expect(photos[1]?.estimated).toBe("set-time");
+    expect(readTripFile(text)).toEqual({ ok: true, file: fromSetTime });
+  });
+
   it("writes a to-do list the app changed as changed, not the newer app's value it replaced", () => {
     const read = roundTrip((j) => {
       Object.assign(first(j, "logs"), { todo: ["choose-place"] });
@@ -836,7 +847,7 @@ const tripContents: fc.Arbitrary<TripContents> = fc
         time,
         timeSource: fc.constantFrom("metadata" as const, "file" as const),
         coords: fc.oneof(fc.record({ kind: fc.constant("present" as const), lat, lng }), fc.constant({ kind: "absent" as const }), fc.constant({ kind: "stripped" as const })),
-        estimated: fc.option(fc.constantFrom("neighbours" as const, "history" as const), { nil: undefined }),
+        estimated: fc.option(fc.constantFrom("neighbours" as const, "history" as const, "set-time" as const), { nil: undefined }),
         logIndex: fc.nat(),
       }),
       { selector: (p) => p.contentHash, maxLength: 4 },

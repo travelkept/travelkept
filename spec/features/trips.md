@@ -1,7 +1,7 @@
 # Trips
 
 A trip is the workspace everything else lives in ([concepts.md](../concepts.md), "Trip"). This
-doc covers creating, choosing, deleting, exporting and importing trips.
+doc covers creating, choosing, renaming, deleting, exporting and importing trips.
 
 ## Creating a trip
 
@@ -33,8 +33,9 @@ more, it opens to the trip list.
 - **On the list**: "New trip" and "Import a trip". Until the app is installed, the install steps
   show above the list ([platform.md](../platform.md), "Installing").
 - **Opening**: tapping a row opens the trip. The trip screen has a way back to the list.
-- **A menu on each row** of a trip that can be read offers "Export trip" and "Delete trip", as
-  the trip menu does, so a trip can be exported or deleted without opening it. While a trip is
+- **A menu on each row** of a trip that can be read offers "Rename trip", "Export trip" and
+  "Delete trip", as the trip menu does, so a trip can be renamed, exported or deleted without
+  opening it. While a trip is
   being imported, the row menus and the Delete of a trip that cannot be read wait, as "Import a
   trip" and "New trip" do.
 - **Menus** (on a row, the trip menu, the trip's add menu, and the map's "Add a place here"): one
@@ -58,6 +59,27 @@ more, it opens to the trip list.
   A newer version's row also checks for a new version of the app
   ([platform.md](../platform.md), "Working offline", "Update the app"). A folder that is not a
   trip ([trip-format.md](../trip-format.md), "Where the folders live") is not listed.
+
+## Renaming a trip
+
+- **Rename trip** is in the trip menu and in the trip's row menu on the list, before "Export
+  trip". It opens a dialog, as a place's rename does ([map.md](map.md), "Editing a place"), with
+  the name prefilled and selected, "Save" and "Cancel". Enter saves and Escape cancels.
+- The name is required, as when creating: surrounding spaces are dropped, and Save is not offered
+  for a name that leaves nothing.
+- Saving changes only the trip's name, in one save of `trip.json`
+  ([trip-format.md](../trip-format.md), "trip.json"); the identifier, logs, places and photos stay
+  as they were. The title over the map, the trip's row and its place in the list's order, and the
+  file name of later exports follow the new name. A save that fails says so and leaves the trip as
+  it was saved.
+- Rename is not offered while the trip has photos, an export or an import being processed, as
+  Delete is not, and Save waits while such work runs, so a save never overwrites the work's.
+  Inside a trip it also waits, as "Merge logs…" does, while a log's edit form, "Add a place", an
+  assistant's sheet or the to-do list is open, or logs are being chosen to merge. It is not offered for a trip that
+  cannot be read, since the app never rewrites a file it cannot read, nor in the read-only view or
+  the demo, where nothing is saved. Saving is work the update notice waits for
+  ([platform.md](../platform.md), "Working offline"). The dialog is not a layer for back yet
+  ([timeline.md](timeline.md), "Layout").
 
 ## Deleting a trip
 

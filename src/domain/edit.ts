@@ -4,7 +4,7 @@
  * records the edit is about, so a later sync can let each win on its own (sync.md, "Conflicts").
  */
 import { matchingPlace } from "./add-place";
-import { photoOf, type PhotoReading, type TripContents } from "./import";
+import { photoOf, placeFromNeighbours, type PhotoReading, type TripContents } from "./import";
 import type { Log, LogId, Photo, PhotoId, Place, PlaceId, TodoReason } from "./model";
 import type { LocalTime } from "./time";
 
@@ -173,7 +173,19 @@ export function editLog(contents: TripContents, edit: LogEdit, ids: { newPlace: 
     const rest = omit(p, "estimated");
     return to === undefined ? rest : { ...rest, logId: to };
   });
-  const allPhotos = [...photos, ...fresh];
+  const allPhotos: Photo[] = [...photos, ...fresh];
+
+  // A time the user sets on a log with no place and no coordinates anywhere in it places it by the
+  // photos around that time, as an estimate (spec/features/photo-import.md, "A time the user sets
+  // on a log with no place"). Not the user's own place, so it is no voucher for later imports.
+  const held = allPhotos.filter((p) => p.logId === source.id);
+  if (edit.time.kind === "user" && source.placeId === undefined && !source.toFind && own.length > 0 && held.every((p) => p.coords.kind !== "present")) {
+    const guess = placeFromNeighbours({ ...contents, places, logs: contents.logs.map((l) => (l.id === source.id ? next : l)), photos: allPhotos }, edit.time.time.instant);
+    if (guess !== undefined) {
+      next = { ...withoutReason(next, "no-place"), placeId: guess };
+      for (const p of held) allPhotos[allPhotos.indexOf(p)] = { ...p, estimated: "set-time" };
+    }
+  }
 
   // Logs photos joined keep their own place and marks; one written by hand keeps its time and its
   // place as the user's, so it keeps vouching.
