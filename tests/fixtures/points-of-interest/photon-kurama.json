@@ -1,0 +1,79 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          135.7709,
+          35.1178
+        ]
+      },
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 7101,
+        "osm_key": "railway",
+        "osm_value": "station",
+        "type": "house",
+        "name": "鞍馬",
+        "country": "日本",
+        "countrycode": "JP",
+        "state": "京都府",
+        "city": "京都市",
+        "district": "左京区"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          135.7714,
+          35.1176
+        ]
+      },
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 7102,
+        "osm_key": "historic",
+        "osm_value": "monument",
+        "type": "house",
+        "name": "鞍馬寺 仁王門",
+        "country": "日本",
+        "countrycode": "JP",
+        "state": "京都府",
+        "city": "京都市",
+        "district": "左京区"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          135.7735,
+          35.1205
+        ]
+      },
+      "properties": {
+        "osm_type": "R",
+        "osm_id": 7001,
+        "osm_key": "leisure",
+        "osm_value": "nature_reserve",
+        "type": "district",
+        "name": "鞍馬山",
+        "extent": [
+          135.765,
+          35.125,
+          135.78,
+          35.11
+        ],
+        "country": "日本",
+        "countrycode": "JP",
+        "state": "京都府",
+        "city": "京都市"
+      }
+    }
+  ]
+}

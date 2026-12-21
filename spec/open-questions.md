@@ -75,8 +75,10 @@ When an item is settled, remove it from here and record the outcome in that spec
   place without asking ([photo-import.md](features/photo-import.md), "Placing photos"). The first
   rule is exactly one candidate within 30 m, out of those within 75 m, with a point inside an
   area at 0 m. A visit inside a park and a temple within it then has two candidates at 0 m and
-  is asked about. Tune it on a real trip's photos against Overpass. The Overpass query was
-  written from its documentation; check it against the live service on the first real import.
+  is asked about. Tune it on a real trip's photos against Photon, which now answers first and
+  misses large areas a point lies in ([map.md](features/map.md), "Points of interest need no
+  key"). The Overpass query and the Photon request were written from their documentation; check
+  both against the live services on the first real import.
 - [ ] **Writing files in Safari.** Device storage writes through a writable file stream on the main
   thread ([trip-format.md](trip-format.md), "Where the folders live"); end-to-end tests run in
   Chromium only. Check on the Mac which Safari versions support it, and whether a worker is
@@ -190,13 +192,20 @@ When an item is settled, remove it from here and record the outcome in that spec
   reverse-geocoding service, Photon, would send each place's point to one more service when the
   sheet opens); the
   times of every visit rather than the first; and showing the place's photos during the check.
-- [ ] **A second points-of-interest service.** When Overpass's main service stays busy, a
-  lookup fails ([map.md](features/map.md), "A busy service"). Another public Overpass service,
-  run by Private.coffee at overpass.private.coffee (formerly overpass.kumi.systems), allows
-  modest use with no account and asks apps to pass its privacy policy on to their users (read
-  December 2026 from its landing page, not its full policy). Asking it when the main one is busy
-  would send each place's point to a second operator. Decide whether that is worth it, and how
-  the privacy note and "What is sent" would say so.
+- [ ] **A third points-of-interest service.** Decided December 2026: points of interest are
+  asked of Photon first and of Overpass when Photon fails ([map.md](features/map.md), "Points of
+  interest need no key"), after Overpass's main service was too busy on almost every lookup on
+  real trips. Still open: how Photon compares with Overpass on real trips (measuring from the
+  development sandbox failed, since neither service could be reached from it), at Kurama and
+  Kibune (35.065,135.823; 35.067,135.808; 35.070,135.840), the Bund (31.2397,121.4908) and
+  Beijing (39.990,116.331; 40.009,116.463): the names, kinds and distances each finds, and how long
+  it takes; whether Photon's names in only English, German and French, its missing the large
+  areas a point lies in (which can name a place after a café inside a temple's grounds), and its
+  "nothing found" being final where Overpass might have found something (mainland China), name
+  fewer places, or wrong ones, than Overpass did; and whether another public Overpass
+  service, run by Private.coffee at overpass.private.coffee, which allows modest use with no
+  account and asks apps to pass its privacy policy on to their users (read December 2026), is
+  worth a third operator.
 - [ ] **Links from other map apps.** Only Google Maps and Amap links are read ([map.md](features/map.md),
   "Adding a place"). Apple Maps' links may carry a point (`ll=`); what its app shares today, and
   whether to read it, is to be checked on an iPhone.

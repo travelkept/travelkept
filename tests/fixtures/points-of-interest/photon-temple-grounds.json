@@ -1,0 +1,55 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          135.6738,
+          35.0158698
+        ]
+      },
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 5101,
+        "osm_key": "tourism",
+        "osm_value": "attraction",
+        "type": "house",
+        "name": "Sogenchi Garden",
+        "country": "日本",
+        "countrycode": "JP",
+        "state": "京都府",
+        "city": "京都市"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          135.6744,
+          35.016
+        ]
+      },
+      "properties": {
+        "osm_type": "W",
+        "osm_id": 4001,
+        "osm_key": "amenity",
+        "osm_value": "place_of_worship",
+        "type": "house",
+        "name": "Tenryū-ji",
+        "extent": [
+          135.6716,
+          35.0172,
+          135.6772,
+          35.0148
+        ],
+        "country": "日本",
+        "countrycode": "JP",
+        "state": "京都府",
+        "city": "京都市"
+      }
+    }
+  ]
+}

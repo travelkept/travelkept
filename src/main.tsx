@@ -6,7 +6,7 @@ import type { LogId, PlaceId, TripId } from "./domain";
 import {
   browserUpdates, canDrawMap, canWorkInBackground, deviceLanguage, deviceStorageTop, deviceZone, isOnline, keepStorage, labelLanguages, noUpdates, onOnline, photoLocations, readyUpdates, saveDownload, watchInstallOffers,
 } from "./platform";
-import { fakePlaceSearch, fakePointsOfInterest, fakeReverseGeocoder, openFreeMap, overpass, photon, photonReverse, photoWorkers, plainMap, rankedSearch, zoneAt } from "./providers";
+import { fakePlaceSearch, fakePointsOfInterest, fakeReverseGeocoder, firstThenFallback, openFreeMap, overpass, photon, photonPointsOfInterest, photonReverse, photoWorkers, plainMap, rankedSearch, zoneAt } from "./providers";
 import { TripStore, deviceFolder } from "./storage";
 import { App, errorReport, type MapSetup, type Start } from "./ui";
 
@@ -49,9 +49,9 @@ const searchService = e2e ? fakePlaceSearch([], E2E_TIMEOUT_MS) : photon();
 // What the user is shown: the other Chinese script searched too, and results near the bias first.
 const placeSearch = rankedSearch(searchService);
 const reverseGeocoder = e2e ? fakeReverseGeocoder(undefined, E2E_TIMEOUT_MS) : photonReverse();
-// Points of interest, which name the places an import makes, are Overpass's, and in e2e mode a
-// fake the same way.
-const pointsOfInterest = e2e ? fakePointsOfInterest(E2E_TIMEOUT_MS, E2E_TIMEOUT_MS) : overpass();
+// Points of interest, which name the places an import makes, come from Photon first and from
+// Overpass only when Photon fails or is busy, and in e2e mode from a fake.
+const pointsOfInterest = e2e ? fakePointsOfInterest(E2E_TIMEOUT_MS, E2E_TIMEOUT_MS) : firstThenFallback(photonPointsOfInterest(), overpass());
 if (e2e) Object.assign(window, { placeSearch: searchService, reverseGeocoder, pointsOfInterest });
 
 // Photos are read and their copies written in background workers, so a large import keeps the

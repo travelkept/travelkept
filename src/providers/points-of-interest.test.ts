@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import fc from "fast-check";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PoiCandidate } from "../domain";
-import { fakePointsOfInterest, MANY_TIMEOUT_MS, overpass, type PointsOfInterest } from "./index";
+import { fakePointsOfInterest, firstThenFallback, MANY_TIMEOUT_MS, overpass, photonPointsOfInterest, type PointsOfInterest } from "./index";
 
 // spec/features/map.md, "Map provider" ("Points of interest need no key", "What is sent") and
 // spec/features/photo-import.md, "Placing photos": once an import is saved, the app asks, one new
@@ -12,9 +12,12 @@ import { fakePointsOfInterest, MANY_TIMEOUT_MS, overpass, type PointsOfInterest 
 // when the point lies inside its area. Its kind is kept as OpenStreetMap's tag ("amenity=cafe").
 // Names are in the device's language when the data has a name in it, otherwise the place's own.
 //
-// Points of interest are one role behind one interface. The real one asks Overpass; the fake,
-// with no network, stands in for it in the end-to-end tests. The same contract runs on both so
-// the fake cannot drift (spec/implementation-guidelines.md, "Fakes are first-class").
+// Points of interest are one role behind one interface. The real one asks Photon first and
+// Overpass when Photon fails (firstThenFallback, in photon-poi.ts, whose own tests are in
+// photon-poi.test.ts); the fake, with no network, stands in for it in the end-to-end tests. The
+// same contract runs on Overpass, Photon, the two together and the fake, so the fake cannot drift
+// (spec/implementation-guidelines.md, "Fakes are first-class"). Photon's answers
+// (tests/fixtures/points-of-interest/photon-*.json) are hand-made too; see photon-poi.test.ts.
 //
 // The answers in tests/fixtures/points-of-interest/ were WRITTEN BY HAND from Overpass's
 // documented JSON output (wiki.openstreetmap.org/wiki/Overpass_API/Output_Formats), not recorded:
@@ -101,7 +104,7 @@ function bodyText(body: unknown): string {
 }
 
 /** Stands in for the browser's fetch: records every request and honours the signal as fetch does. */
-function recordingFetch(respond: () => Response) {
+function recordingFetch(respond: (url: URL) => Response) {
   const asked: Asked[] = [];
   const fetch: typeof globalThis.fetch = (input, init) => {
     const url = new URL(input instanceof Request ? input.url : input.toString());
@@ -113,7 +116,7 @@ function recordingFetch(respond: () => Response) {
     if (signal?.aborted) return Promise.reject(abortError());
     return new Promise<Response>((resolve, reject) => {
       signal?.addEventListener("abort", () => { reject(abortError()); });
-      setTimeout(() => { resolve(respond()); }, 5);
+      setTimeout(() => { resolve(respond(url)); }, 5);
     });
   };
   return { fetch, asked };
@@ -182,7 +185,65 @@ const inTurn = (...responses: (() => Response)[]) => {
 };
 const busy = (status: number, headers: Record<string, string> = {}) => () => new Response("This Overpass API server is currently at capacity (test)", { status, headers });
 
-describe.each([overpassHarness(), fakeHarness()])("PointsOfInterest contract: $name", (h) => {
+// ---- Photon first (spec/features/map.md, "Points of interest need no key"): Photon's answers at
+// the same points, in its GeoJSON shape, hand-made like Overpass's (see photon-poi.test.ts).
+const photonArashiyamaAnswer = fixture("photon-arashiyama.json");
+const photonTempleAnswer = fixture("photon-temple-grounds.json");
+const photonEmptyAnswer = fixture("photon-empty.json");
+/** The point a Photon request asked about, as the numbers it sent for it. */
+const photonSent = (asked: Asked | undefined) => (asked ? [Number(asked.url.searchParams.get("lat")), Number(asked.url.searchParams.get("lon"))] : []);
+const isAt = (asked: URL, p: { lat: number; lng: number }) =>
+  Math.abs(Number(asked.searchParams.get("lat")) - p.lat) < 1e-5 && Math.abs(Number(asked.searchParams.get("lon")) - p.lng) < 1e-5;
+const photonBusy = () => new Response("Too many requests (test)", { status: 503 });
+
+function photonHarness(): Harness {
+  let recording = recordingFetch(() => new Response(null, { status: 500 }));
+  const make = (respond: (url: URL) => Response) => {
+    recording = recordingFetch(respond);
+    return photonPointsOfInterest(recording.fetch);
+  };
+  return {
+    name: "photonPointsOfInterest",
+    answering: () => make(json(photonArashiyamaAnswer)),
+    findingNothing: () => make(json(photonEmptyAnswer)),
+    failing: () => make(() => new Response("Internal error (test)", { status: 500 })),
+    sentNumbers: () => photonSent(recording.asked.at(-1)),
+  };
+}
+
+/** Photon first, answering; Overpass behind it, failing, so only Photon's answer can pass. */
+function photonFirstHarness(): Harness {
+  let recording = recordingFetch(() => new Response(null, { status: 500 }));
+  const make = (respond: (url: URL) => Response) => {
+    recording = recordingFetch(respond);
+    return firstThenFallback(photonPointsOfInterest(recording.fetch), overpass(recordingFetch(() => new Response(null, { status: 500 })).fetch, undefined, quick));
+  };
+  return {
+    name: "firstThenFallback with Photon answering",
+    answering: () => make(json(photonArashiyamaAnswer)),
+    findingNothing: () => make(json(photonEmptyAnswer)),
+    failing: () => make(() => new Response("Internal error (test)", { status: 500 })),
+    sentNumbers: () => photonSent(recording.asked.at(-1)),
+  };
+}
+
+/** Photon busy; Overpass behind it answering what the harness says. */
+function overpassFallbackHarness(): Harness {
+  let recording = recordingFetch(() => new Response(null, { status: 500 }));
+  const make = (respond: (url: URL) => Response) => {
+    recording = recordingFetch(respond);
+    return firstThenFallback(photonPointsOfInterest(recordingFetch(photonBusy).fetch), overpass(recording.fetch, undefined, quick));
+  };
+  return {
+    name: "firstThenFallback with Photon busy and Overpass answering",
+    answering: () => make(json(arashiyamaAnswer)),
+    findingNothing: () => make(json(emptyAnswer)),
+    failing: () => make(() => new Response("Gateway Timeout", { status: 504 })),
+    sentNumbers: () => numbersIn(recording.asked.at(-1)?.query ?? ""),
+  };
+}
+
+describe.each([overpassHarness(), fakeHarness(), photonHarness(), photonFirstHarness(), overpassFallbackHarness()])("PointsOfInterest contract: $name", (h) => {
   it("answers candidates, each with a name, a kind as a tag, a distance and an identifier naming the provider", async () => {
     const found = await h.answering().near(arashiyamaPoint, { language: "en-GB" }, signal());
     expect(found.length).toBeGreaterThan(0);
@@ -633,7 +694,56 @@ function fakeEachHarness(): EachHarness {
   };
 }
 
-describe.each([overpassEachHarness(), fakeEachHarness()])("PointsOfInterest.nearEach contract: $name", (h) => {
+/** Photon's answer at each of the three places, by the point a request carries. */
+const photonThreePlaces = (url: URL) => json(isAt(url, arashiyamaPoint) ? photonArashiyamaAnswer : isAt(url, templePoint) ? photonTempleAnswer : photonEmptyAnswer)();
+
+function photonEachHarness(): EachHarness {
+  let recording = recordingFetch(() => new Response(null, { status: 500 }));
+  const make = (respond: (url: URL) => Response) => {
+    recording = recordingFetch(respond);
+    return photonPointsOfInterest(recording.fetch);
+  };
+  return {
+    name: "photonPointsOfInterest",
+    threePlaces: () => make(photonThreePlaces),
+    failing: () => make(() => new Response("Internal error (test)", { status: 500 })),
+    asks: () => recording.asked.length,
+    // One request per place: every request of the ask.
+    sentNumbers: () => recording.asked.flatMap(photonSent),
+  };
+}
+
+function photonFirstEachHarness(): EachHarness {
+  let recording = recordingFetch(() => new Response(null, { status: 500 }));
+  const make = (respond: (url: URL) => Response) => {
+    recording = recordingFetch(respond);
+    return firstThenFallback(photonPointsOfInterest(recording.fetch), overpass(recordingFetch(() => new Response(null, { status: 500 })).fetch, undefined, quick));
+  };
+  return {
+    name: "firstThenFallback with Photon answering",
+    threePlaces: () => make(photonThreePlaces),
+    failing: () => make(() => new Response("Internal error (test)", { status: 500 })),
+    asks: () => recording.asked.length,
+    sentNumbers: () => recording.asked.flatMap(photonSent),
+  };
+}
+
+function overpassFallbackEachHarness(): EachHarness {
+  let recording = recordingFetch(() => new Response(null, { status: 500 }));
+  const make = (respond: (url: URL) => Response) => {
+    recording = recordingFetch(respond);
+    return firstThenFallback(photonPointsOfInterest(recordingFetch(photonBusy).fetch), overpass(recording.fetch, undefined, quick));
+  };
+  return {
+    name: "firstThenFallback with Photon busy and Overpass answering",
+    threePlaces: () => make(json(threePointsAnswer)),
+    failing: () => make(() => new Response("Gateway Timeout", { status: 504 })),
+    asks: () => recording.asked.length,
+    sentNumbers: () => numbersIn(recording.asked.at(-1)?.query ?? ""),
+  };
+}
+
+describe.each([overpassEachHarness(), fakeEachHarness(), photonEachHarness(), photonFirstEachHarness(), overpassFallbackEachHarness()])("PointsOfInterest.nearEach contract: $name", (h) => {
   it("answers one list per place, in the order asked, each with only what is near that place", async () => {
     const found = await h.threePlaces().nearEach(threePoints, { language: "en-GB" }, signal());
     expect(found).toHaveLength(3);
@@ -646,12 +756,6 @@ describe.each([overpassEachHarness(), fakeEachHarness()])("PointsOfInterest.near
     expect(middle).toEqual([]);
     expect(last?.find((c) => c.providerId === "osm:W4001")).toMatchObject({ name: "Tenryū-ji", distanceMeters: 0 });
     expect(last?.map((c) => c.providerId)).not.toContain("osm:N1001");
-  });
-
-  // "A busy service is asked once for many places, not once per place."
-  it("asks once for all the places", async () => {
-    await h.threePlaces().nearEach(threePoints, { language: "en-GB" }, signal());
-    expect(h.asks()).toBe(1);
   });
 
   // "What is sent": "each new place's point ... and how far to look, several places to an ask".
@@ -673,6 +777,23 @@ describe.each([overpassEachHarness(), fakeEachHarness()])("PointsOfInterest.near
 
   it("rejects when the service fails, for every place together, not with nothing found", async () => {
     await expect(h.failing().nearEach(threePoints, { language: "en" }, signal())).rejects.toBeInstanceOf(Error);
+  });
+});
+
+// "A busy Overpass is asked once for many places, not once per place." Photon takes one point to a
+// request instead (photon-poi.test.ts, "one request per place").
+describe.each([overpassEachHarness(), fakeEachHarness()])("PointsOfInterest.nearEach asking once: $name", (h) => {
+  it("asks once for all the places", async () => {
+    await h.threePlaces().nearEach(threePoints, { language: "en-GB" }, signal());
+    expect(h.asks()).toBe(1);
+  });
+});
+
+describe.each([photonEachHarness(), photonFirstEachHarness()])("PointsOfInterest.nearEach over Photon: $name", (h) => {
+  // "Photon takes one point to a request, so the ask sends one request per place".
+  it("sends one request per place", async () => {
+    await h.threePlaces().nearEach(threePoints, { language: "en-GB" }, signal());
+    expect(h.asks()).toBe(3);
   });
 });
 
