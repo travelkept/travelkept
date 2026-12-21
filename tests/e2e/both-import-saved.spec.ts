@@ -104,8 +104,8 @@ test("writes into each copy only the metadata the photo itself had", async ({ pa
   }
 });
 
-// photo-import.md, "Reading metadata": at most 2048 px on the long edge, turned upright.
-test("stores copies upright and at most 2048 pixels on the long edge", async ({ page }) => {
+// photo-import.md, "Reading metadata": at most 1600 px on the long edge, turned upright.
+test("stores copies upright and at most 1600 pixels on the long edge", async ({ page }) => {
   const { photos } = await importAndRead(page);
 
   const measure = (base64: string) =>
@@ -125,13 +125,13 @@ test("stores copies upright and at most 2048 pixels on the long edge", async ({ 
 
   for (const f of imported) {
     const { width, height } = await measure(photos[copyName(f)] ?? "");
-    expect.soft(Math.max(width, height), `${f.file}: long edge`).toBeLessThanOrEqual(2048);
+    expect.soft(Math.max(width, height), `${f.file}: long edge`).toBeLessThanOrEqual(1600);
   }
 
   const large = await measure(photos[copyName(fixture("large.jpg"))] ?? "");
-  expect(large.width).toBe(2048);
-  expect(large.height).toBeGreaterThanOrEqual(1365);
-  expect(large.height).toBeLessThanOrEqual(1366);
+  expect(large.width).toBe(1600);
+  expect(large.height).toBeGreaterThanOrEqual(1066);
+  expect(large.height).toBeLessThanOrEqual(1067);
 
   // Stored 300x200 with its red quarter top left; orientation 6 turns it a quarter clockwise.
   const rotated = await measure(photos[copyName(fixture("rotated.jpg"))] ?? "");
@@ -140,12 +140,12 @@ test("stores copies upright and at most 2048 pixels on the long edge", async ({ 
   expect(rotated.topLeftRed).toBe(false);
 
   // Stored 3000x2000 with its red quarter top left, and orientation 6: reduced as it is decoded
-  // and turned upright, 2048 high and as wide as its shape allows, red at its top right.
+  // and turned upright, 1600 high and as wide as its shape allows, red at its top right.
   await importFiles(page, fixturePaths(["large-rotated.jpg"]));
   const largeRotated = await measure((await savedTrip(page)).photos[copyName(fixture("large-rotated.jpg"))] ?? "");
-  expect(largeRotated.height).toBe(2048);
-  expect(largeRotated.width).toBeGreaterThanOrEqual(1365);
-  expect(largeRotated.width).toBeLessThanOrEqual(1366);
+  expect(largeRotated.height).toBe(1600);
+  expect(largeRotated.width).toBeGreaterThanOrEqual(1066);
+  expect(largeRotated.width).toBeLessThanOrEqual(1067);
   expect(largeRotated.topRightRed).toBe(true);
   expect(largeRotated.topLeftRed).toBe(false);
 });
@@ -163,10 +163,10 @@ test("decodes a large photo at the stored copy's size along its upright long edg
   const optionsOf = (name: string) => asked.find((a) => a.name === name)?.options;
 
   // Stored 3000x2000: landscape, so its width is the long edge.
-  expect(optionsOf("large.jpg")).toMatchObject({ imageOrientation: "from-image", resizeWidth: 2048, resizeQuality: "high" });
+  expect(optionsOf("large.jpg")).toMatchObject({ imageOrientation: "from-image", resizeWidth: 1600, resizeQuality: "high" });
   expect(optionsOf("large.jpg")).not.toHaveProperty("resizeHeight");
   // Stored 3000x2000 with orientation 6: upright it is portrait, so its height is the long edge.
-  expect(optionsOf("large-rotated.jpg")).toMatchObject({ imageOrientation: "from-image", resizeHeight: 2048, resizeQuality: "high" });
+  expect(optionsOf("large-rotated.jpg")).toMatchObject({ imageOrientation: "from-image", resizeHeight: 1600, resizeQuality: "high" });
   expect(optionsOf("large-rotated.jpg")).not.toHaveProperty("resizeWidth");
   // 300x200: no larger than a stored copy, so decoded as it is.
   expect(optionsOf("rotated.jpg")).toEqual({ imageOrientation: "from-image" });

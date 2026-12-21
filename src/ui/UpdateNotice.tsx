@@ -3,7 +3,7 @@ export type Track = <T>(work: Promise<T>) => Promise<T>;
 
 /**
  * A new version is waiting (spec/platform.md, "Working offline"). Reload starts it, and is held
- * while photos, an export, an imported trip, a delete or an added place are being processed, so an update never cuts off work.
+ * while photos, an export, an imported trip, a delete, a rename or an added place are being processed, so an update never cuts off work.
  */
 export function UpdateNotice({ busy, onReload }: { busy: boolean; onReload: () => void }) {
   return (

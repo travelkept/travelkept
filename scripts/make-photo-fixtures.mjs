@@ -32,8 +32,8 @@
 //                                                                         visit away, at the same place
 //
 // One more is left out for reading a large photo (spec/features/photo-import.md, "Reading
-// metadata"): its long edge is over 2048 and it is turned by its orientation, so the copy is
-// reduced and turned upright together, 1365 or 1366 wide and 2048 high, red at its top right.
+// metadata"): its long edge is over 1600 and it is turned by its orientation, so the copy is
+// reduced and turned upright together, 1066 or 1067 wide and 1600 high, red at its top right.
 //
 //   17:00  large-rotated.jpg      spot B, 3000x2000, orientation 6        placed: joins log B, the same day
 //                                                                         at the same place

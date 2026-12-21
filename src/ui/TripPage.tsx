@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  addLogToFind, addPlaceLog, applyFoundPoints, applyNames, cameraTodos, cameras, confirmEstimates, correctClock, importFrame, confirmTime, editLog, logsAtPlace, markPickedPoints, markToLookUpAgain, mergeLogs, mergeOffered, nameFromCandidate, placeLog, placeRow, placesToFind, placesToName, regroupUnplaced, renamePlace, timeline,
+  addLogToFind, addPlaceLog, applyFoundPoints, applyNames, cameraTodos, cameras, confirmEstimates, correctClock, importFrame, confirmTime, editLog, logsAtPlace, markPickedPoints, markToLookUpAgain, mergeLogs, mergeOffered, nameFromCandidate, placeLog, placeRow, placesToFind, placesToName, regroupUnplaced, renamePlace, renameTrip, timeline,
   type ImportFrame, type LogEdit, type LogId, type Photo, type PhotoId, type PlaceChoice, type PlaceId, type TripContents, type Zone,
 } from "../domain";
 import { promptInstall, type PhotoLocations } from "../platform";
@@ -27,7 +27,7 @@ import { photosByLog } from "./shown-photos";
 import { RenamePlace } from "./PlaceDialogs";
 import { ImportProgress, type ImportStage } from "./ImportProgress";
 import { TodoList, addsTodo, todoCount } from "./TodoList";
-import { DeleteTripDialog } from "./TripDialogs";
+import { DeleteTripDialog, RenameTripDialog } from "./TripDialogs";
 import { TripScreen, type ScreenControls, type TodoInEdit } from "./TripScreen";
 import type { Track } from "./UpdateNotice";
 import { useNameLookup } from "./use-name-lookup";
@@ -86,6 +86,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
   // the to-do list, never remembered, so a change in Android's settings shows at once.
   const [locations, setLocations] = useState<PhotoLocations | undefined>();
   const [showTodo, setShowTodo] = useState(false);
+  const [renamingTrip, setRenamingTrip] = useState(false);
   const installHint = useInstallHint();
   const [installSteps, setInstallSteps] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -368,6 +369,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
         { label: "Merge logs…", disabled: waiting || showTodo || !mergeOffered(contents), onChoose: () => { setMerging(new Set()); } },
         { label: "Camera clocks…", disabled: choosing, onChoose: () => { setClocks({ kind: "list" }); } },
         { label: "Import location history…", disabled: waiting, onChoose: () => { historyPicker.current?.click(); } },
+        { label: "Rename trip", disabled: waiting || showTodo, onChoose: () => { setRenamingTrip(true); } },
         { label: "Export trip", onChoose: () => { void track(exportTrip()); } },
         { label: "Delete trip", disabled: busy || choosing, onChoose: () => { setConfirmDelete(true); } },
         ...(installHint
@@ -411,7 +413,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
   );
 
   // Nothing is dropped while work runs, "Add a place" is open or a dialog covers the screen.
-  const dialogOpen = outcome !== undefined || historyOutcome !== undefined || confirmDelete || installSteps || clocks !== undefined;
+  const dialogOpen = outcome !== undefined || historyOutcome !== undefined || confirmDelete || renamingTrip || installSteps || clocks !== undefined;
   // Asked again once a drop's folders are read, by when the screen may have changed.
   const accepting = useRef(false);
   accepting.current = !(busy || progress !== undefined || addingPlace !== undefined || editing || finding || choosing || dialogOpen);
@@ -573,6 +575,16 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
       />
       {lookup.foundNote !== undefined && (
         <p className="found-note" role="status">{`Found names for ${String(lookup.foundNote)} ${plural(lookup.foundNote, "place", "places")}`}</p>
+      )}
+      {renamingTrip && (
+        <RenameTripDialog
+          name={contents.trip.name}
+          busy={working}
+          onCancel={() => { setRenamingTrip(false); }}
+          onSave={(name) => {
+            void persist((c) => renameTrip(c, name), "Couldn't rename the trip").then((saved) => { if (saved) setRenamingTrip(false); });
+          }}
+        />
       )}
       {renaming !== undefined && (
         <RenamePlace

@@ -105,7 +105,7 @@ does back leave the trip as before. Back on an assistant's sheet does what its E
 do, whatever its step: it closes the sheet (not stepping back within it as its own Back button
 does), applying nothing during the check, and does nothing while what was accepted is saved. Back
 on a camera clock's dialog cancels it. "Add a place" and the trip's other dialogs (renaming a
-place, deleting the trip, an import's summary) are not layers yet. Each layer adds a step to the browser's history when it
+place, renaming or deleting the trip, an import's summary) are not layers yet. Each layer adds a step to the browser's history when it
 opens and takes it away when it closes some other way (Close, Escape, a swipe, Save, the width
 crossing; for a pin's card, a tap outside it, its marker selected again or the map moving), so back never lands on a step where nothing closes. The address does not change, so a
 link to the trip still opens it with nothing open, and so does reloading. The trip page's own
@@ -199,7 +199,7 @@ back to the list.
   Either is where the user edits its title, time, place, description and photos (see "Editing a log").
 - A log's time is its earliest photo's unless the user set it ("Editing a log"). The log's day
   comes from its time, as for any log.
-- A card's time, in the card and the sheet, runs from the log's time to its last photo whose time
+- A card's time, in the card, the sheet and the log's rows on the to-do list, runs from the log's time to its last photo whose time
   came from the photo, when that is later, and is the log's time alone otherwise. A photo whose
   time came from the file (often when it was copied) never stretches the range, and a time the
   user set is shown alone, "21:30 · set by you": the user said when, and each photo still shows
@@ -238,7 +238,10 @@ log is split by moving its later photos to a new log.
   it, the form says the time follows the first photo. A time the user sets is kept when later
   imports add photos, and the card and the sheet mark it "set by you" beside the time; the form
   offers "Use the first photo's time" to go back. A log without photos has no such mark or link:
-  its time is always the user's.
+  its time is always the user's. Setting the time of a log with no place whose photos have no
+  coordinates places it, on Save, where the photos and logs around that time agree, marked
+  estimated, as an import places a photo with no coordinates; otherwise it stays with no place
+  ([photo-import.md](photo-import.md), "A time the user sets on a log with no place").
 - **Place**: the place's name, the name to find with "No point on the map", or "No place", with Change. Change offers "Pick a point on the map"
   and the trip's places that have a log, those visited nearest in time to this log first, each
   with how many logs it has, the current one marked. Removing a log's place is not offered. A point
@@ -366,7 +369,7 @@ hand.
   foot of the list, with one line above the buttons. The map works as usual: a marker scrolls to
   its log and makes it current, and ticks nothing. While logs are chosen, a log's sheet does not
   open; Edit, adding to the trip (dropping photos included) and the trip menu's items that change
-  the trip ("Import location history…", "Camera clocks…", "Delete trip") wait; and the to-do list
+  the trip ("Import location history…", "Camera clocks…", "Rename trip", "Delete trip") wait; and the to-do list
   and the pin card's Rename are not offered. When the window's width crosses between the
   arrangements, the choice is kept and the bar moves with the timeline. Cancel, Escape and back
   end choosing with nothing changed.
@@ -474,7 +477,8 @@ order like any other. A log holding photos whose place was estimated says how ma
 estimated"), and one on the import's to-do list (no place, a time from the file, or at a place to name, without a title of its own) carries a
 "to do" mark, until the user deals with it ([photo-import.md](photo-import.md), "Dealing with the
 to-do list"), so a freshly imported trip can be reviewed by scrolling it once. Marks come from the
-import, except the mark of a log at a place to name, which is worked out from the place; a log written by hand without a place is a note and is never marked. A log with a place to
+import, or from a time the user set placing a log with no place ([photo-import.md](photo-import.md),
+"A time the user sets on a log with no place"), except the mark of a log at a place to name, which is worked out from the place; a log written by hand without a place is a note and is never marked. A log with a place to
 find is on the to-do list, but its card says "No point on the map" rather than carrying the mark
 ([map.md](map.md), "Places without a point").
 
