@@ -43,8 +43,9 @@ One folder per trip:
   file's date, and with its camera's clock correction applied), its offset only when the photo recorded one (never a zone the app inferred from
   coordinates or the trip), and its coordinates when present (never the zeros of stripped ones).
   It holds no orientation, since its pixels are already upright.
-- **The reduced copy is at most 2048 pixels on its long edge**, JPEG at quality 0.85, about a
-  fifth of a phone photo's size.
+- **The reduced copy is at most 1600 pixels on its long edge**, JPEG at quality 0.8, about a
+  tenth of a phone photo's size. Copies written before this size (2048 pixels, quality 0.85) are
+  kept as they are; only new imports use it, and nothing is encoded again.
 - **The original is never rewritten.** It is kept only where
   [photo-import.md](features/photo-import.md), "Keeping originals", allows: in remote storage,
   never in the browser's own storage. Its extension says how it was kept (`.jxl` for a

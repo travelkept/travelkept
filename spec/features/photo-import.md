@@ -82,7 +82,7 @@ metadata"). The app reads what it can and shows the user what it found.
   are not imported and are named in the import's summary, never dropped silently
   ([open-questions.md](../open-questions.md), "Converting photos the browser cannot open"). Whether
   a photo can be opened is found by trying, never by checking the browser.
-- The stored copy is at most 2048 pixels on its long edge, turned upright, as JPEG
+- The stored copy is at most 1600 pixels on its long edge, turned upright, as JPEG
   ([trip-format.md](../trip-format.md), "Layout").
 
 ## Placing photos
@@ -757,7 +757,7 @@ is kept as well is the user's choice, from two modes:
 
 | Mode | What is kept | Guarantee | Space per photo, typical |
 |---|---|---|---|
-| **Reduced copy only** (default) | The reduced copy | None for the original; it stays wherever the user keeps it | about a fifth of the original |
+| **Reduced copy only** (default) | The reduced copy | None for the original; it stays wherever the user keeps it | about a tenth of the original |
 | **Exact original** | The reduced copy, and the original compressed without loss | The original file can be recovered byte for byte | about four fifths of the original, on top of the copy |
 
 - **Order of work.** Reduced copy only comes first and is the default. Exact original follows.

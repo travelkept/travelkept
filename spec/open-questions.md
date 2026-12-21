@@ -261,7 +261,8 @@ When an item is settled, remove it from here and record the outcome in that spec
     isolation headers.
 
   For comparison, the exact original mode is lossless JPEG XL recompression at 83% of the
-  original, and the reduced copy is 2048 pixels on the long edge at about 19%.
+  original, and the reduced copy was 2048 pixels on the long edge at about 19%; at 1600 pixels and
+  quality 0.8 it is about half that.
 - [ ] **Scope of the original-keeping mode.** One setting for all trips, or one per trip
   ([photo-import.md](features/photo-import.md), "Keeping originals"). Either way a change
   applies to new imports only.
