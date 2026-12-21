@@ -46,6 +46,8 @@ export interface TodoActions {
   onNamePlaces: () => void;
   /** Names a place after one of its candidates, by the provider's identifier. */
   onNameFromCandidate: (placeId: PlaceId, providerId: string) => void;
+  /** Says a place needs no name: it leaves the list. */
+  onNoNameNeeded: (placeId: PlaceId) => void;
   /** Opens a camera's correction, at the suggestion. */
   onCorrectClock: (camera: string) => void;
   /** Records that a camera's clock is right, a correction of none. */
@@ -376,6 +378,7 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
                           <OpenInMaps point={place} className="secondary" />
                           <button type="button" className="primary" disabled={actions.waiting} onClick={() => { actions.onEditLog(first.log.id); }}>Type a name</button>
                         </span>
+                        <button type="button" className="link-button" disabled={actions.waiting} onClick={() => { actions.onNoNameNeeded(place.id); }}>No name needed</button>
                       </span>
                     )}
                   </li>

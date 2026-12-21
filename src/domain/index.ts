@@ -15,7 +15,7 @@ export { readPlaceInput, type PlaceInput } from "./map-links";
 export { nearBias, searchBias, type MapView } from "./search-bias";
 export { importFrame, type ImportFrame } from "./import-frame";
 export {
-  applyLookups, applyNames, awaitsName, chooseName, countsForNaming, isCloseEnough, markPickedPoints, markToLookUpAgain, nameFromCandidate, nameListText, nameRows, placesMadeBy, placesOwedLookup, placesToLookUpAgain, placesToName, readNames,
+  applyLookups, applyNames, awaitsName, chooseName, clearNoNameNeeded, countsForNaming, isCloseEnough, markNoNameNeeded, markPickedPoints, markToLookUpAgain, nameFromCandidate, nameListText, nameRows, placesMadeBy, placesOwedLookup, placesToLookUpAgain, placesToName, readNames, toBeNamed,
   type FoundName, type NameRow,
 } from "./place-names";
 export { cameraName, cameraTodos, cameras, correctClock, placeChange, suggestCorrection, type CameraSummary, type CameraTodo, type PlaceChange } from "./camera-clock";

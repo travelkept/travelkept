@@ -300,7 +300,8 @@ Import ends by saying what happened, not with a silent result.
   - photos with no place, where the app could not estimate one;
   - photos whose time came from the file rather than the photo;
   - photos whose place was estimated, until the user confirms it;
-  - places with no name, shown by their coordinates, until the place has a name;
+  - places with no name, shown by their coordinates, until the place has a name or the user says
+    it needs none ("No name needed");
   - cameras whose clock may be wrong, until the user corrects the clock or says it is right
     ("Correcting a camera's clock");
   - places with a name but no point, written by hand, until they get one ([map.md](map.md),
@@ -415,7 +416,8 @@ in maps" ("Name places"), which only opens a link and changes nothing in the tri
     about, offline or because the ask was busy, did not answer or failed, or whose names could not
     be saved; a point picked on the map and saved without a name; and an unnamed place the user moved, whose candidates were
     dropped. The mark is saved with the place ([trip-format.md](../trip-format.md), "trip.json")
-    and clears once a lookup answers for it, whatever it found, or the place gets a name. A name
+    and clears once a lookup answers for it, whatever it found, the place gets a name, or the user
+    says it needs none ("No name needed"). A name
     the user cleared, and a point made from location history while moving
     ([location-history.md](location-history.md)), are not owed one, so the app never names what
     the user or the app chose to leave unnamed; those rows are for "Type a name" or the
@@ -431,9 +433,11 @@ in maps" ("Name places"), which only opens a link and changes nothing in the tri
     What each ask learns is saved at once, so an ask that answers is kept even when a later one
     fails. Only one lookup runs at a time, and it is applied to the trip as it is when the answer
     comes, so the user's edits meanwhile stand; while it saves, the trip's other actions wait as
-    for any save.
+    for any save. A place that comes to be owed a lookup while one runs, as the note's Undo can
+    make one, is asked about once that lookup's asks end, in the same lookup.
   - **When it looks.** When the trip opens and when the device comes back online, once each,
-    while the trip has places to look up; and, while the trip is open and places to look up are
+    while the trip has places to look up, and when the note's Undo puts back a place that was
+    owed one ("No name needed"); and, while the trip is open and places to look up are
     left after a lookup that was busy, did not answer or failed, again after 1 minute, then 3,
     then 10, then every 10 minutes, until none is left or the trip closes. A place answered with
     nothing found is no longer owed a lookup, so it is not asked about again unless the user asks
@@ -441,8 +445,8 @@ in maps" ("Name places"), which only opens a link and changes nothing in the tri
     work running, and starts when it ends.
   - **One status line** at the top of the group says where looking up stands, in place of any
     button on the rows:
-    - looking: a grey bar with a spinner, "Looking up names for 3 places…"; those rows say
-      "Looking up";
+    - looking: a grey bar with a spinner, "Looking up names for 3 places…", counting the places
+      owed a lookup now; those rows say "Looking up";
     - busy, before anything was found: an orange bar, the to-do button's orange, "The
       place-lookup service is busy, looking again in 0:59", counting down each second, with "Look
       again now"; the rows say "Waiting";
@@ -454,7 +458,8 @@ in maps" ("Name places"), which only opens a link and changes nothing in the tri
     - after some places were named and others are left, whatever stopped the rest: "Found 2
       names, 3 left · looking again in 2:59", with "Look again now"; the named rows have left the
       list. "Found" counts the places named since the schedule began (when the trip opened, the
-      device came back online, or "Look again now" or "Look up again" was pressed), "left" the places still to look
+      device came back online, "Look again now" or "Look up again" was pressed, or the note's Undo
+      put back a place owed a lookup while no lookup was running), "left" the places still to look
       up; a place that was given candidates is neither, as its row now offers them;
     - offline, before or during an ask: "No network, will look again when connected"; the rows
       say "Waiting for network". A network lost during an ask is not an error.
@@ -486,12 +491,40 @@ in maps" ("Name places"), which only opens a link and changes nothing in the tri
     - The read-only view and the demo show no button. While the trip has other work running it
       waits, as every action does. When the marks cannot be saved, the error says so, nothing is
       asked and the button stays.
+  - **No name needed** (the user's decision, December 2026, from a prototype, after photos taken
+    in passing, from a train window or of the sky, became unnamed places that sat on the list
+    forever as "No nearby place found"). Every row, with candidates or without, offers a third,
+    quiet text-style button, "No name needed", after "Open in maps" and "Type a name", on a line of
+    its own when it does not fit beside them. Tapping it saves at once: the row leaves the list,
+    for every log at the place, its photos leave the to-do counts (the list's heading and the trip
+    page's "To do"), and a short note on the trip page says "Removed from to do", with "Undo", for
+    a few seconds; Undo puts the place back as it was, its row, its candidates, its counts and any
+    lookup it was owed, which the app then makes ("When it looks"). A later "No name needed"
+    replaces the note, and only the latest can be undone from it. Undo waits while the trip has
+    work running, as every action does, and the note stays meanwhile: its few seconds count from
+    when the work ends.
+    - The place stays unnamed: its logs' cards and its pin card show its coordinates as before,
+      with no title of their own and no "to do" mark.
+    - The choice is saved with the place ([trip-format.md](../trip-format.md), "trip.json"), so it
+      survives a reload, an export and an import of the archive. It drops any lookup the place was
+      owed, and the app never looks it up again, on its own or with "Look up again", since it is
+      no longer on the list.
+    - The choice is about the place, not its photos: photos that come to it later, from an
+      import, a merge of logs or a log moved there, stay off the list with it, and an import does
+      not ask about it again.
+    - Naming the place, however it is named, ends the choice: "Rename <place>" in a log's edit form
+      or on the pin card, or, once put back, a candidate or "Type a name". A name cleared later puts
+      the place back on the list, as any cleared name does, since naming dropped the choice. The edit form's "To do" box also offers "No name needed" for
+      its place, and, for a place marked so, a way back ("In the edit form").
+    - The read-only view and the demo do not offer it, and it waits while the trip has work
+      running, as the row's other buttons do.
   - "Type a name" opens, in the list's place, the edit form of the row's first visit, where "Rename
     <place>" names it ([timeline.md](timeline.md), "Editing a log").
   - **In the edit form** (the user's decision, December 2026, from a prototype). The edit form of
     a log that counts for a row of this group shows the row's state in a "To do" box under the
-    place, so a place can be named from the log as well as from the list ([timeline.md](timeline.md),
-    "Editing a log").
+    place, so a place can be named from the log as well as from the list, or marked "No name
+    needed"; for a place marked "No name needed" the box says so, with "Undo"
+    ([timeline.md](timeline.md), "Editing a log").
   - "Open in maps", beside "Type a name" on every row, with candidates or without, opens the
     place's point in a map app, where the user reads what is there and comes back to "Type a
     name" (the user's decision, December 2026, after a trip to Shanghai where lookups and the
@@ -538,7 +571,7 @@ in maps" ("Name places"), which only opens a link and changes nothing in the tri
     ("Naming places with an assistant").
 
   Whether a place is on the list is worked out from the place and its logs, never recorded on
-  them: once it has a name, however it got one, its candidates no longer count, and are dropped
+  them, apart from the user's "No name needed", which keeps an unnamed place off it. Once it has a name, however it got one, its candidates no longer count, and are dropped
   the next time the app names or renames it; moving logs to or from it changes only which photos
   the row shows. Only logs holding photos and without a title of their own count
   ([timeline.md](timeline.md), "Logs in the timeline"): a log the user titled already says what
