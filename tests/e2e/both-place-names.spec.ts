@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { logById, storeTrip } from "./card-helpers";
 import { backToTrip, choice, chooser, openTodo, placeButton, renameStep, renameTo, saved, timeMayBeWrong, todoButton, todoHeading, utc, type EditTrip } from "./edit-helpers";
 import { chooseImport, createTrip, fixturePaths, holdReads, importFiles, installReadGate, releaseReads, savedTrip, spots } from "./import-helpers";
-import { mapArea, pin } from "./map-helpers";
+import { goOffline, mapArea, pin } from "./map-helpers";
 import { unnamedPin } from "./pick-helpers";
 
 // Naming imported places from nearby points of interest:
@@ -267,7 +267,7 @@ test("with no point of interest near, the new place stays unnamed, is marked to 
 test("offline, nothing is asked, the new places stay unnamed, and the summary says so", async ({ page, context }) => {
   await createTrip(page);
   await answerPoi(page, [ximen]);
-  await context.setOffline(true);
+  await goOffline(page, context);
   await importFiles(page, fixturePaths(["gps-and-zone.jpg", "large.jpg"]));
 
   await expect(summary(page)).toContainText("You were offline, so new places were left unnamed");
