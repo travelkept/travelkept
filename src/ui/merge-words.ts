@@ -8,7 +8,7 @@ export interface LogWords {
   /** The number of its day in the timeline. */
   day: number;
   /** What a log that cannot be merged lacks; only the logs a "cannot" check names have it. */
-  lacks?: "photos" | "place";
+  lacks?: "photos" | "point";
 }
 
 /**
@@ -26,9 +26,11 @@ export function mergeReason(check: MergeCheck, way: readonly LogWords[], chosenD
       const [first, ...rest] = way;
       if (!first) return undefined;
       const acrossDays = new Set(chosenDays).size > 1;
-      const named = `${first.title}${acrossDays ? ` on Day ${String(first.day)}` : ""} at ${first.time} has no ${first.lacks ?? "place"}`;
+      const named = `${first.title}${acrossDays ? ` on Day ${String(first.day)}` : ""} at ${first.time} has ${first.lacks === "photos" ? "no photos" : "no point on the map"}`;
       return rest.length === 0 ? named : `${named} and ${String(rest.length)} more can't be merged`;
     }
+    case "no-place":
+      return "Choose at least one log with a place";
     case "between": {
       const [first, ...rest] = way;
       if (!first) return undefined;

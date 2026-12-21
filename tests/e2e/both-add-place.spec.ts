@@ -4,7 +4,7 @@ import {
   releaseWrites, searchAndPick, searchCalls, suggestion, withPlace, type Stored,
 } from "./add-place-helpers";
 import { fixturePaths, importFiles, savedTrip } from "./import-helpers";
-import { apart, dragMap, expectInView, inView, isPhone, makeCurrent, mapArea, openStoredTrip, pin, settledCentre } from "./map-helpers";
+import { apart, dragMap, expectInView, goOffline, inView, isPhone, makeCurrent, mapArea, openStoredTrip, pin, settledCentre } from "./map-helpers";
 
 // Adding a place by name, from what a map app shares, or from coordinates: spec/features/map.md,
 // "Adding a place" (the confirm step, the same place not added twice, nothing created until the
@@ -307,7 +307,7 @@ test("shows a failed search as an error, with its details", async ({ page }) => 
 // and coordinates." spec/platform.md, "Working offline".
 test("offline, says searching needs the network and still adds a place from a link", async ({ page, context }) => {
   await openTrip(page);
-  await context.setOffline(true);
+  await goOffline(page, context);
   await openAddPlace(page);
   await answerSearches(page, [kiyomizu]);
 

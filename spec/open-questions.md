@@ -21,8 +21,9 @@ When an item is settled, remove it from here and record the outcome in that spec
   ([platform.md](platform.md), "Work in the background"). Import a few dozen photos on a Mac in
   each and see that the map still moves. Either way the result is the same.
 - [ ] **iOS Safari photo behavior.** Whether HEIC photos arrive as HEIC or converted to JPEG, and
-  whether coordinates survive either way. Affects [photo-import.md](features/photo-import.md),
-  "Reading metadata".
+  whether coordinates survive either way; either way they import. Where Safari opens a HEIC
+  itself, check on an iPhone that a photo taken holding it upright shows upright, turned once.
+  Affects [photo-import.md](features/photo-import.md), "Reading metadata".
 - [ ] **Web Share Target from Google Photos.** Whether a photo shared from the Google Photos app
   into the installed web app keeps its coordinates. If it does, it is a phone-side import path
   that needs no native app ([platform.md](platform.md), "The Android app").
@@ -160,11 +161,11 @@ When an item is settled, remove it from here and record the outcome in that spec
   Amap's (against "No server", [platform.md](platform.md); the link would pass through it).
   Whether the friction is worth that, and whether a share target (the installed app receiving
   what another app shares) helps.
-- [ ] **More of merging logs.** Decided December 2026: only logs one after another, each with a
-  place and photos, are merged, after a confirmation, at one place the user chooses when they
-  were at more than one ([timeline.md](features/timeline.md),
-  "Merging logs"). Still open: merging a log written by hand or one with a place to find into
-  another; an undo for a merge, beyond moving its photos back; and sync: the
+- [ ] **More of merging logs.** Decided December 2026: only logs one after another, each with
+  photos and at least one with a place, are merged, after a confirmation, at one place the user
+  chooses when they were at more than one; a log without a place joins at that place
+  ([timeline.md](features/timeline.md), "Merging logs"). Still open: merging a log written by hand
+  or one with a place to find into another; an undo for a merge, beyond moving its photos back; and sync: the
   merged-away logs are deleted, so an edit made to one on another device after the merge brings it
   back without photos ([sync.md](features/sync.md), "Conflicts"); and a merge at different places removes the places it
   empties, so a log another device moved to one of them meanwhile would point at a removed place.
@@ -263,7 +264,8 @@ When an item is settled, remove it from here and record the outcome in that spec
     isolation headers.
 
   For comparison, the exact original mode is lossless JPEG XL recompression at 83% of the
-  original, and the reduced copy is 2048 pixels on the long edge at about 19%.
+  original, and the reduced copy was 2048 pixels on the long edge at about 19%; at 1600 pixels and
+  quality 0.8 it is about half that.
 - [ ] **Scope of the original-keeping mode.** One setting for all trips, or one per trip
   ([photo-import.md](features/photo-import.md), "Keeping originals"). Either way a change
   applies to new imports only.
@@ -271,9 +273,15 @@ When an item is settled, remove it from here and record the outcome in that spec
   sideways ([timeline.md](features/timeline.md), "Layout"), which gets slow on a trip of weeks. A
   thin progress line above the cards, dragged to jump to a day, was tried in mockups and removed
   as unneeded for trips of a week or two. Revisit when long trips feel slow to move through.
-- [ ] **Converting photos the browser cannot open.** HEIC from iPhones, and raw files, are not
-  imported yet ([photo-import.md](features/photo-import.md), "Reading metadata"). Converting HEIC
-  needs a decoder of about 1 to 1.5 MB loaded on demand. Decide when iPhone users ask for it.
+- [ ] **Converting photos the browser cannot open.** HEIC is decoded on the device
+  ([photo-import.md](features/photo-import.md), "Reading metadata"). TIFF and raw files are still
+  not imported: each raw format needs its own decoder, and neither is what a phone saves. Decide
+  when a camera user asks for them.
+- [ ] **Memory while decoding HEIC.** The app's decoder makes the whole photo before reducing it,
+  unlike the browser's own decoding ([photo-import.md](features/photo-import.md), "Choosing
+  photos"): about 50 MB for a 12-megapixel iPhone photo, about 190 MB for a 48-megapixel one, in
+  each of the few photos read at once. Import a few dozen 48-megapixel HEICs on a mid-range Android
+  phone; if it runs out of memory, decode one HEIC at a time.
 - [ ] **Grouping and naming places from photos.** Whether photos taken while walking belong to
   any point of interest, and when nearby photos merge into one place
   ([photo-import.md](features/photo-import.md), "Placing photos"); when a place is named without
@@ -328,6 +336,11 @@ When an item is settled, remove it from here and record the outcome in that spec
   last photo, say) is not estimated today ([photo-import.md](features/photo-import.md), "Placing
   photos"). A short window, such as ten minutes after a placed photo with none following, might
   be safe. Decide after real trips show how often it happens.
+- [ ] **An estimate from a time the user changes.** A log with no place placed from the time the
+  user set keeps its place and its marks when the user later changes that time or goes back to
+  the first photo's ([photo-import.md](features/photo-import.md), "A time the user sets on a log
+  with no place"). Working the place out again, or taking it away, might suit better. Decide once
+  real trips show whether users change such a time again before confirming.
 - [ ] **The gap that groups unplaceable photos.** Five minutes is a guess for the default
   ([photo-import.md](features/photo-import.md), "Placing photos"); the to-do list lets the user
   choose off, five or thirty minutes per trip ("Dealing with the to-do list"). Tune the default on a

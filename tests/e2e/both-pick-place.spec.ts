@@ -4,7 +4,7 @@ import {
   suggestion, withPlace, type FakeResult, type Stored,
 } from "./add-place-helpers";
 import { chooseImport, expectAddingWaits, fixturePaths, holdReads, installReadGate, releaseReads, savedTrip } from "./import-helpers";
-import { apart, bareMapPoint, centre, mapArea, openStoredTrip, pin, settledCentre, tapMap, zoomInAt } from "./map-helpers";
+import { apart, bareMapPoint, centre, goOffline, mapArea, openStoredTrip, pin, settledCentre, tapMap, zoomInAt } from "./map-helpers";
 import {
   answerWhatIsAt, arashiyamaUdon, coordinates, dragBy, failWhatIsAt, focusOnMap, gestures, longPressAt, mapMenuItem, nameInput, openMapMenuAt, pickButton, relativeTo,
   rightClickAt, shot, startPicking, tapAt, twoFingerPressAt, unnamedPin, useThisName, whatIsAtCalls, type Gesture, type Point,
@@ -419,7 +419,7 @@ for (const [what, link] of [
 // beyond the base map it was picked on."
 test("offline, picks the point on the map with the typed name", async ({ page, context }) => {
   await openTrip(page);
-  await context.setOffline(true);
+  await goOffline(page, context);
   await openAddPlace(page);
   await placeField(page).fill("Ozuru udon");
   await expect(panel(page)).toContainText(/network/i);
@@ -531,7 +531,7 @@ test("leaves a name read from the field as it is when what is near answers", asy
 test("offline, shows only the coordinates, with no error", async ({ page, context }) => {
   await openTrip(page);
   await answerWhatIsAt(page, arashiyamaUdon);
-  await context.setOffline(true);
+  await goOffline(page, context);
 
   await addHere(page);
 

@@ -117,8 +117,8 @@ test("deletes two logs chosen from their cards, after asking, and says so", asyn
 
   // One save: the logs and their photos are gone; Yu Garden, where other logs still are, stays.
   const trip = await savedWithout(page, "y11", "y12");
-  expect(trip.logs.map((l) => l.id).sort()).toEqual(["find", "note", "tea", "y10", "y14", "y15", "y2"]);
-  expect(trip.photos.map((p) => p.id).sort()).toEqual(["a1", "a2", "d1", "e1", "f1", "g1", "t1"]);
+  expect(trip.logs.map((l) => l.id).sort()).toEqual(["find", "lost", "lost2", "note", "tea", "y10", "y14", "y15", "y2"]);
+  expect(trip.photos.map((p) => p.id).sort()).toEqual(["a1", "a2", "d1", "e1", "f1", "g1", "m1", "m2", "m3", "t1"]);
   expect(trip.places.map((p) => p.id).sort()).toEqual(["bund", "tea", "yu"]);
   // "The photos' reduced copies are removed from the trip's folder once the trip is saved."
   await expect.poll(async () => filesOf(await photoFiles(page), "b1", "b2", "c1")).toEqual([]);
@@ -512,12 +512,12 @@ test("when the current log is deleted, the first log after it that is left becom
 // "or the last log left when none is after it".
 test("when the current log and every log after it are deleted, the last log left becomes current", async ({ page }) => {
   await openMergeTrip(page);
-  await choose(page, "tea", "y14", "y15", "y2");
+  await choose(page, "tea", "y14", "y15", "y2", "lost", "lost2");
   await pin(page, "Teahouse").click();
   await expect(pin(page, "Teahouse")).toHaveAttribute("aria-current", "location");
-  const dialog = await openDelete(page, "Delete 4 logs and 4 photos?");
+  const dialog = await openDelete(page, "Delete 6 logs and 7 photos?");
   await confirmDelete(dialog).click();
-  await expect(deletedNote(page, "4 logs deleted")).toBeVisible();
+  await expect(deletedNote(page, "6 logs deleted")).toBeVisible();
   await expectCurrentInView(page, "y12", yuPin(page));
 });
 

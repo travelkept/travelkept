@@ -673,3 +673,77 @@ describe("TripStore.saveRemovingPhotos", () => {
     expect(await photoFiles(inner)).toEqual({ [photos(goneName)]: "gone", [photos(keptName)]: "kept" });
   });
 });
+
+// spec/features/trips.md, "Renaming a trip": "Saving changes only the trip's name, in one save of
+// trip.json; the identifier, logs, places and photos stay as they were." It is not offered for a
+// trip that cannot be read, "since the app never rewrites a file it cannot read"; spec/trip-format.md,
+// "trip.json": fields the app does not know are kept.
+describe("TripStore.rename", () => {
+  /** The trip saved, then its trip.json given fields this version does not know, at several depths. */
+  async function withUnknownFields(): Promise<{ folder: Folder; ops: string[]; store: TripStore; json: Record<string, unknown> }> {
+    const { folder, ops } = recorded();
+    const store = new TripStore(folder);
+    await store.save({ contents, unknown: new Map() });
+    const json = JSON.parse((await (await folder.read("trip-1/trip.json"))?.text()) ?? "{}") as Record<string, unknown> & { trip: Record<string, unknown>; logs: Record<string, unknown>[] };
+    json.sharedWith = ["someone"];
+    json.trip.colour = "teal";
+    json.logs = json.logs.map((l) => ({ ...l, mood: "happy" }));
+    await folder.write("trip-1/trip.json", new Blob([JSON.stringify(json)]));
+    ops.length = 0;
+    return { folder, ops, store, json };
+  }
+
+  it("saves the new name, trimmed, in one write of trip.json", async () => {
+    const { ops, store } = await withUnknownFields();
+    await store.rename(tripId, "  Kyoto in autumn ");
+    expect(ops).toEqual(["write trip-1/trip.json"]);
+    expect(await store.load(tripId)).toMatchObject({ ok: true, file: { contents: { ...contents, trip: { ...contents.trip, name: "Kyoto in autumn" } } } });
+  });
+
+  it("keeps everything else in trip.json, fields it does not know included", async () => {
+    const { folder, store, json } = await withUnknownFields();
+    await store.rename(tripId, "Kyoto in autumn");
+    const after = JSON.parse((await (await folder.read("trip-1/trip.json"))?.text()) ?? "{}") as unknown;
+    expect(after).toEqual({ ...json, trip: { ...(json.trip as object), name: "Kyoto in autumn" } });
+  });
+
+  it("leaves the trip's photos as they are", async () => {
+    const { folder, ops } = recorded();
+    const store = new TripStore(folder);
+    await store.save({ contents, unknown: new Map() });
+    await store.savePhoto(photo, new Blob(["jpeg"]));
+    const before = await filesOf(folder, "trip-1/photos");
+    ops.length = 0;
+    await store.rename(tripId, "Kyoto");
+    expect(await filesOf(folder, "trip-1/photos")).toEqual(before);
+    expect(ops).toEqual(["write trip-1/trip.json"]);
+  });
+
+  it("refuses a trip the device does not hold, writing nothing", async () => {
+    const { folder, ops } = recorded();
+    await expect(new TripStore(folder).rename(tripId, "Kyoto")).rejects.toThrow();
+    expect(ops).toEqual([]);
+    expect(await folder.list("")).toEqual([]);
+  });
+
+  it("refuses a trip whose file is broken, leaving the file as it was", async () => {
+    const { folder, ops } = recorded();
+    await folder.write("trip-1/trip.json", new Blob(["{ half a file"]));
+    ops.length = 0;
+    await expect(new TripStore(folder).rename(tripId, "Kyoto")).rejects.toThrow();
+    expect(ops).toEqual([]);
+    expect(await (await folder.read("trip-1/trip.json"))?.text()).toBe("{ half a file");
+  });
+
+  it("refuses a trip saved by a newer version, leaving the file as it was", async () => {
+    const { folder, ops } = recorded();
+    const store = new TripStore(folder);
+    await store.save({ contents, unknown: new Map() });
+    const text = JSON.stringify({ ...(JSON.parse((await (await folder.read("trip-1/trip.json"))?.text()) ?? "{}") as object), schemaVersion: 2 });
+    await folder.write("trip-1/trip.json", new Blob([text]));
+    ops.length = 0;
+    await expect(store.rename(tripId, "Kyoto")).rejects.toThrow();
+    expect(ops).toEqual([]);
+    expect(await (await folder.read("trip-1/trip.json"))?.text()).toBe(text);
+  });
+});

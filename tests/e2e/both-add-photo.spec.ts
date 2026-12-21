@@ -428,21 +428,75 @@ test("a photo already in this log says so, and Save changes nothing", async ({ p
   expect(await saved(page)).toEqual(dupTrip);
 });
 
+// photo-import.md, "Reading metadata": a HEIC is imported like any other photo, and adding a photo
+// to a log is one of the times the app's own decoder is loaded for it. iphone.heic was taken at
+// spot A, by the Temple, at 12:00.
+test("adds a HEIC to a log like any other photo, with its own time, and writes its copy", async ({ page }) => {
+  await openEditTrip(page);
+  const form = await openEdit(page, "lunch", "Garden");
+  await addPhotos(page, form, ["iphone.heic"]);
+
+  await expect(line(form, "iphone.heic will be added to Garden (place chosen by you). It keeps its own time 12:00.")).toBeVisible({ timeout: 15_000 });
+  await expect(newTile(form, "12:00")).toBeVisible();
+  await expect(form).not.toContainText("can't be added");
+  await shot(page, "add-photo-heic.png");
+  await save(form);
+
+  await expect(card(page, "lunch")).toContainText("2 photos");
+  const hash = sha256("iphone.heic");
+  await expect.poll(async () => (await saved(page)).photos.length).toBe(editTrip.photos.length + 1);
+  const added = (await saved(page)).photos.find((p) => p.contentHash === hash);
+  expect(added).toMatchObject({ logId: "lunch", time: { instant: utc("12:00"), zone: "+08:00", zoneSource: "metadata" }, timeSource: "metadata", coords: { kind: "present" } });
+  // Its copy is a JPEG named by the HEIC's time and the hash of the HEIC file (trip-format.md, "Layout").
+  const copy = (await savedTrip(page)).photos[copyName(fixture("iphone.heic"))];
+  expect(copy, "the HEIC's copy").toBeDefined();
+  expect([...Buffer.from(copy ?? "", "base64").subarray(0, 3)]).toEqual([0xff, 0xd8, 0xff]);
+});
+
+// "Duplicates": a HEIC already in the trip is the same photo by its hash, so adding it moves it.
+test("a HEIC already in another log says where it is and moves on Save", async ({ page }) => {
+  const heicTrip: EditTrip = { ...editTrip, photos: editTrip.photos.map((p): EditPhoto => (p.id === "m3" ? { ...p, contentHash: sha256("iphone.heic") } : p)) };
+  await openEditTrip(page, heicTrip);
+  const form = await openEdit(page, "lunch", "Garden");
+  await addPhotos(page, form, ["iphone.heic"]);
+  await expect(line(form, "iphone.heic is already in this trip, at Temple on Day 1. It will move to Garden.")).toBeVisible({ timeout: 15_000 });
+  await expect(form).not.toContainText("will be added");
+  await save(form);
+
+  await expect.poll(async () => (await saved(page)).photos.find((p) => p.id === "m3")?.logId).toBe("lunch");
+  const trip = await saved(page);
+  expect(trip.photos).toHaveLength(heicTrip.photos.length);
+  expect(trip.photos.filter((p) => p.contentHash === sha256("iphone.heic"))).toHaveLength(1);
+});
+
 // "A file that is not a photo, or a photo the app cannot open yet, is not added and its line says
-// why, in the words of an import's summary".
+// why, in the words of an import's summary". TIFF is still not supported (photo-import.md,
+// "Reading metadata").
 test("a file that is not a photo and a format not supported yet are not added, each line saying why", async ({ page }) => {
   await openEditTrip(page);
   const form = await openEdit(page, "lunch", "Garden");
-  await addPhotos(page, form, ["notes.txt", "unsupported.heic", "unsupported.tiff"]);
+  await addPhotos(page, form, ["notes.txt", "unsupported.tiff"]);
 
   await expect(line(form, "notes.txt can't be added: not a photo.")).toBeVisible();
-  await expect(line(form, "unsupported.heic can't be added: HEIC, a format not supported yet.")).toBeVisible();
   await expect(line(form, "unsupported.tiff can't be added: TIFF, a format not supported yet.")).toBeVisible();
   await expect(newTiles(form)).toHaveCount(0);
   await save(form);
 
   await expect(card(page, "lunch")).toContainText("1 photo");
   expect(await saved(page)).toEqual(editTrip);
+});
+
+// photo-import.md, "When something fails": a HEIC that neither the browser nor the app's decoder
+// can read could not be read, and shows its error as any photo that cannot be read does.
+test("a damaged HEIC shows its error and is not added, not called a format not supported yet", async ({ page }) => {
+  await openEditTrip(page);
+  const form = await openEdit(page, "lunch", "Garden");
+  await addPhotos(page, form, ["damaged.heic", "visit-a-second.jpg"]);
+
+  await expect(page.getByRole("alert")).toContainText("Couldn't read damaged.heic", { timeout: 15_000 });
+  await expect(form).not.toContainText("not supported");
+  await expect(newTiles(form)).toHaveCount(1);
+  await expect(newTile(form, "10:10")).toBeVisible();
 });
 
 // "one that cannot be read shows its error as itself" (implementation-guidelines.md, "Errors").

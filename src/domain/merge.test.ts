@@ -5,8 +5,10 @@ import {
   instantFromWallClock,
   mergeCheck,
   mergeLogs,
+  mergeOffered,
   mergePlaces,
   mergeSpread,
+  placesToName,
   timeline,
   type Log,
   type LogId,
@@ -107,6 +109,52 @@ function withLogs(changes: Record<string, { [K in keyof Log]?: Log[K] | undefine
 const logIn = (c: TripContents, id: string): Log | undefined => c.logs.find((l) => l.id === id);
 const photosOf = (c: TripContents, logId: string) => c.photos.filter((p) => p.logId === logId).map((p) => p.id).sort();
 
+/**
+ * Logs without a place among logs at places (spec/features/timeline.md, "Merging logs", the
+ * Shanghai restaurant case: a log of photos with no place just after a place's log). Same day:
+ * - note, The Bund, 8:00, written by hand: no photos; find, a place to find, 8:30: a photo;
+ * - hand, no place, 9:40 set by the user, "Breakfast": a note written by hand later given a photo
+ *   at 9:50;
+ * - y10, Yu Garden, 10:00: photos at 10:00 and 10:20;
+ * - y11, Yu Garden, 11:00: photos at 11:00 and 11:10, the second estimated;
+ * - lostA, no place, 11:30, on the to-do list for no place and a time from the file: photos at
+ *   11:30 (its time from the file) and 11:35;
+ * - lostB, no place, 11:45, on the to-do list for no place and a reason this app cannot name: a photo;
+ * - tea, Teahouse, 13:00: a photo;
+ * - lostC, no place, 13:30, on the to-do list for no place: a photo;
+ * - y14, Yu Garden, 14:00: a photo.
+ */
+const lostTrip: TripContents = {
+  trip: { id: tripId, name: "Shanghai, places lost", homeZone: plus8 },
+  places: [yu, tea, bund],
+  logs: [
+    log("note", at(8), { placeId: bund.id, description: "Morning walk" }),
+    log("find", at(8, 30), { toFind: { name: "Dumpling shop" } }),
+    log("hand", at(9, 40), { timeSetByUser: true, description: "Breakfast", createdAt: 5 }),
+    log("y10", at(10), { placeId: yu.id, createdAt: 10 }),
+    log("y11", at(11), { placeId: yu.id, createdAt: 11 }),
+    log("lostA", at(11, 30), { todo: ["no-place", "time-from-file"], createdAt: 20 }),
+    log("lostB", at(11, 45), { todo: ["no-place", "other"], createdAt: 21 }),
+    log("tea", at(13), { placeId: tea.id }),
+    log("lostC", at(13, 30), { todo: ["no-place"], createdAt: 22 }),
+    log("y14", at(14), { placeId: yu.id }),
+  ],
+  photos: [
+    photo("f1", "find", at(8, 30), { coords: absent }),
+    photo("h1", "hand", at(9, 50), { coords: absent }),
+    photo("a1", "y10", at(10)),
+    photo("a2", "y10", at(10, 20)),
+    photo("b1", "y11", at(11)),
+    photo("b2", "y11", at(11, 10), { coords: absent, estimated: "neighbours" }),
+    photo("la1", "lostA", at(11, 30), { coords: absent, timeSource: "file" }),
+    photo("la2", "lostA", at(11, 35), { coords: absent }),
+    photo("lb1", "lostB", at(11, 45), { coords: absent }),
+    photo("t1", "tea", at(13), { coords: present(tea) }),
+    photo("lc1", "lostC", at(13, 30), { coords: absent }),
+    photo("d1", "y14", at(14)),
+  ],
+};
+
 describe("which logs can be merged", () => {
   it("a log with a place and a photo can be merged", () => {
     expect(canMerge(trip, "y10" as LogId)).toBe(true);
@@ -122,9 +170,26 @@ describe("which logs can be merged", () => {
     expect(canMerge(trip, "find" as LogId)).toBe(false);
   });
 
-  it("a log with photos but no place cannot", () => {
+  // "A log can be merged when it has at least one photo and does not have a place to find: one
+  // with a place, or one without a place, such as a log the to-do list holds for photos with no place."
+  it("a log with photos but no place can, as one the to-do list holds for no place", () => {
     const noPlace = withLogs({ y14: { placeId: undefined, todo: ["no-place"] } });
-    expect(canMerge(noPlace, "y14" as LogId)).toBe(false);
+    expect(canMerge(noPlace, "y14" as LogId)).toBe(true);
+    expect(canMerge(lostTrip, "lostA" as LogId)).toBe(true);
+    expect(canMerge(lostTrip, "lostC" as LogId)).toBe(true);
+  });
+
+  it("a log with a place to find and photos still cannot, nor one written by hand without photos", () => {
+    expect(canMerge(lostTrip, "find" as LogId)).toBe(false);
+    expect(canMerge(lostTrip, "note" as LogId)).toBe(false);
+    const placeless = withLogs({ note: { placeId: undefined } });
+    expect(canMerge(placeless, "note" as LogId)).toBe(false);
+  });
+
+  // A note written by hand, without a place, that photos were later added to ("Editing a log",
+  // "Adding photos"): it has photos and no place to find.
+  it("a note written by hand without a place that was later given photos can", () => {
+    expect(canMerge(lostTrip, "hand" as LogId)).toBe(true);
   });
 });
 
@@ -193,10 +258,8 @@ describe("whether the chosen logs can be merged", () => {
     expect(mergeCheck(trip, L("y10", "note"))).toEqual({ kind: "cannot", logs: L("note") });
   });
 
-  it("names a chosen log with a place to find, or with no place, as one that cannot be merged", () => {
+  it("names a chosen log with a place to find as one that cannot be merged", () => {
     expect(mergeCheck(trip, L("find", "y10"))).toEqual({ kind: "cannot", logs: L("find") });
-    const noPlace = withLogs({ y14: { placeId: undefined, todo: ["no-place"] } });
-    expect(mergeCheck(noPlace, L("y14", "y15"))).toEqual({ kind: "cannot", logs: L("y14") });
   });
 
   it("names every chosen log that cannot be merged, in timeline order, whatever order they were chosen in", () => {
@@ -220,6 +283,100 @@ describe("whether the chosen logs can be merged", () => {
 
   it("throws for a log that is not in the trip", () => {
     expect(() => mergeCheck(trip, L("y10", "nowhere"))).toThrow();
+  });
+
+  // ---- Logs without a place: "no chosen log has a place: 'Choose at least one log with a
+  // place'", the last of the reasons, after "fewer than two" and "another log between them".
+
+  it("is fine for a log without a place right after a log at a place", () => {
+    expect(mergeCheck(lostTrip, L("y11", "lostA"))).toEqual({ kind: "ok" });
+    expect(mergeCheck(lostTrip, L("tea", "lostC"))).toEqual({ kind: "ok" });
+  });
+
+  it("is fine for a log without a place right before a log at a place", () => {
+    expect(mergeCheck(lostTrip, L("lostC", "y14"))).toEqual({ kind: "ok" });
+    expect(mergeCheck(lostTrip, L("lostB", "tea"))).toEqual({ kind: "ok" });
+  });
+
+  it("is fine for several logs without a place with one at a place among them", () => {
+    expect(mergeCheck(lostTrip, L("lostA", "lostB", "tea"))).toEqual({ kind: "ok" });
+    expect(mergeCheck(lostTrip, L("y11", "lostA", "lostB"))).toEqual({ kind: "ok" });
+  });
+
+  it("is fine for a log without a place between two logs at places, all chosen", () => {
+    expect(mergeCheck(lostTrip, L("tea", "lostC", "y14"))).toEqual({ kind: "ok" });
+  });
+
+  it("asks for two or more when only a log without a place is chosen", () => {
+    expect(mergeCheck(lostTrip, L("lostA"))).toEqual({ kind: "too-few" });
+  });
+
+  it("says no chosen log has a place when only logs without a place are chosen", () => {
+    expect(mergeCheck(lostTrip, L("lostA", "lostB"))).toEqual({ kind: "no-place" });
+    expect(mergeCheck(lostTrip, L("lostB", "lostA"))).toEqual({ kind: "no-place" });
+  });
+
+  // "another log between them" comes before "no chosen log has a place".
+  it("names a log at a place between two logs without a place, before saying none has a place", () => {
+    expect(mergeCheck(lostTrip, L("lostB", "lostC"))).toEqual({ kind: "between", logs: L("tea") });
+    expect(mergeCheck(lostTrip, L("lostA", "lostC"))).toEqual({ kind: "between", logs: L("lostB", "tea") });
+  });
+
+  it("names a log without a place between two logs at places until it is chosen", () => {
+    expect(mergeCheck(lostTrip, L("tea", "y14"))).toEqual({ kind: "between", logs: L("lostC") });
+    expect(mergeCheck(lostTrip, L("y11", "lostB"))).toEqual({ kind: "between", logs: L("lostA") });
+  });
+
+  it("is fine for a note written by hand later given photos and the log at a place after it", () => {
+    expect(mergeCheck(lostTrip, L("hand", "y10"))).toEqual({ kind: "ok" });
+  });
+
+  it("still names a log written by hand without photos, or a place to find, among logs without a place as one that cannot be merged", () => {
+    expect(mergeCheck(lostTrip, L("find", "hand")).kind).toBe("cannot");
+    expect(mergeCheck(lostTrip, L("note", "find", "hand")).kind).toBe("cannot");
+  });
+});
+
+// "Either is offered only while the trip has two or more logs that can be merged, at least one of
+// them with a place."
+describe("whether merging is offered", () => {
+  const only = (base: TripContents, ids: string[]): TripContents => ({
+    ...base,
+    logs: base.logs.filter((l) => ids.includes(l.id)),
+    photos: base.photos.filter((p) => ids.includes(p.logId)),
+  });
+
+  it("is offered for a trip with logs at places that can be merged", () => {
+    expect(mergeOffered(trip)).toBe(true);
+    expect(mergeOffered(lostTrip)).toBe(true);
+  });
+
+  it("is offered for one log at a place and one without, even with others between them", () => {
+    expect(mergeOffered(only(lostTrip, ["tea", "lostC"]))).toBe(true);
+    expect(mergeOffered(only(lostTrip, ["y10", "find", "lostC"]))).toBe(true);
+  });
+
+  it("is offered for a note later given photos and a log at a place", () => {
+    expect(mergeOffered(only(lostTrip, ["hand", "y14"]))).toBe(true);
+  });
+
+  it("is not offered with only one log that can be merged", () => {
+    expect(mergeOffered(only(lostTrip, ["note", "find", "y10"]))).toBe(false);
+    expect(mergeOffered(only(lostTrip, ["note", "find", "lostA"]))).toBe(false);
+  });
+
+  it("is not offered when no log that can be merged has a place", () => {
+    expect(mergeOffered(only(lostTrip, ["lostA", "lostB"]))).toBe(false);
+    expect(mergeOffered(only(lostTrip, ["note", "find", "hand", "lostA", "lostB", "lostC"]))).toBe(false);
+  });
+
+  // The note at The Bund has a place but no photos, so it is not one of the logs that can be merged.
+  it("is not offered when the only log with a place cannot be merged", () => {
+    expect(mergeOffered(only(lostTrip, ["note", "lostA", "lostB"]))).toBe(false);
+  });
+
+  it("is not offered for a trip with no logs", () => {
+    expect(mergeOffered(only(lostTrip, []))).toBe(false);
   });
 });
 
@@ -370,20 +527,167 @@ describe("the merged log", () => {
     expect(() => mergeLogs(trip, L("y12", "y14"))).toThrow();
     expect(() => mergeLogs(trip, L("y10", "note"))).toThrow();
   });
+
+  // "no chosen log has a place": the merged log needs one to be at.
+  it("is refused when no chosen log has a place, whatever place is given", () => {
+    expect(() => mergeLogs(lostTrip, L("lostA", "lostB"))).toThrow();
+    expect(() => mergeLogs(lostTrip, L("lostA", "lostB"), yu.id)).toThrow();
+    expect(() => mergeLogs(lostTrip, L("lostB", "lostC"))).toThrow();
+  });
+});
+
+// "The merged log" when a chosen log had no place: it joins the place kept.
+describe("the merged log with a log without a place", () => {
+  // y11 at Yu Garden, then lostA without a place: the restaurant case.
+  const merged = () => mergeLogs(lostTrip, L("lostA", "y11"));
+
+  it("is the earliest chosen log at its place, holding every photo, and the log without a place is gone", () => {
+    const { contents, log: made } = merged();
+    expect(made.id).toBe("y11");
+    expect(made.placeId).toBe(yu.id);
+    expect(made).not.toHaveProperty("toFind");
+    expect(photosOf(contents, "y11")).toEqual(["b1", "b2", "la1", "la2"]);
+    expect(logIn(contents, "lostA")).toBeUndefined();
+    expect(contents.logs).toHaveLength(lostTrip.logs.length - 1);
+  });
+
+  // "A photo whose log had no place joins the place kept without an estimated mark"; "A photo
+  // keeps its estimated mark when its log was already at the place kept".
+  it("gives the photos of the log without a place no estimated mark, and leaves the marks of photos already at the place", () => {
+    const { contents } = merged();
+    expect(photoIn(contents, "la1")?.estimated).toBeUndefined();
+    expect(photoIn(contents, "la2")?.estimated).toBeUndefined();
+    expect(photoIn(contents, "b2")?.estimated).toBe("neighbours");
+  });
+
+  it("leaves each photo's time and coordinates as they were", () => {
+    const { contents } = merged();
+    for (const before of lostTrip.photos) {
+      const after = photoIn(contents, before.id);
+      expect(after?.time).toEqual(before.time);
+      expect(after?.coords).toEqual(before.coords);
+      expect(after?.timeSource).toBe(before.timeSource);
+    }
+  });
+
+  // "except 'no place': it has a place, so a log without one that was on the to-do list for it
+  // leaves the list"; a later log's "time may be wrong" is not taken.
+  it("drops the 'no place' reason, and takes no 'time may be wrong' from the later log", () => {
+    expect(merged().log.todo ?? []).toEqual([]);
+  });
+
+  // "any chosen log had no place (the user said where its photos were ...)".
+  it("counts as one whose place the user set, though the logs with a place were at one place", () => {
+    expect(merged().log.placeSetByUser).toBe(true);
+    expect(merged().log.photosSetByUser).toBe(true);
+  });
+
+  it("changes no place, no other log and not the trip", () => {
+    const { contents } = merged();
+    expect(contents.places).toEqual(lostTrip.places);
+    expect(contents.trip).toEqual(lostTrip.trip);
+    for (const other of lostTrip.logs.filter((l) => !["y11", "lostA"].includes(l.id))) expect(logIn(contents, other.id)).toEqual(other);
+  });
+
+  // "It is the earliest chosen log, kept": the log without a place, when it comes first, is the one
+  // kept, and is given the place.
+  it("keeps the log without a place when it is the earliest, giving it the place", () => {
+    const { contents, log: made } = mergeLogs(lostTrip, L("lostC", "y14"));
+    expect(made.id).toBe("lostC");
+    expect(made.createdAt).toBe(22);
+    expect(made.placeId).toBe(yu.id);
+    expect(made.time).toEqual(at(13, 30));
+    expect(made.timeSetByUser).toBeUndefined();
+    expect(made.todo ?? []).toEqual([]);
+    expect(made.placeSetByUser).toBe(true);
+    expect(photosOf(contents, "lostC")).toEqual(["d1", "lc1"]);
+    expect(logIn(contents, "y14")).toBeUndefined();
+  });
+
+  // "Its 'time may be wrong' reason is the earliest chosen log's"; "It keeps any other reason a
+  // chosen log had, except 'no place'".
+  it("keeps the earliest log's 'time may be wrong' and any other reason, but not 'no place'", () => {
+    const { log: made } = mergeLogs(lostTrip, L("lostA", "lostB", "tea"));
+    expect(made.id).toBe("lostA");
+    expect(made.placeId).toBe(tea.id);
+    expect(made.time).toEqual(at(11, 30));
+    expect([...(made.todo ?? [])].sort()).toEqual(["other", "time-from-file"]);
+  });
+
+  // A note written by hand later given photos keeps its time as the user's ("When any chosen log
+  // has a time the user set, the earliest of those is kept instead and is the user's").
+  it("keeps the time of a note written by hand, without a place, as the user's when it is the earliest", () => {
+    const { contents, log: made } = mergeLogs(lostTrip, L("hand", "y10"));
+    expect(made.id).toBe("hand");
+    expect(made.time).toEqual(at(9, 40));
+    expect(made.timeSetByUser).toBe(true);
+    expect(made.placeId).toBe(yu.id);
+    expect(made.placeSetByUser).toBe(true);
+    expect(made.description).toBe("Breakfast");
+    expect(photosOf(contents, "hand")).toEqual(["a1", "a2", "h1"]);
+  });
+
+  // "offering only the places of chosen logs that have one ... with how many of the chosen logs'
+  // photos are there".
+  it("offers only the places of chosen logs that have one, counting only their photos", () => {
+    expect(mergePlaces(lostTrip, L("y11", "lostA"))).toEqual([{ place: yu, photos: 2 }]);
+    expect(mergePlaces(lostTrip, L("lostB", "tea", "lostC", "y14"))).toEqual([
+      { place: tea, photos: 1 },
+      { place: yu, photos: 1 },
+    ]);
+  });
+
+  it("measures only the places of chosen logs that have one", () => {
+    expect(mergeSpread(lostTrip, L("y11", "lostA"))).toBe(0);
+    expectNear(mergeSpread(lostTrip, L("tea", "lostC", "y14")), metresBetween(tea, yu));
+  });
+
+  it("joins the place chosen among several, with logs without a place, removing a place it empties", () => {
+    const { contents, log: made } = mergeLogs(lostTrip, L("lostB", "tea", "lostC", "y14"), yu.id);
+    expect(made.id).toBe("lostB");
+    expect(made.placeId).toBe(yu.id);
+    expect(made.todo).toEqual(["other"]);
+    expect(photosOf(contents, "lostB")).toEqual(["d1", "lb1", "lc1", "t1"]);
+    expect(contents.places.some((p) => p.id === tea.id)).toBe(false);
+    for (const l of contents.logs) if (l.placeId !== undefined) expect(contents.places.some((p) => p.id === l.placeId)).toBe(true);
+  });
+
+  it("throws for a place to keep that no chosen log is at", () => {
+    expect(() => mergeLogs(lostTrip, L("y11", "lostA"), tea.id)).toThrow();
+  });
+
+  // Merged into a log at a place with no name, it is on the to-do list under "Name places",
+  // worked out from the place, rather than "No place" (spec/features/photo-import.md, "No place":
+  // "A picked point is a new place with no name, so its row moves to 'Name places'"; "Name places").
+  it("at a place with no name, leaves 'No place' and counts for naming that place", () => {
+    const lost = log("lost", at(9, 40), { todo: ["no-place"], createdAt: 9 });
+    const withLost: TripContents = { ...bundTrip, logs: [...bundTrip.logs, lost], photos: [...bundTrip.photos, photo("x1", "lost", at(9, 40), { coords: absent })] };
+    const { contents, log: made } = mergeLogs(withLost, L("s", "lost"));
+    expect(made.placeId).toBe(bundS.id);
+    expect(made.todo ?? []).not.toContain("no-place");
+    expect(contents.logs.filter((l) => (l.todo ?? []).includes("no-place"))).toEqual([]);
+    expect(placesToName(contents).map((p) => p.id)).toContain(bundS.id);
+    expect(made.title).toBeUndefined();
+    expect(photosOf(contents, made.id)).toContain("x1");
+  });
 });
 
 // ---- Properties: every order and choice of logs.
 
-/** A trip of logs at three places, each with one to three photos, an hour or so apart. */
+/**
+ * A trip of logs at three places, or without a place (on the to-do list for it, its photos without
+ * coordinates), each with one to three photos, an hour or so apart.
+ */
 const arbitraryTrip = fc
-  .array(fc.record({ place: fc.constantFrom(yu, tea, bund), photos: fc.integer({ min: 1, max: 3 }), described: fc.boolean(), setTime: fc.boolean(), titled: fc.boolean() }), { minLength: 2, maxLength: 8 })
+  .array(fc.record({ place: fc.option(fc.constantFrom(yu, tea, bund), { nil: undefined, freq: 3 }), photos: fc.integer({ min: 1, max: 3 }), described: fc.boolean(), setTime: fc.boolean(), titled: fc.boolean() }), { minLength: 2, maxLength: 8 })
   .map((specs): TripContents => {
     const logs: Log[] = [];
     const photos: Photo[] = [];
     specs.forEach((s, i) => {
       const id = `l${String(i)}`;
-      logs.push(log(id, at(8 + i), { placeId: s.place.id, createdAt: i, ...(s.described ? { description: `Note ${String(i)}` } : {}), ...(s.setTime ? { timeSetByUser: true } : {}), ...(s.titled ? { title: `Title ${String(i)}` } : {}) }));
-      for (let k = 0; k < s.photos; k++) photos.push(photo(`${id}-p${String(k)}`, id, at(8 + i, k * 10), { coords: present(s.place) }));
+      const where: Partial<Log> = s.place ? { placeId: s.place.id } : { todo: ["no-place"] };
+      logs.push(log(id, at(8 + i), { ...where, createdAt: i, ...(s.described ? { description: `Note ${String(i)}` } : {}), ...(s.setTime ? { timeSetByUser: true } : {}), ...(s.titled ? { title: `Title ${String(i)}` } : {}) }));
+      for (let k = 0; k < s.photos; k++) photos.push(photo(`${id}-p${String(k)}`, id, at(8 + i, k * 10), { coords: s.place ? present(s.place) : absent }));
     });
     return { trip: { id: tripId, name: "Generated", homeZone: plus8 }, places: [yu, tea, bund], logs, photos };
   });
@@ -437,7 +741,9 @@ function expectedCheck(contents: TripContents, ids: LogId[]): MergeCheck {
   const order = timeline(contents.logs).flatMap((d) => d.entries.map((e) => e.log.id));
   const positions = ids.map((id) => order.indexOf(id));
   const between = order.slice(Math.min(...positions), Math.max(...positions) + 1).filter((id) => !ids.includes(id));
-  return between.length === 0 ? { kind: "ok" } : { kind: "between", logs: between };
+  if (between.length > 0) return { kind: "between", logs: between };
+  const placed = contents.logs.some((l) => ids.includes(l.id) && l.placeId !== undefined);
+  return placed ? { kind: "ok" } : { kind: "no-place" };
 }
 
 describe("for every choice of logs", () => {
@@ -516,6 +822,35 @@ describe("for every choice of logs", () => {
         expect(made.time.instant).toBe(expected);
         expect(made.timeSetByUser === true).toBe(userSet.length > 0);
         expect(made.photosSetByUser).toBe(true);
+      }),
+    );
+  });
+
+  // "One log at the place kept"; "except 'no place': it has a place"; "as one whose place the user
+  // set when ... any chosen log had no place".
+  it("puts the merged log at a place of a chosen log, off the list for no place, set by the user when a chosen log had none", () => {
+    fc.assert(
+      fc.property(withChoice, ({ contents, ids }) => {
+        if (mergeCheck(contents, ids).kind !== "ok") return;
+        const chosen = contents.logs.filter((l) => ids.includes(l.id));
+        const { contents: after, log: made } = mergeLogs(contents, ids);
+        expect(chosen.map((l) => l.placeId)).toContain(made.placeId);
+        expect(made.placeId).toBeDefined();
+        expect(made.todo ?? []).not.toContain("no-place");
+        if (chosen.some((l) => l.placeId === undefined)) expect(made.placeSetByUser).toBe(true);
+        const placeless = new Set(chosen.filter((l) => l.placeId === undefined).map((l) => l.id));
+        for (const before of contents.photos.filter((p) => placeless.has(p.logId))) expect(photoIn(after, before.id)?.estimated).toBeUndefined();
+      }),
+    );
+  });
+
+  it("refuses a choice of only logs without a place", () => {
+    fc.assert(
+      fc.property(withChoice, ({ contents, ids }) => {
+        const chosen = contents.logs.filter((l) => ids.includes(l.id));
+        if (chosen.length < 2 || chosen.some((l) => l.placeId !== undefined)) return;
+        expect(["between", "no-place"]).toContain(mergeCheck(contents, ids).kind);
+        expect(() => mergeLogs(contents, ids)).toThrow();
       }),
     );
   });
@@ -773,17 +1108,22 @@ const spot: Place = { id: "spot" as PlaceId, tripId, lat: 31.235, lng: 121.48, s
 const spot2: Place = { id: "spot2" as PlaceId, tripId, lat: 31.236, lng: 121.481, source: "inferred" };
 const manyPlaces = [yu, tea, bund, spot, spot2];
 
-/** Logs at named and unnamed places, some photos estimated, and a choice of logs one after another. */
+/**
+ * Logs at named and unnamed places, or without a place (on the to-do list for it), some photos
+ * estimated (only at a place), and a choice of logs one after another.
+ */
 const placesChoice = fc
-  .array(fc.record({ place: fc.constantFrom(...manyPlaces), photos: fc.array(fc.boolean(), { minLength: 1, maxLength: 3 }), placeSet: fc.boolean() }), { minLength: 2, maxLength: 8 })
+  .array(fc.record({ place: fc.option(fc.constantFrom(...manyPlaces), { nil: undefined, freq: 3 }), photos: fc.array(fc.boolean(), { minLength: 1, maxLength: 3 }), placeSet: fc.boolean() }), { minLength: 2, maxLength: 8 })
   .chain((specs) => {
     const logs: Log[] = [];
     const photos: Photo[] = [];
     specs.forEach((s, i) => {
       const id = `l${String(i)}`;
-      logs.push(log(id, at(8 + i), { placeId: s.place.id, createdAt: i, ...(s.placeSet ? { placeSetByUser: true } : {}) }));
+      const place = s.place;
+      logs.push(log(id, at(8 + i), { ...(place ? { placeId: place.id, ...(s.placeSet ? { placeSetByUser: true as const } : {}) } : { todo: ["no-place" as const] }), createdAt: i }));
       s.photos.forEach((estimated, k) => {
-        photos.push(photo(`${id}-p${String(k)}`, id, at(8 + i, k * 10), estimated ? { coords: absent, estimated: "neighbours" } : { coords: present(s.place) }));
+        const where: Partial<Photo> = place && !estimated ? { coords: present(place) } : { coords: absent };
+        photos.push(photo(`${id}-p${String(k)}`, id, at(8 + i, k * 10), { ...where, ...(place && estimated ? { estimated: "neighbours" as const } : {}) }));
       });
     });
     const contents: TripContents = { trip: { id: tripId, name: "Generated", homeZone: plus8 }, places: manyPlaces, logs, photos };
@@ -797,23 +1137,28 @@ const placesChoice = fc
   .map(({ contents, range, pick }) => {
     const ids = contents.logs.slice(range[0], range[1] + 1).map((l) => l.id);
     const offered = mergePlaces(contents, ids);
-    return { contents, ids, keep: offered[pick % offered.length]?.place.id };
+    const placed = contents.logs.some((l) => ids.includes(l.id) && l.placeId !== undefined);
+    return { contents, ids, placed, keep: offered[pick % offered.length]?.place.id };
   });
 
 describe("for every choice of logs one after another, and every place kept", () => {
-  it("can merge them", () => {
-    fc.assert(fc.property(placesChoice, ({ contents, ids }) => {
-      expect(mergeCheck(contents, ids)).toEqual({ kind: "ok" });
+  // "no chosen log has a place: 'Choose at least one log with a place'".
+  it("can merge them when at least one of them has a place, and says none has one otherwise", () => {
+    fc.assert(fc.property(placesChoice, ({ contents, ids, placed }) => {
+      expect(mergeCheck(contents, ids)).toEqual(placed ? { kind: "ok" } : { kind: "no-place" });
+      if (!placed) expect(() => mergeLogs(contents, ids)).toThrow();
     }));
   });
 
   it("offers each place of the chosen logs once, with all their photos between them, named places first", () => {
     fc.assert(
-      fc.property(placesChoice, ({ contents, ids }) => {
+      fc.property(placesChoice, ({ contents, ids, placed }) => {
+        if (!placed) return;
         const offered = mergePlaces(contents, ids);
-        const chosen = contents.logs.filter((l) => ids.includes(l.id));
-        expect(offered.map((x) => x.place.id).sort()).toEqual([...new Set(chosen.map((l) => l.placeId))].sort());
-        expect(offered.reduce((sum, x) => sum + x.photos, 0)).toBe(contents.photos.filter((p) => ids.includes(p.logId)).length);
+        // A log without a place is at none: only the chosen logs that have one count.
+        const atPlaces = contents.logs.filter((l) => ids.includes(l.id) && l.placeId !== undefined);
+        expect(offered.map((x) => x.place.id).sort()).toEqual([...new Set(atPlaces.map((l) => l.placeId))].sort());
+        expect(offered.reduce((sum, x) => sum + x.photos, 0)).toBe(contents.photos.filter((p) => atPlaces.some((l) => l.id === p.logId)).length);
         const named = offered.map((x) => x.place.name !== undefined);
         expect(named).toEqual([...named].sort((a, b) => Number(b) - Number(a)));
       }),
@@ -823,12 +1168,18 @@ describe("for every choice of logs one after another, and every place kept", () 
   // principles.md: no photo is dropped; concepts.md, "Invariants": every log's place is in the trip.
   it("keeps every photo where it was taken, leaves no log at a removed place, and removes only emptied chosen places", () => {
     fc.assert(
-      fc.property(placesChoice, ({ contents, ids, keep }) => {
+      fc.property(placesChoice, ({ contents, ids, placed, keep }) => {
+        if (!placed) return;
         const { contents: after, log: made } = mergeLogs(contents, ids, keep);
         expect(made.placeId).toBe(keep);
-        for (const l of after.logs) expect(after.places.some((p) => p.id === l.placeId)).toBe(true);
+        expect(made.placeId).toBeDefined();
+        // Every log with a place is at one of the trip's places; a log not chosen keeps having none.
+        for (const l of after.logs) {
+          if (l.placeId !== undefined) expect(after.places.some((p) => p.id === l.placeId)).toBe(true);
+          else expect(ids).not.toContain(l.id);
+        }
         for (const before of contents.photos) expect(photoIn(after, before.id)?.coords).toEqual(before.coords);
-        const chosenPlaces = new Set(contents.logs.filter((l) => ids.includes(l.id)).map((l) => l.placeId));
+        const chosenPlaces = new Set(contents.logs.filter((l) => ids.includes(l.id)).flatMap((l) => (l.placeId === undefined ? [] : [l.placeId])));
         for (const place of contents.places) {
           const stays = after.places.find((p) => p.id === place.id);
           const used = after.logs.some((l) => l.placeId === place.id);
@@ -841,8 +1192,10 @@ describe("for every choice of logs one after another, and every place kept", () 
 
   it("keeps a photo's estimated mark only when its log was already at the place kept", () => {
     fc.assert(
-      fc.property(placesChoice, ({ contents, ids, keep }) => {
+      fc.property(placesChoice, ({ contents, ids, placed, keep }) => {
+        if (!placed) return;
         const { contents: after } = mergeLogs(contents, ids, keep);
+        // A log without a place is never at the place kept, so its photos join without a mark.
         const placeOf = new Map(contents.logs.map((l) => [l.id, l.placeId]));
         for (const before of contents.photos.filter((p) => ids.includes(p.logId))) {
           expect(photoIn(after, before.id)?.estimated).toBe(placeOf.get(before.logId) === keep ? before.estimated : undefined);
@@ -851,11 +1204,13 @@ describe("for every choice of logs one after another, and every place kept", () 
     );
   });
 
-  it("counts the merged log as one whose place the user set when the places differed or any chosen log's was", () => {
+  it("counts the merged log as one whose place the user set when the places differed, any chosen log had none, or any chosen log's was set", () => {
     fc.assert(
-      fc.property(placesChoice, ({ contents, ids, keep }) => {
+      fc.property(placesChoice, ({ contents, ids, placed, keep }) => {
+        if (!placed) return;
         const chosen = contents.logs.filter((l) => ids.includes(l.id));
-        const expected = new Set(chosen.map((l) => l.placeId)).size > 1 || chosen.some((l) => l.placeSetByUser === true);
+        const places = new Set(chosen.flatMap((l) => (l.placeId === undefined ? [] : [l.placeId])));
+        const expected = places.size > 1 || chosen.some((l) => l.placeId === undefined) || chosen.some((l) => l.placeSetByUser === true);
         expect(mergeLogs(contents, ids, keep).log.placeSetByUser === true).toBe(expected);
       }),
     );
@@ -863,7 +1218,8 @@ describe("for every choice of logs one after another, and every place kept", () 
 
   it("measures the farthest two places, the same in any order, nothing for one place", () => {
     fc.assert(
-      fc.property(placesChoice, ({ contents, ids }) => {
+      fc.property(placesChoice, ({ contents, ids, placed }) => {
+        if (!placed) return;
         const places = mergePlaces(contents, ids).map((x) => x.place);
         const farthest = Math.max(0, ...places.flatMap((a) => places.map((b) => metresBetween(a, b))));
         const spread = mergeSpread(contents, ids);

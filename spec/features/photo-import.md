@@ -41,8 +41,9 @@ Import starts from the trip's add menu, or the empty trip's "Import photos" ([ti
   it, however deep.
 - **Files that are not photos** (a folder's videos, sidecar files, notes) are skipped, and the
   summary says how many. A file is a photo when the browser calls it an image, or its signature
-  names an image format: JPEG, PNG, WebP, GIF, AVIF or BMP, which the browser opens, or HEIC or
-  TIFF, which are "not supported yet" ("When something fails"). This is decided from the file's
+  names an image format: JPEG, PNG, WebP, GIF, AVIF or BMP, which the browser opens, HEIC (HEIF),
+  which the app opens itself where the browser cannot ("Reading metadata"), or TIFF, which is "not
+  supported yet" ("When something fails"). This is decided from the file's
   type and first bytes, so a video is skipped without being read. A folder that cannot be read
   shows its error, and what was read from the rest still imports.
 - A drop does nothing, and the screen shows no "Drop photos to import", while the trip has work
@@ -77,12 +78,26 @@ metadata"). The app reads what it can and shows the user what it found.
   limits").
 - Time zone comes from the metadata's offset when present, else from the coordinates, else from
   the trip's home zone ([concepts.md](../concepts.md), "Time").
-- Formats the browser cannot display are converted to one it can for the stored copy. The
-  metadata is read from the original before conversion. Until conversion exists, such photos
-  are not imported and are named in the import's summary, never dropped silently
-  ([open-questions.md](../open-questions.md), "Converting photos the browser cannot open"). Whether
-  a photo can be opened is found by trying, never by checking the browser.
-- The stored copy is at most 2048 pixels on its long edge, turned upright, as JPEG
+- Whether a photo can be opened is found by trying, never by checking the browser.
+- **HEIC (HEIF)**, the format iPhones save photos in, is imported like any other photo. Where the
+  browser opens it, as Safari does, the browser's own decoder is used. Elsewhere the app decodes
+  it on the device with a decoder that is part of the app, loaded only when an import (or adding
+  a photo to a log) meets a HEIC the browser could not open, so an import of JPEGs never loads
+  it. It is one of the app's own files, kept for offline use like the rest ([platform.md](../platform.md),
+  "Working offline"), and never fetched from anywhere else; the photo never leaves the device.
+  - Its capture time, zone offset, coordinates and camera are read from the HEIC's own metadata,
+    as for a JPEG, so placing, visits and the to-do list treat it the same.
+  - It is turned upright by the rotation the HEIC itself records, once: an iPhone also writes the
+    same turn as an orientation in its metadata, which is not applied a second time.
+  - Its stored copy is a JPEG, as for every photo, and its hash is that of the HEIC file the user
+    imported, so importing the same HEIC again is a duplicate ([trip-format.md](../trip-format.md),
+    "Layout").
+- TIFF is not imported yet and is named in the import's summary, never dropped silently
+  ([open-questions.md](../open-questions.md), "Converting photos the browser cannot open"). A
+  camera's raw file built on TIFF (such as NEF, CR2, ARW or DNG) starts as a TIFF does, so it is
+  named as TIFF; another raw file is skipped and counted as not a photo, unless the browser
+  calls it an image ("Choosing photos"), when it "could not be read" ("When something fails").
+- The stored copy is at most 1600 pixels on its long edge, turned upright, as JPEG
   ([trip-format.md](../trip-format.md), "Layout").
 
 ## Placing photos
@@ -188,6 +203,37 @@ point with an address is the fallback, not the goal.
   neighbours at different places, the user may have moved, however quickly, and nothing is
   guessed ([open-questions.md](../open-questions.md), "Estimating from one side"). An estimated
   photo keeps its zone; it is not re-read from the place.
+- **A time the user sets on a log with no place** (the user's decision, December 2026: a
+  screenshot or a shared image has no time and no coordinates, so it was a "Note" with no place,
+  and setting its time left the user placing it by hand). When the user saves a log's edit form
+  with a time they set ([timeline.md](timeline.md), "Editing a log"), whether opened from the log
+  or from the to-do list's "Edit time", and the log as saved has no place and no place to find,
+  held photos before the save, and none of the photos it holds as saved has coordinates of its
+  own (missing, zeroed or invalid, "Reading metadata"), the log is placed by the rule
+  of "No coordinates" above, at the time the user set, which counts as a time that can be
+  trusted: the nearest voucher before that time and the nearest after it, the log's own photos
+  aside (one at exactly that time, as a photo taken at 10:00:00 is for a time set to 10:00, counts
+  as before it), when both share a place and are at most an hour apart. The photos' own times do not
+  count, only the time the user set. The log is then at that place and its photos are marked
+  estimated from the time the user set (kept as `set-time`, [trip-format.md](../trip-format.md),
+  "trip.json"), so it leaves "No place" and is on "Estimated place" until confirmed ("Dealing with
+  the to-do list"). The "Estimated" tag on such a photo says: "This photo had no location. You set
+  this log's time, and the photos just before and just after that time were both here, so it was
+  placed here too."; its row on "Estimated place" says "1 of 2 photos placed at <place> by
+  estimate, from the time you set and the photos around it.". It stays its own log, at its own time,
+  rather than its photos joining the neighbour's log: a log whose time the user set is one the
+  user dealt with, and no import takes photos from it ("Later imports fill in, never undo"). So
+  its title, its description and the time the user set are kept. Its place is an estimate, not
+  the user's: it does not vouch, and its "no place" reason clears as giving it a place would.
+  Otherwise nothing is guessed and the log stays on "No place". A log the user placed, wrote by
+  hand (one that held no photos before the save, even if the save adds some) or gave a place to
+  find is never placed this way, nor is a log whose place the same save
+  chose; and only a time set in that save counts, so saving a form whose time the user did not
+  change places nothing. "Time is right" on the to-do list confirms the file's time, which is not
+  a time the user set, so it places nothing either. Once placed, the log has a place, so a later
+  change of its time, set again or back to the first photo's, does not place it again or take its
+  place away: the place and the marks stay until the user confirms or changes the place
+  ([open-questions.md](../open-questions.md), "An estimate from a time the user changes").
 - **Photos that cannot be placed** go into a log without a place, on the to-do list. They chain
   in time, each within the trip's gap of the one before (five minutes unless the user chose
   otherwise, "Dealing with the to-do list"), and a chain shares one log, so a burst of
@@ -196,8 +242,9 @@ point with an address is the fallback, not the goal.
   With the gap off, each such photo is its own log. A chain breaks at anything that can
   vouch for a place in between: a photo placed from its own coordinates whose time came from the
   photo, or a log the user placed by hand or whose place the user set or confirmed.
-- **A photo whose time came from the file** is never estimated and never vouches for others, since
-  its time is what an estimate would rest on. It is its own log, on the to-do list, placed from
+- **A photo whose time came from the file** is never estimated from its own time and never vouches
+  for others, since its time is what an estimate would rest on; once the user sets its log's time,
+  that time can place the log ("A time the user sets on a log with no place"). It is its own log, on the to-do list, placed from
   its own coordinates if it has them (an existing place nearby, or a new one), and it takes no
   part in chaining visits or unplaceable photos.
 - **Later imports fill in, never undo.** Each import also looks again at photos an earlier import
@@ -268,7 +315,8 @@ Import ends by saying what happened, not with a silent result.
   - photos with no place, where the app could not estimate one;
   - photos whose time came from the file rather than the photo;
   - photos whose place was estimated, until the user confirms it;
-  - places with no name, shown by their coordinates, until the place has a name;
+  - places with no name, shown by their coordinates, until the place has a name or the user says
+    it needs none ("No name needed");
   - cameras whose clock may be wrong, until the user corrects the clock or says it is right
     ("Correcting a camera's clock");
   - places with a name but no point, written by hand, until they get one ([map.md](map.md),
@@ -312,7 +360,8 @@ Import ends by saying what happened, not with a silent result.
   place, and a log's mark is on its card (a log placed from location history too,
   [location-history.md](location-history.md), "Marks"). A log on the to-do list shows a "to do"
   mark ([timeline.md](timeline.md), "Reviewing imported logs"), except one with a place to find,
-  whose card says "No point on the map" instead ([map.md](map.md), "Places without a point"). Marks are recorded at import
+  whose card says "No point on the map" instead ([map.md](map.md), "Places without a point"). Marks are recorded at import,
+  or when a time the user set places a log ("A time the user sets on a log with no place")
   ([trip-format.md](../trip-format.md), "trip.json"), so a log written by hand is never marked,
   and a mark clears when the user deals with it. The one exception is a log holding photos at a
   place to name and no title of its own, whose mark is worked out from the place ("Name places"),
@@ -348,7 +397,8 @@ in maps" ("Name places"), which only opens a link and changes nothing in the tri
   ([open-questions.md](../open-questions.md), "A confirmed file time").
 - **Estimated place.** One row per log holding photos still marked estimated, its tiles showing
   those photos, saying how many of its photos were placed by estimate and where, and how: from
-  the photos before and after, or from location history, a line for each
+  the photos before and after, from location history, or from the time the user set ("A time the
+  user sets on a log with no place"), a line for each way
   ([location-history.md](location-history.md), "Marks"), with
   "Confirm <place>". Confirming clears the marks of that log's estimated photos, and the log vouches
   for its place at its own time in later imports. Such a log carries no "to do" mark in the
@@ -381,7 +431,8 @@ in maps" ("Name places"), which only opens a link and changes nothing in the tri
     about, offline or because the ask was busy, did not answer or failed, or whose names could not
     be saved; a point picked on the map and saved without a name; and an unnamed place the user moved, whose candidates were
     dropped. The mark is saved with the place ([trip-format.md](../trip-format.md), "trip.json")
-    and clears once a lookup answers for it, whatever it found, or the place gets a name. A name
+    and clears once a lookup answers for it, whatever it found, the place gets a name, or the user
+    says it needs none ("No name needed"). A name
     the user cleared, and a point made from location history while moving
     ([location-history.md](location-history.md)), are not owed one, so the app never names what
     the user or the app chose to leave unnamed; those rows are for "Type a name" or the
@@ -397,9 +448,11 @@ in maps" ("Name places"), which only opens a link and changes nothing in the tri
     What each ask learns is saved at once, so an ask that answers is kept even when a later one
     fails. Only one lookup runs at a time, and it is applied to the trip as it is when the answer
     comes, so the user's edits meanwhile stand; while it saves, the trip's other actions wait as
-    for any save.
+    for any save. A place that comes to be owed a lookup while one runs, as the note's Undo can
+    make one, is asked about once that lookup's asks end, in the same lookup.
   - **When it looks.** When the trip opens and when the device comes back online, once each,
-    while the trip has places to look up; and, while the trip is open and places to look up are
+    while the trip has places to look up, and when the note's Undo puts back a place that was
+    owed one ("No name needed"); and, while the trip is open and places to look up are
     left after a lookup that was busy, did not answer or failed, again after 1 minute, then 3,
     then 10, then every 10 minutes, until none is left or the trip closes. A place answered with
     nothing found is no longer owed a lookup, so it is not asked about again unless the user asks
@@ -407,8 +460,8 @@ in maps" ("Name places"), which only opens a link and changes nothing in the tri
     work running, and starts when it ends.
   - **One status line** at the top of the group says where looking up stands, in place of any
     button on the rows:
-    - looking: a grey bar with a spinner, "Looking up names for 3 places…"; those rows say
-      "Looking up";
+    - looking: a grey bar with a spinner, "Looking up names for 3 places…", counting the places
+      owed a lookup now; those rows say "Looking up";
     - busy, before anything was found: an orange bar, the to-do button's orange, "The
       place-lookup service is busy, looking again in 0:59", counting down each second, with "Look
       again now"; the rows say "Waiting";
@@ -420,7 +473,8 @@ in maps" ("Name places"), which only opens a link and changes nothing in the tri
     - after some places were named and others are left, whatever stopped the rest: "Found 2
       names, 3 left · looking again in 2:59", with "Look again now"; the named rows have left the
       list. "Found" counts the places named since the schedule began (when the trip opened, the
-      device came back online, or "Look again now" or "Look up again" was pressed), "left" the places still to look
+      device came back online, "Look again now" or "Look up again" was pressed, or the note's Undo
+      put back a place owed a lookup while no lookup was running), "left" the places still to look
       up; a place that was given candidates is neither, as its row now offers them;
     - offline, before or during an ask: "No network, will look again when connected"; the rows
       say "Waiting for network". A network lost during an ask is not an error.
@@ -452,12 +506,40 @@ in maps" ("Name places"), which only opens a link and changes nothing in the tri
     - The read-only view and the demo show no button. While the trip has other work running it
       waits, as every action does. When the marks cannot be saved, the error says so, nothing is
       asked and the button stays.
+  - **No name needed** (the user's decision, December 2026, from a prototype, after photos taken
+    in passing, from a train window or of the sky, became unnamed places that sat on the list
+    forever as "No nearby place found"). Every row, with candidates or without, offers a third,
+    quiet text-style button, "No name needed", after "Open in maps" and "Type a name", on a line of
+    its own when it does not fit beside them. Tapping it saves at once: the row leaves the list,
+    for every log at the place, its photos leave the to-do counts (the list's heading and the trip
+    page's "To do"), and a short note on the trip page says "Removed from to do", with "Undo", for
+    a few seconds; Undo puts the place back as it was, its row, its candidates, its counts and any
+    lookup it was owed, which the app then makes ("When it looks"). A later "No name needed"
+    replaces the note, and only the latest can be undone from it. Undo waits while the trip has
+    work running, as every action does, and the note stays meanwhile: its few seconds count from
+    when the work ends.
+    - The place stays unnamed: its logs' cards and its pin card show its coordinates as before,
+      with no title of their own and no "to do" mark.
+    - The choice is saved with the place ([trip-format.md](../trip-format.md), "trip.json"), so it
+      survives a reload, an export and an import of the archive. It drops any lookup the place was
+      owed, and the app never looks it up again, on its own or with "Look up again", since it is
+      no longer on the list.
+    - The choice is about the place, not its photos: photos that come to it later, from an
+      import, a merge of logs or a log moved there, stay off the list with it, and an import does
+      not ask about it again.
+    - Naming the place, however it is named, ends the choice: "Rename <place>" in a log's edit form
+      or on the pin card, or, once put back, a candidate or "Type a name". A name cleared later puts
+      the place back on the list, as any cleared name does, since naming dropped the choice. The edit form's "To do" box also offers "No name needed" for
+      its place, and, for a place marked so, a way back ("In the edit form").
+    - The read-only view and the demo do not offer it, and it waits while the trip has work
+      running, as the row's other buttons do.
   - "Type a name" opens, in the list's place, the edit form of the row's first visit, where "Rename
     <place>" names it ([timeline.md](timeline.md), "Editing a log").
   - **In the edit form** (the user's decision, December 2026, from a prototype). The edit form of
     a log that counts for a row of this group shows the row's state in a "To do" box under the
-    place, so a place can be named from the log as well as from the list ([timeline.md](timeline.md),
-    "Editing a log").
+    place, so a place can be named from the log as well as from the list, or marked "No name
+    needed"; for a place marked "No name needed" the box says so, with "Undo"
+    ([timeline.md](timeline.md), "Editing a log").
   - "Open in maps", beside "Type a name" on every row, with candidates or without, opens the
     place's point in a map app, where the user reads what is there and comes back to "Type a
     name" (the user's decision, December 2026, after a trip to Shanghai where lookups and the
@@ -504,7 +586,7 @@ in maps" ("Name places"), which only opens a link and changes nothing in the tri
     ("Naming places with an assistant").
 
   Whether a place is on the list is worked out from the place and its logs, never recorded on
-  them: once it has a name, however it got one, its candidates no longer count, and are dropped
+  them, apart from the user's "No name needed", which keeps an unnamed place off it. Once it has a name, however it got one, its candidates no longer count, and are dropped
   the next time the app names or renames it; moving logs to or from it changes only which photos
   the row shows. Only logs holding photos and without a title of their own count
   ([timeline.md](timeline.md), "Logs in the timeline"): a log the user titled already says what
@@ -693,9 +775,10 @@ one camera's photos at once, by a fixed amount, and suggests the amount from the
 
 ## When something fails
 
-- **A photo that cannot be read** does not stop the import. If it is in a format the browser
-  cannot open (its file signature names one, such as HEIC or TIFF), it is "not supported yet";
-  anything else, such as a damaged JPEG, is "could not be read", with the error a click away
+- **A photo that cannot be read** does not stop the import. If the browser cannot open it and its
+  file signature names TIFF, it is "not supported yet"; anything else, such as a damaged JPEG, or
+  a HEIC that neither the browser nor the app's decoder can read, or whose decoder did not load
+  (such as in a browser that cannot run it), is "could not be read", with the error a click away
   ([implementation-guidelines.md](../implementation-guidelines.md), "Errors"). Either way the
   summary names it and the rest import.
 - **Saving that fails** stops the import and shows the error. Reduced copies are written before
@@ -724,7 +807,7 @@ is kept as well is the user's choice, from two modes:
 
 | Mode | What is kept | Guarantee | Space per photo, typical |
 |---|---|---|---|
-| **Reduced copy only** (default) | The reduced copy | None for the original; it stays wherever the user keeps it | about a fifth of the original |
+| **Reduced copy only** (default) | The reduced copy | None for the original; it stays wherever the user keeps it | about a tenth of the original |
 | **Exact original** | The reduced copy, and the original compressed without loss | The original file can be recovered byte for byte | about four fifths of the original, on top of the copy |
 
 - **Order of work.** Reduced copy only comes first and is the default. Exact original follows.
@@ -740,7 +823,7 @@ is kept as well is the user's choice, from two modes:
 - **Compressed once.** An original is compressed a single time, from the file the user imported.
   It is never recompressed from an already compressed copy, since every lossy pass loses more.
 - **Formats the exact mode cannot shrink.** When the original is not in a format that can be
-  recompressed without loss, the exact mode keeps the file unchanged.
+  recompressed without loss, such as HEIC, the exact mode keeps the file unchanged.
 - **The space cost is shown before it is spent.** Choosing a mode shows an estimate for the trip's
   photos against the space left in the user's storage.
 - **Getting the original back.** A photo kept in the exact mode can be downloaded as the

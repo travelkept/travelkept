@@ -191,7 +191,9 @@ markers and lines never do, and a place added from a map link, coordinates or a 
 the map needs none beyond the base map it was picked on ([map.md](features/map.md), "Adding a place").
 
 - **What is kept.** A service worker keeps the app's own files at its own address: its page,
-  code, styles, manifest and icons, every file of the build. It also keeps, up to a bounded
+  code, styles, manifest and icons, every file of the build, the HEIC decoder among them, which
+  the app loads only when it meets a HEIC the browser could not open ([photo-import.md](features/photo-import.md), "Reading
+  metadata"). It also keeps, up to a bounded
   amount, the map background already seen ([map.md](features/map.md), "Map provider"), so a trip
   viewed online shows its map offline. Trips and photos never go through it; they are already in
   the device's storage. None in development, so nothing is served stale while working on the
@@ -202,7 +204,7 @@ the map needs none beyond the base map it was picked on ([map.md](features/map.m
   the app has been closed; a plain browser reload does not start it. No notice on the first
   install.
 - **Never cutting off work.** Reload is disabled, saying to finish first, while photos, an export,
-  an imported trip, a trip being deleted or a place being added are being processed (the saving,
+  an imported trip, a trip being renamed or deleted, or a place being added are being processed (the saving,
   not the open "Add a place" panel). When another window starts the new version, this
   window shows the same notice and never reloads by itself.
 - **"Update the app".** When a trip was saved by a newer version, the refusal also checks for a

@@ -7,8 +7,9 @@
 //   trip has fewer than two logs that can be merged, while work runs, while a form is open, while
 //   "Add a place" or "Find points with an assistant" is open, while the to-do list is open, and
 //   while a point is picked. It is not in the demo's menu;
-// - a log's edit form has, at its foot, a button "Merge with…" for a log that can be merged (a
-//   place and at least one photo) while the trip has two or more such logs; absent otherwise. It
+// - a log's edit form has, at its foot, a button "Merge with…" for a log that can be merged (at
+//   least one photo and no place to find: a place, or none) while the trip has two or more such
+//   logs, at least one of them with a place; absent otherwise. It
 //   is disabled while the form has changes, and the form then shows "Save or cancel your changes
 //   first";
 // - while choosing (spec/features/timeline.md, "Choosing logs"), every card ([data-log-id]) holds
@@ -20,10 +21,11 @@
 //   waits), disabled unless the choice can be merged, a button "Delete" and a button "Cancel".
 //   One line above the buttons says why Merge waits, in the spec's exact words and with no full
 //   stop: "Choose two or more logs one after another", "The Bund at 08:00 has no photos",
-//   "Dumpling shop at 08:30 has no place", "The Bund on Day 1 at 08:00 has no photos and 1 more
-//   can't be merged", "Teahouse at 13:00 is between them", "Yu Garden at 11:00 and 2 more are
-//   between them", "Teahouse on Day 1 at 13:00 and 2 more are between them". Logs at different
-//   places one after another can be merged, so no line names places;
+//   "Dumpling shop at 08:30 has no point on the map", "The Bund on Day 1 at 08:00 has no photos
+//   and 1 more can't be merged", "Teahouse at 13:00 is between them", "Yu Garden at 11:00 and 2
+//   more are between them", "Teahouse on Day 1 at 13:00 and 2 more are between them", "Choose at
+//   least one log with a place". Logs at different places one after another can be merged, so no
+//   line names places;
 // - "Merge N logs" opens a dialog (or alertdialog) named "Merge N logs into one?", showing the
 //   place's name, the day ("Thu 1 Oct"), the time ("10:00", with "set by you" when the user's),
 //   "N photos", "N estimated" when any are, and the description; with buttons "Merge" and
@@ -92,9 +94,13 @@ const photo = (id: string, logId: string, time: ReturnType<typeof at>, fields: P
  * - tea, Teahouse, 13:00: a photo;
  * - y14, Yu Garden, 14:00: a photo;
  * - y15, Yu Garden, 15:00 set by the user: a photo at 15:20;
- * - y2, Yu Garden, 09:00 on Day 2: a photo.
- * Seven logs can be merged; note and find cannot, though every log can be chosen (and deleted).
- * The to-do list holds the estimated photo.
+ * - y2, Yu Garden, 09:00 on Day 2: a photo;
+ * - lost, no place, 09:30 on Day 2, on the to-do list for it: photos at 09:30 and 09:40 without
+ *   coordinates (a log of photos with no place just after a named place's, the Shanghai
+ *   restaurant case);
+ * - lost2, no place, 10:30 on Day 2, on the to-do list for it: a photo without coordinates.
+ * Nine logs can be merged; note and find cannot, though every log can be chosen (and deleted).
+ * The to-do list holds the estimated photo, the place to find and the three photos with no place.
  */
 export const mergeTrip: MergeTrip = {
   schemaVersion: 1,
@@ -110,6 +116,8 @@ export const mergeTrip: MergeTrip = {
     log("y14", at("14:00"), { placeId: "yu" }),
     log("y15", at("15:00"), { placeId: "yu", timeSetByUser: true }),
     log("y2", at("09:00", day2), { placeId: "yu" }),
+    log("lost", at("09:30", day2), { todo: ["no-place"] }),
+    log("lost2", at("10:30", day2), { todo: ["no-place"] }),
   ],
   photos: [
     photo("f1", "find", at("08:30"), { coords: absent }),
@@ -122,7 +130,22 @@ export const mergeTrip: MergeTrip = {
     photo("d1", "y14", at("14:00")),
     photo("e1", "y15", at("15:20")),
     photo("g1", "y2", at("09:00", day2)),
+    photo("m1", "lost", at("09:30", day2), { coords: absent }),
+    photo("m2", "lost", at("09:40", day2), { coords: absent }),
+    photo("m3", "lost2", at("10:30", day2), { coords: absent }),
   ],
+};
+
+/**
+ * A trip whose only logs that can be merged have no place: the note, the place to find, lost and
+ * lost2 (spec/features/timeline.md, "Merging logs": "Either is offered only while the trip has two
+ * or more logs that can be merged, at least one of them with a place").
+ */
+export const placelessOnly: MergeTrip = {
+  ...mergeTrip,
+  trip: { ...mergeTrip.trip, id: "shanghai-placeless" },
+  logs: mergeTrip.logs.filter((l) => ["note", "find", "lost", "lost2"].includes(l.id)),
+  photos: mergeTrip.photos.filter((p) => ["find", "lost", "lost2"].includes(p.logId)),
 };
 
 /** A trip with only one log that can be merged: y10, the note and the place to find. */
@@ -260,6 +283,7 @@ export const bar = (page: Page) => mergeButton(page).locator("xpath=ancestor::*[
 export const barCancel = (page: Page) => bar(page).getByRole("button", { name: "Cancel", exact: true });
 export const reason = (page: Page, text: string) => page.getByText(text, { exact: true });
 export const chooseTwoOrMore = "Choose two or more logs one after another";
+export const chooseOneWithPlace = "Choose at least one log with a place";
 
 const confirmDialog = (page: Page, count: number) => {
   const name = `Merge ${String(count)} logs into one?`;

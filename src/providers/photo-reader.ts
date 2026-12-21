@@ -5,6 +5,7 @@
  */
 import exifr from "exifr";
 import { cameraName, classifyCoords, parseExifDateTime, parseExifOffset, type PhotoCoords, type PhotoReading } from "../domain";
+import { decodeHeic, heicExif } from "./heic";
 import { zoneAt } from "./zone-lookup";
 
 /**
@@ -18,8 +19,8 @@ export type ReadPhoto =
   | { kind: "not-a-photo" };
 
 /** The long edge of a stored copy (spec/trip-format.md, "Layout"). */
-const LONG_EDGE = 2048;
-const QUALITY = 0.85;
+const LONG_EDGE = 1600;
+const QUALITY = 0.8;
 
 interface Exif {
   Orientation?: unknown;
@@ -43,10 +44,16 @@ export async function readPhoto(file: File): Promise<ReadPhoto> {
 
   // Formats a browser may not open are named from the signature before anything else is read.
   const format = unsupportedFormat(bytes);
+  const heic = isHeic(bytes);
 
   // Read before decoding, for the photo's orientation. A failure here only means the size is
-  // unknown, so the photo is decoded whole as before; it surfaces below as it always did.
-  const parse = async () => ((await exifr.parse(bytes, { translateValues: false, reviveValues: false })) as Exif | undefined) ?? {};
+  // unknown, so the photo is decoded whole as before; it surfaces below as it always did. A HEIC's
+  // metadata is in its Exif item, which exifr then reads as it reads a JPEG's.
+  const parse = async () => {
+    const source = heic ? heicExif(bytes) : bytes;
+    if (source === undefined) return {};
+    return ((await exifr.parse(source, { translateValues: false, reviveValues: false })) as Exif | undefined) ?? {};
+  };
   let early: { exif: Exif } | { failure: unknown } | undefined;
   if (format === undefined) {
     try {
@@ -62,7 +69,10 @@ export async function readPhoto(file: File): Promise<ReadPhoto> {
     bitmap = await createImageBitmap(file, decodeOptions(early && "exif" in early ? sizeToDecode(bytes, early.exif.Orientation) : undefined));
   } catch (e) {
     if (format) return { kind: "unsupported", format };
-    throw e;
+    if (!heic) throw e;
+    // Safari opens a HEIC itself; elsewhere the app's decoder does. Its pixels are already upright,
+    // so no orientation is applied again. Its own error is the one to show.
+    bitmap = await createImageBitmap(await decodeHeic(bytes));
   }
   let pixels: Blob;
   try {
@@ -215,16 +225,19 @@ const brandOf = (bytes: Uint8Array) => (ascii(bytes, 4, 8) === "ftyp" ? ascii(by
 const HEIC_BRANDS = ["heic", "heix", "hevc", "hevx", "heim", "heis", "mif1", "msf1"];
 const AVIF_BRANDS = ["avif", "avis"];
 
-/** The name of an image format the file's first bytes announce, among those browsers may not open. */
+/** The name of an image format the file's first bytes announce that the app cannot open at all. */
 function unsupportedFormat(bytes: Uint8Array): string | undefined {
   const start = ascii(bytes, 0, 4);
-  if (start === "II*\0" || start === "MM\0*") return "TIFF";
-  const brand = brandOf(bytes);
-  if (brand !== undefined && HEIC_BRANDS.includes(brand)) return "HEIC";
-  return undefined;
+  return start === "II*\0" || start === "MM\0*" ? "TIFF" : undefined;
 }
 
-/** Whether the first bytes name an image format: the ones browsers open, or those not supported yet. */
+/** Whether the first bytes name HEIC (HEIF), which the browser may not open and the app's decoder does. */
+function isHeic(bytes: Uint8Array): boolean {
+  const brand = brandOf(bytes);
+  return brand !== undefined && HEIC_BRANDS.includes(brand);
+}
+
+/** Whether the first bytes name an image format: the ones browsers open, HEIC, or those not supported yet. */
 function hasImageSignature(head: Uint8Array): boolean {
   const start = ascii(head, 0, 4);
   const brand = brandOf(head);
@@ -235,6 +248,7 @@ function hasImageSignature(head: Uint8Array): boolean {
     ascii(head, 0, 2) === "BM" ||
     (start === "RIFF" && ascii(head, 8, 12) === "WEBP") ||
     (brand !== undefined && AVIF_BRANDS.includes(brand)) ||
+    isHeic(head) ||
     unsupportedFormat(head) !== undefined
   );
 }

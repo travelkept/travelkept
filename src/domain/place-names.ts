@@ -43,6 +43,12 @@ const unnamed = (place: Place) => !place.name;
 export const awaitsName = unnamed;
 
 /**
+ * Whether a place is owed a name on the to-do list: it has none and the user has not said it needs
+ * none (spec/features/photo-import.md, "Name places", "No name needed").
+ */
+export const toBeNamed = (place: Place): boolean => unnamed(place) && place.noNameNeeded !== true;
+
+/**
  * Whether a log counts for a place to name: it holds photos and has no title of its own, since a
  * log the user titled already says what it was (spec/features/photo-import.md, "Name places").
  * Marks, counts, rows and first visits all ask this, so they agree.
@@ -64,7 +70,7 @@ export function placesToName(contents: Pick<TripContents, "places" | "logs"> & {
   }
   return contents.places
     .flatMap((place) => {
-      const first = awaitsName(place) ? firstVisit.get(place.id) : undefined;
+      const first = toBeNamed(place) ? firstVisit.get(place.id) : undefined;
       return first ? [{ place, first }] : [];
     })
     .sort((a, b) => byTime(a.first, b.first) || compare(a.place.id, b.place.id))
@@ -129,7 +135,8 @@ export function placesMadeBy(before: TripContents, after: TripContents): Place[]
 export function applyLookups(contents: TripContents, found: ReadonlyMap<PlaceId, readonly PoiCandidate[]>): TripContents {
   const places = contents.places.map((place) => {
     const candidates = found.get(place.id);
-    if (!candidates || !unnamed(place)) return place;
+    // A place the user said needs no name is left alone, so a lookup that answers late applies nothing.
+    if (!candidates || !toBeNamed(place)) return place;
     const choice = chooseName(candidates);
     // Any answer, nothing found included, settles what the place was owed.
     const answered = withoutLookUp(place);
@@ -165,8 +172,38 @@ export function nameFromCandidate(contents: TripContents, placeId: PlaceId, prov
   if (!place) throw new Error(`no place ${placeId}`);
   const chosen = place.candidates?.find((c) => c.providerId === providerId);
   if (!chosen) throw new Error(`place ${placeId} does not offer ${providerId}`);
-  const named = { ...withoutCandidates(withoutLookUp(place)), name: chosen.name, providerId: chosen.providerId };
+  const named = { ...withoutCandidates(withoutLookUp(withoutNoNameNeeded(place))), name: chosen.name, providerId: chosen.providerId };
   return { ...contents, places: contents.places.map((p) => (p.id === placeId ? named : p)) };
+}
+
+/**
+ * "No name needed": the place leaves the to-do list and is never looked up. Drops any lookup it was
+ * owed and keeps its candidates, so putting it back shows them again. Throws for what the list
+ * never offers: an unknown or a named place.
+ */
+export function markNoNameNeeded(contents: TripContents, placeId: PlaceId): TripContents {
+  const place = contents.places.find((p) => p.id === placeId);
+  if (!place) throw new Error(`no place ${placeId}`);
+  if (!unnamed(place)) throw new Error(`place ${placeId} has a name`);
+  const marked = { ...withoutLookUp(place), noNameNeeded: true as const };
+  return { ...contents, places: contents.places.map((p) => (p.id === placeId ? marked : p)) };
+}
+
+/**
+ * Puts a place back on the list. `restore.lookUp` owes the lookup it had when it was dismissed (the
+ * note's Undo); without it the place is owed none (the edit form's Undo). Returns `contents`
+ * itself when the place is not marked or has a name by now.
+ */
+export function clearNoNameNeeded(contents: TripContents, placeId: PlaceId, restore?: { lookUp?: true }): TripContents {
+  const place = contents.places.find((p) => p.id === placeId);
+  if (!place || place.noNameNeeded !== true || !unnamed(place)) return contents;
+  const back = { ...withoutNoNameNeeded(place), ...(restore?.lookUp === true && { lookUp: true as const }) };
+  return { ...contents, places: contents.places.map((p) => (p.id === placeId ? back : p)) };
+}
+
+/** The place without its "no name needed" choice, absent rather than undefined. */
+function withoutNoNameNeeded(place: Place): Omit<Place, "noNameNeeded"> {
+  return Object.fromEntries(Object.entries(place).filter(([k]) => k !== "noNameNeeded")) as Omit<Place, "noNameNeeded">;
 }
 
 /** The place without its mark of being owed a lookup, absent rather than undefined. */
@@ -286,7 +323,7 @@ export function applyNames(contents: TripContents, accepted: readonly { place: P
   const places = contents.places.map((place) => {
     const name = names.get(place.id);
     if (name === undefined || !unnamed(place)) return place;
-    const kept = Object.fromEntries(Object.entries(withoutCandidates(withoutLookUp(place))).filter(([k]) => k !== "providerId"));
+    const kept = Object.fromEntries(Object.entries(withoutCandidates(withoutLookUp(withoutNoNameNeeded(place)))).filter(([k]) => k !== "providerId"));
     return { ...(kept as Omit<Place, "candidates" | "providerId" | "lookUp">), name };
   });
   return { ...contents, places };

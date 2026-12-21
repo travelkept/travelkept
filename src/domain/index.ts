@@ -1,5 +1,6 @@
 export { importPhotos, photoOf, regroupUnplaced, type ImportResult, type PhotoReading, type TripContents } from "./import";
 export { addedPhotoFate, confirmEstimates, confirmTime, editLog, logsAtPlace, placeAtPoint, placeChoices, placeLog, renamePlace, type AddedFate, type LogEdit, type PlaceChoice } from "./edit";
+export { renameTrip } from "./rename-trip";
 export { classifyCoords, type PhotoCoords } from "./photo-coords";
 export type { CameraClock, EstimateKind, Log, LogId, Photo, PhotoId, Place, PlaceId, PlaceSource, PlaceToFind, PoiCandidate, TodoReason, Trip, TripId } from "./model";
 export { instantFromWallClock, localDate, parseExifDateTime, parseExifOffset, wallClockAt, type LocalDate, type LocalTime, type Zone, type ZoneSource } from "./time";
@@ -14,11 +15,11 @@ export { readPlaceInput, type PlaceInput } from "./map-links";
 export { nearBias, searchBias, type MapView } from "./search-bias";
 export { importFrame, type ImportFrame } from "./import-frame";
 export {
-  applyLookups, applyNames, awaitsName, chooseName, countsForNaming, isCloseEnough, markPickedPoints, markToLookUpAgain, nameFromCandidate, nameListText, nameRows, placesMadeBy, placesOwedLookup, placesToLookUpAgain, placesToName, readNames,
+  applyLookups, applyNames, awaitsName, chooseName, clearNoNameNeeded, countsForNaming, isCloseEnough, markNoNameNeeded, markPickedPoints, markToLookUpAgain, nameFromCandidate, nameListText, nameRows, placesMadeBy, placesOwedLookup, placesToLookUpAgain, placesToName, readNames, toBeNamed,
   type FoundName, type NameRow,
 } from "./place-names";
 export { cameraName, cameraTodos, cameras, correctClock, placeChange, suggestCorrection, type CameraSummary, type CameraTodo, type PlaceChange } from "./camera-clock";
 export { addLogToFind, applyFoundPoints, findListText, nearestPlace, placeRow, placesToFind, readFoundPoints, type FoundPoint, type FoundReading, type ToFindRow } from "./places-to-find";
 export { placeFromHistory, type HistoryPlacement, type HistoryPoint, type HistoryStay, type LocationHistory } from "./location-history";
-export { canMerge, mergeCheck, mergeLogs, mergePlaces, mergeSpread, type MergeCheck } from "./merge";
+export { canMerge, mergeCheck, mergeLogs, mergeOffered, mergePlaces, mergeSpread, type MergeCheck } from "./merge";
 export { deleteLogs } from "./delete";

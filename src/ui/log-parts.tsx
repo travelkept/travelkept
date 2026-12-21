@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { awaitsName, countsForNaming, cardTimeRange, type Day, type EstimateKind, type Entry, type Log, type LogId, type Place } from "../domain";
+import { toBeNamed, countsForNaming, cardTimeRange, type Day, type EstimateKind, type Entry, type Log, type LogId, type Place } from "../domain";
 import { formatDate, formatTime, formatTimes } from "./format";
 import { coverIndex, type ShownPhoto } from "./shown-photos";
 
@@ -97,7 +97,7 @@ export function EstimateRing() {
  */
 export const hasTodoMark = (card: Card): boolean =>
   (card.entry.log.toFind === undefined && (card.entry.log.todo ?? []).length > 0) ||
-  (card.place !== undefined && awaitsName(card.place) && countsForNaming(card.entry.log, card.photos.length > 0));
+  (card.place !== undefined && toBeNamed(card.place) && countsForNaming(card.entry.log, card.photos.length > 0));
 
 /**
  * What the import left on a log (spec/features/timeline.md, "Reviewing imported logs"): how many
@@ -128,6 +128,8 @@ function whyEstimated(kind: EstimateKind): string {
       return "This photo had no location. The photos taken just before it and just after it were both here, so it was placed here too.";
     case "history":
       return "This photo had no location. It was placed from your location history, which says you were here when it was taken.";
+    case "set-time":
+      return "This photo had no location. You set this log's time, and the photos just before and just after that time were both here, so it was placed here too.";
     case "other":
       return "This photo had no location. A newer version of the app placed it here.";
   }

@@ -2,7 +2,7 @@
  * Trips kept as folders (spec/trip-format.md): `<trip id>/trip.json` and `<trip id>/photos/`.
  * The store works on any `Folder`, so the device, a test and later Drive share one layout.
  */
-import { copyName, tripSummary, type Photo, type PhotoId, type Trip, type TripContents, type TripId, type TripSummary } from "../domain";
+import { copyName, renameTrip, tripSummary, type Photo, type PhotoId, type Trip, type TripContents, type TripId, type TripSummary } from "../domain";
 import type { Folder } from "./folder";
 import { findPhotoFile, findPhotoFiles, photoBaseName } from "./photo-names";
 import { exportArchive, readArchive, writeNewTrip, writeOverTrip, type CheckedArchive, type Refusal } from "./trip-archive";
@@ -107,6 +107,18 @@ export class TripStore {
       if (kept.has(photo.contentHash)) continue;
       for (const name of findPhotoFiles(names, photo)) await this.folder.remove(`${dir}/${name}`).catch(() => undefined);
     }
+  }
+
+  /**
+   * Gives a trip a new name (spec/features/trips.md, "Renaming a trip"): one save of trip.json,
+   * unknown fields kept. A trip not held, or one the app cannot read, is refused with nothing
+   * written, since the app never rewrites a file it cannot read.
+   */
+  async rename(id: TripId, name: string): Promise<void> {
+    const result = await this.load(id);
+    if (!result) throw new Error(`this device does not hold the trip "${id}"`);
+    if (!result.ok) throw new Error(`the trip "${id}" cannot be read (${result.detail})`);
+    await this.save({ ...result.file, contents: renameTrip(result.file.contents, name) });
   }
 
   /** Stores a photo's reduced copy under its name. The photo's record goes in with the next save. */

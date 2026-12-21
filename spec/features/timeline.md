@@ -105,7 +105,7 @@ does back leave the trip as before. Back on an assistant's sheet does what its E
 do, whatever its step: it closes the sheet (not stepping back within it as its own Back button
 does), applying nothing during the check, and does nothing while what was accepted is saved. Back
 on a camera clock's dialog cancels it. "Add a place" and the trip's other dialogs (renaming a
-place, deleting the trip, an import's summary) are not layers yet. Each layer adds a step to the browser's history when it
+place, renaming or deleting the trip, an import's summary) are not layers yet. Each layer adds a step to the browser's history when it
 opens and takes it away when it closes some other way (Close, Escape, a swipe, Save, the width
 crossing; for a pin's card, a tap outside it, its marker selected again or the map moving), so back never lands on a step where nothing closes. The address does not change, so a
 link to the trip still opens it with nothing open, and so does reloading. The trip page's own
@@ -199,7 +199,7 @@ back to the list.
   Either is where the user edits its title, time, place, description and photos (see "Editing a log").
 - A log's time is its earliest photo's unless the user set it ("Editing a log"). The log's day
   comes from its time, as for any log.
-- A card's time, in the card and the sheet, runs from the log's time to its last photo whose time
+- A card's time, in the card, the sheet and the log's rows on the to-do list, runs from the log's time to its last photo whose time
   came from the photo, when that is later, and is the log's time alone otherwise. A photo whose
   time came from the file (often when it was copied) never stretches the range, and a time the
   user set is shown alone, "21:30 · set by you": the user said when, and each photo still shows
@@ -238,7 +238,10 @@ log is split by moving its later photos to a new log.
   it, the form says the time follows the first photo. A time the user sets is kept when later
   imports add photos, and the card and the sheet mark it "set by you" beside the time; the form
   offers "Use the first photo's time" to go back. A log without photos has no such mark or link:
-  its time is always the user's.
+  its time is always the user's. Setting the time of a log with no place whose photos have no
+  coordinates places it, on Save, where the photos and logs around that time agree, marked
+  estimated, as an import places a photo with no coordinates; otherwise it stays with no place
+  ([photo-import.md](photo-import.md), "A time the user sets on a log with no place").
 - **Place**: the place's name, the name to find with "No point on the map", or "No place", with Change. Change offers "Pick a point on the map"
   and the trip's places that have a log, those visited nearest in time to this log first, each
   with how many logs it has, the current one marked. Removing a log's place is not offered. A point
@@ -263,7 +266,15 @@ log is split by moving its later photos to a new log.
     from the form's Save and Cancel: the box goes, and the place shows its new name;
   - "Look up again", which asks about this one place as the list's "Look up again" asks about
     all of them, shown when the list's own would be (no place on the list is owed a lookup, so
-    none is on its way) and this place has no candidates; and "Open in maps", as on the row;
+    none is on its way) and this place has no candidates; "Open in maps", as on the row; and "No
+    name needed", as on the row, which saves at once, apart from the form's Save and Cancel, and
+    leaves the box in its next state, below, with no note on the trip page;
+  - for a log at a place the user marked "No name needed" ([photo-import.md](photo-import.md),
+    "No name needed"), and otherwise shown as above, the box says "No name needed" with "Undo"
+    and holds nothing else but "See all to do (N)": no candidates, "Look up again" or "Open in
+    maps". Undo puts the place back on the list at once, with its candidates, and the box shows
+    its state on the list again; unlike the note's Undo, a place put back this way is owed no
+    lookup, as a place answered with nothing found is;
   - at its foot, "See all to do (N)", N being the trip page's to-do count, which closes the form
     and opens the to-do list. A form with changes first asks "Discard your changes?", as back
     does: Discard closes it and opens the list, Keep editing stays. It waits only while the form
@@ -274,8 +285,8 @@ log is split by moving its later photos to a new log.
 
   It offers no "Type a name": the form's Rename does that. The read-only view and the demo have
   no form, so no box; its candidates and "Look up again" wait while the trip has work running.
-  A candidate's name is not one of the form's changes: Cancel keeps it and back does not ask
-  about it.
+  A candidate's name, "No name needed" and its "Undo" are not among the form's changes: Cancel
+  keeps them and back does not ask about them.
 - **Description**: a text area.
 - **Photos**: the log's photos with their times. Tapping selects them, several at once. "Move to…"
   offers "A new log" at the same place and the logs nearest in time to this one; the moved photos
@@ -373,18 +384,19 @@ visit"), and logs already in a trip are never merged on their own. Deleting came
 decision, December 2026, from a prototype), with choosing started from the logs themselves.
 
 - **Starting.** A long press on a log's card, on a phone, and a right click or a long press on a
-  desktop card (a held mouse button included), anywhere on it, its photos included, starts choosing with that log ticked. "Merge logs…" in the trip's menu starts it
-  with none ticked, and "Merge with…" at the foot of a log's edit form with that log ticked.
-  "Merge logs…" is offered only while the trip has two or more logs that can be merged ("What can
-  be merged"), and "Merge with…" only for a log that can be, when the trip has two or more. "Merge
-  with…" waits while the form has changes, saying "Save or cancel your changes first", and while
-  the trip has work running; choosing it closes the form. A long press, a right click and "Merge
-  logs…" wait while the trip has work running, a form is open, "Add a place", "Find points with
-  an assistant" or "Name places with an assistant" is open, the to-do list is open, or a point is
-  being picked; a right click that does not start choosing does what the browser does. Starting
-  closes a phone's open sheet, so the row of cards is in view. A long press that moves is a
-  scroll and starts nothing, as on the map ([map.md](map.md), "Adding a place on the map"), and
-  lifting the finger after one that started choosing does not untick the log.
+  desktop card (a held mouse button included), anywhere on it, its photos included, starts
+  choosing with that log ticked. "Merge logs…" in the trip's menu starts it with none ticked, and
+  "Merge with…" at the foot of a log's edit form with that log ticked. "Merge logs…" is offered
+  only while the trip has two or more logs that can be merged ("What can be merged"), at least
+  one of them with a place, and "Merge with…" only for a log that can be, when the trip has
+  those. "Merge with…" waits while the form has changes, saying "Save or cancel your changes
+  first", and while the trip has work running; choosing it closes the form. A long press, a right
+  click and "Merge logs…" wait while the trip has work running, a form is open, "Add a place",
+  "Find points with an assistant" or "Name places with an assistant" is open, the to-do list is
+  open, or a point is being picked; a right click that does not start choosing does what the
+  browser does. Starting closes a phone's open sheet, so the row of cards is in view. A long press
+  that moves is a scroll and starts nothing, as on the map ([map.md](map.md), "Adding a place on
+  the map"), and lifting the finger after one that started choosing does not untick the log.
 - **Choosing.** The timeline stays where it is, on a phone the row of cards and on a desktop the
   list, and every log gets a checkbox; tapping its card ticks or unticks it, instead of opening
   it on a phone or making it current on a desktop. A long press or a right click on a card while
@@ -395,14 +407,18 @@ decision, December 2026, from a prototype), with choosing started from the logs 
   it does. The map works as usual: a marker scrolls to its log and makes it current, and ticks
   nothing. While logs are chosen, a log's sheet does not open; Edit, adding to the trip (dropping
   photos included) and the trip menu's items that change the trip ("Import location history…",
-  "Camera clocks…", "Delete trip") wait; and the to-do list and the pin card's Rename are not
-  offered. When the window's width crosses between the arrangements, the choice is kept and the
-  bar moves with the timeline. Cancel, Escape and back end choosing with nothing changed.
+  "Camera clocks…", "Rename trip", "Delete trip") wait; and the to-do list and the pin card's
+  Rename are not offered. When the window's width crosses between the arrangements, the choice is
+  kept and the bar moves with the timeline. Cancel, Escape and back end choosing with nothing
+  changed.
 
 ### Merging logs
 
-- **What can be merged.** A log can be merged when it has a place and at least one photo. Two or
-  more such logs one after another in the timeline: no other log is
+- **What can be merged.** A log can be merged when it has at least one photo and does not have a
+  place to find: one with a place, or one without a place, such as a log the to-do list holds for
+  photos with no place (the user's decision, December 2026: on a trip to Shanghai, a log of
+  photos with no place, taken just after a restaurant's 19:44–19:54, belonged with the
+  restaurant). Two or more such logs one after another in the timeline: no other log is
   between them, whatever its place, so coming back after going somewhere else stays a separate
   log ([photo-import.md](photo-import.md), "One log per visit"). Their places may differ (the
   user's decision, December 2026: on the Bund, two logs in a row about 110 m apart had become two
@@ -411,19 +427,22 @@ decision, December 2026, from a prototype), with choosing started from the logs 
   of these that applies:
   - fewer than two chosen: "Choose two or more logs one after another";
   - a chosen log that cannot be merged: "<title> at 15:10 has no photos" for one written by hand,
-    "<title> at 15:10 has no place" for one without a place (a place to find included), naming
+    "<title> at 15:10 has no point on the map" for one with a place to find, naming
     the first such log in the timeline by its title and time (with its day, "on Day 3 at 15:10",
     when the chosen logs are not all on one day), and adding "and 2 more can't be merged" when
     there are more;
   - another log between them: "<title> at 15:10 is between them", naming the first log in the
     way by its title and time (with its day, "on Day 3 at 15:10", when the chosen logs are not all
     on one day), and "<title> at 15:10 and 2 more are between them" when there are more. A log
-    between them blocks whatever its place, until it is chosen.
+    between them blocks whatever its place, until it is chosen;
+  - no chosen log has a place: "Choose at least one log with a place", since the merged log
+    needs one to be at.
 - **Confirming.** "Merge N logs" opens a dialog, "Merge N logs into one?", showing the log it will
   make: its title ("Logs in the timeline"), which is the place kept's name or coordinates when no
   chosen log has a title of its own, day and time (marked "set by you" when it is the user's), its photo count with
-  how many are estimated, and its description. When the chosen logs are at more than one place,
-  the dialog asks which place the merged log keeps, one choice per place by its name, or its
+  how many are estimated, and its description. When the chosen logs are at more than one place
+  (a log without a place is at none), the dialog asks which place the merged log keeps, offering only the places of chosen logs that
+  have one, one choice per place by its name, or its
   coordinates when it has none, with how many of the chosen logs' photos are there and the time
   of its first chosen log, so two places with the same name can be told apart ("FamilyMart · 3
   photos · from 10:00"). The choice starts on a named place over an unnamed one, then the one
@@ -448,13 +467,18 @@ decision, December 2026, from a prototype), with choosing started from the logs 
   - Each photo keeps its own time and coordinates, even far from the place kept. A photo keeps its
     estimated mark when its log was already at the place kept: marks follow the photos, as when
     photos are moved. A photo whose log was at another place loses it, as when a log is given a
-    different place ("Editing a log"): the user chose where it goes. Its "time may be wrong" reason is the earliest chosen log's, since its time
+    different place ("Editing a log"): the user chose where it goes. A photo whose log had no
+    place joins the place kept without an estimated mark, as when the to-do list's "Give it a
+    place" places its log ([photo-import.md](photo-import.md), "No place"): the user said where it
+    was. Its "time may be wrong" reason is the earliest chosen log's, since its time
     is that log's, so a time the user said was right stays off the to-do list; with a time the
     user set it has none ([photo-import.md](photo-import.md), "Dealing with the to-do list"). It
-    keeps any other reason a chosen log had.
+    keeps any other reason a chosen log had, except "no place": it has a place, so a log without
+    one that was on the to-do list for it leaves the list.
   - It counts as a log whose photos the user moved, and as one whose place the user set when the
-    chosen logs were at more than one place (the user chose it) or any chosen log's place was
-    set by the user, so no later import regroups it or takes photos from it
+    chosen logs were at more than one place (the user chose it), any chosen log had no place (the
+    user said where its photos were, so the merged log vouches for the place at its own time, as
+    a log placed from the to-do list does) or any chosen log's place was set by the user, so no later import regroups it or takes photos from it
     ([concepts.md](../concepts.md), "Invariants").
   - Photo files keep their names, which follow each photo's own time, not its log's
     ([trip-format.md](../trip-format.md), "Layout").
@@ -535,7 +559,8 @@ order like any other. A log holding photos whose place was estimated says how ma
 estimated"), and one on the import's to-do list (no place, a time from the file, or at a place to name, without a title of its own) carries a
 "to do" mark, until the user deals with it ([photo-import.md](photo-import.md), "Dealing with the
 to-do list"), so a freshly imported trip can be reviewed by scrolling it once. Marks come from the
-import, except the mark of a log at a place to name, which is worked out from the place; a log written by hand without a place is a note and is never marked. A log with a place to
+import, or from a time the user set placing a log with no place ([photo-import.md](photo-import.md),
+"A time the user sets on a log with no place"), except the mark of a log at a place to name, which is worked out from the place; a log written by hand without a place is a note and is never marked. A log with a place to
 find is on the to-do list, but its card says "No point on the map" rather than carrying the mark
 ([map.md](map.md), "Places without a point").
 

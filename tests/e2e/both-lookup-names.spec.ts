@@ -3,7 +3,7 @@ import { installWriteGate, holdWrites, releaseWrites } from "./add-place-helpers
 import { logById, storeTrip, type StoredTripJson } from "./card-helpers";
 import { backToTrip, onPhone, openTodo, renameTo, todoButton } from "./edit-helpers";
 import { chooseImport, fixturePaths, holdReads, installReadGate, releaseReads, savedTrip, spots } from "./import-helpers";
-import { mapArea } from "./map-helpers";
+import { goOffline, mapArea } from "./map-helpers";
 import {
   brokenFailure, busyFailure, busyLine, carried, expectAsks, failedLine, foundNote, lookAgainNow, lookUpAgain, namePlaces, noAnswerLine, offlineLine, placeRows, poiAsks,
   poiFromStart, setPoi, shownBackground, statusLine, typeAName, waitingLine, type Candidate, type PointAnswer, type PoiSetup,
@@ -260,7 +260,7 @@ async function answerUntilNetworkGone(page: Page, afterMs: number): Promise<void
 
 /** The device loses its network: the browser goes offline, and an ask still out fails. */
 async function loseNetwork(page: Page, context: BrowserContext): Promise<void> {
-  await context.setOffline(true);
+  await goOffline(page, context);
   await page.evaluate(() => {
     (window as LosingWindow).networkIsGone = true;
   });
@@ -800,7 +800,7 @@ test("offline, the line says it will look again when connected and rows wait for
   await openTodo(page);
   await expect(statusLine(page)).toContainText(busyLine(60));
 
-  await context.setOffline(true);
+  await goOffline(page, context);
   await page.clock.fastForward(61_000);
   await expect(statusLine(page)).toContainText(offlineLine);
   for (const row of [laneRow(page), alleyRow(page), marketRow(page), quietRow(page)]) await expect(row).toContainText("Waiting for network");
@@ -831,7 +831,7 @@ test("a trip opened offline asks nothing and says it will look again when connec
   await backToTrips(page).click();
   await expect(page.getByRole("heading", { name: "Trips" })).toBeVisible();
 
-  await context.setOffline(true);
+  await goOffline(page, context);
   await reopenFromList(page, "Shanghai lookups");
   await openTodo(page);
   await expect(statusLine(page)).toContainText(offlineLine);

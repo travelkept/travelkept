@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
-import { canMerge, countsForNaming, localDate, mergeCheck, mergeLogs, mergePlaces, mergeSpread, placesOwedLookup, placesToName, routeSegments, timeline, type ImportFrame, type Log, type LogEdit, type LogId, type MapView, type Place, type PlaceId, type TripContents } from "../domain";
+import { canMerge, countsForNaming, localDate, mergeCheck, mergeLogs, mergeOffered, mergePlaces, mergeSpread, placesOwedLookup, placesToName, routeSegments, timeline, type ImportFrame, type Log, type LogEdit, type LogId, type MapView, type Place, type PlaceId, type TripContents } from "../domain";
 import type { ReadPhoto } from "../providers";
 import { DesktopCard, LargePhoto } from "./DesktopCard";
 import type { DroppedItem } from "./dropped-files";
@@ -125,6 +125,10 @@ export interface TodoInEdit {
   onName: (placeId: PlaceId, providerId: string) => void;
   /** Looks up this one place again. */
   onLookUp: (placeId: PlaceId) => void;
+  /** Says the place needs no name: off the list at once, with no note. */
+  onNoNameNeeded: (placeId: PlaceId) => void;
+  /** Puts a place marked so back on the list, owed no lookup. */
+  onUndoNoName: (placeId: PlaceId) => void;
   /** Opens the to-do list; the form has been closed. */
   onSeeAll: () => void;
 }
@@ -707,9 +711,10 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
   const cleared = editing && editingCard?.entry.log.title !== undefined && edit ? draftPlaceholder(editing.draft, editingCard.entry.log, edit.contents) : undefined;
   const heading = typed || cleared;
   // The "To do" box: for a log that, as saved, counts for a place on "Name places", while the form
-  // has changed neither the log's place nor its name (spec/features/timeline.md, "Editing a log").
+  // has changed neither the log's place nor its name (spec/features/timeline.md, "Editing a log"). A place the
+  // user said needs no name is found directly, as it is no longer among the places to name.
   const boxPlace = editing && editingCard && edit?.todo && editing.draft.place.kind === "kept" && editing.draft.placeName === undefined && countsForNaming(editingCard.entry.log, editingCard.photos.length > 0)
-    ? placesToName(edit.contents).find((p) => p.id === editingCard.entry.log.placeId)
+    ? [...placesToName(edit.contents), ...edit.contents.places.filter((p) => p.noNameNeeded === true && !p.name)].find((p) => p.id === editingCard.entry.log.placeId)
     : undefined;
   const seeAll = () => {
     if (savingNow.current) return;
@@ -747,10 +752,12 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
         canLookUpAgain: placesOwedLookup(edit.contents).length === 0 && (boxPlace.candidates?.length ?? 0) === 0,
         onName: (providerId) => { edit.todo?.onName(boxPlace.id, providerId); },
         onLookUp: () => { edit.todo?.onLookUp(boxPlace.id); },
+        onNoNameNeeded: () => { edit.todo?.onNoNameNeeded(boxPlace.id); },
+        onUndoNoName: () => { edit.todo?.onUndoNoName(boxPlace.id); },
         onSeeAll: seeAll,
       }}
       remove={merge && { waiting: merge.working, onDelete: () => { setDeleteAsk([editing.id]); } }}
-      merge={merge && mergeable.has(editing.id) && mergeable.size >= 2 ? {
+      merge={merge && mergeable.has(editing.id) && mergeContents !== undefined && mergeOffered(mergeContents) ? {
         waiting: edit.waiting || saving,
         changed: draftHasChanges(editing.draft, editingCard.entry.log),
         onMerge: () => {
@@ -892,7 +899,7 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
     const words = (id: LogId) => {
       const c = cardOf(id);
       if (!c) return [];
-      const lacks = mergeContents?.photos.some((p) => p.logId === id) ? ("place" as const) : ("photos" as const);
+      const lacks = mergeContents?.photos.some((p) => p.logId === id) ? ("point" as const) : ("photos" as const);
       return [{ title: logTitle(c), time: formatTime({ time: c.entry.log.time }), day: c.day.number, ...(check.kind === "cannot" && { lacks }) }];
     };
     const way = check.kind === "between" || check.kind === "cannot" ? check.logs.flatMap(words) : [];
