@@ -315,6 +315,22 @@ function unreadableThen(body: string, failures: number) {
 }
 
 describe("overpass", () => {
+  // map.md, "Points of interest need no key": the same kinds as Photon's. A station building is a
+  // station, since Photon gives the Eizan ropeway's stations only as that; an information board,
+  // map or guidepost (tourism=information) names no place anyone visits.
+  it("offers a station building as a station, and no information board, map or guidepost", async () => {
+    const answer = JSON.stringify({ elements: [
+      { type: "way", id: 303316302, tags: { building: "train_station", name: "Ropeway Hiei" }, geometry: [{ lat: 35.0648, lon: 135.8224 }, { lat: 35.0647, lon: 135.8226 }] },
+      { type: "node", id: 10105413420, lat: 35.0647, lon: 135.8224, tags: { tourism: "information", information: "board", name: "叡山ロープウェイのあゆみ" } },
+      { type: "node", id: 9858641606, lat: 35.0643, lon: 135.8227, tags: { tourism: "information", information: "guidepost", name: "Kyoto Trail Kitayama 1" } },
+      { type: "way", id: 402083699, tags: { landuse: "recreation_ground", name: "Kawarakenage square" }, geometry: [{ lat: 35.0646, lon: 135.8223 }, { lat: 35.0645, lon: 135.8224 }] },
+    ] });
+    const { fetch, asked } = recordingFetch(json(answer));
+    const found = await overpass(fetch).near({ lat: 35.065, lng: 135.823 }, { language: "ja" }, signal());
+    expect(found.map((c) => [c.providerId, c.tag])).toEqual([["osm:W303316302", "building=train_station"]]);
+    expect(asked[0]?.query).toContain('["building"="train_station"]');
+  });
+
   const ask = (body: string, point: { lat: number; lng: number }, language = "en-GB") => {
     const { fetch } = recordingFetch(json(body));
     return overpass(fetch).near(point, { language }, signal());

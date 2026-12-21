@@ -7,14 +7,14 @@ import type { PoiCandidate } from "../domain";
 import { giveUpAfter, SERVICE_TIMEOUT_MS } from "./give-up";
 import { photonLanguage } from "./place-search";
 import {
-  BUSY, BusyError, distanceTo, finite, isObject, kindOf, METERS_PER_DEGREE, RADIUS_METERS, text, type PoiOptions, type PointsOfInterest,
+  BUSY, BusyError, distanceTo, finite, isObject, KIND_KEYS, KIND_TAGS, kindOf, METERS_PER_DEGREE, RADIUS_METERS, text, type PoiOptions, type PointsOfInterest,
 } from "./points-of-interest";
 
 type Point = { lat: number; lng: number };
 
 const PHOTON_REVERSE = "https://photon.komoot.io/reverse";
 /** The kinds looked for, as Photon's filters: the same as Overpass is asked for. */
-const KIND_FILTERS = ["amenity", "tourism", "shop", "leisure", "historic", "railway:station", "public_transport:station"];
+const KIND_FILTERS = [...KIND_KEYS, ...KIND_TAGS.map(([key, value]) => `${key}:${value}`)];
 /** Photon's most results for one point; the ones that matter are near. */
 const LIMIT = 20;
 

@@ -8,6 +8,7 @@ describe("poiKind", () => {
   it("has its own word for a café and for a station of either tag", () => {
     expect(poiKind("amenity=cafe")).toBe("Café");
     expect(poiKind("railway=station")).toBe("Station");
+    expect(poiKind("building=train_station")).toBe("Station");
     expect(poiKind("public_transport=station")).toBe("Station");
   });
 

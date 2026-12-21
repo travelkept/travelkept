@@ -128,7 +128,7 @@ const metersAway = (found: PoiCandidate[], id: string) => byId(found).get(id)?.d
 const silentFetch: typeof globalThis.fetch = () => new Promise<Response>(() => undefined);
 
 /** The kinds looked for, as Photon's `osm_tag` filters (map.md, "Points of interest need no key"). */
-const KINDS = ["amenity", "tourism", "shop", "leisure", "historic", "railway:station", "public_transport:station"];
+const KINDS = ["amenity", "tourism", "shop", "leisure", "historic", "railway:station", "public_transport:station", "building:train_station"];
 
 // ---- What is sent (spec/features/map.md, "What is sent"): "each new place's point ..., how far to
 // look, the kinds of place looked for and the language asked for, ... to Photon (komoot's), one
@@ -195,6 +195,35 @@ describe("photonPointsOfInterest: what is sent", () => {
     };
     for (const s of sent) expect(rest(s.url)).toBe(rest(sent[0]?.url ?? new URL("https://x")));
     expect(sent.every((s) => s.method === "GET" && s.url.origin === "https://photon.komoot.io")).toBe(true);
+  });
+});
+
+
+// ---- A real answer, recorded on a phone at the top of the Eizan ropeway (December 2026), asked
+// with a 100 m radius and no kinds, so it holds more than the app's own request would bring back.
+// Photon gives each thing one tag: the two stations come only as station buildings, and the
+// information boards, maps and guideposts as `information`.
+
+/** Where the user stood: the ropeway's station is about 40 m off, the cable car's about 78 m. */
+const eizanAnswer = fixture("photon-eizan-recorded.json");
+const eizanPoint = { lat: 35.065, lng: 135.823 };
+/** At the cable car's station, about 49 m from the ropeway's. */
+const cableStationPoint = { lat: 35.0642184, lng: 135.8224858 };
+
+describe("photonPointsOfInterest: the recorded answer at the Eizan ropeway", () => {
+  it("offers the ropeway's station, a station building, and nothing else within 75 m", async () => {
+    const found = await ask(eizanAnswer, eizanPoint, "ja-JP");
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({ name: "Ropeway Hiei", tag: "building=train_station", providerId: "osm:W303316302" });
+    expect(found[0]?.distanceMeters).toBeGreaterThan(38);
+    expect(found[0]?.distanceMeters).toBeLessThan(42);
+  });
+
+  it("offers both stations from the cable car's station, and no boards, maps, guideposts or recreation ground", async () => {
+    const found = await ask(eizanAnswer, cableStationPoint, "ja-JP");
+    expect(found.map((c) => c.name).sort()).toEqual(["Ropeway Hiei", "ケーブル比叡駅"].sort());
+    expect(found.every((c) => c.tag === "building=train_station")).toBe(true);
+    expect(byId(found).get("osm:W303316267")?.distanceMeters).toBe(0);
   });
 });
 

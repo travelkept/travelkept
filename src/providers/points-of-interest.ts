@@ -51,9 +51,15 @@ export const BUSY = new Set([429, 502, 503, 504]);
 /** How far from the point to look, in metres. */
 export const RADIUS_METERS = 75;
 /** Tag keys that make a named thing a point of interest, in the order its kind is read from them. */
-const KIND_KEYS = ["amenity", "tourism", "shop", "leisure", "historic"] as const;
-/** Tags that make a thing one by their value: stations, which have no key of their own. */
-const KIND_TAGS = [["railway", "station"], ["public_transport", "station"]] as const;
+export const KIND_KEYS = ["amenity", "tourism", "shop", "leisure", "historic"] as const;
+/**
+ * Tags that make a thing one by their value: stations, which have no key of their own. A station's
+ * building counts too, since Photon gives some stations only as that (the Eizan ropeway's, recorded
+ * December 2026).
+ */
+export const KIND_TAGS = [["railway", "station"], ["public_transport", "station"], ["building", "train_station"]] as const;
+/** Kinds under a kind key that name no place anyone visits: information boards, maps and guideposts. */
+const NOT_KINDS = new Set(["tourism=information"]);
 
 /**
  * The statements for what is near a point and what it lies in, the sets named after `key`. One
@@ -99,7 +105,7 @@ export const finite = (v: unknown): v is number => typeof v === "number" && Numb
 export function kindOf(tags: Json): string | undefined {
   for (const key of KIND_KEYS) {
     const value = text(tags, key);
-    if (value !== undefined) return `${key}=${value}`;
+    if (value !== undefined && !NOT_KINDS.has(`${key}=${value}`)) return `${key}=${value}`;
   }
   const station = KIND_TAGS.find(([k, v]) => tags[k] === v);
   return station && `${station[0]}=${station[1]}`;

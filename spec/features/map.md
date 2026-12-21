@@ -554,7 +554,11 @@ never depends on which service drew it.
   public service was too busy to answer on almost every lookup on real trips in Japan and China
   (December 2026). Both find named sights, restaurants, cafés, shops, parks, historic sites and
   stations (OpenStreetMap's `amenity`, `tourism`, `shop`, `leisure` and `historic` tags, and
-  `railway=station` and `public_transport=station`) within 75 m of a point. Photon knows each
+  `railway=station`, `public_transport=station` and `building=train_station`, since Photon gives
+  some stations, such as the Eizan ropeway's, only as their building) within 75 m of a point.
+  Information boards, maps and guideposts (`tourism=information`; Photon's `information`) name no
+  place anyone visits and are not offered; nor is land use (`landuse=recreation_ground`), while
+  `leisure` areas such as parks are. Photon knows each
   thing by one point and, for an area, its bounding box, so its distance is to the nearer of the
   two, zero when the point lies inside the box, and an area whose own point is further than 75 m
   away may not be found, since Photon looks within 75 m of what it holds for it; Overpass measures to the area's outline and also finds the areas the point
