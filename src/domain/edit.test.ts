@@ -4,6 +4,7 @@ import {
   addedPhotoFate,
   confirmEstimates,
   confirmTime,
+  correctClock,
   editLog,
   importPhotos,
   instantFromWallClock,
@@ -1230,6 +1231,274 @@ describe("a log's own title", () => {
         const kept = title.trim();
         if (kept === "") expect(after).not.toHaveProperty("title");
         else expect(after.title).toBe(kept);
+      }),
+    );
+  });
+});
+
+// photo-import.md, "Placing photos", "A time the user sets on a log with no place"; timeline.md,
+// "Editing a log" ("Time"). What a user sees of it is in tests/e2e/both-place-after-time.spec.ts.
+describe("a time the user sets on a log with no place", () => {
+  /**
+   * A morning:
+   * - stay, at the hotel: photos from their own coordinates at 10:00 and 10:40;
+   * - stop, at the shop: a photo from its own coordinates at 11:00;
+   * - shot, with no place, a title and a description: a screenshot with no coordinates whose time
+   *   came from the file, 20:00, on the to-do list for both reasons.
+   */
+  const day: TripContents = {
+    trip: { id: tripId, name: "Nara", homeZone: plus9 },
+    places: [hotel, shop, pier],
+    logs: [
+      log("stay", at(10), { placeId: hotel.id }),
+      log("stop", at(11), { placeId: shop.id }),
+      log("shot", at(20), { title: "Ticket", description: "Booking code", todo: ["no-place", "time-from-file"] }),
+    ],
+    photos: [
+      photo("h1", "stay", at(10)),
+      photo("h2", "stay", at(10, 40)),
+      photo("s1", "stop", at(11), { coords: present(shop) }),
+      photo("x1", "shot", at(20), { coords: absent, timeSource: "file" }),
+    ],
+  };
+  const dayLog = (id: string, fields: Parameters<typeof withLog>[1], contents: TripContents = day) => withLog(id, fields, contents);
+  const dayPhoto = (id: string, fields: Parameters<typeof withPhoto>[1], contents: TripContents = day) => withPhoto(id, fields, contents);
+  const dayPlusPhoto = (p: Photo, contents: TripContents = day) => plusPhoto(p, contents);
+  const setTime = (hour: number, minute = 0) => ({ time: { kind: "user" as const, time: typed(hour, minute) } });
+  /** `day` with the shot's time set by the user at `hour:minute`, everything else kept. */
+  const timed = (hour: number, minute = 0, contents: TripContents = day, edit: Partial<LogEdit> = {}) => edited("shot", { ...setTime(hour, minute), ...edit }, contents);
+  const plusLog = (l: Log, contents: TripContents = day): TripContents => ({ ...contents, logs: [...contents.logs, l] });
+  const withoutPhoto = (id: string, contents: TripContents = day): TripContents => ({ ...contents, photos: contents.photos.filter((p) => p.id !== id) });
+  const expectUnplaced = (after: TripContents, logId = "shot") => {
+    expect(logIn(after, logId).placeId).toBeUndefined();
+    expect(todoOf(after, logId)).toContain("no-place");
+    expect(after.photos.filter((p) => p.logId === logId).every((p) => p.estimated === undefined)).toBe(true);
+  };
+
+  it("places the log where the photos just before and after the time set agree, as an estimate from that time", () => {
+    const after = timed(10, 20);
+    const shot = logIn(after, "shot");
+    expect(shot).toMatchObject({ placeId: hotel.id, title: "Ticket", description: "Booking code", time: typed(10, 20), timeSetByUser: true });
+    expect(shot.placeSetByUser).toBeUndefined();
+    expect(todoOf(after, "shot")).toEqual([]);
+    expect(photoIn(after, "x1")).toMatchObject({ logId: "shot", estimated: "set-time", coords: absent, timeSource: "file", time: at(20) });
+    // It stays its own log; the neighbour's log, and every other record, are as they were.
+    expect(after.logs).toHaveLength(day.logs.length);
+    expect(others(after, ["shot"])).toEqual(others(day, ["shot"]));
+    expect(after.photos.filter((p) => p.id !== "x1")).toEqual(day.photos.filter((p) => p.id !== "x1"));
+    expect(after.places).toEqual(day.places);
+  });
+
+  it("places the log when its neighbours are exactly an hour apart", () => {
+    const hourApart = dayPhoto("h2", { time: at(11) }, dayPhoto("s1", { time: at(11, 30) }, day));
+    expect(logIn(timed(10, 30, hourApart), "shot").placeId).toBe(hotel.id);
+    expect(photoIn(timed(10, 30, hourApart), "x1").estimated).toBe("set-time");
+  });
+
+  it("places nothing when its neighbours are more than an hour apart", () => {
+    const tooFar = dayPhoto("h2", { time: at(11, 1) }, dayPhoto("s1", { time: at(11, 30) }, day));
+    expectUnplaced(timed(10, 30, tooFar));
+  });
+
+  it("places nothing with a neighbour on one side only", () => {
+    expectUnplaced(timed(9, 30));
+  });
+
+  it("places nothing when the neighbours are at different places", () => {
+    expectUnplaced(timed(10, 50));
+  });
+
+  // "The photos' own times do not count, only the time the user set."
+  it("goes by the time the user set, not the photos' own times", () => {
+    const fileBetweenHotel = dayPhoto("x1", { time: at(10, 20) }, dayLog("shot", { time: at(10, 20) }));
+    expectUnplaced(timed(10, 50, fileBetweenHotel));
+    const fileBetweenPlaces = dayPhoto("x1", { time: at(10, 50) }, dayLog("shot", { time: at(10, 50) }));
+    expect(logIn(timed(10, 20, fileBetweenPlaces), "shot").placeId).toBe(hotel.id);
+  });
+
+  it("counts a log written by hand as a neighbour at its own time, on one side or both, putting no photos into it", () => {
+    const tea = log("tea", at(10, 30), { placeId: hotel.id, description: "Tea" });
+    const oneSide = plusLog(tea, withoutPhoto("h2"));
+    const afterOne = timed(10, 20, oneSide);
+    expect(logIn(afterOne, "shot").placeId).toBe(hotel.id);
+    expect(photosOf(afterOne, "tea")).toEqual([]);
+    expect(logIn(afterOne, "tea")).toEqual(tea);
+
+    const early = log("early", at(9, 50), { placeId: hotel.id });
+    const bothSides = plusLog(early, plusLog(tea, { ...day, logs: day.logs.filter((l) => l.id !== "stay"), photos: day.photos.filter((p) => p.logId !== "stay") }));
+    const afterBoth = timed(10, 10, bothSides);
+    expect(logIn(afterBoth, "shot").placeId).toBe(hotel.id);
+    expect(photoIn(afterBoth, "x1")).toMatchObject({ logId: "shot", estimated: "set-time" });
+    expect(others(afterBoth, ["shot"])).toEqual(others(bothSides, ["shot"]));
+  });
+
+  it("counts a log whose place the user set as a neighbour at its own time", () => {
+    // A log at the hotel at 10:35 whose only photo has no coordinates: it vouches only because the
+    // user set its place.
+    const fixed = (fields: Partial<Log>) =>
+      dayPlusPhoto(photo("y1", "fixed", at(10, 35), { coords: absent }), plusLog(log("fixed", at(10, 35), { placeId: hotel.id, ...fields }), withoutPhoto("h2")));
+    expect(logIn(timed(10, 20, fixed({ placeSetByUser: true })), "shot").placeId).toBe(hotel.id);
+    expectUnplaced(timed(10, 20, fixed({})));
+  });
+
+  it.each<[string, Partial<Photo>]>([
+    ["an estimated photo", { coords: absent, estimated: "neighbours" }],
+    ["a photo whose time came from the file", { timeSource: "file" }],
+  ])("does not count %s as a neighbour", (_, fields) => {
+    // Without h2, the next neighbour after 10:20 is the shop's photo at 11:00.
+    expectUnplaced(timed(10, 20, dayPhoto("h2", fields)));
+  });
+
+  it("places a log whose photo's coordinates were stripped, as having none", () => {
+    expect(logIn(timed(10, 20, dayPhoto("x1", { coords: { kind: "stripped" } })), "shot").placeId).toBe(hotel.id);
+  });
+
+  it("places a log whose photo with no coordinates has a time of its own", () => {
+    const fromMetadata = dayPhoto("x1", { timeSource: "metadata" }, dayLog("shot", { todo: ["no-place"] }));
+    const after = timed(10, 20, fromMetadata);
+    expect(logIn(after, "shot").placeId).toBe(hotel.id);
+    expect(photoIn(after, "x1").estimated).toBe("set-time");
+  });
+
+  it("marks every photo of the log, including one with no coordinates added in the same save", () => {
+    const after = timed(10, 20, day, { add: [pickedUndated("new-shot", 21)] });
+    expect(logIn(after, "shot").placeId).toBe(hotel.id);
+    expect(photoIn(after, "x1").estimated).toBe("set-time");
+    expect(photoIn(after, "photo-new-shot")).toMatchObject({ logId: "shot", estimated: "set-time" });
+  });
+
+  it("places nothing when the log holds a photo with coordinates of its own", () => {
+    const withCoords = dayPlusPhoto(photo("x2", "shot", at(20, 5), { coords: present(pier), timeSource: "file" }));
+    expectUnplaced(timed(10, 20, withCoords));
+  });
+
+  it("places the log when the photo with coordinates moves out in the same save", () => {
+    const withCoords = dayPlusPhoto(photo("x2", "shot", at(20, 5), { coords: present(pier), timeSource: "file" }));
+    const after = timed(10, 20, withCoords, { moves: [{ photoIds: pids("x2"), to: { kind: "new" } }] });
+    expect(logIn(after, "shot").placeId).toBe(hotel.id);
+    expect(photosOf(after, "shot")).toEqual(["x1"]);
+    expect(photoIn(after, "x1").estimated).toBe("set-time");
+    expect(photoIn(after, "x2").estimated).toBeUndefined();
+  });
+
+  it("places nothing when a photo with coordinates is added in the same save", () => {
+    expectUnplaced(timed(10, 20, day, { add: [picked("far", 21, 0, { coords: present(pier) })] }));
+  });
+
+  it("places nothing for a log with a place to find, which keeps it", () => {
+    const finding = dayLog("shot", { todo: ["time-from-file"], toFind: { name: "Tofu stall" } });
+    const after = timed(10, 20, finding);
+    expect(logIn(after, "shot")).toMatchObject({ toFind: { name: "Tofu stall" } });
+    expect(logIn(after, "shot").placeId).toBeUndefined();
+    expect(photoIn(after, "x1").estimated).toBeUndefined();
+  });
+
+  it("leaves a log that has a place where it is, its photos not estimated", () => {
+    const atPier = dayLog("shot", { placeId: pier.id, todo: ["time-from-file"] });
+    const after = timed(10, 20, atPier);
+    expect(logIn(after, "shot").placeId).toBe(pier.id);
+    expect(photoIn(after, "x1").estimated).toBeUndefined();
+  });
+
+  it("puts the log at a place chosen in the same save, as the user's, not estimated", () => {
+    const after = timed(10, 20, day, { place: { kind: "existing", id: shop.id } });
+    expect(logIn(after, "shot")).toMatchObject({ placeId: shop.id, placeSetByUser: true });
+    expect(photoIn(after, "x1").estimated).toBeUndefined();
+  });
+
+  it("places nothing when the save does not set the time", () => {
+    // The time the user set earlier, and the file's time, both sit between the hotel's photos.
+    const setEarlier = dayLog("shot", { time: typed(10, 20), timeSetByUser: true, todo: ["no-place"] });
+    expectUnplaced(edited("shot", { description: "Gate" }, setEarlier));
+    const fileBetween = dayPhoto("x1", { time: at(10, 20) }, dayLog("shot", { time: at(10, 20) }));
+    expectUnplaced(edited("shot", { time: { kind: "photos" } }, fileBetween));
+  });
+
+  it.each<[string, PhotoReading[]]>([
+    ["no photos", []],
+    ["a photo with no coordinates added in the same save", [pickedUndated("memo-shot", 21)]],
+  ])("places nothing for a log written by hand with %s", (_, add) => {
+    const memo = plusLog(log("memo", at(21), { description: "Remember the gate" }));
+    const after = edited("memo", { ...setTime(10, 20), add }, memo);
+    expect(logIn(after, "memo").placeId).toBeUndefined();
+    expect(after.photos.filter((p) => p.logId === "memo").every((p) => p.estimated === undefined)).toBe(true);
+  });
+
+  // "Once placed, the log has a place, so a later change of its time ... does not place it again
+  // or take its place away".
+  it("keeps the place and the marks when the time of a log it placed is changed again", () => {
+    const placed = timed(10, 20);
+    for (const time of [{ kind: "user" as const, time: typed(10, 50) }, { kind: "photos" as const }]) {
+      const after = edited("shot", { time }, placed);
+      expect(logIn(after, "shot").placeId).toBe(hotel.id);
+      expect(photoIn(after, "x1").estimated).toBe("set-time");
+    }
+  });
+
+  // photo-import.md: "'Time is right' on the to-do list confirms the file's time, which is not a
+  // time the user set, so it places nothing either."
+  it("places nothing when the to-do list confirms the file's time", () => {
+    const fileBetween = dayPhoto("x1", { time: at(10, 20) }, dayLog("shot", { time: at(10, 20) }));
+    const after = confirmTime(fileBetween, "shot" as LogId);
+    expect(logIn(after, "shot").placeId).toBeUndefined();
+    expect(todoOf(after, "shot")).toEqual(["no-place"]);
+    expect(photoIn(after, "x1").estimated).toBeUndefined();
+  });
+
+  // "one at exactly that time ... counts as before it".
+  it("counts a photo at the very time set as before it", () => {
+    expect(logIn(timed(10, 0), "shot").placeId).toBe(hotel.id);
+    // At 10:40 the hotel's last photo is before, the shop's after: they disagree.
+    expectUnplaced(timed(10, 40));
+    // At 11:00 the shop's photo is before, and nothing after.
+    expectUnplaced(timed(11, 0));
+  });
+
+  it("places nothing when a photo with coordinates moves in from another log in the same save", () => {
+    const second = dayPlusPhoto(photo("s2", "stop", at(11, 10), { coords: present(shop) }));
+    // The shot takes the shop's photo by "Add photo" (it is already in the trip, so it moves).
+    expectUnplaced(timed(10, 20, second, { add: [readingOf("s2", second)] }));
+  });
+
+  /** `day` with the shot already placed at the hotel from a time the user set at 10:20, and the hotel's 10:00 photo gone. */
+  const placedAlone = (): TripContents => withoutPhoto("h1", timed(10, 20));
+  it("does not count a log it placed as a neighbour", () => {
+    expect(logIn(placedAlone(), "shot").placeId).toBe(hotel.id);
+    // Another screenshot set to 10:30 has the shot (10:20) before it only if the shot vouched.
+    const two = dayPlusPhoto(photo("y1", "shot2", at(21), { coords: absent, timeSource: "file" }), plusLog(log("shot2", at(21), { todo: ["no-place", "time-from-file"] }), placedAlone()));
+    expectUnplaced(edited("shot2", setTime(10, 30), two), "shot2");
+    // Nor does an import count it for a photo with no coordinates.
+    const imported = importPhotos(placedAlone(), [picked("z9", 10, 30, { coords: absent })], 1).contents;
+    expect(photoIn(imported, "photo-z9").estimated).toBeUndefined();
+  });
+
+  it("leaves a log it placed alone in later imports and clock corrections", () => {
+    const placed = timed(10, 20);
+    // A photo with no coordinates between the hotel's photos joins the hotel's log, not the shot.
+    const imported = importPhotos(placed, [picked("z8", 10, 25, { coords: absent })], 1).contents;
+    expect(photoIn(imported, "photo-z8")).toMatchObject({ logId: "stay", estimated: "neighbours" });
+    expect(imported.photos.filter((p) => p.logId === "shot")).toEqual(placed.photos.filter((p) => p.logId === "shot"));
+    expect(logIn(imported, "shot")).toEqual(logIn(placed, "shot"));
+    // A photo with a time of its own, placed from the time set, stays where it is when its camera's clock is corrected.
+    const camShot = dayPhoto("x1", { timeSource: "metadata", camera: "Cam" });
+    const placedCam = timed(10, 20, camShot);
+    expect(photoIn(placedCam, "x1").estimated).toBe("set-time");
+    const corrected = correctClock(placedCam, "Cam", 120, 1);
+    expect(photoIn(corrected, "x1")).toMatchObject({ logId: "shot", estimated: "set-time" });
+    expect(logIn(corrected, "shot").placeId).toBe(hotel.id);
+  });
+
+  it("over any time set: places the log exactly when it falls between two neighbours at one place", () => {
+    // The hotel's photos are at 10:00 and 10:40, the shop's at 11:00; a photo at the very time set counts as before it.
+    const minutes = fc.integer({ min: 8 * 60, max: 13 * 60 });
+    fc.assert(
+      fc.property(minutes, (m) => {
+        const after = timed(Math.floor(m / 60), m % 60);
+        const between = m >= 600 && m < 640;
+        expect(logIn(after, "shot").placeId).toBe(between ? hotel.id : undefined);
+        expect(photoIn(after, "x1").estimated).toBe(between ? "set-time" : undefined);
+        expect(logIn(after, "shot")).toMatchObject({ time: typed(Math.floor(m / 60), m % 60), timeSetByUser: true, title: "Ticket" });
+        expect(after.logs).toHaveLength(day.logs.length);
       }),
     );
   });
