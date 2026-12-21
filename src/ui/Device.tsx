@@ -235,6 +235,18 @@ export function Device({ services, initialTrips, checkForUpdate, onError, track 
     await goHome();
   };
 
+  /** Renames trip `id` as work on it; false when it failed, which is reported. */
+  const renameTrip = async (id: TripId, name: string): Promise<boolean> => {
+    try {
+      await trackTrip(id, store.rename(id, name));
+    } catch (e) {
+      onError(errorReport("Couldn't rename the trip", e));
+      return false;
+    }
+    await refresh();
+    return true;
+  };
+
   /** Writes an imported trip as work on trip `id`, then opens it. */
   const opened = async (id: TripId, write: () => Promise<TripId>) => {
     const fromList = tripsRef.current.length > 0;
@@ -362,6 +374,7 @@ export function Device({ services, initialTrips, checkForUpdate, onError, track 
               }}
               onImport={(zip) => { void importZip(zip); }}
               onDelete={deleteTrip}
+              onRename={renameTrip}
               onError={onError}
             />
           )}

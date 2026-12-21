@@ -7,16 +7,16 @@ import { InstallNote, useInstallHint } from "./Install";
 import { Menu, MoreIcon } from "./Menu";
 import { downloadTrip, type SaveDownload } from "./open-trip";
 import { refusalReport } from "./refusal";
-import { DeleteTripDialog } from "./TripDialogs";
+import { DeleteTripDialog, RenameTripDialog } from "./TripDialogs";
 
 /**
  * The trips on this device (spec/features/trips.md, "Several trips"), in the domain's order, with
  * the trips that cannot be read last, each a row that says so with its error a tap away and a way
- * to delete it. Each readable row opens its trip, and has a menu beside it to export or delete the
+ * to delete it. Each readable row opens its trip, and has a menu beside it to rename, export or delete the
  * trip without opening it. Above the list: an import's error, a notice for an address naming no trip here,
  * and until the app is installed, how to install it (spec/platform.md, "Installing").
  */
-export function TripList({ trips, store, importError, missing, busy, busyTrip, trackTrip, saveDownload, onOpen, onNew, onImport, onDelete, onError }: {
+export function TripList({ trips, store, importError, missing, busy, busyTrip, trackTrip, saveDownload, onOpen, onNew, onImport, onDelete, onRename, onError }: {
   trips: ListedTrip[];
   store: TripStore;
   importError: ErrorReport | undefined;
@@ -34,6 +34,8 @@ export function TripList({ trips, store, importError, missing, busy, busyTrip, t
   onNew: () => void;
   onImport: (zip: File) => void;
   onDelete: (id: TripId) => Promise<void>;
+  /** Saves a trip's new name; false when it failed, and has been reported. */
+  onRename: (id: TripId, name: string) => Promise<boolean>;
   onError: (report: ErrorReport) => void;
 }) {
   const installHint = useInstallHint();
@@ -41,6 +43,8 @@ export function TripList({ trips, store, importError, missing, busy, busyTrip, t
   // The trip the delete confirm is for, with its name, absent for a trip that cannot be read, and
   // the file name "Export first" saves it as.
   const [deleting, setDeleting] = useState<{ id: TripId; name: string | undefined; file: string } | undefined>();
+  // The trip whose rename dialog is open, with the name it has now.
+  const [renaming, setRenaming] = useState<{ id: TripId; name: string } | undefined>();
   const covers = useCovers(trips, store, onError);
 
   const readable = useMemo(() => orderTrips(trips.flatMap((t) => ("summary" in t ? [t.summary] : []))), [trips]);
@@ -100,6 +104,7 @@ export function TripList({ trips, store, importError, missing, busy, busyTrip, t
               buttonClassName="trip-menu-button"
               itemsClassName="add-menu trip-menu-items"
               items={[
+                { label: "Rename trip", disabled: busyTrip(t.id), onChoose: () => { setRenaming({ id: t.id, name: t.name }); } },
                 { label: "Export trip", onChoose: () => { exportTrip(t.id, exportFileName(t.name, t.firstDay)); } },
                 {
                   label: "Delete trip",
@@ -123,6 +128,16 @@ export function TripList({ trips, store, importError, missing, busy, busyTrip, t
           </li>
         ))}
       </ul>
+      {renaming !== undefined && (
+        <RenameTripDialog
+          name={renaming.name}
+          busy={busyTrip(renaming.id)}
+          onCancel={() => { setRenaming(undefined); }}
+          onSave={(name) => {
+            void onRename(renaming.id, name).then((saved) => { if (saved) setRenaming(undefined); });
+          }}
+        />
+      )}
       {deleting !== undefined && (
         <DeleteTripDialog
           name={deleting.name}
