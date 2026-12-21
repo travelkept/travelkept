@@ -388,6 +388,98 @@ describe("a place owed a lookup", () => {
   });
 });
 
+// spec/trip-format.md, "trip.json": a place keeps, "for an unnamed place the user said needs no
+// name ..., `noNameNeeded: true` (written only when true; such a place is not looked up, whatever
+// else it carries; ignored once the place has a name, and dropped when the place is named or its
+// name is cleared)"; spec/features/photo-import.md, "Name places", "No name needed": "The choice is
+// saved with the place".
+describe("a place the user said needs no name", () => {
+  const passing: TripContents = {
+    ...contents,
+    places: [
+      { id: "place-1" as PlaceId, tripId, lat: 25.0333, lng: 121.5, source: "inferred", noNameNeeded: true },
+      { id: "place-2" as PlaceId, tripId, lat: 25.0667, lng: 121.5, source: "manual" },
+    ],
+  };
+  const passingFile: TripFile = { contents: passing, unknown: new Map() };
+
+  it("is written with the place as noNameNeeded: true and read back", () => {
+    const text = writeTripFile(passingFile);
+    expect(first(JSON.parse(text) as Json, "places").noNameNeeded).toBe(true);
+    expect(readTripFile(text)).toEqual({ ok: true, file: passingFile });
+  });
+
+  it("is not written for a place the user did not mark", () => {
+    const places = (JSON.parse(writeTripFile(passingFile)) as Json).places as Json[];
+    expect(places[1]).not.toHaveProperty("noNameNeeded");
+    for (const p of (JSON.parse(writeTripFile(file)) as Json).places as Json[]) expect(p).not.toHaveProperty("noNameNeeded");
+  });
+
+  it("is read as not marked from a file written before it", () => {
+    const read = roundTrip();
+    expect(read.ok).toBe(true);
+    if (!read.ok) return;
+    for (const p of read.file.contents.places) expect(p.noNameNeeded).toBeUndefined();
+  });
+
+  // "such a place is not looked up, whatever else it carries": the file keeps what it carries.
+  it("is kept beside a lookup mark, candidates and what a newer app added to the place", () => {
+    const candidates = [{ name: "Ximen Station", tag: "railway=station", distanceMeters: 48, providerId: "osm:N1001" }];
+    const both: TripFile = { contents: { ...passing, places: passing.places.map((p, i) => (i === 0 ? { ...p, lookUp: true as const, candidates } : p)) }, unknown: new Map() };
+    const json = JSON.parse(writeTripFile(both)) as Json;
+    Object.assign(first(json, "places"), { openingHours: "Mo-Su 06:00-24:00" });
+    const read = readTripFile(JSON.stringify(json));
+    expect(read.ok).toBe(true);
+    if (!read.ok) return;
+    expect(read.file.contents).toEqual(both.contents);
+    expect(first(JSON.parse(writeTripFile(read.file)) as Json, "places")).toMatchObject({ noNameNeeded: true, lookUp: true, openingHours: "Mo-Su 06:00-24:00" });
+  });
+
+  // "ignored once the place has a name": a file an older app or another device wrote may carry it
+  // on a named place; it is read, not refused.
+  it("is read on a named place, not refused", () => {
+    const read = roundTrip((j) => Object.assign(first(j, "places"), { noNameNeeded: true }));
+    expect(read.ok).toBe(true);
+    if (!read.ok) return;
+    expect(read.file.contents.places[0]?.name).toBe("Nara Park");
+  });
+
+  it.each<[string, unknown]>([
+    ["false", false],
+    ["text", "yes"],
+    ["a number", 1],
+    ["null", null],
+  ])("refuses a mark that is %s, naming the field", (_, value) => {
+    const json = JSON.parse(writeTripFile(passingFile)) as Json;
+    Object.assign(first(json, "places"), { noNameNeeded: value });
+    const result = readTripFile(JSON.stringify(json));
+    expect(result).toMatchObject({ ok: false, reason: "invalid" });
+    expect(result.ok ? "" : result.detail).toContain("places[0].noNameNeeded");
+  });
+
+  it("accepts whatever it writes, and writes it again unchanged", () => {
+    fc.assert(
+      fc.property(fc.array(fc.record({ marked: fc.boolean(), owed: fc.boolean(), named: fc.boolean() }), { maxLength: 5 }), (specs) => {
+        const places = specs.map((s, i) => ({
+          id: `place-${String(i)}` as PlaceId,
+          tripId,
+          lat: 25 + i / 100,
+          lng: 121.5,
+          source: "inferred" as const,
+          ...(s.named && { name: `Spot ${String(i)}` }),
+          ...(s.owed && !s.named && { lookUp: true as const }),
+          ...(s.marked && !s.named && { noNameNeeded: true as const }),
+        }));
+        const f: TripFile = { contents: { ...contents, places, logs: [], photos: [] }, unknown: new Map() };
+        const text = writeTripFile(f);
+        const read = readTripFile(text);
+        expect(read).toEqual({ ok: true, file: f });
+        if (read.ok) expect(writeTripFile(read.file)).toBe(text);
+      }),
+    );
+  });
+});
+
 // spec/trip-format.md, "trip.json": a log records what the user set by hand, each written only
 // when true; the trip records the gap that groups photos that cannot be placed, if the user chose
 // one (0 is off; absent is five minutes).

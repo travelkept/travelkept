@@ -82,14 +82,15 @@ test("names the photos it could not import and why, importing the rest", async (
 
   const dialog = summary(page);
   await expect(dialog).toContainText("Not imported:");
-  const tiff = fixture("unsupported.tiff");
-  const damaged = fixture("damaged.jpg");
-  await expect(dialog).toContainText(tiff.file);
-  await expect(dialog).toContainText("format not supported yet");
-  // A HEIC is told by its signature, and named as such.
-  await expect(dialog.getByRole("listitem").filter({ hasText: "unsupported.heic" })).toContainText("HEIC, a format not supported yet");
-  await expect(dialog).toContainText(damaged.file);
-  await expect(dialog).toContainText("could not be read");
+  // A TIFF is told by its signature, and named as such.
+  await expect(dialog.getByRole("listitem").filter({ hasText: "unsupported.tiff" })).toContainText("TIFF, a format not supported yet");
+  // A damaged JPEG, and a HEIC neither the browser nor the app's decoder can read, could not be read.
+  for (const damaged of ["damaged.jpg", "damaged.heic"]) {
+    const item = dialog.getByRole("listitem").filter({ hasText: damaged });
+    await expect(item, damaged).toContainText("could not be read");
+    await expect(item, damaged).not.toContainText("not supported");
+  }
+  await expect(dialog.getByText("format not supported yet")).toHaveCount(count("unsupported"));
   await dialog.getByRole("button", { name: "Close" }).click();
   await expect(page.locator("[data-log-id]")).toHaveCount(logs.length);
 });
@@ -99,9 +100,11 @@ test("shows why a damaged photo could not be read when asked", async ({ page }) 
   await createTripAndImport(page);
 
   const dialog = summary(page);
-  await expect(dialog.getByRole("button", { name: "View details" })).toHaveCount(1);
-  await dialog.getByRole("button", { name: "View details" }).click();
-  await expect(dialog.getByRole("button", { name: "Copy error" })).toBeVisible();
+  // One for each photo that could not be read: the damaged JPEG and the damaged HEIC.
+  await expect(dialog.getByRole("button", { name: "View details" })).toHaveCount(count("unreadable"));
+  const row = dialog.getByRole("listitem").filter({ hasText: "damaged.jpg" });
+  await row.getByRole("button", { name: "View details" }).click();
+  await expect(row.getByRole("button", { name: "Copy error" })).toBeVisible();
   // The error itself, as the browser raised it ("SomethingError: what went wrong"), is on screen.
   const details = dialog.getByText(/Couldn't read damaged\.jpg/).filter({ hasText: /\b\w*(Error|Exception)\b/ });
   await expect(details).toBeVisible();
@@ -154,7 +157,9 @@ test("fixtures that should fail really cannot be decoded by this browser", async
     }, [...fixtureBytes(file)]);
 
   expect(await decodes("unsupported.tiff")).toBe(false);
-  expect(await decodes("unsupported.heic")).toBe(false);
+  // Chromium cannot open a HEIC, so importing one in these tests is the app's own decoder's work.
+  expect(await decodes("iphone.heic")).toBe(false);
+  expect(await decodes("damaged.heic")).toBe(false);
   expect(await decodes("damaged.jpg")).toBe(false);
   expect(await decodes("gps-and-zone.jpg")).toBe(true);
 });

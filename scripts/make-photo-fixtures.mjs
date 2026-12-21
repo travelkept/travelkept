@@ -20,9 +20,20 @@
 //                                                         to do           log no-metadata: a time from the file
 //                                                                         keeps a photo to its own log
 //
-// plus a duplicate, a TIFF and a HEIC the browser cannot open, and a damaged JPEG. The HEIC is
-// only its signature: a real one cannot be encoded here, and what matters is that the browser
-// cannot decode it and the signature names the format.
+// plus a duplicate, a TIFF the browser cannot open, and a damaged JPEG and a damaged HEIC. The
+// damaged HEIC is only a HEIC's signature, so neither a browser nor the app's own HEIC decoder can
+// read it (spec/features/photo-import.md, "When something fails").
+//
+// One more is left out of the whole set, for importing a HEIC (spec/features/photo-import.md,
+// "Reading metadata"): a real HEIC as an iPhone writes it, 640x480 pixels stored with an `irot`
+// box that turns them a quarter clockwise and the same turn as EXIF orientation 6, so read upright,
+// turned once, it is 480x640 with red at its top right.
+//
+//   12:00  iphone.heic            spot A, Apple iPhone 15, orientation 6  placed   log iphone: alone at spot A
+//
+// It is encoded by libheif's heif-enc (with its x265 plugin), which is not an npm package: the
+// HEIC is made again when heif-enc is on the PATH, and otherwise the committed one is kept. Either
+// way it is checked below by decoding it with the app's own decoder, libheif-js.
 //
 // One more photo is left out of the whole set the import tests select, so adding it changed
 // none of their counts. Only a test naming it selects it, together with gps-and-zone.jpg:
@@ -86,7 +97,11 @@
 // takes every ftyp box for a photo is caught.
 import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import exifr from "exifr";
 import jpeg from "jpeg-js";
 import piexif from "piexifjs";
@@ -158,6 +173,58 @@ function heicSignature() {
   box.writeUInt32BE(0, 12); // minor version
   brands.slice(1).forEach((b, i) => box.write(b, 16 + i * 4, "latin1"));
   return Buffer.concat([box, Buffer.from("not the rest of a HEIC file. ".repeat(8))]);
+}
+
+/** Whether a program can be run, by asking it for its help. */
+function canRun(program) {
+  try {
+    execFileSync(program, ["--help"], { stdio: "ignore" });
+    return true;
+  } catch (e) {
+    return e.code !== "ENOENT";
+  }
+}
+
+/**
+ * `jpegBytes` encoded as HEIC by heif-enc, which keeps the JPEG's EXIF and turns its orientation
+ * into an `irot` box, as an iPhone writes both. Without heif-enc, the committed `file` is kept.
+ */
+function heicFrom(file, jpegBytes) {
+  if (!canRun("heif-enc")) {
+    const kept = new URL(file, outDir);
+    if (!existsSync(kept)) throw new Error(`${file} needs heif-enc (libheif's examples with the x265 plugin) to be made`);
+    console.log(`heif-enc not found: keeping the committed ${file}`);
+    return readFileSync(kept);
+  }
+  const dir = mkdtempSync(join(tmpdir(), "heic-fixture-"));
+  try {
+    writeFileSync(join(dir, "in.jpg"), jpegBytes);
+    execFileSync("heif-enc", ["-q", "50", "-o", join(dir, "out.heic"), join(dir, "in.jpg")], { stdio: "ignore" });
+    return readFileSync(join(dir, "out.heic"));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/** The primary image of a HEIC as libheif-js decodes it, turned as the file says: width, height and RGBA. */
+async function decodeHeic(bytes) {
+  const require = createRequire(import.meta.url);
+  const libheif = await require("libheif-js/libheif-wasm/libheif.js")({ wasmBinary: readFileSync(require.resolve("libheif-js/libheif-wasm/libheif.wasm")) });
+  const context = libheif.heif_context_alloc();
+  try {
+    const error = libheif.heif_context_read_from_memory(context, bytes);
+    if (error.code !== libheif.heif_error_code.heif_error_Ok) throw new Error(error.message);
+    const handle = libheif.heif_context_get_primary_image_handle(context);
+    const image = await libheif.heif_js_decode_image2(handle, libheif.heif_colorspace.heif_colorspace_RGB, libheif.heif_chroma.heif_chroma_interleaved_RGBA);
+    const { width, height, stride, data } = image.channels[0];
+    const rgba = Buffer.alloc(width * height * 4);
+    for (let y = 0; y < height; y++) rgba.set(data.subarray(y * stride, y * stride + width * 4), y * width * 4);
+    libheif.heif_image_release(image.image);
+    libheif.heif_image_handle_release(handle);
+    return { width, height, data: rgba };
+  } finally {
+    libheif.heif_context_free(context);
+  }
 }
 
 /** The start of an MP4 video: an ftyp box of brand isom, then bytes that are not a picture. */
@@ -331,8 +398,19 @@ const cases = [
     outcome: "duplicate",
   },
   { file: "unsupported.tiff", bytes: smallTiff(), outcome: "unsupported", format: "TIFF" },
-  { file: "unsupported.heic", bytes: heicSignature(), outcome: "unsupported", format: "HEIC" },
+  { file: "damaged.heic", bytes: heicSignature(), outcome: "unreadable" },
   { file: "damaged.jpg", bytes: damagedJpeg, outcome: "unreadable" },
+  {
+    file: "iphone.heic",
+    jpeg: withExif(quarteredJpeg(640, 480), {
+      "0th": { ...madeBy("Apple", "iPhone 15"), [piexif.ImageIFD.Orientation]: 6 },
+      GPS: spotA,
+      Exif: takenWithZone("12:00:00"),
+    }),
+    coords: "present", captureTime: true, zoneOffset: true, make: "Apple", model: "iPhone 15", camera: "Apple iPhone 15",
+    orientation: 6, width: 640, height: 480, format: "HEIC", wholeSet: false,
+    outcome: "placed", todo: [], localTime: "2026-10-01 12:00:00", zone: "+08:00", zoneSource: "metadata", spot: "A", log: "iphone",
+  },
   {
     // No extension, so neither a picker nor a drop gives it an image type: only its signature says it is a JPEG.
     file: "photo-without-extension",
@@ -380,20 +458,49 @@ const cases = [
 mkdirSync(outDir, { recursive: true });
 const written = new Map();
 const manifest = [];
-for (const { file, bytes, ...expected } of cases) {
+for (const { file, bytes: given, jpeg: heicSource, ...expected } of cases) {
+  const bytes = heicSource === undefined ? given : heicFrom(file, heicSource);
   writeFileSync(new URL(file, outDir), bytes);
   written.set(file, bytes);
 
   // Check the file really is what the manifest claims, so the manifest cannot drift.
   assert.equal(hasImageSignature(bytes), expected.outcome !== "not-a-photo", `${file}: an image signature exactly when it is a photo`);
   if (expected.outcome === "unsupported") {
-    if (expected.format === "TIFF") assert.equal(bytes.subarray(0, 4).toString("latin1"), "II*\0", `${file}: TIFF signature`);
-    else assert.equal(bytes.subarray(4, 12).toString("latin1"), "ftypheic", `${file}: HEIC signature`);
+    assert.equal(bytes.subarray(0, 4).toString("latin1"), "II*\0", `${file}: TIFF signature`);
   } else if (expected.outcome === "not-a-photo") {
     assert.ok(!hasImageSignature(bytes), `${file}: no image signature`);
+  } else if (expected.outcome === "unreadable" && file.endsWith(".heic")) {
+    assert.equal(bytes.subarray(4, 12).toString("latin1"), "ftypheic", `${file}: HEIC signature`);
+    await assert.rejects(decodeHeic(bytes), `${file}: must not decode`);
   } else if (expected.outcome === "unreadable") {
     assert.deepEqual([...bytes.subarray(0, 3)], [0xff, 0xd8, 0xff], `${file}: JPEG start marker`);
     assert.throws(() => jpeg.decode(bytes), `${file}: must not decode`);
+  } else if (expected.format === "HEIC") {
+    // The metadata is the JPEG's that heif-enc kept, so it is checked there; the HEIC must hold an
+    // Exif item and decode upright: red at its top right once turned.
+    assert.ok(hasImageSignature(bytes) && bytes.includes(Buffer.from("Exif", "latin1")), `${file}: a HEIC with an Exif item`);
+    // Turned twice over, as an iPhone writes it: the box the decoder applies, and the orientation it must not.
+    assert.ok(bytes.includes(Buffer.from("irot", "latin1")), `${file}: an irot box`);
+    if (heicSource !== undefined) {
+      // heif-enc keeps the JPEG's EXIF as it is, orientation 6 among it (checked below).
+      const app1 = heicSource.indexOf(Buffer.from("Exif\0\0", "latin1"));
+      const tiff = heicSource.subarray(app1 + 6, app1 - 2 + heicSource.readUInt16BE(app1 - 2));
+      assert.ok(bytes.includes(tiff), `${file}: the JPEG's EXIF, orientation included, kept in the HEIC`);
+    }
+    if (heicSource !== undefined) {
+      const read = (await exifr.parse(heicSource, { translateValues: false, reviveValues: false })) ?? {};
+      assert.equal(read.DateTimeOriginal, "2026:10:01 12:00:00", `${file}: capture time`);
+      assert.equal(read.OffsetTimeOriginal, "+08:00", `${file}: zone offset`);
+      assert.equal([read.latitude, read.longitude].join(), [25 + 2 / 60, 121.5].join(), `${file}: spot A`);
+      assert.equal(read.Orientation, expected.orientation, `${file}: orientation`);
+      assert.equal(`${read.Make} ${read.Model}`, expected.camera, `${file}: camera`);
+    }
+    const image = await decodeHeic(bytes);
+    // Its size as stored, as for the JPEGs, so turned a quarter it decodes the other way round.
+    assert.deepEqual([image.width, image.height], [expected.height, expected.width], `${file}: size, turned`);
+    const at = (x, y) => [...image.data.subarray((y * image.width + x) * 4, (y * image.width + x) * 4 + 3)];
+    const red = ([r, g, b]) => r > 150 && g < 100 && b < 100;
+    assert.ok(red(at(image.width - 10, 10)) && !red(at(10, 10)) && !red(at(image.width - 10, image.height - 10)), `${file}: red at the top right`);
   } else {
     const read = (await exifr.parse(bytes, { translateValues: false })) ?? {};
     assert.equal(read.DateTimeOriginal !== undefined, expected.captureTime, `${file}: capture time`);

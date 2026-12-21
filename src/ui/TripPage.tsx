@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  addLogToFind, addPlaceLog, applyFoundPoints, applyNames, cameraTodos, cameras, confirmEstimates, correctClock, importFrame, confirmTime, editLog, logsAtPlace, markPickedPoints, markToLookUpAgain, mergeLogs, mergeOffered, nameFromCandidate, placeLog, placeRow, placesToFind, placesToName, regroupUnplaced, renamePlace, renameTrip, timeline,
+  addLogToFind, addPlaceLog, applyFoundPoints, applyNames, cameraTodos, cameras, clearNoNameNeeded, confirmEstimates, correctClock, importFrame, confirmTime, editLog, logsAtPlace, markNoNameNeeded, markPickedPoints, markToLookUpAgain, mergeLogs, mergeOffered, nameFromCandidate, placeLog, placeRow, placesToFind, placesToName, regroupUnplaced, renamePlace, renameTrip, timeline,
   type ImportFrame, type LogEdit, type LogId, type Photo, type PhotoId, type PlaceChoice, type PlaceId, type TripContents, type Zone,
 } from "../domain";
 import { promptInstall, type PhotoLocations } from "../platform";
@@ -31,6 +31,9 @@ import { DeleteTripDialog, RenameTripDialog } from "./TripDialogs";
 import { TripScreen, type ScreenControls, type TodoInEdit } from "./TripScreen";
 import type { Track } from "./UpdateNotice";
 import { useNameLookup } from "./use-name-lookup";
+
+/** How long the note "Removed from to do" stays, once no work is running. */
+const REMOVED_NOTE_MS = 6000;
 
 /** What working on a stored trip needs from the rest of the app; the composition root supplies it. */
 export interface TripServices extends PlaceServices {
@@ -358,6 +361,33 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
   // Looks up names for the places owed a lookup while this trip is open (photo-import.md, "Looking up names").
   const lookup = useNameLookup({ latest, setTrip, services, working, track, onError }, contents);
 
+  // The note "Removed from to do", with its Undo, for the place last dismissed from the list. Its
+  // seconds count from when work ends, so it is not gone before Undo, which waits for the work, can
+  // be used. A later dismissal replaces it.
+  const [removed, setRemoved] = useState<{ placeId: PlaceId; lookUp: boolean }>();
+  useEffect(() => {
+    if (removed === undefined || working) return;
+    const timer = setTimeout(() => { setRemoved(undefined); }, REMOVED_NOTE_MS);
+    return () => { clearTimeout(timer); };
+  }, [removed, working]);
+  const dismiss = async (placeId: PlaceId) => {
+    const lookUp = contents.places.find((p) => p.id === placeId)?.lookUp === true;
+    if (await persist((c) => markNoNameNeeded(c, placeId), "Couldn't save the change")) setRemoved({ placeId, lookUp });
+  };
+  // Puts the place back as it was. One that was owed a lookup is asked about at once; the lookup
+  // reads `latest`, which `persist` leaves stale until the next render, so it is set here.
+  const undoRemoved = async () => {
+    if (removed === undefined) return;
+    const { placeId, lookUp } = removed;
+    const restored = clearNoNameNeeded(contents, placeId, lookUp ? { lookUp: true } : undefined);
+    if (!(await persist(() => restored, "Couldn't save the change"))) return;
+    setRemoved(undefined);
+    if (!lookUp) return;
+    latest.current = { ...trip, file: { ...trip.file, contents: restored } };
+    setTrip(latest.current);
+    lookup.lookAgain();
+  };
+
   const menu = (
     <Menu
       label="Trip menu"
@@ -469,6 +499,9 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
     working,
     onName: (placeId, providerId) => { void persist((c) => nameFromCandidate(c, placeId, providerId), "Couldn't save the name"); },
     onLookUp: (placeId) => { void lookUpAgain(new Set([placeId])); },
+    // Unlike the list's, the box shows its own state and no note; its Undo owes no lookup.
+    onNoNameNeeded: (placeId) => { void persist((c) => markNoNameNeeded(c, placeId), "Couldn't save the change"); },
+    onUndoNoName: (placeId) => { void persist((c) => clearNoNameNeeded(c, placeId), "Couldn't save the change"); },
     // The form has closed. As after back from what the list opened, a list put behind comes back
     // with its step; otherwise the list opens with one of its own.
     onSeeAll: () => {
@@ -511,6 +544,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
         onConfirmTime: (logId) => { void persist((c) => confirmTime(c, logId), "Couldn't save the change"); },
         onConfirmEstimates: (logId) => { void persist((c) => confirmEstimates(c, logId), "Couldn't save the change"); },
         onNameFromCandidate: (placeId, providerId) => { void persist((c) => nameFromCandidate(c, placeId, providerId), "Couldn't save the name"); },
+        onNoNameNeeded: (placeId) => { void dismiss(placeId); },
         onCorrectClock: (camera) => { setClocks({ kind: "correct", camera }); },
         onClockIsRight: (camera) => { void persist((c) => correctClock(c, camera, 0, Date.now()), "Couldn't save the change"); },
         onImportHistory: () => { historyPicker.current?.click(); },
@@ -575,6 +609,12 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
       />
       {lookup.foundNote !== undefined && (
         <p className="found-note" role="status">{`Found names for ${String(lookup.foundNote)} ${plural(lookup.foundNote, "place", "places")}`}</p>
+      )}
+      {removed !== undefined && (
+        <p className={lookup.foundNote === undefined ? "found-note undo-note" : "found-note undo-note above-found"} role="status">
+          <span className="undo-note-text">Removed from to do</span>
+          <button type="button" className="link-button" disabled={working} onClick={() => { void undoRemoved(); }}>Undo</button>
+        </p>
       )}
       {renamingTrip && (
         <RenameTripDialog

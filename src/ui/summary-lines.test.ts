@@ -17,7 +17,7 @@ describe("asideLines", () => {
   it("counts several folders, and keeps them out of the not-imported count", () => {
     const lines = asideLines({
       ...nothing,
-      notImported: [{ name: "a.heic", reason: "unsupported", format: "HEIC" }],
+      notImported: [{ name: "a.tiff", reason: "unsupported", format: "TIFF" }],
       readErrors: [new Error("a"), new Error("b")],
       skipped: 2,
     });

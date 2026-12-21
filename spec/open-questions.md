@@ -21,8 +21,9 @@ When an item is settled, remove it from here and record the outcome in that spec
   ([platform.md](platform.md), "Work in the background"). Import a few dozen photos on a Mac in
   each and see that the map still moves. Either way the result is the same.
 - [ ] **iOS Safari photo behavior.** Whether HEIC photos arrive as HEIC or converted to JPEG, and
-  whether coordinates survive either way. Affects [photo-import.md](features/photo-import.md),
-  "Reading metadata".
+  whether coordinates survive either way; either way they import. Where Safari opens a HEIC
+  itself, check on an iPhone that a photo taken holding it upright shows upright, turned once.
+  Affects [photo-import.md](features/photo-import.md), "Reading metadata".
 - [ ] **Web Share Target from Google Photos.** Whether a photo shared from the Google Photos app
   into the installed web app keeps its coordinates. If it does, it is a phone-side import path
   that needs no native app ([platform.md](platform.md), "The Android app").
@@ -270,9 +271,15 @@ When an item is settled, remove it from here and record the outcome in that spec
   sideways ([timeline.md](features/timeline.md), "Layout"), which gets slow on a trip of weeks. A
   thin progress line above the cards, dragged to jump to a day, was tried in mockups and removed
   as unneeded for trips of a week or two. Revisit when long trips feel slow to move through.
-- [ ] **Converting photos the browser cannot open.** HEIC from iPhones, and raw files, are not
-  imported yet ([photo-import.md](features/photo-import.md), "Reading metadata"). Converting HEIC
-  needs a decoder of about 1 to 1.5 MB loaded on demand. Decide when iPhone users ask for it.
+- [ ] **Converting photos the browser cannot open.** HEIC is decoded on the device
+  ([photo-import.md](features/photo-import.md), "Reading metadata"). TIFF and raw files are still
+  not imported: each raw format needs its own decoder, and neither is what a phone saves. Decide
+  when a camera user asks for them.
+- [ ] **Memory while decoding HEIC.** The app's decoder makes the whole photo before reducing it,
+  unlike the browser's own decoding ([photo-import.md](features/photo-import.md), "Choosing
+  photos"): about 50 MB for a 12-megapixel iPhone photo, about 190 MB for a 48-megapixel one, in
+  each of the few photos read at once. Import a few dozen 48-megapixel HEICs on a mid-range Android
+  phone; if it runs out of memory, decode one HEIC at a time.
 - [ ] **Grouping and naming places from photos.** Whether photos taken while walking belong to
   any point of interest, and when nearby photos merge into one place
   ([photo-import.md](features/photo-import.md), "Placing photos"); when a place is named without
