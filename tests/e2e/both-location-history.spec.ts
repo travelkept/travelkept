@@ -3,7 +3,7 @@ import { logById } from "./card-helpers";
 import { backToTrip, editTrip, estimatedPlace, noPlace, openEditTrip, openTodo, saved, shot, todoButton, todoHeading, utc, type EditTrip } from "./edit-helpers";
 import { createTrip, expectAddingWaits, fixturePaths, holdReads, importFiles, installReadGate, releaseReads, savedTrip, spots } from "./import-helpers";
 import { lookAgainNow, statusLine } from "./poi-helpers";
-import { dragMap, expectInView, inView, isPhone, makeCurrent, openStoredTrip, pin, settledCentre, type StoredTrip } from "./map-helpers";
+import { dragMap, expectInView, goOffline, inView, isPhone, makeCurrent, openStoredTrip, pin, settledCentre, type StoredTrip } from "./map-helpers";
 
 // Importing location history to place photos still without a place: spec/features/location-history.md,
 // "What the user does" (the three entry points, none in the demo, waiting while work runs, a
@@ -341,7 +341,7 @@ test("imports a Google Maps Timeline export, naming the places made from stays f
 test("offline, says the new places were left unnamed", async ({ page, context }) => {
   await fixtureTrip(page);
   const poiBefore = (await poiCalls(page)).length;
-  await context.setOffline(true);
+  await goOffline(page, context);
 
   await importFromMenu(page, timelineFile());
 
