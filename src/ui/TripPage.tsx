@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  addLogToFind, addPlaceLog, applyFoundPoints, applyNames, canMerge, cameraTodos, cameras, clearNoNameNeeded, confirmEstimates, correctClock, importFrame, confirmTime, editLog, logsAtPlace, markNoNameNeeded, markPickedPoints, markToLookUpAgain, mergeLogs, nameFromCandidate, placeLog, placeRow, placesToFind, placesToName, regroupUnplaced, renamePlace, renameTrip, timeline,
+  addLogToFind, addPlaceLog, applyFoundPoints, applyNames, cameraTodos, cameras, clearNoNameNeeded, confirmEstimates, correctClock, importFrame, confirmTime, editLog, logsAtPlace, markNoNameNeeded, markPickedPoints, markToLookUpAgain, mergeLogs, mergeOffered, nameFromCandidate, placeLog, placeRow, placesToFind, placesToName, regroupUnplaced, renamePlace, renameTrip, timeline,
   type ImportFrame, type LogEdit, type LogId, type Photo, type PhotoId, type PlaceChoice, type PlaceId, type TripContents, type Zone,
 } from "../domain";
 import { promptInstall, type PhotoLocations } from "../platform";
@@ -387,7 +387,6 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
     setTrip(latest.current);
     lookup.lookAgain();
   };
-  const mergeableCount = contents.logs.filter((l) => canMerge(contents, l.id)).length;
 
   const menu = (
     <Menu
@@ -397,7 +396,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
       buttonClassName="trip-menu-button"
       itemsClassName="add-menu trip-menu-items"
       items={[
-        { label: "Merge logs…", disabled: waiting || showTodo || mergeableCount < 2, onChoose: () => { setMerging(new Set()); } },
+        { label: "Merge logs…", disabled: waiting || showTodo || !mergeOffered(contents), onChoose: () => { setMerging(new Set()); } },
         { label: "Camera clocks…", disabled: choosing, onChoose: () => { setClocks({ kind: "list" }); } },
         { label: "Import location history…", disabled: waiting, onChoose: () => { historyPicker.current?.click(); } },
         { label: "Rename trip", disabled: waiting || showTodo, onChoose: () => { setRenamingTrip(true); } },

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
-import { canMerge, countsForNaming, localDate, mergeCheck, mergeLogs, mergePlaces, mergeSpread, placesOwedLookup, placesToName, routeSegments, timeline, type ImportFrame, type Log, type LogEdit, type LogId, type MapView, type Place, type PlaceId, type TripContents } from "../domain";
+import { canMerge, countsForNaming, localDate, mergeCheck, mergeLogs, mergeOffered, mergePlaces, mergeSpread, placesOwedLookup, placesToName, routeSegments, timeline, type ImportFrame, type Log, type LogEdit, type LogId, type MapView, type Place, type PlaceId, type TripContents } from "../domain";
 import type { ReadPhoto } from "../providers";
 import { DesktopCard, LargePhoto } from "./DesktopCard";
 import type { DroppedItem } from "./dropped-files";
@@ -693,7 +693,7 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, onAddAt, a
         onUndoNoName: () => { edit.todo?.onUndoNoName(boxPlace.id); },
         onSeeAll: seeAll,
       }}
-      merge={merge && mergeable.has(editing.id) && mergeable.size >= 2 ? {
+      merge={merge && mergeable.has(editing.id) && mergeContents !== undefined && mergeOffered(mergeContents) ? {
         waiting: edit.waiting || saving,
         changed: draftHasChanges(editing.draft, editingCard.entry.log),
         onMerge: () => {
