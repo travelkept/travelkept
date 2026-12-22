@@ -112,6 +112,16 @@ export async function openDelete(page: Page, question: string): Promise<Locator>
 /** The note after a delete, "2 logs deleted". */
 export const deletedNote = (page: Page, text: string) => page.getByRole("status").filter({ hasText: new RegExp(`^\\s*${text}\\s*$`) });
 
+/**
+ * Waits until the browser's history holds no step for a layer, as it must once a delete has closed
+ * everything over the trip (timeline.md, "Layout": "the list's step goes with it"). The app takes
+ * those steps back with history.go, which lands a moment later than the screen changes; a back
+ * pressed before then goes to a closed layer's step and never reaches the trips.
+ */
+export async function expectNoLayerSteps(page: Page): Promise<void> {
+  await expect.poll(() => page.evaluate(() => (history.state as { layer?: unknown } | null)?.layer ?? 0), { message: "no layer's step is left in the history" }).toBe(0);
+}
+
 /** The form's "Delete log". */
 export const deleteLogButton = (where: Locator) => where.getByRole("button", { name: "Delete log", exact: true });
 
