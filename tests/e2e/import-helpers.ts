@@ -106,9 +106,10 @@ export function copyName(f: Fixture): string {
  * Fixture paths to select, the whole set or the fixtures named in `files`, with the no-metadata
  * file's modification time set so its time is known.
  *
- * The copies go in a folder named by the test's id, not in its output folder: Playwright shortens
- * a long title there with "…", and Chromium drops a chosen file whose path it cannot read in the
- * machine's locale (a plain "C" or "POSIX" one), so the import would be one file short.
+ * The copies go in a folder named by the test's id, not in its output folder, which is named by
+ * the test's title: a title holding a character beyond ASCII ("Placing photos…") puts it in the
+ * path, and Chromium drops a chosen file whose path it cannot read in the machine's locale (a
+ * plain "C" or "POSIX" one), so the import would be one file short.
  */
 export function fixturePaths(files?: string[]): string[] {
   const info = test.info();
