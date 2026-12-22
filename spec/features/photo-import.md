@@ -348,7 +348,7 @@ Import ends by saying what happened, not with a silent result.
   log of the camera's first photo, the one its tiles start with. The words carry a small chevron
   and a pointer, and their target is named "Show <title> on the map", or "Show <title> in the
   trip" for a log with no point, where <title> is what the photo viewer is titled for the row,
-  except a camera's, "Show <camera>'s first log on the map". The words stay readable as words.
+  except a camera's, "Show <camera>'s first log on the map" (or "in the trip"). The words stay readable as words.
   Showing a log changes nothing in the trip, so it is offered in the read-only view and the demo
   too and never waits for work running; it waits only while a point is picked for the list.
   Back returns to the list as it was ([timeline.md](timeline.md), "Layout"). Its reason is in the words of the group it is in (a log on the list for two reasons shows in both groups, each with its own reason): photos whose

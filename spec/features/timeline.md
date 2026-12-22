@@ -131,9 +131,10 @@ so back from anywhere still returns to the list, where the user came from. The "
 position, as back would, and closes a pin's card as any opening of the list does. The step goes,
 so back never lands where nothing closes, when nothing is left on the list, when an import or a
 location history import starts, and when something that is not a layer opens ("Add a place", the
-trip's and a place's dialogs, an import's summary); the trip page's own back leaves the trip as
+trip's and a place's dialogs, the steps for installing the app, an import's summary); the trip page's own back leaves the trip as
 always. Only then, or when the list is closed with its back arrow or back on the list itself, is
-the scroll position forgotten, so the list opens next at the top. Nothing the trip offers waits
+the scroll position forgotten, so the list opens next at the top. The list keeps its scroll the
+same way when back returns to it from what it opened in its place, such as an edit form. Nothing the trip offers waits
 while the list's step is kept: the phone's "+", the trip menu and choosing logs work as on the
 bare trip. The demo's list has the same step (["Read-only view"](#read-only-view)).
 - The to-do list takes the list's place, at the same width. When the cards come back, after the

@@ -32,6 +32,7 @@ import { DeleteTripDialog, RenameTripDialog } from "./TripDialogs";
 import { TripScreen, type ScreenControls, type TodoInEdit } from "./TripScreen";
 import type { Track } from "./UpdateNotice";
 import { useNameLookup } from "./use-name-lookup";
+import { closesDialogFirst, escape, useTodoAway } from "./use-todo-away";
 
 /** How long the note after a delete stays, as the note after finding names does. */
 const DELETED_NOTE_MS = 5000;
@@ -400,6 +401,19 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
     lookup.lookAgain();
   };
 
+  // The list closed to show a row's log. Its step goes when nothing is left on it, when an import
+  // starts, and when something that is not a layer opens (spec/features/timeline.md, "Layout").
+  const { away, setAway, memory } = useTodoAway(
+    showTodo || todoBehind,
+    todo === 0 || progress !== undefined || addingPlace !== undefined || renamingTrip || renaming !== undefined
+      || confirmDelete || installSteps || outcome !== undefined || historyOutcome !== undefined,
+  );
+  // Also how the list comes back from a log it showed, in the step it kept.
+  const openTodoList = () => {
+    setAway(false);
+    setShowTodo(true);
+  };
+
   const menu = (
     <Menu
       label="Trip menu"
@@ -424,7 +438,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
   const tools = (
     <>
       {todo > 0 && progress === undefined && !choosing && (
-        <button type="button" className="todo-button" disabled={editing || finding} onClick={() => { setShowTodo(true); }}>{`To do · ${String(todo)}`}</button>
+        <button type="button" className="todo-button" disabled={editing || finding} onClick={openTodoList}>{`To do · ${String(todo)}`}</button>
       )}
       <input
         ref={picker}
@@ -482,10 +496,10 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
   const closeLayer = (layer: PageLayer): boolean => {
     switch (layer) {
       case "todo":
-        // A dialog over the list, such as its "Choose a place", closes first, as Escape closes it.
-        // It is placed on the page itself, so it is found as any modal dialog open there.
-        if (document.querySelector("[role='dialog'][aria-modal='true']")) {
-          escape();
+        if (closesDialogFirst()) return false;
+        // Back from a shown log returns to the list, which then needs its step again.
+        if (away) {
+          openTodoList();
           return false;
         }
         setShowTodo(false);
@@ -518,7 +532,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
     // with its step; otherwise the list opens with one of its own.
     onSeeAll: () => {
       closedByBack.current = true;
-      setShowTodo(true);
+      openTodoList();
     },
   };
 
@@ -536,6 +550,14 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
       locations={locations}
       lookup={lookup.status}
       onView={controls.viewRun}
+      memory={memory}
+      picking={controls.picking}
+      onShow={(logId) => {
+        // `locations` is kept, so the list is there at once on the way back.
+        setShowTodo(false);
+        setAway(true);
+        controls.show(logId);
+      }}
       actions={{
         contents,
         controls,
@@ -578,7 +600,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
         panel={panel}
         back={back}
         layers={{
-          below: showTodo || todoBehind ? ["todo"] : [],
+          below: showTodo || todoBehind || away ? ["todo"] : [],
           above: [...clocks ? ["clock" as const] : [], ...sheet ? ["assistant" as const] : []],
           close: closeLayer,
           onBackClosed: () => { closedByBack.current = true; },
@@ -722,11 +744,6 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
       )}
     </>
   );
-}
-
-/** Presses Escape for the back button, so what is open answers it as it answers the key. */
-function escape(): void {
-  document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
 }
 
 /** Presses Escape and says whether that closed what sets `closed` when it closes. */

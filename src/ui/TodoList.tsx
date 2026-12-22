@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { PhotoLocations } from "../platform";
 import { cardTimeRange, countsForNaming, placeChoices, placesOwedLookup, placesToLookUpAgain, timeline, type Log, type LogId, type Photo, type PhotoId, type Place, type PlaceChoice, type PlaceId, type ToFindRow, type TodoReason, type TripContents } from "../domain";
 import type { CameraRow } from "./camera-rows";
@@ -15,6 +15,7 @@ import { ChoosePlace } from "./PlaceDialogs";
 import type { PhotoRun } from "./PhotoViewer";
 import type { ShownPhoto } from "./shown-photos";
 import { leftWords, type TodoLeft } from "./todo-words";
+import type { TodoMemory } from "./use-todo-away";
 import { visitLines } from "./visit-lines";
 import type { ScreenControls } from "./TripScreen";
 
@@ -168,7 +169,7 @@ function todoLeft(logs: readonly Log[], photos: PhotosByLog, toName: ReadonlySet
  * group in time order, and the photos it placed by estimate. With `actions` each row has what to
  * do about it; without, the list is for reading.
  */
-export function TodoList({ tripName, logs, places, toName, toFind, photos, cameraRows, locations, lookup = { kind: "idle" }, actions, onView, onBack }: {
+export function TodoList({ tripName, logs, places, toName, toFind, photos, cameraRows, locations, lookup = { kind: "idle" }, actions, onView, onShow, memory, picking, onBack }: {
   tripName: string;
   logs: Log[];
   places: readonly Place[];
@@ -189,6 +190,15 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
    * focus to the row's photos. Opening photos changes nothing, so the demo's list has it too.
    */
   onView?: ((run: PhotoRun, returnFocus: () => void) => void) | undefined;
+  /**
+   * Closes the list and shows a row's log in the trip. Showing changes nothing, so it is offered
+   * with or without `actions`, and never waits for work running.
+   */
+  onShow: (logId: LogId) => void;
+  /** Where the list was scrolled and the row it was left from, kept while its step is. */
+  memory: { current: TodoMemory };
+  /** A point is being picked for the list: the rows' words wait. */
+  picking: boolean;
   onBack: () => void;
 }) {
   // Days are numbered over the whole trip, so a row says the same day as the timeline.
@@ -222,6 +232,35 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
       })}
     />
   );
+  const groupsBox = useRef<HTMLDivElement>(null);
+  // Back from a shown log, the list is as it was: its scroll, and focus on the words it was left
+  // from, or on the heading when that row has left.
+  useLayoutEffect(() => {
+    const box = groupsBox.current;
+    if (!box) return;
+    box.scrollTop = memory.current.scrollTop;
+    const from = memory.current.row;
+    if (from === undefined) return;
+    memory.current.row = undefined;
+    const target = [...box.querySelectorAll<HTMLElement>("[data-row]")].find((el) => el.dataset.row === from);
+    (target ?? heading.current)?.focus({ preventScroll: true });
+  }, [memory]);
+  /** The button laid over a row's words, which stay text of their own rather than its name. */
+  const showOver = (row: string, logId: LogId, title: string, onMap: boolean) => (
+    <button
+      type="button"
+      className="todo-show"
+      data-row={row}
+      aria-label={`Show ${title} ${onMap ? "on the map" : "in the trip"}`}
+      disabled={picking}
+      onClick={() => {
+        memory.current.row = row;
+        onShow(logId);
+      }}
+    >
+      <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
+    </button>
+  );
   const [placing, setPlacing] = useState<{ id: LogId; row: boolean }>();
   const pick = actions?.controls.pick;
   // Closing the list while picking for it stops the pick.
@@ -247,7 +286,7 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
         <h2 id="todo-title" ref={heading} tabIndex={-1}>To do</h2>
         <p>{`${leftWords(left)} · ${tripName}`}</p>
       </div>
-      <div className="todo-groups">
+      <div ref={groupsBox} className="todo-groups" onScroll={(e) => { memory.current.scrollTop = e.currentTarget.scrollTop; }}>
         {groups.map(({ key, title }) => {
           const inGroup = rows.filter((r) => (key === "estimated" ? estimatedIn(photos[r.log.id] ?? []).length > 0 : onList(r.log) && r.log.todo?.includes(key)));
           if (inGroup.length === 0) return null;
@@ -279,6 +318,7 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
                         {reasons.map((line) => (
                           <span key={line} className="todo-why">{line}</span>
                         ))}
+                        {showOver(`${key}:${log.id}`, log.id, titleOf(log, place), place !== undefined)}
                       </span>
                       {actions && (
                         <span className="todo-actions">
@@ -328,6 +368,7 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
                       <span className="todo-find-name">{row.name}</span>
                       {row.area && <span className="todo-why">{row.area}</span>}
                       <span className="todo-why">No point on the map</span>
+                      {showOver(`find:${row.id}`, row.id, row.name, false)}
                     </span>
                     {actions && (
                       <span className="todo-actions">
@@ -369,6 +410,7 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
                       {/* Shown by its coordinates, as on its card, until it has a name (spec/features/photo-import.md, "After import"). */}
                       <span className="todo-why todo-where">{placeName(place)}</span>
                       <span className="todo-why">{nameStateWords(place, lookup)}</span>
+                      {showOver(`name:${place.id}`, first.log.id, placeName(place), true)}
                     </span>
                     {actions && (
                       <span className="todo-actions">
@@ -399,6 +441,7 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
                     <span className="todo-time">{row.camera}</span>
                     <span className="todo-day">{`${String(row.photos.length)} ${plural(row.photos.length, "photo", "photos")}`}</span>
                     <span className="todo-why">{row.reason}</span>
+                    {row.logId !== undefined && showOver(`camera:${row.camera}`, row.logId, `${row.camera}'s first log`, logs.some((l) => l.id === row.logId && l.placeId !== undefined))}
                   </span>
                   {actions && (
                     <span className="todo-actions">
