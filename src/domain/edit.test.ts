@@ -261,6 +261,35 @@ describe("editLog", () => {
       expect(placeIn(after, "hotel").name).toBeUndefined();
       expect(placeIn(after, "hotel").source).toBe("search");
     });
+
+    // spec/features/timeline.md, "Editing a log", "Help with the name": "A candidate's name saved as
+    // it was chosen also gives the place that candidate's provider identifier, as choosing it on the
+    // to-do list does; a name typed, or changed after choosing, is the user's and leaves the
+    // identifier as Rename does."
+    describe("with a candidate chosen under Nearby places", () => {
+      const known = { ...trip, places: trip.places.map((p) => (p.id === hotel.id ? { ...p, providerId: "osm:N500" } : p)) };
+      // Held in a variable, as the form's draft gives it: the name and the candidate's identifier.
+      const chosen = { name: "Kurama-dera", providerId: "osm:W8001" };
+
+      it("gives the place the candidate's name and identifier", () => {
+        const after = edited("morning", { placeName: chosen }, known);
+        expect(placeIn(after, "hotel")).toEqual({ ...hotel, name: "Kurama-dera", providerId: "osm:W8001" });
+      });
+
+      it("gives an identifier to a place that had none", () => {
+        expect(placeIn(edited("morning", { placeName: chosen }), "hotel").providerId).toBe("osm:W8001");
+      });
+
+      it("gives it to a new place picked on the map", () => {
+        const after = edited("burst", { place: { kind: "point", lat: 34.75, lng: 135.9 }, placeName: chosen });
+        expect(placeIn(after, "new-place-1")).toMatchObject({ name: "Kurama-dera", providerId: "osm:W8001" });
+      });
+
+      it("keeps the place's identifier for a name typed, with no candidate's", () => {
+        const after = edited("morning", { placeName: { name: "Kurama Temple" } }, known);
+        expect(placeIn(after, "hotel")).toMatchObject({ name: "Kurama Temple", providerId: "osm:N500" });
+      });
+    });
   });
 
   describe("description", () => {

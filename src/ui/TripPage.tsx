@@ -569,6 +569,10 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
     />
   ) : undefined;
 
+  // One point, asked as the to-do list asks, with its longer wait (spec/features/map.md, "A service that does not answer").
+  const nearby = async (point: { lat: number; lng: number }, signal: AbortSignal) =>
+    (await services.pointsOfInterest.nearEach([point], { language: services.language }, signal))[0] ?? [];
+
   return (
     <>
       <TripScreen
@@ -584,7 +588,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
           onBackClosed: () => { closedByBack.current = true; },
         }}
         add={add}
-        edit={{ contents, waiting: working || addingPlace !== undefined || finding, onSave: saveEdit, readPhoto: services.readPhoto, makeUrl: (blob) => urls.make(blob), onError, onEditing: setEditing, todo: todoInEdit }}
+        edit={{ contents, waiting: working || addingPlace !== undefined || finding, onSave: saveEdit, readPhoto: services.readPhoto, makeUrl: (blob) => urls.make(blob), onError, onEditing: setEditing, nearby, todo: todoInEdit }}
         rename={{ onRename: setRenaming, waiting: working || finding }}
         merge={{
           contents,

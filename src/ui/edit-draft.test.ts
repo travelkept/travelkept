@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { editLog, type Log, type LogId, type Place, type PlaceId, type TripContents, type TripId, type Zone } from "../domain";
-import { draftPlace, hasChanges, logEditOf, pickedChoice, startDraft, timeIsSet, withPlace, withTimeInputs } from "./edit-draft";
+import { draftPlace, hasChanges, logEditOf, pickedChoice, startDraft, timeIsSet, withCandidate, withPlace, withRenameApplied, withRenameOpen, withTimeInputs } from "./edit-draft";
 
 // What the edit form holds until Save (spec/features/timeline.md, "Editing a log"). How a saved
 // edit changes the trip is tested in the domain; what a user sees is in tests/e2e/both-edit-log.spec.ts.
@@ -152,5 +152,18 @@ describe("a name typed for the place and not confirmed", () => {
   it("is dropped with the place when another place is chosen", () => {
     const moved = withPlace({ ...startDraft(log), boxText: "Longshan", renaming: "x" }, { kind: "existing", id: temple.id });
     expect(moved).toMatchObject({ boxText: "", renaming: undefined });
+  });
+});
+
+// "Help with the name": the identifier goes with a candidate's name as long as it is unchanged.
+describe("a candidate's name applied with OK", () => {
+  const applied = withRenameApplied(withCandidate(withRenameOpen(startDraft(log), "Temple"), { name: "Longshan", tag: "amenity=place_of_worship", distanceMeters: 0, providerId: "osm:W1" }));
+
+  it("keeps its identifier when Rename is opened and confirmed again unchanged", () => {
+    expect(withRenameApplied(withRenameOpen(applied, "Longshan")).placeName).toEqual({ name: "Longshan", providerId: "osm:W1" });
+  });
+
+  it("loses it once the name is changed", () => {
+    expect(withRenameApplied({ ...withRenameOpen(applied, "Longshan"), renaming: "Longshan Temple" }).placeName).toEqual({ name: "Longshan Temple" });
   });
 });

@@ -29,8 +29,12 @@ export function chooseName(candidates: readonly PoiCandidate[]): NameChoice {
   const close = candidates.filter(isCloseEnough);
   const [only] = close;
   if (only && close.length === 1) return { kind: "named", candidate: only };
-  const nearest = [...candidates].sort((a, b) => a.distanceMeters - b.distanceMeters || compare(a.name, b.name));
-  return { kind: "choose", candidates: nearest.slice(0, KEPT) };
+  return { kind: "choose", candidates: nearestCandidates(candidates) };
+}
+
+/** The candidates offered to choose from: the nearest few, nearest first, a tie by name. */
+export function nearestCandidates(candidates: readonly PoiCandidate[]): PoiCandidate[] {
+  return [...candidates].sort((a, b) => a.distanceMeters - b.distanceMeters || compare(a.name, b.name)).slice(0, KEPT);
 }
 
 /** An empty name is no name (spec/trip-format.md, "trip.json"). */

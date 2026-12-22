@@ -689,7 +689,14 @@ textarea.find-box[readonly] { font-family: ui-monospace, monospace; background: 
 .place-name-row .primary { flex: none; min-height: 40px; padding: 0 18px; }
 .todo-box .place-name-row { width: 100%; }
 .todo-box-hint { margin: 0; font-size: 12px; }
-.todo-box-small .secondary { display: inline-flex; align-items: center; min-height: 32px; padding: 4px 12px; font-size: 12px; text-decoration: none; color: inherit; }
+.todo-box-small .secondary, .rename-helper-buttons .secondary { display: inline-flex; align-items: center; min-height: 32px; padding: 4px 12px; font-size: 12px; text-decoration: none; color: inherit; }
+/* The help under Rename's input, its buttons as small as the "To do" box's. */
+.rename-helpers { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.rename-helpers .todo-actions { flex: 0 0 auto; }
+/* An empty status line stays in the page, to be announced when it fills, but takes no gap. */
+.rename-helpers [role="status"]:empty { margin-top: -8px; }
+.rename-looking { display: flex; align-items: center; gap: 8px; }
+.rename-helpers .error-details { align-self: stretch; margin: 0; }
 .todo-box .link-button.todo-box-all { font-size: 12px; font-weight: 400; color: inherit; }
 .todo-box .link-button:disabled { opacity: 0.55; cursor: default; }
 /* Under the box, as quiet as its "See all to do": moving the log is not the to-do item. */

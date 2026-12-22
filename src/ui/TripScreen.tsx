@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
-import { canMerge, countsForNaming, localDate, mergeCheck, mergeLogs, mergeOffered, mergePlaces, mergeSpread, placesOwedLookup, placesToName, routeSegments, timeline, type ImportFrame, type Log, type LogEdit, type LogId, type MapView, type Place, type PlaceId, type TripContents } from "../domain";
+import { canMerge, countsForNaming, localDate, mergeCheck, mergeLogs, mergeOffered, mergePlaces, mergeSpread, placesOwedLookup, placesToName, routeSegments, timeline, type ImportFrame, type Log, type LogEdit, type LogId, type MapView, type Place, type PlaceId, type TripContents, type PoiCandidate } from "../domain";
 import type { ReadPhoto } from "../providers";
 import { DesktopCard, LargePhoto } from "./DesktopCard";
 import type { DroppedItem } from "./dropped-files";
@@ -109,6 +109,8 @@ export interface EditActions {
   onError: (report: ErrorReport) => void;
   /** Told when a form opens or closes, so the page can make what must wait wait. */
   onEditing: (editing: boolean) => void;
+  /** What is near a point, for "Nearby places" in the form. */
+  nearby: (point: { lat: number; lng: number }, signal: AbortSignal) => Promise<PoiCandidate[]>;
   /** What the form's "To do" box does; absent where nothing can be saved or looked up. */
   todo?: TodoInEdit | undefined;
 }
@@ -747,6 +749,7 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
       onPick={canPick ? pickForForm : undefined}
       moveTargets={moveTargets}
       reader={{ read: edit.readPhoto, makeUrl: edit.makeUrl, onError: edit.onError }}
+      nearby={edit.nearby}
       actions={isList ? { saving, canSave, onSave: () => { void save(); } } : undefined}
       todoBox={boxPlace && edit.todo && {
         place: boxPlace,
