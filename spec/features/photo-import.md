@@ -115,11 +115,12 @@ point with an address is the fallback, not the goal.
   place already in the trip, the visit's log points at that place. Two visits to the same hotel
   share its place.
 - **Otherwise a new place**, marked as inferred so the user can tell it from a place they chose.
-  Once the import is saved, the points-of-interest service is asked, one new place at a time, for
+  Once the import is saved, the points-of-interest service is asked, for each new place, for
   named points of interest near the place's point, such as sights, restaurants, shops and
   stations ([map.md](map.md), "Map provider"). A candidate's distance is from the place's point to
   the nearest edge of the point of interest, and zero when the point lies inside its area, such as
-  a temple's grounds. Candidates are looked for within 75 m. What the app learns is saved as a
+  a temple's grounds, as nearly as the service can tell ([map.md](map.md), "Points of interest
+  need no key"). Candidates are looked for within 75 m. What the app learns is saved as a
   second change, so an import cut short while names are looked up is kept, its places unnamed.
   - When exactly one candidate is within 30 m, it is clearly the likely one and the place takes its
     name (a first rule, [open-questions.md](../open-questions.md), "When one nearby candidate is
@@ -134,8 +135,8 @@ point with an address is the fallback, not the goal.
     list to be named, looked up again by the app, named by typing or asked about with an assistant ("Dealing with
     the to-do list"). Points of interest are thin in some regions, mainland China among them, so
     this is common there.
-  - Names are in the device's language when the data has a name in it, otherwise the place's own
-    name, as the map's labels are ([map.md](map.md), "Labels in the device's language").
+  - Names are in the device's language when the data has a name in it and the service offers that
+    language, otherwise the place's own name ([map.md](map.md), "Points of interest need no key").
   - Each ask is given up on after about 8 seconds, as any ask of a service is, since the summary
     waits for it; the places left are owed a lookup, which the to-do list makes with a longer
     wait ([map.md](map.md), "A service that does not answer").
@@ -527,17 +528,17 @@ in maps" ("Name places"), which only opens a link and changes nothing in the tri
     - The choice is about the place, not its photos: photos that come to it later, from an
       import, a merge of logs or a log moved there, stay off the list with it, and an import does
       not ask about it again.
-    - Naming the place, however it is named, ends the choice: "Rename <place>" in a log's edit form
-      or on the pin card, or, once put back, a candidate or "Type a name". A name cleared later puts
+    - Naming the place, however it is named, ends the choice: Rename or "Type a name" in a log's edit form,
+      Rename on the pin card, or, once put back, a candidate or "Type a name". A name cleared later puts
       the place back on the list, as any cleared name does, since naming dropped the choice. The edit form's "To do" box also offers "No name needed" for
       its place, and, for a place marked so, a way back ("In the edit form").
     - The read-only view and the demo do not offer it, and it waits while the trip has work
       running, as the row's other buttons do.
-  - "Type a name" opens, in the list's place, the edit form of the row's first visit, where "Rename
-    <place>" names it ([timeline.md](timeline.md), "Editing a log").
+  - "Type a name" opens, in the list's place, the edit form of the row's first visit, where the "To do" box's own "Type a
+    name", or the place's Rename when the log has a title of its own, names it ([timeline.md](timeline.md), "Editing a log").
   - **In the edit form** (the user's decision, December 2026, from a prototype). The edit form of
-    a log that counts for a row of this group shows the row's state in a "To do" box under the
-    place, so a place can be named from the log as well as from the list, or marked "No name
+    a log that counts for a row of this group shows the row's state in a "To do" box in the
+    place field's place, so a place can be named from the log as well as from the list, or marked "No name
     needed"; for a place marked "No name needed" the box says so, with "Undo"
     ([timeline.md](timeline.md), "Editing a log").
   - "Open in maps", beside "Type a name" on every row, with candidates or without, opens the

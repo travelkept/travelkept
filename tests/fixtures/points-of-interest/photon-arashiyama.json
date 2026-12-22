@@ -1,0 +1,239 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          135.678,
+          35.0171619
+        ]
+      },
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 1001,
+        "osm_key": "railway",
+        "osm_value": "station",
+        "type": "house",
+        "name": "Arashiyama Station",
+        "country": "日本",
+        "countrycode": "JP",
+        "state": "京都府",
+        "city": "京都市",
+        "district": "Ukyo Ward"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          135.6783,
+          35.017
+        ]
+      },
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 1002,
+        "osm_key": "amenity",
+        "osm_value": "cafe",
+        "type": "house",
+        "name": "% Arabica Kyoto Arashiyama",
+        "country": "日本",
+        "countrycode": "JP",
+        "state": "京都府",
+        "city": "京都市",
+        "district": "Ukyo Ward"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          135.67805,
+          35.01702
+        ]
+      },
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 1004,
+        "osm_key": "amenity",
+        "osm_value": "vending_machine",
+        "type": "house",
+        "country": "日本",
+        "countrycode": "JP",
+        "state": "京都府",
+        "city": "京都市"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          135.6782416,
+          35.017
+        ]
+      },
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 1002,
+        "osm_key": "amenity",
+        "osm_value": "cafe",
+        "type": "house",
+        "name": "% Arabica Kyoto Arashiyama",
+        "country": "日本",
+        "countrycode": "JP",
+        "state": "京都府",
+        "city": "京都市",
+        "district": "Ukyo Ward"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          135.678,
+          35.0170899
+        ]
+      },
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 1005,
+        "osm_key": "place",
+        "osm_value": "house",
+        "type": "house",
+        "name": "Arashiyama Ekimae Building",
+        "housenumber": "1-2",
+        "country": "日本",
+        "countrycode": "JP",
+        "state": "京都府",
+        "city": "京都市"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          135.6779,
+          35.0172
+        ]
+      },
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 1006,
+        "osm_key": "railway",
+        "osm_value": "halt",
+        "type": "house",
+        "name": "Arashiyama Temporary Halt",
+        "country": "日本",
+        "countrycode": "JP",
+        "state": "京都府",
+        "city": "京都市"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          135.6773411,
+          35.017
+        ]
+      },
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 1003,
+        "osm_key": "shop",
+        "osm_value": "convenience",
+        "type": "house",
+        "name": "ローソン 嵐山駅前店",
+        "country": "日本",
+        "countrycode": "JP",
+        "state": "京都府",
+        "city": "京都市"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          135.678,
+          35.0161906
+        ]
+      },
+      "properties": {
+        "osm_type": "W",
+        "osm_id": 2001,
+        "osm_key": "leisure",
+        "osm_value": "park",
+        "type": "street",
+        "name": "Arashiyama Park",
+        "extent": [
+          135.677451,
+          35.0166403,
+          135.678549,
+          35.015741
+        ],
+        "country": "日本",
+        "countrycode": "JP",
+        "state": "京都府",
+        "city": "京都市"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          135.677,
+          35.0162
+        ]
+      },
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 1007,
+        "osm_key": "tourism",
+        "osm_value": "attraction",
+        "type": "house",
+        "name": "Togetsukyo Bridge View",
+        "country": "日本",
+        "countrycode": "JP",
+        "state": "京都府",
+        "city": "京都市"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          135.6,
+          35.05
+        ]
+      },
+      "properties": {
+        "osm_type": "R",
+        "osm_id": 3001,
+        "osm_key": "boundary",
+        "osm_value": "administrative",
+        "type": "district",
+        "name": "Ukyo Ward",
+        "extent": [
+          135.55,
+          35.2,
+          135.75,
+          34.98
+        ],
+        "country": "Japan",
+        "countrycode": "JP",
+        "city": "Kyoto"
+      }
+    }
+  ]
+}

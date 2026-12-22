@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { logById, mainPhoto, storeTrip, viewer, type StoredTripJson } from "./card-helpers";
 import {
   backToTrip, choice, dateField, editTrip, moveButton, moveDialog, noPlace, onPhone, openEdit, openEditTrip, openTodo, photoToggle, pickBar, pickPoint,
-  placeButton, save, saveButton, savedLog, surface, timeField, todoButton, todoHeading, type EditLog, type EditTrip,
+  formPlace, placeButton, save, saveButton, savedLog, surface, timeField, todoButton, todoHeading, type EditLog, type EditTrip,
 } from "./edit-helpers";
 import { savedTrip } from "./import-helpers";
 import { bareMapPoint, mapArea } from "./map-helpers";
@@ -200,7 +200,7 @@ test("gives a log at an unnamed point a title of its own, shown alone in place o
   // The form keeps the place in Place; clearing the title gives the log its coordinates back.
   const again = await openForm(page, "ride", "捷運上");
   await expect(titleField(again)).toHaveValue("捷運上");
-  await expect(placeButton(again)).toContainText(metroName);
+  await expect(formPlace(again)).toContainText(metroName);
   await titleField(again).fill("");
   // With the title cleared, the heading is what the log will be called: its place's coordinates.
   const heading = onPhone() ? page.getByRole("dialog").getByRole("heading", { level: 2 }) : card(page, "ride").locator(".card-title");
@@ -223,7 +223,7 @@ test("the title's placeholder follows a place chosen or picked in the form", asy
 
   await placeButton(form).click();
   await choice(page, "The Bund").click();
-  await expect(placeButton(form)).toContainText("The Bund");
+  await expect(formPlace(form)).toContainText("The Bund");
   await expect(titleField(form)).toHaveAttribute("placeholder", "The Bund");
 
   await placeButton(form).click();
@@ -232,8 +232,8 @@ test("the title's placeholder follows a place chosen or picked in the form", asy
   await expect(pickBar(page)).toBeVisible();
   await tapAt(page, await bareMapPoint(page));
   await expect(pickBar(page)).toHaveCount(0);
-  await expect(placeButton(form)).toContainText(coordinates);
-  const picked = /-?\d{1,2}\.\d{3}, -?\d{1,3}\.\d{3}/.exec((await placeButton(form).textContent()) ?? "")?.[0];
+  await expect(formPlace(form)).toContainText(coordinates);
+  const picked = /-?\d{1,2}\.\d{3}, -?\d{1,3}\.\d{3}/.exec((await formPlace(form).textContent()) ?? "")?.[0];
   expect(picked).toBeDefined();
   await expect(titleField(form)).toHaveAttribute("placeholder", picked ?? "");
   // A title typed is no change to the place: the placeholder is only a hint.

@@ -7,10 +7,10 @@ import { errorReport, type ErrorReport } from "./ErrorNotice";
 import { removeNote } from "./delete-words";
 import { formatTime } from "./format";
 import type { Card } from "./log-parts";
-import { ChoosePlace, MovePhotos, RenamePlace, type MoveTarget } from "./PlaceDialogs";
+import { ChoosePlace, MovePhotos, type MoveTarget } from "./PlaceDialogs";
 import { TodoBox, type TodoBoxProps } from "./TodoBox";
 
-type Dialogs = "place" | "rename" | "move" | undefined;
+type Dialogs = "place" | "move" | undefined;
 
 /**
  * The one form a log is edited in (spec/features/timeline.md, "Editing a log"): time, place,
@@ -35,7 +35,7 @@ export function LogEditForm({ card, contents, draft, update, picking, asking, sa
   /** How files chosen for "Add photo" are read, and where one that cannot be is reported. */
   reader: { read: (file: File) => Promise<ReadPhoto>; makeUrl: (blob: Blob) => string; onError: (report: ErrorReport) => void };
   /** The place's "To do" box under it; undefined for a log whose place is not waiting for a name (spec/features/timeline.md, "Editing a log"). */
-  todoBox: TodoBoxProps | undefined;
+  todoBox: Omit<TodoBoxProps, "logs" | "text" | "onText" | "onOk"> | undefined;
   /** "Merge with…" at the foot; undefined for a log that cannot be merged (spec/features/timeline.md, "Merging logs"). */
   merge: { waiting: boolean; changed: boolean; onMerge: () => void } | undefined;
   /** "Delete log" at the foot; undefined where deleting is not offered (the read-only view). */
@@ -51,15 +51,22 @@ export function LogEditForm({ card, contents, draft, update, picking, asking, sa
   const [selected, setSelected] = useState<ReadonlySet<PhotoId>>(new Set());
   const [titleId, dateId, timeId, descriptionId] = [useId(), useId(), useId(), useId()];
   const picker = useRef<HTMLInputElement>(null);
+  const renaming = draft.renaming !== undefined;
+  const placeLabelId = useId();
+  const logsWords = (n: number) => `${String(n)} ${n === 1 ? "log" : "logs"}`;
 
-  // Escape closes the form's own dialog first, which closes itself; with none open it cancels.
+  // Escape closes the form's own dialog first, which closes itself, then Rename's open input,
+  // dropping what was typed; with none open it cancels.
   // Listened for before the browser paints, so a back pressed as soon as the form shows, as when it
   // has just moved into a phone's sheet, finds it listening (spec/features/timeline.md, "Editing a log").
   useLayoutEffect(() => {
-    const cancel = (e: KeyboardEvent) => { if (e.key === "Escape" && dialog === undefined && !picking && !asking && !saving) onEscape(); };
+    const cancel = (e: KeyboardEvent) => { if (e.key !== "Escape" || dialog !== undefined || picking || asking || saving) return;
+      if (renaming) update((d) => ({ ...d, renaming: undefined }));
+      else onEscape();
+    };
     document.addEventListener("keydown", cancel);
     return () => { document.removeEventListener("keydown", cancel); };
-  }, [dialog, picking, asking, saving, onEscape]);
+  }, [dialog, picking, asking, saving, renaming, update, onEscape]);
 
   const place = draftPlace(draft, log, contents);
   // `kept` are the photos still in the log once its moves are made, those marked to be removed
@@ -136,23 +143,41 @@ export function LogEditForm({ card, contents, draft, update, picking, asking, sa
         )}
       </div>
 
-      <div className="field">
-        <span className="field-label">Place</span>
-        <button type="button" className="place-button" onClick={() => { setDialog("place"); }}>
-          <span className="place-text">
-            <span className="place-name">{place.name ?? place.toFind?.name ?? "No place"}</span>
-            {place.toFind && <span className="no-point">No point on the map</span>}
-          </span>{" "}
-          <span className="place-change">Change</span>
-        </button>
-        {place.name !== undefined && (
-          <p className="field-note">
-            <button type="button" className="link-button" onClick={() => { setDialog("rename"); }}>{`Rename ${place.name}`}</button>
-            {" (renames it in every log there)"}
-          </p>
-        )}
-        {todoBox && <TodoBox {...todoBox} />}
-      </div>
+      {todoBox ? (
+        <div className="field">
+          <TodoBox
+            {...todoBox}
+            logs={place.logs}
+            text={draft.boxText}
+            onText={(boxText) => { update((d) => ({ ...d, boxText })); }}
+            onOk={() => { update((d) => ({ ...d, placeName: { name: d.boxText.trim() || undefined }, boxText: "" })); }}
+          />
+          <button type="button" className="link-button place-move-quiet" onClick={() => { setDialog("place"); }}>Move to another place</button>
+        </div>
+      ) : (
+        <div className="field" role="group" aria-labelledby={placeLabelId}>
+          <span className="field-label" id={placeLabelId}>Place</span>
+          <div className="place-line">
+            <span className="place-text">
+              <span className="place-name">{place.name ?? place.toFind?.name ?? "No place"}</span>
+              {place.toFind && <span className="no-point">No point on the map</span>}
+            </span>
+            {place.name !== undefined && (
+              <button type="button" className="secondary place-action" onClick={() => { update((d) => ({ ...d, renaming: place.own ?? "" })); }}>Rename</button>
+            )}
+            <button type="button" className="secondary place-action" onClick={() => { setDialog("place"); }}>Move</button>
+          </div>
+          {draft.renaming !== undefined && (
+            <div className="place-rename">
+              <div className="place-name-row">
+                <input type="text" aria-label="Name" autoFocus value={draft.renaming} placeholder="Unnamed, shown by its coordinates" onChange={(e) => { const renaming = e.target.value; update((d) => ({ ...d, renaming })); }} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); update((d) => ({ ...d, placeName: { name: d.renaming?.trim() || undefined }, renaming: undefined })); } }} />
+                <button type="button" className="primary" onClick={() => { update((d) => ({ ...d, placeName: { name: d.renaming?.trim() || undefined }, renaming: undefined })); }}>OK</button>
+              </div>
+              <p className="field-note">{`Renames it in every log there (${logsWords(place.logs)})`}</p>
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="field">
         <label className="field-label" htmlFor={descriptionId}>Description</label>
@@ -274,17 +299,6 @@ export function LogEditForm({ card, contents, draft, update, picking, asking, sa
             setDialog(undefined);
           }}
           onPick={onPick && (() => { setDialog(undefined); onPick(); })}
-          onClose={() => { setDialog(undefined); }}
-        />
-      )}
-      {dialog === "rename" && (
-        <RenamePlace
-          name={place.own ?? ""}
-          logs={place.logs}
-          onRename={(name) => {
-            update((d) => ({ ...d, placeName: { name } }));
-            setDialog(undefined);
-          }}
           onClose={() => { setDialog(undefined); }}
         />
       )}

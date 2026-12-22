@@ -8,6 +8,7 @@ const WORDS: Record<string, string> = {
   "amenity=cafe": "Café",
   "railway=station": "Station",
   "public_transport=station": "Station",
+  "building=train_station": "Station",
 };
 
 export function poiKind(tag: string): string {

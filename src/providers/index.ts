@@ -8,3 +8,4 @@ export { fakePointsOfInterest, MANY_TIMEOUT_MS, overpass, type PointsOfInterest 
 export { photoWorkers, type WorkerLike } from "./photo-workers";
 export { readLocationHistory } from "./location-history";
 export { heicExif } from "./heic";
+export { firstThenFallback, photonPointsOfInterest } from "./photon-poi";

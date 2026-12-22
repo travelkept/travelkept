@@ -242,7 +242,12 @@ log is split by moving its later photos to a new log.
   coordinates places it, on Save, where the photos and logs around that time agree, marked
   estimated, as an import places a photo with no coordinates; otherwise it stays with no place
   ([photo-import.md](photo-import.md), "A time the user sets on a log with no place").
-- **Place**: the place's name, the name to find with "No point on the map", or "No place", with Change. Change offers "Pick a point on the map"
+- **Place** (the user's decision, December 2026, from a prototype: "Change" beside "Rename"
+  read as two ways of naming the place, and naming an unnamed place was the to-do item shown
+  twice): the place's name or coordinates, the name to find with "No point on the map", or "No
+  place", with **Rename** and **Move** beside it, Rename only for a place on the map. While the
+  form shows the "To do" box, the box is shown in the field's place, and Move is a quiet link
+  "Move to another place" under it. Move offers "Pick a point on the map"
   and the trip's places that have a log, those visited nearest in time to this log first, each
   with how many logs it has, the current one marked. Removing a log's place is not offered. A point
   is picked as in "Add a place" ([map.md](map.md), "Adding a place on the map"): only on the drawn
@@ -252,41 +257,58 @@ log is split by moving its later photos to a new log.
   steps away is made with "Add a place". Otherwise the point is a new hand-placed place, unnamed,
   showing its coordinates until named. It is made only when the form is saved. On a phone the sheet hides while a point is being
   picked and comes back with the form as it was.
-- **Renaming the place**: "Rename <place>" under the place renames it in every log there, and says
-  how many logs that is. In the form it applies on Save.
-- **To do** (the user's decision, December 2026, from a prototype): under the place and its
-  Rename link, a box in the orange of the to-do list's status line, shown while the log, as
-  saved, has no title of its own and holds photos at a place on "Name places"
+- **Renaming the place**: Rename opens a text input under the field, holding the place's own name
+  as the form has it, so a name given earlier in the form (empty for an unnamed one), with OK and the hint "Renames it in every log there (3 logs)", the
+  number being how many logs that is ("1 log" for one). OK, or Enter, puts the name in the form
+  and closes the input; like the form's other changes, the rename applies on Save, in every log
+  at the place, and Cancel undoes it. An empty name leaves the place unnamed, shown by its
+  coordinates. Escape, or back, closes an open input first, dropping what was typed, as it closes
+  the form's own dialog. A name typed in an open input but not confirmed with OK is not lost to
+  Save: Save applies it as OK would.
+- **To do** (the user's decisions, December 2026, from prototypes): a box in the orange of the
+  to-do list's status line, in place of the place field, shown while the log, as saved, has no
+  title of its own and holds photos at a place on "Name places"
   ([photo-import.md](photo-import.md), "Name places"), and the form has neither changed the
-  log's place nor renamed it. It holds:
+  log's place nor renamed it. It holds, in order:
+  - the header "Name this place · 40.009, 116.463", with the place's coordinates, in capitals as
+    the box's titles are;
   - the place's state in the words of its row in the list: "Several places nearby", or "A place
     nearby, not close enough to be sure", with the candidates as buttons; "No nearby place
     found"; or, while a lookup is owed, what looking up says about it ("Looking up", "Waiting",
     "Waiting for network"). Choosing a candidate names the place at once, as in the list, apart
     from the form's Save and Cancel: the box goes, and the place shows its new name;
-  - "Look up again", which asks about this one place as the list's "Look up again" asks about
-    all of them, shown when the list's own would be (no place on the list is owed a lookup, so
-    none is on its way) and this place has no candidates; "Open in maps", as on the row; and "No
-    name needed", as on the row, which saves at once, apart from the form's Save and Cancel, and
-    leaves the box in its next state, below, with no note on the trip page;
+  - a text input "Type a name" with OK, and under it the hint "Names it in every log there (3
+    logs)", counted as Rename's. OK, or Enter, names the place as Rename does: in the form,
+    applied on Save, undone by Cancel. The box then goes, as the form has renamed the place, and
+    stays gone even if Rename then empties the name; the field shows the typed name with Rename
+    and Move. OK waits while nothing but spaces is typed. A name typed and not confirmed is one of
+    the form's changes: Save applies it as OK would, and back asks about it. Escape there cancels
+    the form, as it does from any of the form's fields. Typed text goes with the box: once a
+    candidate chosen, or a lookup, names the place, Save keeps that name;
+  - a row of smaller buttons: "Open in maps", as on the row; "Look up again", which asks about
+    this one place as the list's "Look up again" asks about all of them, shown when the list's own
+    would be (no place on the list is owed a lookup, so none is on its way) and this place has no
+    candidates; and "No name needed", as on the row, which saves at once, apart from the form's
+    Save and Cancel, and leaves the box in its marked state, below, with no note on the trip page;
   - for a log at a place the user marked "No name needed" ([photo-import.md](photo-import.md),
-    "No name needed"), and otherwise shown as above, the box says "No name needed" with "Undo"
-    and holds nothing else but "See all to do (N)": no candidates, "Look up again" or "Open in
-    maps". Undo puts the place back on the list at once, with its candidates, and the box shows
-    its state on the list again; unlike the note's Undo, a place put back this way is owed no
-    lookup, as a place answered with nothing found is;
-  - at its foot, "See all to do (N)", N being the trip page's to-do count, which closes the form
-    and opens the to-do list. A form with changes first asks "Discard your changes?", as back
-    does: Discard closes it and opens the list, Keep editing stays. It waits only while the form
-    saves, as the trip page's "To do" waits for no other work. Closing the form this way, like
-    any way other than back, takes the list's step with it when the form was opened from the
-    list ("Layout"), and the list it opens has a step of its own, so one back from it shows the
-    map.
+    "No name needed"), and otherwise shown as above, the box keeps its header, "Type a name" with
+    OK and its hint, and "See all to do (N)", but has no state line, candidates, "Look up again"
+    or "Open in maps": its row of smaller buttons holds only "No name needed · Undo" (the user's
+    decision, December 2026, from a prototype). Undo puts the place back on the list at once, with
+    its candidates, and the box shows its state on the list again; unlike the note's Undo, a place
+    put back this way is owed no lookup, as a place answered with nothing found is. A name given
+    there names the place, which ends the choice;
+  - at its foot, a quiet link "See all to do (N)", N being the trip page's to-do count, which
+    closes the form and opens the to-do list. A form with changes first asks "Discard your
+    changes?", as back does: Discard closes it and opens the list, Keep editing stays. It waits
+    only while the form saves, as the trip page's "To do" waits for no other work. Closing the
+    form this way, like any way other than back, takes the list's step with it when the form was
+    opened from the list ("Layout"), and the list it opens has a step of its own, so one back
+    from it shows the map.
 
-  It offers no "Type a name": the form's Rename does that. The read-only view and the demo have
-  no form, so no box; its candidates and "Look up again" wait while the trip has work running.
-  A candidate's name, "No name needed" and its "Undo" are not among the form's changes: Cancel
-  keeps them and back does not ask about them.
+  The read-only view and the demo have no form, so no box; its candidates and "Look up again"
+  wait while the trip has work running. A candidate's name, "No name needed" and its "Undo"
+  are not among the form's changes: Cancel keeps them and back does not ask about them.
 - **Description**: a text area.
 - **Photos**: the log's photos with their times. Tapping selects them, several at once. "Move to…"
   offers "A new log" at the same place and the logs nearest in time to this one; the moved photos
