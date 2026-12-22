@@ -258,7 +258,7 @@ that searches the web (the user's decisions on the prototype, December 2026).
   both ([concepts.md](../concepts.md), "Invariants").
 - The log's card and sheet show the name to find where a place's name would be, with "No point on
   the map"; it has no pin, and a day heading's places do not count it. The edit form's Place shows
-  the same and Change works as for any log: giving the log a place, by any means, drops its place
+  the same and Move works as for any log: giving the log a place, by any means, drops its place
   to find ([timeline.md](timeline.md), "Editing a log"). Correcting a place to find's name or
   dropping it is for later ([open-questions.md](../open-questions.md), "Correcting a place to
   find").

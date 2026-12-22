@@ -1,4 +1,5 @@
 import type { Place } from "../domain";
+import { coordinates } from "./edit-draft";
 import { CandidateChips } from "./CandidateChips";
 import type { LookupStatus } from "./lookup-schedule";
 import { nameStateWords } from "./name-state";
@@ -15,6 +16,13 @@ export interface TodoBoxProps {
   saving: boolean;
   /** Whether the list's own "Look up again" would be offered, and this place has no candidates. */
   canLookUpAgain: boolean;
+  /** How many logs naming the place here names. */
+  logs: number;
+  /** The "Type a name" input's text, which the form's draft keeps. */
+  text: string;
+  onText: (text: string) => void;
+  /** OK, or Enter: names the place in the form. */
+  onOk: () => void;
   onName: (providerId: string) => void;
   onLookUp: () => void;
   /** Says the place needs no name. */
@@ -25,34 +33,47 @@ export interface TodoBoxProps {
 }
 
 /**
- * Where a log's place stands on the to-do list, in the log's edit form, so the place can be named
- * from the log (spec/features/timeline.md, "Editing a log", "To do"): the row's words, its
- * candidates, "Look up again", "Open in maps" and "No name needed", and the way to the whole list.
- * No "Type a name": the form's Rename does that. A place marked "No name needed" shows only that
- * and its "Undo".
+/**
+ * Where a log's place stands on the to-do list, shown in the log's edit form in place of the place
+ * field, so the place can be named from the log (spec/features/timeline.md, "Editing a log",
+ * "To do"): the row's words and candidates, "Type a name", a row of smaller buttons ("Open in
+ * maps", "Look up again", "No name needed"), and the way to the whole list. A place marked "No
+ * name needed" keeps "Type a name", and its row holds only that mark and its "Undo".
  */
-export function TodoBox({ place, lookup, count, working, saving, canLookUpAgain, onName, onLookUp, onNoNameNeeded, onUndoNoName, onSeeAll }: TodoBoxProps) {
+export function TodoBox({ place, lookup, count, working, saving, canLookUpAgain, logs, text, onText, onOk, onName, onLookUp, onNoNameNeeded, onUndoNoName, onSeeAll }: TodoBoxProps) {
+  const blank = text.trim() === "";
   const marked = place.noNameNeeded === true;
   return (
     <section className="todo-box" aria-label="To do">
-      <span className="todo-box-title" aria-hidden="true">To do</span>
-      {marked ? (
-        <p className="todo-box-state">
-          {"No name needed · "}
-          <button type="button" className="link-button" disabled={working} onClick={onUndoNoName}>Undo</button>
-        </p>
-      ) : (
+      <span className="todo-box-title">{`Name this place · ${coordinates(place.lat, place.lng)}`}</span>
+      {!marked && (
         <>
           <p className="todo-box-state">{nameStateWords(place, lookup)}</p>
           <div className="todo-actions">
             <CandidateChips candidates={place.candidates ?? []} disabled={working} onChoose={onName} />
-            {canLookUpAgain && <button type="button" className="secondary" disabled={working} onClick={onLookUp}>Look up again</button>}
-            <OpenInMaps point={place} className="secondary" />
-            <button type="button" className="link-button" disabled={working} onClick={onNoNameNeeded}>No name needed</button>
           </div>
         </>
       )}
-      <button type="button" className="secondary todo-box-all" disabled={saving} onClick={onSeeAll}>{`See all to do (${String(count)})`}</button>
+      <div className="place-name-row">
+        <input type="text" aria-label="Type a name" value={text} placeholder="Type a name" onChange={(e) => { onText(e.target.value); }} onKeyDown={(e) => { if (e.key === "Enter" && !blank) onOk(); }} />
+        <button type="button" className="primary" disabled={blank} onClick={onOk}>OK</button>
+      </div>
+      <p className="todo-box-hint">{`Names it in every log there (${String(logs)} ${logs === 1 ? "log" : "logs"})`}</p>
+      <div className="todo-actions todo-box-small">
+        {marked ? (
+          <p className="todo-box-state">
+            {"No name needed · "}
+            <button type="button" className="link-button" disabled={working} onClick={onUndoNoName}>Undo</button>
+          </p>
+        ) : (
+          <>
+            <OpenInMaps point={place} className="secondary" />
+            {canLookUpAgain && <button type="button" className="secondary" disabled={working} onClick={onLookUp}>Look up again</button>}
+            <button type="button" className="secondary" disabled={working} onClick={onNoNameNeeded}>No name needed</button>
+          </>
+        )}
+      </div>
+      <button type="button" className="link-button todo-box-all" disabled={saving} onClick={onSeeAll}>{`See all to do (${String(count)})`}</button>
     </section>
   );
 }

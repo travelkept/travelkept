@@ -527,17 +527,17 @@ in maps" ("Name places"), which only opens a link and changes nothing in the tri
     - The choice is about the place, not its photos: photos that come to it later, from an
       import, a merge of logs or a log moved there, stay off the list with it, and an import does
       not ask about it again.
-    - Naming the place, however it is named, ends the choice: "Rename <place>" in a log's edit form
-      or on the pin card, or, once put back, a candidate or "Type a name". A name cleared later puts
+    - Naming the place, however it is named, ends the choice: Rename or "Type a name" in a log's edit form,
+      Rename on the pin card, or, once put back, a candidate or "Type a name". A name cleared later puts
       the place back on the list, as any cleared name does, since naming dropped the choice. The edit form's "To do" box also offers "No name needed" for
       its place, and, for a place marked so, a way back ("In the edit form").
     - The read-only view and the demo do not offer it, and it waits while the trip has work
       running, as the row's other buttons do.
-  - "Type a name" opens, in the list's place, the edit form of the row's first visit, where "Rename
-    <place>" names it ([timeline.md](timeline.md), "Editing a log").
+  - "Type a name" opens, in the list's place, the edit form of the row's first visit, where the "To do" box's own "Type a
+    name", or the place's Rename when the log has a title of its own, names it ([timeline.md](timeline.md), "Editing a log").
   - **In the edit form** (the user's decision, December 2026, from a prototype). The edit form of
-    a log that counts for a row of this group shows the row's state in a "To do" box under the
-    place, so a place can be named from the log as well as from the list, or marked "No name
+    a log that counts for a row of this group shows the row's state in a "To do" box in the
+    place field's place, so a place can be named from the log as well as from the list, or marked "No name
     needed"; for a place marked "No name needed" the box says so, with "Undo"
     ([timeline.md](timeline.md), "Editing a log").
   - "Open in maps", beside "Type a name" on every row, with candidates or without, opens the

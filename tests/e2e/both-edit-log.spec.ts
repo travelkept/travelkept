@@ -4,7 +4,7 @@ import { logById, storeTrip, type StoredTripJson } from "./card-helpers";
 import { dragEvent, dragOver, dropOverlay, filesToDrop } from "./drop-helpers";
 import {
   cancelButton, choice, choices, chooser, dateField, descriptionField, editButton, editTrip, firstPhotoTime, followsHint, isMarkedCurrent, onPhone, openEdit, openEditTrip,
-  pickBar, pickCancel, pickPoint, photoToggle, photoToggles, placeButton, renameButton, renameStep, renameTo, save, saveButton, saved, savedLog, savedPhoto, setHint, shot, surface,
+  pickBar, pickCancel, pickPoint, photoToggle, photoToggles, formPlace, placeButton, renameButton, renameHint, renameInForm, renameInput, okButton, save, saveButton, saved, savedLog, savedPhoto, setHint, shot, surface,
   timeField, todoButton, utc, withLogs, moveButton, moveDialog, openTodo, type EditTrip,
 } from "./edit-helpers";
 import { chooseImport, expectAddingWaits, fixturePaths, holdReads, installReadGate, releaseReads } from "./import-helpers";
@@ -29,8 +29,9 @@ test("opens one form for a log: its time, place, description and photos, with Sa
   await expect(timeField(form)).toHaveValue("10:00");
   await expect(form).toContainText(followsHint);
   await expect(firstPhotoTime(form)).toHaveCount(0);
-  await expect(placeButton(form)).toContainText("Temple");
-  await expect(renameButton(form, "Temple")).toBeVisible();
+  await expect(formPlace(form)).toContainText("Temple");
+  await expect(renameButton(form)).toBeVisible();
+  await expect(placeButton(form)).toHaveText("Move");
   await expect(descriptionField(form)).toHaveValue("");
   await expect(photoToggles(form)).toHaveCount(3);
   await expect(cancelButton(form)).toBeVisible();
@@ -158,13 +159,13 @@ test("Cancel undoes everything in the form: time, place, description, a move and
   await placeButton(form).click();
   await choice(page, "Garden").click();
   await expect(chooser(page)).toHaveCount(0);
-  await expect(placeButton(form)).toContainText("Garden");
+  await expect(formPlace(form)).toContainText("Garden");
   await photoToggle(form, "10:20").click();
   await moveButton(form).click();
   await moveDialog(page, 1).getByRole("button", { name: /^A new log at Garden/ }).click();
   await expect(photoToggles(form)).toHaveCount(2);
-  await renameButton(form, "Garden").click();
-  await renameTo(page, "Botanical Garden");
+  await renameInForm(form, "Botanical Garden");
+  await expect(formPlace(form)).toContainText("Botanical Garden");
 
   await cancelButton(form).click();
   await expect(saveButton(form)).toHaveCount(0);
@@ -197,13 +198,15 @@ test("Escape closes the form's dialog first, then cancels the form", async ({ pa
   expect(await saved(page)).toEqual(editTrip);
 });
 
-test("Change offers the places that have a log, nearest in time first, with their number of logs", async ({ page }) => {
+test("Move offers the places that have a log, nearest in time first, with their number of logs", async ({ page }) => {
   await openEditTrip(page);
   // burst is at 15:00: the Garden was visited at 12:00 and 18:00 (3 hours off), the Temple at 10:00
   // and 19:00 (4 hours off). The old pier has no log.
   const form = await openEdit(page, "burst", "Note");
-  await expect(placeButton(form)).toContainText("No place");
-  await expect(renameButton(form, "No place")).toHaveCount(0);
+  await expect(formPlace(form)).toContainText("No place");
+  // "Rename only for a place on the map".
+  await expect(renameButton(form)).toHaveCount(0);
+  await expect(placeButton(form)).toHaveText("Move");
   await placeButton(form).click();
 
   await expect(pickPoint(page)).toBeVisible();
@@ -217,7 +220,7 @@ test("Change offers the places that have a log, nearest in time first, with thei
   await shot(page, "choose-place.png");
 });
 
-test("Change marks the log's current place", async ({ page }) => {
+test("Move marks the log's current place", async ({ page }) => {
   await openEditTrip(page);
   const form = await openEdit(page, "morning", "Temple");
   await placeButton(form).click();
@@ -273,7 +276,7 @@ test("a point picked on the map becomes a new place, shown by its coordinates, m
 
   await tapAt(page, await bareMapPoint(page));
   await expect(pickBar(page)).toHaveCount(0);
-  await expect(placeButton(form)).toContainText(coordinates);
+  await expect(formPlace(form)).toContainText(coordinates);
   // Nothing is made until the form is saved.
   expect((await saved(page)).places).toHaveLength(editTrip.places.length);
   await save(form);
@@ -292,12 +295,14 @@ test("a picked point can be named in the form before it is saved", async ({ page
   const form = await openEdit(page, "burst", "Note");
   await startPick(page, form);
   await tapAt(page, await bareMapPoint(page));
-  await expect(placeButton(form)).toContainText(coordinates);
+  await expect(formPlace(form)).toContainText(coordinates);
 
-  await form.getByRole("button", { name: /^Rename / }).click();
-  await expect(renameStep(page)).toContainText("Renames it in 1 log.");
-  await renameTo(page, "Night market");
-  await expect(placeButton(form)).toContainText("Night market");
+  await renameButton(form).click();
+  await expect(form).toContainText(renameHint(1));
+  await renameInput(form).fill("Night market");
+  await okButton(form).click();
+  await expect(renameInput(form)).toHaveCount(0);
+  await expect(formPlace(form)).toContainText("Night market");
   await save(form);
 
   await expect(card(page, "burst")).toContainText("Night market");
@@ -312,7 +317,7 @@ test("a marker tapped while picking picks its place", async ({ page }) => {
   await pin(page, "Garden, 2 visits").click();
 
   await expect(pickBar(page)).toHaveCount(0);
-  await expect(placeButton(form)).toContainText("Garden");
+  await expect(formPlace(form)).toContainText("Garden");
   await save(form);
   await expect(card(page, "burst")).toContainText("Garden");
   await expect.poll(async () => (await savedLog(page, "burst"))?.placeId).toBe("garden");
@@ -327,18 +332,21 @@ test("Cancel while picking returns to the form as it was", async ({ page }) => {
   await pickCancel(page).click();
 
   await expect(pickBar(page)).toHaveCount(0);
-  await expect(placeButton(form)).toContainText("Temple");
+  await expect(formPlace(form)).toContainText("Temple");
   await expect(descriptionField(form)).toHaveValue("Still here");
 });
 
 test("renaming the place says how many logs it renames, and renames it on every log there", async ({ page }) => {
   await openEditTrip(page);
   const form = await openEdit(page, "morning", "Temple");
-  await renameButton(form, "Temple").click();
-  await expect(renameStep(page)).toContainText("Renames it in 2 logs.");
+  await renameButton(form).click();
+  await expect(form).toContainText(renameHint(2));
+  await expect(renameInput(form)).toHaveValue("Temple");
   await shot(page, "rename-in-form.png");
-  await renameTo(page, "Longshan Temple");
-  await expect(placeButton(form)).toContainText("Longshan Temple");
+  await renameInput(form).fill("Longshan Temple");
+  await okButton(form).click();
+  await expect(renameInput(form)).toHaveCount(0);
+  await expect(formPlace(form)).toContainText("Longshan Temple");
   await save(form);
 
   await expect(card(page, "morning")).toContainText("Longshan Temple");
@@ -396,7 +404,7 @@ test("choosing a visit on another marker's card while a form is open keeps the e
   }
   await expect(descriptionField(form)).toHaveValue("Typed before");
   await expect(saveButton(form)).toBeVisible();
-  await expect(placeButton(form)).toContainText("Temple");
+  await expect(formPlace(form)).toContainText("Temple");
 });
 
 // "Adding to the trip waits as it does while 'Add a place' is open": no drop, no map menu.
@@ -454,7 +462,7 @@ test.describe("in a browser that cannot draw the map", () => {
     });
   });
 
-  test("Change offers no Pick a point on the map on the plain drawing", async ({ page }) => {
+  test("Move offers no Pick a point on the map on the plain drawing", async ({ page }) => {
     await storeTrip(page, editTrip as unknown as StoredTripJson, Object.fromEntries(editTrip.photos.map((p) => [p.id, "gps-and-zone.jpg"])));
     await expect(page.getByText(/can.t draw the map/i)).toBeVisible();
     const form = await openEdit(page, "burst", "Note");

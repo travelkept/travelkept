@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { preview } from "./add-place-helpers";
 import { logById, storeTrip, type StoredTripJson } from "./card-helpers";
 import {
-  backToTrip, editButton, editTrip, noPlace, onPhone, openEditTrip, openTodo, pickBar, pickPoint, renameStep, renameTo, saved, todoButton, todoHeading,
+  backToTrip, editButton, formTodoBox, nameInBox, namesHint, editTrip, noPlace, onPhone, openEditTrip, openTodo, pickBar, pickPoint, renameTo, saved, todoButton, todoHeading,
 } from "./edit-helpers";
 import { createTrip, expectAddingWaits, fixturePaths, importFiles, savedTrip } from "./import-helpers";
 import { bareMapPoint, centre, goOffline, mapArea } from "./map-helpers";
@@ -347,9 +347,9 @@ test("a place whose name is cleared by a rename comes onto the list, its log mar
   expect((await savedPlace(page, "bund"))?.lookUp).toBeUndefined();
 });
 
-// ""Type a name" closes the list and opens the edit form of the place's first log, where "Rename
-// <place>" names it."
-test("'Type a name' on a row without candidates opens the first visit's edit form, where renaming takes it off the list", async ({ page }) => {
+// ""Type a name" opens ... the edit form of the row's first visit, where the "To do" box's own
+// "Type a name" ... names it."
+test("'Type a name' on a row without candidates opens the first visit's edit form, where the box's 'Type a name' takes it off the list", async ({ page }) => {
   await openShanghai(page);
   await openTodo(page);
   await typeAName(laneRow(page)).click();
@@ -358,9 +358,8 @@ test("'Type a name' on a row without candidates opens the first visit's edit for
   const form = formOf(page, "lane-1");
   await expect(form.getByRole("button", { name: "Save", exact: true })).toBeVisible();
   await expect(form.getByLabel("Time", { exact: true })).toHaveValue("14:20");
-  await form.getByRole("button", { name: /^Rename / }).click();
-  await expect(renameStep(page)).toContainText("Renames it in 2 logs.");
-  await renameTo(page, "Tianzifang");
+  await expect(formTodoBox(form)).toContainText(namesHint(2));
+  await nameInBox(form, "Tianzifang");
   await form.getByRole("button", { name: "Save", exact: true }).click();
   await expect(form.getByRole("button", { name: "Save", exact: true })).toHaveCount(0);
 

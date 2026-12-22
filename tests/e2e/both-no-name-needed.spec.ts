@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { strFromU8, unzipSync } from "fflate";
 import { expect, test, type Browser, type BrowserContextOptions, type Locator, type Page } from "@playwright/test";
 import { logById, storeTrip, type StoredTripJson } from "./card-helpers";
-import { backToTrip, cancelButton, choice, chooser, expectButtonsOnOwnLine, onPhone, openTodo, renameTo, placeButton, saveButton, shot, timeMayBeWrong, todoButton, todoHeading } from "./edit-helpers";
+import { backToTrip, cancelButton, choice, chooser, expectButtonsOnOwnLine, formPlace, nameInBox, onPhone, openTodo, renameButton, renameInForm, renameTo, placeButton, saveButton, shot, timeMayBeWrong, todoButton, todoHeading } from "./edit-helpers";
 import { savedTrip } from "./import-helpers";
 import { mapArea, pinCard } from "./map-helpers";
 import {
@@ -218,7 +218,6 @@ async function cancelForm(page: Page, form: Locator): Promise<void> {
 
 const todoBox = (form: Locator) => form.getByRole("region", { name: "To do", exact: true }).or(form.getByRole("group", { name: "To do", exact: true }));
 const seeAll = (where: Locator) => where.getByRole("button", { name: /^See all to do \(\d+\)$/ });
-const renameAny = (form: Locator) => form.getByRole("button", { name: /^Rename / });
 const discardDialog = (page: Page) =>
   page.getByRole("alertdialog", { name: "Discard your changes?", exact: true }).or(page.getByRole("dialog", { name: "Discard your changes?", exact: true }));
 
@@ -752,11 +751,31 @@ test("the To do box's 'No name needed' saves at once; the box then says so with 
   const box = todoBox(form);
   await expect(box).toContainText("No nearby place found");
   await expect(noNameNeeded(box)).toBeVisible();
+  // In the box's row of smaller buttons, after "Open in maps", below "Type a name".
+  // Measured in one frame, as a desktop card may still be scrolling into view.
+  const at = await box.evaluate((el) => {
+    const rect = (e: Element | undefined) => e?.getBoundingClientRect();
+    const buttons = [...el.querySelectorAll("button, a")];
+    return {
+      maps: rect(buttons.find((b) => b.textContent === "Open in maps")),
+      mark: rect(buttons.find((b) => b.textContent === "No name needed")),
+      input: rect(el.querySelector('input[aria-label="Type a name"]') ?? undefined),
+    };
+  });
+  const { maps, mark, input } = at;
+  // After "Open in maps": beside it, or on the next line where the row does not fit the width.
+  const sameLine = maps && mark && Math.abs((mark.y + mark.height / 2) - (maps.y + maps.height / 2)) < 6;
+  expect(maps && mark && (sameLine ? mark.x > maps.x : mark.y >= maps.y + maps.height - 1), "after Open in maps").toBeTruthy();
+  expect(input && mark && mark.y > input.y + input.height, "below Type a name").toBeTruthy();
   await box.scrollIntoViewIfNeeded();
   await shot(page, "no-name-needed-box.png");
 
   await noNameNeeded(box).click();
   await expectMarkedBox(box, 3);
+  // The marked state keeps "Type a name", so the place can still be named from the box.
+  await expect(box.getByRole("textbox", { name: "Type a name", exact: true })).toBeVisible();
+  await box.scrollIntoViewIfNeeded();
+  await shot(page, "no-name-needed-marked.png");
   await expect(saveButton(form), "the form stays open").toBeVisible();
   // A note that came late would be caught here.
   await page.waitForTimeout(500);
@@ -869,18 +888,17 @@ test("the marked box goes when the form changes the log's place", async ({ page 
   await placeButton(form).click();
   await choice(page, "The Bund").click();
   await expect(chooser(page)).toHaveCount(0);
-  await expect(placeButton(form)).toContainText("The Bund");
+  await expect(formPlace(form)).toContainText("The Bund");
   await expect(todoBox(form)).toHaveCount(0);
 });
 
-test("the marked box goes when a rename is typed in the form, before Save", async ({ page }) => {
+test("the marked box goes when a name is given in its 'Type a name', before Save", async ({ page }) => {
   await poiFromStart(page, { otherwise: [] });
   await openTrip(page, shanghaiTrip({ places: { lane: { noNameNeeded: true } } }));
   const form = await openForm(page, "lane-1");
   await expectMarkedBox(todoBox(form), 3);
 
-  await renameAny(form).click();
-  await renameTo(page, "Grandma's lane");
+  await nameInBox(form, "Grandma's lane");
   await expect(saveButton(form)).toBeVisible();
   await expect(todoBox(form)).toHaveCount(0);
 });
@@ -928,30 +946,28 @@ test("a titled log at a marked place shows no To do box", async ({ page }) => {
   await poiFromStart(page, { otherwise: [] });
   await openTrip(page, shanghaiTrip({ places: { lane: { noNameNeeded: true } } }));
   const form = await openForm(page, "noodles");
-  await expect(renameAny(form)).toBeVisible();
+  await expect(renameButton(form)).toBeVisible();
   await expect(todoBox(form)).toHaveCount(0);
 });
 
 // ---- Naming ends the choice
 
-// "Naming the place, however it is named, ends the choice: "Rename <place>" in a log's edit form or
+// "Naming the place, however it is named, ends the choice: Rename or "Type a name" in a log's edit form, Rename
 // on the pin card ... A name cleared later puts the place back on the list, as any cleared name
 // does, since naming dropped the choice."
-test("naming a marked place with the form's Rename ends the choice, and clearing the name later puts it back on the list", async ({ page }) => {
+test("naming a marked place in the form ends the choice, and clearing the name later puts it back on the list", async ({ page }) => {
   await poiFromStart(page, { otherwise: [] });
   await openTrip(page, shanghaiTrip({ places: { lane: { noNameNeeded: true } } }));
   await expect(todoButton(page)).toHaveText("To do · 3");
 
   let form = await openForm(page, "lane-1");
-  await renameAny(form).click();
-  await renameTo(page, "Grandma's lane");
+  await nameInBox(form, "Grandma's lane");
   await saveButton(form).click();
   await expect(saveButton(form)).toHaveCount(0);
   await expect.poll(async () => savedPlace(page, "lane")).toEqual({ ...lane, name: "Grandma's lane" });
 
   form = await openForm(page, "lane-1", "Grandma's lane");
-  await renameAny(form).click();
-  await renameTo(page, "");
+  await renameInForm(form, "");
   await saveButton(form).click();
   await expect(saveButton(form)).toHaveCount(0);
   await expect.poll(async () => savedPlace(page, "lane")).toEqual(lane);

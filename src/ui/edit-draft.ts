@@ -17,6 +17,10 @@ export interface Draft {
   place: LogEdit["place"];
   /** A new name for the place the log will be at. */
   placeName?: { name: string | undefined };
+  /** The text of Rename's open input, undefined while it is closed (spec/features/timeline.md, "Renaming the place"). */
+  renaming: string | undefined;
+  /** What is typed in the "To do" box's "Type a name", not yet confirmed with OK. */
+  boxText: string;
   /** The log's own title as typed; blank is no title. */
   title: string;
   description: string;
@@ -49,7 +53,7 @@ export interface RejectedFile {
 }
 
 export function startDraft(log: Log): Draft {
-  return { ...inputsAt(log.time.instant, log.time.zone), timeMode: "kept", place: { kind: "kept" }, title: log.title ?? "", description: log.description ?? "", moves: [], added: [], rejected: [], reading: 0 };
+  return { ...inputsAt(log.time.instant, log.time.zone), timeMode: "kept", place: { kind: "kept" }, renaming: undefined, boxText: "", title: log.title ?? "", description: log.description ?? "", moves: [], added: [], rejected: [], reading: 0 };
 }
 
 /**
@@ -92,9 +96,9 @@ export function followingPhotos(draft: Draft, log: Log, photos: readonly ShownPh
 /** Whether the form says the time was set by the user: until then it follows the first photo. */
 export const timeIsSet = (draft: Draft, log: Log): boolean => draft.timeMode === "user" || (draft.timeMode === "kept" && log.timeSetByUser === true);
 
-/** The draft with another place; a rename of the place left no longer applies. */
+/** The draft with another place; a rename of the place, and a name typed for it, no longer apply. */
 export function withPlace(draft: Draft, place: Draft["place"]): Draft {
-  return { date: draft.date, time: draft.time, timeMode: draft.timeMode, place, title: draft.title, description: draft.description, moves: draft.moves, added: draft.added, rejected: draft.rejected, reading: draft.reading };
+  return { date: draft.date, time: draft.time, timeMode: draft.timeMode, place, renaming: undefined, boxText: "", title: draft.title, description: draft.description, moves: draft.moves, added: draft.added, rejected: draft.rejected, reading: draft.reading };
 }
 
 /**
@@ -110,6 +114,7 @@ export function hasChanges(draft: Draft, log: Log): boolean {
     draft.timeMode !== "kept" ||
     draft.place.kind !== "kept" ||
     draft.placeName !== undefined ||
+    draft.boxText.trim() !== "" ||
     draft.title.trim() !== start.title.trim() ||
     draft.description !== start.description ||
     draft.moves.length > 0 ||
@@ -132,7 +137,9 @@ export function logEditOf(draft: Draft, log: Log): LogEdit | undefined {
     if (instant === undefined) return undefined;
     time = { kind: "user", time: { instant, zone: log.time.zone, zoneSource: log.time.zoneSource } };
   } else time = { kind: draft.timeMode };
-  return { logId: log.id, time, place: draft.place, ...(draft.placeName && { placeName: draft.placeName }), title: draft.title, description: draft.description, moves: draft.moves, add: draft.added.filter((a) => a.fate.kind !== "refused").map((a) => a.reading) };
+  // A name typed and not confirmed with OK is applied as OK would.
+  const placeName = draft.renaming !== undefined ? { name: draft.renaming.trim() || undefined } : draft.boxText.trim() !== "" ? { name: draft.boxText.trim() } : draft.placeName;
+  return { logId: log.id, time, place: draft.place, ...(placeName && { placeName }), title: draft.title, description: draft.description, moves: draft.moves, add: draft.added.filter((a) => a.fate.kind !== "refused").map((a) => a.reading) };
 }
 
 /** The place the log will be at once the draft is saved, as the form names it. */
@@ -149,7 +156,7 @@ export interface DraftPlace {
   toFind?: PlaceToFind;
 }
 
-const coordinates = (lat: number, lng: number) => `${lat.toFixed(3)}, ${lng.toFixed(3)}`;
+export const coordinates = (lat: number, lng: number) => `${lat.toFixed(3)}, ${lng.toFixed(3)}`;
 
 /** Where the draft puts the log, named as the card will name it, and how many logs that place will have. */
 export function draftPlace(draft: Draft, log: Log, contents: TripContents): DraftPlace {
