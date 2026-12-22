@@ -30,8 +30,8 @@ import { dragMap, expectInView, goOffline, inView, isPhone, makeCurrent, openSto
 // - the result is a dialog named "Location history", holding "N placed from location history"
 //   with "Placed where your history says you were", "N estimated" with "Placed where the adjacent
 //   photos were", "N still without a place" with "Please check the to-do list for more details",
-//   each only when not zero; the naming lines of an import's summary ("Named 1 new place from
-//   nearby points of interest"); "No photo in this trip is waiting for a place."; "Your location
+//   each only when not zero; the naming lines of an import's summary ("1 place to name · 1
+//   photo"); "No photo in this trip is waiting for a place."; "Your location
 //   history has nothing between 1 Oct and 2 Oct."; and the buttons "Open to-do list (N)", when
 //   the list has anything on it, and "Close";
 // - a file it cannot read shows an error with a "View details" button;
@@ -311,7 +311,7 @@ test("imports a GPX track from the trip menu, placing the photos without a place
   await shot(page, "location-history-todo-estimated.png");
 });
 
-test("imports a Google Maps Timeline export, naming the places made from stays from points of interest", async ({ page }) => {
+test("imports a Google Maps Timeline export, offering points of interest for the places made from stays", async ({ page }) => {
   await fixtureTrip(page);
   const poiBefore = (await poiCalls(page)).length;
   await page.evaluate(() => {
@@ -324,7 +324,8 @@ test("imports a Google Maps Timeline export, naming the places made from stays f
   await expect(dialog).toBeVisible({ timeout: 30_000 });
   await expect(dialog).toContainText("3 placed from location history");
   await expect(dialog).not.toContainText("still without a place");
-  await expect(dialog).toContainText("Named 1 new place from nearby points of interest");
+  await expect(dialog).toContainText("1 place to name · 1 photo");
+  await expect(dialog).not.toContainText("Named");
   await dialog.getByRole("button", { name: "Close", exact: true }).click();
 
   // Only the place made from the stay at spot F was looked up, not the one on the path at spot E.
@@ -333,8 +334,14 @@ test("imports a Google Maps Timeline export, naming the places made from stays f
   expect(calls[0]?.points).toHaveLength(1);
   expect(calls[0]?.points[0]?.lat).toBeCloseTo(spotF.lat, 4);
   expect(calls[0]?.points[0]?.lng).toBeCloseTo(spotF.lng, 4);
-  await expect(card(page, "20:00").filter({ hasText: "Riverside Park" })).toHaveCount(1);
+  await expect(card(page, "20:00").filter({ hasText: unnamed(spotF) })).toHaveCount(1);
   await expect(card(page, "15:00 – 15:04")).toContainText(unnamed(spotE));
+
+  // Offered, not taken: tapping it names the place.
+  await openTodo(page);
+  await page.getByRole("button", { name: "Riverside Park · Park · 12 m", exact: true }).click();
+  await backToTrip(page);
+  await expect(card(page, "20:00").filter({ hasText: "Riverside Park" })).toHaveCount(1);
 });
 
 // "offline or when the lookup fails, the result says so as an import's summary does."
@@ -588,12 +595,16 @@ test("says when the history has nothing within the trip's dates, and changes not
 
 test("says when no photo in the trip is waiting for a place", async ({ page }) => {
   await createTrip(page);
-  // One point of interest close by names the place, so nothing is left on the to-do list.
+  // The one point of interest offered is tapped to name the place, so nothing is left on the to-do list.
   await page.evaluate(() => {
     (window as FakeWindow).pointsOfInterest?.answer([{ name: "Ximen Station", tag: "railway=station", distanceMeters: 5, providerId: "osm:N1001" }]);
   });
   await importFiles(page, fixturePaths(["gps-and-zone.jpg", "visit-a-second.jpg"]));
-  await importSummary(page).getByRole("button", { name: "Close" }).click();
+  await importSummary(page).getByRole("button", { name: /^Open to-do list/ }).click();
+  await page.getByRole("button", { name: "Ximen Station · Station · 5 m", exact: true }).click();
+  await expect(page.getByRole("heading", { name: /^Name places/ })).toHaveCount(0);
+  await backToTrip(page);
+  await expect(todoButton(page)).toHaveCount(0);
 
   await importFromMenu(page, gpxFile());
 

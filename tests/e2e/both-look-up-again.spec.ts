@@ -16,7 +16,7 @@ import {
 //   place on the list with no candidates, however it came to have none; marks them owed, saved;
 //   looks them up as "Look again now" does; answers applied by the usual rule; not in the demo;
 //   waits while the trip has other work running); "Looking up names", "When it looks" and "One
-//   status line" (what the lookup it starts says and does, and "Found" counting from the press);
+//   status line" (what the lookup it starts says and does);
 // - spec/trip-format.md, "trip.json" (`lookUp: true`, "including one the user asked to look up
 //   again");
 // - spec/principles.md: working offline, and nothing silently dropped.
@@ -27,7 +27,8 @@ import {
 // places · N" group, above its rows (and above "Name places with an assistant"), disabled while the
 // trip has other work running. The rest is as tests/e2e/both-lookup-names.spec.ts says: the status
 // line (role "status") at the top of the group, the rows' "Looking up", "Waiting", "Waiting for
-// network" and "No nearby place found", and the note "Found names for N places" on the trip page.
+// network" and "No nearby place found", and no "Found names" note, since the app names no
+// place on its own.
 //
 // The trips here are as one saved before the mark existed: their unnamed places carry no `lookUp`
 // and no candidates, so opening them asks nothing.
@@ -218,9 +219,9 @@ test("while a place on the list is owed a lookup, there is no 'Look up again', o
 // none: never asked, answered with nothing found, a name the user cleared ... It marks them as
 // owed a lookup ... and looks them up as "Look again now" does"; "Looking up names": "The app looks
 // them up all at once ... in as few asks of the service as it can"; "Because the user asked, each
-// answer is applied by the usual rule: one candidate within 30 m names the place, several become
-// the row's choices". "One status line": "while looking: "Looking up names for 3 places…"".
-test("pressing it asks once about every row without candidates, names the ones with one place within 30 m and offers the rest their choices", async ({ page }) => {
+// answer is applied by the usual rule: the candidates become the row's choices"; the app names no
+// place on its own. "One status line": "while looking: "Looking up names for 3 places…"".
+test("pressing it asks once about every row without candidates, and offers each its choices, one place within 30 m included, naming none", async ({ page }) => {
   await poiFromStart(page, { byPoint: walkAnswers, afterMs: 1500 });
   await openTrip(page, olderWalk);
   await openTodo(page);
@@ -235,22 +236,30 @@ test("pressing it asks once about every row without candidates, names the ones w
   const [ask] = await expectAsks(page, 1);
   expect(carried(ask, toAsk), "one ask carrying every place without candidates").toBe(true);
 
-  // The lane and the cleared place are named and leave the list; the market offers its choices.
-  await expect(laneRow(page)).toHaveCount(0);
-  await expect(clearedRow(page)).toHaveCount(0);
+  // Every row stays and offers what was found: the cleared place its one close place too.
+  await expect(laneRow(page)).toContainText("Several places nearby");
+  await expect(candidateButtons(laneRow(page))).toHaveText(["Tianzifang · Attraction · 12 m", "Dapuqiao Station · Station · 64 m"]);
+  await expect(clearedRow(page)).toContainText("A place nearby");
+  await expect(clearedRow(page)).not.toContainText("not close enough");
+  await expect(candidateButtons(clearedRow(page))).toHaveText(["Shikumen House · Museum · 9 m"]);
   await expect(marketRow(page)).toContainText("Several places nearby");
   await expect(candidateButtons(marketRow(page))).toHaveText(["Xintiandi · Attraction · 45 m", "Dapuqiao Station · Station · 64 m"]);
-  await expect(page.getByRole("heading", { name: "Name places · 2", exact: true })).toBeVisible();
-  // Every row left offers candidates: nothing left to look up again, and no line.
+  await expect(page.getByRole("heading", { name: "Name places · 4", exact: true })).toBeVisible();
+  // Every row offers candidates: nothing left to look up again, and no line.
   await expect(button(page)).toHaveCount(0);
   await expect(statusLine(page)).toHaveCount(0);
   await expectNoMoreAsks(page, 1);
 
-  await expect.poll(async () => (await savedPlace(page, "lane"))?.name).toBe("Tianzifang");
-  expect(await savedPlace(page, "lane")).toEqual({ id: "lane", lat: lane.lat, lng: lane.lng, name: "Tianzifang", providerId: "osm:W3001", source: "inferred" });
-  // A name the user cleared is named too, since the user asked; it keeps its source.
-  expect(await savedPlace(page, "cleared")).toEqual({ id: "cleared", lat: cleared.lat, lng: cleared.lng, name: "Shikumen House", providerId: "osm:W3003", source: "search" });
+  await expect.poll(async () => (await savedPlace(page, "lane"))?.candidates).toEqual([tianzifang, dapuqiao]);
+  expect(await savedPlace(page, "lane")).toEqual({ id: "lane", lat: lane.lat, lng: lane.lng, source: "inferred", candidates: [tianzifang, dapuqiao] });
+  expect(await savedPlace(page, "cleared")).toEqual({ id: "cleared", lat: cleared.lat, lng: cleared.lng, source: "search", candidates: [shikumen] });
   expect(await savedPlace(page, "market")).toEqual({ id: "market", lat: market.lat, lng: market.lng, source: "inferred", candidates: [xintiandi, dapuqiao] });
+
+  // Tapping the one offered names the place, which keeps its source.
+  await candidateButtons(clearedRow(page)).click();
+  await expect(clearedRow(page)).toHaveCount(0);
+  await expect.poll(async () => (await savedPlace(page, "cleared"))?.name).toBe("Shikumen House");
+  expect(await savedPlace(page, "cleared")).toEqual({ id: "cleared", lat: cleared.lat, lng: cleared.lng, name: "Shikumen House", providerId: "osm:W3003", source: "search" });
 });
 
 // "A place with candidates is not asked about again: its row already offers them"; only unnamed
@@ -265,24 +274,26 @@ test("pressing it does not ask about a row with candidates or a named place, and
   const near = (a: { lat: number; lng: number }, b: { lat: number; lng: number }) => Math.abs(a.lat - b.lat) < 1e-6 && Math.abs(a.lng - b.lng) < 1e-6;
   expect(ask?.points.some((p) => near(p, corner)), "the corner, with candidates, not asked about").toBe(false);
   expect(ask?.points.some((p) => near(p, bund)), "the named place not asked about").toBe(false);
-  await expect(laneRow(page)).toHaveCount(0);
+  await expect(candidateButtons(laneRow(page))).toHaveText(["Tianzifang · Attraction · 12 m"]);
 
   await expect(candidateButtons(cornerRow(page))).toHaveText(["Jing'an Corner Café · Café · 14 m", "Changle Road Station · Station · 26 m"]);
-  await expect.poll(async () => (await savedPlace(page, "lane"))?.name).toBe("Tianzifang");
+  await expect.poll(async () => (await savedPlace(page, "lane"))?.candidates).toEqual([tianzifang]);
   expect(await savedPlace(page, "corner")).toEqual(corner);
   expect(await savedPlace(page, "bund")).toEqual(bund);
 });
 
-// "One status line": "when the schedule named places, a short note on the trip page"; "Found"
-// counts the places named since "Look up again" was pressed.
-test("after a press that names places, the note says how many were found", async ({ page }) => {
+// "One status line": the note on the trip page is for places the lookup named, and it names none.
+test("after a press that finds places to choose from, no 'Found names' note appears", async ({ page }) => {
   await poiFromStart(page, { byPoint: walkAnswers });
   await openTrip(page, olderWalk);
   await openTodo(page);
 
   await button(page).click();
   await expectAsks(page, 1);
-  await expect(foundNote(page, "Found names for 2 places")).toBeVisible();
+  await expect(clearedRow(page)).toContainText("A place nearby");
+  await expect(statusLine(page)).toHaveCount(0);
+  await page.waitForTimeout(500);
+  await expect(foundNote(page)).toHaveCount(0);
 });
 
 // "with none the row stays, "No nearby place found", no longer owed, so the button shows again."
@@ -307,7 +318,7 @@ test("when the service finds nothing, the rows stay 'No nearby place found', owe
   await button(page).click();
   const asks = await expectAsks(page, 2);
   expect(carried(asks[1], toAsk)).toBe(true);
-  await expect(laneRow(page)).toHaveCount(0);
+  await expect(candidateButtons(laneRow(page))).toHaveCount(2);
 });
 
 // "looks them up as "Look again now" does: the same asks, status line, waits while busy and looks
@@ -378,8 +389,9 @@ test("pressing it offline saves the marks, says it will look again when connecte
   await context.setOffline(false);
   const [ask] = await expectAsks(page, 1, "asked once back online");
   expect(carried(ask, toAsk)).toBe(true);
-  await expect(laneRow(page)).toHaveCount(0);
-  await expect(foundNote(page, "Found names for 2 places")).toBeVisible();
+  await expect(candidateButtons(laneRow(page))).toHaveCount(2);
+  await expect(candidateButtons(clearedRow(page))).toHaveText(["Shikumen House · Museum · 9 m"]);
+  await expect(foundNote(page)).toHaveCount(0);
   await expect(statusLine(page)).toHaveCount(0);
 });
 

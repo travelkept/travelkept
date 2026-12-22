@@ -6,7 +6,7 @@ import { chooseImport, fixturePaths, holdReads, installReadGate, releaseReads, s
 import { goOffline, mapArea } from "./map-helpers";
 import {
   brokenFailure, busyFailure, busyLine, carried, expectAsks, failedLine, foundNote, lookAgainNow, lookUpAgain, namePlaces, noAnswerLine, offlineLine, placeRows, poiAsks,
-  poiFromStart, setPoi, shownBackground, statusLine, typeAName, waitingLine, type Candidate, type PointAnswer, type PoiSetup,
+  poiFromStart, setPoi, shownBackground, statusLine, typeAName, type Candidate, type PointAnswer, type PoiSetup,
 } from "./poi-helpers";
 
 // Looking up names on the to-do list, and what an import says when the service is busy:
@@ -16,7 +16,8 @@ import {
 //   it is when the answer comes), "When it looks" (when the trip opens and when the device comes
 //   back online; again after 1, 3, 10 and every 10 minutes while the trip is open; waiting while
 //   an import runs) and "One status line" (looking, busy, not answering, failed, partly done,
-//   offline; "Look again now"; the note "Found names for 2 places"; none in the demo);
+//   offline; "Look again now"; none in the demo). The app names no place on its own ("Placing
+//   photos"), so no lookup shows the note "Found names …" or counts names found on the line;
 // - spec/features/photo-import.md, "Placing photos" and "After import" (a busy service or one that
 //   does not answer is a line of the summary, not an error; the places it left are owed a lookup);
 // - spec/features/map.md, "What is sent", "A busy service" and "Asking for many places at once";
@@ -30,13 +31,11 @@ import {
 // - at the top of the "Name places · N" group, an element with role "status" holding the line:
 //   "Looking up names for 3 places…" (a grey bar with a spinner), "The place-lookup service is
 //   busy, looking again in 0:59", "The place-lookup service didn't answer, looking again in 0:59",
-//   "Couldn't look up names, looking again in 0:59" (the to-do button's orange), "Found 2 names,
-//   3 left · looking again in 2:59", "No network, will look again when connected"; while waiting
+//   "Couldn't look up names, looking again in 0:59" (the to-do button's orange), "No network, will
+//   look again when connected"; while waiting
 //   it holds the button "Look again now"; no line when nothing is going on;
 // - a row owed a lookup says "Looking up", "Waiting" or "Waiting for network" by the line; a row
 //   without candidates and owed none says "No nearby place found"; no row has "Look up again";
-// - on the trip page, an element with role "status" saying "Found names for 2 places" ("1 place")
-//   for a few seconds, whether or not the list is open;
 // - a non-busy failure is an alert holding "something went wrong with the map service", with
 //   "View details".
 //
@@ -106,8 +105,8 @@ const walk = tripOf("shanghai-lookups", "Shanghai lookups", [
 ]);
 const owed = [lane, alley, market, quiet];
 /**
- * What the service finds for the walk: the lane and the alley each one place within 30 m, the
- * market two farther off, nothing at the quiet place.
+ * What the service finds for the walk: the lane one place within 30 m and one farther, the alley
+ * one within 30 m alone, the market two farther off, nothing at the quiet place.
  */
 const walkAnswers: PointAnswer[] = [
   { at: lane, found: [dapuqiao, tianzifang] },
@@ -122,10 +121,10 @@ const stopTime = (i: number) => `${String(8 + Math.floor(i / 2)).padStart(2, "0"
 const twelve = tripOf("twelve-stops", "Twelve stops", stops.map((place, i) => ({ place, hhmm: stopTime(i) })));
 const teahouse = (i: number): Candidate => ({ name: `Stop ${String(i + 1)} Teahouse`, tag: "amenity=cafe", distanceMeters: 8, providerId: `osm:N${String(8000 + i)}` });
 /**
- * Asked 5 to an ask: the first ask, the first five stops, four named and the fifth with two
- * farther off; the second, the next five, nothing; the third, the last two stops, busy.
+ * Asked 5 to an ask: the first ask, the first five stops, four with one place close by and the fifth
+ * with two farther off; the second, the next five, nothing; the third, the last two stops, busy.
  */
-const twelveAnswers = (last: "busy" | "named"): PointAnswer[] => stops.map((at, i): PointAnswer => {
+const twelveAnswers = (last: "busy" | "found"): PointAnswer[] => stops.map((at, i): PointAnswer => {
   if (i < 4) return { at, found: [teahouse(i)] };
   if (i === 4) return { at, found: [dapuqiao, xintiandi] };
   if (i < 10) return { at, found: [] };
@@ -153,6 +152,9 @@ const clearedRow = (page: Page) => rowAt(page, "14:00");
 const stopRow = (page: Page, i: number) => rowAt(page, stopTime(i));
 const candidateButtons = (where: Locator) => where.getByRole("button", { name: / · \d+ m$/ });
 const noneFound = "No nearby place found";
+const tianzifangButton = "Tianzifang · Attraction · 12 m";
+const dapuqiaoButton = "Dapuqiao Station · Station · 64 m";
+const shikumenButton = "Shikumen House · Museum · 9 m";
 const backToTrips = (page: Page) => page.getByRole("button", { name: "Back to trips" }).or(page.getByRole("link", { name: "Back to trips" }));
 async function reopenFromList(page: Page, name: string): Promise<void> {
   await page.getByRole("listitem").filter({ hasText: name }).getByText(name, { exact: true }).click();
@@ -167,6 +169,12 @@ const shot = (page: Page, name: string) => page.screenshot({ path: test.info().o
 async function expectWaiting(row: Locator): Promise<void> {
   await expect(row).toContainText("Waiting");
   await expect(row).not.toContainText("Waiting for network");
+}
+
+/** The lane and the alley offer what was found for them, named neither. */
+async function expectOffered(page: Page): Promise<void> {
+  await expect(candidateButtons(laneRow(page))).toHaveText([tianzifangButton, dapuqiaoButton]);
+  await expect(candidateButtons(alleyRow(page))).toHaveText([shikumenButton]);
 }
 
 /** A row owed no lookup says nothing found and nothing of looking up. */
@@ -284,11 +292,9 @@ function withNoteAt(trip: StoredTripJson, place: SavedPlace, hhmm: string, date 
 // ---- Opening a trip
 
 // "Looking up names": "The app looks them up all at once ... applies each answer by the import's
-// rule ... one candidate within 30 m names the place ... keeping its source (a point picked by
-// hand included) ... otherwise the candidates found become the row's ... with none the row stays,
-// "No nearby place found"". "When it looks": "When the trip opens". "One status line": "when the
-// schedule named places, a short note on the trip page, whether or not the list is open".
-test("opening a trip asks once about every place owed a lookup, in one ask, and names, offers or leaves each by the import's rule", async ({ page }) => {
+// rule ... the candidates found become the row's ... and the app names no place on its own; with
+// none the row stays, "No nearby place found"". "When it looks": "When the trip opens".
+test("opening a trip asks once about every place owed a lookup, in one ask, and offers or leaves each by the import's rule, naming none", async ({ page }) => {
   await poiFromStart(page, { byPoint: walkAnswers });
   await openTrip(page, walk);
 
@@ -297,46 +303,54 @@ test("opening a trip asks once about every place owed a lookup, in one ask, and 
   expect(carried(ask, owed)).toBe(true);
   expect(ask?.options.language).toBe(await page.evaluate(() => navigator.language));
 
-  // The note says so on the trip page, with the list closed.
-  await expect(foundNote(page, "Found names for 2 places")).toBeVisible();
-  await shot(page, "lookup-found-note.png");
-  await expect(card(page, "lane-log")).toContainText("Tianzifang");
-  await expect(card(page, "alley-log")).toContainText("Shikumen House");
-
-  await expect.poll(async () => (await savedPlace(page, "lane"))?.name).toBe("Tianzifang");
-  expect(await savedPlace(page, "lane")).toEqual({ id: "lane", lat: lane.lat, lng: lane.lng, name: "Tianzifang", providerId: "osm:W3001", source: "inferred" });
-  // A point picked by hand keeps its source when named.
-  expect(await savedPlace(page, "alley")).toEqual({ id: "alley", lat: alley.lat, lng: alley.lng, name: "Shikumen House", providerId: "osm:W3003", source: "manual" });
-  // Answered, the others are owed nothing more, whatever was found.
+  // Answered, they are owed nothing more, whatever was found; none is named.
+  await expect.poll(async () => (await savedPlace(page, "quiet"))?.lookUp).toBeUndefined();
+  expect(await savedPlace(page, "lane")).toEqual({ id: "lane", lat: lane.lat, lng: lane.lng, source: "inferred", candidates: [tianzifang, dapuqiao] });
+  expect(await savedPlace(page, "alley")).toEqual({ id: "alley", lat: alley.lat, lng: alley.lng, source: "manual", candidates: [shikumen] });
   expect(await savedPlace(page, "market")).toEqual({ id: "market", lat: market.lat, lng: market.lng, source: "inferred", candidates: [xintiandi, dapuqiao] });
   expect(await savedPlace(page, "quiet")).toEqual({ id: "quiet", lat: quiet.lat, lng: quiet.lng, source: "inferred" });
   expect(await savedPlace(page, "corner")).toEqual(corner);
   expect(await savedPlace(page, "cleared")).toEqual(cleared);
+  await expect(card(page, "alley-log")).toContainText("31.224, 121.446");
+  await expect(foundNote(page)).toHaveCount(0);
 
   await openTodo(page);
-  await expect(page.getByRole("heading", { name: "Name places · 4", exact: true })).toBeVisible();
-  await expect(laneRow(page)).toHaveCount(0);
-  await expect(alleyRow(page)).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Name places · 6", exact: true })).toBeVisible();
+  await expectOffered(page);
+  await expect(alleyRow(page)).toContainText("A place nearby");
   await expect(marketRow(page)).toContainText("Several places nearby");
-  await expect(candidateButtons(marketRow(page))).toHaveText(["Xintiandi · Attraction · 45 m", "Dapuqiao Station · Station · 64 m"]);
+  await expect(candidateButtons(marketRow(page))).toHaveText(["Xintiandi · Attraction · 45 m", dapuqiaoButton]);
   await expectNotLooking(quietRow(page));
   await expectNotLooking(clearedRow(page));
   // "When a lookup ends with nothing left to look up, the bar goes."
   await expect(statusLine(page)).toHaveCount(0);
+  await shot(page, "lookup-offered.png");
+
+  // A point picked by hand keeps its source when the user names it.
+  await candidateButtons(alleyRow(page)).click();
+  await expect(alleyRow(page)).toHaveCount(0);
+  await expect.poll(async () => (await savedPlace(page, "alley"))?.name).toBe("Shikumen House");
+  expect(await savedPlace(page, "alley")).toEqual({ id: "alley", lat: alley.lat, lng: alley.lng, name: "Shikumen House", providerId: "osm:W3003", source: "manual" });
 });
 
-// "Found names for 2 places" ("1 place"); "the group goes when no rows are left".
-test("when the lookup names every place on the list, the group goes and the note says '1 place'", async ({ page }) => {
+// "one candidate within 30 m" is offered, not taken; "the group goes when no rows are left".
+test("a lookup with one place close by offers it, naming nothing; choosing it takes the last row and the group goes", async ({ page }) => {
   await poiFromStart(page, { byPoint: [{ at: lane, found: [tianzifang] }] });
   await openTrip(page, tripOf("one-lane", "One lane", [{ place: lane, hhmm: "09:00" }, { place: bund, hhmm: "15:00" }]));
 
-  await expect(foundNote(page, "Found names for 1 place")).toBeVisible();
-  await expect(card(page, "lane-log")).toContainText("Tianzifang");
-  // Nothing left to do: no to-do button, no group.
-  await expect(todoButton(page)).toHaveCount(0);
+  await expect.poll(async () => (await savedPlace(page, "lane"))?.candidates).toEqual([tianzifang]);
+  expect((await savedPlace(page, "lane"))?.name).toBeUndefined();
+  await expect(card(page, "lane-log")).toContainText("31.208, 121.464");
+  await expect(foundNote(page)).toHaveCount(0);
+
+  await openTodo(page);
+  await expect(laneRow(page)).toContainText("A place nearby");
+  await candidateButtons(laneRow(page)).click();
   await expect(namePlaces(page)).toHaveCount(0);
-  // "for a few seconds".
-  await expect(foundNote(page)).toHaveCount(0, { timeout: 15_000 });
+  await backToTrip(page);
+  await expect(card(page, "lane-log")).toContainText("Tianzifang");
+  // Nothing left to do: no to-do button.
+  await expect(todoButton(page)).toHaveCount(0);
 });
 
 // "A place answered with nothing found is no longer owed a lookup, so it is not asked about again."
@@ -408,7 +422,7 @@ test("an owed place with no photos at it is neither asked about nor counted, and
   await expect(page.getByRole("heading", { name: "Name places · 6", exact: true })).toBeVisible();
   await expect(rowAt(page, "16:00")).toHaveCount(0);
 
-  // Were it asked about, it would be named, and counted in the note.
+  // Were it asked about, it would be given a candidate.
   await setPoi(page, { byPoint: [...walkAnswers, { at: ghost, found: [tianzifang] }], afterMs: 2500 });
   await lookAgainNow(page).click();
   // The line counts the rows that say "Looking up", and no more.
@@ -417,7 +431,7 @@ test("an owed place with no photos at it is neither asked about nor counted, and
   const asks = await expectAsks(page, 2);
   expect(carried(asks[1], owed), "the photoless place is not asked about").toBe(true);
 
-  await expect(foundNote(page, "Found names for 2 places")).toBeVisible({ timeout: 10_000 });
+  await expect(candidateButtons(laneRow(page))).toHaveCount(2, { timeout: 10_000 });
   await expect(statusLine(page)).toHaveCount(0);
   expect(await savedPlace(page, "ghost")).toEqual(ghost);
 });
@@ -456,9 +470,9 @@ test("once photos are at an owed place, it is looked up when the trip opens", as
   await page.reload();
   await expect(page.getByRole("heading", { name: "Note at A", exact: true })).toBeVisible();
   await expect.poll(async () => (await poiAsks(page)).some((a) => carried(a, [atA])), { message: "asked about the place once photos were at it" }).toBe(true);
-  await expect.poll(async () => (await savedPlace(page, "ghost"))?.name).toBe("Tianzifang");
+  await expect.poll(async () => (await savedPlace(page, "ghost"))?.candidates).toEqual([tianzifang]);
+  expect((await savedPlace(page, "ghost"))?.name).toBeUndefined();
   expect((await savedPlace(page, "ghost"))?.lookUp).toBeUndefined();
-  await expect(foundNote(page, "Found names for 1 place")).toBeVisible();
 });
 
 // ---- Looking
@@ -488,18 +502,17 @@ test("while it looks, the line says how many places it looks up names for and th
   for (const colour of await lineColours(statusLine(page))) expect(oranges).not.toContain(colour);
   await shot(page, "lookup-looking.png");
 
-  await expect(laneRow(page)).toHaveCount(0, { timeout: 10_000 });
-  await expect(alleyRow(page)).toHaveCount(0);
+  await expect(candidateButtons(laneRow(page))).toHaveCount(2, { timeout: 10_000 });
+  await expectOffered(page);
   await expect(statusLine(page)).toHaveCount(0);
-  await expect(foundNote(page, "Found names for 2 places")).toBeVisible();
   expect((await poiAsks(page)).length).toBe(2);
-  // Both stand: the user's name for the corner, and the names the answer brought.
-  await expect.poll(async () => (await savedPlace(page, "lane"))?.name).toBe("Tianzifang");
+  // Both stand: the user's name for the corner, and the candidates the answer brought.
+  await expect.poll(async () => (await savedPlace(page, "lane"))?.candidates).toEqual([tianzifang, dapuqiao]);
   expect(await savedPlace(page, "corner")).toMatchObject({ name: "Jing'an Corner Café", providerId: "osm:N2001" });
   expect((await savedPlace(page, "corner"))?.candidates).toBeUndefined();
   await backToTrip(page);
   await expect(card(page, "corner-log")).toContainText("Jing'an Corner Café");
-  await expect(card(page, "lane-log")).toContainText("Tianzifang");
+  await expect(card(page, "lane-log")).toContainText("31.208, 121.464");
 });
 
 // "while it saves, the trip's other actions wait as for any save".
@@ -522,10 +535,10 @@ test("while a lookup's answer is being saved, the list's other actions wait unti
   await expect(jingan, "still waiting while the save is held").toBeDisabled();
 
   await releaseWrites(page);
-  await expect(laneRow(page)).toHaveCount(0);
+  await expect(candidateButtons(laneRow(page))).toHaveCount(2);
   await expect(jingan).toBeEnabled();
   await expect(typeAName(cornerRow(page))).toBeEnabled();
-  await expect.poll(async () => (await savedPlace(page, "lane"))?.name).toBe("Tianzifang");
+  await expect.poll(async () => (await savedPlace(page, "lane"))?.candidates).toEqual([tianzifang, dapuqiao]);
 });
 
 // "it is applied to the trip as it is when the answer comes, so the user's edits meanwhile stand";
@@ -539,7 +552,7 @@ test("a place the user names by 'Type a name' while its ask is out keeps the use
   await openTodo(page);
   await expect(statusLine(page)).toContainText(busyLine(60));
 
-  // The lane's answer would name it Tianzifang.
+  // The lane's answer would give it candidates.
   await setPoi(page, { byPoint: walkAnswers, afterMs: 2000 });
   await lookAgainNow(page).click();
   await expectAsks(page, 2);
@@ -551,13 +564,12 @@ test("a place the user names by 'Type a name' while its ask is out keeps the use
   await form.getByRole("button", { name: "Save", exact: true }).click();
   await expect(form.getByRole("button", { name: "Save", exact: true })).toHaveCount(0);
   await expect.poll(async () => (await savedPlace(page, "lane"))?.name).toBe("Lane Teahouse");
-  expect((await savedPlaces(page)).find((p) => p.id === "alley")?.name, "the answer has not come yet").toBeUndefined();
+  expect((await savedPlace(page, "alley"))?.candidates, "the answer has not come yet").toBeUndefined();
 
   await page.clock.resume();
-  // The answer comes and is applied: the alley named, the lane's name the user's.
-  await expect.poll(async () => (await savedPlace(page, "alley"))?.name, { timeout: 10_000 }).toBe("Shikumen House");
+  // The answer comes and is applied: the alley given its candidate, the lane's name the user's.
+  await expect.poll(async () => (await savedPlace(page, "alley"))?.candidates, { timeout: 10_000 }).toEqual([shikumen]);
   expect(await savedPlace(page, "lane")).toEqual({ id: "lane", lat: lane.lat, lng: lane.lng, name: "Lane Teahouse", source: "inferred" });
-  await expect(foundNote(page, "Found names for 1 place")).toBeVisible();
   await expect(card(page, "lane-log")).toContainText("Lane Teahouse");
   await expect(card(page, "lane-log")).not.toContainText("Tianzifang");
 });
@@ -700,12 +712,9 @@ test("another failure shows 'Couldn't look up names' counting down, and the erro
 
 // ---- Partly done
 
-// "after some places were named and others are left, whatever stopped the rest: "Found 2 names, 3
-// left · looking again in 2:59", with "Look again now"; the named rows have left the list.
-// "Found" counts the places named since the schedule began ..., "left" the places still to look
-// up; a place that was given candidates is neither"; map.md, "Asking for many places at once":
-// "up to 5 places in one ask ... each ask's answer is applied as it comes".
-test("when a later ask is busy, the line says how many names were found and how many are left, the named rows gone", async ({ page }) => {
+// map.md, "Asking for many places at once": "up to 5 places in one ask ... each ask's answer is
+// applied as it comes". Nothing is named, so the line says what stopped the rest.
+test("when a later ask is busy, what the earlier asks found is offered and only the rest wait", async ({ page }) => {
   await page.clock.install();
   await poiFromStart(page, { byPoint: twelveAnswers("busy") });
   await openTrip(page, twelve);
@@ -716,25 +725,25 @@ test("when a later ask is busy, the line says how many names were found and how 
   expect(carried(asks[1], stops.slice(5, 10))).toBe(true);
   expect(carried(asks[2], stops.slice(10))).toBe(true);
   await openTodo(page);
-  await expect(statusLine(page)).toContainText(waitingLine("Found 4 names, 2 left ·", 60));
+  await expect(statusLine(page)).toContainText(busyLine(60));
   await expect(lookAgainNow(page)).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Name places · 8", exact: true })).toBeVisible();
-  for (let i = 0; i < 4; i++) await expect(stopRow(page, i)).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Name places · 12", exact: true })).toBeVisible();
+  for (let i = 0; i < 4; i++) await expect(candidateButtons(stopRow(page, i))).toHaveText([`Stop ${String(i + 1)} Teahouse · Café · 8 m`]);
   await expect(stopRow(page, 4)).toContainText("Several places nearby");
   for (let i = 5; i < 10; i++) await expectNotLooking(stopRow(page, i));
   for (const i of [10, 11]) await expectWaiting(stopRow(page, i));
   await expect(page.getByRole("alert")).toHaveCount(0);
   await shot(page, "lookup-partly-done.png");
 
-  // A minute on the service answers: the rest are named, and the note counts every name the
-  // schedule found.
-  await setPoi(page, { byPoint: twelveAnswers("named") });
+  // A minute on the service answers: the rest are offered theirs.
+  await setPoi(page, { byPoint: twelveAnswers("found") });
   await page.clock.fastForward(61_000);
   const later = await expectAsks(page, 4);
   expect(carried(later[3], stops.slice(10))).toBe(true);
+  for (const i of [10, 11]) await expect(candidateButtons(stopRow(page, i))).toHaveText([`Stop ${String(i + 1)} Teahouse · Café · 8 m`]);
   await expect(statusLine(page)).toHaveCount(0);
-  await expect(foundNote(page, "Found names for 6 places")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Name places · 6", exact: true })).toBeVisible();
+  await expect(foundNote(page)).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Name places · 12", exact: true })).toBeVisible();
 });
 
 // "What each ask learns is saved at once, so an ask that answers is kept even when a later one fails."
@@ -742,27 +751,27 @@ test("what an earlier ask learned is kept after a reload when a later ask was bu
   await poiFromStart(page, { byPoint: twelveAnswers("busy") });
   await openTrip(page, twelve);
   await expectAsks(page, 3);
-  await expect.poll(async () => (await savedPlaces(page)).filter((p) => p.name !== undefined).length).toBe(4);
+  await expect.poll(async () => (await savedPlaces(page)).filter((p) => p.candidates !== undefined).length).toBe(5);
 
   await page.reload();
-  await expect(card(page, "stop-1-log")).toContainText("Stop 1 Teahouse");
+  await expect(card(page, "stop-1-log")).toBeVisible();
   const [ask] = await expectAsks(page, 1);
   expect(carried(ask, stops.slice(10))).toBe(true);
   const places = await savedPlaces(page);
   stops.forEach((s, i) => {
     const p = places.find((q) => q.id === s.id);
-    if (i < 4) expect(p).toMatchObject({ name: `Stop ${String(i + 1)} Teahouse` });
+    if (i < 4) expect(p?.candidates).toEqual([teahouse(i)]);
     if (i === 4) expect(p?.candidates).toEqual([xintiandi, dapuqiao]);
     expect([s.id, p?.lookUp]).toEqual([s.id, i < 10 ? undefined : true]);
   });
-  // Found counts from when the trip opened again: nothing yet.
+  // What was kept is offered, and the line says why the rest wait.
   await openTodo(page);
   await expect(statusLine(page)).toContainText(busyLine(60));
+  await expect(candidateButtons(stopRow(page, 0))).toHaveText(["Stop 1 Teahouse · Café · 8 m"]);
 });
 
-// "after some places were named and others are left, whatever stopped the rest: "Found 2 names, 3
-// left · looking again in 2:59""; "failed for another reason ...: ... and the error once".
-test("when a later ask fails otherwise, the line says how many names were found and are left, and the error is said once", async ({ page }) => {
+// "failed for another reason ...: ... and the error once", when an earlier ask did answer.
+test("when a later ask fails otherwise, the line says it couldn't look up names, what was found is offered, and the error is said once", async ({ page }) => {
   await page.clock.install();
   await watchAlerts(page, mapError);
   const broken = twelveAnswers("busy").map((a): PointAnswer => ("fails" in a ? { at: a.at, fails: brokenFailure } : a));
@@ -771,18 +780,17 @@ test("when a later ask fails otherwise, the line says how many names were found 
   await expectAsks(page, 3);
 
   await openTodo(page);
-  await expect(statusLine(page)).toContainText(waitingLine("Found 4 names, 2 left ·", 60));
-  await expect(statusLine(page)).not.toContainText("Couldn't look up names");
+  await expect(statusLine(page)).toContainText(failedLine(60));
   await expect(lookAgainNow(page)).toBeVisible();
-  for (let i = 0; i < 4; i++) await expect(stopRow(page, i)).toHaveCount(0);
+  for (let i = 0; i < 4; i++) await expect(candidateButtons(stopRow(page, i))).toHaveCount(1);
   for (const i of [10, 11]) await expectWaiting(stopRow(page, i));
   await expect(page.getByRole("alert").filter({ hasText: mapError })).toHaveCount(1);
   await shot(page, "lookup-partly-done-failed.png");
 
-  // Failing again a minute later, the line keeps its count and the error is not said again.
+  // Failing again a minute later, the error is not said again.
   await page.clock.fastForward(61_000);
   await expectAsks(page, 4);
-  await expect(statusLine(page)).toContainText(waitingLine("Found 4 names, 2 left ·", 180));
+  await expect(statusLine(page)).toContainText(failedLine(180));
   await page.waitForTimeout(500);
   expect(await alertsShown(page), "the error was shown once across both lookups").toBe(1);
 });
@@ -816,8 +824,8 @@ test("offline, the line says it will look again when connected and rows wait for
   const asks = await expectAsks(page, 2, "asked once back online");
   expect(carried(asks[1], owed)).toBe(true);
   await expect(statusLine(page)).toHaveCount(0);
-  await expect(foundNote(page, "Found names for 2 places")).toBeVisible();
-  await expect(laneRow(page)).toHaveCount(0);
+  await expectOffered(page);
+  await expect(foundNote(page)).toHaveCount(0);
   // Nothing left to look up: the schedule has ended.
   await page.clock.fastForward(11 * 60_000);
   await expectNoMoreAsks(page, 2);
@@ -841,7 +849,7 @@ test("a trip opened offline asks nothing and says it will look again when connec
   await context.setOffline(false);
   const asks = await expectAsks(page, 2, "asked once back online");
   expect(carried(asks[1], owed)).toBe(true);
-  await expect(laneRow(page)).toHaveCount(0);
+  await expectOffered(page);
 });
 
 // "offline, before or during an ask: "No network, will look again when connected"; the rows say
@@ -874,8 +882,7 @@ test("a network lost while an ask is out shows the offline line, rows waiting fo
   await context.setOffline(false);
   const asks = await expectAsks(page, 3, "asked once back online");
   expect(carried(asks[2], owed)).toBe(true);
-  await expect(laneRow(page)).toHaveCount(0);
-  await expect(foundNote(page, "Found names for 2 places")).toBeVisible();
+  await expectOffered(page);
   await expectNoMoreAsks(page, 3);
 });
 

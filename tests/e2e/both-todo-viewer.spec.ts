@@ -411,9 +411,9 @@ test("a file dragged over the row's viewer shows no drop overlay and imports not
   await expect(count(page)).toHaveText("14:20 · 1 / 3");
 });
 
-// timeline.md, "Layout": "When the row leaves the list while the viewer is open (a lookup named its
-// place), the viewer keeps its photos, and closing it returns focus to the list's heading."
-test("when a lookup names the row's place while the viewer is open, the viewer keeps its photos and closing it focuses the list's heading", async ({ page }) => {
+// A lookup only offers what it finds (photo-import.md, "Placing photos"), so a row answered while
+// its viewer is open stays on the list, and closing returns to its photos as at any other time.
+test("when a lookup answers the row's place while the viewer is open, the viewer keeps its photos and closing it focuses the row's photos", async ({ page }) => {
   await page.clock.install();
   await poiFromStart(page, { fail: busyFailure });
   await openShanghai(page, shanghaiTrip({ lane: { ...lane, lookUp: true } }));
@@ -428,13 +428,13 @@ test("when a lookup names the row's place while the viewer is open, the viewer k
   await setPoi(page, { otherwise: [tianzifang] });
   await page.clock.fastForward(61_000);
   await expectAsks(page, 2);
-  await expect(laneRow(page)).toHaveCount(0);
+  await expect(laneRow(page)).toContainText("A place nearby");
 
   await expect(anyViewer(page)).toBeVisible();
   await expect(count(page)).toHaveText("14:25 · 2 / 3");
   await closeButton(page).click();
   await expectListAlone(page);
-  await expect(todoHeading(page)).toBeFocused();
+  await expect(photosButton(laneRow(page))).toBeFocused();
 });
 
 // ---- What a "Name places" row says of its visits (photo-import.md, "Name places", first paragraph)

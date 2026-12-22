@@ -10,9 +10,21 @@ import { localDate, wallClockAt, type LocalTime } from "./time";
 
 /**
  * A first rule, to tune on real trips (spec/open-questions.md, "When one nearby candidate is
- * clearly the likely one"): exactly one candidate this close names the place.
+ * clearly the likely one"): exactly one candidate this close is the likely one.
  */
 const CLEAR_METERS = 30;
+/**
+ * How a lookup's answer may name a place: "offer" only ever offers candidates, for the user to
+ * choose on "Name places"; "name-one-close" also names a place whose one candidate within 30 m is
+ * clearly the likely one.
+ */
+export type NamingRule = "offer" | "name-one-close";
+/**
+ * The rule every lookup follows (spec/features/photo-import.md, "Placing photos"). The app names
+ * no place on its own until the rule is tuned (the user's decision, December 2026, after names
+ * landed on the wrong places of a trip to Kyoto and Nara); "name-one-close" turns naming back on.
+ */
+export const NAMING_RULE: NamingRule = "offer";
 /** Whether a candidate is close enough to name a place if it is the only one that close. */
 export const isCloseEnough = (c: PoiCandidate) => c.distanceMeters <= CLEAR_METERS;
 /** How many candidates an unnamed place keeps to choose from. */
@@ -21,14 +33,14 @@ const KEPT = 5;
 type NameChoice = { kind: "named"; candidate: PoiCandidate } | { kind: "choose"; candidates: PoiCandidate[] } | { kind: "none" };
 
 /**
- * What to do with a new place given what was found near it. The app does not guess between
- * several close candidates: photo coordinates are often tens of meters off.
+ * What to do with a new place given what was found near it, by `rule`. The app does not guess
+ * between several close candidates: photo coordinates are often tens of meters off.
  */
-export function chooseName(candidates: readonly PoiCandidate[]): NameChoice {
+export function chooseName(candidates: readonly PoiCandidate[], rule: NamingRule = NAMING_RULE): NameChoice {
   if (candidates.length === 0) return { kind: "none" };
   const close = candidates.filter(isCloseEnough);
   const [only] = close;
-  if (only && close.length === 1) return { kind: "named", candidate: only };
+  if (rule === "name-one-close" && only && close.length === 1) return { kind: "named", candidate: only };
   const nearest = [...candidates].sort((a, b) => a.distanceMeters - b.distanceMeters || compare(a.name, b.name));
   return { kind: "choose", candidates: nearest.slice(0, KEPT) };
 }
@@ -128,16 +140,15 @@ export function placesMadeBy(before: TripContents, after: TripContents): Place[]
 /**
  * Applies what the service found near places: those an import made, or one the user asked to look
  * up again. A place that already has a name is never touched, so a name the user gave is never
- * overwritten; an unnamed one with a single clear candidate takes its name and identifier; one
- * with several keeps the nearest, unnamed; one with none found stays as it was; the point and the
- * source stay as they were.
+ * overwritten; an unnamed one keeps the nearest candidates, unnamed, unless `rule` names it after a
+ * single clear one; one with none found stays as it was; the point and the source stay as they were.
  */
-export function applyLookups(contents: TripContents, found: ReadonlyMap<PlaceId, readonly PoiCandidate[]>): TripContents {
+export function applyLookups(contents: TripContents, found: ReadonlyMap<PlaceId, readonly PoiCandidate[]>, rule: NamingRule = NAMING_RULE): TripContents {
   const places = contents.places.map((place) => {
     const candidates = found.get(place.id);
     // A place the user said needs no name is left alone, so a lookup that answers late applies nothing.
     if (!candidates || !toBeNamed(place)) return place;
-    const choice = chooseName(candidates);
+    const choice = chooseName(candidates, rule);
     // Any answer, nothing found included, settles what the place was owed.
     const answered = withoutLookUp(place);
     switch (choice.kind) {

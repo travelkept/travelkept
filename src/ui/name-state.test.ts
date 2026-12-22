@@ -28,6 +28,7 @@ const statuses = [idle, looking, waiting, offline];
 
 const several = "Several places nearby";
 const notSure = "A place nearby, not close enough to be sure";
+const likely = "A place nearby";
 const noneFound = "No nearby place found";
 
 describe("nameStateWords", () => {
@@ -44,8 +45,13 @@ describe("nameStateWords", () => {
       expect(nameStateWords(place({ candidates: [candidate("Night Market", 60)] }), idle)).toBe(notSure);
     });
 
-    // "farther than 30 m": a single candidate at 30 m or nearer names the place, so never shows here;
-    // one just beyond is not close enough to be sure.
+    // "Until the rule is tuned the app names no place on its own": a single candidate at 30 m or
+    // nearer is offered as the likely one, and one just beyond is not close enough to be sure.
+    it("says a place nearby for a single candidate within 30 m, the one the app no longer takes on its own", () => {
+      expect(nameStateWords(place({ candidates: [candidate("Ximen Station", 12)] }), idle)).toBe(likely);
+      expect(nameStateWords(place({ candidates: [candidate("Edge Café", 30)] }), idle)).toBe(likely);
+    });
+
     it("says not close enough to be sure for a single candidate just beyond 30 m", () => {
       expect(nameStateWords(place({ candidates: [candidate("Beyond Café", 30.5)] }), idle)).toBe(notSure);
     });
@@ -93,7 +99,8 @@ describe("nameStateWords", () => {
     fc.assert(
       fc.property(arbitraryCandidates, fc.boolean(), arbitraryStatus, (candidates, owed, lookup) => {
         const words = nameStateWords(place({ candidates, ...(owed ? { lookUp: true as const } : {}) }), lookup);
-        if (candidates.length > 0) expect([several, notSure]).toContain(words);
+        if (candidates.length > 1) expect(words).toBe(several);
+        else if (candidates.length === 1) expect(words).toBe((candidates[0]?.distanceMeters ?? 0) <= 30 ? likely : notSure);
         else expect([noneFound, "Looking up", "Waiting", "Waiting for network"]).toContain(words);
         if (!owed && candidates.length === 0) expect(words).toBe(noneFound);
       }),

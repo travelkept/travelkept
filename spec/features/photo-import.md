@@ -122,12 +122,19 @@ point with an address is the fallback, not the goal.
   a temple's grounds, as nearly as the service can tell ([map.md](map.md), "Points of interest
   need no key"). Candidates are looked for within 75 m. What the app learns is saved as a
   second change, so an import cut short while names are looked up is kept, its places unnamed.
-  - When exactly one candidate is within 30 m, it is clearly the likely one and the place takes its
-    name (a first rule, [open-questions.md](../open-questions.md), "When one nearby candidate is
-    clearly the likely one"), and keeps its provider identifier. Its source stays inferred: its
-    point still came from the photos, and naming, by the app or the user, keeps a place's source
-    as a rename does ([map.md](map.md), "Editing a place").
-  - Otherwise, when there are candidates, the place stays unnamed and keeps the nearest five,
+  - **The app names no place on its own** until the rule for "clearly the likely one" is tuned (the
+    user's decision, December 2026, after names landed on the wrong places of a trip to Kyoto and
+    Nara: a breakfast photo named after the hotel next door, a deer photo after a monument). Every
+    name looked up, by an import or later ("Looking up names", "Look up again"), is only a
+    candidate on "Name places", for the user to choose. Places the app named before keep their
+    names.
+    - The rule kept for when naming is turned back on: when exactly one candidate is within 30 m,
+      it is clearly the likely one and the place takes its name (a first rule,
+      [open-questions.md](../open-questions.md), "When one nearby candidate is clearly the likely
+      one"), and keeps its provider identifier. Its source stays inferred: its point still came
+      from the photos, and naming, by the app or the user, keeps a place's source as a rename
+      does ([map.md](map.md), "Editing a place").
+  - When there are candidates, the place stays unnamed and keeps the nearest five,
     nearest first (a tie by name), each with its kind and distance, and it is on the to-do list to
     be named ("Dealing with the to-do list"). Photo coordinates are often tens of meters off, and a
     busy street has many candidates within that, so the app does not guess between them.
@@ -276,7 +283,8 @@ Import ends by saying what happened, not with a silent result.
   estimate, left for the user to place, already in the trip, not imported (with why), and
   files skipped as not photos (how many). When
   the import also placed photos left on the to-do list by an earlier import, it says how many. It
-  says how many new places it named from points of interest and how many it left to name, with
+  says how many new places it named from points of interest (none while the app names no place on
+  its own, "Placing photos") and how many it left to name, with
   how many photos those hold, in the unit of the to-do count ("1 place to name · 2 photos"): every
   new place left without a name counts, whether it had candidates, none, or was not asked about,
   or its name was found but could not be saved; a place the import reused that still has no name
@@ -418,8 +426,9 @@ in maps" ("Name places"), which only opens a link and changes nothing in the tri
   the map and never named; a name cleared by a rename (the user's decision, December 2026, after a
   trip to Shanghai where a place found nothing nearby and had no way onto the list). The row's
   words say which:
-  - With candidates it says "Several places nearby", or, with a single candidate farther than
-    30 m, "A place nearby, not close enough to be sure", with the candidates as buttons, nearest
+  - With candidates it says "Several places nearby", or, with a single candidate, "A place nearby"
+    when it is within 30 m and "A place nearby, not close enough to be sure" when it is farther,
+    with the candidates as buttons, nearest
     first, each with its kind and distance ("Arashiyama Station · Station · 18 m"), and "Type a
     name". Choosing a candidate saves at once: the place takes its name and provider identifier,
     keeping its source, and the row goes, for every log at the place.
@@ -442,10 +451,11 @@ in maps" ("Name places"), which only opens a link and changes nothing in the tri
     the app cannot tell one never asked about from a name the user cleared or a point made while moving. Only places on the list are looked up and counted: an owed place with no photos at it
     keeps its mark until photos are at it. The app looks them up all at once, never one row at a time, in as few
     asks of the service as it can ([map.md](map.md), "Asking for many places at once"), and
-    applies each answer by the import's rule ("Placing photos"): one candidate within 30 m names
-    the place and gives it the candidate's provider identifier, keeping its source (a point
-    picked by hand included), and the row goes; otherwise the candidates found become the row's,
-    nearest five first, and it offers them; with none the row stays, "No nearby place found".
+    applies each answer by the import's rule ("Placing photos"): the candidates found become the
+    row's, nearest five first, and it offers them, and the app names no place on its own; with
+    none the row stays, "No nearby place found". With naming turned back on, one candidate within
+    30 m names the place and gives it the candidate's provider identifier, keeping its source (a
+    point picked by hand included), and the row goes.
     What each ask learns is saved at once, so an ask that answers is kept even when a later one
     fails. Only one lookup runs at a time, and it is applied to the trip as it is when the answer
     comes, so the user's edits meanwhile stand; while it saves, the trip's other actions wait as
@@ -471,7 +481,8 @@ in maps" ("Name places"), which only opens a link and changes nothing in the tri
     - failed for another reason, before anything was found: the same bar, "Couldn't look up
       names, looking again in 0:59", and the error once, in plain words ([map.md](map.md), "A
       busy service");
-    - after some places were named and others are left, whatever stopped the rest: "Found 2
+    - after some places were named and others are left (only while the app names places on its
+      own, "Placing photos"; for now no lookup names a place), whatever stopped the rest: "Found 2
       names, 3 left · looking again in 2:59", with "Look again now"; the named rows have left the
       list. "Found" counts the places named since the schedule began (when the trip opened, the
       device came back online, "Look again now" or "Look up again" was pressed, or the note's Undo
@@ -481,7 +492,7 @@ in maps" ("Name places"), which only opens a link and changes nothing in the tri
       say "Waiting for network". A network lost during an ask is not an error.
     A busy service, or one that does not answer, is never shown as an error.
     When a lookup ends with nothing left to look up, the bar goes; when the schedule named
-    places, a short note on the trip page, whether or not the list is open, says so for a few
+    places (again only while the app names places on its own), a short note on the trip page, whether or not the list is open, says so for a few
     seconds, "Found names for 2 places" ("1 place"), and the group goes when no rows are left.
     "Look again now" looks up every place to look up, straight away, and starts the schedule
     again from 1 minute. The read-only view and the demo look nothing up
@@ -495,9 +506,9 @@ in maps" ("Name places"), which only opens a link and changes nothing in the tri
     point from location history. It marks them as owed a lookup, saved with each place, and
     looks them up as "Look again now" does: the same asks, status line, waits while busy and
     looks again on the same schedule, the rows saying what looking up says about them. Because the
-    user asked, each answer is applied by the usual rule: one candidate within 30 m names the
-    place, several become the row's choices, and with none the row stays, "No nearby place
-    found", no longer owed, so the button shows again. A place with candidates is not asked about
+    user asked, each answer is applied by the usual rule: the candidates become the row's choices,
+    and with none the row stays, "No nearby place found", no longer owed, so the button shows
+    again. A place with candidates is not asked about
     again: its row already offers them.
     - A place from location history made from a point while moving would be left out, since a
       point on a railway would take the name of whatever is beside it, but the trip does not keep

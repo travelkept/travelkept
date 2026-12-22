@@ -430,15 +430,19 @@ describe("runImport naming the places it made", () => {
     expect(photosSavedAtAsk).toEqual([2]);
   });
 
-  it("names a place after its one clear candidate, keeps the candidates of one with several, and saves both", async () => {
+  // "Until the rule is tuned the app names no place on its own" (the user's decision, December 2026).
+  it("names no place on its own: one clear candidate and several are both kept to choose from, and saved", async () => {
     const { store, savedContents } = await seededStore();
     const { poi } = answeringByPoint([{ at: spotA, found: [ximen, market] }, { at: spotB, found: [market, fongDa, ximen] }]);
     const { files, readPhoto } = photoFiles(twoSpots);
 
     const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => true, language: "en-GB" });
 
-    expect(outcome.naming).toEqual({ named: 1, toName: 1, toNamePhotos: 1 });
-    expect(placeAt(outcome.contents, spotA)).toMatchObject({ name: "Ximen Station", providerId: "osm:N1001", source: "inferred", ...spotA });
+    expect(outcome.naming).toEqual({ named: 0, toName: 2, toNamePhotos: 2 });
+    const likely = placeAt(outcome.contents, spotA);
+    expect(likely).toMatchObject({ source: "inferred", ...spotA, candidates: [ximen, market] });
+    expect(likely?.name).toBeUndefined();
+    expect(likely?.providerId).toBeUndefined();
     const several = placeAt(outcome.contents, spotB);
     expect(several?.name).toBeUndefined();
     expect(several?.candidates).toEqual([ximen, fongDa, market]);
@@ -724,7 +728,7 @@ describe("runImport naming the places it made", () => {
     expect(second.contents).toEqual(first.contents);
   });
 
-  it("asks about the same places in the same order, and names them alike, whatever order the photos were chosen in", async () => {
+  it("asks about the same places in the same order, and gives them the same candidates, whatever order the photos were chosen in", async () => {
     const byName = { "a.jpg": readingAt("a", 10, spotA), "b.jpg": readingAt("b", 14, spotB), "c.jpg": readingAt("c", 18, spotC) };
     const answers = [{ at: spotA, found: [ximen] }, { at: spotB, found: [ximen, fongDa, market] }, { at: spotC, found: [] }];
     const once = async (names: string[]) => {
@@ -736,8 +740,8 @@ describe("runImport naming the places it made", () => {
     };
     const expected = await once(Object.keys(byName));
     expect(expected.asked).toEqual([[spotA, spotB, spotC]]);
-    // B has candidates and C none: both are left to name.
-    expect(expected.naming).toEqual({ named: 1, toName: 2, toNamePhotos: 2 });
+    // A and B have candidates and C none: all are left to name.
+    expect(expected.naming).toEqual({ named: 0, toName: 3, toNamePhotos: 3 });
 
     await fc.assert(
       fc.asyncProperty(fc.shuffledSubarray(Object.keys(byName), { minLength: 3, maxLength: 3 }), async (order) => {
@@ -790,11 +794,11 @@ describe("runImport naming many new places", () => {
     expect(outcome.naming).toEqual({ named: 0, toName: n, toNamePhotos: n });
   });
 
-  it("keeps what an earlier ask named when a later one is busy, asks nothing after it, and leaves the rest owed a lookup", async () => {
+  it("keeps what an earlier ask found when a later one is busy, asks nothing after it, and leaves the rest owed a lookup", async () => {
     const spots = manySpots(23);
     const { store, savedContents } = await seededStore();
     const busy = Object.assign(new Error("Overpass is busy"), { name: "BusyError" });
-    // The first ask names its first four places and finds several for the fifth; the second finds
+    // The first ask finds one clear candidate for its first four places and several for the fifth; the second finds
     // nothing; the third, holding the thirteenth place, is busy.
     const { poi, calls } = answeringByPoint([
       ...spots.slice(0, 4).map((at, i) => ({ at, found: [clear(i)] })),
@@ -806,20 +810,20 @@ describe("runImport naming many new places", () => {
     const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => true, language: "en-GB" });
 
     expect(calls.map((c) => c.points.length)).toEqual([5, 5, 5]);
-    expect(outcome.naming).toEqual({ named: 4, toName: 19, toNamePhotos: 19, busy: "busy" });
+    expect(outcome.naming).toEqual({ named: 0, toName: 23, toNamePhotos: 23, busy: "busy" });
     const saved = await savedContents();
     expect(saved).toEqual(outcome.contents);
     spots.forEach((spot, i) => {
       const p = placeAt(saved, spot);
-      if (i < 4) expect(p).toMatchObject({ name: `Spot ${String(i)} Teahouse`, providerId: `osm:N${String(7000 + i)}` });
-      else expect(p?.name).toBeUndefined();
+      if (i < 4) expect(p?.candidates).toEqual([clear(i)]);
+      expect(p?.name).toBeUndefined();
       if (i === 4) expect(p?.candidates).toEqual([ximen, fongDa]);
       // Asked about and answered: not owed. In the busy ask or after it: owed.
       expect([i, p?.lookUp]).toEqual([i, i < 10 ? undefined : true]);
     });
   });
 
-  it("says a later ask that did not answer didn't answer, keeping the earlier ask's names", async () => {
+  it("says a later ask that did not answer didn't answer, keeping the earlier ask's candidates", async () => {
     const spots = manySpots(12);
     const { store, savedContents } = await seededStore();
     const timeout = Object.assign(new Error("The lookup did not answer within 3 s"), { name: "TimeoutError" });
@@ -828,9 +832,9 @@ describe("runImport naming many new places", () => {
 
     const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => true, language: "en-GB" });
 
-    expect(outcome.naming).toEqual({ named: 1, toName: 11, toNamePhotos: 11, busy: "timeout" });
+    expect(outcome.naming).toEqual({ named: 0, toName: 12, toNamePhotos: 12, busy: "timeout" });
     const saved = await savedContents();
-    expect(placeAt(saved, spots[0] ?? spotA)?.name).toBe("Spot 0 Teahouse");
+    expect(placeAt(saved, spots[0] ?? spotA)?.candidates).toEqual([clear(0)]);
     expect(saved.places.filter((p) => p.lookUp === true)).toHaveLength(2);
   });
 

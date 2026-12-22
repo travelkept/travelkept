@@ -497,13 +497,18 @@ test("'Look up again' asks about this place only, says it is looking, then offer
   expect((await savedPlace(page, "alley"))?.candidates).toBeUndefined();
 });
 
-test("'Look up again' that finds one place within 30 m names it: the box goes and the place shows its name", async ({ page }) => {
+test("'Look up again' that finds one place within 30 m offers it, and choosing it names the place", async ({ page }) => {
   await poiFromStart(page, { byPoint: [{ at: lane, found: [tianzifang] }] });
   await openShanghai(page);
   const form = await openForm(page, "lane-1");
 
   await lookUpAgainIn(todoBox(form)).click();
   await expectAsks(page, 1);
+  await expect(todoBox(form)).toContainText("A place nearby");
+  await expect(chips(todoBox(form))).toHaveText(["Tianzifang · Attraction · 12 m"]);
+  expect((await savedPlace(page, "lane"))?.name).toBeUndefined();
+
+  await chip(todoBox(form), "Tianzifang").click();
   await expect(todoBox(form)).toHaveCount(0);
   await expect(formPlace(form)).toContainText("Tianzifang");
   await expect.poll(async () => (await savedPlace(page, "lane"))?.name).toBe("Tianzifang");

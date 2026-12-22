@@ -424,7 +424,7 @@ test("giving a row with no place a point picked on the map moves it to 'Name pla
 // unnamed this way are on the to-do list too, where the app looks them up again"; "One status
 // line": "offline: "No network, will look again when connected"; the rows say "Waiting for
 // network""; "When it looks": "when the device comes back online".
-test("an import offline counts its new places to name, opens the list, and the app looks them up once back online", async ({ page, context }) => {
+test("an import offline counts its new places to name, opens the list, and the app looks them up once back online, offering what it finds", async ({ page, context }) => {
   await createTrip(page);
   await goOffline(page, context);
   await importFiles(page, fixturePaths(["gps-and-zone.jpg", "large.jpg"]));
@@ -445,10 +445,18 @@ test("an import offline counts its new places to name, opens the list, and the a
 
   await answerPoi(page, [{ ...tianzifang, name: "Ximen Station", providerId: "osm:N1001" }]);
   await context.setOffline(false);
-  await expect(page.getByRole("heading", { name: /^Name places/ })).toHaveCount(0);
+  const offered = page.getByRole("button", { name: "Ximen Station · Attraction · 12 m", exact: true });
+  await expect(offered).toHaveCount(2);
+  for (const row of await placeRows(page).all()) await expect(row).toContainText("A place nearby");
+  await expect(page.getByRole("heading", { name: "Name places · 2", exact: true })).toBeVisible();
   const calls = await poiCalls(page);
   expect(calls).toHaveLength(1);
   expect(calls[0]?.points).toHaveLength(2);
+  // Offered, not taken: each is named by tapping it.
+  await offered.first().click();
+  await expect(offered).toHaveCount(1);
+  await offered.click();
+  await expect(page.getByRole("heading", { name: /^Name places/ })).toHaveCount(0);
   await backToTrip(page);
   await expect(page.locator("[data-log-id]").filter({ hasText: "10:00" })).toContainText("Ximen Station");
   await expect(todoButton(page)).toHaveCount(0);

@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { selectLog, shownImage } from "./card-helpers";
 import { isPhone } from "./map-helpers";
+import { openEditTrip } from "./edit-helpers";
 import { chooseImport, copyName, count, createTrip, emptyImport, createTripAndImport, expectCardMeta, expectedLogs, fixture, fixtureBytes, fixturePaths, imported, importFiles, logCard, logOf, spots, storedTripIds, tripName } from "./import-helpers";
 
 // Importing the fixture set (tests/fixtures/photos/manifest.json) through the file picker, as a
@@ -397,13 +398,11 @@ test("offers no to-do list after an import that added nothing to it, though the 
 });
 
 test("offers no to-do list when nothing needs a look", async ({ page }) => {
-  await createTrip(page);
-  // A place with a name needs no look: the points of interest name every place the import makes.
-  await page.evaluate(() => {
-    const fake = (window as unknown as { pointsOfInterest?: { answer(c: unknown[]): void } }).pointsOfInterest;
-    if (!fake) throw new Error("No fake points of interest on window.pointsOfInterest");
-    fake.answer([{ name: "Taipei corner", tag: "amenity=cafe", distanceMeters: 8, providerId: "osm:N1" }]);
-  });
+  // A place with a name needs no look: every spot the photos were taken at has one already, so the
+  // import makes no new place.
+  const names = [...new Set(placedOnly.flatMap((f) => f.spot ?? []))];
+  const places = names.map((spot) => ({ id: `spot-${spot}`, ...spots[spot], name: `Spot ${spot}`, source: "search" }));
+  await openEditTrip(page, { schemaVersion: 1, trip: { id: "named-spots", name: "Named spots", homeZone: "Asia/Taipei" }, places, logs: [], photos: [] });
   await importFiles(page, placedPaths());
 
   await expect(summary(page)).not.toContainText("Open to-do list");
