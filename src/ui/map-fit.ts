@@ -35,8 +35,10 @@ export function fitToBox(coords: readonly { lat: number; lng: number }[], box: B
   const { top, right, bottom, left } = box.inset;
   const room = { width: Math.max(1, box.width - left - right), height: Math.max(1, box.height - top - bottom) };
   const spanX = maxX - minX, spanY = maxY - minY;
-  // One scale for both directions: the tighter of the two fits.
-  const scale = spanX === 0 && spanY === 0 ? 1 : Math.min(spanX ? room.width / spanX : Infinity, spanY ? room.height / spanY : Infinity);
+  // One scale for both directions: the tighter of the two fits. Points too close for the scale
+  // to be a number (a span of a few hundred-thousandths of a nanometre overflows it) are one place.
+  const fit = Math.min(spanX ? room.width / spanX : Infinity, spanY ? room.height / spanY : Infinity);
+  const scale = Number.isFinite(fit) ? fit : 1;
 
   // Center the points in the room left over by the tighter direction.
   const offsetX = left + (room.width - spanX * scale) / 2;
