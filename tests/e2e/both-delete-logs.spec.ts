@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { logById, mainPhoto, thumbnails, viewer } from "./card-helpers";
 import {
-  cancelDelete, confirmDelete, contextMenus, deleteButton, deleteDialog, deletedNote, gestureHere, gesturesHere, longPress, mouseHold, openDelete, photosLine, press, redParts, startChoosingAt, watchContextMenus,
+  cancelDelete, confirmDelete, contextMenus, deleteButton, deleteDialog, deletedNote, expectNoLayerSteps, gestureHere, gesturesHere, longPress, mouseHold, openDelete, photosLine, press, redParts, startChoosingAt, watchContextMenus,
   type Gesture,
 } from "./delete-helpers";
 import { openEdit } from "./edit-helpers";
@@ -559,6 +559,7 @@ test("after a delete, one back leaves the trip", async ({ page }) => {
   const dialog = await openDelete(page, "Delete 1 log and 2 photos?");
   await confirmDelete(dialog).click();
   await expectNotChoosing(page);
+  await expectNoLayerSteps(page);
   await page.goBack();
   await expect(listHeading(page)).toBeVisible();
 });

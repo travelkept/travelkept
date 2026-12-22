@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { logById, selectLog } from "./card-helpers";
 import {
-  cancelDelete, confirmDelete, deleteDialog, deleteLogButton, deletedNote, markedPicture, photosLine, redParts, removeButtons, removePhoto, undoButtons, undoRemove,
+  cancelDelete, confirmDelete, deleteDialog, deleteLogButton, deletedNote, expectNoLayerSteps, markedPicture, photosLine, redParts, removeButtons, removePhoto, undoButtons, undoRemove,
 } from "./delete-helpers";
 import {
   cancelButton, dateField, descriptionField, editButton, editTrip, firstPhotoTime, moveButton, moveDialog, onPhone, openEdit, openEditTrip, openTodo, photoToggle, photoToggles, placeButton,
@@ -643,6 +643,7 @@ test("after deleting a log from a form opened from the to-do list, one back leav
   await expect(deletedNote(page, "1 log deleted")).toBeVisible();
   await expect(card(page, "filetime")).toHaveCount(0);
   await expect(todoHeading(page)).toHaveCount(0);
+  await expectNoLayerSteps(page);
 
   await page.goBack();
   await expect(page.getByRole("heading", { name: "Trips", exact: true })).toBeVisible();
