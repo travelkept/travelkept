@@ -252,9 +252,36 @@ describe("whether the chosen logs can be merged", () => {
     expect(mergeCheck(sameTime, L("y11", "y12"))).toEqual({ kind: "ok" });
   });
 
-  it("throws for a log that cannot be merged or is not in the trip", () => {
-    expect(() => mergeCheck(trip, L("y10", "note"))).toThrow();
-    expect(() => mergeCheck(trip, L("find", "y10"))).toThrow();
+  // "Choosing": every log gets a checkbox, so a log that cannot be merged can be chosen; the check
+  // says so instead of refusing it ("What can be merged", a chosen log that cannot be merged).
+  it("names a chosen log written by hand as one that cannot be merged", () => {
+    expect(mergeCheck(trip, L("y10", "note"))).toEqual({ kind: "cannot", logs: L("note") });
+  });
+
+  it("names a chosen log with a place to find as one that cannot be merged", () => {
+    expect(mergeCheck(trip, L("find", "y10"))).toEqual({ kind: "cannot", logs: L("find") });
+  });
+
+  it("names every chosen log that cannot be merged, in timeline order, whatever order they were chosen in", () => {
+    expect(mergeCheck(trip, L("y10", "find", "note"))).toEqual({ kind: "cannot", logs: L("note", "find") });
+  });
+
+  // "the first of these that applies": fewer than two, then a log that cannot be merged, then one between.
+  it("asks for two or more before naming a log that cannot be merged", () => {
+    expect(mergeCheck(trip, L("note"))).toEqual({ kind: "too-few" });
+    expect(mergeCheck(trip, L("find"))).toEqual({ kind: "too-few" });
+  });
+
+  it("names a log that cannot be merged before a log between them", () => {
+    expect(mergeCheck(trip, L("note", "y12"))).toEqual({ kind: "cannot", logs: L("note") });
+    expect(mergeCheck(trip, L("y10", "y14", "find"))).toEqual({ kind: "cannot", logs: L("find") });
+  });
+
+  it("names a chosen log that cannot be merged across days", () => {
+    expect(mergeCheck(trip, L("note", "y2"))).toEqual({ kind: "cannot", logs: L("note") });
+  });
+
+  it("throws for a log that is not in the trip", () => {
     expect(() => mergeCheck(trip, L("y10", "nowhere"))).toThrow();
   });
 
@@ -304,9 +331,9 @@ describe("whether the chosen logs can be merged", () => {
     expect(mergeCheck(lostTrip, L("hand", "y10"))).toEqual({ kind: "ok" });
   });
 
-  it("still throws for a log written by hand without photos or a place to find among logs without a place", () => {
-    expect(() => mergeCheck(lostTrip, L("find", "hand"))).toThrow();
-    expect(() => mergeCheck(lostTrip, L("note", "find", "hand"))).toThrow();
+  it("still names a log written by hand without photos, or a place to find, among logs without a place as one that cannot be merged", () => {
+    expect(mergeCheck(lostTrip, L("find", "hand")).kind).toBe("cannot");
+    expect(mergeCheck(lostTrip, L("note", "find", "hand")).kind).toBe("cannot");
   });
 });
 
@@ -674,6 +701,40 @@ const withChoice = arbitraryTrip.chain((contents) =>
 );
 const reorder = (ids: LogId[], keys: number[]) => ids.map((id, i) => ({ id, k: keys[i] ?? 0 })).sort((a, b) => a.k - b.k).map((x) => x.id);
 
+/**
+ * `arbitraryTrip` with some logs made ones that cannot be merged: written by hand (no photos), with
+ * a place to find, or with no place.
+ */
+const withUnmergeable = arbitraryTrip
+  .chain((contents) =>
+    fc.record({
+      contents: fc.constant(contents),
+      kinds: fc.array(fc.constantFrom("keep", "hand", "find", "loose"), { minLength: contents.logs.length, maxLength: contents.logs.length }),
+    }),
+  )
+  .map(({ contents, kinds }): TripContents => {
+    const kindOf = (id: LogId) => kinds[contents.logs.findIndex((l) => l.id === id)] ?? "keep";
+    return {
+      ...contents,
+      logs: contents.logs.map((l): Log => {
+        const rest: Log = { ...l };
+        delete rest.placeId;
+        const kind = kindOf(l.id);
+        if (kind === "find") return { ...rest, toFind: { name: "Shop" } };
+        if (kind === "loose") return { ...rest, todo: ["no-place"] };
+        return l;
+      }),
+      photos: contents.photos.filter((p) => kindOf(p.logId) !== "hand"),
+    };
+  })
+  .chain((contents) =>
+    fc.record({
+      contents: fc.constant(contents),
+      ids: fc.subarray(contents.logs.map((l) => l.id)),
+      shuffle: fc.array(fc.nat(), { minLength: contents.logs.length, maxLength: contents.logs.length }),
+    }),
+  );
+
 /** The rule, read straight from the spec, against the timeline's order. */
 function expectedCheck(contents: TripContents, ids: LogId[]): MergeCheck {
   if (ids.length < 2) return { kind: "too-few" };
@@ -691,6 +752,20 @@ describe("for every choice of logs", () => {
       fc.property(withChoice, ({ contents, ids, shuffle }) => {
         expect(mergeCheck(contents, ids)).toEqual(expectedCheck(contents, ids));
         expect(mergeCheck(contents, reorder(ids, shuffle))).toEqual(mergeCheck(contents, ids));
+      }),
+    );
+  });
+
+  // "What can be merged": too few, then a chosen log that cannot be merged, then a log between.
+  it("names the chosen logs that cannot be merged, in timeline order, after too few and before a log between", () => {
+    fc.assert(
+      fc.property(withUnmergeable, ({ contents, ids, shuffle }) => {
+        const order = timeline(contents.logs).flatMap((d) => d.entries.map((e) => e.log.id));
+        const cannot = order.filter((id) => ids.includes(id) && !canMerge(contents, id));
+        const expected: MergeCheck = ids.length >= 2 && cannot.length > 0 ? { kind: "cannot", logs: cannot } : expectedCheck(contents, ids);
+        expect(mergeCheck(contents, ids)).toEqual(expected);
+        expect(mergeCheck(contents, reorder(ids, shuffle))).toEqual(expected);
+        if (expected.kind !== "ok") expect(() => mergeLogs(contents, ids)).toThrow();
       }),
     );
   });

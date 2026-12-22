@@ -543,6 +543,137 @@ describe("TripStore.saveWithPhotoTimes", () => {
   });
 });
 
+// spec/trip-format.md, "Deleting photos": "trip.json is saved first without them, then their files
+// are removed. A removal that fails, or a stop between the two, leaves files no record names, which
+// are ignored ... Only files whose hash no photo in the saved trip.json has are removed, so a photo
+// imported again meanwhile keeps its file." Used by deleting logs and by removing photos in a log's
+// edit form (spec/features/timeline.md, "Deleting logs", "Editing a log").
+describe("TripStore.saveRemovingPhotos", () => {
+  const goneName = "2026-10-22_13-21-19_3f9a1c2e04d7.jpg";
+  const keptPhoto: Photo = { ...photo, id: "photo-2" as PhotoId, contentHash: "b".repeat(64) };
+  const keptName = "2026-10-22_13-21-19_bbbbbbbbbbbb.jpg";
+  const before: TripContents = { ...contents, photos: [photo, keptPhoto] };
+  /** The trip after the user removed photo-1. */
+  const after: TripContents = { ...before, photos: [keptPhoto] };
+  const photos = (name: string) => `trip-1/photos/${name}`;
+  const photoFiles = async (folder: Folder) => Object.fromEntries(Object.entries(await filesOf(folder)).filter(([path]) => path.startsWith("trip-1/photos/")));
+
+  async function stored(folder: Folder = fakeFolder()): Promise<{ folder: Folder; store: TripStore }> {
+    const store = new TripStore(folder);
+    await store.save({ contents: before, unknown: new Map() });
+    await store.savePhoto(photo, new Blob(["gone"]));
+    await store.savePhoto(keptPhoto, new Blob(["kept"]));
+    return { folder, store };
+  }
+
+  it("saves the trip without the photos and removes their files, leaving the others", async () => {
+    const { folder, store } = await stored();
+
+    await store.saveRemovingPhotos({ contents: after, unknown: new Map() }, [photo]);
+
+    expect(await store.load(tripId)).toEqual({ ok: true, file: { contents: after, unknown: new Map() } });
+    expect(await photoFiles(folder)).toEqual({ [photos(keptName)]: "kept" });
+    expect(await store.photo(photo)).toBeUndefined();
+    expect(await (await store.photo(keptPhoto))?.text()).toBe("kept");
+  });
+
+  it("writes trip.json before removing any photo file", async () => {
+    const { folder, ops } = recorded();
+    const { store } = await stored(folder);
+    ops.length = 0;
+
+    await store.saveRemovingPhotos({ contents: after, unknown: new Map() }, [photo]);
+
+    const firstRemove = ops.findIndex((op) => op.startsWith("remove ") || op.startsWith("rename "));
+    expect(ops.indexOf("write trip-1/trip.json")).toBeGreaterThanOrEqual(0);
+    expect(firstRemove).toBeGreaterThan(ops.indexOf("write trip-1/trip.json"));
+    expect(ops).not.toContain(`write ${photos(goneName)}`);
+  });
+
+  // "Names follow edits": a file under a stale name is still the photo's, found by its hash.
+  it("removes a photo's file found by its hash under a stale name", async () => {
+    const folder = fakeFolder();
+    const store = new TripStore(folder);
+    await store.save({ contents: before, unknown: new Map() });
+    await folder.write(photos("2026-10-22_09-00-00_3f9a1c2e04d7.jpg"), new Blob(["stale"]));
+    await store.savePhoto(keptPhoto, new Blob(["kept"]));
+
+    await store.saveRemovingPhotos({ contents: after, unknown: new Map() }, [photo]);
+
+    expect(await photoFiles(folder)).toEqual({ [photos(keptName)]: "kept" });
+  });
+
+  it("keeps the file of a removed photo whose hash a photo in the saved trip still has", async () => {
+    const { folder, store } = await stored();
+    // The same picture, imported again meanwhile as a new photo.
+    const again: Photo = { ...photo, id: "photo-3" as PhotoId };
+    const withAgain: TripContents = { ...after, photos: [keptPhoto, again] };
+
+    await store.saveRemovingPhotos({ contents: withAgain, unknown: new Map() }, [photo]);
+
+    expect(await photoFiles(folder)).toEqual({ [photos(goneName)]: "gone", [photos(keptName)]: "kept" });
+    expect(await (await store.photo(again))?.text()).toBe("gone");
+  });
+
+  it("does nothing more for a removed photo with no file", async () => {
+    const folder = fakeFolder();
+    const store = new TripStore(folder);
+    await store.save({ contents: before, unknown: new Map() });
+    await store.savePhoto(keptPhoto, new Blob(["kept"]));
+
+    await expect(store.saveRemovingPhotos({ contents: after, unknown: new Map() }, [photo])).resolves.toBeUndefined();
+    expect(await store.load(tripId)).toMatchObject({ ok: true, file: { contents: after } });
+    expect(await photoFiles(folder)).toEqual({ [photos(keptName)]: "kept" });
+  });
+
+  it("saves only the trip when no photo is removed", async () => {
+    const { folder, store } = await stored();
+    const renamed: TripContents = { ...before, trip: { ...before.trip, name: "Japan again" } };
+
+    await store.saveRemovingPhotos({ contents: renamed, unknown: new Map() }, []);
+
+    expect(await store.load(tripId)).toMatchObject({ ok: true, file: { contents: renamed } });
+    expect(await photoFiles(folder)).toEqual({ [photos(goneName)]: "gone", [photos(keptName)]: "kept" });
+  });
+
+  // "A removal that fails ... leaves files no record names, which are ignored".
+  it("keeps the saved trip and does not fail when a file cannot be removed", async () => {
+    const { folder: inner } = await stored();
+    const broken: Folder = {
+      list: (dir) => inner.list(dir),
+      read: (path) => inner.read(path),
+      write: (path, data) => inner.write(path, data),
+      remove: (path) => (path.includes("/photos/") ? Promise.reject(new DOMException("Busy (test)", "NoModificationAllowedError")) : inner.remove(path)),
+      rename: (from, to) => inner.rename(from, to),
+    };
+    const store = new TripStore(broken);
+
+    await expect(store.saveRemovingPhotos({ contents: after, unknown: new Map() }, [photo])).resolves.toBeUndefined();
+
+    expect(await store.load(tripId)).toEqual({ ok: true, file: { contents: after, unknown: new Map() } });
+    expect(await (await store.photo(keptPhoto))?.text()).toBe("kept");
+  });
+
+  // timeline.md, "Deleting logs", "Confirming": "A save that fails shows the error and leaves the
+  // trip ... as [it was]": no file is removed for a trip.json that was not written.
+  it("fails, removing no file, when trip.json cannot be written", async () => {
+    const { folder: inner } = await stored();
+    const full: Folder = {
+      list: (dir) => inner.list(dir),
+      read: (path) => inner.read(path),
+      write: (path, data) => (path.endsWith("trip.json") ? Promise.reject(new DOMException("The disk is full (test)", "QuotaExceededError")) : inner.write(path, data)),
+      remove: (path) => inner.remove(path),
+      rename: (from, to) => inner.rename(from, to),
+    };
+    const store = new TripStore(full);
+
+    await expect(store.saveRemovingPhotos({ contents: after, unknown: new Map() }, [photo])).rejects.toThrow("The disk is full (test)");
+
+    expect(await store.load(tripId)).toEqual({ ok: true, file: { contents: before, unknown: new Map() } });
+    expect(await photoFiles(inner)).toEqual({ [photos(goneName)]: "gone", [photos(keptName)]: "kept" });
+  });
+});
+
 // spec/features/trips.md, "Renaming a trip": "Saving changes only the trip's name, in one save of
 // trip.json; the identifier, logs, places and photos stay as they were." It is not offered for a
 // trip that cannot be read, "since the app never rewrites a file it cannot read"; spec/trip-format.md,

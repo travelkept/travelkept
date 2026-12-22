@@ -365,8 +365,9 @@ that searches the web (the user's decisions on the prototype, December 2026).
   edit form is open; unlike it, it does not wait while the trip has work running, since it changes
   nothing in the trip.
 - A place left with no logs, after its logs moved to other places, stays in the trip but, as on the
-  map, is not offered when choosing a place for a log. Merging logs at different places is the
-  exception: a place it leaves with no logs is removed ([timeline.md](timeline.md), "Merging logs").
+  map, is not offered when choosing a place for a log. Merging logs at different places and deleting logs are the
+  exceptions: a place they leave with no logs is removed ([timeline.md](timeline.md), "Merging
+  logs", "Deleting logs").
 - Deleting a place does not delete its logs. They become logs without a place and stay in the
   timeline.
 
@@ -405,7 +406,7 @@ The map and the timeline are two views of the same ordered logs:
   more (it was removed, or its last log moved away), the card goes with it.
 - The card is a layer for the back button ([timeline.md](timeline.md), "Layout"): back closes it
   and the trip stays. It is the top layer while it is open: anything else that opens over the
-  trip (choosing logs to merge, a form, the photo viewer, the to-do list, a camera clock's
+  trip (choosing logs, a form, the photo viewer, the to-do list, a camera clock's
   dialog, an assistant's sheet, a point being picked) closes it as it opens, and so does opening
   "Add a place", which takes the map over. A log's sheet on a phone is the exception: it only
   shrinks the map to a strip, and the card stays above its marker there, with its place's name

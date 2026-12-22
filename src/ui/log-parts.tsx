@@ -154,10 +154,10 @@ export function EstimateTag({ kind }: { kind: EstimateKind }) {
   );
 }
 
-/** How a card stands while logs are chosen to merge: dimmed when it cannot be, else ticked or not. */
-export type Choice = "dim" | "off" | "on";
+/** How a card stands while logs are chosen: ticked or not. */
+export type Choice = "off" | "on";
 
-/** The checkbox of a card whose log can be merged, named by its title and time. */
+/** The checkbox of a card while choosing, named by its title and time. */
 export function ChoiceBox({ card, checked, onToggle }: { card: Card; checked: boolean; onToggle: ((id: LogId) => void) | undefined }) {
   const id = card.entry.log.id;
   return (

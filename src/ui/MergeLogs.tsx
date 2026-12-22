@@ -3,13 +3,16 @@ import { formatDate, formatTime, plural } from "./format";
 import { placeName, titleOf } from "./log-parts";
 import { Dialog } from "./TripDialogs";
 
-/** The bar over the timeline while logs are chosen to merge (spec/features/timeline.md, "Merging logs"). */
-export function MergeBar({ count, reason, ready, onMerge, onCancel }: {
+/** The bar over the timeline while logs are chosen (spec/features/timeline.md, "Choosing logs"). */
+export function MergeBar({ count, reason, ready, canDelete, onMerge, onDelete, onCancel }: {
   count: number;
   /** Why "Merge N logs" waits; none when it does not. */
   reason: string | undefined;
   ready: boolean;
+  /** At least one log is ticked and the trip has no work running. */
+  canDelete: boolean;
   onMerge: () => void;
+  onDelete: () => void;
   onCancel: () => void;
 }) {
   return (
@@ -17,9 +20,37 @@ export function MergeBar({ count, reason, ready, onMerge, onCancel }: {
       {reason !== undefined && <p className="merge-reason">{reason}</p>}
       <div className="merge-actions">
         <button type="button" className="secondary" onClick={onCancel}>Cancel</button>
+        <button type="button" className="secondary danger-outline" disabled={!canDelete} onClick={onDelete}>Delete</button>
         <button type="button" className="primary" disabled={!ready} onClick={onMerge}>{`Merge ${String(count)} ${plural(count, "log", "logs")}`}</button>
       </div>
     </div>
+  );
+}
+
+/** The confirmation of deleting logs (spec/features/timeline.md, "Deleting logs", "Confirming"). Cancel waits while the save runs. */
+export function DeleteConfirm({ question, photos, saving, working, onDelete, onCancel }: {
+  question: string;
+  /** Whether the logs hold photos, which the dialog says go too. */
+  photos: boolean;
+  saving: boolean;
+  /** The trip has other work running: Delete waits. */
+  working: boolean;
+  onDelete: () => void;
+  onCancel: () => void;
+}) {
+  return (
+    <Dialog
+      title={question}
+      onClose={() => { if (!saving) onCancel(); }}
+      actions={
+        <>
+          <button type="button" className="secondary" autoFocus disabled={saving} onClick={onCancel}>Cancel</button>
+          <button type="button" className="primary danger" disabled={saving || working} onClick={onDelete}>Delete</button>
+        </>
+      }
+    >
+      {photos && <p>The photos are removed from this trip.</p>}
+    </Dialog>
   );
 }
 

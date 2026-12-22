@@ -22,3 +22,4 @@ export { cameraName, cameraTodos, cameras, correctClock, placeChange, suggestCor
 export { addLogToFind, applyFoundPoints, findListText, nearestPlace, placeRow, placesToFind, readFoundPoints, type FoundPoint, type FoundReading, type ToFindRow } from "./places-to-find";
 export { placeFromHistory, type HistoryPlacement, type HistoryPoint, type HistoryStay, type LocationHistory } from "./location-history";
 export { canMerge, mergeCheck, mergeLogs, mergeOffered, mergePlaces, mergeSpread, type MergeCheck } from "./merge";
+export { deleteLogs } from "./delete";

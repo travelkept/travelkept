@@ -25,6 +25,8 @@ export interface Draft {
   title: string;
   description: string;
   moves: LogEdit["moves"];
+  /** Photos marked to be removed when Save is pressed (spec/features/timeline.md, "Removing photos"). */
+  removed: PhotoId[];
   /** Photos chosen to add, each once, with what Save will do with it. */
   added: AddedPhoto[];
   /** Files chosen that cannot be added, with why, for their lines. */
@@ -53,7 +55,7 @@ export interface RejectedFile {
 }
 
 export function startDraft(log: Log): Draft {
-  return { ...inputsAt(log.time.instant, log.time.zone), timeMode: "kept", place: { kind: "kept" }, renaming: undefined, boxText: "", title: log.title ?? "", description: log.description ?? "", moves: [], added: [], rejected: [], reading: 0 };
+  return { ...inputsAt(log.time.instant, log.time.zone), timeMode: "kept", place: { kind: "kept" }, renaming: undefined, boxText: "", title: log.title ?? "", description: log.description ?? "", moves: [], removed: [], added: [], rejected: [], reading: 0 };
 }
 
 /**
@@ -66,8 +68,12 @@ export function withAdded(draft: Draft, log: Log, contents: TripContents, more: 
   const fresh = more.filter((a) => !have.has(a.reading.contentHash) && have.add(a.reading.contentHash));
   const all = [...draft.added, ...fresh.map((a): AddedPhoto => ({ ...a, fate: { kind: "new" } }))];
   const fates = addedPhotoFate(contents, log.id, all.map((a) => a.reading.contentHash));
+  // A photo of this log that is marked to be removed and is added again is wanted after all.
+  const again = new Set(fresh.map((a) => a.reading.contentHash));
+  const stillMarked = draft.removed.filter((id) => !again.has(contents.photos.find((p) => p.id === id)?.contentHash ?? ""));
   return {
     ...draft,
+    removed: stillMarked,
     added: all.map((a, i) => {
       const fate = fates[i];
       if (!fate || fate.kind === "twice") throw new Error("a photo chosen twice reached the draft");
@@ -98,7 +104,7 @@ export const timeIsSet = (draft: Draft, log: Log): boolean => draft.timeMode ===
 
 /** The draft with another place; a rename of the place, and a name typed for it, no longer apply. */
 export function withPlace(draft: Draft, place: Draft["place"]): Draft {
-  return { date: draft.date, time: draft.time, timeMode: draft.timeMode, place, renaming: undefined, boxText: "", title: draft.title, description: draft.description, moves: draft.moves, added: draft.added, rejected: draft.rejected, reading: draft.reading };
+  return { date: draft.date, time: draft.time, timeMode: draft.timeMode, place, renaming: undefined, boxText: "", title: draft.title, description: draft.description, moves: draft.moves, removed: draft.removed, added: draft.added, rejected: draft.rejected, reading: draft.reading };
 }
 
 /**
@@ -118,16 +124,26 @@ export function hasChanges(draft: Draft, log: Log): boolean {
     draft.title.trim() !== start.title.trim() ||
     draft.description !== start.description ||
     draft.moves.length > 0 ||
+    draft.removed.length > 0 ||
     draft.added.length > 0 ||
     draft.reading > 0
   );
 }
 
-/** The photos still in the log once the draft's moves are made. */
-export const photosLeft = (photos: readonly ShownPhoto[], draft: Draft): ShownPhoto[] => {
+/** The photos still in the log once the draft's moves are made, those marked to be removed included. */
+export const photosKept = (photos: readonly ShownPhoto[], draft: Draft): ShownPhoto[] => {
   const moved = new Set<PhotoId>(draft.moves.flatMap((m) => m.photoIds));
   return photos.filter((p) => !moved.has(p.id));
 };
+
+/** The photos the log will have of its own: kept, and not marked to be removed. */
+export const photosLeft = (photos: readonly ShownPhoto[], draft: Draft): ShownPhoto[] => photosKept(photos, draft).filter((p) => !draft.removed.includes(p.id));
+
+/** The draft with a photo marked to be removed, or with the mark taken off. */
+export const withRemoval = (draft: Draft, id: PhotoId, removed: boolean): Draft => ({
+  ...draft,
+  removed: removed ? (draft.removed.includes(id) ? draft.removed : [...draft.removed, id]) : draft.removed.filter((r) => r !== id),
+});
 
 /** The edit Save applies, or undefined while the date or time is incomplete. */
 export function logEditOf(draft: Draft, log: Log): LogEdit | undefined {
@@ -139,7 +155,7 @@ export function logEditOf(draft: Draft, log: Log): LogEdit | undefined {
   } else time = { kind: draft.timeMode };
   // A name typed and not confirmed with OK is applied as OK would.
   const placeName = draft.renaming !== undefined ? { name: draft.renaming.trim() || undefined } : draft.boxText.trim() !== "" ? { name: draft.boxText.trim() } : draft.placeName;
-  return { logId: log.id, time, place: draft.place, ...(placeName && { placeName }), title: draft.title, description: draft.description, moves: draft.moves, add: draft.added.filter((a) => a.fate.kind !== "refused").map((a) => a.reading) };
+  return { logId: log.id, time, place: draft.place, ...(placeName && { placeName }), title: draft.title, description: draft.description, moves: draft.moves, ...(draft.removed.length > 0 && { remove: draft.removed }), add: draft.added.filter((a) => a.fate.kind !== "refused").map((a) => a.reading) };
 }
 
 /** The place the log will be at once the draft is saved, as the form names it. */

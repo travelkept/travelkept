@@ -2,8 +2,9 @@ import { useId, useLayoutEffect, useRef, useState } from "react";
 import { photoOf, placeChoices, timeline, type PhotoId, type TripContents } from "../domain";
 import type { ReadPhoto } from "../providers";
 import { addedLine } from "./added-lines";
-import { draftPlace, draftPlaceholder, followingPhotos, photosLeft, timeIsSet, withAdded, withPlace, withTimeInputs, type AddedPhoto, type Draft, type RejectedFile } from "./edit-draft";
+import { draftPlace, draftPlaceholder, followingPhotos, photosKept, photosLeft, timeIsSet, withAdded, withPlace, withRemoval, withTimeInputs, type AddedPhoto, type Draft, type RejectedFile } from "./edit-draft";
 import { errorReport, type ErrorReport } from "./ErrorNotice";
+import { removeNote } from "./delete-words";
 import { formatTime } from "./format";
 import type { Card } from "./log-parts";
 import { ChoosePlace, MovePhotos, type MoveTarget } from "./PlaceDialogs";
@@ -16,7 +17,7 @@ type Dialogs = "place" | "move" | undefined;
  * description and photos. It holds nothing of its own that matters: the draft is the screen's, so
  * the form can move between a phone's sheet and a desktop's card with its values kept.
  */
-export function LogEditForm({ card, contents, draft, update, picking, asking, saving, onPick, moveTargets, reader, todoBox, merge, actions, onEscape, onCancel }: {
+export function LogEditForm({ card, contents, draft, update, picking, asking, saving, onPick, moveTargets, reader, todoBox, merge, remove, actions, onEscape, onCancel }: {
   card: Card;
   contents: TripContents;
   draft: Draft;
@@ -37,6 +38,8 @@ export function LogEditForm({ card, contents, draft, update, picking, asking, sa
   todoBox: Omit<TodoBoxProps, "logs" | "text" | "onText" | "onOk"> | undefined;
   /** "Merge with…" at the foot; undefined for a log that cannot be merged (spec/features/timeline.md, "Merging logs"). */
   merge: { waiting: boolean; changed: boolean; onMerge: () => void } | undefined;
+  /** "Delete log" at the foot; undefined where deleting is not offered (the read-only view). */
+  remove: { waiting: boolean; onDelete: () => void } | undefined;
   /** The card's own Cancel and Save; the phone's sheet has them in its head. */
   actions: { saving: boolean; canSave: boolean; onSave: () => void } | undefined;
   /** Escape with nothing of the form's own to close: the screen decides, since the back button asks before cancelling changes. */
@@ -66,6 +69,9 @@ export function LogEditForm({ card, contents, draft, update, picking, asking, sa
   }, [dialog, picking, asking, saving, renaming, update, onEscape]);
 
   const place = draftPlace(draft, log, contents);
+  // `kept` are the photos still in the log once its moves are made, those marked to be removed
+  // included; `left` are the ones the log will have, which Move and the time go by.
+  const kept = photosKept(card.photos, draft);
   const left = photosLeft(card.photos, draft);
   const hasPhotos = card.photos.length > 0;
   const allSelected = selected.size > 0 && selected.size >= left.length;
@@ -97,6 +103,13 @@ export function LogEditForm({ card, contents, draft, update, picking, asking, sa
     if (!next.delete(id)) next.add(id);
     setSelected(next);
   };
+  // Marking a selected photo unselects it, since a removed photo cannot be moved.
+  const mark = (id: PhotoId, on: boolean) => {
+    update((d) => withRemoval(d, id, on));
+    if (on && selected.has(id)) toggle(id);
+  };
+  const adding = draft.added.filter((a) => a.fate.kind === "new" || a.fate.kind === "moves").length;
+  const removing = removeNote(draft.removed.length, kept.length, adding);
 
   return (
     <div className="edit-form">
@@ -120,7 +133,7 @@ export function LogEditForm({ card, contents, draft, update, picking, asking, sa
         {hasPhotos && (
           <p className="field-note">
             {isSet ? "Set by you. It is kept when later imports add photos." : "Follows the first photo until you set it."}
-            {isSet && (
+            {isSet && left.length > 0 && (
               <>
                 {" "}
                 <button type="button" className="link-button" onClick={() => { update((d) => followingPhotos(d, log, left)); }}>Use the first photo's time</button>
@@ -192,21 +205,36 @@ export function LogEditForm({ card, contents, draft, update, picking, asking, sa
         {(hasPhotos || newPhotos.length > 0) && (
           <div className="pick-photos">
             {card.photos.map((p, i) => {
-              if (!left.includes(p)) return null;
+              if (!kept.includes(p)) return null;
               const on = selected.has(p.id);
               const time = formatTime(p);
+              if (draft.removed.includes(p.id)) {
+                return (
+                  <div key={p.id} className="pick-photo">
+                    <div className="pick-photo-box">
+                      <img className="pick-thumb marked" src={p.url} alt="" />
+                      <button type="button" className="undo-remove" aria-label={`Undo removing photo ${String(i + 1)}`} onClick={() => { mark(p.id, false); }}>Undo</button>
+                    </div>
+                    <span className="pick-time">{time}</span>
+                  </div>
+                );
+              }
               return (
                 <div key={p.id} className="pick-photo">
-                  <button
-                    type="button"
-                    className={on ? "pick-thumb on" : "pick-thumb"}
-                    style={{ backgroundImage: p.url ? `url("${p.url}")` : undefined }}
-                    aria-pressed={on}
-                    aria-label={`Select photo ${String(i + 1)}, ${time}${p.estimated !== undefined ? ", estimated" : ""}`}
-                    onClick={() => { toggle(p.id); }}
-                  >
-                    {on && <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>}
-                  </button>
+                  <div className="pick-photo-box">
+                    <button
+                      type="button"
+                      className={on ? "pick-thumb on" : "pick-thumb"}
+                      style={{ backgroundImage: p.url ? `url("${p.url}")` : undefined }}
+                      aria-pressed={on}
+                      aria-label={`Select photo ${String(i + 1)}, ${time}${p.estimated !== undefined ? ", estimated" : ""}`}
+                      onClick={() => { toggle(p.id); }}
+                    >
+                      {on && <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>}
+                    </button>
+                    {/* After a move, the last photo left stays: a log keeps at least one photo. */}
+                    <button type="button" className="remove-photo" aria-label={`Remove photo ${String(i + 1)}`} disabled={draft.moves.length > 0 && left.length === 1} onClick={() => { mark(p.id, true); }}>×</button>
+                  </div>
                   <span className="pick-time">{time}</span>
                 </div>
               );
@@ -221,6 +249,7 @@ export function LogEditForm({ card, contents, draft, update, picking, asking, sa
             ))}
           </div>
         )}
+        {removing !== undefined && <p className="field-note">{removing}</p>}
         {(draft.added.length > 0 || draft.rejected.length > 0) && (
           <ul className="added-notes">
             {draft.added.map((a) => (
@@ -245,6 +274,12 @@ export function LogEditForm({ card, contents, draft, update, picking, asking, sa
         <div className="field">
           <button type="button" className="secondary merge-with" disabled={merge.changed || merge.waiting} onClick={merge.onMerge}>Merge with…</button>
           {merge.changed && <p className="field-note">Save or cancel your changes first</p>}
+        </div>
+      )}
+
+      {remove && (
+        <div className="field">
+          <button type="button" className="link-button delete-log" disabled={remove.waiting || draft.reading > 0 || saving} onClick={remove.onDelete}>Delete log</button>
         </div>
       )}
 

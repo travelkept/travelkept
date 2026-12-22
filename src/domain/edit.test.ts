@@ -1279,6 +1279,217 @@ describe("a log's own title", () => {
   });
 });
 
+// ---- Removing photos in the form: spec/features/timeline.md, "Editing a log", "Removing photos"
+// (and "Photos": moving never leaves a log with no photos); spec/concepts.md, "Invariants" (photos
+// leave a trip only when the user removes them and saves). What a user sees of it is in
+// tests/e2e/both-remove-photos.spec.ts.
+
+const removed = (logId: string, photoIds: string[], contents: TripContents = trip, edit: Partial<LogEdit> = {}) => edited(logId, { remove: pids(...photoIds), ...edit }, contents);
+
+describe("editLog removing photos", () => {
+  it("takes the photos marked out of the trip, and leaves the log's other photos", () => {
+    const after = removed("morning", ["m2"]);
+    expect(after.photos.some((p) => p.id === "m2")).toBe(false);
+    expect(photosOf(after, "morning")).toEqual(["m1", "m3"]);
+    expect(after.photos).toHaveLength(trip.photos.length - 1);
+  });
+
+  // "The log counts as one whose photos the user set".
+  it("records that the user set the log's photos", () => {
+    expect(logIn(removed("morning", ["m3"]), "morning").photosSetByUser).toBe(true);
+  });
+
+  // "The log stays, with its title, place or place to find, and description."
+  it("keeps the log, with its title, place and description", () => {
+    const titled = withLog("morning", { title: "Breakfast", description: "Toast" });
+    expect(logIn(removed("morning", ["m1"], titled), "morning")).toMatchObject({ title: "Breakfast", description: "Toast", placeId: hotel.id });
+  });
+
+  it("keeps a log's place to find", () => {
+    const toFind = withLog("burst", { toFind: { name: "Noodle bar" } });
+    expect(logIn(removed("burst", ["b1"], toFind), "burst").toFind).toEqual({ name: "Noodle bar" });
+  });
+
+  // sync.md, "Conflicts": an edit changes only what it touches.
+  it("changes no other log, photo or place", () => {
+    const after = removed("morning", ["m1", "m2"]);
+    expect(others(after, ["morning"])).toEqual(others(trip, ["morning"]));
+    expect(after.photos).toEqual(trip.photos.filter((p) => !["m1", "m2"].includes(p.id)));
+    expect(after.places).toEqual(trip.places);
+    expect(after.trip).toEqual(trip.trip);
+  });
+
+  describe("the log's time, with photos left", () => {
+    // "Its time follows its earliest photo left ... unless the user set it".
+    it("follows the earliest photo left", () => {
+      const after = logIn(removed("morning", ["m1"]), "morning");
+      expect(after.time.instant).toBe(at(9, 10).instant);
+      expect(after.timeSetByUser).toBeUndefined();
+    });
+
+    it("keeps a time the user set", () => {
+      const set = withLog("morning", { time: typed(8, 30), timeSetByUser: true });
+      expect(logIn(removed("morning", ["m1"], set), "morning")).toMatchObject({ time: typed(8, 30), timeSetByUser: true });
+    });
+
+    it("applies a time set in the same form", () => {
+      expect(logIn(removed("morning", ["m1"], trip, { time: { kind: "user", time: typed(8, 45) } }), "morning")).toMatchObject({ time: typed(8, 45), timeSetByUser: true });
+    });
+
+    // "With every photo marked and photos being added": the photo being added is the one left.
+    it("follows the earliest photo being added when every photo the log had is removed", () => {
+      const after = removed("lunch", ["l1", "l2"], trip, { add: [picked("new-a", 12, 30), picked("new-b", 12, 40)] });
+      expect(photosOf(after, "lunch")).toEqual(["photo-new-a", "photo-new-b"]);
+      const lunch = logIn(after, "lunch");
+      expect(lunch.time.instant).toBe(at(12, 30).instant);
+      // Not a log written by hand: its time follows its photos.
+      expect(lunch.timeSetByUser).toBeUndefined();
+      expect(lunch.placeSetByUser).toBeUndefined();
+    });
+
+    it("follows a photo being added that is earlier than every photo left", () => {
+      const after = logIn(removed("morning", ["m1"], trip, { add: [picked("early", 8, 50)] }), "morning");
+      expect(after.time.instant).toBe(at(8, 50).instant);
+    });
+  });
+
+  // "'time may be wrong' comes or clears with that photo, as when photos are added".
+  describe("'time may be wrong'", () => {
+    it("clears when the photo whose time came from the file is removed and one with its own time is left", () => {
+      const both = plusPhoto(photo("f2", "copied", at(18, 30), { coords: present(shop) }));
+      const after = removed("copied", ["f1"], both);
+      expect(logIn(after, "copied").time.instant).toBe(at(18, 30).instant);
+      expect(logIn(after, "copied").todo ?? []).toEqual([]);
+    });
+
+    it("keeps the log's other reason when it clears", () => {
+      const both = withLog("copied", { placeId: undefined, todo: ["no-place", "time-from-file"] }, plusPhoto(photo("f2", "copied", at(18, 30), { coords: absent })));
+      expect(todoOf(removed("copied", ["f1"], both), "copied")).toEqual(["no-place"]);
+    });
+
+    it("comes when the earliest photo left has its time from the file", () => {
+      const fileTime = withPhoto("l2", { timeSource: "file" });
+      const after = removed("lunch", ["l1"], fileTime);
+      expect(logIn(after, "lunch").time.instant).toBe(at(12, 10).instant);
+      expect(todoOf(after, "lunch")).toEqual(["time-from-file"]);
+    });
+
+    it("never comes for a log whose time the user set", () => {
+      const fileTime = withLog("lunch", { time: typed(12, 5), timeSetByUser: true }, withPhoto("l2", { timeSource: "file" }));
+      expect(logIn(removed("lunch", ["l1"], fileTime), "lunch").todo ?? []).toEqual([]);
+    });
+  });
+
+  // "A log left with no photos (every photo marked, none added) keeps the time it had, or the one
+  // set in the form, and is then a log written by hand".
+  describe("a log left with no photos", () => {
+    it("keeps the time it had, now the user's, with every photo gone", () => {
+      const after = removed("morning", ["m1", "m2", "m3"]);
+      expect(photosOf(after, "morning")).toEqual([]);
+      expect(after.photos).toHaveLength(trip.photos.length - 3);
+      expect(logIn(after, "morning")).toMatchObject({ time: at(9), timeSetByUser: true, photosSetByUser: true, placeId: hotel.id });
+    });
+
+    it("takes a time set in the same form", () => {
+      const after = removed("morning", ["m1", "m2", "m3"], trip, { time: { kind: "user", time: typed(8, 15) } });
+      expect(logIn(after, "morning")).toMatchObject({ time: typed(8, 15), timeSetByUser: true });
+    });
+
+    // "it vouches for its place at its time in later imports as such a log does".
+    it("vouches for its place, as a log written by hand does", () => {
+      expect(logIn(removed("morning", ["m1", "m2", "m3"]), "morning").placeSetByUser).toBe(true);
+    });
+
+    it("records no place set by the user when it has no place", () => {
+      const after = logIn(removed("burst", ["b1", "b2"]), "burst");
+      expect(after.placeId).toBeUndefined();
+      expect(after.placeSetByUser).toBeUndefined();
+      expect(after.timeSetByUser).toBe(true);
+    });
+
+    // "it has no to-do reasons (a log written by hand is never marked)".
+    it.each<[string, string, string[]]>([
+      ["'no place'", "burst", ["b1", "b2"]],
+      ["'time may be wrong'", "copied", ["f1"]],
+    ])("drops %s", (_, logId, photoIds) => {
+      expect(logIn(removed(logId, photoIds), logId).todo ?? []).toEqual([]);
+    });
+
+    it("drops a reason a newer app wrote, and every reason at once", () => {
+      const marked = withLog("copied", { placeId: undefined, todo: ["no-place", "time-from-file", "other"] });
+      expect(logIn(removed("copied", ["f1"], marked), "copied").todo ?? []).toEqual([]);
+    });
+
+    it("keeps its title, description and place to find", () => {
+      const toFind = withLog("late", { title: "Night market", description: "Snacks", toFind: { name: "Night market" } });
+      expect(logIn(removed("late", ["z1"], toFind), "late")).toMatchObject({ title: "Night market", description: "Snacks", toFind: { name: "Night market" } });
+    });
+  });
+
+  describe("what the form cannot ask", () => {
+    it("throws for a photo not in the log", () => {
+      expect(() => removed("morning", ["l1"])).toThrow();
+      expect(() => removed("morning", ["nowhere"])).toThrow();
+    });
+
+    it("throws for a photo both removed and moved", () => {
+      expect(() => removed("morning", ["m3"], trip, { moves: [{ photoIds: pids("m3"), to: { kind: "new" } }] })).toThrow();
+    });
+
+    // "Moving never leaves a log with no photos: with ... all of those not being removed [selected], Move waits."
+    it("throws when the photos moved are every photo not removed", () => {
+      expect(() => removed("morning", ["m1"], trip, { moves: [{ photoIds: pids("m2", "m3"), to: { kind: "new" } }] })).toThrow();
+      expect(() => removed("morning", ["m1"], trip, { moves: [{ photoIds: pids("m2", "m3"), to: { kind: "log", id: "lunch" as LogId } }] })).toThrow();
+    });
+
+    it("moves and removes together when a photo is left", () => {
+      const after = removed("morning", ["m1"], trip, { moves: [{ photoIds: pids("m3"), to: { kind: "log", id: "lunch" as LogId } }] });
+      expect(photosOf(after, "morning")).toEqual(["m2"]);
+      expect(photoIn(after, "m3").logId).toBe("lunch");
+      expect(after.photos.some((p) => p.id === "m1")).toBe(false);
+    });
+  });
+});
+
+describe("removing photos properties", () => {
+  const morningPhotos = ["m1", "m2", "m3"];
+  const choice = fc.subarray(morningPhotos, { minLength: 1 });
+
+  // principles.md: no photo is dropped but those the user removed; concepts.md, "Invariants".
+  it("removes exactly the photos marked, leaving every other photo as it was", () => {
+    fc.assert(
+      fc.property(choice, (gone) => {
+        const after = removed("morning", gone);
+        expect(after.photos).toEqual(trip.photos.filter((p) => !gone.includes(p.id)));
+      }),
+    );
+  });
+
+  it("leaves the log at its earliest photo left, or at its own time, the user's, with none left", () => {
+    fc.assert(
+      fc.property(choice, (gone) => {
+        const morning = logIn(removed("morning", gone), "morning");
+        const left = trip.photos.filter((p) => p.logId === "morning" && !gone.includes(p.id));
+        if (left.length === 0) {
+          expect(morning).toMatchObject({ time: at(9), timeSetByUser: true });
+        } else {
+          expect(morning.time.instant).toBe(Math.min(...left.map((p) => p.time.instant)));
+          expect(morning.timeSetByUser).toBeUndefined();
+        }
+        expect(morning.photosSetByUser).toBe(true);
+      }),
+    );
+  });
+
+  it("gives the same trip whatever order the photos were marked in", () => {
+    fc.assert(
+      fc.property(choice, (gone) => {
+        expect(removed("morning", [...gone].reverse())).toEqual(removed("morning", gone));
+      }),
+    );
+  });
+});
+
 // photo-import.md, "Placing photos", "A time the user sets on a log with no place"; timeline.md,
 // "Editing a log" ("Time"). What a user sees of it is in tests/e2e/both-place-after-time.spec.ts.
 describe("a time the user sets on a log with no place", () => {

@@ -142,6 +142,8 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 
   .map { grid-area: map; position: relative; inset: auto; height: auto; --fit-top: 128px; --fit-bottom: 48px; }
   .map-note { top: auto; bottom: 14px; }
+  .trip > .found-note { grid-area: map; bottom: 24px; }
+  .trip > .undo-note.above-found { bottom: 76px; }
 
   .strip { grid-area: strip; position: static; flex-direction: column; align-items: stretch; gap: 0; padding: 0 12px 16px; overflow-x: hidden; overflow-y: auto; scroll-snap-type: none; background: var(--surface); border-right: 1px solid #e4e4e0; }
   .day { gap: 6px; padding-left: 0; border-left: 0; }
@@ -288,12 +290,13 @@ button.todo-photos { padding: 0; border: 0; background: none; cursor: pointer; }
 .lookup-spinner { flex-shrink: 0; width: 14px; height: 14px; box-sizing: border-box; border: 2px solid var(--line); border-top-color: var(--muted); border-radius: 50%; animation: lookup-spin 0.9s linear infinite; }
 @keyframes lookup-spin { to { transform: rotate(360deg); } }
 /* The note on the trip page that names were found, for a few seconds. */
-.found-note { position: absolute; z-index: 6; left: 50%; bottom: 24px; transform: translateX(-50%); max-width: calc(100% - 32px); box-sizing: border-box; margin: 0; padding: 10px 16px; border-radius: 20px; background: var(--ink); color: #fff; font-size: 14px; font-weight: 500; text-align: center; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25); }
+/* Over the map: above the row of cards on a phone, at the foot of the map on a desktop. */
+.found-note { position: absolute; z-index: 6; left: 50%; bottom: calc(var(--strip-height, 240px) + 88px); transform: translateX(-50%); max-width: calc(100% - 32px); box-sizing: border-box; margin: 0; padding: 10px 16px; border-radius: 20px; background: var(--ink); color: #fff; font-size: 14px; font-weight: 500; text-align: center; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25); }
 /* The note that a place left the to-do list, with its Undo; above the found note when both show. */
 .undo-note { display: flex; align-items: center; gap: 14px; }
 .undo-note .link-button { color: #fff; font-size: 14px; }
 .undo-note-text { white-space: nowrap; }
-.undo-note.above-found { bottom: 76px; }
+.undo-note.above-found { bottom: calc(var(--strip-height, 240px) + 140px); }
 
 /* The summary an import opens with: a sheet from the bottom on a phone. */
 .scrim { position: fixed; z-index: 5; inset: 0; background: rgba(20, 24, 22, 0.35); }
@@ -638,13 +641,14 @@ textarea.find-box[readonly] { font-family: ui-monospace, monospace; background: 
 .find-facts { display: flex; flex-direction: column; gap: 2px; }
 .find-facts p { margin: 0; font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
 
-/* Choosing logs to merge (spec/features/timeline.md, "Merging logs"): a checkbox on each card that
-   can be merged, a dimmed card that cannot be, and the bar with the line that says why it waits. */
+/* Choosing logs (spec/features/timeline.md, "Choosing logs"): a checkbox on each card, and the bar
+   with Delete, Merge and the line that says why Merge waits. */
+.card, .log-card { -webkit-touch-callout: none; }
+.card { user-select: none; }
 .merge-check { width: 24px; height: 24px; margin: 0; flex-shrink: 0; accent-color: var(--current); cursor: pointer; }
 .card.choosing .merge-check { position: absolute; z-index: 1; top: 8px; left: 8px; }
 .card.choosing .marks { left: 44px; }
 .card.choosing { display: block; }
-.merge-dim { opacity: 0.45; cursor: default; }
 .merge-bar { position: absolute; z-index: 2; left: 12px; right: 12px; bottom: calc(var(--strip-height, 240px) + 28px); display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 16px; background: rgba(255, 255, 255, 0.96); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2); }
 .merge-reason { margin: 0; font-size: 14px; color: #45453f; }
 .merge-actions { display: flex; justify-content: flex-end; gap: 8px; }
@@ -660,6 +664,16 @@ textarea.find-box[readonly] { font-family: ui-monospace, monospace; background: 
 .merge-result .set-by-you { margin-left: 8px; }
 .merge-description { margin: 4px 0 0; white-space: pre-line; color: #35352f; }
 .merge-with { align-self: flex-start; }
+/* Delete: red, outlined in the bar, filled in its confirmation, plain text in the edit form. */
+.secondary.danger-outline { border-color: #b91c1c; color: #b91c1c; }
+.link-button.delete-log { align-self: flex-start; color: #b91c1c; }
+.link-button.delete-log:disabled { cursor: default; opacity: 0.55; }
+/* A photo marked to be removed in the edit form: dimmed, with Undo over it. */
+.pick-thumb.marked { display: block; object-fit: cover; cursor: default; opacity: 0.45; }
+.pick-photo .remove-photo { position: absolute; z-index: 1; top: 2px; right: 2px; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: rgba(0, 0, 0, 0.65); color: #fff; font-size: 16px; line-height: 1; cursor: pointer; }
+.pick-photo .remove-photo:disabled { opacity: 0.4; cursor: default; }
+.pick-photo .undo-remove { position: absolute; z-index: 1; top: 50%; left: 50%; transform: translate(-50%, -50%); min-height: 28px; padding: 0 10px; border: 0; border-radius: 14px; background: #fff; color: var(--ink); font-size: 13px; font-weight: 600; cursor: pointer; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3); }
+.pick-photo-box { position: relative; width: 100%; }
 @media (min-width: 900px) {
   /* At the foot of the list's column, in view whatever the list's scroll. */
   .merge-bar { pointer-events: auto; position: sticky; z-index: 3; left: auto; right: auto; bottom: 0; margin-top: auto; border-radius: 12px; box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.15); border: 1px solid #e4e4e0; }

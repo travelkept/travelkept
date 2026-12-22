@@ -4,7 +4,7 @@
  */
 import { unzipSync, zipSync } from "fflate";
 import type { TripContents, TripId } from "../domain";
-import { findPhotoFile } from "./photo-names";
+import { findPhotoFile, findPhotoFiles } from "./photo-names";
 import { readTripIn } from "./trip-file";
 import type { Folder } from "./folder";
 
@@ -23,7 +23,14 @@ export async function exportArchive(folder: Folder, id: TripId): Promise<Blob> {
   const json = await folder.read(`${id}/trip.json`);
   if (!json) throw new Error(`no trip "${id}" to export`);
   const entries: Record<string, Uint8Array> = { [`${id}/trip.json`]: await bytesOf(json) };
-  for (const name of await folder.list(`${id}/photos`)) {
+  const read = readTripIn(id, await json.text());
+  const listed = await folder.list(`${id}/photos`);
+  // Only the files a record names: one left by a delete or a replace that stopped halfway is not
+  // the trip's (spec/trip-format.md, "Deleting photos"). A trip that cannot be read has no records
+  // to go by, so it goes whole.
+  const named = read.ok ? new Set(read.file.contents.photos.flatMap((p) => findPhotoFiles(listed, p))) : undefined;
+  for (const name of listed) {
+    if (named && !named.has(name)) continue;
     const photo = await folder.read(`${id}/photos/${name}`);
     if (photo) entries[`${id}/photos/${name}`] = await bytesOf(photo);
   }

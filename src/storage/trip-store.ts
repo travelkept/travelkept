@@ -92,6 +92,24 @@ export class TripStore {
   }
 
   /**
+   * Saves the trip without `photos`, then removes their files (spec/trip-format.md, "Deleting
+   * photos"). trip.json goes first, so a stop between the two leaves files no record names, which
+   * are ignored. A file is kept when a photo in the saved trip has the same hash, as one imported
+   * again meanwhile does; a removal that fails is left, not reported.
+   */
+  async saveRemovingPhotos(file: TripFile, photos: Photo[]): Promise<void> {
+    await this.save(file);
+    if (photos.length === 0) return;
+    const dir = `${file.contents.trip.id}/photos`;
+    const kept = new Set(file.contents.photos.map((p) => p.contentHash));
+    const names = await this.folder.list(dir).catch((): string[] => []);
+    for (const photo of photos) {
+      if (kept.has(photo.contentHash)) continue;
+      for (const name of findPhotoFiles(names, photo)) await this.folder.remove(`${dir}/${name}`).catch(() => undefined);
+    }
+  }
+
+  /**
    * Gives a trip a new name (spec/features/trips.md, "Renaming a trip"): one save of trip.json,
    * unknown fields kept. A trip not held, or one the app cannot read, is refused with nothing
    * written, since the app never rewrites a file it cannot read.

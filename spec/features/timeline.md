@@ -98,9 +98,9 @@ the browser's alike ([platform.md](../platform.md), "The Android app"): a pin's 
 first ([map.md](map.md), "Map and timeline together"), then a point being picked (as Escape stops it), then an assistant's sheet ([map.md](map.md), "Finding points with an
 assistant"; [photo-import.md](photo-import.md), "Naming places with an assistant") or a camera
 clock's dialog ([photo-import.md](photo-import.md), "Correcting a camera's clock"), then the photo
-viewer, then an open edit form (asking first when it has changes, "Editing a log") or a merge's
+viewer, then a delete's confirmation, then an open edit form (asking first when it has changes, "Editing a log") or a merge's
 confirmation, then a phone's sheet
-or choosing logs to merge ("Merging logs"; starting it closes the sheet), then the to-do list, and only then
+or choosing logs ("Choosing logs"; starting it closes the sheet), then the to-do list, and only then
 does back leave the trip as before. Back on an assistant's sheet does what its Escape and Close
 do, whatever its step: it closes the sheet (not stepping back within it as its own Back button
 does), applying nothing during the check, and does nothing while what was accepted is saved. Back
@@ -114,8 +114,8 @@ round back button leaves the trip in one press, whatever is open.
 Back on the to-do list closes it and shows the map, as the list's own back arrow does. What the
 list opens in its place keeps the list's step under its own: the edit form that "Edit time" and
 "Type a name" open (on a phone with the sheet it is in), an assistant's sheet, and choosing logs
-to merge started from that form. Back from it, or Discard after back asked about changes, returns
-to the list in one press. Closed any other way (Save, Cancel, Close, Escape, a merge confirmed) it shows
+started from that form. Back from it, or Discard after back asked about changes, returns
+to the list in one press. Closed any other way (Save, Cancel, Close, Escape, a merge or a delete confirmed) it shows
 the trip as before, and the list's step goes with it. What opens over the list without taking its
 place, a point picked for a row, the list's "Choose a place", a camera clock's dialog or the photo
 viewer opened from a row's photos ([photo-import.md](photo-import.md), "After import"), closes
@@ -137,7 +137,7 @@ back to the list.
   title bar. Either opens the trip's add menu, "Import photos" and "Add a place". The phone's "+"
   shows "×" while its menu is open, and a tap anywhere else closes it.
 - The phone's "+" steps aside while the map is being moved by a finger, so it never covers what
-  is being looked at, and comes back a moment after the map settles. It is hidden while a log's sheet is open, while logs are being chosen to merge ("Merging logs"), while
+  is being looked at, and comes back a moment after the map settles. It is hidden while a log's sheet is open, while logs are being chosen ("Choosing logs"), while
   "Add a place" or "Find points with an assistant" is open or a point is being picked on the map, and while the trip has work running
   ([trips.md](trips.md), "Deleting a trip"); the desktop's Add button waits instead, as the add
   menu does ([map.md](map.md), "Adding a place"). The phone's "+" is hidden too while the to-do
@@ -194,7 +194,7 @@ back to the list.
   ([map.md](map.md), "Places without a point").
 - A log without a description shows its photos alone.
 - Consecutive logs at the same place are shown as separate logs, never merged on their own. The
-  user may edit them, or merge them into one ("Merging logs").
+  user may edit them, merge them into one ("Merging logs") or delete them ("Deleting logs").
 - On a phone, tapping a log opens it (see "Layout"); on a desktop the card already shows it all.
   Either is where the user edits its title, time, place, description and photos (see "Editing a log").
 - A log's time is its earliest photo's unless the user set it ("Editing a log"). The log's day
@@ -316,9 +316,35 @@ log is split by moving its later photos to a new log.
   do" mark for no place if it had one, its place to find if it had one, keeps that the user set or confirmed the place if they had,
   and takes its time from its earliest photo. It has no title of its own. A log written by hand that photos move into keeps its
   time as the user's, shown "set by you", and keeps vouching for its place
-  ([photo-import.md](photo-import.md), "No coordinates"). A log keeps at
-  least one photo: with all of its photos selected, Move waits and says so. Deleting a log is not
-  part of editing yet; merging is its own step ("Merging logs").
+  ([photo-import.md](photo-import.md), "No coordinates"). Moving never leaves a log with no
+  photos: with all of its photos selected, or all of those not being removed, Move waits and says
+  "A log keeps at least one photo." Merging and deleting logs are their own steps ("Choosing
+  logs"), though "Delete log" is in the form.
+- **Removing photos** (the user's decision, December 2026, from a prototype): each of the log's
+  photos has a small × in its corner. It marks the photo to be removed: the photo is dimmed with
+  "Undo" on it, which unmarks it, and it cannot be selected (marking a selected photo unselects
+  it). A note under the photos says what Save will do, "1 photo will be removed when you save."
+  ("3 photos will…"), or, when every photo the log had is marked and no photo is being added,
+  "All 2 photos will be removed. The log stays, without photos." ("The photo will be removed. The
+  log stays, without photos." for a log's only photo). Save removes them from the trip
+  as deleting a log removes its photos ("Deleting logs", "What goes"); Cancel unmarks them. A new
+  photo has no ×, as it cannot be taken out on its own.
+  - The log stays, with its title, place or place to find, and description. Its time follows its
+    earliest photo left, a photo being added included, unless the user set it, and "time may be
+    wrong" comes or clears with that photo, as when photos are added.
+  - A log left with no photos (every photo marked, none added) keeps the time it had, or the one
+    set in the form, and is then a log written by hand: its time is the user's, with no "set by
+    you" mark and no "Use the first photo's time" (the form stops offering it once every photo is
+    marked), it has no to-do reasons (a log written by hand is never marked, "Reviewing imported
+    logs"), it vouches for its place at its time in later imports as such a log does
+    ([photo-import.md](photo-import.md), "No coordinates"), and it cannot be merged.
+  - With every photo marked and photos being added, the note says "2 photos will be removed when
+    you save." as for some.
+  - Adding a photo that is in this log and marked to be removed unmarks it.
+  - Once photos are moved in the form, the × of the last photo left waits, as moving never leaves
+    a log with no photos; Cancel undoes the move.
+  - The log counts as one whose photos the user set, so no later import takes photos from it or
+    regroups it ([concepts.md](../concepts.md), "Invariants").
 - **Adding photos** (the user's decision on the prototype): "Add photo" sits beside the Photos
   label, in a log with photos or without. It opens the device's picker for photos, the same one
   "Import photos" opens, so in the Android app it keeps locations; several can be chosen at once.
@@ -328,7 +354,8 @@ log is split by moving its later photos to a new log.
   will save the log at, so one changed in the form is the one named: "IMG_2231.jpg will be added to Kasuga-taisha (place chosen by
   you). It keeps its own time 13:50." A log without a place says "to this log" instead. Save adds
   them; Cancel, Escape included, discards them. A new photo cannot be selected to move, nor taken
-  out on its own before Save. "A log keeps at least one photo" counts only the photos it had.
+  out on its own before Save. "A log keeps at least one photo" counts only the photos it had that
+  are not being removed.
   - The photo keeps its own time, its zone as an import reads it, and its own coordinates, even
     far from the log's place: the user chose the log, so it goes there and is not marked
     estimated. The log keeps its place and counts as one whose photos the user set, so no later
@@ -370,40 +397,50 @@ log is split by moving its later photos to a new log.
   by a change of the to-do list's gap ([concepts.md](../concepts.md), "Invariants").
 - While the trip has work running, Edit and Save wait.
 
-## Merging logs
+## Choosing logs
 
-The user's decision (December 2026): on a trip to Shanghai, one place had ended up as four logs in
-a row, imported before visits on one day were joined ([photo-import.md](photo-import.md), "One
-log per visit"), and logs already in a trip are never merged on their own. The user merges them by
-hand.
+The user chooses logs in the timeline to merge or delete them, together or one at a time. Merging
+came first (December 2026): on a trip to Shanghai, one place had ended up as four logs in a row,
+imported before visits on one day were joined ([photo-import.md](photo-import.md), "One log per
+visit"), and logs already in a trip are never merged on their own. Deleting came next (the user's
+decision, December 2026, from a prototype), with choosing started from the logs themselves.
 
-- **Starting.** "Merge logs…" in the trip's menu, and "Merge with…" at the foot of a log's edit
-  form, which starts with that log chosen. Either is offered only while the trip has two or more
-  logs that can be merged (below), at least one of them with a place, and "Merge with…" only for
-  a log that can be. "Merge with…"
-  waits while the form has changes, saying "Save or cancel your changes first", and while the
-  trip has work running; choosing it closes the form. "Merge logs…" waits while the trip has work
-  running, a form is open, "Add a place", "Find points with an assistant" or "Name places with an assistant" is open, the to-do
-  list is open, or a point is being picked. Starting closes a phone's open sheet, so the row of
-  cards is in view.
+- **Starting.** A long press on a log's card, on a phone, and a right click or a long press on a
+  desktop card (a held mouse button included), anywhere on it, its photos included, starts
+  choosing with that log ticked. "Merge logs…" in the trip's menu starts it with none ticked, and
+  "Merge with…" at the foot of a log's edit form with that log ticked. "Merge logs…" is offered
+  only while the trip has two or more logs that can be merged ("What can be merged"), at least
+  one of them with a place, and "Merge with…" only for a log that can be, when the trip has
+  those. "Merge with…" waits while the form has changes, saying "Save or cancel your changes
+  first", and while the trip has work running; choosing it closes the form. A long press, a right
+  click and "Merge logs…" wait while the trip has work running, a form is open, "Add a place",
+  "Find points with an assistant" or "Name places with an assistant" is open, the to-do list is
+  open, or a point is being picked; a right click that does not start choosing does what the
+  browser does. Starting closes a phone's open sheet, so the row of cards is in view. A long press
+  that moves is a scroll and starts nothing, as on the map ([map.md](map.md), "Adding a place on
+  the map"), and lifting the finger after one that started choosing does not untick the log.
 - **Choosing.** The timeline stays where it is, on a phone the row of cards and on a desktop the
-  list, and each log that can be merged gets a checkbox; tapping its card ticks or unticks it,
-  instead of opening it on a phone or making it current on a desktop. A desktop card's photo
-  controls (the main photo, previous and next, the thumbnails) work as usual, and the photo viewer
-  opens. A log can be merged when it has at least one photo and does not have a place to find:
-  one with a place, or one without a place, such as a log the to-do list holds for photos with
-  no place (the user's decision, December 2026: on a trip to Shanghai, a log of photos with no
-  place, taken just after a restaurant's 19:44–19:54, belonged with the restaurant). A log without
-  photos (written by hand) or with a place to find has no checkbox and is dimmed.
-  A bar shows "Merge N logs" and Cancel, on a phone just above the cards and on a desktop at the
-  foot of the list, with one line above the buttons. The map works as usual: a marker scrolls to
-  its log and makes it current, and ticks nothing. While logs are chosen, a log's sheet does not
-  open; Edit, adding to the trip (dropping photos included) and the trip menu's items that change
-  the trip ("Import location history…", "Camera clocks…", "Rename trip", "Delete trip") wait; and the to-do list
-  and the pin card's Rename are not offered. When the window's width crosses between the
-  arrangements, the choice is kept and the bar moves with the timeline. Cancel, Escape and back
-  end choosing with nothing changed.
-- **What can be merged.** Two or more logs one after another in the timeline: no other log is
+  list, and every log gets a checkbox; tapping its card ticks or unticks it, instead of opening
+  it on a phone or making it current on a desktop. A long press or a right click on a card while
+  choosing ticks or unticks it as a tap does. A desktop card's photo controls (the main photo,
+  previous and next, the thumbnails) work as usual, and the photo viewer opens. A bar shows
+  Cancel, "Delete" (outlined in red) and "Merge N logs", on a phone just above the cards and on a
+  desktop at the foot of the list, with one line above the buttons saying why Merge waits, when
+  it does. The map works as usual: a marker scrolls to its log and makes it current, and ticks
+  nothing. While logs are chosen, a log's sheet does not open; Edit, adding to the trip (dropping
+  photos included) and the trip menu's items that change the trip ("Import location history…",
+  "Camera clocks…", "Rename trip", "Delete trip") wait; and the to-do list and the pin card's
+  Rename are not offered. When the window's width crosses between the arrangements, the choice is
+  kept and the bar moves with the timeline. Cancel, Escape and back end choosing with nothing
+  changed.
+
+### Merging logs
+
+- **What can be merged.** A log can be merged when it has at least one photo and does not have a
+  place to find: one with a place, or one without a place, such as a log the to-do list holds for
+  photos with no place (the user's decision, December 2026: on a trip to Shanghai, a log of
+  photos with no place, taken just after a restaurant's 19:44–19:54, belonged with the
+  restaurant). Two or more such logs one after another in the timeline: no other log is
   between them, whatever its place, so coming back after going somewhere else stays a separate
   log ([photo-import.md](photo-import.md), "One log per visit"). Their places may differ (the
   user's decision, December 2026: on the Bund, two logs in a row about 110 m apart had become two
@@ -411,6 +448,11 @@ hand.
   different days can be merged. Otherwise "Merge N logs" waits and the line says why, the first
   of these that applies:
   - fewer than two chosen: "Choose two or more logs one after another";
+  - a chosen log that cannot be merged: "<title> at 15:10 has no photos" for one written by hand,
+    "<title> at 15:10 has no point on the map" for one with a place to find, naming
+    the first such log in the timeline by its title and time (with its day, "on Day 3 at 15:10",
+    when the chosen logs are not all on one day), and adding "and 2 more can't be merged" when
+    there are more;
   - another log between them: "<title> at 15:10 is between them", naming the first log in the
     way by its title and time (with its day, "on Day 3 at 15:10", when the chosen logs are not all
     on one day), and "<title> at 15:10 and 2 more are between them" when there are more. A log
@@ -471,6 +513,38 @@ hand.
 - Merging is not undone as such: the merged log's photos can be moved back to new logs
   ("Editing a log", "Photos").
 
+### Deleting logs
+
+- **What can be deleted.** Any one or more chosen logs, whatever they are: logs written by hand,
+  logs without a place and logs with a place to find included. "Delete" waits while no log is
+  chosen and while the trip has work running.
+- **Confirming.** "Delete" opens a dialog, "Delete 2 logs and 7 photos?", counting the chosen
+  logs and the photos they hold ("Delete 1 log and 1 photo?", and "Delete 1 log?" when they hold
+  no photos), with the line "The photos are removed from this trip." when they hold any, and
+  Cancel and Delete, Delete in red. Delete applies it in one save of the trip, and waits while the
+  trip has work running; Cancel, Escape and back go back to choosing, and do nothing while the
+  save runs. A save that fails shows the error and leaves the trip and the choice as they were.
+- **What goes.** The chosen logs and their photos leave the trip, and each place one of them was
+  at that no log is at any more is removed, with its name, its candidates and its marks, as a
+  merge removes the places it empties ("The merged log"); a place another log is still at stays.
+  The photos' reduced copies are removed from the trip's folder once the trip is saved
+  ([trip-format.md](../trip-format.md), "Deleting photos"). A deleted photo is not remembered:
+  importing it again brings it back as a new photo, in whatever log the import puts it
+  ([photo-import.md](photo-import.md), "Duplicates").
+- **After.** Whether the delete started from choosing or from a log's edit form, choosing or the
+  form ends (on a phone with its sheet, so the row of cards is in view), and a note shows for a few seconds over the map, as "Found names
+  for 2 places" does, "2 logs deleted" ("1 log deleted"). The current log stays current when it
+  was not deleted; otherwise the first log after it that is left becomes current, or the last log
+  left when none is after it, and it is in view, on a phone in the middle of the row. A trip with
+  no log left shows what an empty trip shows ("Adding to a trip"). A pin card open for a place
+  the delete removed closes.
+- **From the edit form.** "Delete log", a red text button at the foot of a log's edit form, above
+  Cancel and Save, opens the same dialog for that log, counting the photos it has as saved. It
+  waits while the trip has work running, while the form saves and while photos being added are
+  read, and not for the form's changes: Delete drops them with the log, and the form closes; Cancel goes back to the form as
+  it was.
+- A delete is not undone. It asks first, and the dialog says how many photos go.
+
 ## Following the map
 
 The map shows where the current log happened:
@@ -515,7 +589,8 @@ find is on the to-do list, but its card says "No point on the map" rather than c
 ## Read-only view
 
 A shared trip ([sync.md](sync.md), "Read-only sharing") opens in the same timeline and map, with
-editing removed: no editing a log, no merging logs, no renaming a place, no adding places, no import, and the to-do
+editing removed: no editing a log, no choosing logs (a long press or a right click on a card
+does nothing of the app's own), so no merging or deleting logs, no renaming a place, no adding places, no import, and the to-do
 list, where shown, only for reading. The demo trip is the same. A log still opens to be read on
 a phone, and on a desktop the cards and the photo viewer work as usual.
 Everything else, including the map following the current log, behaves the same.
