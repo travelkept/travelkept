@@ -115,11 +115,12 @@ point with an address is the fallback, not the goal.
   place already in the trip, the visit's log points at that place. Two visits to the same hotel
   share its place.
 - **Otherwise a new place**, marked as inferred so the user can tell it from a place they chose.
-  Once the import is saved, the points-of-interest service is asked, one new place at a time, for
+  Once the import is saved, the points-of-interest service is asked, for each new place, for
   named points of interest near the place's point, such as sights, restaurants, shops and
   stations ([map.md](map.md), "Map provider"). A candidate's distance is from the place's point to
   the nearest edge of the point of interest, and zero when the point lies inside its area, such as
-  a temple's grounds. Candidates are looked for within 75 m. What the app learns is saved as a
+  a temple's grounds, as nearly as the service can tell ([map.md](map.md), "Points of interest
+  need no key"). Candidates are looked for within 75 m. What the app learns is saved as a
   second change, so an import cut short while names are looked up is kept, its places unnamed.
   - When exactly one candidate is within 30 m, it is clearly the likely one and the place takes its
     name (a first rule, [open-questions.md](../open-questions.md), "When one nearby candidate is
@@ -134,8 +135,8 @@ point with an address is the fallback, not the goal.
     list to be named, looked up again by the app, named by typing or asked about with an assistant ("Dealing with
     the to-do list"). Points of interest are thin in some regions, mainland China among them, so
     this is common there.
-  - Names are in the device's language when the data has a name in it, otherwise the place's own
-    name, as the map's labels are ([map.md](map.md), "Labels in the device's language").
+  - Names are in the device's language when the data has a name in it and the service offers that
+    language, otherwise the place's own name ([map.md](map.md), "Points of interest need no key").
   - Each ask is given up on after about 8 seconds, as any ask of a service is, since the summary
     waits for it; the places left are owed a lookup, which the to-do list makes with a longer
     wait ([map.md](map.md), "A service that does not answer").

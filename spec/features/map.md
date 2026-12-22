@@ -484,9 +484,11 @@ never depends on which service drew it.
   the user is putting the place, the language asked for and how far to look, with the same
   addresses. After a photo import, looking up names for the places it made
   ([photo-import.md](photo-import.md), "Placing photos") sends each new place's point (taken from
-  the user's photos) and how far to look, several places to an ask, with the same addresses; the
-  points-of-interest service learns where those photos were taken. Looking up names on the to-do
-  list sends the same for the places it asks about. Nothing
+  the user's photos), how far to look, the kinds of place looked for and the language asked
+  for, with the same addresses, to Photon (komoot's), one point to a request; when Photon fails,
+  is busy or does not answer, the same points, how far to look and the kinds looked for go to
+  Overpass, several places to an ask, without the language ("Points of interest need no key"). Whichever answers learns where those photos were
+  taken. Looking up names on the to-do list sends the same for the places it asks about. Nothing
   else about the trip is sent by the app itself; the lists copied for an assistant leave only
   through the user's own paste ("Finding points with an assistant";
   [photo-import.md](photo-import.md), "Naming places with an assistant", whose list holds
@@ -494,15 +496,20 @@ never depends on which service drew it.
   sent nowhere.
 - **A service that does not answer** is given up on after about 8 seconds, and that counts as a
   failure; looking up names on the to-do list ("Asking for many places at once") waits about 30
-  seconds, a little longer than the 25 it asks Overpass to finish within, so the app never gives
-  up on an answer Overpass is still allowed to send (after a trip of 28 places in Japan kept
-  saying the service "didn't answer", December 2026). An import's own lookup, which its summary
-  waits for, keeps the 8 seconds, so a slow or unreachable service never holds the summary back;
+  seconds for Overpass, a little longer than the 25 it asks Overpass to finish within, so the app
+  never gives up on an answer Overpass is still allowed to send (after a trip of 28 places in
+  Japan kept saying the service "didn't answer", December 2026); each of its requests to Photon
+  waits about 8 seconds. An import's own lookup, which its summary waits for, keeps the 8 seconds
+  in all, Photon and any fallback to Overpass together, so a slow or unreachable service never
+  holds the summary back: there, a Photon that does not answer uses the whole 8 seconds and
+  Overpass is not asked, and only a Photon that fails or is busy sooner leaves Overpass the rest;
+  when the 8 seconds run out, Overpass's request or its wait to ask again is stopped and the ask
+  didn't answer, even if Overpass had last said it was busy;
   the places it could not ask about are looked up on the to-do list, with the longer wait. Either way it is a failure, shown as each failure is: a search that fails is an error with its details, a lookup
   of what is there says so quietly. While a search or a lookup is under way, the panel says so
   ("Searching…", "Looking up what is here…"), so a slow service never looks like an answer of
   nothing.
-- **A busy service.** Overpass, the points-of-interest service, answers 429, 502, 503 or 504
+- **A busy service.** Overpass, the points-of-interest fallback, answers 429, 502, 503 or 504
   when it is too busy ("This Overpass API server is currently at capacity", seen on a real trip,
   December 2026), and asks to be asked again later. An answer the browser cannot read at all
   while the device is online ("Failed to fetch") counts as busy too: Overpass's busy and
@@ -515,15 +522,22 @@ never depends on which service drew it.
   names"). A failed lookup is said in one plain sentence: the map service is busy, didn't
   answer, or something went wrong with it, with the service's status code at most; what the
   service wrote back is never shown, nor kept in the error, since it is long, in English, and
-  says nothing the user can act on. Asking again sends the same points to the same service; no
-  other service is asked ([open-questions.md](../open-questions.md), "A second
+  says nothing the user can act on. Photon is not asked again within one ask: when it fails, is
+  busy (429, 502, 503, 504, or an answer the browser cannot read) or does not answer, the ask goes
+  to Overpass, which is asked again as above; the ask is busy, didn't answer or failed as
+  Overpass's last answer was. A lookup the user or the to-do list makes again starts at Photon
+  again. No third service is asked ([open-questions.md](../open-questions.md), "A third
   points-of-interest service").
 - **Asking for many places at once.** Looking up names for several places, after an import or on
-  the to-do list, asks Overpass about up to 5 places in one ask, one query holding each place's
+  the to-do list, takes up to 5 places in one ask. Photon takes one point to a request, so the ask
+  sends one request per place, no more than 3 out at once, and, past the first 3, no more than
+  about one a second across all the app's lookups of points of interest (the app's own choice:
+  Photon asks for fair use and gives no rate). One that fails fails the ask, the rest are not
+  sent, and the ask then goes to Overpass whole. Overpass takes the up to 5 places in one query, holding each place's
   search around its point, and reads the answer back place by place, so each place gets only
   what is near it. Each place costs one search around its point, whose kinds are then picked
   out of what it found, and one look at the areas it lies in, so an ask grows with the places it
-  carries and not with the kinds it looks for, and stays well within Overpass's time. A busy service is asked once for many places, not once per place. When one
+  carries and not with the kinds it looks for, and stays well within Overpass's time. A busy Overpass is asked once for many places, not once per place. When one
   ask carries some places and another the rest, each ask's answer is applied as it comes.
 - **Place search and reverse geocoding need no key.** By default both are Photon
   (photon.komoot.io; reverse geocoding is its `/reverse`), a search over
@@ -534,12 +548,33 @@ never depends on which service drew it.
   point on the map, covers those ("Adding a place"). Google's search, with the user's own key, is an
   option once its terms are read ([open-questions.md](../open-questions.md), "Google Maps terms
   of use").
-- **Points of interest need no key.** By default they are Overpass (overpass-api.de), which
-  answers questions over OpenStreetMap's data: named sights, restaurants, cafés, shops, parks,
-  historic sites and stations within a distance of a point, and the areas the point lies in.
-  Its public service asks for fair use and promises nothing about staying. A point of interest's
-  kind is kept as OpenStreetMap's tag (`amenity=cafe`) and put into words on the screen. Google's
-  Places is deferred ([open-questions.md](../open-questions.md), "Google Maps terms of use").
+- **Points of interest need no key.** They are asked of Photon first (photon.komoot.io's
+  `/reverse`, komoot's search over OpenStreetMap's data, the same service as place search), and
+  of Overpass (overpass-api.de) only when Photon fails, is busy or does not answer: Overpass's
+  public service was too busy to answer on almost every lookup on real trips in Japan and China
+  (December 2026). Both find named sights, restaurants, cafés, shops, parks, historic sites and
+  stations (OpenStreetMap's `amenity`, `tourism`, `shop`, `leisure` and `historic` tags, and
+  `railway=station`, `public_transport=station` and `building=train_station`, since Photon gives
+  some stations, such as the Eizan ropeway's, only as their building) within 75 m of a point.
+  Information boards, maps and guideposts (`tourism=information`; Photon's `information`) name no
+  place anyone visits and are not offered; nor is land use (`landuse=recreation_ground`), while
+  `leisure` areas such as parks are. Photon knows each
+  thing by one point and, for an area, its bounding box, so its distance is to the nearer of the
+  two, zero when the point lies inside the box, and an area whose own point is further than 75 m
+  away may not be found, since Photon looks within 75 m of what it holds for it; Overpass measures to the area's outline and also finds the areas the point
+  lies in, however large. Photon's names are in the device's language only for English, German
+  and French, as in place search, and otherwise the place's own; Overpass's are in the device's
+  language whenever the data has one ("Labels in the device's language"). Both public services
+  ask for fair use and promise nothing about staying. A point of interest's kind is kept as
+  OpenStreetMap's tag (`amenity=cafe`) and put into words on the screen; its identifier is
+  OpenStreetMap's, the same from either, though a thing tagged with two kinds may be given a
+  different one by each. Since Photon misses a large area the point lies in, a place inside a
+  temple's grounds with a café 10 m away can be named after the café, where Overpass would have
+  found both and asked; a point inside an area's box but outside its outline gets the area at
+  0 m, which only adds a candidate. Photon finding nothing is an answer, so Overpass is not asked
+  then ([open-questions.md](../open-questions.md), "A third points-of-interest service").
+  Google's Places is deferred ([open-questions.md](../open-questions.md), "Google Maps terms of
+  use").
 
 What a place keeps from a provider is limited by the provider's terms. Google's Places policies
 (checked November 2026) allow its place identifiers to be kept indefinitely, allow its

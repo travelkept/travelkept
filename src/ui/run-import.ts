@@ -61,7 +61,7 @@ export interface ImportOutcome {
 export interface NamingDeps {
   /** Said once, when names start being looked up for the new places; not said when none is asked. */
   onNaming?: () => void;
-  /** Asked, one new place at a time, for points of interest near it. */
+  /** Asked, for each new place, for points of interest near it. */
   pointsOfInterest: PointsOfInterest;
   /** Whether the device says it has a network: offline, nothing is asked. */
   isOnline: () => boolean;

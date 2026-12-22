@@ -1,9 +1,10 @@
 /**
  * Points of interest (spec/features/map.md, "Map provider", "Points of interest need no key";
  * spec/features/photo-import.md, "Placing photos"): the named sights, shops, parks and stations near
- * a point, which name the places an import makes. One role behind one interface: Overpass is the
- * real one, the fake stands in for it in the end-to-end tests, and the same contract tests run on
- * both. A second source, such as Google's Places once its terms allow it, is another implementation.
+ * a point, which name the places an import makes. One role behind one interface. The app asks Photon
+ * first (photon-poi.ts) and Overpass, in this file, only when Photon fails or is busy; the fake
+ * stands in for both in the end-to-end tests, and the same contract tests run on all of them. A
+ * third source, such as Google's Places once its terms allow it, is another implementation.
  */
 import type { PoiCandidate } from "../domain";
 import { giveUpAfter, SERVICE_TIMEOUT_MS } from "./give-up";
@@ -28,8 +29,9 @@ export interface PoiOptions {
 
 export interface PointsOfInterest {
   /**
-   * Named points of interest within 75 m of `point`, and the areas the point lies in (at 0 m); an
-   * empty list when there are none. Rejects with an error named "AbortError" once `signal` aborts,
+   * Named points of interest within 75 m of `point`; an empty list when there are none. An area the
+   * point lies in is found, at 0 m, only by Overpass; Photon finds an area only by its own point or
+   * its box lying within 75 m, so a park or a mountain whose edge is farther off is missed there. Rejects with an error named "AbortError" once `signal` aborts,
    * and with an error when the service fails or does not answer.
    */
   near(point: { lat: number; lng: number }, options: PoiOptions, signal: AbortSignal): Promise<PoiCandidate[]>;
@@ -45,13 +47,19 @@ type Point = { lat: number; lng: number };
 
 const OVERPASS = "https://overpass-api.de/api/interpreter";
 /** The answers of a service too busy just now, worth asking again a little later. */
-const BUSY = new Set([429, 502, 503, 504]);
+export const BUSY = new Set([429, 502, 503, 504]);
 /** How far from the point to look, in metres. */
-const RADIUS_METERS = 75;
+export const RADIUS_METERS = 75;
 /** Tag keys that make a named thing a point of interest, in the order its kind is read from them. */
-const KIND_KEYS = ["amenity", "tourism", "shop", "leisure", "historic"] as const;
-/** Tags that make a thing one by their value: stations, which have no key of their own. */
-const KIND_TAGS = [["railway", "station"], ["public_transport", "station"]] as const;
+export const KIND_KEYS = ["amenity", "tourism", "shop", "leisure", "historic"] as const;
+/**
+ * Tags that make a thing one by their value: stations, which have no key of their own. A station's
+ * building counts too, since Photon gives some stations only as that (the Eizan ropeway's, recorded
+ * December 2026).
+ */
+export const KIND_TAGS = [["railway", "station"], ["public_transport", "station"], ["building", "train_station"]] as const;
+/** Kinds under a kind key that name no place anyone visits: information boards, maps and guideposts. */
+const NOT_KINDS = new Set(["tourism=information"]);
 
 /**
  * The statements for what is near a point and what it lies in, the sets named after `key`. One
@@ -89,15 +97,15 @@ function queryEach(points: Point[]): string {
 }
 
 type Json = Record<string, unknown>;
-const isObject = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v);
-const text = (o: Json, key: string): string | undefined => (typeof o[key] === "string" && o[key] !== "" ? o[key] : undefined);
-const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+export const isObject = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v);
+export const text = (o: Json, key: string): string | undefined => (typeof o[key] === "string" && o[key] !== "" ? o[key] : undefined);
+export const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 
 /** The tag that says what kind of point of interest a thing is, or undefined when it is none. */
-function kindOf(tags: Json): string | undefined {
+export function kindOf(tags: Json): string | undefined {
   for (const key of KIND_KEYS) {
     const value = text(tags, key);
-    if (value !== undefined) return `${key}=${value}`;
+    if (value !== undefined && !NOT_KINDS.has(`${key}=${value}`)) return `${key}=${value}`;
   }
   const station = KIND_TAGS.find(([k, v]) => tags[k] === v);
   return station && `${station[0]}=${station[1]}`;
@@ -127,7 +135,7 @@ function scriptOf(locale: string): string | undefined {
   }
 }
 
-interface Spot {
+export interface Spot {
   lat: number;
   lon: number;
 }
@@ -147,10 +155,10 @@ function linesOf(element: Json): Spot[][] {
   return finite(element.lat) && finite(element.lon) ? [[{ lat: element.lat, lon: element.lon }]] : [];
 }
 
-const METERS_PER_DEGREE = 111_195;
+export const METERS_PER_DEGREE = 111_195;
 
 /** Metres from `from` to the nearest point of any line, reading a line of one point as that point. */
-function distanceTo(from: { lat: number; lng: number }, lines: Spot[][]): number | undefined {
+export function distanceTo(from: { lat: number; lng: number }, lines: Spot[][]): number | undefined {
   // Flat, around the point: right to well under a metre over a few dozen metres.
   const east = Math.cos((from.lat * Math.PI) / 180) * METERS_PER_DEGREE;
   const flat = (s: Spot) => ({ x: (s.lon - from.lng) * east, y: (s.lat - from.lat) * METERS_PER_DEGREE });
@@ -241,8 +249,8 @@ interface Retry {
 
 const RETRY: Retry = { backoffMs: [1000, 3000], mostWaitMs: 10_000 };
 
-/** Overpass stayed too busy to answer however often it was asked. */
-class BusyError extends Error {
+/** A service stayed too busy to answer; the interface's callers tell it by its name. */
+export class BusyError extends Error {
   override name = "BusyError";
 }
 
