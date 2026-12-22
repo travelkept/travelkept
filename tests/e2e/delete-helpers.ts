@@ -22,6 +22,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { logById } from "./card-helpers";
 import { bar, checkbox } from "./merge-helpers";
+import { touchDownAndMove } from "./touch-helpers";
 
 const onPhone = () => test.info().project.name === "phone";
 
@@ -47,15 +48,7 @@ export async function longPress(
   if (!box) throw new Error("not on screen");
   const at = { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) };
   const cdp = await page.context().newCDPSession(page);
-  const touch = (x: number, y: number) => [{ x: Math.round(x), y: Math.round(y), id: 1, radiusX: 4, radiusY: 4, force: 1 }];
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: touch(at.x, at.y) });
-  if (move.x !== 0 || move.y !== 0) {
-    const steps = 10;
-    for (let i = 1; i <= steps; i++) {
-      await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: touch(at.x + (move.x * i) / steps, at.y + (move.y * i) / steps) });
-      await page.waitForTimeout(16);
-    }
-  }
+  await touchDownAndMove(cdp, at, move);
   await page.waitForTimeout(holdMs);
   try {
     if (whileHeld) await whileHeld();
