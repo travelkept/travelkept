@@ -124,13 +124,20 @@ export async function standInForPhotoWorker(page: Page): Promise<void> {
   standingIn.add(page);
   await page.addInitScript(pageAnswerer, channelName);
   await page.route(photoWorkerScript, async (route) => {
-    const response = await route.fetch();
-    if (!response.ok()) {
-      await route.fulfill({ response });
-      return;
+    try {
+      const response = await route.fetch();
+      if (!response.ok()) {
+        await route.fulfill({ response });
+        return;
+      }
+      const body = await response.text();
+      await route.fulfill({ response, body: `(${workerStandIn.toString()})(${JSON.stringify(channelName)});\n${body}` });
+    } catch (error) {
+      // A test can end while the app is still loading the worker. Closing the page then disposes
+      // the fetched script, and nothing is left waiting for it. Any other failure is the test's.
+      if (page.isClosed()) return;
+      throw error;
     }
-    const body = await response.text();
-    await route.fulfill({ response, body: `(${workerStandIn.toString()})(${JSON.stringify(channelName)});\n${body}` });
   });
 }
 
