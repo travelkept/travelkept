@@ -507,6 +507,8 @@ test("'Look up again' that finds one place within 30 m offers it, and choosing i
   await expect(todoBox(form)).toContainText("A place nearby");
   await expect(chips(todoBox(form))).toHaveText(["Tianzifang · Attraction · 12 m"]);
   expect((await savedPlace(page, "lane"))?.name).toBeUndefined();
+  await todoBox(form).scrollIntoViewIfNeeded();
+  await shot(page, "place-section-one-close.png");
 
   await chip(todoBox(form), "Tianzifang").click();
   await expect(todoBox(form)).toHaveCount(0);
