@@ -364,6 +364,9 @@ that searches the web (the user's decisions on the prototype, December 2026).
   to "Rename". Like "Rename" it is not offered in the read-only view or the demo, or while a log's
   edit form is open; unlike it, it does not wait while the trip has work running, since it changes
   nothing in the trip.
+- The log's edit form also helps with the name while Rename's input is open: "Nearby places" and
+  "Open in maps" under it ([timeline.md](timeline.md), "Editing a log", "Help with the name"). The
+  pin card's Rename has no such row.
 - A place left with no logs, after its logs moved to other places, stays in the trip but, as on the
   map, is not offered when choosing a place for a log. Merging logs at different places and deleting logs are the
   exceptions: a place they leave with no logs is removed ([timeline.md](timeline.md), "Merging
@@ -489,14 +492,16 @@ never depends on which service drew it.
   for, with the same addresses, to Photon (komoot's), one point to a request; when Photon fails,
   is busy or does not answer, the same points, how far to look and the kinds looked for go to
   Overpass, several places to an ask, without the language ("Points of interest need no key"). Whichever answers learns where those photos were
-  taken. Looking up names on the to-do list sends the same for the places it asks about. Nothing
+  taken. Looking up names on the to-do list sends the same for the places it asks about, and
+  "Nearby places" in a log's edit form the same for that one place. Nothing
   else about the trip is sent by the app itself; the lists copied for an assistant leave only
   through the user's own paste ("Finding points with an assistant";
   [photo-import.md](photo-import.md), "Naming places with an assistant", whose list holds
   coordinates and times). What a map app shares, and coordinates, are read on the device and
   sent nowhere.
 - **A service that does not answer** is given up on after about 8 seconds, and that counts as a
-  failure; looking up names on the to-do list ("Asking for many places at once") waits about 30
+  failure; looking up names on the to-do list ("Asking for many places at once"), and "Nearby
+  places" in a log's edit form ([timeline.md](timeline.md), "Editing a log"), wait about 30
   seconds for Overpass, a little longer than the 25 it asks Overpass to finish within, so the app
   never gives up on an answer Overpass is still allowed to send (after a trip of 28 places in
   Japan kept saying the service "didn't answer", December 2026); each of its requests to Photon
@@ -559,7 +564,20 @@ never depends on which service drew it.
   some stations, such as the Eizan ropeway's, only as their building) within 75 m of a point.
   Information boards, maps and guideposts (`tourism=information`; Photon's `information`) name no
   place anyone visits and are not offered; nor is land use (`landuse=recreation_ground`), while
-  `leisure` areas such as parks are. Photon knows each
+  `leisure` areas such as parks are. Nor is street furniture and the small amenities found on
+  any street, which a visit is never to: telephones, toilets, vending machines, parking and its
+  entrances, ATMs, benches, bins and recycling, drinking water, shelters, post boxes, charging
+  stations, fire hydrants, clocks and picnic tables, and the like (after a public telephone
+  under 30 m from a temple in Kurama named the place "電話" on a real trip, December 2026); the
+  app's list of these kinds is kept in one place, in the points-of-interest provider. They are
+  left out of both services' answers, so they are never a candidate a lookup offers and never
+  name a place. A thing Overpass knows by such a kind and also by a kind that counts
+  (`amenity=toilets` and `tourism=attraction`) counts by the second; Photon gives each thing one
+  kind, so it is left out there. Candidates kept on places by lookups made before a kind was
+  left out stay until the place is named, since "Look up again" does not ask about a place with
+  candidates ([photo-import.md](photo-import.md), "Look up again"). Photon gives at most 20
+  things for a point, so many left-out things near it could crowd out one that counts
+  ([open-questions.md](../open-questions.md), "Photon's answers crowded out"). Photon knows each
   thing by one point and, for an area, its bounding box, so its distance is to the nearer of the
   two, zero when the point lies inside the box, and an area whose own point is further than 75 m
   away may not be found, since Photon looks within 75 m of what it holds for it; Overpass measures to the area's outline and also finds the areas the point
