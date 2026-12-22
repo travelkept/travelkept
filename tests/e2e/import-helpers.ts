@@ -105,9 +105,14 @@ export function copyName(f: Fixture): string {
 /**
  * Fixture paths to select, the whole set or the fixtures named in `files`, with the no-metadata
  * file's modification time set so its time is known.
+ *
+ * The copies go in a folder named by the test's id, not in its output folder: Playwright shortens
+ * a long title there with "…", and Chromium drops a chosen file whose path it cannot read in the
+ * machine's locale (a plain "C" or "POSIX" one), so the import would be one file short.
  */
 export function fixturePaths(files?: string[]): string[] {
-  const dir = test.info().outputPath("upload");
+  const info = test.info();
+  const dir = `${info.project.outputDir}/uploads/${info.testId}-${String(info.repeatEachIndex)}-${String(info.retry)}`;
   mkdirSync(dir, { recursive: true });
   const chosen = files === undefined ? fixtures : allFixtures.filter((f) => files.includes(f.file));
   return chosen.map((f) => {
