@@ -28,6 +28,24 @@ describe("asideLines", () => {
   it("says 1 file skipped: not a photo", () => {
     expect(asideLines({ ...nothing, skipped: 1 })).toEqual(["1 file skipped: not a photo"]);
   });
+
+  // photo-import.md, "After import": earlier photos placed from the kept location history
+  // ("N earlier photos placed from location history"), apart from those placed by estimate.
+  it("says how many earlier photos were placed from location history", () => {
+    expect(asideLines({ ...nothing, summary: { ...summary, fromHistory: 0, fromHistoryEarlier: 2 } })).toEqual(["2 earlier photos placed from location history"]);
+  });
+
+  it("says 1 earlier photo placed from location history", () => {
+    expect(asideLines({ ...nothing, summary: { ...summary, fromHistoryEarlier: 1 } })).toEqual(["1 earlier photo placed from location history"]);
+  });
+
+  it("keeps earlier photos placed from location history apart from those placed by estimate, and says nothing of none", () => {
+    expect(asideLines({ ...nothing, summary: { ...summary, estimatedEarlier: 3, fromHistoryEarlier: 1 } })).toEqual([
+      "3 earlier photos placed by estimate",
+      "1 earlier photo placed from location history",
+    ]);
+    expect(asideLines({ ...nothing, summary: { ...summary, fromHistory: 4, fromHistoryEarlier: 0 } })).toEqual([]);
+  });
 });
 
 // spec/features/location-history.md, "The result": the span's dates without the margin.

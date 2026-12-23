@@ -1,12 +1,14 @@
 /**
  * Placing photos that are still without a place from the user's location history
  * (spec/features/location-history.md). Reading the file is the provider's job; this decides what
- * the positions mean for the photos. Nothing of the history is kept: only the places it gave photos.
+ * the positions mean for the photos, and which part of the history a trip keeps on the device so
+ * that later photo imports can be placed from it.
  */
 import { distanceMeters } from "./distance";
 import { byShotTime, estimateFromNeighbours, Plan, VISIT_STEP_METERS, visits, type Shot, type TripContents } from "./import";
 import type { PhotoId, PlaceId } from "./model";
-import type { LocalTime } from "./time";
+import { instantFromWallClock, type LocalDate, type LocalTime, type Zone } from "./time";
+import { timeline } from "./timeline";
 
 /** A stay at a point from `start` to `end`, both included; instants in epoch milliseconds. */
 export interface HistoryStay {
@@ -26,6 +28,13 @@ export interface HistoryPoint {
 export interface LocationHistory {
   stays: HistoryStay[];
   points: HistoryPoint[];
+}
+
+/** The part of imported histories kept on the device for a trip. */
+export interface KeptHistory {
+  /** The days it was kept for, without the day either side, in order, never overlapping or touching. */
+  days: { first: LocalDate; last: LocalDate }[];
+  history: LocationHistory;
 }
 
 export interface HistoryPlacement {
@@ -55,6 +64,13 @@ export interface HistoryPlacement {
 const MARGIN_MS = 6 * 60 * 60_000;
 /** Recorded positions further apart than this say nothing of where the user was between them. */
 const MAX_GAP_MS = 2 * 60 * 60_000;
+/**
+ * The history kept beyond the trip's days on each side: a camera clock set to another zone moves a
+ * photo by up to about a day, a night train before the first photo is still the trip, and photos
+ * imported later can make the trip a day longer.
+ */
+const KEPT_MARGIN_MS = 24 * 60 * 60_000;
+const DAY_MS = 24 * 60 * 60_000;
 
 type Spot = { lat: number; lng: number; from: "stay" | "point" };
 
@@ -82,8 +98,8 @@ export function placeFromHistory(contents: TripContents, history: LocationHistor
   const left = estimateFromNeighbours(plan, candidates, vouchers);
   const estimated = candidates.length - left.length;
 
-  const usable = span ? within(history, span.first.instant - MARGIN_MS, span.last.instant + MARGIN_MS) : { stays: [], points: [] };
-  const outsideSpan = span !== undefined && usable.stays.length === 0 && usable.points.length === 0;
+  const usable = span ? read(history, span) : { stays: [], points: [] };
+  const outsideSpan = span !== undefined && isEmpty(usable);
   const where = new Where(usable);
 
   // Photos with a position become stand-ins with coordinates, so the import's visit rules apply to them as they are.
@@ -149,6 +165,78 @@ export function placeFromHistory(contents: TripContents, history: LocationHistor
     fromStay,
   };
 }
+
+/**
+ * The days a trip keeps history for, its first and last as the timeline shows them, and the
+ * instants kept: from the start of the first day in the first log's zone to the end of the last day
+ * in the last log's, with a day either side. A trip with no logs has no days.
+ */
+export function keptRange(contents: TripContents): { first: LocalDate; last: LocalDate; from: number; to: number } | undefined {
+  const days = timeline(contents.logs);
+  const [firstDay, lastDay] = [days[0], days.at(-1)];
+  const [firstLog, lastLog] = [firstDay?.entries[0]?.log, lastDay?.entries.at(-1)?.log];
+  if (!firstDay || !lastDay || !firstLog || !lastLog) return undefined;
+  return {
+    first: firstDay.date,
+    last: lastDay.date,
+    from: startOfDay(firstDay.date, firstLog.time.zone) - KEPT_MARGIN_MS,
+    to: startOfDay(nextDay(lastDay.date), lastLog.time.zone) + KEPT_MARGIN_MS,
+  };
+}
+
+/**
+ * What the trip keeps once `history` has been imported into it: the file's part within the kept
+ * days, added to what was kept `earlier` with exact repeats dropped, so that a second file covering
+ * other parts of the trip never drops what the first covered. A file holding nothing within the
+ * span a history import reads keeps nothing new, and `earlier` itself is returned.
+ */
+export function keepHistory(contents: TripContents, history: LocationHistory, earlier: KeptHistory | undefined): KeptHistory | undefined {
+  const range = keptRange(contents);
+  const span = spanOf(contents);
+  if (!range || !span || isEmpty(read(history, span))) return earlier;
+  const part = within(history, range.from, range.to);
+  const all = within(
+    { stays: [...(earlier?.history.stays ?? []), ...part.stays], points: [...(earlier?.history.points ?? []), ...part.points] },
+    -Infinity,
+    Infinity,
+  );
+  return {
+    days: joinDays([...(earlier?.days ?? []), { first: range.first, last: range.last }]),
+    history: {
+      stays: distinct(all.stays.map(({ start, end, lat, lng }) => ({ start, end, lat, lng }))),
+      points: distinct(all.points.map(({ instant, lat, lng }) => ({ instant, lat, lng }))),
+    },
+  };
+}
+
+/** Each entry once. Entries must list their fields in one order. */
+function distinct<T>(entries: readonly T[]): T[] {
+  return [...new Map(entries.map((e) => [JSON.stringify(e), e])).values()];
+}
+
+/** The ranges in order, those that overlap or touch joined, so no day never kept is claimed. */
+function joinDays(ranges: KeptHistory["days"]): KeptHistory["days"] {
+  const joined: KeptHistory["days"] = [];
+  for (const range of [...ranges].sort((a, b) => Date.parse(a.first) - Date.parse(b.first))) {
+    const last = joined.at(-1);
+    if (last && range.first <= nextDay(last.last)) {
+      if (range.last > last.last) last.last = range.last;
+    } else joined.push({ ...range });
+  }
+  return joined;
+}
+
+const nextDay = (date: LocalDate): LocalDate => new Date(Date.parse(date) + DAY_MS).toISOString().slice(0, 10);
+
+function startOfDay(date: LocalDate, zone: Zone): number {
+  const [year, month, day] = date.split("-").map(Number) as [number, number, number];
+  return instantFromWallClock({ year, month, day, hour: 0, minute: 0, second: 0 }, zone);
+}
+
+const isEmpty = (history: LocationHistory) => history.stays.length === 0 && history.points.length === 0;
+
+/** The part of the history a history import reads for a trip with this span. */
+const read = (history: LocationHistory, span: { first: LocalTime; last: LocalTime }) => within(history, span.first.instant - MARGIN_MS, span.last.instant + MARGIN_MS);
 
 /** Cuts `photos` between each two neighbours that `ends` says do not belong together. */
 function splitWhere(photos: Shot[], ends: (from: Shot, to: Shot) => boolean): Shot[][] {

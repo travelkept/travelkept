@@ -235,7 +235,8 @@ describe("TripStore.delete", () => {
 
     await store.delete(tripId);
 
-    const removes = ops.filter((op) => op.startsWith("remove "));
+    // The kept location history goes before them (src/storage/kept-history.test.ts).
+    const removes = ops.filter((op) => op.startsWith("remove ") && !op.startsWith("remove .history/"));
     expect(removes[0]).toBe("remove trip-1/trip.json");
     expect(removes.at(-1)).toBe("remove trip-1");
     expect(ops.filter((op) => op.startsWith("write "))).toEqual([]);

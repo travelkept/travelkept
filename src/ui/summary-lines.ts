@@ -14,6 +14,7 @@ export function asideLines({ summary, notImported, readErrors, skipped }: Pick<I
     skipped > 0 && `${String(skipped)} ${plural(skipped, "file skipped: not a photo", "files skipped: not photos")}`,
     // Photos this import did not bring but did place, so their change is not silent.
     summary.estimatedEarlier > 0 && `${String(summary.estimatedEarlier)} earlier ${plural(summary.estimatedEarlier, "photo", "photos")} placed by estimate`,
+    (summary.fromHistoryEarlier ?? 0) > 0 && `${String(summary.fromHistoryEarlier)} earlier ${plural(summary.fromHistoryEarlier ?? 0, "photo", "photos")} placed from location history`,
   ];
   return lines.filter((l): l is string => l !== false);
 }
@@ -60,6 +61,9 @@ export function namingFailures({ error, saveError, toName }: NamingOutcome): { w
     ...(saveError !== undefined ? [{ what: "Couldn't save the names of new places", error: saveError }] : []),
   ];
 }
+
+/** What the app says when a trip's kept location history cannot be read, wherever it is shown or used. */
+export const KEPT_UNREADABLE = "Couldn't read the location history kept on this device";
 
 /** The background photo reader could not start, so the import ran on the page (spec/platform.md, "Work in the background"). */
 export function startFailure(startError: unknown): { what: string; error: unknown; said?: string }[] {

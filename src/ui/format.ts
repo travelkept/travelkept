@@ -49,6 +49,21 @@ export function formatTripSpan(first: LocalDate, last: LocalDate): string {
   return `${start} – ${end}`;
 }
 
+/**
+ * The days a location history is kept for (spec/features/location-history.md, "What is kept"):
+ * "12–19 Dec", "28 Nov – 3 Dec", "28 Dec 2026 – 2 Jan 2027", "12 Dec", several ranges listed.
+ */
+export function formatKeptDays(days: readonly { first: LocalDate; last: LocalDate }[]): string {
+  return days
+    .map(({ first, last }) => {
+      if (first === last) return formatDayMonth(first);
+      if (first.slice(0, 4) !== last.slice(0, 4)) return `${dayMonthYear.format(Date.parse(first))} – ${dayMonthYear.format(Date.parse(last))}`;
+      if (first.slice(0, 7) !== last.slice(0, 7)) return `${formatDayMonth(first)} – ${formatDayMonth(last)}`;
+      return `${String(Number(first.slice(8, 10)))}–${formatDayMonth(last)}`;
+    })
+    .join(", ");
+}
+
 /** "09:40", read on the clock of the zone the log or photo was in. */
 export function formatTime({ time }: { time: LocalTime }): string {
   const w = wallClockAt(time.instant, time.zone);

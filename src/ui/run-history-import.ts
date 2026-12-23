@@ -1,11 +1,12 @@
 /**
  * Importing a location history into a trip, from reading the file to saving (spec/features/
  * location-history.md): the photos still without a place are placed, then the new places made from
- * stays are named as an import names its own. Nothing of the file is kept.
+ * stays are named as an import names its own. The file's part covering the trip's days is then kept
+ * on the device for later photo imports.
  */
-import { placeFromHistory, type HistoryPlacement, type TripContents } from "../domain";
+import { keepHistory, placeFromHistory, type HistoryPlacement, type KeptHistory, type LocationHistory, type TripContents } from "../domain";
 import { readLocationHistory } from "../providers";
-import type { TripFile, TripStore } from "../storage";
+import type { KeptRead, TripFile, TripStore } from "../storage";
 import { markOwed, nameAndSave, type NamingDeps, type NamingOutcome } from "./run-import";
 
 export interface HistoryOutcome {
@@ -15,6 +16,12 @@ export interface HistoryOutcome {
   naming: NamingOutcome;
   /** The trip as saved. */
   contents: TripContents;
+  /** The days a history is kept for, from this import or an earlier one. */
+  kept?: { days: KeptHistory["days"] };
+  /** Why what was kept before cannot be read; it is left as it is. */
+  keptError?: unknown;
+  /** Why this file's part could not be kept. */
+  keepError?: unknown;
 }
 
 export interface HistoryDeps extends NamingDeps {
@@ -23,6 +30,8 @@ export interface HistoryDeps extends NamingDeps {
   unknown?: TripFile["unknown"];
   store: TripStore;
   now: number;
+  /** What the device keeps for the trip, as `TripStore.keptHistory` gave it. */
+  keptHistory?: KeptRead | undefined;
 }
 
 /**
@@ -35,13 +44,32 @@ export async function runHistoryImport(file: File, deps: HistoryDeps): Promise<H
   const history = readLocationHistory(await file.text());
   const placement = placeFromHistory(contents, history, deps.now);
   const { summary, span } = placement;
-  if (summary.fromHistory + summary.estimated === 0) return { summary, span, naming: { named: 0, toName: 0 }, contents };
+  let saved = contents;
+  let naming: NamingOutcome = { named: 0, toName: 0 };
+  if (summary.fromHistory + summary.estimated > 0) {
+    const unknown = deps.unknown ?? new Map<string, never>();
+    // Only the places made from a stay are asked about, so only they are saved owed a lookup.
+    const stays = new Set(placement.fromStay);
+    const marked = markOwed(contents, placement.contents, stays);
+    await store.save({ contents: marked, unknown });
+    ({ contents: saved, naming } = await nameAndSave(contents, marked, { ...deps, store }, unknown, stays));
+  }
+  // Last, after the trip and its names, so a failure to keep costs nothing that was placed.
+  return { summary, span, naming, contents: saved, ...(await keep(saved, history, deps)) };
+}
 
-  const unknown = deps.unknown ?? new Map<string, never>();
-  // Only the places made from a stay are asked about, so only they are saved owed a lookup.
-  const stays = new Set(placement.fromStay);
-  const marked = markOwed(contents, placement.contents, stays);
-  await store.save({ contents: marked, unknown });
-  const { contents: saved, naming } = await nameAndSave(contents, marked, { ...deps, store }, unknown, stays);
-  return { summary, span, naming, contents: saved };
+async function keep(contents: TripContents, history: LocationHistory, { store, keptHistory }: HistoryDeps): Promise<Pick<HistoryOutcome, "kept" | "keptError" | "keepError">> {
+  if (keptHistory && !keptHistory.ok) return { keptError: keptHistory.error };
+  const earlier = keptHistory?.kept;
+  const next = keepHistory(contents, history, earlier);
+  if (!next) return {};
+  if (next !== earlier) {
+    try {
+      await store.keepHistory(contents.trip.id, next);
+    } catch (keepError) {
+      // What was kept before stays as it was, and is still shown beside the error.
+      return { keepError, ...(earlier && { kept: { days: earlier.days } }) };
+    }
+  }
+  return { kept: { days: next.days } };
 }
