@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { importPhotos, type LogId, type Photo, type PhotoId, type PlaceId, type TripContents, type TripId, type Zone } from "../domain";
+import { importPhotos, type Group, type GroupId, type LogId, type Photo, type PhotoId, type PlaceId, type TripContents, type TripId, type Zone } from "../domain";
 import { findPhotoFile, photoBaseName } from "./photo-names";
 import { readTripFile, writeTripFile, type TripFile } from "./trip-file";
 
@@ -777,6 +777,111 @@ describe("a log's own title", () => {
     const logs = read.file.contents.logs.map((l) => Object.fromEntries(Object.entries(l).filter(([k]) => k !== "title")) as typeof l);
     const again = JSON.parse(writeTripFile({ ...read.file, contents: { ...read.file.contents, logs } })) as Json;
     expect(first(again, "logs")).not.toHaveProperty("title");
+  });
+});
+
+// spec/trip-format.md, "trip.json": `groups`, "Each group of logs: identifier, name, and its stops as
+// the user last set them (`logs`) ... Absent when the trip has none"; "A group is read from its
+// stops": a listed log the trip no longer has is ignored and dropped at the next save; a group with
+// fewer than two listed logs the trip still has, or with no name, is dropped at the next save;
+// group identifiers are unique. What groups are is in src/domain/groups.test.ts.
+describe("groups of logs", () => {
+  const nara: Group = { id: "group-1" as GroupId, tripId, name: "Nara", logIds: ["log-1", "log-3"] as LogId[] };
+  const groupedFile = (...groups: Group[]): TripFile => ({ contents: { ...contents, groups }, unknown: new Map() });
+  const written = (f: TripFile) => JSON.parse(writeTripFile(f)) as Json;
+  /** Writes `f`, lets `edit` change the JSON, reads it back and writes it again. */
+  function rewritten(f: TripFile, edit: (json: Json) => void): Json {
+    const json = written(f);
+    edit(json);
+    const read = readTripFile(JSON.stringify(json));
+    if (!read.ok) throw new Error(read.detail);
+    return written(read.file);
+  }
+
+  it("are written with their identifier, name and logs, and read back", () => {
+    expect(written(groupedFile(nara)).groups).toEqual([{ id: "group-1", name: "Nara", logs: ["log-1", "log-3"] }]);
+    expect(readTripFile(writeTripFile(groupedFile(nara)))).toEqual({ ok: true, file: groupedFile(nara) });
+  });
+
+  it("are not written for a trip without any", () => {
+    expect(written(file)).not.toHaveProperty("groups");
+    expect(written(groupedFile())).not.toHaveProperty("groups");
+  });
+
+  it("are read as none from a file written before them", () => {
+    const read = roundTrip();
+    expect(read.ok && (read.file.contents.groups ?? [])).toEqual([]);
+  });
+
+  it("keep what a newer app added to a group when written back", () => {
+    const again = rewritten(groupedFile(nara), (j) => Object.assign(first(j, "groups"), { colour: "red" }));
+    expect(first(again, "groups")).toEqual({ id: "group-1", name: "Nara", logs: ["log-1", "log-3"], colour: "red" });
+  });
+
+  it("refuse a group identifier used twice, naming the field", () => {
+    const json = written(groupedFile(nara));
+    (json.groups as Json[]).push({ ...first(json, "groups") });
+    const result = readTripFile(JSON.stringify(json));
+    expect(result).toMatchObject({ ok: false, reason: "invalid" });
+    expect(result.ok ? "" : result.detail).toContain("groups[1].id");
+  });
+
+  it("refuse a group identifier unsafe as an identifier, naming the field", () => {
+    const json = written(groupedFile(nara));
+    Object.assign(first(json, "groups"), { id: "../x" });
+    const result = readTripFile(JSON.stringify(json));
+    expect(result).toMatchObject({ ok: false, reason: "invalid" });
+    expect(result.ok ? "" : result.detail).toContain("groups[0].id");
+  });
+
+  it("ignore a listed log the trip no longer has, and drop it at the next save", () => {
+    const again = rewritten(groupedFile(nara), (j) => Object.assign(first(j, "groups"), { logs: ["log-1", "gone", "log-3"] }));
+    expect(first(again, "groups").logs).toEqual(["log-1", "log-3"]);
+  });
+
+  it("drop at the next save a group with fewer than two listed logs the trip still has", () => {
+    const again = rewritten(groupedFile(nara), (j) => Object.assign(first(j, "groups"), { logs: ["log-1", "gone"] }));
+    expect(again).not.toHaveProperty("groups");
+  });
+
+  it.each([
+    ["no name", (g: Json) => delete g.name],
+    ["an empty name", (g: Json) => Object.assign(g, { name: "" })],
+    ["a name of spaces only", (g: Json) => Object.assign(g, { name: "  " })],
+  ])("drop at the next save a group with %s", (_, edit) => {
+    expect(rewritten(groupedFile(nara), (j) => edit(first(j, "groups")))).not.toHaveProperty("groups");
+  });
+
+  it("drop a group without a name, or with fewer than two of the trip's logs, when written", () => {
+    const blank = { ...nara, id: "group-2" as GroupId, name: "  " };
+    const lone = { ...nara, id: "group-3" as GroupId, logIds: ["log-1", "gone"] as LogId[] };
+    expect((written(groupedFile(nara, blank, lone)).groups as Json[]).map((g) => g.id)).toEqual(["group-1"]);
+  });
+
+  it("leave everything else in the trip as it was", () => {
+    const read = readTripFile(writeTripFile(groupedFile(nara)));
+    if (!read.ok) throw new Error(read.detail);
+    expect({ ...read.file.contents, groups: undefined }).toEqual({ ...contents, groups: undefined });
+  });
+
+  it("accept whatever they write, and write it again unchanged", () => {
+    fc.assert(
+      fc.property(
+        tripContents.chain((generated) =>
+          fc.record({
+            generated: fc.constant(generated),
+            groups: fc.uniqueArray(fc.record({ id: identifier, name: fc.stringMatching(/^[A-Za-z][A-Za-z ]{0,9}$/), logs: fc.subarray(generated.logs.map((l) => l.id)) }), { selector: (g) => g.id, maxLength: 3 }),
+          }),
+        ),
+        ({ generated, groups }) => {
+          const withGroups = { ...generated, groups: groups.map((g) => ({ id: g.id as GroupId, tripId, name: g.name, logIds: g.logs })) };
+          const text = writeTripFile({ contents: withGroups, unknown: new Map() });
+          const read = readTripFile(text);
+          if (!read.ok) throw new Error(read.detail);
+          expect(writeTripFile(read.file)).toBe(text);
+        },
+      ),
+    );
   });
 });
 

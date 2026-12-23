@@ -9,6 +9,7 @@ import {
   editLog,
   importPhotos,
   instantFromWallClock,
+  markGroupNoNameNeeded,
   markNoNameNeeded,
   markToLookUpAgain,
   NAMING_RULE,
@@ -16,6 +17,7 @@ import {
   nameFromCandidate,
   nameListText,
   nameRows,
+  nameRowsByGroup,
   placesMadeBy,
   placesOwedLookup,
   placesToLookUpAgain,
@@ -24,6 +26,7 @@ import {
   renamePlace,
   toBeNamed,
   type FoundName,
+  type GroupId,
   type Log,
   type LogId,
   type Photo,
@@ -1595,5 +1598,91 @@ describe("No name needed", () => {
         },
       ),
     );
+  });
+});
+
+// ---- Stops of a group: spec/features/photo-import.md, "Name places", "Stops of a group": rows
+// whose place's logs counting for it are all stops of one group, when there are two or more such
+// rows, show as one row where the first of them would be; "A place with a counting log outside the
+// group keeps its own row"; "Fine as is" says "No name needed" for every place of the row at once.
+// What groups are is in groups.test.ts.
+
+describe("nameRowsByGroup and markGroupNoNameNeeded", () => {
+  const u0 = place("u0", { lat: 25.01 });
+  const u1 = place("u1", { lat: 25.02 });
+  const u2 = place("u2", { lat: 25.03 });
+  const u3 = place("u3", { lat: 25.04 });
+  const u4 = place("u4", { lat: 25.05 });
+  const garden = place("garden", { ...spotB, name: "Garden", source: "search" });
+  // w at u0, before the group; s1 to s4, the group's stops at u1, u2, u3 and u1 again; x at u4 and
+  // g at the named garden, after it.
+  const base = trip(
+    [u0, u1, u2, u3, u4, garden],
+    [
+      log("w", 9, { placeId: u0.id }),
+      log("s1", 10, { placeId: u1.id }),
+      log("s2", 11, { placeId: u2.id }),
+      log("s3", 12, { placeId: u3.id }),
+      log("s4", 13, { placeId: u1.id }),
+      log("x", 14, { placeId: u4.id }),
+      log("g", 15, { placeId: garden.id }),
+    ],
+    [photo("w", 9), photo("s1", 10), photo("s2", 11), photo("s3", 12), photo("s4", 13), photo("x", 14), photo("g", 15)],
+  );
+  const withGroup = (c: TripContents, ...logIds: string[]): TripContents => ({ ...c, groups: [{ id: "fc" as GroupId, tripId, name: "故宫博物院", logIds: logIds as LogId[] }] });
+  /** Each item as ["place", its place] or ["group", its id, its rows' places, its logs]. */
+  const items = (c: TripContents) =>
+    nameRowsByGroup(c).map((item) => (item.kind === "place" ? ["place", item.row.id] : ["group", item.group.id, item.rows.map((r) => r.id), item.logs.map((l) => l.id)]));
+  const plusLog = (c: TripContents, l: Log, withPhoto: boolean): TripContents => ({ ...c, logs: [...c.logs, l], photos: withPhoto ? [...c.photos, photo(l.id, 16)] : c.photos });
+
+  it("collapses the rows whose places' counting logs are all stops of one group into one row, where the first of them would be", () => {
+    expect(items(withGroup(base, "s1", "s4"))).toEqual([
+      ["place", "u0"],
+      ["group", "fc", ["u1", "u2", "u3"], ["s1", "s2", "s3", "s4"]],
+      ["place", "u4"],
+    ]);
+  });
+
+  it("keeps the row of a place with a counting log outside the group", () => {
+    const outside = plusLog(withGroup(base, "s1", "s4"), log("y", 16, { placeId: u2.id }), true);
+    expect(items(outside)).toEqual([
+      ["place", "u0"],
+      ["group", "fc", ["u1", "u3"], ["s1", "s3", "s4"]],
+      ["place", "u2"],
+      ["place", "u4"],
+    ]);
+  });
+
+  it("still collapses a place whose log outside the group does not count: titled, or without photos", () => {
+    const titled = plusLog(withGroup(base, "s1", "s4"), log("y", 16, { placeId: u2.id, title: "Back again" }), true);
+    const bare = plusLog(withGroup(base, "s1", "s4"), log("y", 16, { placeId: u2.id }), false);
+    for (const c of [titled, bare]) expect(items(c)[1]).toEqual(["group", "fc", ["u1", "u2", "u3"], ["s1", "s2", "s3", "s4"]]);
+  });
+
+  it("shows the usual row when only one row's place is all stops of the group", () => {
+    const c = withGroup(base, "x", "g");
+    expect(items(c)).toEqual(nameRows(c).map((r) => ["place", r.id]));
+  });
+
+  it("shows the usual rows when the trip has no group, as after Ungroup", () => {
+    expect(items(base)).toEqual(nameRows(base).map((r) => ["place", r.id]));
+  });
+
+  // "The heading of "Name places" still counts places": every row is there, collapsed or not.
+  it("holds every row of the list, collapsed or not", () => {
+    const c = withGroup(base, "s1", "s4");
+    const all = nameRowsByGroup(c).flatMap((item) => (item.kind === "place" ? [item.row] : item.rows));
+    expect([...all].sort((a, b) => a.id.localeCompare(b.id))).toEqual([...nameRows(c)].sort((a, b) => a.id.localeCompare(b.id)));
+  });
+
+  it("says no name is needed for every place of the row at once, as for each place", () => {
+    const c = withGroup(base, "s1", "s4");
+    const placeIds = ["u1", "u2", "u3"] as PlaceId[];
+    const marked = markGroupNoNameNeeded(c, placeIds);
+    expect(marked).toEqual(placeIds.reduce((acc, id) => markNoNameNeeded(acc, id), c));
+    expect(items(marked)).toEqual([
+      ["place", "u0"],
+      ["place", "u4"],
+    ]);
   });
 });
