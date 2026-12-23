@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
 import fc from "fast-check";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { PoiCandidate } from "../domain";
+import { chooseName, type PoiCandidate } from "../domain";
 import { fakePointsOfInterest, firstThenFallback, MANY_TIMEOUT_MS, overpass, photonPointsOfInterest, type PointsOfInterest } from "./index";
+import { kindOf } from "./points-of-interest";
 
 // spec/features/map.md, "Map provider" ("Points of interest need no key", "What is sent") and
 // spec/features/photo-import.md, "Placing photos": once an import is saved, the app asks, one new
@@ -1131,5 +1132,85 @@ describe("how long the app waits by default", () => {
     expect(state.many).toBe("waiting");
     await vi.advanceTimersByTimeAsync(200);
     expect(state.many).toBe("TimeoutError");
+  });
+});
+
+// ---- Street furniture and small amenities (spec/features/map.md, "Points of interest need no
+// key": "Nor is street furniture and the small amenities found on any street, which a visit is
+// never to ... They are left out of both services' answers, so they are never a candidate a lookup
+// offers and never name a place. A thing Overpass knows by such a kind and also by a kind that
+// counts (amenity=toilets and tourism=attraction) counts by the second"; photo-import.md,
+// "Otherwise a new place"). The case: a public telephone under 30 m from a temple in Kurama named
+// the place "電話" on a real trip, December 2026. Photon's side is in photon-poi.test.ts.
+
+/** The kinds the spec names in words, as OpenStreetMap tags them. */
+const LEFT_OUT = [
+  "amenity=telephone", "amenity=toilets", "amenity=vending_machine", "amenity=parking", "amenity=parking_entrance", "amenity=bicycle_parking",
+  "amenity=atm", "amenity=bench", "amenity=waste_basket", "amenity=recycling", "amenity=drinking_water", "amenity=shelter", "amenity=post_box",
+  "amenity=charging_station", "amenity=fire_hydrant", "amenity=clock", "leisure=picnic_table", "tourism=information",
+] as const;
+const tagsOf = (tag: string): Record<string, string> => {
+  const [key = "", value = ""] = tag.split("=");
+  return { [key]: value, name: "Something" };
+};
+
+describe("kindOf: street furniture and small amenities", () => {
+  it.each(LEFT_OUT)("is no kind for %s", (tag) => {
+    expect(kindOf(tagsOf(tag))).toBeUndefined();
+  });
+
+  // Places people do go to stay candidates.
+  it.each(["amenity=place_of_worship", "amenity=cafe", "amenity=bicycle_rental", "amenity=bus_station", "amenity=taxi", "tourism=attraction", "leisure=park"])("is still a kind for %s", (tag) => {
+    expect(kindOf(tagsOf(tag))).toBe(tag);
+  });
+
+  it("reads toilets that are also an attraction as an attraction", () => {
+    expect(kindOf({ amenity: "toilets", tourism: "attraction", name: "Golden toilet" })).toBe("tourism=attraction");
+  });
+
+  // The rule holds for every left-out amenity and every kind that counts under a later key.
+  it("reads any left-out amenity that also has a kind that counts by the kind that counts", () => {
+    const leftOutAmenity = fc.constantFrom(...LEFT_OUT.filter((t) => t.startsWith("amenity=")).map((t) => t.slice("amenity=".length)));
+    const counting = fc.constantFrom(["tourism", "attraction"], ["tourism", "museum"], ["shop", "convenience"], ["leisure", "park"], ["historic", "monument"]);
+    fc.assert(fc.property(leftOutAmenity, counting, (amenity, [key, value]) => {
+      expect(kindOf({ amenity, [key]: value, name: "Something" })).toBe(`${key}=${value}`);
+    }));
+  });
+});
+
+describe("overpass: street furniture is never a candidate", () => {
+  // At Kurama-dera's gate: a public telephone 10 m north of the point, and the temple's grounds,
+  // an area the point lies in. Written by hand in Overpass's shape, as the other answers here.
+  const kuramaGate = { lat: 35.1183, lng: 135.7712 };
+  const kuramaAnswer = JSON.stringify({
+    version: 0.6,
+    generator: "Overpass API 0.7.62.5 1bd436f1",
+    elements: [
+      { type: "node", id: 8101, lat: kuramaGate.lat + 10 / 111_195, lon: kuramaGate.lng, tags: { amenity: "telephone", name: "電話", operator: "NTT西日本" } },
+      { type: "area", id: 2400008001, tags: { amenity: "place_of_worship", name: "鞍馬寺", "name:en": "Kurama-dera", religion: "buddhist" } },
+    ],
+  });
+
+  it("offers the temple the point lies in and not the telephone 10 m off", async () => {
+    const { fetch } = recordingFetch(json(kuramaAnswer));
+    const found = await overpass(fetch).near(kuramaGate, { language: "ja-JP" }, signal());
+    expect(found).toEqual([{ name: "鞍馬寺", tag: "amenity=place_of_worship", distanceMeters: 0, providerId: "osm:W8001" }]);
+  });
+
+  it("leaves it out of an ask about many places too", async () => {
+    const marker = (k: number) => ({ type: "sep", id: 1, tags: { i: String(k) } });
+    const answer = JSON.stringify({ elements: [marker(0), ...(JSON.parse(kuramaAnswer) as { elements: unknown[] }).elements] });
+    const { fetch } = recordingFetch(json(answer));
+    const [found] = await overpass(fetch).nearEach([kuramaGate], { language: "ja-JP" }, signal());
+    expect(found?.map((c) => c.name)).toEqual(["鞍馬寺"]);
+  });
+
+  // photo-import.md, "Otherwise a new place": names are only offered, so the temple is what is
+  // offered; were one close candidate to name the place again, it would be the temple, not "電話".
+  it("leaves the temple the only candidate offered, and the one a close candidate would name", async () => {
+    const { fetch } = recordingFetch(json(kuramaAnswer));
+    const found = await overpass(fetch).near(kuramaGate, { language: "ja-JP" }, signal());
+    expect(chooseName(found)).toMatchObject({ kind: "choose", candidates: [{ name: "鞍馬寺", providerId: "osm:W8001" }] });
+    expect(chooseName(found, "name-one-close")).toMatchObject({ kind: "named", candidate: { name: "鞍馬寺", providerId: "osm:W8001" } });
   });
 });

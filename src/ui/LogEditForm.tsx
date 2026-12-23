@@ -1,12 +1,13 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
-import { photoOf, placeChoices, timeline, type PhotoId, type TripContents } from "../domain";
+import { photoOf, placeChoices, timeline, type PhotoId, type PoiCandidate, type TripContents } from "../domain";
 import type { ReadPhoto } from "../providers";
 import { addedLine } from "./added-lines";
-import { draftPlace, draftPlaceholder, followingPhotos, photosKept, photosLeft, timeIsSet, withAdded, withPlace, withRemoval, withTimeInputs, type AddedPhoto, type Draft, type RejectedFile } from "./edit-draft";
+import { draftPlace, draftPlaceholder, followingPhotos, photosKept, photosLeft, timeIsSet, withAdded, withCandidate, withPlace, withRenameApplied, withRenameOpen, withRemoval, withTimeInputs, type AddedPhoto, type Draft, type RejectedFile } from "./edit-draft";
 import { errorReport, type ErrorReport } from "./ErrorNotice";
 import { removeNote } from "./delete-words";
 import { formatTime } from "./format";
 import type { Card } from "./log-parts";
+import { NearbyPlaces } from "./NearbyPlaces";
 import { ChoosePlace, MovePhotos, type MoveTarget } from "./PlaceDialogs";
 import { TodoBox, type TodoBoxProps } from "./TodoBox";
 
@@ -17,7 +18,7 @@ type Dialogs = "place" | "move" | undefined;
  * description and photos. It holds nothing of its own that matters: the draft is the screen's, so
  * the form can move between a phone's sheet and a desktop's card with its values kept.
  */
-export function LogEditForm({ card, contents, draft, update, picking, asking, saving, onPick, moveTargets, reader, todoBox, merge, remove, actions, onEscape, onCancel }: {
+export function LogEditForm({ card, contents, draft, update, picking, asking, saving, onPick, moveTargets, reader, nearby, todoBox, merge, remove, actions, onEscape, onCancel }: {
   card: Card;
   contents: TripContents;
   draft: Draft;
@@ -34,6 +35,8 @@ export function LogEditForm({ card, contents, draft, update, picking, asking, sa
   moveTargets: MoveTarget[];
   /** How files chosen for "Add photo" are read, and where one that cannot be is reported. */
   reader: { read: (file: File) => Promise<ReadPhoto>; makeUrl: (blob: Blob) => string; onError: (report: ErrorReport) => void };
+  /** Asks the points-of-interest service what is near a point, for "Nearby places" under Rename's input. */
+  nearby: (point: { lat: number; lng: number }, signal: AbortSignal) => Promise<PoiCandidate[]>;
   /** The place's "To do" box under it; undefined for a log whose place is not waiting for a name (spec/features/timeline.md, "Editing a log"). */
   todoBox: Omit<TodoBoxProps, "logs" | "text" | "onText" | "onOk"> | undefined;
   /** "Merge with…" at the foot; undefined for a log that cannot be merged (spec/features/timeline.md, "Merging logs"). */
@@ -163,17 +166,26 @@ export function LogEditForm({ card, contents, draft, update, picking, asking, sa
               {place.toFind && <span className="no-point">No point on the map</span>}
             </span>
             {place.name !== undefined && (
-              <button type="button" className="secondary place-action" onClick={() => { update((d) => ({ ...d, renaming: place.own ?? "" })); }}>Rename</button>
+              <button type="button" className="secondary place-action" onClick={() => { update((d) => withRenameOpen(d, place.own ?? "")); }}>Rename</button>
             )}
             <button type="button" className="secondary place-action" onClick={() => { setDialog("place"); }}>Move</button>
           </div>
           {draft.renaming !== undefined && (
             <div className="place-rename">
               <div className="place-name-row">
-                <input type="text" aria-label="Name" autoFocus value={draft.renaming} placeholder="Unnamed, shown by its coordinates" onChange={(e) => { const renaming = e.target.value; update((d) => ({ ...d, renaming })); }} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); update((d) => ({ ...d, placeName: { name: d.renaming?.trim() || undefined }, renaming: undefined })); } }} />
-                <button type="button" className="primary" onClick={() => { update((d) => ({ ...d, placeName: { name: d.renaming?.trim() || undefined }, renaming: undefined })); }}>OK</button>
+                <input type="text" aria-label="Name" autoFocus value={draft.renaming} placeholder="Unnamed, shown by its coordinates" onChange={(e) => { const renaming = e.target.value; update((d) => ({ ...d, renaming })); }} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); update(withRenameApplied); } }} />
+                <button type="button" className="primary" onClick={() => { update(withRenameApplied); }}>OK</button>
               </div>
               <p className="field-note">{`Renames it in every log there (${logsWords(place.logs)})`}</p>
+              {place.point && (
+                // A new one for another point, or once Save starts: what was found, or is on its way, is dropped.
+                <NearbyPlaces
+                  key={`${String(place.point.lat)},${String(place.point.lng)},${String(saving)}`}
+                  point={place.point}
+                  nearby={nearby}
+                  onChoose={(candidate) => { update((d) => withCandidate(d, candidate)); }}
+                />
+              )}
             </div>
           )}
         </div>

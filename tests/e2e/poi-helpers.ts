@@ -27,7 +27,8 @@ export interface Point {
 /** One ask of the fake: every point it carried, in order, and the language. */
 export interface PoiAsk {
   points: Point[];
-  options: { language: string };
+  /** `waiting` is the import's: the ask gives up after about 8 seconds in all (spec/features/map.md, "A service that does not answer"). */
+  options: { language: string; waiting?: boolean };
 }
 /** How an ask fails: as a busy Overpass ("BusyError"), or any other error ("Error"). */
 export interface Failure {

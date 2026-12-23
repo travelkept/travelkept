@@ -58,8 +58,21 @@ export const KIND_KEYS = ["amenity", "tourism", "shop", "leisure", "historic"] a
  * December 2026).
  */
 export const KIND_TAGS = [["railway", "station"], ["public_transport", "station"], ["building", "train_station"]] as const;
-/** Kinds under a kind key that name no place anyone visits: information boards, maps and guideposts. */
-const NOT_KINDS = new Set(["tourism=information"]);
+/**
+ * Kinds under a kind key that name no place anyone visits: information boards, maps and
+ * guideposts, and the street furniture and small amenities found on any street. One close by would
+ * otherwise name a place instead of what was visited (spec/features/map.md, "Points of interest
+ * need no key"). Rented bicycles, taxis and bus stations are not here: people go to them.
+ */
+const NOT_KINDS = new Set([
+  "tourism=information",
+  ...[
+    "telephone", "toilets", "vending_machine", "parking", "parking_entrance", "parking_space", "motorcycle_parking", "bicycle_parking",
+    "atm", "bench", "waste_basket", "waste_disposal", "recycling", "drinking_water", "water_point", "shelter", "post_box", "letter_box",
+    "charging_station", "fire_hydrant", "clock", "grit_bin", "smoking_area", "ticket_validator", "compressed_air", "vacuum_cleaner",
+  ].map((value) => `amenity=${value}`),
+  "leisure=picnic_table",
+]);
 
 /**
  * The statements for what is near a point and what it lies in, the sets named after `key`. One

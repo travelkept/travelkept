@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import fc from "fast-check";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { PoiCandidate } from "../domain";
+import { chooseName, type PoiCandidate } from "../domain";
 import { fakePointsOfInterest, firstThenFallback, overpass, photonPointsOfInterest, type PointsOfInterest } from "./index";
 
 // Points of interest from Photon first, Overpass only when Photon fails (spec/features/map.md, "Map
@@ -907,5 +907,56 @@ describe("firstThenFallback: how long it waits, on the test's clock", () => {
     expect(sent.every((s) => s.signal?.aborted === true)).toBe(true);
     await vi.advanceTimersByTimeAsync(60_000);
     expect(sent).toHaveLength(3);
+  });
+});
+
+// ---- Street furniture and small amenities (spec/features/map.md, "Points of interest need no
+// key": they "are left out of both services' answers, so they are never a candidate a lookup offers
+// and never name a place ... Photon gives each thing one kind, so it is left out there";
+// photo-import.md, "Otherwise a new place"). The case: a public telephone under 30 m from a temple
+// in Kurama named the place "電話" on a real trip, December 2026. Overpass's side, and the kinds
+// left out, are in points-of-interest.test.ts.
+
+describe("photonPointsOfInterest: street furniture is never a candidate", () => {
+  const kuramaGate = { lat: 35.1183, lng: 135.7712 };
+  const feature = (point: Point, properties: Record<string, unknown>) => ({
+    type: "Feature",
+    geometry: { type: "Point", coordinates: [point.lng, point.lat] },
+    properties: { country: "日本", countrycode: "JP", state: "京都府", city: "京都市", type: "house", ...properties },
+  });
+  /** Written by hand in Photon's shape: a telephone 10 m north, and the temple whose box holds the point. */
+  const kuramaGateAnswer = (more: object[] = []) => JSON.stringify({
+    type: "FeatureCollection",
+    features: [
+      feature({ lat: kuramaGate.lat + 10 / 111_195, lng: kuramaGate.lng }, { osm_type: "N", osm_id: 8101, osm_key: "amenity", osm_value: "telephone", name: "電話" }),
+      feature({ lat: 35.1176, lng: 135.7705 }, { osm_type: "W", osm_id: 8001, osm_key: "amenity", osm_value: "place_of_worship", name: "鞍馬寺", extent: [135.769, 35.1195, 135.773, 35.1165] }),
+      ...more,
+    ],
+  });
+
+  it("offers the temple the point lies in and not the telephone 10 m off", async () => {
+    const found = await ask(kuramaGateAnswer(), kuramaGate, "ja-JP");
+    expect(found).toEqual([{ name: "鞍馬寺", tag: "amenity=place_of_worship", distanceMeters: 0, providerId: "osm:W8001" }]);
+  });
+
+  it.each([
+    ["toilets", "amenity", "toilets"],
+    ["a vending machine", "amenity", "vending_machine"],
+    ["a car park", "amenity", "parking"],
+    ["a bench", "amenity", "bench"],
+    ["a post box", "amenity", "post_box"],
+    ["a picnic table", "leisure", "picnic_table"],
+  ])("leaves out %s as it does the telephone", async (_, key, value) => {
+    const near = feature({ lat: kuramaGate.lat - 8 / 111_195, lng: kuramaGate.lng }, { osm_type: "N", osm_id: 8102, osm_key: key, osm_value: value, name: "近く" });
+    const found = await ask(kuramaGateAnswer([near]), kuramaGate, "ja-JP");
+    expect(found.map((c) => c.providerId)).toEqual(["osm:W8001"]);
+  });
+
+  // photo-import.md, "Otherwise a new place": names are only offered, so the temple is what is
+  // offered; were one close candidate to name the place again, it would be the temple, not "電話".
+  it("leaves the temple the only candidate offered, and the one a close candidate would name", async () => {
+    const found = await ask(kuramaGateAnswer(), kuramaGate, "ja-JP");
+    expect(chooseName(found)).toMatchObject({ kind: "choose", candidates: [{ name: "鞍馬寺", providerId: "osm:W8001" }] });
+    expect(chooseName(found, "name-one-close")).toMatchObject({ kind: "named", candidate: { name: "鞍馬寺", providerId: "osm:W8001" } });
   });
 });

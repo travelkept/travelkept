@@ -117,7 +117,9 @@ point with an address is the fallback, not the goal.
 - **Otherwise a new place**, marked as inferred so the user can tell it from a place they chose.
   Once the import is saved, the points-of-interest service is asked, for each new place, for
   named points of interest near the place's point, such as sights, restaurants, shops and
-  stations ([map.md](map.md), "Map provider"). A candidate's distance is from the place's point to
+  stations, never street furniture or the small amenities on any street, such as a public
+  telephone, toilets or a vending machine ([map.md](map.md), "Map provider", "Points of interest
+  need no key"). A candidate's distance is from the place's point to
   the nearest edge of the point of interest, and zero when the point lies inside its area, such as
   a temple's grounds, as nearly as the service can tell ([map.md](map.md), "Points of interest
   need no key"). Candidates are looked for within 75 m. What the app learns is saved as a

@@ -1,4 +1,4 @@
-import { addedPhotoFate, logsAtPlace, placeAtPoint, type AddedFate, type Log, type LogEdit, type PhotoId, type PhotoReading, type Place, type PlaceToFind, type PlaceChoice, type PlaceId, type TripContents } from "../domain";
+import { addedPhotoFate, logsAtPlace, placeAtPoint, type AddedFate, type Log, type LogEdit, type PhotoId, type PhotoReading, type Place, type PlaceToFind, type PlaceChoice, type PoiCandidate, type PlaceId, type TripContents } from "../domain";
 import type { Picked } from "./map-parts";
 import type { ShownPhoto } from "./shown-photos";
 import { inputsAt, instantOf } from "./wall-clock-inputs";
@@ -16,9 +16,11 @@ export interface Draft {
   timeMode: "kept" | "photos" | "user";
   place: LogEdit["place"];
   /** A new name for the place the log will be at. */
-  placeName?: { name: string | undefined };
+  placeName?: LogEdit["placeName"];
   /** The text of Rename's open input, undefined while it is closed (spec/features/timeline.md, "Renaming the place"). */
   renaming: string | undefined;
+  /** The candidate whose name "Nearby places" put in Rename's input, so its identifier can go with that name. */
+  chosen?: { name: string; providerId: string } | undefined;
   /** What is typed in the "To do" box's "Type a name", not yet confirmed with OK. */
   boxText: string;
   /** The log's own title as typed; blank is no title. */
@@ -102,6 +104,27 @@ export function followingPhotos(draft: Draft, log: Log, photos: readonly ShownPh
 /** Whether the form says the time was set by the user: until then it follows the first photo. */
 export const timeIsSet = (draft: Draft, log: Log): boolean => draft.timeMode === "user" || (draft.timeMode === "kept" && log.timeSetByUser === true);
 
+/** The draft with Rename's input open on `name`. A candidate already applied stays known, so OK on its unchanged name keeps its identifier. */
+export function withRenameOpen(draft: Draft, name: string): Draft {
+  const { placeName } = draft;
+  const chosen = placeName?.name !== undefined && placeName.providerId !== undefined ? { name: placeName.name, providerId: placeName.providerId } : undefined;
+  return { ...draft, renaming: name, chosen };
+}
+
+/** The draft with a candidate's name in Rename's input, in place of what was there. */
+export const withCandidate = (draft: Draft, { name, providerId }: PoiCandidate): Draft => ({ ...draft, renaming: name, chosen: { name, providerId } });
+
+/** What the text of Rename's open input renames the place to: a candidate's identifier goes only with its name unchanged. */
+function renameOf(text: string, chosen: Draft["chosen"]): NonNullable<LogEdit["placeName"]> {
+  const name = text.trim() || undefined;
+  return { name, ...(chosen && chosen.name.trim() === name && { providerId: chosen.providerId }) };
+}
+
+/** The draft with Rename's open input applied and closed, as OK and Enter do. */
+export function withRenameApplied(draft: Draft): Draft {
+  return draft.renaming === undefined ? draft : { ...draft, placeName: renameOf(draft.renaming, draft.chosen), renaming: undefined };
+}
+
 /** The draft with another place; a rename of the place, and a name typed for it, no longer apply. */
 export function withPlace(draft: Draft, place: Draft["place"]): Draft {
   return { date: draft.date, time: draft.time, timeMode: draft.timeMode, place, renaming: undefined, boxText: "", title: draft.title, description: draft.description, moves: draft.moves, removed: draft.removed, added: draft.added, rejected: draft.rejected, reading: draft.reading };
@@ -154,7 +177,7 @@ export function logEditOf(draft: Draft, log: Log): LogEdit | undefined {
     time = { kind: "user", time: { instant, zone: log.time.zone, zoneSource: log.time.zoneSource } };
   } else time = { kind: draft.timeMode };
   // A name typed and not confirmed with OK is applied as OK would.
-  const placeName = draft.renaming !== undefined ? { name: draft.renaming.trim() || undefined } : draft.boxText.trim() !== "" ? { name: draft.boxText.trim() } : draft.placeName;
+  const placeName = draft.renaming !== undefined ? renameOf(draft.renaming, draft.chosen) : draft.boxText.trim() !== "" ? { name: draft.boxText.trim() } : draft.placeName;
   return { logId: log.id, time, place: draft.place, ...(placeName && { placeName }), title: draft.title, description: draft.description, moves: draft.moves, ...(draft.removed.length > 0 && { remove: draft.removed }), add: draft.added.filter((a) => a.fate.kind !== "refused").map((a) => a.reading) };
 }
 
@@ -168,6 +191,8 @@ export interface DraftPlace {
   id: PlaceId | undefined;
   /** How many logs a rename would rename, this one included. */
   logs: number;
+  /** Where the place is on the map; undefined for no place. */
+  point?: { lat: number; lng: number };
   /** The log's place to find, while the draft keeps it with no place of its own (spec/features/map.md, "Places without a point"). */
   toFind?: PlaceToFind;
 }
@@ -187,7 +212,7 @@ export function draftPlace(draft: Draft, log: Log, contents: TripContents): Draf
   const name = shown === undefined ? undefined : named || coordinates(shown.lat, shown.lng);
   const logs = place ? logsAtPlace(contents, place.id) + (place.id === log.placeId ? 0 : 1) : 1;
   const toFind = choice.kind === "kept" && place === undefined ? log.toFind : undefined;
-  return { name, own: named || undefined, id: place?.id, logs, ...(toFind && { toFind }) };
+  return { name, own: named || undefined, id: place?.id, logs, ...(shown && { point: { lat: shown.lat, lng: shown.lng } }), ...(toFind && { toFind }) };
 }
 
 /** What picking on the map gives the draft: a point within a few meters of a place that has a log is that place. */

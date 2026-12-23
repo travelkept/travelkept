@@ -265,6 +265,33 @@ log is split by moving its later photos to a new log.
   coordinates. Escape, or back, closes an open input first, dropping what was typed, as it closes
   the form's own dialog. A name typed in an open input but not confirmed with OK is not lost to
   Save: Save applies it as OK would.
+- **Help with the name** (the user's request, December 2026): while Rename's input is open, a row
+  of smaller buttons under its hint offers "Nearby places" and "Open in maps", for the place as
+  the form has it (a point picked in the form counts before Save). Neither changes the trip, so
+  neither waits for work running on it.
+  - "Nearby places" asks the points-of-interest service about the place's point, only when tapped,
+    as the to-do list asks about one place, with its wait ([map.md](map.md), "Points of interest
+    need no key", "A service that does not answer"). While it asks, the line under it says
+    "Looking up nearby places" and the button waits. Then it shows the nearest five, nearest
+    first (a tie by name), as buttons in the words of the to-do list's candidates
+    ("Kurama-dera · Place of worship · 0 m"), or "No nearby place found". Tapping one puts its name
+    in the input, in place of what was typed; the input stays open, and OK, Enter or Save applies
+    it as a typed name. A candidate's name saved as it was chosen also gives the place that
+    candidate's provider identifier, as choosing it on the to-do list does; a name typed, or
+    changed after choosing, is the user's and leaves the identifier as Rename does. Tapping
+    "Nearby places" again asks again.
+  - A lookup that cannot be made says so on that line: "Couldn't look up nearby places: the map
+    service is busy." or "…didn't answer.", which are not errors, or "…something went wrong with
+    the map service.", with the whole error a click away ([map.md](map.md), "A busy service").
+    Offline nothing is asked, and a network lost while it asks counts as offline: "No network, so
+    nearby places can't be looked up."
+  - What it finds is only shown: it is not saved on the place and is not one of the form's
+    changes. Closing the input (OK, Escape, back), changing the log's place with Move, Cancel or
+    Save drops it, and a lookup still on its way is given up, so it never shows later.
+  - "Open in maps" opens the point in a map app as the to-do list's row does
+    ([photo-import.md](photo-import.md), "Dealing with the to-do list", "Name places").
+
+  The "To do" box, below, keeps its own buttons and has neither.
 - **To do** (the user's decisions, December 2026, from prototypes): a box in the orange of the
   to-do list's status line, in place of the place field, shown while the log, as saved, has no
   title of its own and holds photos at a place on "Name places"
