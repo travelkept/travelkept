@@ -111,7 +111,8 @@ export function placeFromHistory(contents: TripContents, history: LocationHistor
   });
   const stops = plan.stops(placed);
   for (const { visit, placeId } of placed) {
-    const logId = plan.joinableLog(visit, placeId, stops) ?? plan.newLog(visit, { placeId });
+    // The visits put before this one join as photos with coordinates would: the stand-ins carry their points.
+    const logId = plan.joinableLog(visit, placeId, stops, located) ?? plan.newLog(visit, { placeId });
     for (const p of visit) plan.put(p, logId, "history");
   }
 
