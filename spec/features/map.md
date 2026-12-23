@@ -427,7 +427,8 @@ The map and the timeline are two views of the same ordered logs:
   The count and the list are not statistics ([timeline.md](timeline.md), "Not in scope"): they
   help find a visit.
 - The current log, when the user makes it current from the timeline (scrolled to on a phone,
-  clicked on a desktop), pans the map to its place at the zoom the map already has, as a travel
+  clicked on a desktop) or from a row of the to-do list ([photo-import.md](photo-import.md),
+  "After import"), pans the map to its place at the zoom the map already has, as a travel
   app's map does: the trip stays in view around it and nothing zooms in by itself. A place far
   off screen is reached with a flight that eases out and back in to the same zoom. A place
   already well in view is left where it is.

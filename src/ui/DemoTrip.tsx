@@ -3,12 +3,14 @@ import { placesToFind, placesToName, type LogId } from "../domain";
 import { ReadOnlyCameraClocks } from "./CameraClock";
 import { TodoList, todoCount } from "./TodoList";
 import { TripScreen, type ScreenControls, type TripView } from "./TripScreen";
+import { closesDialogFirst, useTodoAway } from "./use-todo-away";
 
 /**
  * The made-up trip, read-only: the timeline and map, and the to-do list for reading, with no
  * action on its rows (spec/features/map.md, "Places without a point": the demo shows the group
  * without its button). Its photos name no camera, so that group is empty; it has a place waiting
- * for a name, shown without its buttons.
+ * for a name, shown without its buttons. Its rows show their logs, and back works on the list as
+ * on a stored trip (spec/features/timeline.md, "Read-only view").
  */
 export function DemoTrip({ trip }: { trip: TripView }) {
   const [showTodo, setShowTodo] = useState(false);
@@ -19,11 +21,27 @@ export function DemoTrip({ trip }: { trip: TripView }) {
     [trip],
   );
   const todo = todoCount(trip.logs, trip.photos, new Set(toName.map((p) => p.id)), new Set());
+  // Nothing in a read-only trip takes the kept step away.
+  const { away, setAway, memory } = useTodoAway(showTodo, false);
+  const openTodoList = () => {
+    setAway(false);
+    setShowTodo(true);
+  };
+  const closeLayer = () => {
+    if (closesDialogFirst()) return false;
+    if (away) {
+      openTodoList();
+      return false;
+    }
+    setShowTodo(false);
+    return true;
+  };
   return (
     <TripScreen
       trip={trip}
       menu={<ReadOnlyCameraClocks cameras={[]} />}
-      tools={todo > 0 && <button type="button" className="todo-button" onClick={() => { setShowTodo(true); }}>{`To do · ${String(todo)}`}</button>}
+      tools={todo > 0 && <button type="button" className="todo-button" onClick={openTodoList}>{`To do · ${String(todo)}`}</button>}
+      layers={{ below: showTodo || away ? ["todo"] : [], above: [], close: closeLayer, onBackClosed: () => undefined }}
       panel={showTodo ? (controls: ScreenControls) => (
         <TodoList
           tripName={trip.name}
@@ -35,6 +53,13 @@ export function DemoTrip({ trip }: { trip: TripView }) {
           cameraRows={[]}
           locations="lost-on-this-device"
           onView={controls.viewRun}
+          memory={memory}
+          picking={controls.picking}
+          onShow={(logId) => {
+            setShowTodo(false);
+            setAway(true);
+            controls.show(logId);
+          }}
           onBack={() => { setShowTodo(false); }}
         />
       ) : undefined}

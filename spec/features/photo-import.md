@@ -347,7 +347,21 @@ Import ends by saying what happened, not with a silent result.
   opens the photo viewer on them, the ones its tiles stand for, in time order, from the first
   ([timeline.md](timeline.md), "Layout"); a row of "Name places" covering several logs at its
   place shows the photos of all of them as one run (the user's decision, December 2026, from a
-  prototype). A row without photos has nothing to open. Its reason is in the words of the group it is in (a log on the list for two reasons shows in both groups, each with its own reason): photos whose
+  prototype). A row without photos has nothing to open. Tapping a row's words (its day, time,
+  reason and place, not its photos or its buttons) shows its log in the trip (the user's decision,
+  December 2026, after a row's photos and buttons were the only things a row led to): the list
+  closes, the log becomes current, the map moves to it as when a card is chosen from the timeline,
+  or stays where it is when the log has no point ([timeline.md](timeline.md), "Following the
+  map"), and its card is in view, on a phone in the middle of the row, with focus on it; no sheet
+  opens. A row of a log shows that log; a "Name places" row its first visit and a "Places to find"
+  row its first log, the ones whose day and time it shows; a "Camera clock may be wrong" row the
+  log of the camera's first photo, the one its tiles start with. The words carry a small chevron
+  and a pointer, and their target is named "Show <title> on the map", or "Show <title> in the
+  trip" for a log with no point, where <title> is what the photo viewer is titled for the row,
+  except a camera's, "Show <camera>'s first log on the map" (or "in the trip"). The words stay readable as words.
+  Showing a log changes nothing in the trip, so it is offered in the read-only view and the demo
+  too and never waits for work running; it waits only while a point is picked for the list.
+  Back returns to the list as it was ([timeline.md](timeline.md), "Layout"). Its reason is in the words of the group it is in (a log on the list for two reasons shows in both groups, each with its own reason): photos whose
   coordinates the device stripped say so in the "no place" group, in the words of the summary's
   note: "Location removed by the phone", or, in the Android app with access to all photos,
   "Location removed before it reached this phone". Counts of things to do, on the
@@ -357,7 +371,7 @@ Import ends by saying what happened, not with a silent result.
   offers importing location history ([location-history.md](location-history.md)). On a
   desktop the list sits beside the map. What the list offers is in "Dealing with the to-do list".
   Back closes the list, and back from what it opens in its place, such as an edit form or an
-  assistant's sheet, returns to it ([timeline.md](timeline.md), "Layout").
+  assistant's sheet, or from a log it showed, returns to it ([timeline.md](timeline.md), "Layout").
   Showing on the map where the photos around a selected one were is for later.
 - A photo placed from its own coordinates is not on the list: the map shows it, and it can be
   changed there. A new place with no name shows its coordinates until named.
@@ -383,7 +397,9 @@ Import ends by saying what happened, not with a silent result.
 Each group of the list offers the fix its rows need, one tap per row where one tap is enough
 (the user's decision on the prototype). None of it is offered in the read-only view or the demo,
 where the list is for reading, and all of it waits while the trip has work running, except "Open
-in maps" ("Name places"), which only opens a link and changes nothing in the trip.
+in maps" ("Name places"), which only opens a link and changes nothing in the trip. Opening a
+row's photos and showing its log ("After import") are not fixes: they change nothing and are
+offered everywhere.
 
 - **No place.** The group starts with "Group photos taken within": Off, 5 min or 30 min, the trip's
   gap for chaining photos that cannot be placed ("Placing photos"). Five minutes until the user
