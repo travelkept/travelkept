@@ -147,9 +147,12 @@ test("gives a log at an unnamed point a title of its own, shown alone in place o
   await expect(titleField(form)).toHaveValue("");
   await expect(titleField(form)).toHaveAttribute("placeholder", metroName);
   await expect(form).toContainText(helpLine);
-  const titleBox = await titleField(form).boundingBox();
-  const dateBox = await dateField(form).boundingBox();
-  expect(titleBox && dateBox && titleBox.y + titleBox.height <= dateBox.y).toBe(true);
+  // The form may still be settling into place, so the layout is read until it holds.
+  await expect.poll(async () => {
+    const titleBox = await titleField(form).boundingBox();
+    const dateBox = await dateField(form).boundingBox();
+    return titleBox !== null && dateBox !== null && titleBox.y + titleBox.height <= dateBox.y;
+  }).toBe(true);
 
   await shot(page, "log-title-placeholder.png");
   // The form's heading follows what is typed.
