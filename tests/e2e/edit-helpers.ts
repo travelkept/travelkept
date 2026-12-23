@@ -43,6 +43,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { logById, storeTrip, type StoredTripJson } from "./card-helpers";
 import { savedTrip } from "./import-helpers";
 import { mapArea } from "./map-helpers";
+import { boxesNow } from "./layout-helpers";
 
 export const onPhone = () => test.info().project.name === "phone";
 
@@ -275,14 +276,13 @@ export const backToTrip = (page: Page) => page.getByRole("button", { name: "Back
  * by default its day line.
  */
 export async function expectButtonsOnOwnLine(row: Locator, controls: readonly string[], words: RegExp | string = /^Day \d+ · /): Promise<void> {
-  const day = await row.getByText(words).last().boundingBox();
-  const rowBox = await row.boundingBox();
-  if (!day || !rowBox) throw new Error("the row is not on screen");
+  const dayWords = row.getByText(words).last();
   for (const name of controls) {
     const control = row.getByRole(/^Open in maps$/.test(name) ? "link" : "button", { name, exact: true });
     await expect(control).toBeVisible();
-    const box = await control.boundingBox();
-    if (!box) throw new Error(`${name} is not on screen`);
+    // Read together, so a list still scrolling cannot move one between the reads.
+    const [day, rowBox, box] = await boxesNow(dayWords, row, control);
+    if (!day || !rowBox || !box) throw new Error(`${name} or its row is not on screen`);
     expect(box.y, `${name} is under the row's words`).toBeGreaterThanOrEqual(day.y + day.height);
     expect(box.x + box.width, `${name} is inside the row`).toBeLessThanOrEqual(rowBox.x + rowBox.width + 0.5);
     const lines = await control.evaluate((node) => {
@@ -293,8 +293,8 @@ export async function expectButtonsOnOwnLine(row: Locator, controls: readonly st
     expect(lines, `${name} keeps its words on one line`).toBe(1);
   }
   // The first button starts at the row's left, under the photos, not beside them.
-  const first = await row.getByRole("button").or(row.getByRole("link")).first().boundingBox();
-  if (!first) throw new Error("no first button");
+  const [day, first] = await boxesNow(dayWords, row.getByRole("button").or(row.getByRole("link")).first());
+  if (!day || !first) throw new Error("no first button");
   expect(first.x, "the buttons start under the photos").toBeLessThan(day.x - 20);
 }
 
