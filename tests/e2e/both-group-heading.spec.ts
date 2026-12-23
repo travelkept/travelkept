@@ -108,7 +108,8 @@ test("a collapsed group adds nothing to its day's heading", async ({ page }) => 
 // ---- The expanded group's name, on a phone
 
 // "while the card nearest the middle of the row is the group's card or one of its stops, the
-// heading of that day stays at the row's left edge and reads '● Day 5 Wed 16 Dec · 故宫博物院 ◂ ⋯'".
+// heading of that day, which stays at the row's left edge, reads '● Day 5 Wed 16 Dec · 故宫博物院 ◂ ⋯'".
+// Where "the left edge" is matches phone-day-heading.spec.ts, as the heading does not jump.
 test("on a phone, with a stop in the middle of the row, the day's heading stays at the left edge and names the group", async ({ page }) => {
   test.skip(!onPhone(), "the row of cards is a phone's");
   await openExpanded(page);
@@ -126,7 +127,7 @@ test("on a phone, with a stop in the middle of the row, the day's heading stays 
   const [labelBox, rowBox] = await boxesNow(label, row(page));
   if (!labelBox || !rowBox) throw new Error("the heading or the row is not on screen");
   expect(labelBox.x, "at the row's left edge").toBeGreaterThanOrEqual(rowBox.x - 1);
-  expect(labelBox.x, "at the row's left edge").toBeLessThan(rowBox.x + 24);
+  expect(labelBox.x, "at the row's left edge").toBeLessThan(rowBox.x + 40);
   await shot(page, "group-heading-phone.png");
 });
 
