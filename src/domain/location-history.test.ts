@@ -426,7 +426,7 @@ describe("placeFromHistory: places and logs", () => {
     expect(c.photos.filter((p) => p.estimated === "history")).toHaveLength(3);
   });
 
-  it("does not join a log it just started when the history says the user went elsewhere in between", () => {
+  it("does not join a log it just started when a photo it placed puts the user elsewhere in between", () => {
     const c = after(
       trip(row("a", ["u1", T(12)]), row("b", ["u2", T(12, 10)]), row("c", ["u3", T(12, 20)])),
       history([stay(T(11, 55), T(12, 5), shrine), stay(T(12, 8), T(12, 12), lake), stay(T(12, 15), T(12, 25), shrine)]),
@@ -435,7 +435,7 @@ describe("placeFromHistory: places and logs", () => {
     expect(together(c, "u1", "u3")).toBe(false);
   });
 
-  it("joins a log it just started at the same place later the same day when it went nowhere else in between", () => {
+  it("joins a log it just started at the same place later the same day when no photo is elsewhere in between", () => {
     const c = after(trip(row("a", ["u1", T(12)]), row("b", ["u2", T(15)])), history([stay(T(11, 55), T(12, 5), shrine), stay(T(14, 55), T(15, 5), shrine)]));
     expect(together(c, "u1", "u2")).toBe(true);
   });
