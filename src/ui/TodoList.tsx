@@ -209,7 +209,7 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
   const placeById = useMemo(() => new Map(places.map((p) => [p.id, p])), [places]);
   const toNameIds = useMemo(() => new Set(toName.map((p) => p.id)), [toName]);
   // The trip as the domain's naming rules ask for it; the list holds its photos by log.
-  const listed = useMemo(
+  const namingTrip = useMemo(
     () => ({ places: [...places], logs, photos: logs.flatMap((l) => (photos[l.id] ?? []).map(() => ({ logId: l.id }))) }),
     [places, logs, photos],
   );
@@ -321,7 +321,7 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
                   // Only this group's reason: each group answers why the row is in it, and a log on
                   // the list for two reasons already shows in both groups.
                   const reasons = key === "estimated" ? estimateLines(shown, own.length, placeName(place)) : why(key, own, locations);
-                  const naming = key === "estimated" ? estimateRowPlaceToName(listed, log.id) : undefined;
+                  const naming = key === "estimated" ? estimateRowPlaceToName(namingTrip, log.id) : undefined;
                   return (
                     <li key={log.id} className="todo-row">
                       {photosOf(shown, titleOf(log, place), `Day ${String(day)} · ${date}`)}
