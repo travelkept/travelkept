@@ -121,11 +121,17 @@ ahead. While the panel is open, and while the trip has work running ([trips.md](
   of them fails and the other finds nothing, the search has failed, shown as an error, never as
   nothing found. Japanese forms (桜 for 櫻) are not converted
   ([open-questions.md](../open-questions.md), "Japanese character forms in search").
-- Names come in the place's own language, as people on the spot use them and as a map app shows
-  them, or in English, German or French when the device's language is one of those (`en-GB`
-  counts as English); those are all the search service offers (checked December 2026). The
-  language is always asked for explicitly: left out, the service answers in the browser's
-  language preference instead, so a device set to Chinese would get English names.
+- Names come in the place's own language, as on the signs there and as people on the spot and
+  map apps there use them: 故宫博物院 in Beijing, 京都駅 and 清水寺 in Kyoto, whatever the device's
+  language. So do a suggestion's line (street, city, country: "音羽道, 京都市, 日本") and the
+  line saying what is at a picked point ("Adding a place"). This follows the user's trips in Beijing
+  and Kyoto (December 2026): English names ("Kyoto", "Palace Museum") match neither the signs nor
+  what a local or a map app there says. The search service is always asked for the place's own
+  names explicitly: left out, it answers in the browser's language preference instead, which on
+  most devices is English. Text typed in another language than the place's own, English
+  included, may find fewer places this way ([open-questions.md](../open-questions.md),
+  "Searching in English for the place's own names"); what a map app shares, and picking a point
+  on the map, cover those.
 - The place keeps only what it needs: the coordinates of the result the user picked, its name and
   the provider's identifier for it, naming the provider and the object (`osm:W336641107`), so one
   provider's identifiers are never compared with another's ([trip-format.md](../trip-format.md),
@@ -466,8 +472,12 @@ never depends on which service drew it.
   or cookies, and promises nothing about staying (checked December 2026). The attribution it
   asks for is shown on the map at every size; on a narrow map it starts folded behind
   the map's attribution button, one tap away.
-- **Labels in the device's language.** Place names show in the device's language where the map
-  has a name in it, otherwise in the place's own name.
+- **Labels in the local language.** Labels on the map (places, roads, points of interest, water)
+  show each thing's own name, as on the signs there, whatever the device's language; a thing with
+  no name of its own in the map's data shows its name in Latin letters, else in English. The
+  language of labels and of the names looked up (place search, what is at a point, points of
+  interest) is one choice, made in one place for the whole app; today it is always the place's
+  own ([open-questions.md](../open-questions.md), "Another language for place names").
 - **Markers and lines never need the network.** They come from the trip. When the base map
   cannot load (offline with nothing kept, or the service failing), the map shows a plain
   background with every marker and line. A failure while online, of the style or of the map's
@@ -581,9 +591,8 @@ never depends on which service drew it.
   thing by one point and, for an area, its bounding box, so its distance is to the nearer of the
   two, zero when the point lies inside the box, and an area whose own point is further than 75 m
   away may not be found, since Photon looks within 75 m of what it holds for it; Overpass measures to the area's outline and also finds the areas the point
-  lies in, however large. Photon's names are in the device's language only for English, German
-  and French, as in place search, and otherwise the place's own; Overpass's are in the device's
-  language whenever the data has one ("Labels in the device's language"). Both public services
+  lies in, however large. Both give each thing's own name, as place search does ("By name"):
+  Photon is asked for the place's own names, and Overpass's are OpenStreetMap's `name`. Both public services
   ask for fair use and promise nothing about staying. A point of interest's kind is kept as
   OpenStreetMap's tag (`amenity=cafe`) and put into words on the screen; its identifier is
   OpenStreetMap's, the same from either, though a thing tagged with two kinds may be given a

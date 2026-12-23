@@ -76,6 +76,7 @@ on the prototype, and hands each settled line to `/feature-flow`.
 | `npm run test` | Unit, property and fixture tests only |
 | `npm run e2e` | End-to-end tests at phone and desktop sizes (`both-*` specs run at both); screenshots go to `test-results/`. First run `npx playwright install chromium` |
 | `npm run fixtures` | Regenerate `tests/fixtures/photos` after editing `scripts/make-photo-fixtures.mjs` |
+| `npm run map-fixtures` | Regenerate `tests/fixtures/map/tiles` after editing `scripts/make-map-fixtures.mjs` |
 | `npm run icons` | Regenerate `public/icons` after editing `scripts/make-icons.mjs` |
 
 `tools/exif-test.html` is a standalone page for checking by hand whether a device keeps photo location;

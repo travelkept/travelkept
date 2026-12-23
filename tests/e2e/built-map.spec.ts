@@ -6,8 +6,9 @@ import { attributionText, kyotoDay, lineDrawnBetween, mapArea, openStoredTrip, p
 // The built app's real base map, OpenFreeMap (spec/features/map.md, "Map provider"), with every
 // request to tiles.openfreemap.org answered from tests/fixtures/map and every other request off
 // the app's own origin refused, so nothing reaches the network. The fixture TileJSON carries no
-// attribution, so the credit read here comes from the app. Tiles, glyphs and sprites are answered
-// with empty or tiny bodies: an empty vector tile is a valid tile with no layers.
+// attribution, so the credit read here comes from the app. Glyphs and sprites are answered with
+// empty or tiny bodies, and tiles from tests/fixtures/map/tiles around Kyoto and Beijing, empty
+// elsewhere: an empty vector tile is a valid tile with no layers.
 
 const kyotoPlaces = kyotoDay.places.map((p) => p.name);
 

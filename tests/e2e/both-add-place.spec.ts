@@ -323,7 +323,27 @@ test("offline, says searching needs the network and still adds a place from a li
   await expect.poll(async () => (await saved(page)).places.some((p) => p.name === "Kiyomizu-dera")).toBe(true);
 });
 
-// "... around the places of the current log's day"; "What is sent": that point and the language.
+// "By name": "Names come in the place's own language ... whatever the device's language ... The
+// search service is always asked for the place's own names explicitly". On a device set to English,
+// so a search asked in the device's language would be told apart.
+test.describe("on a device set to English", () => {
+  test.use({ locale: "en-US" });
+
+  test("asks search for the places' own names, and shows them as found", async ({ page }) => {
+    await openTrip(page);
+    expect(await page.evaluate(() => navigator.language)).toBe("en-US");
+    await openAddPlace(page);
+    await answerSearches(page, [kiyomizu]);
+    await placeField(page).fill("Kiyomizu");
+    await expect(suggestion(page, "京都市")).toContainText("清水寺");
+    await expect(suggestion(page, "京都市")).toContainText("音羽道, 京都市, 日本");
+    const calls = await searchCalls(page);
+    expect(calls.length).toBeGreaterThan(0);
+    for (const call of calls) expect(call.options.names).toBe("local");
+  });
+});
+
+// "... around the places of the current log's day"; "What is sent": that point.
 test("biases the search around the current day's places", async ({ page }) => {
   await openTrip(page);
 
@@ -336,7 +356,6 @@ test("biases the search around the current day's places", async ({ page }) => {
   let call = (await searchCalls(page)).at(-1);
   expect(call?.options.bias?.lat).toBeCloseTo(35.6586, 2);
   expect(call?.options.bias?.lng).toBeCloseTo(139.7454, 2);
-  expect(call?.options.language).toMatch(/^en/);
   await panel(page).getByRole("button", { name: "Cancel" }).click();
 
   await makeCurrent(page, "temple");

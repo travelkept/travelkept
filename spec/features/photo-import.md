@@ -144,8 +144,11 @@ point with an address is the fallback, not the goal.
     list to be named, looked up again by the app, named by typing or asked about with an assistant ("Dealing with
     the to-do list"). Points of interest are thin in some regions, mainland China among them, so
     this is common there.
-  - Names are in the device's language when the data has a name in it and the service offers that
-    language, otherwise the place's own name ([map.md](map.md), "Points of interest need no key").
+  - Names are the place's own, as on the signs there, whatever the device's language
+    ([map.md](map.md), "By name", "Points of interest need no key"). A name already on a place is
+    never changed by this, and candidates kept on an unnamed place by a lookup made before names
+    were the place's own (in English, say) stay as they are until the place is named, since "Look
+    up again" does not ask about a place with candidates.
   - Each ask is given up on after about 8 seconds, as any ask of a service is, since the summary
     waits for it; the places left are owed a lookup, which the to-do list makes with a longer
     wait ([map.md](map.md), "A service that does not answer").

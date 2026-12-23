@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import {
   defaultLogTime, matchingPlace, outsideTrip, readPlaceInput, searchBias, timeline,
-  type LocalTime, type PlaceCandidate, type PlaceId, type PlaceToFind, type TripContents, type Zone,
+  type LocalTime, type NameLanguage, type PlaceCandidate, type PlaceId, type PlaceToFind, type TripContents, type Zone,
 } from "../domain";
 import type { PlaceResult, PlaceSearch, ReverseGeocoder } from "../providers";
 import { ErrorDetails, ErrorNotice, errorReport, type ErrorReport } from "./ErrorNotice";
@@ -17,8 +17,8 @@ export interface PlaceServices {
   placeSearch: PlaceSearch;
   /** What is at a point picked on the map (spec/features/map.md, "What is there"). */
   reverseGeocoder: ReverseGeocoder;
-  /** The device's language, which names are asked for in. */
-  language: string;
+  /** Which names places are looked up in. */
+  names: NameLanguage;
   /** Whether the device says it has a network: searching needs one. */
   isOnline: () => boolean;
   /** The zone at a point, from the zone table, or undefined when the browser does not know it. */
@@ -294,7 +294,7 @@ function Find({ contents, controls, services, input, pickLost, onInput, onChoose
     const controller = new AbortController();
     const timer = setTimeout(() => {
       setSearching(text);
-      services.placeSearch.search(text, { bias: bias(), language: services.language }, controller.signal).then(
+      services.placeSearch.search(text, { bias: bias(), names: services.names }, controller.signal).then(
         (results) => {
           setSearching(undefined);
           setFound({ for: text, kind: "results", results });
@@ -619,7 +619,7 @@ function useNearby(point: LatLng | undefined, services: PlaceServices): Nearby |
     asking.current = { key, controller };
     // Said while under way, so a slow service never looks like nothing there.
     setNearby({ for: key, kind: "asking" });
-    services.reverseGeocoder.whatIsAt({ lat: point.lat, lng: point.lng }, { language: services.language }, controller.signal).then(
+    services.reverseGeocoder.whatIsAt({ lat: point.lat, lng: point.lng }, { names: services.names }, controller.signal).then(
       (result) => { setNearby(result && { for: key, kind: "found", result }); },
       (e: unknown) => { if (!isAbort(e)) setNearby({ for: key, kind: "failed", report: errorReport("Couldn't look up what is here", e) }); },
     );

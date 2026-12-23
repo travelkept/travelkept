@@ -3,7 +3,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { awaitsName, unwrapLongitudes, type Log, type LogId, type MapView, type PlaceId, type RouteSegment } from "../domain";
+import { awaitsName, unwrapLongitudes, type Log, type LogId, type MapView, type NameLanguage, type PlaceId, type RouteSegment } from "../domain";
 import type { BaseMap } from "../providers";
 import type { ErrorReport } from "./ErrorNotice";
 import { loadBaseMap, routeData, type Spot } from "./map-drawing";
@@ -24,8 +24,8 @@ export interface MapSetup {
   base: BaseMap;
   /** What the map falls back to when the base map cannot load. */
   plain: BaseMap;
-  /** The name fields to label places with, the device's language first. */
-  labels: readonly string[];
+  /** Which names the base map's labels are in. */
+  names: NameLanguage;
   /** Whether this browser can draw the map at all. */
   canDraw: boolean;
   isOnline: () => boolean;

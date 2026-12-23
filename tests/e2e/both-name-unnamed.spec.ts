@@ -51,7 +51,7 @@ interface Candidate {
 }
 interface PoiCall {
   points: { lat: number; lng: number }[];
-  options: { language: string };
+  options: { names: string };
 }
 interface FakePointsOfInterest {
   calls: PoiCall[];

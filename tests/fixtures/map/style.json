@@ -10,11 +10,44 @@
     { "id": "background", "type": "background", "paint": { "background-color": "#f2efe9" } },
     { "id": "water", "type": "fill", "source": "openmaptiles", "source-layer": "water", "paint": { "fill-color": "#a0c8f0" } },
     {
+      "id": "water_name",
+      "type": "symbol",
+      "source": "openmaptiles",
+      "source-layer": "water_name",
+      "layout": { "text-field": "{name:latin}\n{name:nonlatin}", "text-font": ["Noto Sans Italic"], "text-size": 20, "text-allow-overlap": true },
+      "paint": { "text-color": "#00ffff", "text-halo-width": 0 }
+    },
+    {
+      "id": "highway-name-major",
+      "type": "symbol",
+      "source": "openmaptiles",
+      "source-layer": "transportation_name",
+      "layout": { "symbol-placement": "line", "text-field": "{name:latin}", "text-font": ["Noto Sans Regular"], "text-size": 20, "text-allow-overlap": true },
+      "paint": { "text-color": "#00ff00", "text-halo-width": 0 }
+    },
+    {
+      "id": "highway-shield",
+      "type": "symbol",
+      "source": "openmaptiles",
+      "source-layer": "transportation_name",
+      "layout": { "symbol-placement": "line", "text-field": "{ref}", "text-font": ["Noto Sans Regular"] },
+      "paint": { "text-color": "#000000" }
+    },
+    {
+      "id": "poi",
+      "type": "symbol",
+      "source": "openmaptiles",
+      "source-layer": "poi",
+      "layout": { "text-field": ["coalesce", ["get", "name:en"], ["get", "name"]], "text-font": ["Noto Sans Regular"], "text-size": 20, "text-allow-overlap": true },
+      "paint": { "text-color": "#ff8000", "text-halo-width": 0 }
+    },
+    {
       "id": "place",
       "type": "symbol",
       "source": "openmaptiles",
       "source-layer": "place",
-      "layout": { "text-field": "{name}", "text-font": ["Noto Sans Regular"] }
+      "layout": { "text-field": ["coalesce", ["get", "name_en"], ["get", "name"]], "text-font": ["Noto Sans Regular"], "text-size": 20, "text-allow-overlap": true },
+      "paint": { "text-color": "#ff00ff", "text-halo-width": 0 }
     }
   ]
 }

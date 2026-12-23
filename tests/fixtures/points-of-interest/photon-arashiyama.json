@@ -16,12 +16,12 @@
         "osm_key": "railway",
         "osm_value": "station",
         "type": "house",
-        "name": "Arashiyama Station",
+        "name": "嵐山駅",
         "country": "日本",
         "countrycode": "JP",
         "state": "京都府",
         "city": "京都市",
-        "district": "Ukyo Ward"
+        "district": "右京区"
       }
     },
     {
@@ -39,12 +39,12 @@
         "osm_key": "amenity",
         "osm_value": "cafe",
         "type": "house",
-        "name": "% Arabica Kyoto Arashiyama",
+        "name": "% Arabica 京都嵐山",
         "country": "日本",
         "countrycode": "JP",
         "state": "京都府",
         "city": "京都市",
-        "district": "Ukyo Ward"
+        "district": "右京区"
       }
     },
     {
@@ -83,12 +83,12 @@
         "osm_key": "amenity",
         "osm_value": "cafe",
         "type": "house",
-        "name": "% Arabica Kyoto Arashiyama",
+        "name": "% Arabica 京都嵐山",
         "country": "日本",
         "countrycode": "JP",
         "state": "京都府",
         "city": "京都市",
-        "district": "Ukyo Ward"
+        "district": "右京区"
       }
     },
     {
@@ -106,7 +106,7 @@
         "osm_key": "place",
         "osm_value": "house",
         "type": "house",
-        "name": "Arashiyama Ekimae Building",
+        "name": "嵐山駅前ビル",
         "housenumber": "1-2",
         "country": "日本",
         "countrycode": "JP",
@@ -129,7 +129,7 @@
         "osm_key": "railway",
         "osm_value": "halt",
         "type": "house",
-        "name": "Arashiyama Temporary Halt",
+        "name": "嵐山臨時駅",
         "country": "日本",
         "countrycode": "JP",
         "state": "京都府",
@@ -173,7 +173,7 @@
         "osm_key": "leisure",
         "osm_value": "park",
         "type": "street",
-        "name": "Arashiyama Park",
+        "name": "嵐山公園",
         "extent": [
           135.677451,
           35.0166403,
@@ -201,7 +201,7 @@
         "osm_key": "tourism",
         "osm_value": "attraction",
         "type": "house",
-        "name": "Togetsukyo Bridge View",
+        "name": "渡月橋展望所",
         "country": "日本",
         "countrycode": "JP",
         "state": "京都府",
@@ -223,7 +223,7 @@
         "osm_key": "boundary",
         "osm_value": "administrative",
         "type": "district",
-        "name": "Ukyo Ward",
+        "name": "右京区",
         "extent": [
           135.55,
           35.2,

@@ -30,7 +30,7 @@ export interface FakeResult {
 
 export interface SearchCall {
   text: string;
-  options: { bias?: { lat: number; lng: number }; language: string };
+  options: { bias?: { lat: number; lng: number }; names: string };
 }
 
 interface FakePlaceSearch {

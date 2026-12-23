@@ -212,13 +212,13 @@ async function estimatedWhy(where: Locator, hhmm: string): Promise<Locator> {
 }
 
 interface FakePointsOfInterest {
-  calls: { points: { lat: number; lng: number }[] }[];
+  calls: { points: { lat: number; lng: number }[]; options: { names?: string } }[];
   answer(candidates: { name: string; tag: string; distanceMeters: number; providerId: string }[], afterMs?: number): void;
   fail(error: Error | undefined): void;
 }
 type FakeWindow = Window & { pointsOfInterest?: FakePointsOfInterest };
 const poiCalls = (page: Page) =>
-  page.evaluate(() => JSON.parse(JSON.stringify((window as FakeWindow).pointsOfInterest?.calls ?? [])) as { points: { lat: number; lng: number }[] }[]);
+  page.evaluate(() => JSON.parse(JSON.stringify((window as FakeWindow).pointsOfInterest?.calls ?? [])) as FakePointsOfInterest["calls"]);
 
 // ---- The main flow: the trip menu, a GPX track, the result, the marks ----
 
@@ -334,6 +334,8 @@ test("imports a Google Maps Timeline export, offering points of interest for the
   expect(calls[0]?.points).toHaveLength(1);
   expect(calls[0]?.points[0]?.lat).toBeCloseTo(spotF.lat, 4);
   expect(calls[0]?.points[0]?.lng).toBeCloseTo(spotF.lng, 4);
+  // Named as an import names its places: by each place's own name (spec/features/map.md, "By name").
+  expect(calls[0]?.options.names).toBe("local");
   await expect(card(page, "20:00").filter({ hasText: unnamed(spotF) })).toHaveCount(1);
   await expect(card(page, "15:00 – 15:04")).toContainText(unnamed(spotE));
 

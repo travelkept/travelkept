@@ -204,7 +204,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
         onNaming: () => { setProgress({ kind: "naming" }); },
         pointsOfInterest: services.pointsOfInterest,
         isOnline: services.isOnline,
-        language: services.language,
+        names: services.names,
       });
       const photos = { ...trip.photos };
       for (const [id, copy] of result.copies) photos[id] = urls.make(copy);
@@ -242,7 +242,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
         onNaming: () => { setProgress({ kind: "naming" }); },
         pointsOfInterest: services.pointsOfInterest,
         isOnline: services.isOnline,
-        language: services.language,
+        names: services.names,
       });
       setTrip({ ...trip, file: { ...trip.file, contents: result.contents } });
       // The places it placed photos at are framed, as after a photo import: its photos moved into logs.
@@ -593,7 +593,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
 
   // One point, asked as the to-do list asks, with its longer wait (spec/features/map.md, "A service that does not answer").
   const nearby = async (point: { lat: number; lng: number }, signal: AbortSignal) =>
-    (await services.pointsOfInterest.nearEach([point], { language: services.language }, signal))[0] ?? [];
+    (await services.pointsOfInterest.nearEach([point], { names: services.names }, signal))[0] ?? [];
 
   return (
     <>

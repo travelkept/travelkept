@@ -12,6 +12,12 @@ When an item is settled, remove it from here and record the outcome in that spec
   when it was built (December 2026). Check on a phone that "豫園" and "豫园" near Shanghai both
   list Yu Garden first, and whether the wider bias Photon is asked for changes other searches.
 
+- [ ] **Searching in English for the place's own names.** Search asks Photon for the place's own
+  names ([map.md](features/map.md), "By name"); before, a device set to English asked for English
+  ones. Photon could not be reached when this changed (December 2026). Check on a phone that
+  "Kiyomizu" and "Kyoto Station" near Kyoto, and "Forbidden City" in Beijing, still list the place,
+  shown by its own name; if not, say in "By name" which searches are lost.
+
 - [ ] **Chrome adopting Android's photo-picker location option.** Re-test now and then with
   `tools/exif-test.html`. If a consent prompt appears and coordinates survive, phone-side import
   works in the browser and [platform.md](platform.md), "The Android photo-location limit", is
@@ -123,11 +129,17 @@ When an item is settled, remove it from here and record the outcome in that spec
 
 - [ ] **The real map.** End-to-end tests draw a plain stand-in or fixture tiles, never
   OpenFreeMap's own. Check by hand that the real OpenFreeMap map renders with its attribution,
-  credited once, with labels in the device's language, at phone and desktop sizes, and that a
+  credited once, with labels in the local language (Kyoto and Beijing), at phone and desktop sizes, and that a
   trip viewed before going offline shows its streets offline ([map.md](features/map.md), "Map
   provider").
 
 ## To decide
+
+- [ ] **Another language for place names.** Labels and looked-up names are the place's own today
+  ([map.md](features/map.md), "Labels in the local language"), as the user chose for trips in
+  Beijing and Kyoto (December 2026). An option may come later: Traditional Chinese where the data
+  has it, or following the device's language. It would change the one choice of language the
+  app makes for labels and lookups together. Names already saved on places stay as they are.
 
 - [ ] **Photon's answers crowded out.** Photon gives at most 20 things for a point, and the
   street furniture and small amenities left out of candidates ([map.md](features/map.md), "Points
@@ -214,7 +226,7 @@ When an item is settled, remove it from here and record the outcome in that spec
   development sandbox failed, since neither service could be reached from it), at Kurama and
   Kibune (35.065,135.823; 35.067,135.808; 35.070,135.840), the Bund (31.2397,121.4908) and
   Beijing (39.990,116.331; 40.009,116.463): the names, kinds and distances each finds, and how long
-  it takes; whether Photon's names in only English, German and French, its missing the large
+  it takes; whether its missing the large
   areas a point lies in (which can name a place after a café inside a temple's grounds), and its
   "nothing found" being final where Overpass might have found something (mainland China), name
   fewer places, or wrong ones, than Overpass did; and whether another public Overpass
