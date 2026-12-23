@@ -13,6 +13,59 @@ path ([principles.md](../principles.md), "Own your data").
 - The unit of sync is the trip. Each trip is stored in Drive as its own record plus its photos.
 - Sync is optional. A user who never signs in has a single-device app that works completely.
 
+## Signing in
+
+Sign-in is quiet and never nags. The app never asks the user to sign in on its own, and nothing
+else waits for it.
+
+- **The account button** sits at the top right of the trip list: the account's picture once
+  signed in, a plain person icon before. Tapping it opens a small panel:
+  - signed out: "Sign in with Google", with one line on what it is for (keep trips on every
+    device, in the user's own Drive);
+  - signed in: the account's email, the sync status in words ("Sync status"), and "Sign out".
+- **On a fresh device** the new-trip form ([trips.md](trips.md), "Creating a trip") also has a
+  "Sign in with Google" link, so a user who already syncs elsewhere restores their trips instead
+  of starting an empty one. Signing in there pulls every trip and opens the trip list.
+- **Where sign-in cannot work, it is not offered**: in the Android app until it has its own
+  sign-in ([platform.md](../platform.md), "The Android app"), and in a copy built with no client
+  ID ([platform.md](../platform.md), "Hosting and keys"). There the account button and the form's
+  link are not shown, and the app works on that device alone.
+- **Google's own screens.** "Sign in with Google" opens Google's standard account chooser and
+  consent screen. The app bundles its own client ID for this, so the user sets nothing up
+  ([principles.md](../principles.md), "Keys belong to the user").
+- **What the app asks for**, and nothing more:
+  - the app's own hidden space in Drive, where synced trips live ("What is stored in Drive");
+  - later, when sharing is built, the files the app itself makes in visible Drive
+    ("Read-only sharing");
+  - the account's email address, to show which account is signed in.
+  There is no server in between: the page receives a short-lived token from Google and talks to
+  Drive directly. How long the token lasts, and what renewing it asks of the user, is in
+  [drive-spike.md](../drive-spike.md).
+- **Signing out** stops sync, forgets the token and the account, and keeps the device's trips.
+  What signing in afterwards with another account does to those trips is open
+  ([open-questions.md](../open-questions.md), "Signing in with another account").
+
+## Sync status
+
+The status is a small dot, on the account button's picture on the trip list and next to the
+trip's title inside a trip. Tapping the dot (or the account button) shows the status in words
+and any action, in the account panel. The dot's look for each state is the design's to settle;
+the states and words are:
+
+| State | Words | Action |
+|---|---|---|
+| Signed out | no dot | "Sign in with Google" |
+| Synced | "Synced at 14:32" | none |
+| Syncing | "Syncing 3 of 12" | none |
+| Pending | "Pending: offline, 2 changes on this device" | none; sync resumes by itself |
+| Failed | "Couldn't sync: Drive is full" (or another reason) | the action for that reason, such as "Manage storage", or "Try again" |
+| Sign-in expired | "Sign-in expired" | "Sign in again" |
+
+In a browser, Google's sign-in lasts an hour and is renewed by a tap; how that shows
+among these states is open ([open-questions.md](../open-questions.md), "The hourly tap on the
+web"). The dot never
+covers the screen, never opens by itself and never blocks editing ("Failure").
+
 ## What is stored in Drive
 
 Each trip is a folder in the layout of [trip-format.md](../trip-format.md), the same as on the
@@ -57,7 +110,36 @@ is built.
 - A sync that fails leaves the local copy untouched and tries again later. The user sees a status
   (synced, pending, failed with reason) but is never blocked.
 - Signing out stops sync and keeps the local copy. Signing in on a new device pulls everything.
-- Drive quota or permission errors are shown as such, with the action the user can take.
+- Drive quota or permission errors are shown as such, with the action the user can take
+  ("Sync status").
+
+## Deleting a trip
+
+Deleting a trip deletes it everywhere: on this device, on the user's other devices at their next
+sync, and in Drive, originals included. It is not gone at once.
+
+- **Recently deleted.** A deleted trip first goes to "Recently deleted", a list reached from the
+  trip list. It stays there for 30 days, synced, so it shows in Recently deleted on every device.
+  Restoring it brings it back on every device with its photos and originals, as it was.
+- **After 30 days** the trip is removed from Drive and from every device. With no server, the
+  removal is done by the app: the first signed-in device to sync after the 30 days removes it
+  from Drive, and a device that was offline throughout removes its copy at its next sync.
+- **"Delete now"** in Recently deleted removes a trip at once, from this device and Drive, after
+  a confirm; other devices remove it at their next sync.
+- **The confirm** for Delete trip says the trip is deleted from all the user's devices and their
+  Google Drive, including originals, and can be restored from Recently deleted for 30 days
+  ([trips.md](trips.md), "Deleting a trip").
+- **Never signed in.** Recently deleted works the same on the device alone: 30 days, restore,
+  Delete now. Deleting while signed out on a device that synced before is open
+  ([open-questions.md](../open-questions.md), "Deleting while signed out").
+- **Originals kept in a local folder** the user chose ([photo-import.md](photo-import.md),
+  "Keeping originals"): whether they are deleted too is open
+  ([open-questions.md](../open-questions.md), "A deleted trip meeting its own copy").
+- **A deleted trip stays deleted.** Drive keeps a record that the trip was deleted and when, so a
+  device that still holds it, or an old export imported later, does not bring it back through
+  sync. Restoring removes the record. What an imported archive of a deleted trip does, and an
+  edit made on another device after the delete, are open ([open-questions.md](../open-questions.md),
+  "A deleted trip meeting its own copy").
 
 ## Read-only sharing
 
@@ -89,8 +171,8 @@ What the user must understand before sharing, and the app must say:
 
 Reading a public file needs an API key for Drive, which is free and carries no billing. The hosted
 copy of the app may bundle a Drive-only key restricted to its own domain so a viewer needs nothing
-set up. This is the one key the user does not supply, and it grants access to nothing the public
-link does not already grant.
+set up. Like the sign-in client ID ("Signing in"), the user does not supply it, and it grants
+access to nothing the public link does not already grant.
 
 Only read-only viewing is in scope. Viewing is a different mode of the same timeline and map, not
 a different app: a viewer sees exactly what the owner sees, minus editing.
