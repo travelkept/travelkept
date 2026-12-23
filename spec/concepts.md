@@ -26,9 +26,11 @@ A trip is one journey and the workspace that holds it.
 - Has a name, an optional date range, and a home time zone.
 - Owns its places, logs, photos and groups. Nothing is shared between trips.
 - Is the unit of sync: each trip travels between devices as a whole
-  ([sync.md](features/sync.md)).
+  ([sync.md](features/sync.md)). The location history kept for a trip is the one exception: it
+  stays on the device it was imported on and never travels
+  ([location-history.md](features/location-history.md), "What is kept").
 - Deleting a trip deletes everything in it, everywhere, after 30 days in Recently deleted or at once with "Delete now"
-  ([sync.md](features/sync.md), "Deleting a trip").
+  ([sync.md](features/sync.md), "Deleting a trip"), and the location history kept for it.
 
 The time zone is the default for interpreting times that carry none (see "Time" below).
 

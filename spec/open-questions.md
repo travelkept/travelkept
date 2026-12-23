@@ -398,7 +398,8 @@ When an item is settled, remove it from here and record the outcome in that spec
   wrong time cannot show the clock is wrong, since a continuous track lines up with any shift
   for photos without coordinates. Decide how to suggest a correction from the history, perhaps
   from stays the photos fall just outside of ([location-history.md](features/location-history.md),
-  "Times").
+  "Times"). Also whether a correction should place a camera's photos again from the history kept
+  for the trip at once, rather than at the next import ("Marks").
 - [ ] **Estimating from one side.** A photo with a placed neighbour on one side only (the day's
   last photo, say) is not estimated today ([photo-import.md](features/photo-import.md), "Placing
   photos"). A short window, such as ten minutes after a placed photo with none following, might

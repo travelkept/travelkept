@@ -94,7 +94,9 @@ more, it opens to the trip list.
   the trip and says it is deleted from all the user's devices and their Google Drive, including
   originals, and can be restored for 30 days. It offers "Export first" (which exports and leaves
   the confirm open), "Delete" and "Cancel". On a device that has never signed in, it says the
-  trip is deleted from this device and can be restored for 30 days.
+  trip is deleted from this device and can be restored for 30 days. When a location history is
+  kept for the trip on this device, the confirm says it goes too ("the location history kept for
+  it", [location-history.md](location-history.md), "What is kept").
 - **Recently deleted** holds a deleted trip for 30 days, on every device once synced. From there
   "Restore" brings the trip back as it was, originals included, and "Delete now" removes it at
   once after a confirm. After 30 days it is removed for good

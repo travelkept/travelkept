@@ -9,12 +9,13 @@ import { dragMap, expectInView, goOffline, inView, isPhone, makeCurrent, openSto
 // "What the user does" (the three entry points, none in the demo, waiting while work runs, a
 // picker showing every file), "What the app does" (neighbours first, then the history; which
 // photos; new places, from stays and from points while moving alike, looked up for names;
-// nothing of the history kept),
+// nothing of the history in trip.json),
 // "The result", "Marks" and "Files read"; spec/features/photo-import.md, "After import" (the
 // summary offering it, the "No place" group offering it, the "Estimated place" row's wording and
 // its naming, "Naming from the row"; "Looking up names").
 // The rules with many cases are in src/domain/location-history.test.ts and
-// src/providers/location-history.test.ts.
+// src/providers/location-history.test.ts. What is kept on the device for later photo imports
+// ("What is kept") is in tests/e2e/both-kept-history.spec.ts.
 //
 // The trip is the fixture set (tests/fixtures/photos/manifest.json) imported on Thursday
 // 1 October 2026 in Taipei: of its photos without coordinates, the burst at 15:00 and 15:04
@@ -844,6 +845,9 @@ test("says when the history has nothing within the trip's dates, and changes not
   await expect(dialog).toBeVisible({ timeout: 30_000 });
   await expect(dialog).toContainText("Your location history has nothing between 1 Oct and 2 Oct.");
   await expect(dialog).not.toContainText("placed from location history");
+  // "Nothing new is kept when the file holds no position within the trip's span ... so the result
+  // never says that and 'kept' of the same file" (location-history.md, "What is kept").
+  await expect(dialog).not.toContainText("kept on this device");
   await expect(dialog.getByRole("button", { name: "Close", exact: true })).toBeVisible();
   expect((await savedTrip(page)).tripJson).toEqual(before);
 });

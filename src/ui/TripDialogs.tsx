@@ -30,8 +30,10 @@ export function Dialog({ title, children, actions, onClose }: { title: string; c
  * The confirm before deleting a trip (spec/features/trips.md, "Deleting a trip"). `name` is absent
  * for a trip that cannot be read. "Export first" exports and leaves the confirm open.
  */
-export function DeleteTripDialog({ name, busy, onExport, onDelete, onCancel }: {
+export function DeleteTripDialog({ name, kept, busy, onExport, onDelete, onCancel }: {
   name: string | undefined;
+  /** A location history is kept for the trip, which goes with it. */
+  kept: boolean;
   /** The trip has work running, an export included, so it cannot be deleted yet. */
   busy: boolean;
   onExport: () => void;
@@ -50,7 +52,7 @@ export function DeleteTripDialog({ name, busy, onExport, onDelete, onCancel }: {
         </>
       }
     >
-      <p className="summary-aside">Its photos are removed from this device. This cannot be undone.</p>
+      <p className="summary-aside">{`Its photos are removed from this device${kept ? ", and the location history kept for it" : ""}. This cannot be undone.`}</p>
     </Dialog>
   );
 }

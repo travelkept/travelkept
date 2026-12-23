@@ -3,7 +3,7 @@ import type { PhotoLocations } from "../platform";
 import { useEffect, useId, useRef } from "react";
 import { ErrorDetails, errorReport } from "./ErrorNotice";
 import type { ImportOutcome } from "./run-import";
-import { asideLines, namingFailures, namingLines, startFailure } from "./summary-lines";
+import { asideLines, KEPT_UNREADABLE, namingFailures, namingLines, startFailure } from "./summary-lines";
 
 const photos = (n: number) => `${String(n)} ${plural(n, "photo", "photos")}`;
 
@@ -77,6 +77,7 @@ export function ImportSummary({ outcome, locations, todo, onClose, onOpenTodo, o
   const rows = [
     { count: summary.placed, title: "on the map", detail: "Placed from their own location", kind: "placed" },
     { count: summary.estimated, title: "estimated", detail: "Placed where the adjacent photos were", kind: "estimated" },
+    { count: summary.fromHistory ?? 0, title: "placed from location history", detail: "Placed where your history says you were", kind: "from-history" },
     { count: summary.toPlace, title: "not placed", detail: "Please check the to-do list for more details", kind: "to-place" },
   ].filter((r) => r.count > 0);
   const aside = [...asideLines(outcome), ...namingLines(outcome.naming)];
@@ -98,7 +99,11 @@ export function ImportSummary({ outcome, locations, todo, onClose, onOpenTodo, o
             {strippedNote(locations, strippedCount)}
           </p>
         )}
-        {[...startFailure(outcome.startError), ...namingFailures(outcome.naming)].map(({ what, error, said }) => (
+        {[
+          ...(outcome.keptError === undefined ? [] : [{ what: KEPT_UNREADABLE, error: outcome.keptError, said: undefined }]),
+          ...startFailure(outcome.startError),
+          ...namingFailures(outcome.naming),
+        ].map(({ what, error, said }) => (
           <div key={what} className="not-imported">
             <p>{errorReport(what, error, said).summary}</p>
             <ErrorDetails report={errorReport(what, error, said)} />
