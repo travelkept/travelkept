@@ -153,9 +153,20 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 /* The title breaks between the name and the time, never inside the time. */
 .group-time { white-space: nowrap; }
 .add-menu.group-menu-items { position: absolute; z-index: 2; right: 8px; bottom: 50px; width: 150px; }
-/* The stops of an open group: a bracket under their row, named at its start. */
-.group-stops { position: relative; display: flex; align-items: flex-start; gap: 8px; padding-bottom: 24px; }
-.group-bracket { position: absolute; left: 0; right: 0; bottom: 0; height: 20px; box-sizing: border-box; padding: 2px 8px; border: 2px solid var(--route); border-top: 0; border-radius: 0 0 10px 10px; font-size: 12px; font-weight: 600; line-height: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* The stops of an open group: a thin line under their row. */
+.group-stops { display: flex; align-items: flex-start; gap: 8px; padding-bottom: 6px; border-bottom: 2px solid var(--route); }
+/* The expanded group's name by its day's heading, with its chevron and menu as small icons. */
+.head-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: "Space Grotesk", Inter, system-ui, sans-serif; font-size: 14px; font-weight: 600; color: var(--ink); }
+.head-controls { flex: none; display: flex; align-items: center; }
+.head-button { position: relative; display: grid; place-items: center; width: 18px; height: 16px; padding: 0; border: 0; background: transparent; cursor: pointer; }
+/* A finger's target around the small icon, which leaves the heading its height; the two buttons
+   stand far enough apart that their targets do not overlap. */
+.head-button::after { content: ""; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; transform: translate(-50%, -50%); }
+.head-button svg { width: 16px; height: 16px; fill: none; stroke: var(--ink); stroke-width: 2; }
+.head-menu .head-button svg { fill: var(--ink); stroke: none; }
+.head-button:disabled { opacity: 0.55; cursor: default; }
+.head-menu { position: relative; margin-left: 26px; }
+.add-menu.head-menu-items { position: absolute; z-index: 5; top: calc(100% + 14px); right: -8px; width: 150px; }
 .group-between ul { margin: 4px 0 0; padding-left: 18px; max-height: 20vh; overflow-y: auto; font-size: 14px; }
 .group-between p { margin: 0; }
 .group-name { box-sizing: border-box; width: 100%; }
@@ -186,12 +197,16 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
   .group-card.current { outline: 3px solid; outline-offset: -1px; }
   .group-head { display: flex; align-items: flex-start; gap: 8px; }
   .group-chevron { width: 28px; height: 28px; }
-  .group-chevron.open svg { transform: rotate(90deg); }
+  /* On a desktop the chevron points down to where the stops open, and up to close them. */
+  .group-chevron svg { transform: rotate(90deg); }
+  .group-chevron.open svg { transform: rotate(-90deg); }
   .group-menu { position: relative; }
   .add-menu.group-menu-items { right: 0; bottom: auto; top: 100%; z-index: 5; }
   .group-photos { display: flex; flex-direction: column; }
-  .group-stops { flex-direction: column; align-items: stretch; gap: 10px; margin-left: 6px; padding: 0 0 0 12px; border-left: 3px solid var(--route); }
-  .group-bracket { display: none; }
+  .group-stops { flex-direction: column; align-items: stretch; gap: 10px; margin-left: 6px; padding: 0 0 0 12px; border-bottom: 0; border-left: 3px solid var(--route); }
+  /* The second line under the day's heading, which stays in view as the heading does. */
+  .group-line { position: sticky; top: 40px; z-index: 2; display: flex; align-items: center; gap: 12px; height: 32px; flex: none; box-sizing: border-box; padding: 0 6px; }
+  .group-line:not(:empty) { background: var(--surface); }
 }
 
 /* A log on a desktop, in full: marks, title, time, description, then its photos. The current card
@@ -562,6 +577,13 @@ button.todo-photos { padding: 0; border: 0; background: none; cursor: pointer; }
   /* The map runs under the cards, so its attribution sits just above them. */
   .map:not(.compact) .maplibregl-ctrl-bottom-right { bottom: calc(var(--strip-height, 240px) + 16px); }
   .trip:has(.empty-panel) .map .maplibregl-ctrl-bottom-right { bottom: var(--strip-height, 240px); }
+  /* Room above the headings for the 44 px touch targets of the one that names a group, which the
+     row's scrolling would otherwise clip. Only while there is one: the padding covers the map, and
+     a pin under it cannot be tapped. */
+  .strip:has(.day-head.named) { padding-top: 11px; }
+  /* The heading that names a group stays at the row's left edge. The negative margin lets it
+     stay there while its day's last stop leaves, rather than be pushed off with the day. */
+  .strip .day-head.named { position: sticky; left: 0; z-index: 2; max-width: calc(100vw - 32px); box-sizing: border-box; margin-right: -100vw; }
   /* Each day's heading has the same pill, hugging its text. */
   .strip .day-head { align-self: flex-start; padding: 3px 10px; border-radius: 12px; background: rgba(255, 255, 255, 0.86); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12); }
   .map .maplibregl-ctrl-attrib.maplibregl-compact:not(.maplibregl-compact-show) { background: transparent; opacity: 0.45; }

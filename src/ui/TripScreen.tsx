@@ -5,7 +5,8 @@ import { DesktopCard, LargePhoto } from "./DesktopCard";
 import type { DroppedItem } from "./dropped-files";
 import { draftPlaceholder, hasChanges as draftHasChanges, pickedChoice, pixelsToWrite, startDraft, logEditOf, withPlace, type Draft } from "./edit-draft";
 import type { ErrorReport } from "./ErrorNotice";
-import { GroupCard } from "./GroupCard";
+import { GroupCard, GroupTitle, type GroupChanges } from "./GroupCard";
+import { cardInMiddle, GroupHeadingControls, useNamedGroups } from "./GroupHeading";
 import { GroupNameDialog } from "./GroupNameDialog";
 import { GroupSheet } from "./GroupSheet";
 import { GroupStops as ExpandedStops } from "./GroupStops";
@@ -491,8 +492,9 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
   // The group being renamed, and the button that asked, which gets focus back.
   const [renaming, setRenaming] = useState<GroupId>();
   const renameOpener = useRef<HTMLElement>(undefined);
-  // A group just made, whose card gets the view and focus once it is there.
-  const [madeGroup, setMadeGroup] = useState<GroupId>();
+  // A group just made, or collapsed from its day's heading, whose card gets the view and focus
+  // once it is there.
+  const [cardToShow, setCardToShow] = useState<GroupId>();
   // Choosing logs to merge: only the ones that can still be merged count, so a trip that changed
   // under the choice never leaves a log chosen that cannot be.
   const mergeContents = merge?.contents;
@@ -558,6 +560,7 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
   const viewRun = useCallback((run: PhotoRun, returnFocus: () => void) => { setRunViewing({ run, index: 0, returnFocus }); }, []);
   const arrangement = useArrangement(screen);
   const isList = arrangement === "list";
+  const { named, update: updateNamed } = useNamedGroups(strip, isList);
   // The place the pending choice is: the marker tapped, or the one a point is within a few meters of.
   const pendingPlace = pending?.kind === "place" ? placeById.get(pending.id) : pending && edit && placeAtPoint(edit.contents, pending);
   const pendingAt = pending?.kind === "point" ? pending : pendingPlace;
@@ -605,21 +608,16 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
   // sits beside the map, so scrolling it leaves the current log alone; clicking a card or
   // selecting a pin changes it (spec/features/timeline.md, "Following the map").
   const onScroll = () => {
+    updateNamed();
     const row = strip.current;
     // Read afresh: a window widening past a phone's width scrolls the row as it turns into the
     // list, before the rendered arrangement has caught up, and that is no choice of the user's.
     if (!row || holding.current || editingNow.current || arrangementOf(screen.current) === "list") return;
-    const box = row.getBoundingClientRect();
-    let best: { el: HTMLElement; distance: number } | undefined;
-    for (const el of row.querySelectorAll<HTMLElement>("[data-log-id], [data-group-id]")) {
-      const r = el.getBoundingClientRect();
-      const distance = Math.abs(r.left + r.width / 2 - (box.left + box.width / 2));
-      if (!best || distance < best.distance) best = { el, distance };
-    }
-    if (!best) return;
+    const middle = cardInMiddle(row);
+    if (!middle) return;
     // A group's card stands for its stops, open or not: the first becomes current, unless one is.
-    const stops = shownGroups.find((g) => g.group.id === best.el.dataset.groupId)?.stops;
-    const id = stops ? (stops.some((s) => s.id === currentId) ? currentId : stops[0]?.id) : (best.el.dataset.logId as LogId);
+    const stops = shownGroups.find((g) => g.group.id === middle.dataset.groupId)?.stops;
+    const id = stops ? (stops.some((s) => s.id === currentId) ? currentId : stops[0]?.id) : (middle.dataset.logId as LogId);
     if (id !== undefined && id !== currentId) {
       setCurrentId(id);
       setChosenOnMap(false);
@@ -1060,17 +1058,17 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
     const stops = toGroup.stops.map((s) => s.id);
     if (currentId === undefined || !stops.includes(currentId)) setCurrentId(stops[0]);
     setChosenOnMap(false);
-    setMadeGroup(id);
+    setCardToShow(id);
   };
   useEffect(() => {
-    if (madeGroup === undefined) return;
-    const card = strip.current?.querySelector<HTMLElement>(`[data-group-id="${madeGroup}"]`);
+    if (cardToShow === undefined) return;
+    const card = strip.current?.querySelector<HTMLElement>(`[data-group-id="${cardToShow}"]`);
     if (!card) return;
-    setMadeGroup(undefined);
+    setCardToShow(undefined);
     holding.current = true;
     card.scrollIntoView(isList ? { behavior: "instant", block: "center" } : { behavior: "instant", inline: "center", block: "nearest" });
     card.focus({ preventScroll: true });
-  }, [madeGroup, sections, isList]);
+  }, [cardToShow, sections, isList]);
   const removeStops = async (from: GroupStops) => {
     if (!merge || !groups || !chosenIds) return;
     const removed = from.stops.filter((s) => chosenIds.includes(s.id));
@@ -1121,6 +1119,26 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
   const viewedInGroup = (id: GroupId) => (runViewing?.group === id ? runViewing.index : undefined);
   const renamed = shownGroups.find((g) => g.group.id === renaming);
   const groupWaits = !edit || edit.waiting || merging || editing !== undefined || mergeSaving;
+  // A stop's open form keeps its group open.
+  const canCollapse = (view: GroupView) => !editing || !view.cards.some((c) => c.entry.log.id === editing.id);
+  const changesOf = ({ group, cards: stops }: GroupView): GroupChanges | undefined => groups && {
+    waiting: groupWaits,
+    // The menu has put focus back on its "⋯" button, where the dialog returns it.
+    onRename: () => {
+      renameOpener.current = document.activeElement as HTMLElement;
+      setRenaming(group.id);
+    },
+    onUngroup: () => { void ungroupNow({ group, stops: stops[0]?.entry.log.id }); },
+  };
+  /** The heading's chevron goes with the name, so the card takes the view and the focus. */
+  const collapseFromHeading = (id: GroupId) => {
+    holding.current = true;
+    collapse(id);
+    setCardToShow(id);
+  };
+  const headingControls = (view: GroupView) => (
+    <GroupHeadingControls name={view.group.name} list={isList} onCollapse={canCollapse(view) ? () => { collapseFromHeading(view.group.id); } : undefined} changes={changesOf(view)} />
+  );
   const groupItem = (view: GroupView) => {
     const { group } = view;
     const stops = view.cards.map((c) => c.entry.log.id);
@@ -1132,18 +1150,9 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
         expanded={expanded.has(group.id)}
         choosing={merging}
         onExpand={() => { expand(group.id); }}
-        // A stop's open form keeps its group open.
-        onCollapse={editing && stops.includes(editing.id) ? undefined : () => { collapse(group.id); }}
+        onCollapse={canCollapse(view) ? () => { collapse(group.id); } : undefined}
         onOpen={() => { openGroupView(view); }}
-        changes={groups && {
-          waiting: groupWaits,
-          // The menu has put focus back on its "⋯" button, where the dialog returns it.
-          onRename: () => {
-            renameOpener.current = document.activeElement as HTMLElement;
-            setRenaming(group.id);
-          },
-          onUngroup: () => { void ungroupNow({ group, stops: stops[0] }); },
-        }}
+        changes={changesOf(view)}
         viewedIndex={viewedInGroup(group.id)}
         onView={(index) => { viewGroup(view, index); }}
       />
@@ -1232,23 +1241,40 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
 
       {panelNode ?? (cards.length === 0 ? <EmptyPanel add={add} /> : <div ref={strip} className="strip" role="region" aria-label="Logs by day" onScroll={onScroll} onScrollEnd={release} onWheel={release} onTouchStart={release} onKeyDown={release} {...stripGestures}>
         {sections.map(({ day, items }) => {
-          const [first] = items;
-          const place = first?.kind === "log" ? first.card.place : first?.view.cards[0]?.place;
+          const open = items.flatMap((i) => (i.kind === "group" && expanded.has(i.view.group.id) ? [i.view] : []));
+          const shown = open.find((v) => named.has(v.group.id));
+          const inHead = !isList && shown;
           return (
             <section key={day.number} className="day" aria-labelledby={`day-${String(day.number)}`}>
-              <div className="day-head">
+              <div className={inHead ? "day-head named" : "day-head"}>
                 <span className="day-dot" style={{ background: dayColor(day.number) }} aria-hidden="true" />
                 <h2 id={`day-${String(day.number)}`} data-day>{`Day ${String(day.number)}`}</h2>
-                <span>
-                  {formatDate(day.date)}
-                  {place ? ` · ${placeName(place)}` : ""}
-                </span>
+                <span>{formatDate(day.date)}</span>
+                {inHead && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="head-name">{inHead.group.name}</span>
+                    {headingControls(inHead)}
+                  </>
+                )}
               </div>
+              {/* Kept while the day has an expanded group, named or not, so nothing moves as its
+                  stops scroll in and out of view. */}
+              {isList && open.length > 0 && (
+                <div className="group-line">
+                  {shown && (
+                    <>
+                      <span className="head-name"><GroupTitle view={shown} /></span>
+                      {headingControls(shown)}
+                    </>
+                  )}
+                </div>
+              )}
               <div className="cards">
                 {items.map((item) => (item.kind === "log" ? logItem(item.card) : (
                   <Fragment key={item.view.group.id}>
                     {groupItem(item.view)}
-                    {expanded.has(item.view.group.id) && <ExpandedStops name={item.view.group.name}>{item.view.cards.map(logItem)}</ExpandedStops>}
+                    {expanded.has(item.view.group.id) && <ExpandedStops group={item.view.group.id}>{item.view.cards.map(logItem)}</ExpandedStops>}
                   </Fragment>
                 )))}
               </div>

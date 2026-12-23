@@ -5,6 +5,28 @@ import { groupPosition, type GroupView } from "./group-views";
 import { Menu, MoreIcon } from "./Menu";
 import { coverIndex } from "./shown-photos";
 
+/** What a group's "⋯" menu does. */
+export interface GroupChanges {
+  waiting: boolean;
+  onRename: () => void;
+  onUngroup: () => void;
+}
+
+/** The group's "⋯" menu, the same on its card and by its day's heading. */
+export function GroupMenu({ name, changes, ...classes }: { name: string; changes: GroupChanges; className: string; buttonClassName: string; itemsClassName: string }) {
+  return (
+    <Menu
+      label={`More for ${name}`}
+      icon={<MoreIcon />}
+      {...classes}
+      items={[
+        { label: "Rename", disabled: changes.waiting, onChoose: changes.onRename },
+        { label: "Ungroup", disabled: changes.waiting, onChoose: changes.onUngroup },
+      ]}
+    />
+  );
+}
+
 /**
  * A group's card, one for the whole run, standing where its first stop would be. Its stops are
  * not inside it: when expanded their own cards follow it. A tap anywhere but the chevron and the
@@ -24,7 +46,7 @@ export function GroupCard({ view, list, current, expanded, choosing, onExpand, o
   onCollapse: (() => void) | undefined;
   onOpen: () => void;
   /** The menu's Rename and Ungroup; absent where a group cannot be changed. */
-  changes?: { waiting: boolean; onRename: () => void; onUngroup: () => void } | undefined;
+  changes?: GroupChanges | undefined;
   /** The photo the viewer shows while it is open on this group, which a desktop's card follows. */
   viewedIndex: number | undefined;
   /** Opens the viewer on a desktop's large photo. */
@@ -44,24 +66,12 @@ export function GroupCard({ view, list, current, expanded, choosing, onExpand, o
       disabled={expanded && !onCollapse}
       onClick={expanded ? onCollapse : onExpand}
     >
-      {/* Its name is its text; the arrow is drawn, pointing where the stops come out. */}
+      {/* Its name is its text; the arrow is drawn, and the stylesheet turns it to where the stops are. */}
       <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
       <span className="name-only">{expanded ? "Hide stops" : `Show ${String(cards.length)} stops`}</span>
     </button>
   );
-  const menu = changes && (
-    <Menu
-      label={`More for ${group.name}`}
-      icon={<MoreIcon />}
-      className="group-menu"
-      buttonClassName="trip-menu-button"
-      itemsClassName="add-menu group-menu-items"
-      items={[
-        { label: "Rename", disabled: changes.waiting, onChoose: changes.onRename },
-        { label: "Ungroup", disabled: changes.waiting, onChoose: changes.onUngroup },
-      ]}
-    />
-  );
+  const menu = changes && <GroupMenu name={group.name} changes={changes} className="group-menu" buttonClassName="trip-menu-button" itemsClassName="add-menu group-menu-items" />;
   const words: ReactNode = (
     <>
       <button type="button" className="card-title"><GroupTitle view={view} /></button>
