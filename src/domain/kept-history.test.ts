@@ -248,6 +248,55 @@ describe("keepHistory: a later import adds to what is kept", () => {
   });
 });
 
+// "Each history import ... keeps the file's part within those days": a stay that crosses an edge of
+// the kept days overlaps them, so it is in the part within them, as a history import reads a stay
+// that overlaps the trip's span. A photo in the day either side, during the stay, is then placed from it.
+describe("keepHistory: stays crossing the edge of the kept days", () => {
+  // The kept days run from 00:00 on 30 September to 24:00 on 2 October (on(0, 0) to on(3, 0)).
+  const intoRange = stay(on(-1, 20), on(0, 10), lake);
+  const outOfRange = stay(on(2, 18), on(3, 8), shrine);
+  const file = history([intoRange, outOfRange], [point(T(12), shrine)]);
+
+  it("keeps a stay that starts before the kept days and ends within them", () => {
+    const k = kept(day(), file);
+    const kept1 = k.history.stays.filter((s) => s.lat === lake.lat && s.lng === lake.lng);
+    expect(kept1).toHaveLength(1);
+    expect(kept1[0]?.start).toBeLessThanOrEqual(on(0, 9));
+    expect(kept1[0]?.end).toBe(on(0, 10));
+  });
+
+  it("keeps a stay that starts within the kept days and ends after them", () => {
+    const k = kept(day(), file);
+    const kept2 = k.history.stays.filter((s) => s.lat === shrine.lat && s.lng === shrine.lng);
+    expect(kept2).toHaveLength(1);
+    expect(kept2[0]?.start).toBe(on(2, 18));
+    expect(kept2[0]?.end).toBeGreaterThanOrEqual(on(2, 20));
+  });
+
+  it("does not keep a stay wholly outside the kept days", () => {
+    const k = kept(day(), history([stay(on(-2, 8), on(-1, 23, 59), lake), stay(on(3, 0, 1), on(3, 9), lake)], [point(T(12), shrine)]));
+    expect(k.history.stays).toEqual([]);
+  });
+
+  it("places a photo of the day before the trip, during a stay that began before the kept days, from what is kept", () => {
+    const k = kept(day(), file);
+    // Imported later: a photo without coordinates at 09:00 on 30 September.
+    const later = tripOf(row("early", on(0, 9)), atHotel("morning", T(9)), atHotel("evening", T(20)));
+    const placed = placeFromHistory(later, k.history, NOW).contents;
+    expect(placeOf(placed, "early-p")?.lat).toBeCloseTo(lake.lat, 5);
+    expect(placeOf(placed, "early-p")?.lng).toBeCloseTo(lake.lng, 5);
+  });
+
+  it("places a photo of the day after the trip, during a stay that ends after the kept days, from what is kept", () => {
+    const k = kept(day(), file);
+    // Imported later: a photo without coordinates at 20:00 on 2 October.
+    const later = tripOf(atHotel("morning", T(9)), atHotel("evening", T(20)), row("late", on(2, 20)));
+    const placed = placeFromHistory(later, k.history, NOW).contents;
+    expect(placeOf(placed, "late-p")?.lat).toBeCloseTo(shrine.lat, 5);
+    expect(placeOf(placed, "late-p")?.lng).toBeCloseTo(shrine.lng, 5);
+  });
+});
+
 // "Photos outside the kept days, as when the trip's dates have moved since, are simply not placed from it."
 describe("placing from what is kept after the trip's dates move", () => {
   it("places a photo within the kept days and not one taken days later, though the file held both", () => {

@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { unzipSync } from "fflate";
 import { estimatedPlace, noPlace, openTodo, shot, utc } from "./edit-helpers";
-import { chooseImport, createTrip, fixturePaths, holdReads, importFiles, installReadGate, releaseReads, savedTrip, spots, storedTripIds } from "./import-helpers";
+import { chooseImport, createTrip, fixturePaths, holdReads, importFiles, installReadGate, releaseReads, savedTrip, spots, storedTripIds, tripName } from "./import-helpers";
+import { pin } from "./map-helpers";
 
 // The part of an imported location history kept on this device for the trip, and later photo
 // imports placing from it: spec/features/location-history.md, "What is kept" (shown in the trip
@@ -28,7 +29,11 @@ import { chooseImport, createTrip, fixturePaths, holdReads, importFiles, install
 //   "Forget it" and "Close";
 // - a photo import's summary has "2 placed from location history" with "Placed where your history
 //   says you were";
-// - the delete confirm says "the location history kept for it" when one is kept.
+// - the delete confirm says "the location history kept for it" when one is kept, from the trip
+//   menu and from the trip's row menu on the list ("Menu for <trip>");
+// - the history import's result says "Couldn't keep the location history on this device" with
+//   "View details" when keeping failed, and "Couldn't read the location history kept on this
+//   device" with "View details" and "Forget it" when the kept part cannot be read.
 test.use({ timezoneId: "Asia/Taipei" });
 
 /** Where the track says the user was during the 15:00 burst: between spots A and B, far from both. */
@@ -194,6 +199,93 @@ test("keeps nothing of a history from other dates", async ({ page }) => {
   await expect(anyKeptItem(page)).toHaveCount(0);
 });
 
+// "The result": "when the kept part cannot be read, its error with 'Forget it'".
+test("says on the result when the kept history cannot be read, and Forget it there removes it", async ({ page }) => {
+  await photoTrip(page);
+  const id = (await savedTrip(page)).tripJson.trip.id;
+  await writeKept(page, id, "{ half a file");
+  await page.reload();
+  await expect(card(page, "10:00").first()).toBeVisible();
+
+  const result = await importTrack(page);
+
+  await expect(result).toContainText("Couldn't read the location history kept on this device");
+  await expect(result).not.toContainText(keptLine);
+  await expect(button(result, "View details")).toBeVisible();
+  await expect(button(result, "Forget it")).toBeVisible();
+  await shot(page, "kept-history-result-unreadable.png");
+  // Left as it was: the import placed from its file but did not overwrite it.
+  expect(await keptFiles(page)).toEqual({ [`${id}.json`]: "{ half a file" });
+
+  await button(result, "Forget it").click();
+
+  await expect(result).not.toContainText("Couldn't read the location history kept on this device");
+  await expect(button(result, "Forget it")).toHaveCount(0);
+  expect(await keptFiles(page)).toEqual({});
+  await button(result, "Close").click();
+  await openTripMenu(page);
+  await expect(anyKeptItem(page)).toHaveCount(0);
+});
+
+// "Forget it ... A forget that fails says so, with the full error a click away, and the part stays kept."
+test("says on the result when forgetting fails, with the error a click away, and keeps it", async ({ page }) => {
+  await refuseRemoves(page);
+  await photoTrip(page);
+  const result = await importTrack(page);
+  await expect(result).toContainText(keptLine);
+  await page.evaluate(() => Object.assign(window, { failRemoves: true }));
+
+  await button(result, "Forget it").click();
+
+  const details = result.getByRole("button", { name: "View details" });
+  await expect(details).toBeVisible();
+  await expect(result).not.toContainText("Location history forgotten.");
+  await details.click();
+  await expect(page.getByText(/could not be removed \(test\)/)).toBeVisible();
+  expect(Object.keys(await keptFiles(page))).toHaveLength(1);
+});
+
+// "The result": "when keeping failed, 'Couldn't keep the location history on this device' with the
+// full error a click away, beside the line of what was kept before, if anything".
+test("says on the result when the history could not be kept, with the error a click away, and no kept line when none was kept before", async ({ page }) => {
+  await refuseKeeps(page);
+  await photoTrip(page);
+  await page.evaluate(() => Object.assign(window, { failKeeps: true }));
+
+  const result = await importTrack(page);
+
+  await expect(result).toContainText("Couldn't keep the location history on this device");
+  await expect(result).not.toContainText("kept on this device for");
+  await expect(button(result, "Forget it")).toHaveCount(0);
+  await shot(page, "kept-history-keep-failed.png");
+  await result.getByRole("button", { name: "View details" }).click();
+  await expect(page.getByText(/disk is full \(test\)/).last()).toBeVisible();
+  expect(await keptFiles(page)).toEqual({});
+});
+
+test("says on the result when the history could not be kept, beside the line of what was kept before", async ({ page }) => {
+  await refuseKeeps(page);
+  await keptTrip(page);
+  const before = await keptFiles(page);
+  await page.evaluate(() => Object.assign(window, { failKeeps: true }));
+  // Another track of the same day, through a spot the first did not cover, so there is more to keep.
+  const more = { lat: 25.07, lng: 121.55 };
+  const second = track
+    .replaceAll(String(spotE.lat), String(more.lat))
+    .replaceAll(String(spotE.lng), String(more.lng))
+    .replace(utc("14:50"), utc("12:50"))
+    .replace(utc("15:10"), utc("13:10"));
+
+  const result = await importTrack(page, second);
+
+  await expect(result).toContainText("Couldn't keep the location history on this device");
+  await expect(button(result, "View details")).toBeVisible();
+  await expect(result).toContainText(keptLine);
+  await expect(button(result, "Forget it")).toBeVisible();
+  await shot(page, "kept-history-keep-failed-earlier.png");
+  expect(await keptFiles(page)).toEqual(before);
+});
+
 // ---- A later photo import ----
 
 // "Later photo imports place from it ... with the same marks"; photo-import.md, "After import":
@@ -225,6 +317,47 @@ test("places photos imported later from the kept history, saying so in the summa
   await expect(noPlace(page)).toHaveCount(0);
   await row.scrollIntoViewIfNeeded();
   await shot(page, "kept-history-todo.png");
+});
+
+// photo-import.md, "The map shows the import": the places of the logs holding its new photos,
+// "whether placed from their own coordinates, by estimate or from kept location history"; the first
+// log in the frame becomes current.
+test("frames the place the kept history gave the new photos, making its log current", async ({ page }) => {
+  await keptTrip(page);
+  await expect(pin(page, unnamed(spots.A))).toBeVisible();
+
+  await importBurst(page);
+
+  await expect(pin(page, unnamed(spotE))).toHaveAttribute("aria-current", "location");
+});
+
+// photo-import.md, "After import": "earlier photos placed from it ('N earlier photos placed from
+// location history')"; "The map shows the import": "and of the logs that gained photos an earlier
+// import had left to place".
+test("places earlier photos from the kept history at a later import, saying so and framing them", async ({ page }) => {
+  await keptTrip(page);
+  const id = (await savedTrip(page)).tripJson.trip.id;
+  const good = (await keptFiles(page))[`${id}.json`] ?? "";
+  // The burst is imported while the kept part cannot be read, so it is left without a place.
+  await writeKept(page, id, "{ half a file");
+  await page.reload();
+  await expect(card(page, "10:00").first()).toBeVisible();
+  const first = await importBurst(page);
+  await expect(first).toContainText("2 not placed");
+  await button(first, "Close").click();
+  await writeKept(page, id, good);
+  await page.reload();
+  await expect(card(page, "10:00").first()).toBeVisible();
+
+  // Kaohsiung, the next day and 300 km away: the frame keeps to the first day, the burst's.
+  await importFiles(page, fixturePaths(["kaohsiung-day-2.jpg"]));
+  const summary = importSummary(page);
+
+  await expect(summary).toContainText("2 earlier photos placed from location history");
+  await shot(page, "kept-history-earlier-photos.png");
+  await expect(pin(page, unnamed(spotE))).toHaveAttribute("aria-current", "location");
+  await button(summary, "Close").click();
+  await expect(card(page, "15:00 – 15:04")).toContainText("2 of 2 estimated");
 });
 
 // ---- The trip menu ----
@@ -311,9 +444,8 @@ test("Forget it waits while the trip has work running", async ({ page }) => {
   await expect(button(dialog, "Forget it")).toBeEnabled();
 });
 
-// "A forget that fails says so, with the full error a click away, and the part stays kept."
-test("says when forgetting fails, with the error a click away, and keeps it", async ({ page }) => {
-  // The browser's storage refuses to remove the kept file, as a broken disk would.
+/** Makes the browser's storage refuse to remove files once `window.failRemoves` is set, as a broken disk would. */
+async function refuseRemoves(page: Page): Promise<void> {
   await page.addInitScript(() => {
     const proto = FileSystemDirectoryHandle.prototype as unknown as Record<string, (...args: unknown[]) => Promise<void>>;
     const original = proto.removeEntry;
@@ -323,6 +455,27 @@ test("says when forgetting fails, with the error a click away, and keeps it", as
       return original.apply(this, args);
     };
   });
+}
+
+/** Makes the browser's storage refuse to create files in `.history` once `window.failKeeps` is set, as a full disk would. */
+async function refuseKeeps(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const proto = FileSystemDirectoryHandle.prototype as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>;
+    const original = proto.getFileHandle;
+    if (typeof original !== "function") return;
+    proto.getFileHandle = function (this: FileSystemDirectoryHandle, ...args: unknown[]) {
+      const create = (args[1] as { create?: boolean } | undefined)?.create === true;
+      if (create && this.name === ".history" && (window as unknown as { failKeeps?: boolean }).failKeeps) {
+        return Promise.reject(new DOMException("The disk is full (test)", "QuotaExceededError"));
+      }
+      return original.apply(this, args);
+    };
+  });
+}
+
+// "A forget that fails says so, with the full error a click away, and the part stays kept."
+test("says when forgetting fails, with the error a click away, and keeps it", async ({ page }) => {
+  await refuseRemoves(page);
   await keptTrip(page);
   await page.evaluate(() => Object.assign(window, { failRemoves: true }));
 
@@ -401,6 +554,36 @@ test("the delete confirm of a trip with none kept does not mention it", async ({
   await photoTrip(page);
   await openTripMenu(page);
   await page.getByRole("button", { name: "Delete trip" }).click();
+  const confirm = page.getByRole("dialog");
+  await expect(confirm).toBeVisible();
+  await expect(confirm).toContainText(/photos/i);
+  await expect(confirm).not.toContainText("location history");
+});
+
+// trips.md, "Deleting a trip": "Delete trip is in the trip menu and in the trip's row menu on the list."
+test("deleting from the trip's row on the list says the kept history goes too", async ({ page }) => {
+  await keptTrip(page);
+  await page.goto("/");
+
+  await page.getByRole("button", { name: `Menu for ${tripName}`, exact: true }).click();
+  await page.getByRole("button", { name: "Delete trip", exact: true }).click();
+
+  const confirm = page.getByRole("dialog");
+  await expect(confirm).toBeVisible();
+  await expect(confirm).toContainText("the location history kept for it");
+  await shot(page, "kept-history-row-delete-confirm.png");
+  await button(confirm, "Delete").click();
+  await expect(page.getByRole("heading", { name: "New trip" })).toBeVisible();
+  expect(await keptFiles(page)).toEqual({});
+});
+
+test("deleting from the row of a trip with none kept does not mention it", async ({ page }) => {
+  await photoTrip(page);
+  await page.goto("/");
+
+  await page.getByRole("button", { name: `Menu for ${tripName}`, exact: true }).click();
+  await page.getByRole("button", { name: "Delete trip", exact: true }).click();
+
   const confirm = page.getByRole("dialog");
   await expect(confirm).toBeVisible();
   await expect(confirm).toContainText(/photos/i);

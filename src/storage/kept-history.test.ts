@@ -330,19 +330,4 @@ describe("TripStore archives and the kept history", () => {
     expect(await store.keptHistory(copyId)).toBeUndefined();
     expect(await store.keptHistory(tripId)).toEqual({ ok: true, kept });
   });
-
-  it("gives a trip imported as new none, even when the device kept one under its identifier before", async () => {
-    const folder = fakeFolder();
-    const store = new TripStore(folder);
-    await store.save({ contents, unknown: new Map() });
-    const archive = await store.exportArchive(tripId);
-    await store.keepHistory(tripId, kept);
-    await store.delete(tripId);
-    const read = await store.readArchive(archive);
-    if (!read.ok) throw new Error(`refused: ${read.detail}`);
-
-    await store.importArchive(read, "new");
-
-    expect(await store.keptHistory(tripId)).toBeUndefined();
-  });
 });

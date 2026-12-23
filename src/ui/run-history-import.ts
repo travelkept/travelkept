@@ -67,7 +67,8 @@ async function keep(contents: TripContents, history: LocationHistory, { store, k
     try {
       await store.keepHistory(contents.trip.id, next);
     } catch (keepError) {
-      return { keepError };
+      // What was kept before stays as it was, and is still shown beside the error.
+      return { keepError, ...(earlier && { kept: { days: earlier.days } }) };
     }
   }
   return { kept: { days: next.days } };

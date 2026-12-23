@@ -72,10 +72,13 @@ async function storeWith(seed: TripContents, kept?: KeptHistory | string, fails:
   if (typeof kept === "string") await inner.write(`.history/${tripId}.json`, new Blob([kept]));
   else if (kept) await setup.keepHistory(tripId, kept);
   const writes: string[] = [];
+  /** What each write was given, in order: the trip as saved at each step. */
+  const written: { path: string; data: Blob }[] = [];
   const folder: Folder = {
     ...inner,
     write(path, data) {
       writes.push(path);
+      written.push({ path, data });
       if (fails(path)) return Promise.reject(new Error("disk full"));
       return inner.write(path, data);
     },
@@ -87,7 +90,7 @@ async function storeWith(seed: TripContents, kept?: KeptHistory | string, fails:
     return loaded.file.contents;
   };
   const keptText = async () => (await inner.read(`.history/${tripId}.json`))?.text();
-  return { store, savedContents, writes, keptText };
+  return { store, savedContents, writes, written, keptText };
 }
 
 /** Points of interest that find nothing, recording each point asked about. */
@@ -346,6 +349,40 @@ describe("runHistoryImport keeping the trip's part of the file", () => {
     expect(keptAt).toBeGreaterThan(tripAt);
   });
 
+  // "after the trip and the names of its new places are saved": a stay (from a Timeline export,
+  // as GPX has only positions) makes a new place, looked up
+  // for a name; what the lookup found is in the trip saved before the kept part is written.
+  it("keeps it after what the lookup found for the new places is saved", async () => {
+    const { store, written } = await storeWith(withWaiting);
+    const candidate: PoiCandidate = { name: "Fushimi Inari", tag: "amenity=place_of_worship", distanceMeters: 10, providerId: "osm:N1" };
+    const poi: PointsOfInterest = {
+      near: () => Promise.resolve([candidate]),
+      nearEach: (points) => Promise.resolve(points.map(() => [candidate])),
+    };
+
+    const timeline = JSON.stringify({
+      semanticSegments: [{ startTime: new Date(T(11)).toISOString(), endTime: new Date(T(13)).toISOString(), visit: { topCandidate: { placeLocation: { latLng: `${String(shrine.lat)}°, ${String(shrine.lng)}°` } } } }],
+    });
+    const file = new File([timeline], "Timeline.json", { type: "application/json" });
+
+    const outcome = await runHistoryImport(file, {
+      contents: withWaiting, store, now: 1_000, pointsOfInterest: poi, isOnline: () => true, language: "en-GB", keptHistory: await store.keptHistory(tripId),
+    });
+
+    // The stay at the shrine made a new place, and the lookup found it a candidate.
+    const made = placeAt(outcome.contents, shrine);
+    expect(made).toBeDefined();
+    expect(made?.name ?? made?.candidates?.[0]?.name).toBe("Fushimi Inari");
+    const keptAt = written.findIndex((w) => w.path === `.history/${tripId}.json`);
+    expect(keptAt).toBeGreaterThan(-1);
+    const lastTrip = written.slice(0, keptAt).filter((w) => w.path === `${tripId}/trip.json`).at(-1);
+    expect(lastTrip, "the trip was saved before the kept part").toBeDefined();
+    const savedThen = (await lastTrip?.data.text()) ?? "";
+    expect(savedThen).toContain("Fushimi Inari");
+    // Nothing about the trip is saved after the kept part.
+    expect(written.slice(keptAt + 1).filter((w) => w.path === `${tripId}/trip.json`)).toEqual([]);
+  });
+
   // "Nothing new is kept when the file holds no position within the trip's span ... What was kept before stays as it was."
   it("keeps nothing when the file has nothing within the trip's span", async () => {
     const { store } = await storeWith(withWaiting);
@@ -424,7 +461,8 @@ describe("runHistoryImport keeping the trip's part of the file", () => {
     const outcome = await importHistory(store, withWaiting, gpx([{ instant: T(15), ...lake }, { instant: T(15, 30), ...lake }]));
 
     expect(outcome.keepError).toBeInstanceOf(Error);
-    expect(outcome.kept).toBeUndefined();
+    // "beside the line of what was kept before, if anything, which stays as it was".
+    expect(outcome.kept).toEqual({ days: oneDay });
     expect(await keptText()).toBe(before);
   });
 
