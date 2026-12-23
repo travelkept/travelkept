@@ -1,0 +1,55 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "W",
+        "osm_id": 9000000020,
+        "osm_key": "tourism",
+        "osm_value": "museum",
+        "type": "house",
+        "name": "故宫博物院",
+        "street": "景山前街",
+        "district": "东城区",
+        "city": "北京市",
+        "country": "中国",
+        "countrycode": "CN",
+        "extra": {
+          "name:en": "Palace Museum",
+          "name:zh-Hant": "故宮博物院"
+        }
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          116.3972,
+          39.916462
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 9000000021,
+        "osm_key": "highway",
+        "osm_value": "bus_stop",
+        "type": "house",
+        "name": "故宫",
+        "street": "景山前街",
+        "district": "东城区",
+        "city": "北京市",
+        "country": "中国",
+        "countrycode": "CN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          116.3969,
+          39.9143
+        ]
+      }
+    }
+  ]
+}

@@ -28,7 +28,8 @@ import { brokenFailure, busyFailure, carried, poiAsks, setPoi, type Candidate } 
 // or the sentence for a lookup that could not be made, with "View details" for a failure that is
 // an error (src/ui/ErrorNotice.tsx's control). The fake points of interest are reached as
 // tests/e2e/poi-helpers.ts says: an answer slower than its 3 seconds is one that didn't answer.
-test.use({ timezoneId: "Asia/Taipei" });
+// The device is set to English, so names asked for in the device's language would be told apart.
+test.use({ timezoneId: "Asia/Taipei", locale: "en-US" });
 
 // ---- What the screen offers
 
@@ -173,6 +174,9 @@ test("'Nearby places' says it is looking and waits, then shows the nearest five,
   expect(carried(asks[0], [temple])).toBe(true);
   // Asked as the to-do list asks, with its longer wait, not the import's 8 seconds in all.
   expect(asks[0]?.options.waiting).toBeUndefined();
+  // For each thing's own name, as the to-do list asks, though the device is set to English
+  // (map.md, "Points of interest need no key").
+  expect(asks[0]?.options.names).toBe("local");
   await shot(page, "rename-nearby.png");
 
   // "Tapping 'Nearby places' again asks again."

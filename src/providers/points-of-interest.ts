@@ -6,7 +6,7 @@
  * stands in for both in the end-to-end tests, and the same contract tests run on all of them. A
  * third source, such as Google's Places once its terms allow it, is another implementation.
  */
-import type { PoiCandidate } from "../domain";
+import type { NameLanguage, PoiCandidate } from "../domain";
 import { giveUpAfter, SERVICE_TIMEOUT_MS } from "./give-up";
 
 /**
@@ -17,8 +17,8 @@ import { giveUpAfter, SERVICE_TIMEOUT_MS } from "./give-up";
 export const MANY_TIMEOUT_MS = 30_000;
 
 export interface PoiOptions {
-  /** The device's language, as a locale such as "en-GB" or "zh-TW". */
-  language: string;
+  /** Which names to give. */
+  names: NameLanguage;
   /**
    * Someone is waiting on the answer, as an import's summary does: `nearEach` gives up after the
    * time for one ask, not the longer wait for many places (spec/features/map.md, "A service that
@@ -95,7 +95,7 @@ function statements({ lat, lng }: Point, key: string): string[] {
 
 /**
  * One query for what is near and what the point lies in. Only the point and the distance are sent:
- * names are chosen on the device, so the query is the same in any language.
+ * names are chosen on the device, so the query is the same whichever names are asked for.
  */
 function query(point: Point): string {
   return ["[out:json][timeout:8];", ...statements(point, "")].join("\n");
@@ -125,28 +125,10 @@ export function kindOf(tags: Json): string | undefined {
 }
 
 /**
- * The name in the device's language when the data has one, otherwise the thing's own, as the map's
- * labels are (spec/features/map.md, "Labels in the device's language"): the locale's own tag, for
- * Chinese its script's, then the language's, then `name`.
+ * The tag a thing's name is read from (spec/features/map.md, "Points of interest need no key"): its
+ * own `name`, never a translation. The query asks only for things that have one.
  */
-function nameIn(tags: Json, locale: string): string | undefined {
-  const [primary = ""] = locale.split("-");
-  const keys = [`name:${locale}`, ...(primary.toLowerCase() === "zh" ? [`name:zh-${scriptOf(locale) ?? ""}`] : []), `name:${primary}`, "name"];
-  for (const key of keys) {
-    const name = text(tags, key);
-    if (name !== undefined) return name;
-  }
-  return undefined;
-}
-
-/** "Hant" for "zh-TW", "Hans" for "zh-CN": the script the locale is written in. */
-function scriptOf(locale: string): string | undefined {
-  try {
-    return new Intl.Locale(locale).maximize().script;
-  } catch {
-    return undefined;
-  }
-}
+const NAME_TAG: Record<NameLanguage, string> = { local: "name" };
 
 export interface Spot {
   lat: number;
@@ -215,12 +197,12 @@ function elementsIn(body: unknown): unknown[] {
 }
 
 /** The candidates among `elements`, measured from `point`. */
-function candidatesIn(elements: unknown[], point: Point, language: string): PoiCandidate[] {
+function candidatesIn(elements: unknown[], point: Point, names: NameLanguage): PoiCandidate[] {
   const found = new Map<string, PoiCandidate>();
   for (const element of elements) {
     if (!isObject(element) || !isObject(element.tags) || !finite(element.id)) continue;
     const kind = kindOf(element.tags);
-    const name = nameIn(element.tags, language);
+    const name = text(element.tags, NAME_TAG[names]);
     if (kind === undefined || name === undefined) continue;
     // An area is one the point lies in: its owner's identifier, at 0 m.
     const owner = element.type === "area" ? areaOwner(element.id) : objectId(element.type, element.id);
@@ -323,11 +305,11 @@ export function overpass(send: typeof globalThis.fetch = fetch, timeoutMs = SERV
   }
   return {
     async near(point, options, signal) {
-      return candidatesIn(await ask(query(point), timeoutMs, signal), point, options.language);
+      return candidatesIn(await ask(query(point), timeoutMs, signal), point, options.names);
     },
     async nearEach(points, options, signal) {
       const parts = splitByMarker(await ask(queryEach(points), options.waiting ? timeoutMs : manyTimeoutMs, signal), points.length);
-      return points.map((point, k) => candidatesIn(parts[k] ?? [], point, options.language));
+      return points.map((point, k) => candidatesIn(parts[k] ?? [], point, options.names));
     },
   };
 }

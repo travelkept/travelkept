@@ -1,5 +1,5 @@
 import type { LayerSpecification, Map as MapLibre, StyleSpecification } from "maplibre-gl";
-import type { LogId, PlaceId, RouteSegment } from "../domain";
+import type { LogId, NameLanguage, PlaceId, RouteSegment } from "../domain";
 import type { BaseMap } from "../providers";
 import { errorReport, type ErrorReport } from "./ErrorNotice";
 import { dayColor } from "./format";
@@ -59,10 +59,10 @@ export type BaseMapHost = Pick<MapLibre, "on" | "setStyle" | "addSource" | "addL
  * Offline a failure is expected and said nowhere; online, a failure of the style or of the map's
  * data is shown as an error, once.
  */
-export async function loadBaseMap(map: BaseMapHost, { base, plain, labels, isOnline, onError, route, arrow, onDrawn }: {
+export async function loadBaseMap(map: BaseMapHost, { base, plain, names, isOnline, onError, route, arrow, onDrawn }: {
   base: BaseMap;
   plain: BaseMap;
-  labels: readonly string[];
+  names: NameLanguage;
   isOnline: () => boolean;
   onError: (report: ErrorReport) => void;
   /** The route as it is now, read each time a style loads. */
@@ -100,6 +100,6 @@ export async function loadBaseMap(map: BaseMapHost, { base, plain, labels, isOnl
     report("Couldn't load the map", e.error);
     void plain.style().then((style) => { map.setStyle(style, { diff: false }); });
   });
-  const transformStyle = (_: StyleSpecification | undefined, next: StyleSpecification) => base.withLabels(next, labels);
+  const transformStyle = (_: StyleSpecification | undefined, next: StyleSpecification) => base.withLabels(next, names);
   map.setStyle(await base.style(), { transformStyle });
 }

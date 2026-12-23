@@ -504,12 +504,30 @@ test("shows what is near a point chosen on the map, and Use this name takes its 
   const place = await addedPlace(page);
   // Still the user's own point: hand-placed, with no provider identifier.
   expect(place).toEqual({ id: expect.any(String), lat: expect.any(Number), lng: expect.any(Number), name: "嵐山烏冬", source: "manual" });
-  // "What is sent": the exact point where the user is putting the place, and the language asked for.
+  // "What is sent": the exact point where the user is putting the place.
   const calls = await whatIsAtCalls(page);
   expect(calls).toHaveLength(1);
   expect(calls[0]?.point.lat).toBeCloseTo(place?.lat ?? NaN, 6);
   expect(calls[0]?.point.lng).toBeCloseTo(place?.lng ?? NaN, 6);
-  expect(calls[0]?.options.language).toMatch(/^en/);
+});
+
+// map.md, "By name": "So do a suggestion's line ... and the line saying what is at a picked point":
+// the place's own names, whatever the device's language. On a device set to English, so asking in
+// the device's language would be told apart.
+test.describe("on a device set to English", () => {
+  test.use({ locale: "en-US" });
+
+  test("asks what is at the point for the place's own names, and shows them", async ({ page }) => {
+    await openTrip(page);
+    expect(await page.evaluate(() => navigator.language)).toBe("en-US");
+    await answerWhatIsAt(page, arashiyamaUdon);
+    await addHere(page);
+
+    await expect(panel(page)).toContainText(nearUdon);
+    const calls = await whatIsAtCalls(page);
+    expect(calls.length).toBeGreaterThan(0);
+    for (const call of calls) expect(call.options.names).toBe("local");
+  });
 });
 
 test("leaves a name read from the field as it is when what is near answers", async ({ page }) => {

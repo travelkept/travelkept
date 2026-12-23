@@ -41,7 +41,8 @@ import { unnamedPin } from "./pick-helpers";
 // `fakePointsOfInterest(3000)` from src/providers instead of Overpass and puts it on
 // `window.pointsOfInterest`, as it does the fake search on `window.placeSearch`. It finds nothing
 // until told, and is given up on after 3 seconds rather than Overpass's 8.
-test.use({ timezoneId: "Asia/Taipei" });
+// The device is set to English, so names asked for in the device's language would be told apart.
+test.use({ timezoneId: "Asia/Taipei", locale: "en-US" });
 
 interface Candidate {
   name: string;
@@ -51,7 +52,7 @@ interface Candidate {
 }
 interface PoiCall {
   points: { lat: number; lng: number }[];
-  options: { language: string };
+  options: { names: string };
 }
 interface FakePointsOfInterest {
   calls: PoiCall[];
@@ -157,12 +158,13 @@ test("one clear point of interest leaves the new place unnamed and offers it, an
   await expect(summary(page)).not.toContainText("Named");
   await shot(page, "place-names-one-close-summary.png");
 
-  // "What is sent": the place's point, from the photo, and the device's language.
+  // "What is sent": the place's point, from the photo, and that the place's own names are wanted,
+  // whatever the device's language (map.md, "Points of interest need no key"; this file runs in English).
   const calls = await poiCalls(page);
   expect(calls).toHaveLength(1);
   expect(calls[0]?.points).toHaveLength(1);
   expect(nearPoint(calls[0]?.points[0] ?? { lat: 0, lng: 0 }, spots.A)).toBe(true);
-  expect(calls[0]?.options.language).toBe(await page.evaluate(() => navigator.language));
+  expect(calls[0]?.options.names).toBe("local");
 
   await closeSummary(page);
   await expect(cardAt(page, "10:00")).toContainText("25.033, 121.500");

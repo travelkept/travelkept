@@ -16,7 +16,7 @@
         "osm_key": "tourism",
         "osm_value": "attraction",
         "type": "house",
-        "name": "Sogenchi Garden",
+        "name": "曹源池庭園",
         "country": "日本",
         "countrycode": "JP",
         "state": "京都府",
@@ -38,7 +38,7 @@
         "osm_key": "amenity",
         "osm_value": "place_of_worship",
         "type": "house",
-        "name": "Tenryū-ji",
+        "name": "天龍寺",
         "extent": [
           135.6716,
           35.0172,
