@@ -17,8 +17,12 @@ export interface LogEdit {
   /** "photos" goes back to following the log's first photo; "kept" leaves the time alone. */
   time: { kind: "kept" } | { kind: "photos" } | { kind: "user"; time: LocalTime };
   place: { kind: "kept" } | PlaceChoice;
-  /** Renames the place the log ends up at; an empty name leaves it unnamed. */
-  placeName?: { name: string | undefined };
+  /**
+   * Renames the place the log ends up at; an empty name leaves it unnamed. `providerId` comes with
+   * a name taken from a map service's candidate and not changed since, and the place takes it; a
+   * name the user wrote comes without one and the place keeps the identifier it has.
+   */
+  placeName?: { name: string | undefined; providerId?: string };
   /** The log's own title as typed; blank, or none typed, leaves the log without one. Left alone when absent. */
   title?: string;
   description?: string;
@@ -121,7 +125,7 @@ export function editLog(contents: TripContents, edit: LogEdit, ids: { newPlace: 
   }
   const newPlaceId = placeId !== undefined && placeId !== source.placeId ? placeId : undefined;
   const placeChanged = newPlaceId !== undefined;
-  if (edit.placeName && placeId !== undefined) places = renamed(places, placeId, edit.placeName.name);
+  if (edit.placeName && placeId !== undefined) places = renamed(places, placeId, edit.placeName.name, edit.placeName.providerId);
 
   // The source log itself.
   let next: Log = source;
@@ -304,7 +308,7 @@ export function placeAtPoint(contents: TripContents, point: { lat: number; lng: 
   return matchingPlace(withLogs, { ...point, source: "manual" })?.place;
 }
 
-function renamed(places: Place[], placeId: PlaceId, name: string | undefined): Place[] {
+function renamed(places: Place[], placeId: PlaceId, name: string | undefined, providerId?: string): Place[] {
   const text = name?.trim();
   return places.map((p) => {
     if (p.id !== placeId) return p;
@@ -312,7 +316,7 @@ function renamed(places: Place[], placeId: PlaceId, name: string | undefined): P
     // Naming a place takes it off the to-do list and ends a "No name needed" choice; so does
     // clearing a name, which puts the place back on the list. An empty name for a place that had
     // none changes nothing, so a marked place stays marked.
-    if (text) return { ...omit(omit(omit(rest, "candidates"), "lookUp"), "noNameNeeded"), name: text };
+    if (text) return { ...omit(omit(omit(rest, "candidates"), "lookUp"), "noNameNeeded"), name: text, ...(providerId !== undefined && { providerId }) };
     return p.name ? omit(rest, "noNameNeeded") : rest;
   });
 }

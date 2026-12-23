@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
-import { canMerge, countsForNaming, localDate, mergeCheck, mergeDefaultTime, mergeLogs, mergeOffered, mergePlaces, mergeSpread, mergeTimes, placesOwedLookup, placesToName, routeSegments, timeline, type ImportFrame, type Log, type LogEdit, type LogId, type MapView, type Place, type PlaceId, type TripContents } from "../domain";
+import { canMerge, countsForNaming, localDate, mergeCheck, mergeDefaultTime, mergeLogs, mergeOffered, mergePlaces, mergeSpread, mergeTimes, placesOwedLookup, placesToName, routeSegments, timeline, type ImportFrame, type Log, type LogEdit, type LogId, type MapView, type Place, type PlaceId, type TripContents, type PoiCandidate } from "../domain";
 import type { ReadPhoto } from "../providers";
 import { DesktopCard, LargePhoto } from "./DesktopCard";
 import type { DroppedItem } from "./dropped-files";
@@ -65,6 +65,10 @@ export interface ScreenControls {
   setPreview: (preview: Preview | undefined) => void;
   /** Makes a log current from the timeline: its card scrolls into view and the map pans to it. */
   goTo: (id: LogId) => void;
+  /** As `goTo`, with focus then on the log's card: for a to-do row's words, which close the list. */
+  show: (id: LogId) => void;
+  /** A point is being picked on the map, with its bar. */
+  picking: boolean;
   /**
    * Whether a point can be picked on the map: only on the drawn base map, once it has loaded
    * (spec/features/map.md, "Adding a place on the map").
@@ -109,6 +113,8 @@ export interface EditActions {
   onError: (report: ErrorReport) => void;
   /** Told when a form opens or closes, so the page can make what must wait wait. */
   onEditing: (editing: boolean) => void;
+  /** What is near a point, for "Nearby places" in the form. */
+  nearby: (point: { lat: number; lng: number }, signal: AbortSignal) => Promise<PoiCandidate[]>;
   /** What the form's "To do" box does; absent where nothing can be saved or looked up. */
   todo?: TodoInEdit | undefined;
 }
@@ -469,10 +475,17 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
     setScrollTo(id);
   }, []);
 
+  // A card waiting for focus once it is on the screen: the one the viewer was opened from, when the
+  // viewer closes, or the one a to-do row shows.
+  const [returnTo, setReturnTo] = useState<LogId | undefined>();
+  const show = useCallback((id: LogId) => {
+    goTo(id);
+    setReturnTo(id);
+  }, [goTo]);
   const viewRun = useCallback((run: PhotoRun, returnFocus: () => void) => { setRunViewing({ run, index: 0, returnFocus }); }, []);
   const arrangement = useArrangement(screen);
   const isList = arrangement === "list";
-  const controls: ScreenControls = { arrangement, current: currentId, view: () => mapView.current, setPreview, goTo, canPick, pick, startEdit, viewRun };
+  const controls: ScreenControls = { arrangement, current: currentId, view: () => mapView.current, setPreview, goTo, show, picking: prompt !== undefined, canPick, pick, startEdit, viewRun };
   const panelNode = typeof panel === "function" ? panel(controls) : panel;
   // A sheet open on a phone has no place on a desktop, whose card shows the same; its log, made
   // current when it opened, stays current. The viewer covers the window in both, so it stays.
@@ -480,10 +493,14 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
     if (isList) setOpenId(undefined);
   }, [isList]);
   // The to-do list takes the cards' place, and a sheet open on one of them closes with them, so it
-  // is not found open again when the list goes, as after back from a form the list opened.
+  // is not found open again when the list goes, as after back from a form the list opened. A pin's
+  // card closes too as the list opens, also when its step was there before the card, as while the
+  // list shows a log (spec/features/map.md, "Map and timeline together").
   const todoShown = Boolean(panelNode) && pageLayers?.below.includes("todo") === true;
   useEffect(() => {
-    if (todoShown) setOpenId(undefined);
+    if (!todoShown) return;
+    setOpenId(undefined);
+    setCardOpen(undefined);
   }, [todoShown]);
   // The form moves with its log: a phone opens the sheet on it, in edit mode.
   const editingId = editing?.id;
@@ -606,8 +623,6 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
     runFocus.current?.();
     runFocus.current = undefined;
   }, [noRunViewer]);
-  // The card the viewer was opened from, waiting for focus to come back to it once the viewer closes.
-  const [returnTo, setReturnTo] = useState<LogId | undefined>();
   const closeViewer = useCallback(() => {
     setReturnTo(viewing?.id);
     setViewing(undefined);
@@ -747,6 +762,7 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
       onPick={canPick ? pickForForm : undefined}
       moveTargets={moveTargets}
       reader={{ read: edit.readPhoto, makeUrl: edit.makeUrl, onError: edit.onError }}
+      nearby={edit.nearby}
       actions={isList ? { saving, canSave, onSave: () => { void save(); } } : undefined}
       todoBox={boxPlace && edit.todo && {
         place: boxPlace,

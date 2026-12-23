@@ -100,8 +100,8 @@ assistant"; [photo-import.md](photo-import.md), "Naming places with an assistant
 clock's dialog ([photo-import.md](photo-import.md), "Correcting a camera's clock"), then the photo
 viewer, then a delete's confirmation, then an open edit form (asking first when it has changes, "Editing a log") or a merge's
 confirmation, then a phone's sheet
-or choosing logs ("Choosing logs"; starting it closes the sheet), then the to-do list, and only then
-does back leave the trip as before. Back on an assistant's sheet does what its Escape and Close
+or choosing logs ("Choosing logs"; starting it closes the sheet), then the to-do list (or its step
+kept while it shows a log, below), and only then does back leave the trip as before. Back on an assistant's sheet does what its Escape and Close
 do, whatever its step: it closes the sheet (not stepping back within it as its own Back button
 does), applying nothing during the check, and does nothing while what was accepted is saved. Back
 on a camera clock's dialog cancels it. "Add a place" and the trip's other dialogs (renaming a
@@ -120,6 +120,23 @@ the trip as before, and the list's step goes with it. What opens over the list w
 place, a point picked for a row, the list's "Choose a place", a camera clock's dialog or the photo
 viewer opened from a row's photos ([photo-import.md](photo-import.md), "After import"), closes
 back to the list.
+
+A row's words show its log in the trip ([photo-import.md](photo-import.md), "After import"). The
+list closes but keeps its step, under everything opened from there: a phone's sheet, the photo
+viewer, an edit form, choosing logs, a pin's card, each closing first on back as usual. Back on
+that step returns to the list as it was: the same scroll position, as near as rows that left
+allow, with focus on the row's words, or on the list's heading when the row has left. The step
+lasts however far the user goes in the trip meanwhile, scrolling, choosing or editing other logs,
+so back from anywhere still returns to the list, where the user came from. The "To do" button reopens the list in the same step, at the same scroll
+position, as back would, and closes a pin's card as any opening of the list does. The step goes,
+so back never lands where nothing closes, when nothing is left on the list, when an import or a
+location history import starts, and when something that is not a layer opens ("Add a place", the
+trip's and a place's dialogs, the steps for installing the app, an import's summary); the trip page's own back leaves the trip as
+always. Only then, or when the list is closed with its back arrow or back on the list itself, is
+the scroll position forgotten, so the list opens next at the top. The list keeps its scroll the
+same way when back returns to it from what it opened in its place, such as an edit form. Nothing the trip offers waits
+while the list's step is kept: the phone's "+", the trip menu and choosing logs work as on the
+bare trip. The demo's list has the same step (["Read-only view"](#read-only-view)).
 - The to-do list takes the list's place, at the same width. When the cards come back, after the
   to-do list or an import's progress, the current log is in view again, on a phone in the middle
   of the row.
@@ -265,6 +282,33 @@ log is split by moving its later photos to a new log.
   coordinates. Escape, or back, closes an open input first, dropping what was typed, as it closes
   the form's own dialog. A name typed in an open input but not confirmed with OK is not lost to
   Save: Save applies it as OK would.
+- **Help with the name** (the user's request, December 2026): while Rename's input is open, a row
+  of smaller buttons under its hint offers "Nearby places" and "Open in maps", for the place as
+  the form has it (a point picked in the form counts before Save). Neither changes the trip, so
+  neither waits for work running on it.
+  - "Nearby places" asks the points-of-interest service about the place's point, only when tapped,
+    as the to-do list asks about one place, with its wait ([map.md](map.md), "Points of interest
+    need no key", "A service that does not answer"). While it asks, the line under it says
+    "Looking up nearby places" and the button waits. Then it shows the nearest five, nearest
+    first (a tie by name), as buttons in the words of the to-do list's candidates
+    ("Kurama-dera · Place of worship · 0 m"), or "No nearby place found". Tapping one puts its name
+    in the input, in place of what was typed; the input stays open, and OK, Enter or Save applies
+    it as a typed name. A candidate's name saved as it was chosen also gives the place that
+    candidate's provider identifier, as choosing it on the to-do list does; a name typed, or
+    changed after choosing, is the user's and leaves the identifier as Rename does. Tapping
+    "Nearby places" again asks again.
+  - A lookup that cannot be made says so on that line: "Couldn't look up nearby places: the map
+    service is busy." or "…didn't answer.", which are not errors, or "…something went wrong with
+    the map service.", with the whole error a click away ([map.md](map.md), "A busy service").
+    Offline nothing is asked, and a network lost while it asks counts as offline: "No network, so
+    nearby places can't be looked up."
+  - What it finds is only shown: it is not saved on the place and is not one of the form's
+    changes. Closing the input (OK, Escape, back), changing the log's place with Move, Cancel or
+    Save drops it, and a lookup still on its way is given up, so it never shows later.
+  - "Open in maps" opens the point in a map app as the to-do list's row does
+    ([photo-import.md](photo-import.md), "Dealing with the to-do list", "Name places").
+
+  The "To do" box, below, keeps its own buttons and has neither.
 - **To do** (the user's decisions, December 2026, from prototypes): a box in the orange of the
   to-do list's status line, in place of the place field, shown while the log, as saved, has no
   title of its own and holds photos at a place on "Name places"
@@ -574,6 +618,9 @@ The map shows where the current log happened:
 - On a desktop the list sits beside the map with many entries in view, so scrolling the list does
   not change the current log. Clicking a card makes it current. The first log is current when
   the trip opens.
+- A row of the to-do list's words make its log current as a card chosen in the timeline does,
+  and it stays current while the row of cards scrolls to it, even when it cannot reach the middle
+  ([photo-import.md](photo-import.md), "After import").
 - When the current log has a place, the map moves to it and highlights its marker and the line
   segment leading to it, as [map.md](map.md), "Map and timeline together", says. Other markers stay as
   they are.
@@ -613,7 +660,8 @@ editing removed: no editing a log, no choosing logs (a long press or a right cli
 does nothing of the app's own), so no merging or deleting logs, no renaming a place, no adding places, no import, and the to-do
 list, where shown, only for reading. The demo trip is the same. A log still opens to be read on
 a phone, and on a desktop the cards and the photo viewer work as usual.
-Everything else, including the map following the current log, behaves the same.
+Everything else, including the map following the current log, the back button on the to-do list
+and a log shown from one of its rows ("Layout"), behaves the same.
 
 ## Not in scope
 

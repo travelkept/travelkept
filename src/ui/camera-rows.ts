@@ -9,6 +9,8 @@ export interface CameraRow {
   /** The camera's photos with a time from the photo, in time order. */
   photos: readonly ShownPhoto[];
   reason: string;
+  /** The log of the first of those photos, which the row shows in the trip. */
+  logId: LogId | undefined;
 }
 
 /** A change of places in words: a place with no name by its coordinates, as elsewhere. */
@@ -29,9 +31,13 @@ function cameraPhotos(contents: TripContents, camera: string, shown: Partial<Rec
 
 /** The rows for the cameras `todos` lists, with each one's sentence. */
 export function cameraRows(contents: TripContents, todos: readonly CameraTodo[], shown: Partial<Record<LogId, readonly ShownPhoto[]>>): CameraRow[] {
-  return todos.map(({ camera, shiftMinutes, change }) => ({
-    camera,
-    photos: cameraPhotos(contents, camera, shown),
-    reason: clockRowReason(shiftMinutes, changeWords(contents, change)),
-  }));
+  return todos.map(({ camera, shiftMinutes, change }) => {
+    const photos = cameraPhotos(contents, camera, shown);
+    return {
+      camera,
+      photos,
+      reason: clockRowReason(shiftMinutes, changeWords(contents, change)),
+      logId: contents.photos.find((p) => p.id === photos[0]?.id)?.logId,
+    };
+  });
 }

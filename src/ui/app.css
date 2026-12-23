@@ -270,7 +270,14 @@ button.todo-photos { padding: 0; border: 0; background: none; cursor: pointer; }
 .todo-tile { position: relative; min-width: 0; min-height: 0; background: #e8e8e4; }
 .todo-tile img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .todo-more { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(20, 24, 22, 0.55); color: #fff; font-size: 15px; font-weight: 600; }
-.todo-text { display: flex; flex: 1 1 0; flex-direction: column; gap: 2px; min-width: 0; }
+.todo-text { position: relative; display: flex; flex: 1 1 0; align-self: stretch; flex-direction: column; justify-content: center; gap: 2px; min-width: 0; padding-right: 22px; }
+/* Over the words, which show through: only its chevron is drawn until it is hovered or focused. */
+.todo-show { position: absolute; inset: -4px; display: flex; align-items: center; justify-content: flex-end; width: calc(100% + 8px); padding: 0 6px; border: 0; border-radius: 8px; background: transparent; cursor: pointer; }
+.todo-show svg { fill: none; stroke: var(--muted); stroke-width: 2; }
+.todo-show:hover:enabled { background: rgba(20, 24, 22, 0.05); }
+.todo-show:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.todo-show:disabled { cursor: default; }
+.todo-show:disabled svg { opacity: 0.3; }
 .todo-day { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
 .todo-time { font-size: 15px; font-weight: 600; }
 .todo-intro { margin: 0; font-size: 13px; line-height: 1.4; color: var(--muted); }
@@ -689,7 +696,14 @@ textarea.find-box[readonly] { font-family: ui-monospace, monospace; background: 
 .place-name-row .primary { flex: none; min-height: 40px; padding: 0 18px; }
 .todo-box .place-name-row { width: 100%; }
 .todo-box-hint { margin: 0; font-size: 12px; }
-.todo-box-small .secondary { display: inline-flex; align-items: center; min-height: 32px; padding: 4px 12px; font-size: 12px; text-decoration: none; color: inherit; }
+.todo-box-small .secondary, .rename-helper-buttons .secondary { display: inline-flex; align-items: center; min-height: 32px; padding: 4px 12px; font-size: 12px; text-decoration: none; color: inherit; }
+/* The help under Rename's input, its buttons as small as the "To do" box's. */
+.rename-helpers { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.rename-helpers .todo-actions { flex: 0 0 auto; }
+/* An empty status line stays in the page, to be announced when it fills, but takes no gap. */
+.rename-helpers [role="status"]:empty { margin-top: -8px; }
+.rename-looking { display: flex; align-items: center; gap: 8px; }
+.rename-helpers .error-details { align-self: stretch; margin: 0; }
 .todo-box .link-button.todo-box-all { font-size: 12px; font-weight: 400; color: inherit; }
 .todo-box .link-button:disabled { opacity: 0.55; cursor: default; }
 /* Under the box, as quiet as its "See all to do": moving the log is not the to-do item. */

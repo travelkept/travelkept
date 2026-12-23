@@ -129,6 +129,13 @@ When an item is settled, remove it from here and record the outcome in that spec
 
 ## To decide
 
+- [ ] **Photon's answers crowded out.** Photon gives at most 20 things for a point, and the
+  street furniture and small amenities left out of candidates ([map.md](features/map.md), "Points
+  of interest need no key") are dropped only after it answers, so on a street dense with them a
+  sight could be cut off. Photon can be asked to leave kinds out itself (`osm_tag=!amenity:telephone`
+  beside the kinds asked for), which would likely fix it; how Photon combines kinds asked for with
+  kinds left out was not checked, since the development sandbox could not reach it (December 2026).
+
 - [ ] **Japanese character forms in search.** A name typed with the Chinese form of a character
   that Japan writes differently (櫻 or 樱 for 桜, 澤 for 沢) may not find a place in Japan, as
   Traditional Chinese did not find "豫园" ([map.md](features/map.md), "By name"). Whether to
