@@ -26,10 +26,13 @@ else waits for it.
 - **On a fresh device** the new-trip form ([trips.md](trips.md), "Creating a trip") also has a
   "Sign in with Google" link, so a user who already syncs elsewhere restores their trips instead
   of starting an empty one. Signing in there pulls every trip and opens the trip list.
-- **Where sign-in cannot work, it is not offered**: in the Android app until it has its own
-  sign-in ([platform.md](../platform.md), "The Android app"), and in a copy built with no client
-  ID ([platform.md](../platform.md), "Hosting and keys"). There the account button and the form's
-  link are not shown, and the app works on that device alone.
+- **In the Android app** sign-in is Android's own Google sign-in, not the web's, since Google
+  refuses sign-in inside the app's embedded page ([platform.md](../platform.md), "The Android
+  app"). It looks and behaves the same to the user, and renews with no tap.
+- **Where sign-in cannot work, it is not offered**: in the Android app on a phone without Google
+  Play services, where sync is had by using the site in the phone's browser instead, and in a copy
+  built with no client ID ([platform.md](../platform.md), "Hosting and keys"). There the account
+  button and the form's link are not shown, and the app works on that device alone.
 - **Google's own screens.** "Sign in with Google" opens Google's standard account chooser and
   consent screen. The app bundles its own client ID for this, so the user sets nothing up
   ([principles.md](../principles.md), "Keys belong to the user").
@@ -39,11 +42,17 @@ else waits for it.
     ("Read-only sharing");
   - the account's email address, to show which account is signed in.
   There is no server in between: the page receives a short-lived token from Google and talks to
-  Drive directly. How long the token lasts, and what renewing it asks of the user, is in
-  [drive-spike.md](../drive-spike.md).
+  Drive directly. The token lasts an hour and is kept in memory only, never stored.
+- **Renewing in a browser.** A browser cannot renew the token without a tap
+  ([drive-spike.md](../drive-spike.md), "Sign-in on the web"). When it has run out and there is
+  something to sync, the status is "Tap to sync" ("Sync status"): a tap renews it in a window
+  that opens and closes by itself, with no choice to make. It is routine, not a fault, and is
+  never shown as one.
 - **Signing out** stops sync, forgets the token and the account, and keeps the device's trips.
-  What signing in afterwards with another account does to those trips is open
-  ([open-questions.md](../open-questions.md), "Signing in with another account").
+- **Signing in with another account** than the one the device last synced with never moves the
+  device's trips into it silently. The app asks whether to upload them to the new account; if
+  not, they stay on the device and do not sync, and the new account's trips are pulled beside
+  them.
 
 ## Sync status
 
@@ -59,12 +68,13 @@ the states and words are:
 | Syncing | "Syncing 3 of 12" | none |
 | Pending | "Pending: offline, 2 changes on this device" | none; sync resumes by itself |
 | Failed | "Couldn't sync: Drive is full" (or another reason) | the action for that reason, such as "Manage storage", or "Try again" |
+| Tap to sync | "Tap to sync: 2 changes on this device" | the tap itself renews sign-in and syncs |
 | Sign-in expired | "Sign-in expired" | "Sign in again" |
 
-In a browser, Google's sign-in lasts an hour and is renewed by a tap; how that shows
-among these states is open ([open-questions.md](../open-questions.md), "The hourly tap on the
-web"). The dot never
-covers the screen, never opens by itself and never blocks editing ("Failure").
+"Tap to sync" is the routine hourly renewal in a browser ("Signing in"), and looks as quiet as
+Pending. "Sign-in expired" is only for when Google refuses: access removed, password changed, or
+the account gone. The Android app never shows "Tap to sync". The dot never covers the screen,
+never opens by itself and never blocks editing ("Failure").
 
 ## What is stored in Drive
 
@@ -137,16 +147,21 @@ sync, and in Drive, originals included. It is not gone at once.
   Google Drive, including originals, and can be restored from Recently deleted for 30 days
   ([trips.md](trips.md), "Deleting a trip").
 - **Never signed in.** Recently deleted works the same on the device alone: 30 days, restore,
-  Delete now. Deleting while signed out on a device that synced before is open
-  ([open-questions.md](../open-questions.md), "Deleting while signed out").
+  Delete now.
+- **Signed out after syncing.** A trip deleted on a device that synced before and is now signed
+  out is deleted from Drive and the other devices when that device next signs in to the same
+  account, as if it had been deleted then. The confirm still says it is deleted from all the
+  user's devices and their Google Drive.
 - **Originals kept in a local folder** the user chose ([photo-import.md](photo-import.md),
   "Keeping originals"): whether they are deleted too is open
   ([open-questions.md](../open-questions.md), "A deleted trip meeting its own copy").
 - **A deleted trip stays deleted.** Drive keeps a record that the trip was deleted and when, so a
   device that still holds it, or an old export imported later, does not bring it back through
-  sync. Restoring removes the record. What an imported archive of a deleted trip does, and an
-  edit made on another device after the delete, are open ([open-questions.md](../open-questions.md),
-  "A deleted trip meeting its own copy").
+  sync. Restoring removes the record. What an imported archive of a deleted trip does is open
+  ([open-questions.md](../open-questions.md), "A deleted trip meeting its own copy").
+- **Edits after a delete.** An edit made on another device to a trip deleted elsewhere does not
+  bring it back: the delete wins. The edit is kept in the trip in Recently deleted, so restoring
+  the trip shows it.
 
 ## Read-only sharing
 

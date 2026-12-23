@@ -2,7 +2,7 @@
  * Importing selected photos into a trip, from reading to saving (spec/features/photo-import.md):
  * read each file, place the photos, write their reduced copies, then `trip.json` last.
  */
-import { applyLookups, awaitsName, chooseName, importPhotos, placeFromHistory, placesMadeBy, type ImportResult, type Photo, type Place, type PhotoId, type PhotoReading, type PlaceId, type PoiCandidate, type TripContents } from "../domain";
+import { applyLookups, awaitsName, chooseName, importPhotos, placeFromHistory, placesMadeBy, type ImportResult, type NameLanguage, type Photo, type Place, type PhotoId, type PhotoReading, type PlaceId, type PoiCandidate, type TripContents } from "../domain";
 import type { PointsOfInterest, ReadPhoto } from "../providers";
 import type { KeptRead, TripFile, TripStore } from "../storage";
 
@@ -72,8 +72,8 @@ export interface NamingDeps {
   pointsOfInterest: PointsOfInterest;
   /** Whether the device says it has a network: offline, nothing is asked. */
   isOnline: () => boolean;
-  /** The device's language, which names are asked for in. */
-  language: string;
+  /** Which names places are looked up in. */
+  names: NameLanguage;
 }
 
 export interface ImportDeps extends NamingDeps {
@@ -308,7 +308,7 @@ async function nameNewPlaces(before: TripContents, after: TripContents, deps: Na
   for (let i = 0; i < made.length; i += PLACES_PER_ASK) {
     const chunk = made.slice(i, i + PLACES_PER_ASK);
     try {
-      const answers = await deps.pointsOfInterest.nearEach(chunk.map((p) => ({ lat: p.lat, lng: p.lng })), { language: deps.language, waiting: true }, signal);
+      const answers = await deps.pointsOfInterest.nearEach(chunk.map((p) => ({ lat: p.lat, lng: p.lng })), { names: deps.names, waiting: true }, signal);
       chunk.forEach((place, k) => found.set(place.id, answers[k] ?? []));
     } catch (error) {
       // A network lost while the ask was out is no failure of the service, whatever the provider

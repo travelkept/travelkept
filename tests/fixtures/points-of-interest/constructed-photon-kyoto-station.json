@@ -1,0 +1,59 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 9000000030,
+        "osm_key": "railway",
+        "osm_value": "station",
+        "type": "house",
+        "name": "京都駅",
+        "street": "烏丸通",
+        "district": "下京区",
+        "city": "京都市",
+        "state": "京都府",
+        "country": "日本",
+        "countrycode": "JP",
+        "extra": {
+          "name:en": "Kyoto Station"
+        }
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          135.7585,
+          34.98568
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 9000000031,
+        "osm_key": "tourism",
+        "osm_value": "attraction",
+        "type": "house",
+        "name": "京都タワー",
+        "street": "烏丸通",
+        "district": "下京区",
+        "city": "京都市",
+        "state": "京都府",
+        "country": "日本",
+        "countrycode": "JP",
+        "extra": {
+          "name:en": "Kyoto Tower"
+        }
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          135.759268,
+          34.9855
+        ]
+      }
+    }
+  ]
+}

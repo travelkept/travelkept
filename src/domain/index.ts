@@ -23,3 +23,4 @@ export { addLogToFind, applyFoundPoints, findListText, nearestPlace, placeRow, p
 export { keepHistory, keptRange, placeFromHistory, type KeptHistory, type HistoryPlacement, type HistoryPoint, type HistoryStay, type LocationHistory } from "./location-history";
 export { canMerge, mergeCheck, mergeDefaultTime, mergeLogs, mergeOffered, mergePlaces, mergeSpread, mergeTimes, type MergeCheck, type MergeTime } from "./merge";
 export { deleteLogs } from "./delete";
+export type { NameLanguage } from "./name-language";

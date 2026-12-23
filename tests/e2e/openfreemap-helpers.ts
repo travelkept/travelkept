@@ -1,11 +1,21 @@
 // OpenFreeMap answered from tests/fixtures/map for the built app's real base map, with every other
 // request off the app's own origin refused, so nothing reaches the network (built-map.spec.ts says
 // more). Shared by the built-* specs that draw the real map.
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { test, type BrowserContext, type Route } from "@playwright/test";
 
 const fixtures = new URL("../fixtures/map/", import.meta.url);
 const fixture = (name: string) => readFileSync(new URL(name, fixtures));
+/**
+ * The vector tile at z/x/y from tests/fixtures/map/tiles (made by `npm run map-fixtures`: labelled
+ * things in Kyoto and Beijing), or an empty tile, valid and with no layers, anywhere else.
+ */
+function tile(pathname: string): Buffer {
+  const at = /\/(\d+)\/(\d+)\/(\d+)\.pbf$/.exec(pathname);
+  if (!at) return Buffer.alloc(0);
+  const file = new URL(`tiles/${at[1] ?? ""}/${at[2] ?? ""}/${at[3] ?? ""}.pbf`, fixtures);
+  return existsSync(file) ? readFileSync(file) : Buffer.alloc(0);
+}
 // A 1×1 transparent PNG for the sprite sheet.
 const pixel = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
 const cors = { "access-control-allow-origin": "*" };
@@ -33,7 +43,7 @@ function answerOpenFreeMap(seen: Seen, style?: (route: Route) => Promise<void>, 
     if (pathname === "/planet" || pathname === "/planet/") return send(fixture("tilejson.json"), "application/json");
     if (pathname.startsWith("/fonts/")) return send(Buffer.alloc(0), "application/x-protobuf");
     if (pathname.startsWith("/sprites/")) return pathname.endsWith(".png") ? send(pixel, "image/png") : send("{}", "application/json");
-    if (pathname.endsWith(".pbf")) return send(Buffer.alloc(0), "application/x-protobuf");
+    if (pathname.endsWith(".pbf")) return send(tile(pathname), "application/x-protobuf");
     return route.fulfill({ status: 404, headers: cors, body: "" });
   };
 }

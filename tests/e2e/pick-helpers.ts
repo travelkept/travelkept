@@ -34,7 +34,7 @@ export interface Point {
 
 export interface WhatIsAtCall {
   point: { lat: number; lng: number };
-  options: { language: string };
+  options: { names: string };
 }
 
 interface FakeReverseGeocoder {

@@ -41,7 +41,9 @@ import {
 //
 // The fake points of interest are reached as tests/e2e/poi-helpers.ts says. The page's clock is
 // Playwright's where the minutes matter: it runs on by itself, and `fastForward` jumps it.
-test.use({ timezoneId: "Asia/Shanghai" });
+// The device is set to English, so names asked for in the device's language would be told apart from
+// the places' own (spec/features/map.md, "Points of interest need no key").
+test.use({ timezoneId: "Asia/Shanghai", locale: "en-US" });
 
 // ---- What the service finds
 
@@ -301,7 +303,9 @@ test("opening a trip asks once about every place owed a lookup, in one ask, and 
   const [ask] = await expectAsks(page, 1);
   // Only the places owed a lookup: not the one with candidates, the cleared name or the named one.
   expect(carried(ask, owed)).toBe(true);
-  expect(ask?.options.language).toBe(await page.evaluate(() => navigator.language));
+  // map.md, "Points of interest need no key": each thing's own name, whatever the device's language
+  // (this file runs on a device set to English).
+  expect(ask?.options.names).toBe("local");
 
   // Answered, they are owed nothing more, whatever was found; none is named.
   await expect.poll(async () => (await savedPlace(page, "quiet"))?.lookUp).toBeUndefined();

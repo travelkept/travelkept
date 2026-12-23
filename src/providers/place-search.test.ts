@@ -13,7 +13,7 @@ import { fakePlaceSearch, photon, type PlaceResult, type PlaceSearch } from "./i
 //
 //   interface SearchOptions {
 //     bias?: { lat: number; lng: number } | undefined; // the point to rank results around
-//     language: string;                                // the device's language, "en-GB", "zh-TW"
+//     names: NameLanguage;                             // which names to give: "local", the place's own
 //   }
 //   interface PlaceResult {
 //     id: string;   // the provider's identifier, naming the provider and the object: "osm:W336641107"
@@ -72,8 +72,8 @@ interface Harness {
   answering(): PlaceSearch;
   /** A search whose service fails. */
   failing(): PlaceSearch;
-  /** The text, bias and language the last search sent. */
-  sent(): { text: string | undefined; bias: { lat: number; lng: number } | undefined; language: string | undefined };
+  /** The text and bias the last search sent, and the names it asked for: Photon's `lang`, or the fake's recorded choice. */
+  sent(): { text: string | undefined; bias: { lat: number; lng: number } | undefined; names: string | undefined };
 }
 
 function photonHarness(): Harness {
@@ -93,7 +93,7 @@ function photonHarness(): Harness {
       return {
         text: last?.searchParams.get("q") ?? undefined,
         bias: lat && lon ? { lat: Number(lat), lng: Number(lon) } : undefined,
-        language: last?.searchParams.get("lang") ?? undefined,
+        names: last?.searchParams.get("lang") ?? undefined,
       };
     },
   };
@@ -114,14 +114,14 @@ function fakeHarness(): Harness {
     },
     sent: () => {
       const call = fake.calls.at(-1);
-      return { text: call?.text, bias: call?.options.bias, language: call?.options.language };
+      return { text: call?.text, bias: call?.options.bias, names: call?.options.names };
     },
   };
 }
 
 describe.each([photonHarness(), fakeHarness()])("PlaceSearch contract: $name", (h) => {
   it("answers with results that each have an identifier, a name, a line and a point", async () => {
-    const results = await h.answering().search("清水寺", { bias: kyoto, language: "en-GB" }, new AbortController().signal);
+    const results = await h.answering().search("清水寺", { bias: kyoto, names: "local" }, new AbortController().signal);
     expect(results.length).toBeGreaterThan(0);
     for (const r of results) {
       expect(r.id).toMatch(/^[a-z]+:\S+$/);
@@ -133,23 +133,24 @@ describe.each([photonHarness(), fakeHarness()])("PlaceSearch contract: $name", (
     expect(results.map((r) => r.id)).toContain("osm:W336641107");
   });
 
-  it("sends the text, the bias and the language", async () => {
-    await h.answering().search("清水寺", { bias: kyoto, language: "fr-CA" }, new AbortController().signal);
+  it("sends the text, the bias and that the place's own names are wanted", async () => {
+    await h.answering().search("清水寺", { bias: kyoto, names: "local" }, new AbortController().signal);
     const sent = h.sent();
     expect(sent.text).toBe("清水寺");
     expect(sent.bias?.lat).toBeCloseTo(kyoto.lat, 4);
     expect(sent.bias?.lng).toBeCloseTo(kyoto.lng, 4);
-    expect(sent.language).toMatch(/^fr/);
+    // Photon's word for the place's own names is lang=default; the fake records the choice as given.
+    expect(sent.names).toBe(h.name === "photon" ? "default" : "local");
   });
 
   it("sends no point when there is no bias", async () => {
-    await h.answering().search("清水寺", { language: "en" }, new AbortController().signal);
+    await h.answering().search("清水寺", { names: "local" }, new AbortController().signal);
     expect(h.sent().bias).toBeUndefined();
   });
 
   it("rejects as aborted when the search is aborted after it was asked", async () => {
     const controller = new AbortController();
-    const asked = h.answering().search("清水寺", { language: "en" }, controller.signal);
+    const asked = h.answering().search("清水寺", { names: "local" }, controller.signal);
     controller.abort();
     await expect(asked).rejects.toMatchObject({ name: "AbortError" });
   });
@@ -157,11 +158,11 @@ describe.each([photonHarness(), fakeHarness()])("PlaceSearch contract: $name", (
   it("rejects as aborted when asked with a signal already aborted", async () => {
     const controller = new AbortController();
     controller.abort();
-    await expect(h.answering().search("清水寺", { language: "en" }, controller.signal)).rejects.toMatchObject({ name: "AbortError" });
+    await expect(h.answering().search("清水寺", { names: "local" }, controller.signal)).rejects.toMatchObject({ name: "AbortError" });
   });
 
   it("rejects when the service fails, not with an empty list", async () => {
-    await expect(h.failing().search("清水寺", { language: "en" }, new AbortController().signal)).rejects.toBeInstanceOf(Error);
+    await expect(h.failing().search("清水寺", { names: "local" }, new AbortController().signal)).rejects.toBeInstanceOf(Error);
   });
 });
 
@@ -170,7 +171,7 @@ describe("photon", () => {
 
   it("reads each feature of Photon's answer as a result", async () => {
     const { fetch } = answering();
-    const results = await photon(fetch).search("清水寺", { bias: kyoto, language: "ja-JP" }, new AbortController().signal);
+    const results = await photon(fetch).search("清水寺", { bias: kyoto, names: "local" }, new AbortController().signal);
 
     expect(results).toHaveLength(3);
     const [first] = results;
@@ -184,7 +185,7 @@ describe("photon", () => {
 
   it("asks Photon's public service, with no key", async () => {
     const { fetch, asked } = answering();
-    await photon(fetch).search("清水寺", { language: "en" }, new AbortController().signal);
+    await photon(fetch).search("清水寺", { names: "local" }, new AbortController().signal);
     expect(asked[0]?.origin).toBe("https://photon.komoot.io");
     expect(asked[0]?.pathname).toBe("/api");
     expect([...(asked[0]?.searchParams.keys() ?? [])].some((k) => /key|token/i.test(k))).toBe(false);
@@ -194,13 +195,13 @@ describe("photon", () => {
   // language; nothing else.
   it("sends nothing but the text, the language, how many to give, and the bias and its reach", async () => {
     const { fetch, asked } = answering();
-    await photon(fetch).search("清水寺", { bias: kyoto, language: "en" }, new AbortController().signal);
+    await photon(fetch).search("清水寺", { bias: kyoto, names: "local" }, new AbortController().signal);
     expect([...new Set(asked[0]?.searchParams.keys())].sort()).toEqual(["lang", "lat", "limit", "lon", "q", "zoom"]);
   });
 
   it("sends no bias and no reach when there is no bias", async () => {
     const { fetch, asked } = answering();
-    await photon(fetch).search("清水寺", { language: "en" }, new AbortController().signal);
+    await photon(fetch).search("清水寺", { names: "local" }, new AbortController().signal);
     expect([...new Set(asked[0]?.searchParams.keys())].sort()).toEqual(["lang", "limit", "q"]);
   });
 
@@ -208,59 +209,69 @@ describe("photon", () => {
   // distance" (about 60 km; Photon's zoom 10), and gives more than is shown so near ones can be lifted.
   it("asks Photon to weigh the bias over about a city's reach, and for more than is shown", async () => {
     const { fetch, asked } = answering();
-    await photon(fetch).search("清水寺", { bias: kyoto, language: "en" }, new AbortController().signal);
+    await photon(fetch).search("清水寺", { bias: kyoto, names: "local" }, new AbortController().signal);
     expect(asked[0]?.searchParams.get("zoom")).toBe("10");
     expect(Number(asked[0]?.searchParams.get("limit"))).toBeGreaterThan(7);
   });
 
   it("sends the text as typed and the bias as lat and lon", async () => {
     const { fetch, asked } = answering();
-    await photon(fetch).search("一蘭 渋谷 & more", { bias: { lat: 35.6595, lng: 139.7005 }, language: "en" }, new AbortController().signal);
+    await photon(fetch).search("一蘭 渋谷 & more", { bias: { lat: 35.6595, lng: 139.7005 }, names: "local" }, new AbortController().signal);
     expect(asked[0]?.searchParams.get("q")).toBe("一蘭 渋谷 & more");
     expect(Number(asked[0]?.searchParams.get("lat"))).toBeCloseTo(35.6595, 4);
     expect(Number(asked[0]?.searchParams.get("lon"))).toBeCloseTo(139.7005, 4);
   });
 
-  // "Names come in the place's own language ... or in English, German or French when the device's
-  // language is one of those (en-GB counts as English) ... The language is always asked for explicitly."
-  it.each([
-    ["en", "en"],
-    ["en-GB", "en"],
-    ["EN-us", "en"],
-    ["de-AT", "de"],
-    ["fr", "fr"],
-    ["fr-CA", "fr"],
-    ["ja-JP", "default"],
-    ["zh-TW", "default"],
-    ["zh-Hant-TW", "default"],
-    ["it", "default"],
-    ["", "default"],
-  ])("asks for names in %j as lang=%s", async (language, lang) => {
+  // "By name": "Names come in the place's own language ... whatever the device's language ... The
+  // search service is always asked for the place's own names explicitly: left out, it answers in
+  // the browser's language preference instead." Photon's word for that is lang=default.
+  it("always asks Photon for the place's own names, as lang=default, sent once", async () => {
     const { fetch, asked } = answering();
-    await photon(fetch).search("清水寺", { language }, new AbortController().signal);
-    expect(asked[0]?.searchParams.getAll("lang")).toEqual([lang]);
+    await photon(fetch).search("清水寺", { bias: kyoto, names: "local" }, new AbortController().signal);
+    await photon(fetch).search("Kiyomizu", { names: "local" }, new AbortController().signal);
+    expect(asked.map((u) => u.searchParams.getAll("lang"))).toEqual([["default"], ["default"]]);
+  });
+
+  it("reads the place's own names from a constructed answer for the Palace Museum in Beijing, not its English one", async () => {
+    const body = readFileSync(new URL("../../tests/fixtures/place-search/constructed-photon-gugong.json", import.meta.url), "utf8");
+    const { fetch } = recordingFetch(() => new Response(body, { status: 200, headers: { "content-type": "application/json" } }));
+    const [first] = await photon(fetch).search("故宫", { bias: { lat: 39.916, lng: 116.397 }, names: "local" }, new AbortController().signal);
+    expect(first).toMatchObject({ id: "osm:W9000000020", name: "故宫博物院" });
+    expect(first?.line).toContain("北京市");
+    expect(first?.line).toContain("中国");
+    expect(JSON.stringify(first)).not.toMatch(/Palace Museum|Beijing|China/);
+  });
+
+  it("reads the place's own names from a constructed answer for Kyoto Station", async () => {
+    const body = readFileSync(new URL("../../tests/fixtures/place-search/constructed-photon-kyoto-station.json", import.meta.url), "utf8");
+    const { fetch } = recordingFetch(() => new Response(body, { status: 200, headers: { "content-type": "application/json" } }));
+    const [first] = await photon(fetch).search("京都駅", { bias: kyoto, names: "local" }, new AbortController().signal);
+    expect(first).toMatchObject({ name: "京都駅" });
+    expect(first?.line).toContain("京都市");
+    expect(first?.line).toContain("日本");
+    expect(JSON.stringify(first)).not.toMatch(/Kyoto Station|Japan/);
   });
 
   it("rejects when Photon refuses the request", async () => {
     const { fetch } = recordingFetch(() => new Response('{"message":"language is not supported"}', { status: 400 }));
-    await expect(photon(fetch).search("清水寺", { language: "en" }, new AbortController().signal)).rejects.toBeInstanceOf(Error);
+    await expect(photon(fetch).search("清水寺", { names: "local" }, new AbortController().signal)).rejects.toBeInstanceOf(Error);
   });
 });
 
 describe("fakePlaceSearch", () => {
   it("finds nothing until told what to answer", async () => {
-    expect(await fakePlaceSearch().search("清水寺", { language: "en" }, new AbortController().signal)).toEqual([]);
+    expect(await fakePlaceSearch().search("清水寺", { names: "local" }, new AbortController().signal)).toEqual([]);
   });
 
   it("answers what it was last told, and records every search", async () => {
     const fake = fakePlaceSearch([kiyomizu]);
     const signal = new AbortController().signal;
-    expect(await fake.search("清水", { language: "en" }, signal)).toEqual([kiyomizu]);
+    expect(await fake.search("清水", { names: "local" }, signal)).toEqual([kiyomizu]);
     fake.answer([]);
-    expect(await fake.search("Nowhere", { bias: kyoto, language: "de" }, signal)).toEqual([]);
+    expect(await fake.search("Nowhere", { bias: kyoto, names: "local" }, signal)).toEqual([]);
     expect(fake.calls).toEqual([
-      { text: "清水", options: { language: "en" } },
-      { text: "Nowhere", options: { bias: kyoto, language: "de" } },
+      { text: "清水", options: { names: "local" } },
+      { text: "Nowhere", options: { bias: kyoto, names: "local" } },
     ]);
   });
 
@@ -270,8 +281,8 @@ describe("fakePlaceSearch", () => {
     const osaka = { ...kiyomizu, id: "osm:W741754884", line: "清水坂筋線, 大阪市, 日本" };
     fake.answerFor("清水", [osaka], 50);
     const order: string[] = [];
-    const older = fake.search("清水", { language: "en" }, signal).then((r) => { order.push("older"); return r; });
-    const newer = fake.search("清水寺", { language: "en" }, signal).then((r) => { order.push("newer"); return r; });
+    const older = fake.search("清水", { names: "local" }, signal).then((r) => { order.push("older"); return r; });
+    const newer = fake.search("清水寺", { names: "local" }, signal).then((r) => { order.push("newer"); return r; });
     expect(await older).toEqual([osaka]);
     expect(await newer).toEqual([kiyomizu]);
     expect(order).toEqual(["newer", "older"]);
@@ -281,7 +292,7 @@ describe("fakePlaceSearch", () => {
     const fake = fakePlaceSearch([kiyomizu]);
     fake.answerFor("清水", [kiyomizu], 1000);
     const controller = new AbortController();
-    const asked = fake.search("清水", { language: "en" }, controller.signal);
+    const asked = fake.search("清水", { names: "local" }, controller.signal);
     controller.abort();
     await expect(asked).rejects.toMatchObject({ name: "AbortError" });
   });
@@ -290,9 +301,9 @@ describe("fakePlaceSearch", () => {
     const fake = fakePlaceSearch([kiyomizu]);
     const signal = new AbortController().signal;
     fake.fail(new Error("down (test)"));
-    await expect(fake.search("清水寺", { language: "en" }, signal)).rejects.toThrow("down (test)");
+    await expect(fake.search("清水寺", { names: "local" }, signal)).rejects.toThrow("down (test)");
     fake.fail(undefined);
-    expect(await fake.search("清水寺", { language: "en" }, signal)).toEqual([kiyomizu]);
+    expect(await fake.search("清水寺", { names: "local" }, signal)).toEqual([kiyomizu]);
   });
 });
 
@@ -314,14 +325,14 @@ describe.each([
   },
 ])("$name gives up on a service that does not answer", ({ make }) => {
   it("rejects once the time is up, with an error that is not an abort", async () => {
-    const asked = make().search("清水寺", { language: "en" }, new AbortController().signal);
+    const asked = make().search("清水寺", { names: "local" }, new AbortController().signal);
     await expect(asked).rejects.toThrow(/did not answer/);
     await expect(asked).rejects.not.toMatchObject({ name: "AbortError" });
   });
 
   it("still rejects as aborted when the caller aborts first", async () => {
     const controller = new AbortController();
-    const asked = make().search("清水寺", { language: "en" }, controller.signal);
+    const asked = make().search("清水寺", { names: "local" }, controller.signal);
     controller.abort();
     await expect(asked).rejects.toMatchObject({ name: "AbortError" });
   });

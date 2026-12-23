@@ -109,7 +109,10 @@ point with an address is the fallback, not the goal.
   belong to one visit, so walking around one temple for an hour gives one visit, and coming back
   to the hotel in the evening gives another. Grouping chains from photo to photo, among photos
   placed from their own coordinates with a time from the photo, so a visit can cover a large
-  site and a photo without coordinates taken in between does not split it. All photos of a visit share one place, and the to-do list asks about the
+  site and a photo without coordinates taken in between does not split it. Photos placed from
+  location history form visits the same way, and their visit also ends where the history or the
+  trip says the user went somewhere else ([location-history.md](location-history.md), "What the
+  app does"). All photos of a visit share one place, and the to-do list asks about the
   visit once, not about each photo.
 - **Near an existing place:** if any photo of a visit is within a short walking distance of a
   place already in the trip, the visit's log points at that place. Two visits to the same hotel
@@ -144,8 +147,11 @@ point with an address is the fallback, not the goal.
     list to be named, looked up again by the app, named by typing or asked about with an assistant ("Dealing with
     the to-do list"). Points of interest are thin in some regions, mainland China among them, so
     this is common there.
-  - Names are in the device's language when the data has a name in it and the service offers that
-    language, otherwise the place's own name ([map.md](map.md), "Points of interest need no key").
+  - Names are the place's own, as on the signs there, whatever the device's language
+    ([map.md](map.md), "By name", "Points of interest need no key"). A name already on a place is
+    never changed by this, and candidates kept on an unnamed place by a lookup made before names
+    were the place's own (in English, say) stay as they are until the place is named, since "Look
+    up again" does not ask about a place with candidates.
   - Each ask is given up on after about 8 seconds, as any ask of a service is, since the summary
     waits for it; the places left are owed a lookup, which the to-do list makes with a longer
     wait ([map.md](map.md), "A service that does not answer").
@@ -172,7 +178,10 @@ point with an address is the fallback, not the goal.
   in the log. Only photos placed from their own coordinates and whose time came from the photo
   count for this, so a log whose time is in doubt never takes others in (the user's
   decision, December 2026: on a trip to Shanghai, visits to one bar half an hour apart, and
-  several to the Bund, with nothing elsewhere in between, had been separate logs).
+  several to the Bund, with nothing elsewhere in between, had been separate logs). For photos
+  placed from location history, a stay of the history elsewhere also counts as going somewhere
+  else, though it vouches for nothing ([location-history.md](location-history.md), "What the app
+  does").
   - A visit's day is the local date of its first photo, and a log's day here is the local date of
     its earliest photo that counts, each read in its own zone ([timeline.md](timeline.md),
     "Days"). A log with no such photo, such as one whose only photo has a time from the file,
@@ -417,9 +426,12 @@ offered everywhere.
   choice never undoes an earlier decision ([concepts.md](../concepts.md), "Invariants").
   Regrouping only chains again; it estimates nothing. Each row has "Give it a place", which offers
   the trip's places that have a log, nearest in time first, and "Pick a point on the map", picked as
-  in "Add a place" ([map.md](map.md), "Adding a place on the map"); on a phone the list hides while
-  the point is picked. Choosing saves at once: the log is at that place, its "no place" reason
-  clears, and it vouches for the place at its own time in later imports. A picked point is a new
+  in "Add a place" ([map.md](map.md), "Adding a place on the map"), the pin showing the tapped point
+  until "Use this point" ([map.md](map.md), "Picking a point"); on a phone the list hides while
+  the point is picked. Choosing a place offered, or "Use this point" or "Use this place" after a tap, saves at once: the log is at that place, its "no place" reason
+  clears, and it vouches for the place at its own time in later imports. A picked point within a few
+  meters of one of the trip's places that has a log is that place, as in the edit form's Move
+  ([timeline.md](timeline.md), "Editing a log"); any other picked point is a new
   place with no name, so its row moves to "Name places" ("No nearby place found"), and the to-do
   count stays the same until it is named; a log with its own title leaves the list instead, as it
   needs no place named ("Name places").

@@ -59,7 +59,7 @@ export interface ImportResult {
 
 // TODO: first guesses, to tune on a real trip (spec/open-questions.md, "Close enough").
 /** Consecutive photos this close in place and time are one visit; the gap is also how close a visit must be to join a log at its place. */
-const VISIT_STEP_METERS = 50;
+export const VISIT_STEP_METERS = 50;
 const VISIT_GAP_MS = 30 * 60_000;
 /** A visit with a photo this close to an existing place is at that place. */
 const NEARBY_METERS = 100;
@@ -241,16 +241,25 @@ export class Plan {
     this.takenIds = new Set(before.logs.map((l) => l.id));
   }
 
-  /** The existing place nearest to any of `photos`, if within a short walk, else a new inferred one. */
-  placeNear(photos: Shot[]): Place {
-    const located = photos.flatMap((p) => (p.coords.kind === "present" ? [p.coords] : []));
+  /**
+   * The place nearest to any of `points` within a short walk, among the trip's and those this pass
+   * has made so far, if there is one. It makes none.
+   */
+  nearby(points: readonly { lat: number; lng: number }[]): Place | undefined {
     let best: { place: Place; meters: number } | undefined;
     for (const place of this.places) {
-      const meters = Math.min(...located.map((c) => distanceMeters(c.lat, c.lng, place.lat, place.lng)));
+      const meters = Math.min(...points.map((c) => distanceMeters(c.lat, c.lng, place.lat, place.lng)));
       if (meters > NEARBY_METERS) continue;
       if (!best || meters < best.meters || (meters === best.meters && place.id < best.place.id)) best = { place, meters };
     }
-    if (best) return best.place;
+    return best?.place;
+  }
+
+  /** The existing place nearest to any of `photos`, if within a short walk, else a new inferred one. */
+  placeNear(photos: Shot[]): Place {
+    const located = photos.flatMap((p) => (p.coords.kind === "present" ? [p.coords] : []));
+    const near = this.nearby(located);
+    if (near) return near;
     const [first] = located;
     const [head] = photos;
     if (!first || !head) throw new Error("a new place needs a photo with coordinates");
@@ -270,9 +279,17 @@ export class Plan {
    * nearest in time takes the visit, the earlier on a tie: logs are never merged with each other.
    * `standIns` are photos of the trip given a point for this pass only, as location history gives
    * them: they vouch as photos with coordinates would, so a visit joins the log an earlier one of
-   * them just started.
+   * them just started. `elsewhere` also rules a photo of a log out when it says the user went
+   * somewhere else between that photo and the visit, which `stops` cannot: location history's
+   * stays vouch for no place of the trip.
    */
-  joinableLog(visit: Shot[], placeId: PlaceId, stops: Stops, standIns: readonly Shot[] = []): LogId | undefined {
+  joinableLog(
+    visit: Shot[],
+    placeId: PlaceId,
+    stops: Stops,
+    standIns: readonly Shot[] = [],
+    elsewhere: (from: Shot, to: Shot, placeId: PlaceId) => boolean = () => false,
+  ): LogId | undefined {
     const [first, last] = [visit[0], visit.at(-1)];
     if (!first || !last) return undefined;
     const start = first.time.instant;
@@ -295,7 +312,7 @@ export class Plan {
       const logFirst = earliest.get(log.id);
       const sameDay = logFirst !== undefined && localDate(logFirst.time) === visitDay;
       if (apart > VISIT_GAP_MS && !sameDay) continue;
-      if (t < start ? stops.elsewhereBetween(t, start, placeId) : t > end && stops.elsewhereBetween(end, t, placeId)) continue;
+      if (t < start ? stops.elsewhereBetween(t, start, placeId) || elsewhere(p, first, placeId) : t > end && (stops.elsewhereBetween(end, t, placeId) || elsewhere(last, p, placeId))) continue;
       if (!best || apart < best.apart || (apart === best.apart && byTime(log, best.log) < 0)) best = { log, apart };
     }
     return best?.log.id;

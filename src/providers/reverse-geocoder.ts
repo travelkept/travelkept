@@ -3,12 +3,13 @@
  * lies at a point picked on the map. One role behind one interface: Photon's /reverse is the real
  * one, the fake stands in for it in the end-to-end tests, and the same contract tests run on both.
  */
+import type { NameLanguage } from "../domain";
 import { giveUpAfter, SERVICE_TIMEOUT_MS } from "./give-up";
-import { askPhoton, photonLanguage, toResult, type PlaceResult } from "./place-search";
+import { askPhoton, PHOTON_LANG, toResult, type PlaceResult } from "./place-search";
 
 export interface ReverseOptions {
-  /** The device's language, as a locale such as "en-GB" or "zh-TW". */
-  language: string;
+  /** Which names to give. */
+  names: NameLanguage;
 }
 
 export interface ReverseGeocoder {
@@ -37,7 +38,7 @@ const named = (feature: unknown) => {
 };
 
 /**
- * Photon's /reverse (photon.komoot.io), which needs no key. Sends only the point, the language,
+ * Photon's /reverse (photon.komoot.io), which needs no key. Sends only the point, the language asked for,
  * how far to look and how many to give (spec/features/map.md, "What is sent"). `send` is the
  * browser's fetch, given so tests can answer for it.
  */
@@ -47,7 +48,7 @@ export function photonReverse(send: typeof globalThis.fetch = fetch, timeoutMs =
       const url = new URL(PHOTON_REVERSE);
       url.searchParams.set("lat", String(point.lat));
       url.searchParams.set("lon", String(point.lng));
-      url.searchParams.set("lang", photonLanguage(options.language));
+      url.searchParams.set("lang", PHOTON_LANG[options.names]);
       url.searchParams.set("radius", String(RADIUS_KM));
       url.searchParams.set("limit", String(LIMIT));
       // The first named feature that reads as a place: one with a name but no usable point is passed over too.

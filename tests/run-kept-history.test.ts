@@ -108,7 +108,7 @@ function asking() {
   };
   return { poi, asked };
 }
-const naming = () => ({ pointsOfInterest: asking().poi, isOnline: () => true, language: "en-GB" });
+const naming = () => ({ pointsOfInterest: asking().poi, isOnline: () => true, names: "local" as const });
 
 /** A valid SHA-256 shape for a short name: its letters' codes in hexadecimal, padded with zeros. */
 const hexOf = (name: string) => Array.from({ length: name.length }, (_, i) => name.charCodeAt(i).toString(16)).join("").padEnd(64, "0");
@@ -152,7 +152,7 @@ ${pts}
 
 async function importPhotos(store: TripStore, contents: TripContents, byName: Record<string, PhotoReading>, keptHistory: Kept, pointsOfInterest: PointsOfInterest = asking().poi) {
   const { files, readPhoto } = photoFiles(byName);
-  return runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest, isOnline: () => true, language: "en-GB", keptHistory });
+  return runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest, isOnline: () => true, names: "local" as const, keptHistory });
 }
 async function importHistory(store: TripStore, contents: TripContents, file: File) {
   const keptHistory = await store.keptHistory(tripId);
@@ -187,6 +187,20 @@ describe("runImport placing from the kept location history", () => {
     expect(where(outcome.contents, "c").place).toMatchObject(shrine);
     // R6: "N earlier photos placed by estimate" stays the neighbours' count.
     expect(outcome.summary).toMatchObject({ fromHistory: 1, fromHistoryEarlier: 1, estimatedEarlier: 0, toPlace: 0 });
+  });
+
+  // location-history.md, "What the app does": a stay elsewhere between two photos ends their visit,
+  // and "What is kept": later imports place by the same rules.
+  it("puts photos at one place before and after a kept stay elsewhere into two logs at that place", async () => {
+    const stays = [{ start: T(11, 55), end: T(12, 2), ...shrine }, { start: T(12, 5), end: T(12, 10), ...lake }, { start: T(12, 13), end: T(12, 20), ...shrine }];
+    const { store } = await storeWith(hotelDay, { days: oneDay, history: { stays, points: [] } });
+
+    const outcome = await importPhotos(store, hotelDay, { "noon.jpg": noCoords("n", 12), "quarter.jpg": noCoords("q", 12, 15) }, await store.keptHistory(tripId));
+
+    const logOf = (hash: string) => outcome.contents.photos.find((p) => p.contentHash === hexOf(hash))?.logId;
+    expect(where(outcome.contents, "n")).toMatchObject({ estimated: "history", place: shrine });
+    expect(where(outcome.contents, "q")).toMatchObject({ estimated: "history", place: { id: where(outcome.contents, "n").place?.id } });
+    expect(logOf("n")).not.toBe(logOf("q"));
   });
 
   it("places from the kept history only after the photos' neighbours", async () => {
@@ -366,7 +380,7 @@ describe("runHistoryImport keeping the trip's part of the file", () => {
     const file = new File([timeline], "Timeline.json", { type: "application/json" });
 
     const outcome = await runHistoryImport(file, {
-      contents: withWaiting, store, now: 1_000, pointsOfInterest: poi, isOnline: () => true, language: "en-GB", keptHistory: await store.keptHistory(tripId),
+      contents: withWaiting, store, now: 1_000, pointsOfInterest: poi, isOnline: () => true, names: "local" as const, keptHistory: await store.keptHistory(tripId),
     });
 
     // The stay at the shrine made a new place, and the lookup found it a candidate.
