@@ -38,9 +38,12 @@ On a phone:
   its last photo, or a time the user set alone, as "Logs in the timeline" says; an end on a later date is marked
   "+1", "+2", and the log stays in the day of its own time), date shift and photo count over it. A log without photos is a plain card with the same text.
 - Each day starts with a divider in the row: a thin line and a heading with the day number and
-  date ("Days"). The divider does the job a day heading does in a list. While an expanded group's
-  stops are in the middle of the row, the heading of their day stays at the row's left edge and
-  carries the group's name ("A group in the timeline", "Expanding").
+  date ("Days"). The divider does the job a day heading does in a list. The heading stays at the
+  row's left edge while its day's cards scroll by, and the next day's heading takes its place when
+  that day starts, as a desktop's headings stay in view (the user's decision, December 2026: the
+  day in view is always shown, and the heading does not jump when a group is expanded). While an
+  expanded group's stops are in the middle of the row, the heading carries the group's name ("A
+  group in the timeline", "The expanded group's name").
 - Opening a log raises a sheet from the bottom. A strip of map stays above it, showing the log's
   place. The sheet holds the cover photo large, every photo of the log (the one shown large has its
   own time beside its position, "12:15 · 2 / 4"), the time with its date
@@ -188,7 +191,8 @@ bare trip. The demo's list has the same step (["Read-only view"](#read-only-view
   desktop, and nothing else (the user's decision, December 2026: the day's first place was
   usually the hotel or breakfast, and often only coordinates, so it said little about the day).
   An expanded group's name follows it only while the group's stops are in view ("A group in the
-  timeline", "Expanding").
+  timeline", "The expanded group's name"). On a phone and on a desktop the heading of the day in
+  view stays in view ("Layout").
 - Logs always stay in time order. A new day starts when the local date moves forward, that is
   after a local midnight. Each log's date is read in its own zone.
 - Days are numbered from Day 1, the date of the trip's first log, and the number counts calendar
@@ -683,7 +687,7 @@ which logs are its stops, is in [concepts.md](../concepts.md), "Group".
   arrangements; it is not saved.
 - **The expanded group's name** (the user's decision, December 2026) sits by the day heading,
   not under the stops. On a phone, while the card nearest the middle of the row is the group's
-  card or one of its stops, the heading of that day stays at the row's left edge and reads
+  card or one of its stops, the heading of that day, which stays at the row's left edge, reads
   "● Day 5 Wed 16 Dec · 故宫博物院 ◂ ⋯": the same height and font as any day heading, the
   name in the heading's font at weight 600, then the chevron that pulls the stops back and the
   group's "⋯" menu, each a small icon with a touch target of 44 px. When the middle of the row
