@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { PhotoLocations } from "../platform";
-import { cardTimeRange, countsForNaming, placeChoices, placesOwedLookup, placesToLookUpAgain, timeline, type Log, type LogId, type Photo, type PhotoId, type Place, type PlaceChoice, type PlaceId, type ToFindRow, type TodoReason, type TripContents } from "../domain";
+import { cardTimeRange, countsForNaming, estimateRowPlaceToName, placeChoices, placesOwedLookup, placesToLookUpAgain, timeline, type Log, type LogId, type Photo, type PhotoId, type Place, type PlaceChoice, type PlaceId, type ToFindRow, type TodoReason, type TripContents } from "../domain";
 import type { CameraRow } from "./camera-rows";
 import { dayColor, formatDate, formatTime, formatTimes, plural } from "./format";
 import { gapHint, gapOptions } from "./gap-options";
@@ -208,6 +208,11 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
   );
   const placeById = useMemo(() => new Map(places.map((p) => [p.id, p])), [places]);
   const toNameIds = useMemo(() => new Set(toName.map((p) => p.id)), [toName]);
+  // The trip as the domain's naming rules ask for it; the list holds its photos by log.
+  const listed = useMemo(
+    () => ({ places: [...places], logs, photos: logs.flatMap((l) => (photos[l.id] ?? []).map(() => ({ logId: l.id }))) }),
+    [places, logs, photos],
+  );
   const cameraPhotoIds = useMemo(() => new Set(cameraRows.flatMap((r) => r.photos.map((p) => p.id))), [cameraRows]);
   const left = todoLeft(logs, photos, toNameIds, cameraPhotoIds);
   // One row per place, with the photos of every log at it and its first visit's day and time.
@@ -306,6 +311,7 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
                   // Only this group's reason: each group answers why the row is in it, and a log on
                   // the list for two reasons already shows in both groups.
                   const reasons = key === "estimated" ? estimateLines(shown, own.length, placeName(place)) : why(key, own, locations);
+                  const naming = key === "estimated" ? estimateRowPlaceToName(listed, log.id) : undefined;
                   return (
                     <li key={log.id} className="todo-row">
                       {photosOf(shown, titleOf(log, place), `Day ${String(day)} · ${date}`)}
@@ -318,6 +324,7 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
                         {reasons.map((line) => (
                           <span key={line} className="todo-why">{line}</span>
                         ))}
+                        {naming && <span className="todo-why">{nameStateWords(naming, lookup)}</span>}
                         {showOver(`${key}:${log.id}`, log.id, titleOf(log, place), place !== undefined)}
                       </span>
                       {actions && (
@@ -332,7 +339,14 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
                             </>
                           )}
                           {key === "estimated" && (
-                            <button type="button" className="primary" disabled={actions.waiting} onClick={() => { actions.onConfirmEstimates(log.id); }}>{`Confirm ${placeName(place)}`}</button>
+                            <>
+                              {naming && <CandidateChips candidates={naming.candidates ?? []} disabled={actions.waiting} onChoose={(providerId) => { actions.onNameFromCandidate(naming.id, providerId); }} />}
+                              {/* The link and Confirm move as a pair, as the link and "Type a name" do on "Name places". */}
+                              <span className="todo-actions-pair">
+                                {naming && <OpenInMaps point={naming} className="secondary" />}
+                                <button type="button" className="primary" disabled={actions.waiting} onClick={() => { actions.onConfirmEstimates(log.id); }}>{`Confirm ${placeName(place)}`}</button>
+                              </span>
+                            </>
                           )}
                         </span>
                       )}

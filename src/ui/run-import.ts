@@ -218,14 +218,13 @@ export async function nameAndSave(
   saved: TripContents,
   deps: NamingDeps & { store: TripStore },
   unknown: TripFile["unknown"],
-  only?: ReadonlySet<PlaceId>,
 ): Promise<{ contents: TripContents; naming: NamingOutcome }> {
-  const { contents: named, naming } = await nameNewPlaces(before, saved, deps, only);
+  const { contents: named, naming } = await nameNewPlaces(before, saved, deps);
   if (named === saved) return { contents: saved, naming };
   try {
     await deps.store.save({ contents: named, unknown });
   } catch (error) {
-    const made = placesMadeBy(before, saved).filter((p) => only === undefined || only.has(p.id));
+    const made = placesMadeBy(before, saved);
     return { contents: saved, naming: { named: 0, ...leftToName(saved, made), saveError: error } };
   }
   return { contents: named, naming };
@@ -246,11 +245,11 @@ export function whyStopped(error: unknown): { busy: "busy" | "timeout" } | { err
  * Asks for points of interest near the places the import made, up to 5 to an ask, in time order,
  * and stops at the first ask that fails, since the next would most likely fail too. Offline nothing
  * is asked. Only places the import made are asked about, so a place the user named is never
- * renamed; `only` narrows them further, to the ones worth a lookup. A place that was not asked
+ * renamed. A place that was not asked
  * about is saved as owed a lookup, which the open trip makes later ("Looking up names").
  */
-async function nameNewPlaces(before: TripContents, after: TripContents, deps: NamingDeps, only?: ReadonlySet<PlaceId>): Promise<{ contents: TripContents; naming: NamingOutcome }> {
-  const made = placesMadeBy(before, after).filter((p) => only === undefined || only.has(p.id));
+async function nameNewPlaces(before: TripContents, after: TripContents, deps: NamingDeps): Promise<{ contents: TripContents; naming: NamingOutcome }> {
+  const made = placesMadeBy(before, after);
   if (made.length === 0) return { contents: after, naming: { named: 0, toName: 0 } };
   if (!deps.isOnline()) {
     const owed = withOwed(after, made.map((p) => p.id));
@@ -282,11 +281,11 @@ async function nameNewPlaces(before: TripContents, after: TripContents, deps: Na
 }
 
 /**
- * `after` with the places made since `before` marked as owed a lookup, those in `only` when given:
- * the places the import is about to ask about.
+ * `after` with the places made since `before` marked as owed a lookup: the places the import is
+ * about to ask about.
  */
-export function markOwed(before: TripContents, after: TripContents, only?: ReadonlySet<PlaceId>): TripContents {
-  return withOwed(after, placesMadeBy(before, after).filter((p) => only === undefined || only.has(p.id)).map((p) => p.id));
+export function markOwed(before: TripContents, after: TripContents): TripContents {
+  return withOwed(after, placesMadeBy(before, after).map((p) => p.id));
 }
 
 /** The trip with the places `ids` that still have no name marked as owed a lookup. */

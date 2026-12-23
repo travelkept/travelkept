@@ -53,13 +53,21 @@ again (the user's decision, December 2026).
   coordinates do. A visit joins the log already at its place when the user went nowhere else in
   between, by the same rule as an import's visits, and never a log the user wrote; otherwise it
   starts a log of its own.
-- New places made from a stay are named from points of interest as an import names its new places
-  ([photo-import.md](photo-import.md), "Otherwise a new place"): for now only with candidates to
-  choose from, as the app names no place on its own; offline or when the lookup fails,
-  the result says so as an import's summary does. A new place made from a point while moving is
-  not looked up: it stays unnamed and shows its coordinates, since a point on a railway would
-  take the name of whatever is beside it (the user's decision, December 2026), unless the user
-  asks with "Look up again" on the to-do list ([photo-import.md](photo-import.md), "Name places").
+- New places, made from a stay or from a point while moving, are named from points of interest as
+  an import names its new places ([photo-import.md](photo-import.md), "Otherwise a new place"):
+  for now only with candidates to choose from, as the app names no place on its own; offline or
+  when the lookup fails, the place is owed a lookup and the result says so, as an import's
+  summary does ([photo-import.md](photo-import.md), "Looking up names").
+  - A place made from a point while moving was at first not looked up (the user's decision,
+    December 2026): while the app named a place after one close candidate on its own, a point on a
+    railway would have taken the name of whatever was beside it. Since the app only offers
+    candidates and the user chooses ([photo-import.md](photo-import.md), "Placing photos"), that
+    risk is gone, and such a place left without a name showed only its coordinates, on a row
+    with nothing to choose from (the user's decision, December 2026, after a trip to Beijing whose
+    photos in the Forbidden City were placed from points while moving and listed only as "Confirm
+    39.915, 116.393"). So it is looked up like any new place. One made before this change carries
+    no lookup mark and is asked about only with "Look up again"
+    ([photo-import.md](photo-import.md), "Name places").
 - Rows of photos with no place that the history emptied go; a row it placed only some photos of
   keeps the rest, its time following its earliest remaining photo, and they are chained again by
   the trip's gap ([photo-import.md](photo-import.md), "Photos that cannot be placed"). A photo
@@ -75,7 +83,8 @@ When the import ends, a sheet like a photo import's summary opens:
   says you were"), "N estimated" ("Placed where the adjacent photos were", as in an import's
   summary) when the first step placed any, and "N still without a place" ("Please check the to-do
   list for more details"), each shown only when not zero, and the naming of new places in the same
-  words as an import's summary;
+  words as an import's summary, counting every new place it made, from a stay or a point while
+  moving;
 - "No photo in this trip is waiting for a place." when there was nothing to place, whatever the
   file holds;
 - "Your location history has nothing between 20 Oct and 24 Oct." when the file holds no position

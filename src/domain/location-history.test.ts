@@ -17,7 +17,6 @@ import { correctClock, placeFromHistory, type HistoryPoint, type HistoryStay, ty
 //     contents: TripContents;
 //     summary: { fromHistory; estimated; stillUnplaced; nothingToPlace; outsideSpan };
 //     span?: { first: LocalTime; last: LocalTime };
-//     fromStay: PlaceId[];   // new places made from stays, to be named from points of interest
 //   }
 //
 // Results are compared by structure (which photos share a log, places, marks), not by the
@@ -356,7 +355,6 @@ describe("placeFromHistory: which photos", () => {
     const result = run(trip(), history([stay(T(11), T(13), shrine)]));
     expect(result.summary).toEqual({ fromHistory: 0, estimated: 0, stillUnplaced: 0, nothingToPlace: true, outsideSpan: false });
     expect(result.contents).toEqual(trip());
-    expect(result.fromStay).toEqual([]);
   });
 
   it("counts the photos placed from history, and those it could have placed but did not", () => {
@@ -383,23 +381,20 @@ describe("placeFromHistory: places and logs", () => {
     expectAt(c, "u1", north(300));
   });
 
-  // "New places made from a stay are named from points of interest ...; a new place made from a
-  // point while moving is not looked up"
-  it("tells the new places made from stays, to be named, from those made from points while moving", () => {
+  // "New places, made from a stay or from a point while moving, are named from points of interest
+  // as an import names its new places": both are new, unnamed, inferred places alike.
+  it("makes a new unnamed place from a stay and from a point while moving alike", () => {
     const result = run(
       trip(row("a", ["u1", T(12)]), row("b", ["u2", T(16)])),
       history([stay(T(11), T(13), shrine)], [point(T(15, 50), lake), point(T(16, 10), lake)]),
     );
-    const fromStay = placeOf(result.contents, "u1")?.id;
-    const fromPoint = placeOf(result.contents, "u2")?.id;
-    expect(fromStay).toBeDefined();
-    expect(fromPoint).toBeDefined();
-    expect(result.fromStay).toEqual([fromStay]);
-  });
-
-  it("names no place it reused as made from a stay", () => {
-    const result = run(trip(row("row", ["u1", T(14)])), history([stay(T(13), T(15), north(60))]));
-    expect(result.fromStay).toEqual([]);
+    const fromStay = placeOf(result.contents, "u1");
+    const fromPoint = placeOf(result.contents, "u2");
+    expect(fromStay).toMatchObject({ source: "inferred", tripId });
+    expect(fromPoint).toMatchObject({ source: "inferred", tripId });
+    expect(fromStay?.name).toBeUndefined();
+    expect(fromPoint?.name).toBeUndefined();
+    expect(fromStay?.id).not.toBe(fromPoint?.id);
   });
 
   // "Photos placed close together in place and time form a visit, as photos with coordinates do."

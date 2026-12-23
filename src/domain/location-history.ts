@@ -4,7 +4,6 @@
  * the positions mean for the photos. Nothing of the history is kept: only the places it gave photos.
  */
 import { byShotTime, estimateFromNeighbours, Plan, visits, type Shot, type TripContents } from "./import";
-import type { PhotoId, PlaceId } from "./model";
 import type { LocalTime } from "./time";
 
 /** A stay at a point from `start` to `end`, both included; instants in epoch milliseconds. */
@@ -45,8 +44,6 @@ export interface HistoryPlacement {
   };
   /** The trip's earliest and latest moment, from its logs and photos, without the margin. */
   span?: { first: LocalTime; last: LocalTime };
-  /** The new places made from a stay, in the order made: the ones to name from points of interest. */
-  fromStay: PlaceId[];
 }
 
 // TODO: first guesses, to tune on a real trip (spec/open-questions.md, "Close enough").
@@ -55,7 +52,7 @@ const MARGIN_MS = 6 * 60 * 60_000;
 /** Recorded positions further apart than this say nothing of where the user was between them. */
 const MAX_GAP_MS = 2 * 60 * 60_000;
 
-type Spot = { lat: number; lng: number; from: "stay" | "point" };
+type Spot = { lat: number; lng: number };
 
 /**
  * Places the photos an import may place again that are still without a place
@@ -85,7 +82,6 @@ export function placeFromHistory(contents: TripContents, history: LocationHistor
 
   // Photos with a position become stand-ins with coordinates, so the import's visit rules apply to them as they are.
   const located: Shot[] = [];
-  const origin = new Map<PhotoId, Spot["from"]>();
   const unlocated: Shot[] = [];
   for (const p of left) {
     const spot = where.at(p.time.instant);
@@ -94,21 +90,9 @@ export function placeFromHistory(contents: TripContents, history: LocationHistor
       continue;
     }
     located.push({ ...p, coords: { kind: "present", lat: spot.lat, lng: spot.lng } });
-    origin.set(p.id, spot.from);
   }
 
-  const known = new Set(contents.places.map((p) => p.id));
-  const fromStay: PlaceId[] = [];
-  const decided = new Set<PlaceId>();
-  const placed = visits(located).map((visit) => {
-    const placeId = plan.placeNear(visit).id;
-    // A place is made by the first visit that needs it, at that visit's first point.
-    if (!known.has(placeId) && !decided.has(placeId)) {
-      decided.add(placeId);
-      if (visit[0] && origin.get(visit[0].id) === "stay") fromStay.push(placeId);
-    }
-    return { visit, placeId };
-  });
+  const placed = visits(located).map((visit) => ({ visit, placeId: plan.placeNear(visit).id }));
   const stops = plan.stops(placed);
   for (const { visit, placeId } of placed) {
     const logId = plan.joinableLog(visit, placeId, stops) ?? plan.newLog(visit, { placeId });
@@ -121,7 +105,6 @@ export function placeFromHistory(contents: TripContents, history: LocationHistor
     contents: plan.result(),
     summary: { fromHistory: located.length, estimated, stillUnplaced: unlocated.length, nothingToPlace: candidates.length === 0, outsideSpan },
     ...(span && { span }),
-    fromStay,
   };
 }
 
@@ -168,7 +151,7 @@ class Where {
     // to start (stays are in start order, so the first of equal starts is kept).
     let stay: HistoryStay | undefined;
     for (const s of this.stays) if (s.start <= instant && instant <= s.end && (!stay || s.start > stay.start)) stay = s;
-    if (stay) return { lat: stay.lat, lng: stay.lng, from: "stay" };
+    if (stay) return { lat: stay.lat, lng: stay.lng };
 
     // The recorded positions just before and just after: the last at or before, the first at or after.
     let lo = 0;
@@ -181,14 +164,14 @@ class Where {
     const after = this.points[lo];
     const atOrBefore = after?.instant === instant ? lastAt(this.points, lo, instant) : this.points[lo - 1];
     if (!after || !atOrBefore || after.instant - atOrBefore.instant > MAX_GAP_MS) return undefined;
-    if (atOrBefore.instant === after.instant) return { lat: atOrBefore.lat, lng: atOrBefore.lng, from: "point" };
+    if (atOrBefore.instant === after.instant) return { lat: atOrBefore.lat, lng: atOrBefore.lng };
     const share = (instant - atOrBefore.instant) / (after.instant - atOrBefore.instant);
     // Across the antimeridian the short way round, not through zero.
     let dLng = after.lng - atOrBefore.lng;
     if (dLng > 180) dLng -= 360;
     if (dLng < -180) dLng += 360;
     const lng = atOrBefore.lng + dLng * share;
-    return { lat: atOrBefore.lat + (after.lat - atOrBefore.lat) * share, lng: lng > 180 ? lng - 360 : lng < -180 ? lng + 360 : lng, from: "point" };
+    return { lat: atOrBefore.lat + (after.lat - atOrBefore.lat) * share, lng: lng > 180 ? lng - 360 : lng < -180 ? lng + 360 : lng };
   }
 }
 
