@@ -295,7 +295,8 @@ export async function savedTrip(page: Page): Promise<Saved> {
       return all;
     };
     const top = await navigator.storage.getDirectory();
-    const tripIds = await names(top);
+    // A name starting with a dot, as the kept location history's ".history", is never a trip.
+    const tripIds = (await names(top)).filter((name) => !name.startsWith("."));
     const [id] = tripIds;
     if (id === undefined) return { tripIds, text: "", photos: {} };
     const folder = await top.getDirectoryHandle(id);
@@ -332,13 +333,14 @@ export async function savedTrip(page: Page): Promise<Saved> {
   return { tripIds: raw.tripIds, tripJson: JSON.parse(raw.text) as TripJson, photos: raw.photos };
 }
 
-/** The folders at the top of the app's storage, read straight from the browser. */
+/** The trips' folders at the top of the app's storage, read straight from the browser. */
 export async function storedTripIds(page: Page): Promise<string[]> {
   return page.evaluate(async () => {
     const top = (await navigator.storage.getDirectory()) as FileSystemDirectoryHandle & { keys(): AsyncIterable<string> };
     const all: string[] = [];
     for await (const name of top.keys()) all.push(name);
-    return all;
+    // A name starting with a dot, as the kept location history's ".history", is never a trip.
+    return all.filter((name) => !name.startsWith("."));
   });
 }
 

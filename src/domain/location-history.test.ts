@@ -495,7 +495,7 @@ describe("placeFromHistory: places and logs", () => {
     expectUnplaced(third, "u2");
   });
 
-  // "Keeps only what it uses ... The history itself is not stored in the trip."
+  // "In the trip itself it keeps only what it uses ... The history is never written to trip.json."
   it("stores nothing of the history but the places it gave photos", () => {
     const unused = { lat: 35.4321, lng: 135.9876 };
     const result = run(trip(row("row", ["u1", T(12)])), history([stay(T(11), T(13), shrine), stay(T(15), T(16), unused)], [point(T(14), unused), point(T(17), unused)]));
@@ -547,7 +547,7 @@ describe("placeFromHistory properties", () => {
   const points = fc.array(fc.tuple(fc.integer({ min: -60, max: 12 * 60 }), spot).map(([m, p]) => point(T(9, 30) + m * MINUTE, p)), { maxLength: 12 });
   const tripOf = (ps: [string, number][]) => trip(...ps.map(([id, instant]) => row(`row-${id}`, [id, instant])));
 
-  // "importing twice changes nothing": the history is not kept, so it can be imported again.
+  // "importing twice changes nothing": the same file can be imported again.
   it("changes nothing when the same history is imported again", () => {
     fc.assert(
       fc.property(photos, stays, points, (ps, ss, pts) => {

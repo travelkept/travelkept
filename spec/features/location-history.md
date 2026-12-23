@@ -113,7 +113,7 @@ photos imported later can be placed from it (the user's decision, December 2026)
   history" saying "Location history kept on this device for 12–19 Dec. Photos you import into
   this trip later are placed from it. It stays on this device: it is not in the trip's file, not
   synced to Drive and not shared.", with "Forget it" and "Keep it". The days read "12–19 Dec",
-  "28 Dec – 3 Jan", "28 Dec 2026 – 2 Jan 2027" across years, "12 Dec" for one day, and several
+  "28 Nov – 3 Dec", "28 Dec 2026 – 2 Jan 2027" across years, "12 Dec" for one day, and several
   ranges are listed "1–3 Dec, 9–12 Dec". Neither the item nor the result's line is offered in the
   read-only view or the demo, where nothing is kept.
 - **Forget it** removes the kept part from this device at once; the trip is unchanged, and photos
