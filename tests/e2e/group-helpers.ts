@@ -191,7 +191,32 @@ export const groupsShape = async (page: Page) => (await savedGroups(page)).map((
 export const groupCards = (page: Page) => page.locator("[data-group-id]");
 export const groupCard = (page: Page, name: string) => groupCards(page).filter({ hasText: name });
 export const showStops = (card: Locator) => card.getByRole("button", { name: /^Show \d+ stops$/ });
-export const hideStops = (where: Page | Locator) => where.getByRole("button", { name: "Hide stops", exact: true });
+/**
+ * A group card's chevron while expanded. Given the page, only the cards' chevrons count: the day
+ * heading's (headingChevron) is another button with the same name.
+ */
+export const hideStops = (where: Page | Locator) =>
+  ("goto" in where ? groupCards(where) : where).getByRole("button", { name: "Hide stops", exact: true });
+// The day headings (spec/features/timeline.md, "Days", "The expanded group's name"). A day heading
+// is the element around its `[data-day]` ("Day N"), which reads "Day 5 Wed 16 Dec". While an
+// expanded group's stops are in view it gets the group's chevron ("Hide stops") and "⋯" ("More for
+// <name>", none in the read-only view and the demo), outside any group's card: on a phone in the
+// heading itself, "Day 5 Wed 16 Dec · <name>"; on a desktop in a second line under it, "<name> ·
+// 11:18–13:27".
+
+/** Day N's heading. */
+export const dayHeading = (page: Page, n: number) =>
+  page.locator("[data-day]").filter({ hasText: new RegExp(`^Day ${String(n)}$`) }).locator("xpath=..");
+const outsideCards = (page: Page) => page.locator(":not([data-group-id] *):not([data-log-id] *)");
+/** The expanded group's chevron by the day heading, not on its card. */
+export const headingChevron = (page: Page) => page.getByRole("button", { name: "Hide stops", exact: true }).and(outsideCards(page));
+/** The group's "⋯" by the day heading, not on its card. */
+export const headingMore = (page: Page, name: string) => page.getByRole("button", { name: `More for ${name}`, exact: true }).and(outsideCards(page));
+/** On a phone, the day heading carrying the group's name: around the heading's chevron, holding its "Day N". */
+export const phoneGroupHeading = (page: Page) => headingChevron(page).locator("xpath=ancestor::*[.//*[@data-day]][1]");
+/** On a desktop, the second line under the day heading: around the heading's chevron, holding the group's name. */
+export const secondLine = (page: Page, name: string) => headingChevron(page).locator(`xpath=ancestor::*[contains(normalize-space(.), ${JSON.stringify(name)})][1]`);
+
 /** The card's "⋯" button, whose menu holds Rename and Ungroup. */
 export const moreButton = (card: Locator) => card.getByRole("button", { name: /^More for / });
 const menuEntry = (page: Page, name: string) => page.getByRole("menuitem", { name, exact: true }).or(page.getByRole("button", { name, exact: true }));

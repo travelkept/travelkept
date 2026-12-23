@@ -135,7 +135,7 @@ async function expectNotOffered(control: Locator, what: string): Promise<void> {
     .toBe(true);
 }
 
-/** The day heading's line beside "Day N": its date and, when it has one, its first place. */
+/** Day N's heading: its number and date, and nothing else (spec/features/timeline.md, "Days"). */
 const dayHead = (page: Page, n: number) => page.locator("[data-day]").filter({ hasText: new RegExp(`^Day ${String(n)}$`) }).locator("xpath=..");
 /** The photo tiles of a to-do row; a blank tile holds no image. */
 const tiles = (row: Locator) => row.locator(".todo-tile");
@@ -225,9 +225,9 @@ test("adds a place a search does not find without a point: a card with no pin, o
     await logSheet.getByRole("button", { name: "Close", exact: true }).click();
     await expect(logSheet).toHaveCount(0);
   }
-  // A day heading's places do not count a place to find: Day 1 starts at the station; Day 3 has
-  // only the bamboo shop to find.
-  await expect(dayHead(page, 1)).toContainText("Arashiyama Station");
+  // A day heading names no place at all ("Days"), neither the station Day 1 starts at nor a place
+  // to find such as Day 3's bamboo shop.
+  await expect(dayHead(page, 1)).not.toContainText("Arashiyama Station");
   await expect(dayHead(page, 3)).not.toContainText("Bamboo shop");
   await expect(dayHead(page, 2)).not.toContainText(/Tofu stall|kissa master/i);
 

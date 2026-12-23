@@ -1,7 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 import { contextMenus, gestureHere, press, watchContextMenus } from "./delete-helpers";
 import { onPhone, openTodo } from "./edit-helpers";
-import { anyViewer, closeViewer, groupCard, hideStops, largePhoto, moreButton, openGroup, showStops, viewerCount } from "./group-helpers";
+import {
+  anyViewer, closeViewer, dayHeading, groupCard, headingChevron, hideStops, largePhoto, moreButton, openGroup, phoneGroupHeading, secondLine, showStops, viewerCount,
+} from "./group-helpers";
 import { allCheckboxes, mergeButton, shot } from "./merge-helpers";
 import { namePlaces } from "./poi-helpers";
 
@@ -31,6 +33,23 @@ test("the demo's group shows collapsed, expands to its stops and collapses", asy
   await expect(stop(page, "Tōdai-ji Nandaimon")).toBeHidden();
 });
 
+// "The expanded group's name": "In the read-only view and the demo neither has a '⋯'"; the chevron
+// by the heading still collapses the group, as expanding works as usual.
+test("the demo's expanded group is named by its day heading with a chevron and no ⋯", async ({ page }) => {
+  await page.goto("/?demo");
+  await expect(dayHeading(page, 1)).toHaveText(/^\s*Day 1\s*Tue 20 Oct\s*$/);
+  await showStops(todaiji(page)).click();
+  await expect(stop(page, "Tōdai-ji Nandaimon")).toBeVisible();
+  if (onPhone()) await stop(page, "Tōdai-ji Great Buddha Hall").evaluate((el) => { el.scrollIntoView({ inline: "center", block: "nearest" }); });
+  else await stop(page, "Tōdai-ji Nandaimon").scrollIntoViewIfNeeded();
+  const label = onPhone() ? phoneGroupHeading(page) : secondLine(page, "Tōdai-ji");
+  await expect(label).toBeVisible();
+  await expect(label).toHaveText(onPhone() ? /^\s*Day 1\s*Tue 20 Oct\s*·\s*Tōdai-ji[\s◂◀]*$/ : /^\s*Tōdai-ji · 11:00–\d\d:\d\d[\s▴▲]*$/);
+  await expect(page.getByRole("button", { name: /^More for / })).toHaveCount(0);
+  await headingChevron(page).click();
+  await expect(stop(page, "Tōdai-ji Nandaimon")).toBeHidden();
+  await expect(headingChevron(page).filter({ visible: true })).toHaveCount(0);
+});
 
 test("a long press or right click on the demo's group starts no choosing and offers no Group", async ({ page }) => {
   await page.goto("/?demo");

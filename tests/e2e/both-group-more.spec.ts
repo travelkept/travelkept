@@ -328,14 +328,16 @@ const pointing = (button: Locator) =>
   });
 
 // "On a phone ... it points right ('▸'): its stops slide out to the right of the card in the same
-// row ..., and the chevron, now '◂', pulls them back. On a desktop it is '▸', and '▾' while
-// expanded, with the stops indented under the card". Where the group's name sits is not checked.
+// row ..., and the chevron, now '◂', pulls them back. On a desktop it points down ('▾') on the
+// card's title row, and up ('▴') while expanded, with the stops indented under the card". Where the
+// group's name sits is in both-group-heading.spec.ts.
 test("the chevron and where the stops show: to the right in the phone's row, indented below on a desktop", async ({ page }) => {
   await openGroupTrip(page, beijingTrip([palaceGroup]));
   const card = palace(page);
-  await expect.poll(() => pointing(showStops(card))).toBe("right");
+  const collapsed = onPhone() ? "right" : "down";
+  await expect.poll(() => pointing(showStops(card))).toBe(collapsed);
   await showStops(card).click();
-  await expect.poll(() => pointing(hideStops(card))).toBe(onPhone() ? "left" : "down");
+  await expect.poll(() => pointing(hideStops(card))).toBe(onPhone() ? "left" : "up");
 
   const stops = ["a", "hall", "c", "tea", "shop", "d"];
   const [cardBox, gateBox, ...stopBoxes] = await boxesNow(card, logById(page, "gate"), ...stops.map((id) => logById(page, id)));
@@ -353,7 +355,7 @@ test("the chevron and where the stops show: to the right in the phone's row, ind
     previous = box;
   }
   await hideStops(card).click();
-  await expect.poll(() => pointing(showStops(card))).toBe("right");
+  await expect.poll(() => pointing(showStops(card))).toBe(collapsed);
 });
 
 // "Stops behave as any log's card does: on a phone tapping one opens its sheet, ... and each can be
