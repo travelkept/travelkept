@@ -283,14 +283,18 @@ describe("runImport placing from the kept location history", () => {
     expect(outcome.naming.toName).toBe(1);
   });
 
-  it("does not look up a new place made from a point while moving, nor leave it owed a lookup", async () => {
+  // location-history.md, "What is kept": "the same ... naming (every new place looked up, from a
+  // stay or a point while moving)".
+  it("looks up a new place made from a point while moving once, as any new place", async () => {
     const { store } = await storeWith(hotelDay, passingShrine);
     const { poi, asked } = asking();
 
     const outcome = await importPhotos(store, hotelDay, { "noon.jpg": noCoords("n", 12) }, await store.keptHistory(tripId), poi);
 
-    expect(asked.filter((p) => near(p, shrine))).toEqual([]);
+    expect(asked.filter((p) => near(p, shrine))).toHaveLength(1);
+    // Answered, so no longer owed a lookup.
     expect(placeAt(outcome.contents, shrine)?.lookUp).toBeUndefined();
+    expect(outcome.naming.toName).toBe(1);
   });
 
   it("changes nothing when the same photos are imported again", async () => {

@@ -1,8 +1,8 @@
 /**
  * Importing a location history into a trip, from reading the file to saving (spec/features/
- * location-history.md): the photos still without a place are placed, then the new places made from
- * stays are named as an import names its own. The file's part covering the trip's days is then kept
- * on the device for later photo imports.
+ * location-history.md): the photos still without a place are placed, then the new places are named
+ * as an import names its own. The file's part covering the trip's days is then kept on the device
+ * for later photo imports.
  */
 import { keepHistory, placeFromHistory, type HistoryPlacement, type KeptHistory, type LocationHistory, type TripContents } from "../domain";
 import { readLocationHistory } from "../providers";
@@ -34,11 +34,7 @@ export interface HistoryDeps extends NamingDeps {
   keptHistory?: KeptRead | undefined;
 }
 
-/**
- * A file that cannot be read throws before anything is saved, so the trip stays as it was. Only
- * places made from a stay are looked up: a point on a railway would take the name of whatever is
- * beside it (spec/features/location-history.md, "What the app does").
- */
+/** A file that cannot be read throws before anything is saved, so the trip stays as it was. */
 export async function runHistoryImport(file: File, deps: HistoryDeps): Promise<HistoryOutcome> {
   const { contents, store } = deps;
   const history = readLocationHistory(await file.text());
@@ -48,11 +44,10 @@ export async function runHistoryImport(file: File, deps: HistoryDeps): Promise<H
   let naming: NamingOutcome = { named: 0, toName: 0 };
   if (summary.fromHistory + summary.estimated > 0) {
     const unknown = deps.unknown ?? new Map<string, never>();
-    // Only the places made from a stay are asked about, so only they are saved owed a lookup.
-    const stays = new Set(placement.fromStay);
-    const marked = markOwed(contents, placement.contents, stays);
+    // Saved owed a lookup first, so they stay owed if their names are never saved.
+    const marked = markOwed(contents, placement.contents);
     await store.save({ contents: marked, unknown });
-    ({ contents: saved, naming } = await nameAndSave(contents, marked, { ...deps, store }, unknown, stays));
+    ({ contents: saved, naming } = await nameAndSave(contents, marked, { ...deps, store }, unknown));
   }
   // Last, after the trip and its names, so a failure to keep costs nothing that was placed.
   return { summary, span, naming, contents: saved, ...(await keep(saved, history, deps)) };

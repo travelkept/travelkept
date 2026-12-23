@@ -2,15 +2,17 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { logById } from "./card-helpers";
 import { backToTrip, editTrip, estimatedPlace, noPlace, openEditTrip, openTodo, saved, shot, todoButton, todoHeading, utc, type EditTrip } from "./edit-helpers";
 import { createTrip, expectAddingWaits, fixturePaths, holdReads, importFiles, installReadGate, releaseReads, savedTrip, spots } from "./import-helpers";
-import { lookAgainNow, statusLine } from "./poi-helpers";
+import { lookAgainNow, placeRows, poiAsks, poiFromStart, setPoi, statusLine, type Candidate } from "./poi-helpers";
 import { dragMap, expectInView, goOffline, inView, isPhone, makeCurrent, openStoredTrip, pin, settledCentre, type StoredTrip } from "./map-helpers";
 
 // Importing location history to place photos still without a place: spec/features/location-history.md,
 // "What the user does" (the three entry points, none in the demo, waiting while work runs, a
 // picker showing every file), "What the app does" (neighbours first, then the history; which
-// photos; new places from stays named, from moving points not; nothing of the history in trip.json),
+// photos; new places, from stays and from points while moving alike, looked up for names;
+// nothing of the history in trip.json),
 // "The result", "Marks" and "Files read"; spec/features/photo-import.md, "After import" (the
-// summary offering it, the "No place" group offering it, the "Estimated place" row's wording).
+// summary offering it, the "No place" group offering it, the "Estimated place" row's wording and
+// its naming, "Naming from the row"; "Looking up names").
 // The rules with many cases are in src/domain/location-history.test.ts and
 // src/providers/location-history.test.ts. What is kept on the device for later photo imports
 // ("What is kept") is in tests/e2e/both-kept-history.spec.ts.
@@ -32,7 +34,8 @@ import { dragMap, expectInView, goOffline, inView, isPhone, makeCurrent, openSto
 //   with "Placed where your history says you were", "N estimated" with "Placed where the adjacent
 //   photos were", "N still without a place" with "Please check the to-do list for more details",
 //   each only when not zero; the naming lines of an import's summary ("1 place to name · 1
-//   photo"); "No photo in this trip is waiting for a place."; "Your location
+//   photo"), counting every new place, from a stay or a point while moving; "No photo in this
+//   trip is waiting for a place."; "Your location
 //   history has nothing between 1 Oct and 2 Oct."; and the buttons "Open to-do list (N)", when
 //   the list has anything on it, and "Close";
 // - a file it cannot read shows an error with a "View details" button;
@@ -229,6 +232,10 @@ interface FakePointsOfInterest {
 type FakeWindow = Window & { pointsOfInterest?: FakePointsOfInterest };
 const poiCalls = (page: Page) =>
   page.evaluate(() => JSON.parse(JSON.stringify((window as FakeWindow).pointsOfInterest?.calls ?? [])) as FakePointsOfInterest["calls"]);
+const near = (a: { lat: number; lng: number }, b: { lat: number; lng: number }) => Math.abs(a.lat - b.lat) < 1e-4 && Math.abs(a.lng - b.lng) < 1e-4;
+/** How many times the asks from the `from`th on carried a point at `spot`. */
+const asksAt = (calls: { points: { lat: number; lng: number }[] }[], from: number, spot: { lat: number; lng: number }) =>
+  calls.slice(from).flatMap((c) => c.points).filter((p) => near(p, spot)).length;
 
 // ---- The main flow: the trip menu, a GPX track, the result, the marks ----
 
@@ -262,6 +269,9 @@ test("imports a GPX track from the trip menu, placing the photos without a place
   await expect(dialog).toContainText("Placed where your history says you were");
   await expect(dialog).toContainText("1 still without a place");
   await expect(dialog).toContainText("Please check the to-do list for more details");
+  // "the naming of new places ..., counting every new place it made, from a stay or a point while
+  // moving": the burst's place, made from points while moving, is left to name.
+  await expect(dialog).toContainText("1 place to name · 2 photos");
   // Nothing placed from the photos around them, so no "estimated" line.
   await expect(dialog).not.toContainText(/\d+ estimated/);
   await expect(dialog).not.toContainText("Placed where the adjacent photos were");
@@ -303,8 +313,8 @@ test("imports a GPX track from the trip menu, placing the photos without a place
   const text = JSON.stringify(tripJson);
   expect(text).not.toContain(String(unusedPoint.lat));
   expect(text).not.toContain(String(unusedPoint.lng));
-  // A place made from a point while moving is not looked up.
-  expect((await poiCalls(page)).length).toBe(poiBefore);
+  // A place made from a point while moving is looked up like any new place ("What the app does").
+  expect(asksAt(await poiCalls(page), poiBefore, spotE), "the burst's place is asked about once").toBe(1);
 
   // The to-do list: the burst under "Estimated place", in words saying how; the 20:00 photo under "No place".
   await openTodo(page);
@@ -417,7 +427,7 @@ test("puts the photos of a burst at one place into two logs when the history say
   await shot(page, "location-history-stay-split-todo.png");
 });
 
-test("imports a Google Maps Timeline export, offering points of interest for the places made from stays", async ({ page }) => {
+test("imports a Google Maps Timeline export, offering points of interest for the places made from stays and from points while moving", async ({ page }) => {
   await fixtureTrip(page);
   const poiBefore = (await poiCalls(page)).length;
   await page.evaluate(() => {
@@ -430,24 +440,23 @@ test("imports a Google Maps Timeline export, offering points of interest for the
   await expect(dialog).toBeVisible({ timeout: 30_000 });
   await expect(dialog).toContainText("3 placed from location history");
   await expect(dialog).not.toContainText("still without a place");
-  await expect(dialog).toContainText("1 place to name · 1 photo");
+  // Both new places, the stay's at spot F and the path's at spot E, are left to name.
+  await expect(dialog).toContainText("2 places to name · 3 photos");
   await expect(dialog).not.toContainText("Named");
   await dialog.getByRole("button", { name: "Close", exact: true }).click();
 
-  // Only the place made from the stay at spot F was looked up, not the one on the path at spot E.
-  const calls = (await poiCalls(page)).slice(poiBefore);
-  expect(calls).toHaveLength(1);
-  expect(calls[0]?.points).toHaveLength(1);
-  expect(calls[0]?.points[0]?.lat).toBeCloseTo(spotF.lat, 4);
-  expect(calls[0]?.points[0]?.lng).toBeCloseTo(spotF.lng, 4);
+  // Both were looked up, each once: the place made from the stay at spot F and the one on the path at spot E.
+  const calls = await poiCalls(page);
+  expect(asksAt(calls, poiBefore, spotF), "the stay's place asked about once").toBe(1);
+  expect(asksAt(calls, poiBefore, spotE), "the path's place asked about once").toBe(1);
   // Named as an import names its places: by each place's own name (spec/features/map.md, "By name").
-  expect(calls[0]?.options.names).toBe("local");
+  for (const call of calls.slice(poiBefore)) expect(call.options.names).toBe("local");
   await expect(card(page, "20:00").filter({ hasText: unnamed(spotF) })).toHaveCount(1);
   await expect(card(page, "15:00 – 15:04")).toContainText(unnamed(spotE));
 
   // Offered, not taken: tapping it names the place.
   await openTodo(page);
-  await page.getByRole("button", { name: "Riverside Park · Park · 12 m", exact: true }).click();
+  await placeRows(page).filter({ hasText: "20:00" }).getByRole("button", { name: "Riverside Park · Park · 12 m", exact: true }).click();
   await backToTrip(page);
   await expect(card(page, "20:00").filter({ hasText: "Riverside Park" })).toHaveCount(1);
 });
@@ -468,10 +477,9 @@ test("offline, says the new places were left unnamed", async ({ page, context })
 });
 
 // "... when the lookup fails, the result says so as an import's summary does" (photo-import.md,
-// "After import": a busy service is "a line, not an error"); "Looking up names": the places "a
-// location history import made and could not ask about" are owed a lookup, "a point made from
-// location history while moving" is not.
-test("when the points-of-interest service is busy, says so in a line, not an error, the stay's place owed a lookup and the moving point's not", async ({ page }) => {
+// "After import": a busy service is "a line, not an error"); "Looking up names": "A new place a
+// location history import made, from a stay or a point while moving, is owed one as an import's is".
+test("when the points-of-interest service is busy, says so in a line, not an error, both new places owed a lookup", async ({ page }) => {
   await fixtureTrip(page);
   await page.evaluate(() => {
     (window as FakeWindow).pointsOfInterest?.fail(Object.assign(new Error("Overpass is busy"), { name: "BusyError" }));
@@ -493,23 +501,22 @@ test("when the points-of-interest service is busy, says so in a line, not an err
   const places = (await savedTrip(page)).tripJson.places as { lat: number; lng: number; name?: string; lookUp?: boolean }[];
   const at = (spot: { lat: number; lng: number }) => places.find((p) => Math.abs(p.lat - spot.lat) < 1e-4 && Math.abs(p.lng - spot.lng) < 1e-4);
   expect(at(spotF)?.lookUp).toBe(true);
-  expect(at(spotE)).toBeDefined();
-  expect(at(spotE)?.lookUp).toBeUndefined();
+  expect(at(spotE)?.lookUp).toBe(true);
 
-  // The trip opens again, the service no longer busy: only the stay's place is asked about.
+  // The trip opens again, the service no longer busy: both places are asked about, in one ask.
   await page.reload();
   await expect(card(page, "20:00").first()).toBeVisible();
   await expect.poll(async () => (await poiCalls(page)).length).toBe(1);
   const [ask] = await poiCalls(page);
-  expect(ask?.points).toHaveLength(1);
-  expect(ask?.points[0]?.lat).toBeCloseTo(spotF.lat, 4);
-  expect(ask?.points[0]?.lng).toBeCloseTo(spotF.lng, 4);
+  expect(ask?.points).toHaveLength(2);
+  expect(asksAt(await poiCalls(page), 0, spotF)).toBe(1);
+  expect(asksAt(await poiCalls(page), 0, spotE)).toBe(1);
 });
 
 // photo-import.md, "Looking up names", "When it looks": "while the trip is open and places to look
 // up are left after a lookup that was busy ..., again after 1 minute"; a location history
 // import's ask is such a lookup. "One status line": the busy line, counting down.
-test("when the points-of-interest service was busy, the to-do list shows the busy countdown and asks again about the stay's place after a minute", async ({ page }) => {
+test("when the points-of-interest service was busy, the to-do list shows the busy countdown and asks again about the new places after a minute", async ({ page }) => {
   await page.clock.install();
   await fixtureTrip(page);
   await page.evaluate(() => {
@@ -535,9 +542,10 @@ test("when the points-of-interest service was busy, the to-do list shows the bus
   await page.clock.fastForward(5_000);
   await expect.poll(async () => (await poiCalls(page)).length, { message: "asked again a minute after the busy lookup" }).toBe(asked + 1);
   const ask = (await poiCalls(page))[asked];
-  expect(ask?.points).toHaveLength(1);
-  expect(ask?.points[0]?.lat).toBeCloseTo(spotF.lat, 4);
-  expect(ask?.points[0]?.lng).toBeCloseTo(spotF.lng, 4);
+  // The stay's place at spot F and the path's at spot E.
+  expect(ask?.points).toHaveLength(2);
+  expect(ask?.points.some((p) => near(p, spotF))).toBe(true);
+  expect(ask?.points.some((p) => near(p, spotE))).toBe(true);
 });
 
 // photo-import.md, "Otherwise a new place": several points of interest leave the place to name,
@@ -571,11 +579,151 @@ test("when several points of interest are near a stay, says how many places are 
   await expect(openListButton(dialog)).toBeVisible();
   await shot(page, "location-history-to-name.png");
   await openListButton(dialog).click();
-  // Its row offers the candidates, beside the trip's other places with no name.
+  // Its row offers the candidates, beside the trip's other places with no name; its estimated
+  // row offers them too ("Naming from the row"), so only the "Name places" rows are counted.
   await expect(page.getByRole("heading", { name: /^Name places · \d+$/ })).toBeVisible();
-  const row = page.locator(".todo-row").filter({ hasText: "Riverside Park" });
+  const row = placeRows(page).filter({ hasText: "Riverside Park" });
   await expect(row).toHaveCount(1);
   await expect(row).toContainText("Several places nearby");
+});
+
+// ---- Places made from points while moving, named from their "Estimated place" rows ----
+
+const riversidePark: Candidate = { name: "Riverside Park", tag: "leisure=park", distanceMeters: 12, providerId: "osm:W9001" };
+const riversideCafe: Candidate = { name: "Riverside Café", tag: "amenity=cafe", distanceMeters: 22, providerId: "osm:N9002" };
+const historyRow = (page: Page) => estimatedPlace(page).getByRole("listitem").filter({ hasText: "from your location history" });
+const candidateButtons = (where: Locator) => where.getByRole("button", { name: / · \d+ m$/ });
+const openInMaps = (where: Locator) => where.getByRole("link", { name: "Open in maps", exact: true });
+/** Google Maps at a point outside mainland China, as "Open in maps" opens it in a browser. */
+const googleHref = (p: { lat: number; lng: number }) => `https://www.google.com/maps/search/?api=1&query=${p.lat.toFixed(6)},${p.lng.toFixed(6)}`;
+
+// location-history.md, "What the app does": "New places, made from a stay or from a point while
+// moving, are named from points of interest as an import names its new places"; "The result":
+// the naming lines count every new place. photo-import.md, "Estimated place", "Naming from the
+// row" and "Naming and confirming are separate".
+test("a track placing photos from points while moving looks up their new place, whose Estimated place row offers the candidates; naming there keeps the estimate until confirmed", async ({ page }) => {
+  await fixtureTrip(page);
+  const poiBefore = (await poiCalls(page)).length;
+  await setPoi(page, { otherwise: [riversidePark, riversideCafe] });
+
+  await importFromMenu(page, gpxFile());
+
+  const dialog = result(page);
+  await expect(dialog).toBeVisible({ timeout: 30_000 });
+  await expect(dialog).toContainText("2 placed from location history");
+  await expect(dialog).toContainText("1 place to name · 2 photos");
+  expect(asksAt(await poiCalls(page), poiBefore, spotE), "the burst's place is asked about once").toBe(1);
+  await openListButton(dialog).click();
+
+  // The burst's row: its place's state, the candidates, "Open in maps", then "Confirm <coordinates>".
+  const row = historyRow(page);
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText(`2 of 2 photos placed at ${unnamed(spotE)} from your location history.`);
+  await expect(row).toContainText("Several places nearby");
+  await expect(candidateButtons(row)).toHaveText(["Riverside Park · Park · 12 m", "Riverside Café · Café · 22 m"]);
+  await expect(openInMaps(row)).toHaveAttribute("href", googleHref(spotE));
+  await expect(row.getByRole("button", { name: `Confirm ${unnamed(spotE)}`, exact: true })).toBeVisible();
+  // The place's "Name places" row is there too, with the same candidates.
+  const placeRow = placeRows(page).filter({ hasText: "15:00" });
+  await expect(placeRow).toHaveCount(1);
+  await expect(candidateButtons(placeRow)).toHaveCount(2);
+  await row.scrollIntoViewIfNeeded();
+  await shot(page, "location-history-estimated-candidates.png");
+
+  await row.getByRole("button", { name: "Riverside Park · Park · 12 m", exact: true }).click();
+
+  // Named: its "Name places" row goes; the estimated row stays, saying the name, with Confirm alone.
+  await expect(placeRows(page).filter({ hasText: "15:00" })).toHaveCount(0);
+  await expect(row).toContainText("2 of 2 photos placed at Riverside Park from your location history.");
+  await expect(row.getByRole("button", { name: "Confirm Riverside Park", exact: true })).toBeVisible();
+  await expect(candidateButtons(row)).toHaveCount(0);
+  await expect(openInMaps(row)).toHaveCount(0);
+  await row.scrollIntoViewIfNeeded();
+  await shot(page, "location-history-estimated-named.png");
+  const burstPhotos = async () => (await savedTrip(page)).tripJson.photos.filter((p) => p.time.instant === iso("15:00") || p.time.instant === iso("15:04"));
+  await expect.poll(async () => {
+    const { tripJson } = await savedTrip(page);
+    const logId = (await burstPhotos())[0]?.logId;
+    const placeId = tripJson.logs.find((l) => l.id === logId)?.placeId;
+    return tripJson.places.find((p) => p.id === placeId)?.name;
+  }).toBe("Riverside Park");
+  expect((await burstPhotos()).map((p) => p.estimated), "still estimated").toEqual(["history", "history"]);
+
+  // Confirming clears the estimate: the row goes.
+  await row.getByRole("button", { name: "Confirm Riverside Park", exact: true }).click();
+  await expect(historyRow(page)).toHaveCount(0);
+  await expect.poll(async () => (await burstPhotos()).map((p) => p.estimated)).toEqual([undefined, undefined]);
+});
+
+// photo-import.md, "Looking up names": "A new place a location history import made, from a stay or a
+// point while moving, is owed one as an import's is"; the mark is saved, and the place is looked up
+// when the trip next opens online; its "Estimated place" row then offers what was found.
+test("offline, the place made from points while moving is owed a lookup, asked about when the trip next opens online, and its Estimated place row then offers the candidates", async ({ page, context }) => {
+  await fixtureTrip(page);
+  await goOffline(page, context);
+
+  await importFromMenu(page, gpxFile());
+
+  const dialog = result(page);
+  await expect(dialog).toBeVisible({ timeout: 30_000 });
+  await expect(dialog).toContainText("2 placed from location history");
+  await expect(dialog).toContainText("You were offline, so new places were left unnamed");
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  await expect.poll(async () => {
+    const places = (await savedTrip(page)).tripJson.places as { lat: number; lng: number; lookUp?: boolean }[];
+    return places.find((p) => near(p, spotE))?.lookUp;
+  }, { message: "the burst's place is owed a lookup" }).toBe(true);
+
+  // The trip opens again, online, in a new page: the place is asked about as it opens.
+  const address = page.url();
+  await page.close();
+  await context.setOffline(false);
+  const again = await context.newPage();
+  await poiFromStart(again, { otherwise: [riversidePark, riversideCafe] });
+  await again.goto(address);
+  await expect(card(again, "15:00 – 15:04")).toBeVisible();
+  await expect.poll(async () => asksAt(await poiAsks(again), 0, spotE), { message: "asked about once as the trip opens" }).toBe(1);
+
+  await openTodo(again);
+  const row = historyRow(again);
+  await expect(candidateButtons(row)).toHaveCount(2);
+  await expect(row).toContainText("Several places nearby");
+  await expect(openInMaps(row)).toBeVisible();
+});
+
+// "What the app does": a place made from a point while moving that a later stay's visit joins, in
+// the same import, is one new place, looked up once.
+test("a place made from points while moving that a later stay joins is looked up once", async ({ page }) => {
+  await fixtureTrip(page);
+  const poiBefore = (await poiCalls(page)).length;
+  // Moving through spot E around the burst, then a stay at spot E around the 20:00 photo.
+  const pathThenStay = JSON.stringify({
+    semanticSegments: [
+      {
+        startTime: local("14:45"),
+        endTime: local("15:15"),
+        timelinePath: [
+          { point: `${String(spotE.lat)}°, ${String(spotE.lng)}°`, time: local("14:55") },
+          { point: `${String(spotE.lat)}°, ${String(spotE.lng)}°`, time: local("15:08") },
+        ],
+      },
+      {
+        startTime: local("19:30"),
+        endTime: local("20:30"),
+        visit: { topCandidate: { placeLocation: { latLng: `${String(spotE.lat)}°, ${String(spotE.lng)}°` } } },
+      },
+    ],
+  });
+
+  await importFromMenu(page, timelineFile(pathThenStay));
+
+  const dialog = result(page);
+  await expect(dialog).toBeVisible({ timeout: 30_000 });
+  await expect(dialog).toContainText("3 placed from location history");
+  await expect(dialog).toContainText("1 place to name · 3 photos");
+  const places = (await savedTrip(page)).tripJson.places as { lat: number; lng: number }[];
+  expect(places.filter((p) => near(p, spotE)), "one place at spot E").toHaveLength(1);
+  expect(asksAt(await poiCalls(page), poiBefore, spotE), "asked about once").toBe(1);
 });
 
 // ---- The other entry points ----

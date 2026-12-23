@@ -194,7 +194,7 @@ export async function runImport(files: File[], deps: ImportDeps): Promise<Import
   const unknown = deps.unknown ?? new Map<string, never>();
   // The places it will ask about are saved owed a lookup, so they stay owed if their names are
   // never saved; the naming save clears the marks of the places answered.
-  const marked = markOwed(contents, placement.contents, placement.lookUp);
+  const marked = markOwed(contents, placement.contents);
   await store.save({ contents: marked, unknown });
 
   const outcome = (namingOutcome: NamingOutcome, saved: TripContents): ImportOutcome => {
@@ -215,17 +215,16 @@ export async function runImport(files: File[], deps: ImportDeps): Promise<Import
 
   // Names are what the app learns afterwards and saves as a second change, so an import cut short
   // while they are looked up is kept, its places unnamed.
-  const { contents: named, naming } = await nameAndSave(contents, marked, deps, unknown, placement.lookUp);
+  const { contents: named, naming } = await nameAndSave(contents, marked, deps, unknown);
   return outcome(naming, named);
 }
 
 /**
  * After the import has placed what it can from coordinates and neighbours, places what is still
  * without a place from the kept location history (spec/features/location-history.md, "What is
- * kept"). `lookUp` holds the new places to name: the import's own and those made from a stay, not
- * those made from a point while moving.
+ * kept"). Every new place it makes is named as the import's own are.
  */
-function placeFromKept(before: TripContents, result: ImportResult, { keptHistory, now }: ImportDeps): { contents: TripContents; summary: ImportOutcome["summary"]; lookUp?: ReadonlySet<PlaceId> } {
+function placeFromKept(before: TripContents, result: ImportResult, { keptHistory, now }: ImportDeps): { contents: TripContents; summary: ImportOutcome["summary"] } {
   const unused = { contents: result.contents, summary: { ...result.summary, fromHistory: 0, fromHistoryEarlier: 0 } };
   if (!keptHistory?.ok) return unused;
   const placement = placeFromHistory(result.contents, keptHistory.kept.history, now);
@@ -238,10 +237,8 @@ function placeFromKept(before: TripContents, result: ImportResult, { keptHistory
   const fromHistory = placedNow.filter((p) => p.estimated === "history");
   const newFromHistory = fromHistory.filter((p) => isNew.has(p.id)).length;
   const newEstimated = placedNow.filter((p) => p.estimated !== "history" && isNew.has(p.id)).length;
-  const lookUp = new Set([...placesMadeBy(before, result.contents).map((p) => p.id), ...placement.fromStay]);
   return {
     contents,
-    lookUp,
     summary: {
       ...result.summary,
       estimated: result.summary.estimated + newEstimated,
@@ -263,14 +260,13 @@ export async function nameAndSave(
   saved: TripContents,
   deps: NamingDeps & { store: TripStore },
   unknown: TripFile["unknown"],
-  only?: ReadonlySet<PlaceId>,
 ): Promise<{ contents: TripContents; naming: NamingOutcome }> {
-  const { contents: named, naming } = await nameNewPlaces(before, saved, deps, only);
+  const { contents: named, naming } = await nameNewPlaces(before, saved, deps);
   if (named === saved) return { contents: saved, naming };
   try {
     await deps.store.save({ contents: named, unknown });
   } catch (error) {
-    const made = placesMadeBy(before, saved).filter((p) => only === undefined || only.has(p.id));
+    const made = placesMadeBy(before, saved);
     return { contents: saved, naming: { named: 0, ...leftToName(saved, made), saveError: error } };
   }
   return { contents: named, naming };
@@ -291,11 +287,11 @@ export function whyStopped(error: unknown): { busy: "busy" | "timeout" } | { err
  * Asks for points of interest near the places the import made, up to 5 to an ask, in time order,
  * and stops at the first ask that fails, since the next would most likely fail too. Offline nothing
  * is asked. Only places the import made are asked about, so a place the user named is never
- * renamed; `only` narrows them further, to the ones worth a lookup. A place that was not asked
+ * renamed. A place that was not asked
  * about is saved as owed a lookup, which the open trip makes later ("Looking up names").
  */
-async function nameNewPlaces(before: TripContents, after: TripContents, deps: NamingDeps, only?: ReadonlySet<PlaceId>): Promise<{ contents: TripContents; naming: NamingOutcome }> {
-  const made = placesMadeBy(before, after).filter((p) => only === undefined || only.has(p.id));
+async function nameNewPlaces(before: TripContents, after: TripContents, deps: NamingDeps): Promise<{ contents: TripContents; naming: NamingOutcome }> {
+  const made = placesMadeBy(before, after);
   if (made.length === 0) return { contents: after, naming: { named: 0, toName: 0 } };
   if (!deps.isOnline()) {
     const owed = withOwed(after, made.map((p) => p.id));
@@ -327,11 +323,11 @@ async function nameNewPlaces(before: TripContents, after: TripContents, deps: Na
 }
 
 /**
- * `after` with the places made since `before` marked as owed a lookup, those in `only` when given:
- * the places the import is about to ask about.
+ * `after` with the places made since `before` marked as owed a lookup: the places the import is
+ * about to ask about.
  */
-export function markOwed(before: TripContents, after: TripContents, only?: ReadonlySet<PlaceId>): TripContents {
-  return withOwed(after, placesMadeBy(before, after).filter((p) => only === undefined || only.has(p.id)).map((p) => p.id));
+export function markOwed(before: TripContents, after: TripContents): TripContents {
+  return withOwed(after, placesMadeBy(before, after).map((p) => p.id));
 }
 
 /** The trip with the places `ids` that still have no name marked as owed a lookup. */
