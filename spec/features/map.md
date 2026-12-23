@@ -22,6 +22,9 @@ places and the spatial half of the timeline ([timeline.md](timeline.md)).
   place search cannot find can be written down without a point and found later ("Places without
   a point").
 - Selecting a marker shows the place and the logs at it; the timeline scrolls to match.
+- A group of logs ([concepts.md](../concepts.md), "Group") shows, zoomed out, as one marker
+  with its name and how many stops it has, and, zoomed in, as its stops inside a soft shaded
+  outline with its name ("Groups on the map").
 
 ## Adding a place
 
@@ -425,6 +428,46 @@ places, a line from the first place to the second.
 - A log without a place does not break the line; the line skips to the next log that has one.
 - Direction is shown along the line so the order is readable without the timeline.
 
+## Groups on the map
+
+A group ([timeline.md](timeline.md), "Groups") is a big site seen stop by stop, so from afar it
+reads as one thing and from close up as its stops (the user's decision, December 2026, from a
+prototype).
+
+- **Zoomed out**, while the places of its stops would fit within about three markers' width on
+  screen, the group shows as one marker at the middle of those places, in place of their markers:
+  a rounded square, not a round pin, showing the group's cover (its card's first photo) and ringed
+  in its first stop's day's color, with a tag under it giving its name and its stops, "故宫博物院 ·
+  12". It is told apart from a place's visit count, a small round badge on a round pin, by its
+  shape and by the name beside the number. Its name and count are the marker's name for a screen
+  reader. The route is simplified with it: the stops' places count as one point at the marker, so
+  the line comes in to it and goes out once.
+- **Zoomed in**, past that, the stops' own markers show with the route between them, as any
+  places do, and around them a soft shaded outline, the smallest shape that wraps the places of
+  its stops with room for their markers inside, in its first stop's day's color, its name written along
+  its top. Two stops at one place make a round outline.
+- **Selecting a group's marker** frames its stops' places, clear of what overlaps the map, as
+  opening a trip fits its places, so its stops and its outline show, and
+  makes its first stop current, unless one already is; the timeline scrolls to the group's card.
+  It opens no pin card. This is the one time the map zooms in for a tap: the user asked to see
+  inside.
+- **A place visited inside and outside a group.** A place with any log that is not a stop of the
+  group, a stop of another group included, keeps its own marker when the group shows as one, and
+  its visit count counts all its logs, as before. The group's marker stands only for places whose
+  logs are all its stops.
+- **Stops without places or photos.** Only stops with a place count: a group none of whose stops
+  has a place has no marker and no outline, and one whose stops are all at one place shows as one
+  marker in that place's, with a round outline when zoomed in; selecting it frames that place as
+  closely as the stops show. A group without photos has a blank marker, as a place without photos
+  does.
+- **The current log.** When the current log is a stop of a group shown as one marker, that marker
+  carries the current log's halo and thicker ring, and the line leading to it is highlighted. When
+  the map pans to a stop, it pans to its place, as for any log, at the zoom it already has.
+- Groups with the same name, as removing a middle stop leaves ([timeline.md](timeline.md),
+  "Removing stops"), are separate groups on the map too.
+- The plain drawing shown without WebGL ("Map provider") draws every place, as before, and no
+  group.
+
 ## Map and timeline together
 
 The map and the timeline are two views of the same ordered logs:
@@ -533,7 +576,8 @@ never depends on which service drew it.
   is busy or does not answer, the same points, how far to look and the kinds looked for go to
   Overpass, several places to an ask, without the language ("Points of interest need no key"). Whichever answers learns where those photos were
   taken. Looking up names on the to-do list sends the same for the places it asks about, and
-  "Nearby places" in a log's edit form the same for that one place. Nothing
+  "Nearby places" in a log's edit form the same for that one place, and naming a group
+  ([timeline.md](timeline.md), "Groups") the same for the middle of its stops' places. Nothing
   else about the trip is sent by the app itself; the lists copied for an assistant leave only
   through the user's own paste ("Finding points with an assistant";
   [photo-import.md](photo-import.md), "Naming places with an assistant", whose list holds

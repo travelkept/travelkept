@@ -1,4 +1,5 @@
-import type { MergeCheck, Place } from "../domain";
+import { localDate, type MergeCheck, type MergeTime, type Place } from "../domain";
+import { formatDate, formatTime } from "./format";
 
 /** A log as the line that says why a merge waits names it. */
 export interface LogWords {
@@ -63,4 +64,16 @@ export function namesGoWords(chosen: readonly Place[], kept: Place, after: reado
   if (last === undefined) return undefined;
   if (names.length === 1) return `The name ${last} goes with its place`;
   return `The names ${names.slice(0, -1).join(", ")} and ${last} go with their places`;
+}
+
+/**
+ * A time the merged log can keep, as its choice reads (spec/features/timeline.md, "Merging logs",
+ * "Confirming"): the day when the times offered are on several, the time, then where it comes from.
+ * `title` is that of the log whose time it is, said when the user did not set it and it is not the
+ * first photo's.
+ */
+export function timeChoiceWords(choice: Pick<MergeTime, "time" | "setByUser" | "firstPhoto">, acrossDays: boolean, title: string): string {
+  const source = choice.setByUser ? "set by you" : choice.firstPhoto ? "first photo" : title;
+  const day = acrossDays ? `${formatDate(localDate(choice.time))} · ` : "";
+  return `${day}${formatTime({ time: choice.time })} · ${source}`;
 }

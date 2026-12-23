@@ -98,8 +98,8 @@ the browser's alike ([platform.md](../platform.md), "The Android app"): a pin's 
 first ([map.md](map.md), "Map and timeline together"), then a point being picked (as Escape stops it), then an assistant's sheet ([map.md](map.md), "Finding points with an
 assistant"; [photo-import.md](photo-import.md), "Naming places with an assistant") or a camera
 clock's dialog ([photo-import.md](photo-import.md), "Correcting a camera's clock"), then the photo
-viewer, then a delete's confirmation, then an open edit form (asking first when it has changes, "Editing a log") or a merge's
-confirmation, then a phone's sheet
+viewer, then a delete's confirmation, then an open edit form (asking first when it has changes, "Editing a log"), a merge's
+confirmation or a group's dialog or its Rename ("Groups"), then a phone's sheet
 or choosing logs ("Choosing logs"; starting it closes the sheet), then the to-do list (or its step
 kept while it shows a log, below), and only then does back leave the trip as before. Back on an assistant's sheet does what its Escape and Close
 do, whatever its step: it closes the sheet (not stepping back within it as its own Back button
@@ -444,7 +444,8 @@ log is split by moving its later photos to a new log.
 
 ## Choosing logs
 
-The user chooses logs in the timeline to merge or delete them, together or one at a time. Merging
+The user chooses logs in the timeline to merge, delete or group them ("Groups"), together or one
+at a time. Merging
 came first (December 2026): on a trip to Shanghai, one place had ended up as four logs in a row,
 imported before visits on one day were joined ([photo-import.md](photo-import.md), "One log per
 visit"), and logs already in a trip are never merged on their own. Deleting came next (the user's
@@ -469,7 +470,7 @@ decision, December 2026, from a prototype), with choosing started from the logs 
   it on a phone or making it current on a desktop. A long press or a right click on a card while
   choosing ticks or unticks it as a tap does. A desktop card's photo controls (the main photo,
   previous and next, the thumbnails) work as usual, and the photo viewer opens. A bar shows
-  Cancel, "Delete" (outlined in red) and "Merge N logs", on a phone just above the cards and on a
+  Cancel, "Delete" (outlined in red), "Group" or "Remove from group" ("Groups"), and "Merge N logs", on a phone just above the cards and on a
   desktop at the foot of the list, with one line above the buttons saying why Merge waits, when
   it does. The map works as usual: a marker scrolls to its log and makes it current, and ticks
   nothing. While logs are chosen, a log's sheet does not open; Edit, adding to the trip (dropping
@@ -519,15 +520,33 @@ decision, December 2026, from a prototype), with choosing started from the logs 
   several ("The names Shanghai Tower and The Bund go with their places"); a named place another
   log is still at stays, and is not named. When any two of the places are more
   than 1 km apart, a line says how far apart the farthest two are, rounded up to a tenth of a
-  kilometre, "These places are 2.3 km apart"; it warns and does not stop the merge. Merge applies it in one save of the trip, and
+  kilometre, "These places are 2.3 km apart"; it warns and does not stop the merge.
+  When more than one time is offered, the dialog then asks which time the merged log keeps,
+  right below the choice of place and above the lines on names and distance (the user's decision, December 2026: in Beijing, a
+  merge showed "Tue 15 Dec · 18:00 set by you" with no way to keep the photos' time instead).
+  The times offered are each chosen log's time, and the time of the earliest photo of all the
+  chosen logs when no chosen log has it, so logs at different times always ask; equal times
+  (the same instant) are offered once, as the first of them in this order: a time the user set,
+  then the earliest photo's, then the first log's in the timeline, whose zone and title it shows. Each choice reads as its
+  time, with its day ("Tue 15 Dec · 18:00") when the times offered are not all on one day, then
+  where it comes from: "set by you" for a time the user set on a chosen log (also when it is the
+  earliest photo's), "first photo" for the
+  earliest photo's, otherwise the title of the log whose time it is ("15:10 · Wangfujing"). They
+  are in time order, and the choice starts where the merged log's time would be without asking
+  ("The merged log"), so a user who does not touch it gets the same log. The preview follows the
+  choice. Merge applies it in one save of the trip, and
   waits, as "Merge N logs" does, while the trip has work running (an export, say); Cancel,
   Escape and back go back to choosing, and do nothing while the save runs. A save that fails
   shows the error and leaves the trip and the choice as they were.
 - **The merged log.** One log at the place kept, holding every photo of the chosen logs. It is
   the earliest chosen log, kept, and the other chosen logs are gone.
-  - Its time follows its earliest photo, which is the earliest chosen log's time. When any chosen
-    log has a time the user set, the earliest of those is kept instead and is the user's ("set by
-    you", "Editing a log").
+  - Its time is the time chosen ("Confirming"). Without a choice, it follows its earliest photo,
+    which is the earliest chosen log's time, unless any chosen log has a time the user set: the
+    earliest of those is kept instead and is the user's ("set by you", "Editing a log"). The
+    first photo's time keeps following the earliest photo, unless the user set that same time on
+    a chosen log ("set by you" in the choice): it stays the user's. Any other time chosen is the user's,
+    a chosen log's time the user set as much as one that followed that log's photos, since the
+    user picked it over the first photo's.
   - Its title is the first title of its own among the chosen logs, in time order, or none.
   - Its description is the chosen logs' descriptions that are not empty, in time order, separated
     by a blank line.
@@ -537,9 +556,11 @@ decision, December 2026, from a prototype), with choosing started from the logs 
     different place ("Editing a log"): the user chose where it goes. A photo whose log had no
     place joins the place kept without an estimated mark, as when the to-do list's "Give it a
     place" places its log ([photo-import.md](photo-import.md), "No place"): the user said where it
-    was. Its "time may be wrong" reason is the earliest chosen log's, since its time
-    is that log's, so a time the user said was right stays off the to-do list; with a time the
-    user set it has none ([photo-import.md](photo-import.md), "Dealing with the to-do list"). It
+    was. When its time follows the earliest photo, its "time may be wrong" reason is that of the
+    chosen log holding that photo, since its time is that log's, so a time the user said was
+    right stays off the to-do list; when that log's time was the user's, it has the reason
+    exactly when that photo's time came from the file, as a log whose time follows a photo does
+    ("Editing a log", "Photos"). With a time the user set it has none ([photo-import.md](photo-import.md), "Dealing with the to-do list"). It
     keeps any other reason a chosen log had, except "no place": it has a place, so a log without
     one that was on the to-do list for it leaves the list.
   - It counts as a log whose photos the user moved, and as one whose place the user set when the
@@ -547,6 +568,7 @@ decision, December 2026, from a prototype), with choosing started from the logs 
     user said where its photos were, so the merged log vouches for the place at its own time, as
     a log placed from the to-do list does) or any chosen log's place was set by the user, so no later import regroups it or takes photos from it
     ([concepts.md](../concepts.md), "Invariants").
+  - It is a stop of a group when any chosen log was ("Groups", "When stops change").
   - Photo files keep their names, which follow each photo's own time, not its log's
     ([trip-format.md](../trip-format.md), "Layout").
   - The place kept keeps its own name, candidates and marks. Each other chosen place that no log
@@ -589,6 +611,147 @@ decision, December 2026, from a prototype), with choosing started from the logs 
   read, and not for the form's changes: Delete drops them with the log, and the form closes; Cancel goes back to the form as
   it was.
 - A delete is not undone. It asks first, and the dialog says how many photos go.
+
+## Groups
+
+A group gathers a run of logs that are parts of one big site under its name, so the timeline
+reads "故宫博物院 · 11:18–13:27 · 12 stops · 20 photos" once instead of twelve unnamed points (the
+user's decisions, December 2026, from a prototype, after the Forbidden City on Day 5 of a trip to
+Beijing became about twelve logs and twenty photos, most at unnamed points). What a group is, and
+which logs are its stops, is in [concepts.md](../concepts.md), "Group".
+
+### Making a group
+
+- **Group.** While choosing logs ("Choosing logs"), the bar offers "Group" beside Delete and
+  Merge. It waits while fewer than two logs are chosen, while the trip has work running, and while
+  a chosen log, or one between them, is already a stop of a group: groups do not hold groups, and
+  one is not taken over by another ([concepts.md](../concepts.md), "Group"). In that last case a
+  second line under the bar's line says why, "Hall of Supreme Harmony at 11:42 is in 故宫博物院
+  already", naming the first such log in the timeline as Merge's line does.
+- **The logs between.** A group is one run of logs in time order, so the logs between the first
+  and the last chosen are taken in, whether chosen or not. The dialog lists them before anything
+  is saved: "Also takes in 3 logs between them", then each by its title and time.
+- **The dialog.** "Group N logs", counting the logs between, with a name field and, under it, up
+  to six names to pick from, each once: first the names of the stops' places and the points of
+  interest their unnamed places were offered, the ones named or offered for the most stops first;
+  then what looking up points of interest around the middle of the stops' places finds, nearest
+  first, in the language of the place, as "Nearby places" in a log's edit form are found ("Editing
+  a log", "Help with the name"). The lookup is made once, when the dialog opens, and its lines
+  while it waits, offline, busy or failed are those of "Help with the name". When no stop has a
+  place there is no lookup. Picking a name fills the field; the user can still type. A group needs
+  a name: "Group" waits while the field is empty or spaces. Cancel, Escape and back go back to
+  choosing.
+- **After.** "Group" saves the group in one save of the trip; choosing ends, the group's card is
+  in view, collapsed, on a phone in the middle of the row, its first stop is current unless a stop
+  of it already was, and focus is on the card. A save that fails shows the error and leaves the
+  trip and the choice as they were.
+- Any logs can be grouped: logs with a place, logs without one, logs with a place to find, logs
+  written by hand, logs on more than one day.
+
+### A group in the timeline
+
+- **Its card** stands where its first stop would be, one card for the whole run: the group's
+  name, its time from its first stop's time to the latest end among its stops' times ("Logs in the
+  timeline"), how many stops and photos it has ("12 stops · 20 photos"; "2 stops" without photos),
+  and a mosaic of up to four photos, the covers of stops spread from its first to its last. A group
+  without photos has no mosaic and no "All photos". On a phone the card is the size of a log's
+  card, the mosaic filling it above a strip with the name, time, counts and "Show 12 stops"; on a
+  desktop it is a card in the list like a log's, the mosaic in its photo's place.
+- **What a tap does.** The mosaic opens the photo viewer ("All photos"). "Show 12 stops" expands
+  the group. On a desktop, a click anywhere else on the card makes its first stop current, unless
+  a stop of it already is; on a phone, the strip does nothing more than the row's scrolling does.
+  A long press, or on a desktop a right click, starts choosing logs with none ticked and expands
+  the group, so its stops can be chosen; while choosing, the card has no checkbox and a tap on it
+  expands the group.
+- **Expanding.** "Show 12 stops" opens the group in the same list: its stops follow the card in
+  time order, as their own cards, marked as the group's (on a phone a bracket under the row of its
+  stops, with the group's name at its start; on a desktop the stops indented under the card, with
+  a line beside them). "Hide stops" collapses it back. Stops behave as any log's card does: on a
+  phone tapping one opens its sheet, on a desktop it is current when clicked, and each can be
+  edited, chosen and merged. Groups are collapsed when the trip opens, and which are open is kept
+  while the trip stays open, also when the width crosses between the arrangements; it is not
+  saved.
+- **Across midnight.** A group sits in the day of its first stop, its time marked "+1", "+2" when
+  it ends on a later date, as a card's is. Its stops stay with it when expanded, with no day
+  heading between them, each on a later date marked with its date shift. A day whose only logs are
+  stops of a group in an earlier day shows no heading, and is counted, as a day with no logs is
+  ("Days").
+- **All photos.** The mosaic, or "All photos" on an expanded group, opens the photo viewer on
+  every photo of its stops, in time order of its stops and each stop's photos in its own order,
+  from the first. Each photo is captioned with its stop: on a phone the head shows the stop's
+  title, the photo's time and its position among the group's photos ("Hall of Supreme Harmony ·
+  11:42 · 3 / 20"); on a desktop the viewer is titled with the group's name, and the line under it
+  names the stop, its day and date, and the photo's time and position. Nothing follows the viewer:
+  the current log and each stop's card stay as they were. Gestures, keys and layers are the
+  viewer's own ("Layout"); closing it returns focus to what opened it, the mosaic or "All photos",
+  or to the group's card when that is gone from view as the width crossed.
+- **The current log.** A collapsed group's card stands for its stops. On a phone, when it is the
+  card nearest the middle of the row, its first stop becomes current, unless a stop of it already
+  is. The card is marked current while any of its stops is current. The map follows the current
+  log as usual ("Following the map"). Anything that shows a stop of a collapsed group in the
+  timeline expands the group first, so the stop's own card is in view: a marker selected on the
+  map, a visit chosen on a pin's card, a to-do row's words, a merge or a delete leaving a stop
+  current.
+- **Rename.** On an expanded group, "Rename" opens a dialog with the name field and the names to
+  pick from, as when making it. Save waits while the field is empty; Cancel, Escape and back
+  close it. Focus returns to "Rename".
+- **Ungroup.** On an expanded group, "Ungroup" removes the group at once, leaving its stops as
+  they were and in view, with focus on the first stop's card, and a note shows for a few seconds
+  over the map, "Ungrouped 故宫博物院", with "Undo".
+- **Removing stops.** While choosing, when every chosen log is a stop of one group, the bar offers
+  "Remove from group" in Group's place, for one stop or more. It saves at once and shows the note
+  "Removed 2 stops from 故宫博物院" with "Undo"; choosing ends, with focus on the first removed
+  stop's card. The group's stops either side of each removed stop stay groups, each with the same
+  name: removing a stop from the middle leaves two groups called 故宫博物院, and a side left with
+  one stop leaves that stop ungrouped. Each part records the stops it holds then ("When stops
+  change"). Groups left from an expanded group stay expanded.
+- **The note and Undo.** Undo puts the groups back as they were before, their names and their
+  stops, expanded or collapsed as they were. The note is the trip page's note, as "Removed from to
+  do" is ([photo-import.md](photo-import.md), "No name needed"): a newer note of any kind replaces
+  it, and only the latest can be undone. It goes when choosing logs starts, so a stop cannot be
+  grouped again before Undo. Undo waits while the trip has work running, and the note stays
+  meanwhile: its few seconds count from when the work ends.
+- Group, Rename, Ungroup and "Remove from group" wait while the trip has work running.
+
+### When stops change
+
+A group records its stops: the logs it was made with, the chosen ones and those between. Its span
+runs from the earliest recorded stop to the latest, wherever their times move, and every log in
+that span is a stop ([concepts.md](../concepts.md), "Group"). A log joining is not recorded, and
+changes nothing in the trip. When a recorded stop leaves, by the user's hand or because an import
+or a clock correction removed its log, it goes from the record; when it was the first or last
+recorded stop, the stop next to it inside the span is recorded in its place, so the logs that had
+joined stay.
+
+- **A log that comes to lie inside the span joins**: one an import adds, a log added by hand, a
+  log split off a stop ("Move to… A new log") that lands between the stops, a log whose time the
+  user edits into the span, or one a change of photos, a camera's clock or sync moves there. A
+  log that joined this way leaves when its time moves out of the span again.
+- **The span moves with its stops.** When an import puts an earlier photo in the first stop, or a
+  camera's clock is corrected for photos of the group, the stops keep together and the span
+  follows them, taking in whatever log now lies inside it. When the clock of only some stops'
+  camera is corrected by hours, the span stretches over everything between, and shrinks back when
+  the correction is undone; nothing is recorded meanwhile. A log split off the last stop that lands
+  after it is not a stop.
+- **A stop leaves by the user's hand**: removed from the group ("Removing stops"), deleted
+  ("Deleting logs"), merged away (below), or given a time, in its edit form, with a log that is
+  not a stop of the group between it and the group's other stops. A stop corrected by a few
+  minutes past the group's end, with nothing in the way, stays and the span follows it.
+- **Deleting stops** leaves the group with the rest; it does not split it.
+- **Merging** ("Merging logs"). The merged log is a stop of the group whose span its time falls
+  in, else of the first group, in time order, that a chosen log was a stop of, and is recorded in
+  that group only. So merging across a
+  group's edge, on either side, grows the group to the merged log; chosen logs from two groups,
+  the end of one and the start of the next, make a stop of the earlier group, and the later one
+  loses its first stop.
+- **Spans that would overlap**, as only times moving or sync can make, are kept apart: the group
+  that starts first, or, starting at the same log, the one with the smaller identifier, ends
+  before the other's first stop; its stops after that count for the other group when they lie in
+  its span, and for none otherwise. This is worked out each time and recorded nowhere, so it
+  undoes itself when the times move back.
+- A group with fewer than two stops is not shown; its stops stay as they are. It goes from the
+  trip when fewer than two of its recorded stops are left in the trip, as
+  [trip-format.md](../trip-format.md), "trip.json", says.
 
 ## Following the map
 
@@ -638,14 +801,18 @@ find is on the to-do list, but its card says "No point on the map" rather than c
 
 A shared trip ([sync.md](sync.md), "Read-only sharing") opens in the same timeline and map, with
 editing removed: no editing a log, no choosing logs (a long press or a right click on a card
-does nothing of the app's own), so no merging or deleting logs, no renaming a place, no adding places, no import, and the to-do
+does nothing of the app's own), so no merging, deleting or grouping logs, no changing a group ("Groups"), no renaming a place, no adding places, no import, and the to-do
 list, where shown, only for reading. The demo trip is the same. A log still opens to be read on
-a phone, and on a desktop the cards and the photo viewer work as usual.
+a phone, and on a desktop the cards and the photo viewer work as usual. Groups show as in the
+trip, and expanding them and "All photos" work as usual.
 Everything else, including the map following the current log, the back button on the to-do list
 and a log shown from one of its rows ("Layout"), behaves the same.
 
 ## Not in scope
 
 - Filtering or searching logs. Scroll, or use the map.
-- Alternative groupings (by place, by category). Days only.
+- Groupings made by the app (by place, by category). Days, and the user's own groups ("Groups"),
+  only. The user asked for groups after a trip to Beijing, December 2026: one big site seen stop by
+  stop read as a dozen unrelated logs. A group the app suggests after an import is open
+  ([open-questions.md](../open-questions.md), "Suggesting a group").
 - Statistics (distance, countries, counts).
