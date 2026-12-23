@@ -2,11 +2,11 @@
  * Trips kept as folders (spec/trip-format.md): `<trip id>/trip.json` and `<trip id>/photos/`.
  * The store works on any `Folder`, so the device, a test and later Drive share one layout.
  */
-import { copyName, renameTrip, tripSummary, type Photo, type PhotoId, type Trip, type TripContents, type TripId, type TripSummary } from "../domain";
+import { copyName, renameTrip, tripSummary, type KeptHistory, type Photo, type PhotoId, type Trip, type TripContents, type TripId, type TripSummary } from "../domain";
 import type { Folder } from "./folder";
 import { findPhotoFile, findPhotoFiles, photoBaseName } from "./photo-names";
 import { exportArchive, readArchive, writeNewTrip, writeOverTrip, type CheckedArchive, type Refusal } from "./trip-archive";
-import { readTripIn, writeTripFile, type ReadResult, type TripFile } from "./trip-file";
+import { isId, readKeptHistory, readTripIn, writeTripFile, type ReadResult, type TripFile } from "./trip-file";
 
 export type { Folder } from "./folder";
 
@@ -27,6 +27,12 @@ type Held =
 /** A checked archive and what the device holds under its trip, ready for `importArchive`. */
 export type ReadArchive = { ok: true; contents: TripContents; archive: CheckedArchive } & Held;
 
+/** A trip's kept location history: read and checked, or why it cannot be. */
+export type KeptRead = { ok: true; kept: KeptHistory } | { ok: false; error: unknown };
+
+/** Beside the trips' folders, never inside one, so nothing that copies a trip's folder carries it. */
+const keptPath = (id: TripId) => `.history/${id}.json`;
+
 /** How many copies are rewritten at once when a correction renames photos. */
 const REWRITE_AT_ONCE = 8;
 
@@ -34,7 +40,7 @@ export class TripStore {
   constructor(private readonly folder: Folder) {}
 
   async tripIds(): Promise<TripId[]> {
-    return (await this.folder.list("")) as TripId[];
+    return (await this.folder.list("")).filter(isId) as TripId[];
   }
 
   /** Every trip, readable or not, unordered. A folder that is not a trip is left out (spec/trip-format.md). */
@@ -61,13 +67,41 @@ export class TripStore {
   }
 
   /**
-   * Removes a trip with its photos (spec/features/trips.md, "Deleting a trip"). trip.json goes
-   * first, so a delete that stops halfway leaves a folder that is not a trip, never a trip without
+   * Removes a trip with its photos (spec/features/trips.md, "Deleting a trip"). Its kept location
+   * history goes first, so none is ever left for a trip that is gone; then trip.json, so a delete that stops halfway leaves a folder that is not a trip, never a trip without
    * its photos. A trip that cannot be read is removed the same way.
    */
   async delete(id: TripId): Promise<void> {
+    await this.forgetHistory(id);
     await this.folder.remove(`${id}/trip.json`);
     await this.folder.remove(id);
+  }
+
+  /** Undefined when nothing is kept for the trip; a file that cannot be read is an error, never that. */
+  async keptHistory(id: TripId): Promise<KeptRead | undefined> {
+    try {
+      const blob = await this.folder.read(keptPath(id));
+      return blob && { ok: true, kept: readKeptHistory(await blob.text()) };
+    } catch (error) {
+      return { ok: false, error };
+    }
+  }
+
+  async keepHistory(id: TripId, kept: KeptHistory): Promise<void> {
+    const path = keptPath(id);
+    const before = await this.folder.read(path);
+    try {
+      await this.folder.write(path, new Blob([JSON.stringify(kept)], { type: "application/json" }));
+    } catch (error) {
+      // A first write that fails can leave an empty file, which would read as a kept part that
+      // cannot be read though nothing was ever kept.
+      if (!before) await this.folder.remove(path).catch(() => undefined);
+      throw error;
+    }
+  }
+
+  async forgetHistory(id: TripId): Promise<void> {
+    await this.folder.remove(keptPath(id));
   }
 
   /**

@@ -95,7 +95,7 @@ const settle = () => new Promise((resolve) => setTimeout(resolve));
 async function load(online: boolean) {
   const map = fakeMap();
   const reports: ErrorReport[] = [];
-  await loadBaseMap(map.host, { base, plain, labels: ["name"], isOnline: () => online, onError: (r) => reports.push(r), route: () => routeData([], spots, undefined), arrow: undefined });
+  await loadBaseMap(map.host, { base, plain, names: "local", isOnline: () => online, onError: (r) => reports.push(r), route: () => routeData([], spots, undefined), arrow: undefined });
   return { ...map, reports };
 }
 
@@ -163,7 +163,7 @@ describe("loadBaseMap: which style is drawn, for picking on the map", () => {
     const map = fakeMap();
     const drawn: ("base" | "plain")[] = [];
     await loadBaseMap(map.host, {
-      base, plain, labels: ["name"], isOnline: () => online, onError: () => undefined, route: () => routeData([], spots, undefined), arrow: undefined,
+      base, plain, names: "local", isOnline: () => online, onError: () => undefined, route: () => routeData([], spots, undefined), arrow: undefined,
       onDrawn: (style: "base" | "plain") => drawn.push(style),
     });
     return { ...map, drawn };

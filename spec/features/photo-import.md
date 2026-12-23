@@ -109,7 +109,10 @@ point with an address is the fallback, not the goal.
   belong to one visit, so walking around one temple for an hour gives one visit, and coming back
   to the hotel in the evening gives another. Grouping chains from photo to photo, among photos
   placed from their own coordinates with a time from the photo, so a visit can cover a large
-  site and a photo without coordinates taken in between does not split it. All photos of a visit share one place, and the to-do list asks about the
+  site and a photo without coordinates taken in between does not split it. Photos placed from
+  location history form visits the same way, and their visit also ends where the history or the
+  trip says the user went somewhere else ([location-history.md](location-history.md), "What the
+  app does"). All photos of a visit share one place, and the to-do list asks about the
   visit once, not about each photo.
 - **Near an existing place:** if any photo of a visit is within a short walking distance of a
   place already in the trip, the visit's log points at that place. Two visits to the same hotel
@@ -144,8 +147,11 @@ point with an address is the fallback, not the goal.
     list to be named, looked up again by the app, named by typing or asked about with an assistant ("Dealing with
     the to-do list"). Points of interest are thin in some regions, mainland China among them, so
     this is common there.
-  - Names are in the device's language when the data has a name in it and the service offers that
-    language, otherwise the place's own name ([map.md](map.md), "Points of interest need no key").
+  - Names are the place's own, as on the signs there, whatever the device's language
+    ([map.md](map.md), "By name", "Points of interest need no key"). A name already on a place is
+    never changed by this, and candidates kept on an unnamed place by a lookup made before names
+    were the place's own (in English, say) stay as they are until the place is named, since "Look
+    up again" does not ask about a place with candidates.
   - Each ask is given up on after about 8 seconds, as any ask of a service is, since the summary
     waits for it; the places left are owed a lookup, which the to-do list makes with a longer
     wait ([map.md](map.md), "A service that does not answer").
@@ -172,7 +178,10 @@ point with an address is the fallback, not the goal.
   in the log. Only photos placed from their own coordinates and whose time came from the photo
   count for this, so a log whose time is in doubt never takes others in (the user's
   decision, December 2026: on a trip to Shanghai, visits to one bar half an hour apart, and
-  several to the Bund, with nothing elsewhere in between, had been separate logs).
+  several to the Bund, with nothing elsewhere in between, had been separate logs). For photos
+  placed from location history, a stay of the history elsewhere also counts as going somewhere
+  else, though it vouches for nothing ([location-history.md](location-history.md), "What the app
+  does").
   - A visit's day is the local date of its first photo, and a log's day here is the local date of
     its earliest photo that counts, each read in its own zone ([timeline.md](timeline.md),
     "Days"). A log with no such photo, such as one whose only photo has a time from the file,
@@ -271,7 +280,9 @@ point with an address is the fallback, not the goal.
   ("Correcting a camera's clock")
   ([concepts.md](../concepts.md), "Invariants").
 - Location history the user imports can place such photos too
-  ([location-history.md](location-history.md)).
+  ([location-history.md](location-history.md)), and so can its part kept on the device for the
+  trip, which every later import uses after the photos' neighbours (location-history.md, "What is
+  kept").
 
 The user can change any of this afterwards ([timeline.md](timeline.md), "Editing a log"): move a
 log to a different place, rename or move an inferred place, or split a visit the app grouped into
@@ -291,7 +302,12 @@ Import ends by saying what happened, not with a silent result.
   new place left without a name counts, whether it had candidates, none, or was not asked about,
   or its name was found but could not be saved; a place the import reused that still has no name
   is not counted here, since the import did not make it, though its new photos in logs without a
-  title of their own count on the list;
+  title of their own count on the list; while location history is kept for the trip, new photos
+  placed from it ("N placed from location history", "Placed where your history says you were"),
+  not counted among those left to place, and earlier photos placed from it ("N earlier photos
+  placed from location history"), its places counted and named as a location history import's
+  ([location-history.md](location-history.md), "What is kept"), or that the kept part cannot be
+  read, with the full error a click away;
   offline, also that new places were left unnamed; when the service was busy or did not answer,
   a line, not an error: "The place-lookup service is busy, so the app will look again for the places
   left to name" ("didn't answer" in place of "is busy"), and the app looks again as on the to-do
@@ -310,8 +326,8 @@ Import ends by saying what happened, not with a silent result.
   before it, opens it; what earlier imports left is reached from the trip page.
 - **The map shows the import.** When the summary opens, the map behind it frames the places this
   import placed photos at: the places of the logs holding its new photos, whether placed from
-  their own coordinates or by estimate, and of the logs that gained photos an earlier import had
-  left to place. It fits them clear of what overlaps the map, as opening a trip does (on a phone,
+  their own coordinates, by estimate or from kept location history, and of the logs that gained
+  photos an earlier import had left to place. It fits them clear of what overlaps the map, as opening a trip does (on a phone,
   above the cards), whether or not the user had moved the map. When those places are more than
   100 km apart, measured corner to corner across the box around them, the import spans more than
   one area, such as several cities, and the map frames only the places of the import's first day
@@ -336,7 +352,7 @@ Import ends by saying what happened, not with a silent result.
   The list is grouped by reason, so photos that need the same kind of fix are dealt with
   together. Each row is a log, except in "Name places", where each row is a place, asked about
   once however many visits it has, with the photos of all its logs and its first visit's day and
-  time, in "Camera clock may be wrong", where each row is a camera, and in "Places to find", where each
+  time (its naming also shows on each of its logs' "Estimated place" rows, "Naming from the row"), in "Camera clock may be wrong", where each row is a camera, and in "Places to find", where each
   row is a place to find, its logs together. A row shows its photos large enough to recognise (up to four tiles in one square, the
   fourth saying "+N" when there are more, so every row is the same height), its day and time, and why it is
   there in words, never only as a badge, with its buttons on a line of their own under the photos
@@ -397,7 +413,7 @@ Import ends by saying what happened, not with a silent result.
 Each group of the list offers the fix its rows need, one tap per row where one tap is enough
 (the user's decision on the prototype). None of it is offered in the read-only view or the demo,
 where the list is for reading, and all of it waits while the trip has work running, except "Open
-in maps" ("Name places"), which only opens a link and changes nothing in the trip. Opening a
+in maps" ("Name places", "Estimated place"), which only opens a link and changes nothing in the trip. Opening a
 row's photos and showing its log ("After import") are not fixes: they change nothing and are
 offered everywhere.
 
@@ -430,10 +446,30 @@ offered everywhere.
   the photos before and after, from location history, or from the time the user set ("A time the
   user sets on a log with no place"), a line for each way
   ([location-history.md](location-history.md), "Marks"), with
-  "Confirm <place>". Confirming clears the marks of that log's estimated photos, and the log vouches
+  "Confirm <place>": "Confirm Temple" once the place has a name, "Confirm 39.915, 116.393" while it
+  has none. Confirming clears the marks of that log's estimated photos, and the log vouches
   for its place at its own time in later imports. Such a log carries no "to do" mark in the
-  timeline; it keeps "1 of 4 estimated" until confirmed. Its photos count in the to-do count, on the trip page and in the summary alike, so the two
-  agree; but an import that only estimated does not open the list by itself ("After import").
+  timeline for its estimate; it keeps "1 of 4 estimated" until confirmed (one at a place to name
+  carries that place's mark, "Marks in the timeline"). Its photos count in the to-do count, on
+  the trip page and in the summary alike, so the two agree; but an import that only estimated does
+  not open the list by itself ("After import").
+  - **Naming from the row** (the user's decision, December 2026, after a trip to Beijing where the
+    Forbidden City's rows said only "Confirm 39.915, 116.393", with no name to confirm and no way to
+    see what was there). When the log's place is on "Name places" (it has no name and the user has
+    not said it needs none) and the log counts for it (it holds photos and has no title of its
+    own), the row also says what its "Name places" row says about the name ("Several places
+    nearby", "No nearby place found", and while a lookup is owed "Looking up", "Waiting" or
+    "Waiting for network", "One status line"; the status line itself stays at the top of "Name
+    places"), with the same candidate buttons, nearest
+    first, and "Open in maps" by the same rules, before "Confirm <place>". "Type a name" and "No
+    name needed" stay on the place's "Name places" row, which the place keeps: naming is offered on
+    both rows, and several estimated logs at one place each offer it. A log with a title of its
+    own, or at a place that has a name or needs none, shows "Confirm <place>" alone.
+  - Naming and confirming are separate. Choosing a candidate names the place, for every log at it,
+    as on "Name places": its "Name places" row goes, and the estimated row stays, now saying the
+    name ("placed at Temple") and offering "Confirm Temple" alone; the photos are still estimated.
+    Confirming clears only the estimate: the row goes, and an unnamed place stays on "Name places"
+    to be named there.
 - **Name places.** The group's heading counts its rows, which are places ("Name places · 2"),
   while their photos count in the to-do count like any other. A row whose place has more than one
   visit (logs counting for it, below) says what it covers, so its tiles' count does not read as
@@ -464,12 +500,15 @@ offered everywhere.
     dropped. The mark is saved with the place ([trip-format.md](../trip-format.md), "trip.json")
     and clears once a lookup answers for it, whatever it found, the place gets a name, or the user
     says it needs none ("No name needed"). A name
-    the user cleared, and a point made from location history while moving
-    ([location-history.md](location-history.md)), are not owed one, so the app never names what
-    the user or the app chose to leave unnamed; those rows are for "Type a name" or the
-    assistant (the user's decision, December 2026), unless the user asks with "Look up again".
+    the user cleared is not owed one, so the app never asks about what the user chose to leave
+    unnamed; those rows are for "Type a name" or the assistant (the user's decision, December
+    2026), unless the user asks with "Look up again". A new place a location history import made,
+    from a stay or a point while moving, is owed one as an import's is
+    ([location-history.md](location-history.md), "What the app does").
     Places saved before the mark existed carry none and are not looked up by the app on its own:
-    the app cannot tell one never asked about from a name the user cleared or a point made while moving. Only places on the list are looked up and counted: an owed place with no photos at it
+    the app cannot tell one never asked about from a name the user cleared. Nor are places made
+    from a point while moving before such points were looked up, which were saved without the mark;
+    they are asked about with "Look up again". Only places on the list are looked up and counted: an owed place with no photos at it
     keeps its mark until photos are at it. The app looks them up all at once, never one row at a time, in as few
     asks of the service as it can ([map.md](map.md), "Asking for many places at once"), and
     applies each answer by the import's rule ("Placing photos"): the candidates found become the
@@ -531,11 +570,12 @@ offered everywhere.
     and with none the row stays, "No nearby place found", no longer owed, so the button shows
     again. A place with candidates is not asked about
     again: its row already offers them.
-    - A place from location history made from a point while moving would be left out, since a
-      point on a railway would take the name of whatever is beside it, but the trip does not keep
-      whether a place came from a stay or a point while moving, so it cannot be told apart and is
-      asked about too. The user accepted that risk, since they asked (the user's decision,
-      December 2026); the name can be changed like any other.
+    - A place from location history made from a point while moving is asked about too. At first
+      such places were left out of every lookup but this one, since a point on a railway would take
+      the name of whatever is beside it, and the user accepted that risk here, since they asked
+      (the user's decision, December 2026); now that lookups only offer candidates, they are
+      looked up like any new place ([location-history.md](location-history.md), "What the app
+      does").
     - The read-only view and the demo show no button. While the trip has other work running it
       waits, as every action does. When the marks cannot be saved, the error says so, nothing is
       asked and the button stays.

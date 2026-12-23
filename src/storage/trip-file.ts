@@ -9,6 +9,7 @@ import {
   type EstimateKind,
   type Group,
   type GroupId,
+  type KeptHistory,
   type TodoReason,
   type Log,
   type LogId,
@@ -181,6 +182,43 @@ export function readTripIn(folderName: string, text: string): ReadResult {
     return { ok: false, reason: "invalid", detail: `trip.id: "${result.file.contents.trip.id}" does not match its folder "${folderName}"` };
   }
   return result;
+}
+
+/**
+ * A trip's kept location history (spec/trip-format.md, "Kept location history"), checked as
+ * trip.json is. Throws saying what is wrong: a file that fails is never read as nothing kept.
+ */
+export function readKeptHistory(text: string): KeptHistory {
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    throw new Invalid("not JSON");
+  }
+  const file = object(json, "file");
+  const history = object(file.history, "history");
+  const items = <T>(v: unknown, at: string, read: (o: Json, at: string) => T): T[] => {
+    if (!Array.isArray(v)) throw new Invalid(`${at}: expected a list`);
+    return (v as unknown[]).map((item, i) => read(object(item, `${at}[${String(i)}]`), `${at}[${String(i)}]`));
+  };
+  const days = items(file.days, "days", (o, at) => ({ first: date(o, "first", at), last: date(o, "last", at) }));
+  if (days.length === 0) throw new Invalid("days: expected at least one range");
+  const time = (o: Json, key: string, at: string) => number(o, key, at, Number.MAX_SAFE_INTEGER);
+  return {
+    days,
+    history: {
+      stays: items(history.stays, "history.stays", (o, at) => ({ start: time(o, "start", at), end: time(o, "end", at), lat: number(o, "lat", at, 90), lng: number(o, "lng", at, 180) })),
+      points: items(history.points, "history.points", (o, at) => ({ instant: time(o, "instant", at), lat: number(o, "lat", at, 90), lng: number(o, "lng", at, 180) })),
+    },
+  };
+}
+
+/** A calendar date, "YYYY-MM-DD". */
+function date(o: Json, key: string, at: string): string {
+  const v = o[key];
+  const ms = typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? Date.parse(v) : Number.NaN;
+  if (Number.isNaN(ms) || new Date(ms).toISOString().slice(0, 10) !== v) throw new Invalid(`${at}.${key}: expected a date like 2026-10-22`);
+  return v;
 }
 
 /** Reads one file, collecting the unknown fields it meets on the way. */
@@ -423,10 +461,15 @@ function list<T extends { id: string }>(v: unknown, at: string, read: (o: Json, 
   });
 }
 
+/** Whether `text` is shaped as an identifier; a dot is not allowed, so `.history` is no trip's. */
+export function isId(text: string): boolean {
+  return /^[A-Za-z0-9_-]{1,100}$/.test(text);
+}
+
 /** An identifier: safe as a folder name (spec/trip-format.md, "trip.json"). */
 function id(o: Json, at: string, key = "id"): string {
   const v = o[key];
-  if (typeof v !== "string" || !/^[A-Za-z0-9_-]{1,100}$/.test(v)) {
+  if (typeof v !== "string" || !isId(v)) {
     throw new Invalid(`${at}.${key}: expected an identifier of letters, digits, - and _`);
   }
   return v;

@@ -86,7 +86,9 @@ export const demoTrip: TripView = {
     ["nandaimon" as LogId]: shots("nandaimon", 2, 3),
     ["daibutsuden" as LogId]: shots("daibutsuden", 3),
     ["kasuga" as LogId]: shots("kasuga", 3, 1),
-    ["back-street" as LogId]: shots("back-street", 2, 2),
+    // One photo placed from the photos around it, so its "Estimated place" row shows the place to
+    // name for reading (spec/features/photo-import.md, "Estimated place", "Naming from the row").
+    ["back-street" as LogId]: shots("back-street", 2, 2).map((p, i) => (i === 1 ? { ...p, coords: "absent" as const, estimated: "neighbours" as const } : p)),
     ["uji" as LogId]: shots("uji", 1, 2),
     ["tsukiji" as LogId]: shots("tsukiji", 2, 3),
     ["arrive" as LogId]: shots("arrive", 4, 2),

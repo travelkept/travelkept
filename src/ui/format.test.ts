@@ -1,7 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import type { Log, LogId, TripId } from "../domain";
-import { exportFileName, dayColor, formatDate, formatDistance, formatTime, formatTimes, formatTripSpan, withAlpha } from "./format";
+import { exportFileName, dayColor, formatDate, formatDistance, formatKeptDays, formatTime, formatTimes, formatTripSpan, withAlpha } from "./format";
 
 describe("formatDate", () => {
   it("names the weekday, day and month", () => {
@@ -182,6 +182,22 @@ describe("formatTripSpan", () => {
     ["2026-12-28", "2027-01-02", "28 Dec 2026 – 2 Jan 2027"],
   ])("gives %s to %s as %s", (first, last, shown) => {
     expect(formatTripSpan(first, last)).toBe(shown);
+  });
+});
+
+// location-history.md, "What is kept": "The days read '12–19 Dec', '28 Dec – 3 Jan', '28 Dec 2026 –
+// 2 Jan 2027' across years, '12 Dec' for one day, and several ranges are listed '1–3 Dec, 9–12 Dec'."
+describe("formatKeptDays", () => {
+  it.each([
+    [[["2026-12-12", "2026-12-19"]], "12–19 Dec"],
+    // "28 Dec – 3 Jan": across two months, without the year while the year is the same.
+    [[["2026-11-28", "2026-12-03"]], "28 Nov – 3 Dec"],
+    [[["2026-12-28", "2027-01-02"]], "28 Dec 2026 – 2 Jan 2027"],
+    [[["2026-12-12", "2026-12-12"]], "12 Dec"],
+    [[["2026-12-01", "2026-12-03"], ["2026-12-09", "2026-12-12"]], "1–3 Dec, 9–12 Dec"],
+    [[["2026-10-01", "2026-10-01"], ["2026-10-05", "2026-10-05"]], "1 Oct, 5 Oct"],
+  ])("gives %j as %s", (ranges, shown) => {
+    expect(formatKeptDays(ranges.map(([first, last]) => ({ first: first ?? "", last: last ?? "" })))).toBe(shown);
   });
 });
 

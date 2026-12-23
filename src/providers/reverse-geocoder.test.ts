@@ -15,7 +15,7 @@ import { fakeReverseGeocoder, photonReverse, type PlaceResult, type ReverseGeoco
 // Signatures, exported from src/providers/index.ts (the file is src/providers/reverse-geocoder.ts):
 //
 //   interface ReverseOptions {
-//     language: string; // the device's language, "en-GB", "zh-TW"
+//     names: NameLanguage; // which names to give: "local", the place's own (src/domain)
 //   }
 //   interface ReverseGeocoder {
 //     // The nearest thing with a name within about 50 m of `point`, as a PlaceResult (its id names
@@ -85,8 +85,8 @@ interface Harness {
   findingNothing(): ReverseGeocoder;
   /** A lookup whose service fails. */
   failing(): ReverseGeocoder;
-  /** The point and language the last lookup sent. */
-  sent(): { point: { lat: number; lng: number } | undefined; language: string | undefined };
+  /** The point the last lookup sent, and the names it asked for: Photon's `lang`, or the fake's recorded choice. */
+  sent(): { point: { lat: number; lng: number } | undefined; names: string | undefined };
 }
 
 function photonHarness(): Harness {
@@ -104,7 +104,7 @@ function photonHarness(): Harness {
       const last = recording.asked.at(-1);
       const lat = last?.searchParams.get("lat");
       const lon = last?.searchParams.get("lon");
-      return { point: lat && lon ? { lat: Number(lat), lng: Number(lon) } : undefined, language: last?.searchParams.get("lang") ?? undefined };
+      return { point: lat && lon ? { lat: Number(lat), lng: Number(lon) } : undefined, names: last?.searchParams.get("lang") ?? undefined };
     },
   };
 }
@@ -128,14 +128,14 @@ function fakeHarness(): Harness {
     },
     sent: () => {
       const call = fake.calls.at(-1);
-      return { point: call?.point, language: call?.options.language };
+      return { point: call?.point, names: call?.options.names };
     },
   };
 }
 
 describe.each([photonHarness(), fakeHarness()])("ReverseGeocoder contract: $name", (h) => {
   it("answers with the nearest named thing: an identifier, a name, a line and a point", async () => {
-    const found = await h.answering().whatIsAt(ozuruPoint, { language: "ja-JP" }, new AbortController().signal);
+    const found = await h.answering().whatIsAt(ozuruPoint, { names: "local" }, new AbortController().signal);
     expect(found?.id).toMatch(/^[a-z]+:\S+$/);
     expect(found?.name).toBe("嵐山烏冬");
     expect(typeof found?.line).toBe("string");
@@ -143,24 +143,26 @@ describe.each([photonHarness(), fakeHarness()])("ReverseGeocoder contract: $name
     expect(found?.lng).toBeCloseTo(ozuruPoint.lng, 3);
   });
 
-  // "What is sent": the exact point where the user is putting the place, and the language asked for.
-  it("sends the point and the language", async () => {
-    await h.answering().whatIsAt(ozuruPoint, { language: "en-GB" }, new AbortController().signal);
+  // "What is sent": the exact point where the user is putting the place, and the language asked for,
+  // which is the place's own ("By name": so is "the line saying what is at a picked point").
+  it("sends the point and that the place's own names are wanted", async () => {
+    await h.answering().whatIsAt(ozuruPoint, { names: "local" }, new AbortController().signal);
     const sent = h.sent();
     expect(sent.point?.lat).toBeCloseTo(ozuruPoint.lat, 5);
     expect(sent.point?.lng).toBeCloseTo(ozuruPoint.lng, 5);
-    expect(sent.language).toMatch(/^en/);
+    // Photon's word for the place's own names is lang=default; the fake records the choice as given.
+    expect(sent.names).toBe(h.name === "photonReverse" ? "default" : "local");
   });
 
   // "Nothing within 50 m ... shows only the coordinates"; "an address or a building with none is passed over".
   it("answers nothing, not an error, when nothing with a name is near", async () => {
-    await expect(h.findingNothing().whatIsAt({ lat: 52.44, lng: 13.27 }, { language: "en" }, new AbortController().signal)).resolves.toBeUndefined();
+    await expect(h.findingNothing().whatIsAt({ lat: 52.44, lng: 13.27 }, { names: "local" }, new AbortController().signal)).resolves.toBeUndefined();
   });
 
   // "Only the latest answer counts": an older lookup is aborted.
   it("rejects as aborted when the lookup is aborted after it was asked", async () => {
     const controller = new AbortController();
-    const asked = h.answering().whatIsAt(ozuruPoint, { language: "en" }, controller.signal);
+    const asked = h.answering().whatIsAt(ozuruPoint, { names: "local" }, controller.signal);
     controller.abort();
     await expect(asked).rejects.toMatchObject({ name: "AbortError" });
   });
@@ -168,19 +170,19 @@ describe.each([photonHarness(), fakeHarness()])("ReverseGeocoder contract: $name
   it("rejects as aborted when asked with a signal already aborted", async () => {
     const controller = new AbortController();
     controller.abort();
-    await expect(h.answering().whatIsAt(ozuruPoint, { language: "en" }, controller.signal)).rejects.toMatchObject({ name: "AbortError" });
+    await expect(h.answering().whatIsAt(ozuruPoint, { names: "local" }, controller.signal)).rejects.toMatchObject({ name: "AbortError" });
   });
 
   // "A failed lookup says so quietly": a failure is an error, not "nothing here".
   it("rejects when the service fails, not with nothing found", async () => {
-    await expect(h.failing().whatIsAt(ozuruPoint, { language: "en" }, new AbortController().signal)).rejects.toBeInstanceOf(Error);
+    await expect(h.failing().whatIsAt(ozuruPoint, { names: "local" }, new AbortController().signal)).rejects.toBeInstanceOf(Error);
   });
 });
 
 describe("photonReverse", () => {
   const ask = async (body: string, point = ozuruPoint) => {
     const { fetch } = recordingFetch(json(body));
-    return photonReverse(fetch).whatIsAt(point, { language: "ja-JP" }, new AbortController().signal);
+    return photonReverse(fetch).whatIsAt(point, { names: "local" }, new AbortController().signal);
   };
 
   it("reads the Ozuru udon shop from Photon's recorded answer, placed by its street and town", async () => {
@@ -216,7 +218,7 @@ describe("photonReverse", () => {
 
   it("asks Photon's public /reverse, with no key", async () => {
     const { fetch, asked } = recordingFetch(json(ozuruAnswer));
-    await photonReverse(fetch).whatIsAt(ozuruPoint, { language: "en" }, new AbortController().signal);
+    await photonReverse(fetch).whatIsAt(ozuruPoint, { names: "local" }, new AbortController().signal);
     expect(asked[0]?.origin).toBe("https://photon.komoot.io");
     expect(asked[0]?.pathname).toBe("/reverse");
   });
@@ -224,7 +226,7 @@ describe("photonReverse", () => {
   // "What is sent": "the exact point ..., the language asked for and how far to look". Nothing else.
   it("sends nothing but the point, the language, how far to look and how many to give", async () => {
     const { fetch, asked } = recordingFetch(json(ozuruAnswer));
-    await photonReverse(fetch).whatIsAt(ozuruPoint, { language: "en" }, new AbortController().signal);
+    await photonReverse(fetch).whatIsAt(ozuruPoint, { names: "local" }, new AbortController().signal);
     expect([...new Set(asked[0]?.searchParams.keys())].sort()).toEqual(["lang", "lat", "limit", "lon", "radius"]);
     // "within about 50 m": Photon's radius is in kilometres.
     expect(Number(asked[0]?.searchParams.get("radius"))).toBeCloseTo(0.05, 5);
@@ -232,23 +234,35 @@ describe("photonReverse", () => {
     expect(Number(asked[0]?.searchParams.get("limit"))).toBeGreaterThan(1);
   });
 
-  // As for search: English, German or French when the device uses one of them, else the place's own.
-  it("asks for the device's language where Photon has it, and the place's own names otherwise", async () => {
+  // As for search ("By name"): always the place's own names, asked for explicitly, since left out
+  // Photon answers in the browser's language preference.
+  it("always asks Photon for the place's own names, as lang=default, sent once", async () => {
     const { fetch, asked } = recordingFetch(json(ozuruAnswer));
     const reverse = photonReverse(fetch);
-    await reverse.whatIsAt(ozuruPoint, { language: "fr-CA" }, new AbortController().signal);
-    await reverse.whatIsAt(ozuruPoint, { language: "zh-TW" }, new AbortController().signal);
-    expect(asked.map((u) => u.searchParams.get("lang"))).toEqual(["fr", "default"]);
+    await reverse.whatIsAt(ozuruPoint, { names: "local" }, new AbortController().signal);
+    await reverse.whatIsAt(ozuruPoint, { names: "local" }, new AbortController().signal);
+    expect(asked.map((u) => u.searchParams.getAll("lang"))).toEqual([["default"], ["default"]]);
+  });
+
+  // "By name": "So do ... the line saying what is at a picked point": "京都駅", "京都市, 日本".
+  it("says what is at Kyoto Station in the place's own names, from a constructed answer", async () => {
+    const body = readFileSync(new URL("../../tests/fixtures/place-search/constructed-photon-kyoto-station.json", import.meta.url), "utf8");
+    const { fetch } = recordingFetch(json(body));
+    const found = await photonReverse(fetch).whatIsAt({ lat: 34.9858, lng: 135.7588 }, { names: "local" }, new AbortController().signal);
+    expect(found?.name).toBe("京都駅");
+    expect(found?.line).toContain("京都市");
+    expect(found?.line).toContain("日本");
+    expect(JSON.stringify(found)).not.toMatch(/Kyoto|Japan/);
   });
 
   it("rejects, saying what Photon answered, when it answers with an error", async () => {
     const { fetch } = recordingFetch(() => new Response("Bad Gateway", { status: 502 }));
-    await expect(photonReverse(fetch).whatIsAt(ozuruPoint, { language: "en" }, new AbortController().signal)).rejects.toThrow(/502/);
+    await expect(photonReverse(fetch).whatIsAt(ozuruPoint, { names: "local" }, new AbortController().signal)).rejects.toThrow(/502/);
   });
 
   it("rejects when Photon's answer is not a list of places", async () => {
     const { fetch } = recordingFetch(json(JSON.stringify({ message: "unexpected" })));
-    await expect(photonReverse(fetch).whatIsAt(ozuruPoint, { language: "en" }, new AbortController().signal)).rejects.toBeInstanceOf(Error);
+    await expect(photonReverse(fetch).whatIsAt(ozuruPoint, { names: "local" }, new AbortController().signal)).rejects.toBeInstanceOf(Error);
   });
 });
 
@@ -256,16 +270,16 @@ describe("fakeReverseGeocoder", () => {
   const signal = () => new AbortController().signal;
 
   it("finds nothing until told what to answer", async () => {
-    await expect(fakeReverseGeocoder().whatIsAt(ozuruPoint, { language: "en" }, signal())).resolves.toBeUndefined();
+    await expect(fakeReverseGeocoder().whatIsAt(ozuruPoint, { names: "local" }, signal())).resolves.toBeUndefined();
   });
 
   it("keeps what was set when each lookup was asked, so an older slow answer can arrive after a newer one", async () => {
     const fake = fakeReverseGeocoder();
     const other: PlaceResult = { ...ozuru, id: "osm:N7273834409", name: "スヌーピーショコラ" };
     fake.answer(ozuru, 50);
-    const older = fake.whatIsAt(ozuruPoint, { language: "en" }, signal());
+    const older = fake.whatIsAt(ozuruPoint, { names: "local" }, signal());
     fake.answer(other, 0);
-    const newer = fake.whatIsAt(ozuruPoint, { language: "en" }, signal());
+    const newer = fake.whatIsAt(ozuruPoint, { names: "local" }, signal());
     const order: string[] = [];
     await Promise.all([older.then((r: PlaceResult | undefined) => order.push(r?.name ?? "")), newer.then((r: PlaceResult | undefined) => order.push(r?.name ?? ""))]);
     expect(order).toEqual(["スヌーピーショコラ", "嵐山烏冬"]);
@@ -274,9 +288,9 @@ describe("fakeReverseGeocoder", () => {
   it("stops failing once told to", async () => {
     const fake = fakeReverseGeocoder(ozuru);
     fake.fail(new Error("down (test)"));
-    await expect(fake.whatIsAt(ozuruPoint, { language: "en" }, signal())).rejects.toThrow("down (test)");
+    await expect(fake.whatIsAt(ozuruPoint, { names: "local" }, signal())).rejects.toThrow("down (test)");
     fake.fail(undefined);
-    await expect(fake.whatIsAt(ozuruPoint, { language: "en" }, signal())).resolves.toMatchObject({ name: "嵐山烏冬" });
+    await expect(fake.whatIsAt(ozuruPoint, { names: "local" }, signal())).resolves.toMatchObject({ name: "嵐山烏冬" });
   });
 });
 
@@ -297,14 +311,14 @@ describe.each([
   },
 ])("$name gives up on a service that does not answer", ({ make }) => {
   it("rejects once the time is up, with an error that is not an abort", async () => {
-    const asked = make().whatIsAt(ozuruPoint, { language: "en" }, new AbortController().signal);
+    const asked = make().whatIsAt(ozuruPoint, { names: "local" }, new AbortController().signal);
     await expect(asked).rejects.toThrow(/did not answer/);
     await expect(asked).rejects.not.toMatchObject({ name: "AbortError" });
   });
 
   it("still rejects as aborted when the caller aborts first", async () => {
     const controller = new AbortController();
-    const asked = make().whatIsAt(ozuruPoint, { language: "en" }, controller.signal);
+    const asked = make().whatIsAt(ozuruPoint, { names: "local" }, controller.signal);
     controller.abort();
     await expect(asked).rejects.toMatchObject({ name: "AbortError" });
   });

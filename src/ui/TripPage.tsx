@@ -5,7 +5,7 @@ import {
 } from "../domain";
 import { promptInstall, type PhotoLocations } from "../platform";
 import type { PointsOfInterest, ReadPhoto } from "../providers";
-import type { TripStore } from "../storage";
+import type { KeptRead, TripStore } from "../storage";
 import { AddPlace, type AddedPlace, type AddedToFind, type PlaceServices } from "./AddPlace";
 import { CameraClocksDialog, CorrectClockDialog } from "./CameraClock";
 import { cameraRows } from "./camera-rows";
@@ -19,6 +19,7 @@ import type { PageLayer } from "./history-layers";
 import { HistorySummary } from "./HistorySummary";
 import { ImportSummary } from "./ImportSummary";
 import { InstallDialog, useInstallHint } from "./Install";
+import { KeptHistoryDialog, keptLabel, type Forget } from "./KeptHistory";
 import type { LatLng } from "./map-parts";
 import { Menu, MoreIcon } from "./Menu";
 import { downloadTrip, type OpenTrip, type SaveDownload, type TripUrls } from "./open-trip";
@@ -87,6 +88,9 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
   const [outcome, setOutcome] = useState<ImportOutcome | undefined>();
   // What the location history import did, shown in its own sheet.
   const [historyOutcome, setHistoryOutcome] = useState<HistoryOutcome | undefined>();
+  // What the device keeps of a location history for the trip, and whether its dialog is open.
+  const [kept, setKept] = useState<KeptRead>();
+  const [showKept, setShowKept] = useState(false);
   // What the map shows while the summary is open; one object per import, so it applies once.
   const [frame, setFrame] = useState<ImportFrame | undefined>();
   // What this device lets an import know of locations: asked at each import and each opening of
@@ -176,6 +180,20 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
   const todo = todoCount(contents.logs, shown, toNameIds, clockPhotoIds);
   const cameraList = useMemo(() => cameras(contents), [contents]);
 
+  const tripId = contents.trip.id;
+  const loadKept = useCallback(async () => { setKept(await services.store.keptHistory(tripId)); }, [services, tripId]);
+  useEffect(() => { void loadKept(); }, [loadKept]);
+  const forgetHistory: Forget = async () => {
+    try {
+      await track(services.store.forgetHistory(tripId));
+    } catch (e) {
+      // In plain words, as a failed lookup is: the storage's own message is for the details.
+      return errorReport("Couldn't forget the location history", e, "Couldn't forget the location history: its file could not be removed from this device, so it is still kept.");
+    }
+    setKept(undefined);
+    return undefined;
+  };
+
   useEffect(() => {
     if (!showTodo) return;
     void services.photoLocations().then(setLocations);
@@ -204,7 +222,8 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
         onNaming: () => { setProgress({ kind: "naming" }); },
         pointsOfInterest: services.pointsOfInterest,
         isOnline: services.isOnline,
-        language: services.language,
+        names: services.names,
+        keptHistory: await services.store.keptHistory(tripId),
       });
       const photos = { ...trip.photos };
       for (const [id, copy] of result.copies) photos[id] = urls.make(copy);
@@ -225,8 +244,8 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
   };
 
   // spec/features/location-history.md: a history places the photos already in the trip that are
-  // still without a place. The file is read here and not kept; a file that cannot be read leaves
-  // the trip as it was, and is reported as itself.
+  // still without a place, and its part covering the trip is kept for later photo imports. A file
+  // that cannot be read leaves the trip as it was, and is reported as itself.
   const importHistory = async (file: File) => {
     setShowTodo(false);
     setLocations(undefined);
@@ -242,8 +261,10 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
         onNaming: () => { setProgress({ kind: "naming" }); },
         pointsOfInterest: services.pointsOfInterest,
         isOnline: services.isOnline,
-        language: services.language,
+        names: services.names,
+        keptHistory: await services.store.keptHistory(tripId),
       });
+      await loadKept();
       setTrip({ ...trip, file: { ...trip.file, contents: result.contents } });
       // The places it placed photos at are framed, as after a photo import: its photos moved into logs.
       setFrame(importFrame(contents, result.contents, []));
@@ -440,7 +461,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
   const { away, setAway, memory } = useTodoAway(
     showTodo || todoBehind,
     todo === 0 || progress !== undefined || addingPlace !== undefined || renamingTrip || renaming !== undefined
-      || confirmDelete || installSteps || outcome !== undefined || historyOutcome !== undefined,
+      || confirmDelete || showKept || installSteps || outcome !== undefined || historyOutcome !== undefined,
   );
   // Also how the list comes back from a log it showed, in the step it kept.
   const openTodoList = () => {
@@ -459,6 +480,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
         { label: "Merge logs…", disabled: waiting || showTodo || !mergeOffered(contents), onChoose: () => { startChoosing(); } },
         { label: "Camera clocks…", disabled: choosing, onChoose: () => { setClocks({ kind: "list" }); } },
         { label: "Import location history…", disabled: waiting, onChoose: () => { historyPicker.current?.click(); } },
+        ...(kept ? [{ label: keptLabel(kept), onChoose: () => { setShowKept(true); } }] : []),
         { label: "Rename trip", disabled: waiting || showTodo, onChoose: () => { setRenamingTrip(true); } },
         { label: "Export trip", onChoose: () => { void track(exportTrip()); } },
         { label: "Delete trip", disabled: busy || choosing, onChoose: () => { setConfirmDelete(true); } },
@@ -503,7 +525,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
   );
 
   // Nothing is dropped while work runs, "Add a place" is open or a dialog covers the screen.
-  const dialogOpen = outcome !== undefined || historyOutcome !== undefined || confirmDelete || renamingTrip || installSteps || clocks !== undefined;
+  const dialogOpen = outcome !== undefined || historyOutcome !== undefined || confirmDelete || renamingTrip || showKept || installSteps || clocks !== undefined;
   // Asked again once a drop's folders are read, by when the screen may have changed.
   const accepting = useRef(false);
   accepting.current = !(busy || progress !== undefined || addingPlace !== undefined || editing || finding || choosing || dialogOpen);
@@ -627,7 +649,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
 
   // One point, asked as the to-do list asks, with its longer wait (spec/features/map.md, "A service that does not answer").
   const nearby = async (point: { lat: number; lng: number }, signal: AbortSignal) =>
-    (await services.pointsOfInterest.nearEach([point], { language: services.language }, signal))[0] ?? [];
+    (await services.pointsOfInterest.nearEach([point], { names: services.names }, signal))[0] ?? [];
 
   return (
     <>
@@ -755,12 +777,14 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
       {confirmDelete && (
         <DeleteTripDialog
           name={contents.trip.name}
+          kept={kept !== undefined}
           busy={busy}
           onCancel={() => { setConfirmDelete(false); }}
           onExport={() => { void track(exportTrip()); }}
           onDelete={() => { void onDelete(); }}
         />
       )}
+      {showKept && kept && <KeptHistoryDialog kept={kept} busy={working} onForget={forgetHistory} onClose={() => { setShowKept(false); }} />}
       {installSteps && installHint && installHint !== "prompt" && <InstallDialog hint={installHint} onClose={() => { setInstallSteps(false); }} />}
       {outcome && (
         <ImportSummary
@@ -780,6 +804,8 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
         <HistorySummary
           outcome={historyOutcome}
           todo={todo}
+          busy={working}
+          onForget={forgetHistory}
           onClose={() => { setHistoryOutcome(undefined); setFrame(undefined); }}
           onOpenTodo={() => {
             setHistoryOutcome(undefined);

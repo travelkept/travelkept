@@ -3,13 +3,14 @@
  * the user types. One role behind one interface: Photon is the real one, the fake stands in for it
  * in the end-to-end tests, and the same contract tests run on both.
  */
+import type { NameLanguage } from "../domain";
 import { giveUpAfter, SERVICE_TIMEOUT_MS } from "./give-up";
 
 export interface SearchOptions {
   /** The point to rank results around. */
   bias?: { lat: number; lng: number } | undefined;
-  /** The device's language, as a locale such as "en-GB" or "zh-TW". */
-  language: string;
+  /** Which names to give. */
+  names: NameLanguage;
 }
 
 export interface PlaceResult {
@@ -41,15 +42,11 @@ const LIMIT = 15;
 const BIAS_ZOOM = 10;
 
 /**
- * The language Photon is asked for: English, German or French when the device's language is one
- * of those, which are all Photon offers; otherwise names in the place's own language. Always
- * explicit, since without it Photon follows the browser's Accept-Language and gives a device set
- * to Chinese English names (checked December 2026).
+ * Photon's word for the names asked for: "default" is each place's own. Always sent, since without
+ * it Photon follows the browser's language preference, English on most devices
+ * (spec/features/map.md, "By name").
  */
-export function photonLanguage(locale: string): string {
-  const primary = locale.split("-")[0]?.toLowerCase() ?? "";
-  return ["en", "de", "fr"].includes(primary) ? primary : "default";
-}
+export const PHOTON_LANG: Record<NameLanguage, string> = { local: "default" };
 
 type Json = Record<string, unknown>;
 const isObject = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -99,7 +96,7 @@ export function photon(send: typeof globalThis.fetch = fetch, timeoutMs = SERVIC
     async search(query, options, signal) {
       const url = new URL(PHOTON);
       url.searchParams.set("q", query);
-      url.searchParams.set("lang", photonLanguage(options.language));
+      url.searchParams.set("lang", PHOTON_LANG[options.names]);
       url.searchParams.set("limit", String(LIMIT));
       if (options.bias) {
         url.searchParams.set("lat", options.bias.lat.toFixed(5));

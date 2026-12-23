@@ -15,12 +15,13 @@ export { readPlaceInput, type PlaceInput } from "./map-links";
 export { nearBias, searchBias, type MapView } from "./search-bias";
 export { importFrame, type ImportFrame } from "./import-frame";
 export {
-  applyLookups, applyNames, awaitsName, chooseName, clearNoNameNeeded, countsForNaming, isCloseEnough, markNoNameNeeded, markPickedPoints, markToLookUpAgain, NAMING_RULE, nameFromCandidate, nameListText, nameRows, nameRowsByGroup, markGroupNoNameNeeded, nearestCandidates, placesMadeBy, placesOwedLookup, placesToLookUpAgain, placesToName, readNames, toBeNamed,
+  applyLookups, applyNames, awaitsName, chooseName, clearNoNameNeeded, countsForNaming, estimateRowPlaceToName, isCloseEnough, markNoNameNeeded, markPickedPoints, markToLookUpAgain, NAMING_RULE, nameFromCandidate, nameListText, nameRows, nameRowsByGroup, markGroupNoNameNeeded, nearestCandidates, placesMadeBy, placesOwedLookup, placesToLookUpAgain, placesToName, readNames, toBeNamed,
   type FoundName, type NameItem, type NameRow,
 } from "./place-names";
 export { cameraName, cameraTodos, cameras, correctClock, placeChange, suggestCorrection, type CameraSummary, type CameraTodo, type PlaceChange } from "./camera-clock";
 export { addLogToFind, applyFoundPoints, findListText, nearestPlace, placeRow, placesToFind, readFoundPoints, type FoundPoint, type FoundReading, type ToFindRow } from "./places-to-find";
-export { placeFromHistory, type HistoryPlacement, type HistoryPoint, type HistoryStay, type LocationHistory } from "./location-history";
+export { keepHistory, keptRange, placeFromHistory, type KeptHistory, type HistoryPlacement, type HistoryPoint, type HistoryStay, type LocationHistory } from "./location-history";
 export { canMerge, mergeCheck, mergeDefaultTime, mergeLogs, mergeOffered, mergePlaces, mergeSpread, mergeTimes, type MergeCheck, type MergeTime } from "./merge";
 export { deleteLogs } from "./delete";
 export { groupCheck, groupNameChoices, groupOf, groupsWithStops, groupSummary, keepGroups, makeGroup, removeFromGroup, renameGroup, restoreGroups, ungroup, type GroupCheck, type GroupStops } from "./groups";
+export type { NameLanguage } from "./name-language";

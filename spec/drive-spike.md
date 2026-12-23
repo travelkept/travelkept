@@ -45,8 +45,8 @@ else.
 memory only (never in storage), and renew it on a tap. Because the hourly renewal is routine and
 not a fault, show it as its own quiet state, such as "Tap to sync" on the dot, and keep
 "Sign-in expired → Sign in again" for when Google refuses the renewal (access removed, password
-changed, account switched). This changes the status table the user settled, so it is a question
-for the user ([open-questions.md](open-questions.md), "The hourly tap on the web"). The
+changed, account switched). Decided December 2026 as recommended
+([features/sync.md](features/sync.md), "Signing in", "Sync status"). The
 alternative that removes the tap is a server that holds a refresh token, which the project rules
 out ([principles.md](principles.md), "Own your data"; [open-questions.md](open-questions.md),
 "A backend run by the project").
@@ -79,11 +79,11 @@ Paths considered:
    ([platform.md](platform.md), "The Android app", "Its own storage"), so the app's trips would
    never sync. Acceptable only as a stopgap.
 
-What path 1 means for the app:
+Decided December 2026: path 1, with phones without Google Play services syncing through the
+site in the browser ([platform.md](platform.md), "The Android app"). What it means for the app:
 
-- **A third capability on the bridge**: "get a Google token", with "sign out". The rule that the
-  app adds exactly two capabilities ([platform.md](platform.md), "The Android app") changes to
-  three. The page decides when to ask, as it does for photo access, and the token never leaves
+- **A third capability on the bridge**: "get a Google token", with "sign out". The app's rule
+  of exactly two capabilities becomes three ([platform.md](platform.md), "The Android app"). The page decides when to ask, as it does for photo access, and the token never leaves
   memory.
 - **An Android OAuth client** in the project's Google Cloud project, registered with the app's
   package name and the SHA-1 of the release signing key. The key never changes, so the client

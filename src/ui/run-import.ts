@@ -2,9 +2,9 @@
  * Importing selected photos into a trip, from reading to saving (spec/features/photo-import.md):
  * read each file, place the photos, write their reduced copies, then `trip.json` last.
  */
-import { applyLookups, awaitsName, chooseName, importPhotos, placesMadeBy, type ImportResult, type Photo, type Place, type PhotoId, type PhotoReading, type PlaceId, type PoiCandidate, type TripContents } from "../domain";
+import { applyLookups, awaitsName, chooseName, importPhotos, placeFromHistory, placesMadeBy, type ImportResult, type NameLanguage, type Photo, type Place, type PhotoId, type PhotoReading, type PlaceId, type PoiCandidate, type TripContents } from "../domain";
 import type { PointsOfInterest, ReadPhoto } from "../providers";
-import type { TripFile, TripStore } from "../storage";
+import type { KeptRead, TripFile, TripStore } from "../storage";
 
 /**
  * What looking up names for the new places came to (spec/features/photo-import.md, "Placing
@@ -38,7 +38,14 @@ export type NotImported =
   | { name: string; reason: "unreadable"; error: unknown };
 
 export interface ImportOutcome {
-  summary: ImportResult["summary"];
+  summary: ImportResult["summary"] & {
+    /** New photos placed from the location history kept for the trip. */
+    fromHistory?: number;
+    /** Earlier imports' photos placed from it. */
+    fromHistoryEarlier?: number;
+  };
+  /** Why the kept location history cannot be read; nothing was placed from it. */
+  keptError?: unknown;
   notImported: NotImported[];
   /** Folders or files of a drop that could not be read; what could be read was imported. */
   readErrors: unknown[];
@@ -65,8 +72,8 @@ export interface NamingDeps {
   pointsOfInterest: PointsOfInterest;
   /** Whether the device says it has a network: offline, nothing is asked. */
   isOnline: () => boolean;
-  /** The device's language, which names are asked for in. */
-  language: string;
+  /** Which names places are looked up in. */
+  names: NameLanguage;
 }
 
 export interface ImportDeps extends NamingDeps {
@@ -79,6 +86,8 @@ export interface ImportDeps extends NamingDeps {
   /** Asked once the files are read: why the background photo reader did not start, if it did not. */
   startError?: () => unknown;
   now: number;
+  /** The location history the device keeps for the trip, as `TripStore.keptHistory` gave it. */
+  keptHistory?: KeptRead | undefined;
   /** What could not be read of a drop before the import, to show with its summary. */
   readErrors?: unknown[];
   /** Says how many files are finished, of all chosen, each time one finishes. */
@@ -151,8 +160,9 @@ export async function runImport(files: File[], deps: ImportDeps): Promise<Import
   }
 
   const result = importPhotos(contents, readings, now);
+  const placement = placeFromKept(contents, result, deps);
   const isNew = new Set(result.newPhotoIds);
-  const added = result.contents.photos.filter((p) => isNew.has(p.id));
+  const added = placement.contents.photos.filter((p) => isNew.has(p.id));
   const copies = new Map<PhotoId, Blob>();
   // Only new photos need copies: photos the import moved between logs keep the copy they have,
   // its name coming from their content (spec/trip-format.md, "Layout").
@@ -184,12 +194,13 @@ export async function runImport(files: File[], deps: ImportDeps): Promise<Import
   const unknown = deps.unknown ?? new Map<string, never>();
   // The places it will ask about are saved owed a lookup, so they stay owed if their names are
   // never saved; the naming save clears the marks of the places answered.
-  const marked = markOwed(contents, result.contents);
+  const marked = markOwed(contents, placement.contents);
   await store.save({ contents: marked, unknown });
 
   const outcome = (namingOutcome: NamingOutcome, saved: TripContents): ImportOutcome => {
     return {
-      summary: result.summary,
+      summary: placement.summary,
+      ...(deps.keptHistory && !deps.keptHistory.ok && { keptError: deps.keptHistory.error }),
       notImported,
       skipped,
       readErrors: deps.readErrors ?? [],
@@ -209,6 +220,37 @@ export async function runImport(files: File[], deps: ImportDeps): Promise<Import
 }
 
 /**
+ * After the import has placed what it can from coordinates and neighbours, places what is still
+ * without a place from the kept location history (spec/features/location-history.md, "What is
+ * kept"). Every new place it makes is named as the import's own are.
+ */
+function placeFromKept(before: TripContents, result: ImportResult, { keptHistory, now }: ImportDeps): { contents: TripContents; summary: ImportOutcome["summary"] } {
+  const unused = { contents: result.contents, summary: { ...result.summary, fromHistory: 0, fromHistoryEarlier: 0 } };
+  if (!keptHistory?.ok) return unused;
+  const placement = placeFromHistory(result.contents, keptHistory.kept.history, now);
+  if (placement.summary.fromHistory + placement.summary.estimated === 0) return unused;
+
+  const { contents } = placement;
+  const isNew = new Set(result.newPhotoIds);
+  const estimateBefore = new Map(result.contents.photos.map((p) => [p.id, p.estimated]));
+  const placedNow = contents.photos.filter((p) => p.estimated !== undefined && estimateBefore.get(p.id) === undefined);
+  const fromHistory = placedNow.filter((p) => p.estimated === "history");
+  const newFromHistory = fromHistory.filter((p) => isNew.has(p.id)).length;
+  const newEstimated = placedNow.filter((p) => p.estimated !== "history" && isNew.has(p.id)).length;
+  return {
+    contents,
+    summary: {
+      ...result.summary,
+      estimated: result.summary.estimated + newEstimated,
+      estimatedEarlier: result.summary.estimatedEarlier + placedNow.length - fromHistory.length - newEstimated,
+      toPlace: result.summary.toPlace - newFromHistory - newEstimated,
+      fromHistory: newFromHistory,
+      fromHistoryEarlier: fromHistory.length - newFromHistory,
+    },
+  };
+}
+
+/**
  * Names the places made since `before` and saves the names as a second change, after the places
  * themselves were saved. When saving the names fails the trip stays as first saved, its places
  * unnamed, and the outcome says so (spec/features/photo-import.md, "Saving the names that fails").
@@ -218,14 +260,13 @@ export async function nameAndSave(
   saved: TripContents,
   deps: NamingDeps & { store: TripStore },
   unknown: TripFile["unknown"],
-  only?: ReadonlySet<PlaceId>,
 ): Promise<{ contents: TripContents; naming: NamingOutcome }> {
-  const { contents: named, naming } = await nameNewPlaces(before, saved, deps, only);
+  const { contents: named, naming } = await nameNewPlaces(before, saved, deps);
   if (named === saved) return { contents: saved, naming };
   try {
     await deps.store.save({ contents: named, unknown });
   } catch (error) {
-    const made = placesMadeBy(before, saved).filter((p) => only === undefined || only.has(p.id));
+    const made = placesMadeBy(before, saved);
     return { contents: saved, naming: { named: 0, ...leftToName(saved, made), saveError: error } };
   }
   return { contents: named, naming };
@@ -246,11 +287,11 @@ export function whyStopped(error: unknown): { busy: "busy" | "timeout" } | { err
  * Asks for points of interest near the places the import made, up to 5 to an ask, in time order,
  * and stops at the first ask that fails, since the next would most likely fail too. Offline nothing
  * is asked. Only places the import made are asked about, so a place the user named is never
- * renamed; `only` narrows them further, to the ones worth a lookup. A place that was not asked
+ * renamed. A place that was not asked
  * about is saved as owed a lookup, which the open trip makes later ("Looking up names").
  */
-async function nameNewPlaces(before: TripContents, after: TripContents, deps: NamingDeps, only?: ReadonlySet<PlaceId>): Promise<{ contents: TripContents; naming: NamingOutcome }> {
-  const made = placesMadeBy(before, after).filter((p) => only === undefined || only.has(p.id));
+async function nameNewPlaces(before: TripContents, after: TripContents, deps: NamingDeps): Promise<{ contents: TripContents; naming: NamingOutcome }> {
+  const made = placesMadeBy(before, after);
   if (made.length === 0) return { contents: after, naming: { named: 0, toName: 0 } };
   if (!deps.isOnline()) {
     const owed = withOwed(after, made.map((p) => p.id));
@@ -263,7 +304,7 @@ async function nameNewPlaces(before: TripContents, after: TripContents, deps: Na
   for (let i = 0; i < made.length; i += PLACES_PER_ASK) {
     const chunk = made.slice(i, i + PLACES_PER_ASK);
     try {
-      const answers = await deps.pointsOfInterest.nearEach(chunk.map((p) => ({ lat: p.lat, lng: p.lng })), { language: deps.language, waiting: true }, signal);
+      const answers = await deps.pointsOfInterest.nearEach(chunk.map((p) => ({ lat: p.lat, lng: p.lng })), { names: deps.names, waiting: true }, signal);
       chunk.forEach((place, k) => found.set(place.id, answers[k] ?? []));
     } catch (error) {
       // A network lost while the ask was out is no failure of the service, whatever the provider
@@ -282,11 +323,11 @@ async function nameNewPlaces(before: TripContents, after: TripContents, deps: Na
 }
 
 /**
- * `after` with the places made since `before` marked as owed a lookup, those in `only` when given:
- * the places the import is about to ask about.
+ * `after` with the places made since `before` marked as owed a lookup: the places the import is
+ * about to ask about.
  */
-export function markOwed(before: TripContents, after: TripContents, only?: ReadonlySet<PlaceId>): TripContents {
-  return withOwed(after, placesMadeBy(before, after).filter((p) => only === undefined || only.has(p.id)).map((p) => p.id));
+export function markOwed(before: TripContents, after: TripContents): TripContents {
+  return withOwed(after, placesMadeBy(before, after).map((p) => p.id));
 }
 
 /** The trip with the places `ids` that still have no name marked as owed a lookup. */

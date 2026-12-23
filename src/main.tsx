@@ -2,9 +2,9 @@
 // (real or fake providers, storage) and hands them to the UI.
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import type { GroupId, LogId, PlaceId, TripId } from "./domain";
+import type { GroupId, LogId, NameLanguage, PlaceId, TripId } from "./domain";
 import {
-  browserUpdates, canDrawMap, canWorkInBackground, deviceLanguage, deviceStorageTop, deviceZone, isOnline, keepStorage, labelLanguages, noUpdates, onOnline, photoLocations, readyUpdates, saveDownload, watchInstallOffers,
+  browserUpdates, canDrawMap, canWorkInBackground, deviceStorageTop, deviceZone, isOnline, keepStorage, noUpdates, onOnline, photoLocations, readyUpdates, saveDownload, watchInstallOffers,
 } from "./platform";
 import { fakePlaceSearch, fakePointsOfInterest, fakeReverseGeocoder, firstThenFallback, openFreeMap, overpass, photon, photonPointsOfInterest, photonReverse, photoWorkers, plainMap, rankedSearch, zoneAt } from "./providers";
 import { TripStore, deviceFolder } from "./storage";
@@ -27,6 +27,10 @@ const updates = import.meta.env.DEV
   ? new URLSearchParams(location.search).has("update-ready") ? readyUpdates() : noUpdates()
   : browserUpdates();
 
+// Which names the map's labels and the looked-up places are given in, chosen here for both
+// (spec/open-questions.md, "Another language for place names").
+const names: NameLanguage = "local";
+
 // The map is OpenFreeMap's (spec/features/map.md, "Map provider"). The development server's e2e
 // mode draws the plain one instead, so end-to-end tests reach no network; a production build is
 // never in that mode.
@@ -34,7 +38,7 @@ const e2e = import.meta.env.DEV && import.meta.env.MODE === "e2e";
 const map: MapSetup = {
   base: e2e ? plainMap() : openFreeMap(),
   plain: plainMap(),
-  labels: labelLanguages(deviceLanguage()),
+  names,
   canDraw: canDrawMap(),
   isOnline,
 };
@@ -89,7 +93,7 @@ async function load(): Promise<Start> {
       placeSearch,
       reverseGeocoder,
       pointsOfInterest,
-      language: deviceLanguage(),
+      names,
       isOnline,
       onOnline,
       zoneAt,

@@ -6,7 +6,7 @@
 import { arrayIn, isObject, nonEmpty, parse } from "./assistant-answer";
 import { groupsWithStops } from "./groups";
 import type { TripContents } from "./import";
-import type { Group, Log, Photo, Place, PlaceId, PoiCandidate } from "./model";
+import type { Group, Log, LogId, Photo, Place, PlaceId, PoiCandidate } from "./model";
 import { localDate, wallClockAt, type LocalTime } from "./time";
 
 /**
@@ -59,6 +59,8 @@ const unnamed = (place: Place) => !place.name;
  */
 export const awaitsName = unnamed;
 
+type Listed = Pick<TripContents, "places" | "logs"> & { photos: readonly Pick<Photo, "logId">[] };
+
 /**
  * Whether a place is owed a name on the to-do list: it has none and the user has not said it needs
  * none (spec/features/photo-import.md, "Name places", "No name needed").
@@ -77,7 +79,7 @@ export const countsForNaming = (log: Pick<Log, "title">, hasPhotos: boolean): bo
  * on its logs: only logs holding photos and without a title of their own count, so a place with none at it is not listed, and once a
  * place has a name its candidates are ignored, whatever left them there.
  */
-export function placesToName(contents: Pick<TripContents, "places" | "logs"> & { photos: readonly Pick<Photo, "logId">[] }): Place[] {
+export function placesToName(contents: Listed): Place[] {
   const withPhotos = new Set(contents.photos.map((p) => p.logId));
   const firstVisit = new Map<PlaceId, Log>();
   for (const log of contents.logs) {
@@ -95,16 +97,26 @@ export function placesToName(contents: Pick<TripContents, "places" | "logs"> & {
 }
 
 /**
+ * The place whose naming a log's "Estimated place" row offers besides its "Name places" row: the
+ * log's place when it is on that list and the log counts for it, so a titled log shows none even
+ * where another log at its place does (spec/features/photo-import.md, "Estimated place", "Naming
+ * from the row").
+ */
+export function estimateRowPlaceToName(contents: Listed, logId: LogId): Place | undefined {
+  const log = contents.logs.find((l) => l.id === logId);
+  if (!log || !countsForNaming(log, contents.photos.some((p) => p.logId === logId))) return undefined;
+  return placesToName(contents).find((p) => p.id === log.placeId);
+}
+
+/**
  * The places on the to-do list that are owed a lookup of points of interest (spec/features/
  * photo-import.md, "Looking up names"): those `placesToName` lists that carry the mark, in the
  * same order. An owed place with no photos at it is not on the list, so it is neither looked up
  * nor counted, and keeps its mark until photos are at it.
  */
-export function placesOwedLookup(contents: Pick<TripContents, "places" | "logs"> & { photos: readonly Pick<Photo, "logId">[] }): Place[] {
+export function placesOwedLookup(contents: Listed): Place[] {
   return placesToName(contents).filter((p) => p.lookUp === true);
 }
-
-type Listed = Pick<TripContents, "places" | "logs"> & { photos: readonly Pick<Photo, "logId">[] };
 
 /**
  * The places on the to-do list that have no candidates, in the same order: the ones a lookup can

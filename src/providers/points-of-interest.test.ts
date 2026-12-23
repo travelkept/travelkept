@@ -11,7 +11,8 @@ import { kindOf } from "./points-of-interest";
 // cafés, shops, parks, historic sites and stations) within 75 m, and the areas the point lies in.
 // A candidate's distance is from the point to the nearest edge of the point of interest, and zero
 // when the point lies inside its area. Its kind is kept as OpenStreetMap's tag ("amenity=cafe").
-// Names are in the device's language when the data has a name in it, otherwise the place's own.
+// Names are each thing's own, as on the signs there (map.md, "By name"): Overpass's are
+// OpenStreetMap's `name`, never a translation such as `name:en`, whatever the device's language.
 //
 // Points of interest are one role behind one interface. The real one asks Photon first and
 // Overpass when Photon fails (firstThenFallback, in photon-poi.ts, whose own tests are in
@@ -30,7 +31,7 @@ import { kindOf } from "./points-of-interest";
 //
 // Signatures, exported from src/providers/index.ts (the file is src/providers/points-of-interest.ts):
 //
-//   interface PoiOptions { language: string } // the device's language, "en-GB", "zh-TW"
+//   interface PoiOptions { names: NameLanguage } // which names to give: "local", each thing's own (src/domain)
 //   interface PointsOfInterest {
 //     // Named points of interest within 75 m of `point`, and the areas it lies in (at 0 m), as
 //     // PoiCandidate (src/domain): name, tag, distanceMeters, providerId ("osm:N123", "osm:W1",
@@ -82,8 +83,8 @@ const gardenAnswer = fixture("overpass-garden-edge.json");
 const gardenPoint = { lat: 35.0125, lng: 135.6773 };
 const emptyAnswer = fixture("overpass-empty.json");
 
-const station: PoiCandidate = { name: "Arashiyama Station", tag: "railway=station", distanceMeters: 18, providerId: "osm:N1001" };
-const cafe: PoiCandidate = { name: "% Arabica Kyoto Arashiyama", tag: "amenity=cafe", distanceMeters: 22, providerId: "osm:N1002" };
+const station: PoiCandidate = { name: "嵐山駅", tag: "railway=station", distanceMeters: 18, providerId: "osm:N1001" };
+const cafe: PoiCandidate = { name: "% Arabica 京都嵐山", tag: "amenity=cafe", distanceMeters: 22, providerId: "osm:N1002" };
 
 const abortError = () => new DOMException("The operation was aborted.", "AbortError");
 const json = (body: string) => () => new Response(body, { status: 200, headers: { "content-type": "application/json" } });
@@ -128,7 +129,7 @@ const numbersIn = (query: string) => [...query.matchAll(/-?\d+(?:\.\d+)?/g)].map
 
 interface Harness {
   name: string;
-  /** Points of interest that find the station and the café, among others, in English. */
+  /** Points of interest that find the station and the café, among others, in their own names. */
   answering(): PointsOfInterest;
   findingNothing(): PointsOfInterest;
   failing(): PointsOfInterest;
@@ -246,7 +247,7 @@ function overpassFallbackHarness(): Harness {
 
 describe.each([overpassHarness(), fakeHarness(), photonHarness(), photonFirstHarness(), overpassFallbackHarness()])("PointsOfInterest contract: $name", (h) => {
   it("answers candidates, each with a name, a kind as a tag, a distance and an identifier naming the provider", async () => {
-    const found = await h.answering().near(arashiyamaPoint, { language: "en-GB" }, signal());
+    const found = await h.answering().near(arashiyamaPoint, { names: "local" }, signal());
     expect(found.length).toBeGreaterThan(0);
     for (const c of found) {
       expect(c.name).not.toBe("");
@@ -257,20 +258,20 @@ describe.each([overpassHarness(), fakeHarness(), photonHarness(), photonFirstHar
     }
   });
 
-  it("finds the station 18 m off and the café 22 m off, in the device's language", async () => {
-    const found = await h.answering().near(arashiyamaPoint, { language: "en-GB" }, signal());
+  it("finds the station 18 m off and the café 22 m off, by their own names", async () => {
+    const found = await h.answering().near(arashiyamaPoint, { names: "local" }, signal());
     const st = found.find((c) => c.providerId === "osm:N1001");
-    expect(st?.name).toBe("Arashiyama Station");
+    expect(st?.name).toBe("嵐山駅");
     expect(st?.tag).toMatch(/^(railway|public_transport)=station$/);
     expect(Math.abs((st?.distanceMeters ?? -99) - 18)).toBeLessThan(1);
     const cf = found.find((c) => c.providerId === "osm:N1002");
-    expect(cf).toMatchObject({ name: "% Arabica Kyoto Arashiyama", tag: "amenity=cafe" });
+    expect(cf).toMatchObject({ name: "% Arabica 京都嵐山", tag: "amenity=cafe" });
     expect(Math.abs((cf?.distanceMeters ?? -99) - 22)).toBeLessThan(1);
   });
 
   // "What is sent": "each new place's point ... and how far to look".
   it("sends the place's point", async () => {
-    await h.answering().near(arashiyamaPoint, { language: "en-GB" }, signal());
+    await h.answering().near(arashiyamaPoint, { names: "local" }, signal());
     const sent = h.sentNumbers();
     expect(sent.some((n) => Math.abs(n - arashiyamaPoint.lat) < 1e-5)).toBe(true);
     expect(sent.some((n) => Math.abs(n - arashiyamaPoint.lng) < 1e-5)).toBe(true);
@@ -278,12 +279,12 @@ describe.each([overpassHarness(), fakeHarness(), photonHarness(), photonFirstHar
 
   // "With no candidates, the place stays unnamed": nothing near is an answer, not a failure.
   it("answers no candidates, not an error, when nothing is near", async () => {
-    await expect(h.findingNothing().near({ lat: 35.03, lng: 135.65 }, { language: "en" }, signal())).resolves.toEqual([]);
+    await expect(h.findingNothing().near({ lat: 35.03, lng: 135.65 }, { names: "local" }, signal())).resolves.toEqual([]);
   });
 
   it("rejects as aborted when the ask is aborted after it was made", async () => {
     const controller = new AbortController();
-    const asked = h.answering().near(arashiyamaPoint, { language: "en" }, controller.signal);
+    const asked = h.answering().near(arashiyamaPoint, { names: "local" }, controller.signal);
     controller.abort();
     await expect(asked).rejects.toMatchObject({ name: "AbortError" });
   });
@@ -291,12 +292,12 @@ describe.each([overpassHarness(), fakeHarness(), photonHarness(), photonFirstHar
   it("rejects as aborted when asked with a signal already aborted", async () => {
     const controller = new AbortController();
     controller.abort();
-    await expect(h.answering().near(arashiyamaPoint, { language: "en" }, controller.signal)).rejects.toMatchObject({ name: "AbortError" });
+    await expect(h.answering().near(arashiyamaPoint, { names: "local" }, controller.signal)).rejects.toMatchObject({ name: "AbortError" });
   });
 
   // "A service that fails ... leaves the place it was asked about ... unnamed, and the summary shows the error".
   it("rejects when the service fails, not with nothing found", async () => {
-    await expect(h.failing().near(arashiyamaPoint, { language: "en" }, signal())).rejects.toBeInstanceOf(Error);
+    await expect(h.failing().near(arashiyamaPoint, { names: "local" }, signal())).rejects.toBeInstanceOf(Error);
   });
 });
 
@@ -327,14 +328,14 @@ describe("overpass", () => {
       { type: "way", id: 402083699, tags: { landuse: "recreation_ground", name: "Kawarakenage square" }, geometry: [{ lat: 35.0646, lon: 135.8223 }, { lat: 35.0645, lon: 135.8224 }] },
     ] });
     const { fetch, asked } = recordingFetch(json(answer));
-    const found = await overpass(fetch).near({ lat: 35.065, lng: 135.823 }, { language: "ja" }, signal());
+    const found = await overpass(fetch).near({ lat: 35.065, lng: 135.823 }, { names: "local" }, signal());
     expect(found.map((c) => [c.providerId, c.tag])).toEqual([["osm:W303316302", "building=train_station"]]);
     expect(asked[0]?.query).toContain('["building"="train_station"]');
   });
 
-  const ask = (body: string, point: { lat: number; lng: number }, language = "en-GB") => {
+  const ask = (body: string, point: { lat: number; lng: number }) => {
     const { fetch } = recordingFetch(json(body));
-    return overpass(fetch).near(point, { language }, signal());
+    return overpass(fetch).near(point, { names: "local" }, signal());
   };
   const byId = (found: PoiCandidate[]) => new Map(found.map((c) => [c.providerId, c]));
 
@@ -343,7 +344,7 @@ describe("overpass", () => {
     expect(found.map((c) => c.providerId).sort()).toEqual(["osm:N1001", "osm:N1002", "osm:N1003", "osm:W2001"]);
     const got = byId(found);
     expect(got.get("osm:N1003")).toMatchObject({ name: "ローソン 嵐山駅前店", tag: "shop=convenience" });
-    expect(got.get("osm:W2001")).toMatchObject({ name: "Arashiyama Park", tag: "leisure=park" });
+    expect(got.get("osm:W2001")).toMatchObject({ name: "嵐山公園", tag: "leisure=park" });
     expect(Math.abs((got.get("osm:N1003")?.distanceMeters ?? -99) - 60)).toBeLessThan(1);
   });
 
@@ -357,31 +358,33 @@ describe("overpass", () => {
   it("puts the areas the point lies in at 0 m, named by their way or relation", async () => {
     const got = byId(await ask(templeAnswer, templePoint));
     expect([...got.keys()].sort()).toEqual(["osm:N5101", "osm:R5001", "osm:W4001"]);
-    expect(got.get("osm:W4001")).toEqual({ name: "Tenryū-ji", tag: "amenity=place_of_worship", distanceMeters: 0, providerId: "osm:W4001" });
-    expect(got.get("osm:R5001")).toMatchObject({ name: "Arashiyama", tag: "historic=district", distanceMeters: 0 });
+    expect(got.get("osm:W4001")).toEqual({ name: "天龍寺", tag: "amenity=place_of_worship", distanceMeters: 0, providerId: "osm:W4001" });
+    expect(got.get("osm:R5001")).toMatchObject({ name: "嵐山", tag: "historic=district", distanceMeters: 0 });
     expect(Math.abs((got.get("osm:N5101")?.distanceMeters ?? -99) - 30)).toBeLessThan(1);
   });
 
   it("gives a garden the point lies in once, at 0 m, though Overpass gives both its way and its area", async () => {
     const found = await ask(gardenAnswer, gardenPoint);
-    expect(found).toEqual([{ name: "Okochi Sanso Garden", tag: "leisure=garden", distanceMeters: 0, providerId: "osm:W6001" }]);
+    expect(found).toEqual([{ name: "大河内山荘庭園", tag: "leisure=garden", distanceMeters: 0, providerId: "osm:W6001" }]);
   });
 
-  // "Names are in the device's language when the data has a name in it, otherwise the place's own
-  // name, as the map's labels are" (map.md, "Labels in the device's language": Chinese tries the
-  // locale's script first, then Chinese in general).
-  it.each([
-    ["en-GB", "Arashiyama Station", "% Arabica Kyoto Arashiyama"],
-    ["zh-TW", "嵐山站", "% Arabica 京都岚山"],
-    ["zh-CN", "岚山站", "% Arabica 京都岚山"],
-    ["ja-JP", "嵐山駅", "% Arabica 京都嵐山"],
-    ["fr-FR", "嵐山駅", "% Arabica 京都嵐山"],
-  ])("names places in %s where the data has it, else in their own names", async (language, stationName, cafeName) => {
-    const got = byId(await ask(arashiyamaAnswer, arashiyamaPoint, language));
-    expect(got.get("osm:N1001")?.name).toBe(stationName);
-    expect(got.get("osm:N1002")?.name).toBe(cafeName);
-    // A shop named only in its own language keeps that name.
+  // map.md, "Points of interest need no key": "Overpass's are OpenStreetMap's `name`", the thing's
+  // own, as on the signs there ("By name"), though the data also has English and Chinese names.
+  it("names each thing by its own name, never the English or Chinese one the data also has", async () => {
+    const got = byId(await ask(arashiyamaAnswer, arashiyamaPoint));
+    expect(got.get("osm:N1001")?.name).toBe("嵐山駅");
+    expect(got.get("osm:N1002")?.name).toBe("% Arabica 京都嵐山");
+    expect(got.get("osm:W2001")?.name).toBe("嵐山公園");
     expect(got.get("osm:N1003")?.name).toBe("ローソン 嵐山駅前店");
+  });
+
+  it("names Kurama-dera 鞍馬寺, though the data also names it Kurama-dera in English", async () => {
+    const answer = JSON.stringify({ elements: [
+      { type: "way", id: 8002, tags: { amenity: "place_of_worship", name: "鞍馬寺", "name:en": "Kurama-dera", "name:zh": "鞍马寺" }, geometry: [{ lat: 35.1179, lon: 135.7712 }, { lat: 35.1180, lon: 135.7714 }] },
+    ] });
+    const { fetch } = recordingFetch(json(answer));
+    const found = await overpass(fetch).near({ lat: 35.1178, lng: 135.7713 }, { names: "local" }, signal());
+    expect(found.map((c) => c.name)).toEqual(["鞍馬寺"]);
   });
 
   it("finds nothing where Overpass answers nothing", async () => {
@@ -391,7 +394,7 @@ describe("overpass", () => {
   // "Points of interest need no key. By default they are Overpass (overpass-api.de)."
   it("posts one query to Overpass's public interpreter, with no key", async () => {
     const { fetch, asked } = recordingFetch(json(arashiyamaAnswer));
-    await overpass(fetch).near(arashiyamaPoint, { language: "en" }, signal());
+    await overpass(fetch).near(arashiyamaPoint, { names: "local" }, signal());
     expect(asked).toHaveLength(1);
     expect(asked[0]?.method).toBe("POST");
     expect(asked[0]?.url.origin).toBe("https://overpass-api.de");
@@ -399,13 +402,13 @@ describe("overpass", () => {
     expect([...(asked[0]?.url.searchParams.keys() ?? [])]).toEqual([]);
   });
 
-  // "What is sent": the point and how far to look, nothing else about the trip: the query is the
-  // same whatever the device's language, names being chosen on the device.
-  it("asks within 75 m of the point and for the areas it lies in, the same query in any language", async () => {
+  // "What is sent": the point and how far to look, nothing else about the trip; asked twice, the
+  // query is the same.
+  it("asks within 75 m of the point and for the areas it lies in, the same query each time", async () => {
     const { fetch, asked } = recordingFetch(json(arashiyamaAnswer));
     const poi = overpass(fetch);
-    await poi.near(arashiyamaPoint, { language: "en-GB" }, signal());
-    await poi.near(arashiyamaPoint, { language: "zh-TW" }, signal());
+    await poi.near(arashiyamaPoint, { names: "local" }, signal());
+    await poi.near(arashiyamaPoint, { names: "local" }, signal());
     const [first, second] = asked;
     expect(first?.query).toMatch(/around:\s*75\s*,/);
     expect(first?.query).toMatch(/is_in/);
@@ -418,7 +421,7 @@ describe("overpass", () => {
   // what the service wrote back is never shown, nor kept in the error".
   it("rejects with an error giving at most the status code, never what Overpass wrote back", async () => {
     const { fetch } = recordingFetch(() => new Response("<html><body>Internal error: out of memory (test)</body></html>", { status: 500 }));
-    const asking = overpass(fetch, undefined, quick).near(arashiyamaPoint, { language: "en" }, signal());
+    const asking = overpass(fetch, undefined, quick).near(arashiyamaPoint, { names: "local" }, signal());
     await expect(asking).rejects.toThrow(/500/);
     await expect(asking).rejects.not.toThrow(/out of memory|\(test\)|<html>/);
   });
@@ -427,7 +430,7 @@ describe("overpass", () => {
   describe("when Overpass is busy", () => {
     it.each([429, 502, 503, 504])("asks again after a %i, and answers what a later ask finds", async (status) => {
       const { fetch, asked } = recordingFetch(inTurn(busy(status), busy(status), json(arashiyamaAnswer)));
-      const got = await overpass(fetch, undefined, quick).near(arashiyamaPoint, { language: "en" }, signal());
+      const got = await overpass(fetch, undefined, quick).near(arashiyamaPoint, { names: "local" }, signal());
       expect(got.map((c) => c.providerId)).toContain("osm:N1001");
       expect(asked).toHaveLength(3);
     });
@@ -436,7 +439,7 @@ describe("overpass", () => {
     // English, and says nothing the user can act on".
     it("gives up after a few asks, with a busy error keeping none of what Overpass wrote back", async () => {
       const { fetch, asked } = recordingFetch(busy(502));
-      const asking = overpass(fetch, undefined, quick).near(arashiyamaPoint, { language: "en" }, signal());
+      const asking = overpass(fetch, undefined, quick).near(arashiyamaPoint, { names: "local" }, signal());
       await expect(asking).rejects.toMatchObject({ name: "BusyError" });
       await expect(asking).rejects.not.toThrow(/at capacity|\(test\)/);
       expect(asked).toHaveLength(3);
@@ -446,20 +449,20 @@ describe("overpass", () => {
       const { fetch, asked } = recordingFetch(inTurn(busy(503, { "Retry-After": "0.05" }), json(emptyAnswer)));
       const started = Date.now();
       // Its own pause would be far longer than the test's time.
-      await overpass(fetch, undefined, { backoffMs: [60_000], mostWaitMs: 1000 }).near(arashiyamaPoint, { language: "en" }, signal());
+      await overpass(fetch, undefined, { backoffMs: [60_000], mostWaitMs: 1000 }).near(arashiyamaPoint, { names: "local" }, signal());
       expect(Date.now() - started).toBeGreaterThanOrEqual(45);
       expect(asked).toHaveLength(2);
     });
 
     it("gives up at once when Retry-After asks for longer than it waits", async () => {
       const { fetch, asked } = recordingFetch(busy(429, { "Retry-After": "120" }));
-      await expect(overpass(fetch, undefined, quick).near(arashiyamaPoint, { language: "en" }, signal())).rejects.toMatchObject({ name: "BusyError" });
+      await expect(overpass(fetch, undefined, quick).near(arashiyamaPoint, { names: "local" }, signal())).rejects.toMatchObject({ name: "BusyError" });
       expect(asked).toHaveLength(1);
     });
 
     it("does not ask again after an error that is not busyness", async () => {
       const { fetch, asked } = recordingFetch(() => new Response("bad query (test)", { status: 400 }));
-      const asking = overpass(fetch, undefined, quick).near(arashiyamaPoint, { language: "en" }, signal());
+      const asking = overpass(fetch, undefined, quick).near(arashiyamaPoint, { names: "local" }, signal());
       await expect(asking).rejects.toThrow(/400/);
       await expect(asking).rejects.not.toThrow(/bad query/);
       await expect(asking).rejects.not.toMatchObject({ name: "BusyError" });
@@ -469,7 +472,7 @@ describe("overpass", () => {
     it("rejects as aborted when aborted while it waits to ask again", async () => {
       const { fetch, asked } = recordingFetch(busy(503));
       const controller = new AbortController();
-      const asking = overpass(fetch, undefined, { backoffMs: [60_000], mostWaitMs: 120_000 }).near(arashiyamaPoint, { language: "en" }, controller.signal);
+      const asking = overpass(fetch, undefined, { backoffMs: [60_000], mostWaitMs: 120_000 }).near(arashiyamaPoint, { names: "local" }, controller.signal);
       await expect.poll(() => asked.length).toBe(1);
       await new Promise((r) => setTimeout(r, 20));
       controller.abort();
@@ -479,7 +482,7 @@ describe("overpass", () => {
 
     it("asks nothing more of the same place than its point and how far to look", async () => {
       const { fetch, asked } = recordingFetch(inTurn(busy(504), json(emptyAnswer)));
-      await overpass(fetch, undefined, quick).near(arashiyamaPoint, { language: "en" }, signal());
+      await overpass(fetch, undefined, quick).near(arashiyamaPoint, { names: "local" }, signal());
       expect(asked.map((a) => a.url.origin)).toEqual(["https://overpass-api.de", "https://overpass-api.de"]);
       expect(asked[1]?.query).toBe(asked[0]?.query);
     });
@@ -492,8 +495,8 @@ describe("overpass", () => {
     it.each(["near", "nearEach"] as const)("%s asks again after a fetch that failed, and answers what a later ask finds", async (which) => {
       const { fetch, asked } = unreadableThen(which === "near" ? arashiyamaAnswer : threePointsAnswer, 2);
       const poi = overpass(fetch, undefined, quick);
-      if (which === "near") expect((await poi.near(arashiyamaPoint, { language: "en" }, signal())).map((c) => c.providerId)).toContain("osm:N1001");
-      else expect(await poi.nearEach(threePoints, { language: "en" }, signal())).toHaveLength(3);
+      if (which === "near") expect((await poi.near(arashiyamaPoint, { names: "local" }, signal())).map((c) => c.providerId)).toContain("osm:N1001");
+      else expect(await poi.nearEach(threePoints, { names: "local" }, signal())).toHaveLength(3);
       expect(asked).toHaveLength(3);
       expect(asked[2]?.query).toBe(asked[0]?.query);
     });
@@ -501,7 +504,7 @@ describe("overpass", () => {
     it.each(["near", "nearEach"] as const)("%s fails as busy after as many asks as a busy service gets", async (which) => {
       const { fetch, asked } = unreadableThen(emptyAnswer, Infinity);
       const poi = overpass(fetch, undefined, quick);
-      const asking = which === "near" ? poi.near(arashiyamaPoint, { language: "en" }, signal()) : poi.nearEach(threePoints, { language: "en" }, signal());
+      const asking = which === "near" ? poi.near(arashiyamaPoint, { names: "local" }, signal()) : poi.nearEach(threePoints, { names: "local" }, signal());
       await expect(asking).rejects.toMatchObject({ name: "BusyError" });
       // The same number of asks as "gives up after a few asks" above: three.
       expect(asked).toHaveLength(3);
@@ -510,7 +513,7 @@ describe("overpass", () => {
     it("waits its own pause before asking again, as for a busy answer without Retry-After", async () => {
       const { fetch, asked } = unreadableThen(emptyAnswer, 1);
       const started = Date.now();
-      await overpass(fetch, undefined, { backoffMs: [60, 60], mostWaitMs: 1000 }).near(arashiyamaPoint, { language: "en" }, signal());
+      await overpass(fetch, undefined, { backoffMs: [60, 60], mostWaitMs: 1000 }).near(arashiyamaPoint, { names: "local" }, signal());
       expect(Date.now() - started).toBeGreaterThanOrEqual(50);
       expect(asked).toHaveLength(2);
     });
@@ -518,7 +521,7 @@ describe("overpass", () => {
     it("rejects as aborted when aborted while it waits to ask again", async () => {
       const { fetch, asked } = unreadableThen(emptyAnswer, Infinity);
       const controller = new AbortController();
-      const asking = overpass(fetch, undefined, { backoffMs: [60_000], mostWaitMs: 120_000 }).nearEach(threePoints, { language: "en" }, controller.signal);
+      const asking = overpass(fetch, undefined, { backoffMs: [60_000], mostWaitMs: 120_000 }).nearEach(threePoints, { names: "local" }, controller.signal);
       await expect.poll(() => asked.length).toBe(1);
       await new Promise((r) => setTimeout(r, 20));
       controller.abort();
@@ -530,7 +533,7 @@ describe("overpass", () => {
     it.each(["near", "nearEach"] as const)("%s does not ask again when the answer was read but is not JSON", async (which) => {
       const { fetch, asked } = recordingFetch(() => new Response("<html>not json (test)</html>", { status: 200, headers: { "content-type": "text/html" } }));
       const poi = overpass(fetch, undefined, quick);
-      const asking = which === "near" ? poi.near(arashiyamaPoint, { language: "en" }, signal()) : poi.nearEach(threePoints, { language: "en" }, signal());
+      const asking = which === "near" ? poi.near(arashiyamaPoint, { names: "local" }, signal()) : poi.nearEach(threePoints, { names: "local" }, signal());
       await expect(asking).rejects.toBeInstanceOf(Error);
       await expect(asking).rejects.not.toMatchObject({ name: "BusyError" });
       expect(asked).toHaveLength(1);
@@ -543,37 +546,37 @@ describe("overpass", () => {
   it("rejects when Overpass's answer says the query failed on its side, without its remark", async () => {
     const answer = { ...(JSON.parse(arashiyamaAnswer) as object), remark: "runtime error: Query timed out in \"query\" at line 1 after 26 seconds." };
     const { fetch } = recordingFetch(json(JSON.stringify(answer)));
-    const asking = overpass(fetch).near(arashiyamaPoint, { language: "en" }, signal());
+    const asking = overpass(fetch).near(arashiyamaPoint, { names: "local" }, signal());
     await expect(asking).rejects.toBeInstanceOf(Error);
     await expect(asking).rejects.not.toThrow(/runtime error|Query timed out/);
   });
 
   it("rejects when the answer is not Overpass's", async () => {
     const { fetch } = recordingFetch(json(JSON.stringify({ message: "unexpected" })));
-    await expect(overpass(fetch).near(arashiyamaPoint, { language: "en" }, signal())).rejects.toBeInstanceOf(Error);
+    await expect(overpass(fetch).near(arashiyamaPoint, { names: "local" }, signal())).rejects.toBeInstanceOf(Error);
   });
 });
 
 describe("fakePointsOfInterest", () => {
   it("finds nothing until told what to answer", async () => {
-    await expect(fakePointsOfInterest().near(arashiyamaPoint, { language: "en" }, signal())).resolves.toEqual([]);
+    await expect(fakePointsOfInterest().near(arashiyamaPoint, { names: "local" }, signal())).resolves.toEqual([]);
   });
 
-  it("records every ask: its points and the language", async () => {
+  it("records every ask: its points and the names asked for", async () => {
     const fake = fakePointsOfInterest();
-    await fake.near(arashiyamaPoint, { language: "zh-TW" }, signal());
-    await fake.nearEach([templePoint, gardenPoint], { language: "en-GB" }, signal());
+    await fake.near(arashiyamaPoint, { names: "local" }, signal());
+    await fake.nearEach([templePoint, gardenPoint], { names: "local" }, signal());
     expect(fake.calls).toEqual([
-      { points: [arashiyamaPoint], options: { language: "zh-TW" } },
-      { points: [templePoint, gardenPoint], options: { language: "en-GB" } },
+      { points: [arashiyamaPoint], options: { names: "local" } },
+      { points: [templePoint, gardenPoint], options: { names: "local" } },
     ]);
   });
 
   it("answers each point of an ask by a function of the point, when told one", async () => {
     const fake = fakePointsOfInterest();
     fake.answer((p) => (p.lat === templePoint.lat ? [cafe] : [station]));
-    await expect(fake.nearEach([arashiyamaPoint, templePoint], { language: "en" }, signal())).resolves.toEqual([[station], [cafe]]);
-    await expect(fake.near(templePoint, { language: "en" }, signal())).resolves.toEqual([cafe]);
+    await expect(fake.nearEach([arashiyamaPoint, templePoint], { names: "local" }, signal())).resolves.toEqual([[station], [cafe]]);
+    await expect(fake.near(templePoint, { names: "local" }, signal())).resolves.toEqual([cafe]);
   });
 
   // One Overpass query fails together, so the fake's ask does too.
@@ -584,22 +587,22 @@ describe("fakePointsOfInterest", () => {
       if (p.lat === templePoint.lat) throw busy;
       return [station];
     });
-    await expect(fake.nearEach([arashiyamaPoint, templePoint], { language: "en" }, signal())).rejects.toBe(busy);
+    await expect(fake.nearEach([arashiyamaPoint, templePoint], { names: "local" }, signal())).rejects.toBe(busy);
     expect(fake.calls).toHaveLength(1);
   });
 
   it("answers the same candidates for every point when told a list", async () => {
     const fake = fakePointsOfInterest();
     fake.answer([station]);
-    await expect(fake.nearEach([arashiyamaPoint, templePoint, gardenPoint], { language: "en" }, signal())).resolves.toEqual([[station], [station], [station]]);
+    await expect(fake.nearEach([arashiyamaPoint, templePoint, gardenPoint], { names: "local" }, signal())).resolves.toEqual([[station], [station], [station]]);
   });
 
   it("keeps what was set when each ask was made, so an older slow answer can arrive after a newer one", async () => {
     const fake = fakePointsOfInterest();
     fake.answer([station], 50);
-    const older = fake.near(arashiyamaPoint, { language: "en" }, signal());
+    const older = fake.near(arashiyamaPoint, { names: "local" }, signal());
     fake.answer([cafe], 0);
-    const newer = fake.near(arashiyamaPoint, { language: "en" }, signal());
+    const newer = fake.near(arashiyamaPoint, { names: "local" }, signal());
     const order: string[] = [];
     await Promise.all([older.then((r) => order.push(r[0]?.name ?? "")), newer.then((r) => order.push(r[0]?.name ?? ""))]);
     expect(order).toEqual([cafe.name, station.name]);
@@ -609,9 +612,9 @@ describe("fakePointsOfInterest", () => {
     const fake = fakePointsOfInterest();
     fake.answer([station]);
     fake.fail(new Error("down (test)"));
-    await expect(fake.near(arashiyamaPoint, { language: "en" }, signal())).rejects.toThrow("down (test)");
+    await expect(fake.near(arashiyamaPoint, { names: "local" }, signal())).rejects.toThrow("down (test)");
     fake.fail(undefined);
-    await expect(fake.near(arashiyamaPoint, { language: "en" }, signal())).resolves.toEqual([station]);
+    await expect(fake.near(arashiyamaPoint, { names: "local" }, signal())).resolves.toEqual([station]);
   });
 });
 
@@ -632,14 +635,14 @@ describe.each([
   },
 ])("$name gives up on a service that does not answer", ({ make }) => {
   it("rejects once the time is up, with an error that is not an abort", async () => {
-    const asked = make().near(arashiyamaPoint, { language: "en" }, signal());
+    const asked = make().near(arashiyamaPoint, { names: "local" }, signal());
     await expect(asked).rejects.toThrow(/did not answer/);
     await expect(asked).rejects.not.toMatchObject({ name: "AbortError" });
   });
 
   it("still rejects as aborted when the caller aborts first", async () => {
     const controller = new AbortController();
-    const asked = make().near(arashiyamaPoint, { language: "en" }, controller.signal);
+    const asked = make().near(arashiyamaPoint, { names: "local" }, controller.signal);
     controller.abort();
     await expect(asked).rejects.toMatchObject({ name: "AbortError" });
   });
@@ -662,7 +665,7 @@ const threePointsAnswer = fixture("overpass-three-points.json");
 /** Where nothing is near: the middle place of the three. */
 const quietPoint = { lat: 35.03, lng: 135.65 };
 const threePoints = [arashiyamaPoint, quietPoint, templePoint];
-const tenryuji: PoiCandidate = { name: "Tenryū-ji", tag: "amenity=place_of_worship", distanceMeters: 0, providerId: "osm:W4001" };
+const tenryuji: PoiCandidate = { name: "天龍寺", tag: "amenity=place_of_worship", distanceMeters: 0, providerId: "osm:W4001" };
 const samePoint = (a: { lat: number; lng: number }, b: { lat: number; lng: number }) => Math.abs(a.lat - b.lat) < 1e-9 && Math.abs(a.lng - b.lng) < 1e-9;
 
 interface EachHarness {
@@ -762,22 +765,22 @@ function overpassFallbackEachHarness(): EachHarness {
 
 describe.each([overpassEachHarness(), fakeEachHarness(), photonEachHarness(), photonFirstEachHarness(), overpassFallbackEachHarness()])("PointsOfInterest.nearEach contract: $name", (h) => {
   it("answers one list per place, in the order asked, each with only what is near that place", async () => {
-    const found = await h.threePlaces().nearEach(threePoints, { language: "en-GB" }, signal());
+    const found = await h.threePlaces().nearEach(threePoints, { names: "local" }, signal());
     expect(found).toHaveLength(3);
     const [first, middle, last] = found;
     const st = first?.find((c) => c.providerId === "osm:N1001");
-    expect(st?.name).toBe("Arashiyama Station");
+    expect(st?.name).toBe("嵐山駅");
     expect(Math.abs((st?.distanceMeters ?? -99) - 18)).toBeLessThan(1);
     expect(first?.map((c) => c.providerId)).not.toContain("osm:W4001");
     // "With no candidates, the place stays unnamed": nothing near is an answer, not a failure.
     expect(middle).toEqual([]);
-    expect(last?.find((c) => c.providerId === "osm:W4001")).toMatchObject({ name: "Tenryū-ji", distanceMeters: 0 });
+    expect(last?.find((c) => c.providerId === "osm:W4001")).toMatchObject({ name: "天龍寺", distanceMeters: 0 });
     expect(last?.map((c) => c.providerId)).not.toContain("osm:N1001");
   });
 
   // "What is sent": "each new place's point ... and how far to look, several places to an ask".
   it("sends every place's point", async () => {
-    await h.threePlaces().nearEach(threePoints, { language: "en-GB" }, signal());
+    await h.threePlaces().nearEach(threePoints, { names: "local" }, signal());
     const sent = h.sentNumbers();
     for (const p of threePoints) {
       expect(sent.some((n) => Math.abs(n - p.lat) < 1e-5)).toBe(true);
@@ -787,13 +790,13 @@ describe.each([overpassEachHarness(), fakeEachHarness(), photonEachHarness(), ph
 
   it("rejects as aborted when the ask is aborted after it was made", async () => {
     const controller = new AbortController();
-    const asked = h.threePlaces().nearEach(threePoints, { language: "en" }, controller.signal);
+    const asked = h.threePlaces().nearEach(threePoints, { names: "local" }, controller.signal);
     controller.abort();
     await expect(asked).rejects.toMatchObject({ name: "AbortError" });
   });
 
   it("rejects when the service fails, for every place together, not with nothing found", async () => {
-    await expect(h.failing().nearEach(threePoints, { language: "en" }, signal())).rejects.toBeInstanceOf(Error);
+    await expect(h.failing().nearEach(threePoints, { names: "local" }, signal())).rejects.toBeInstanceOf(Error);
   });
 });
 
@@ -801,7 +804,7 @@ describe.each([overpassEachHarness(), fakeEachHarness(), photonEachHarness(), ph
 // request instead (photon-poi.test.ts, "one request per place").
 describe.each([overpassEachHarness(), fakeEachHarness()])("PointsOfInterest.nearEach asking once: $name", (h) => {
   it("asks once for all the places", async () => {
-    await h.threePlaces().nearEach(threePoints, { language: "en-GB" }, signal());
+    await h.threePlaces().nearEach(threePoints, { names: "local" }, signal());
     expect(h.asks()).toBe(1);
   });
 });
@@ -809,7 +812,7 @@ describe.each([overpassEachHarness(), fakeEachHarness()])("PointsOfInterest.near
 describe.each([photonEachHarness(), photonFirstEachHarness()])("PointsOfInterest.nearEach over Photon: $name", (h) => {
   // "Photon takes one point to a request, so the ask sends one request per place".
   it("sends one request per place", async () => {
-    await h.threePlaces().nearEach(threePoints, { language: "en-GB" }, signal());
+    await h.threePlaces().nearEach(threePoints, { names: "local" }, signal());
     expect(h.asks()).toBe(3);
   });
 });
@@ -822,7 +825,7 @@ describe("overpass asking about many places at once", () => {
 
   it("posts one query holding, after each place's marker, the search within 75 m of that place and what it lies in", async () => {
     const { fetch, asked } = recordingFetch(json(threePointsAnswer));
-    await overpass(fetch).nearEach(threePoints, { language: "en" }, signal());
+    await overpass(fetch).nearEach(threePoints, { names: "local" }, signal());
     expect(asked).toHaveLength(1);
     expect(asked[0]?.method).toBe("POST");
     expect(asked[0]?.url.origin).toBe("https://overpass-api.de");
@@ -846,36 +849,36 @@ describe("overpass asking about many places at once", () => {
 
   it("reads each place's distances from its own point", async () => {
     const { fetch } = recordingFetch(json(threePointsAnswer));
-    const [first, , last] = await overpass(fetch).nearEach(threePoints, { language: "en-GB" }, signal());
+    const [first, , last] = await overpass(fetch).nearEach(threePoints, { names: "local" }, signal());
     const byId = (found: PoiCandidate[] | undefined) => new Map((found ?? []).map((c) => [c.providerId, c]));
     // The park's nearest edge is 40 m from the Arashiyama point; the garden sight 30 m from the temple's.
     expect(Math.abs((byId(first).get("osm:W2001")?.distanceMeters ?? -99) - 40)).toBeLessThan(1);
     expect(Math.abs((byId(last).get("osm:N5101")?.distanceMeters ?? -99) - 30)).toBeLessThan(1);
-    expect(byId(last).get("osm:R5001")).toMatchObject({ name: "Arashiyama", distanceMeters: 0 });
+    expect(byId(last).get("osm:R5001")).toMatchObject({ name: "嵐山", distanceMeters: 0 });
     // The ward the Arashiyama point lies in is no point of interest, there as alone.
     expect([...byId(first).keys()].sort()).toEqual(["osm:N1001", "osm:N1002", "osm:N1003", "osm:W2001"]);
   });
 
-  it("names places in the device's language, the query the same in any language", async () => {
-    const { fetch, asked } = recordingFetch(json(threePointsAnswer));
-    const poi = overpass(fetch);
-    const [inChinese] = await poi.nearEach(threePoints, { language: "zh-TW" }, signal());
-    await poi.nearEach(threePoints, { language: "en-GB" }, signal());
-    expect(inChinese?.find((c) => c.providerId === "osm:N1001")?.name).toBe("嵐山站");
-    expect(asked[1]?.query).toBe(asked[0]?.query);
+  it("names each place's things by their own names, not by the English or Chinese ones the data also has", async () => {
+    const { fetch } = recordingFetch(json(threePointsAnswer));
+    const [first, , last] = await overpass(fetch).nearEach(threePoints, { names: "local" }, signal());
+    const names = (found: PoiCandidate[] | undefined) => new Map((found ?? []).map((c) => [c.providerId, c.name]));
+    expect(names(first).get("osm:N1001")).toBe("嵐山駅");
+    expect(names(first).get("osm:N1002")).toBe("% Arabica 京都嵐山");
+    expect(names(last).get("osm:W4001")).toBe("天龍寺");
   });
 
   // An answer missing a place's marker cannot be read back place by place: taking it as "nothing
   // found" would end that place's lookup silently (spec/principles.md), so it is a failure.
   it("rejects an answer that does not hold every place's marker", async () => {
     const { fetch } = recordingFetch(json(arashiyamaAnswer));
-    await expect(overpass(fetch).nearEach(threePoints, { language: "en" }, signal())).rejects.toBeInstanceOf(Error);
+    await expect(overpass(fetch).nearEach(threePoints, { names: "local" }, signal())).rejects.toBeInstanceOf(Error);
   });
 
   // map.md, "A busy service": "Each ask then asks again ... after three asks ... the ask fails as busy."
   it("asks again, the same query, when Overpass is busy, and answers what the later ask finds", async () => {
     const { fetch, asked } = recordingFetch(inTurn(busy(429), json(threePointsAnswer)));
-    const found = await overpass(fetch, undefined, quick).nearEach(threePoints, { language: "en" }, signal());
+    const found = await overpass(fetch, undefined, quick).nearEach(threePoints, { names: "local" }, signal());
     expect(found).toHaveLength(3);
     expect(asked).toHaveLength(2);
     expect(asked[1]?.query).toBe(asked[0]?.query);
@@ -883,7 +886,7 @@ describe("overpass asking about many places at once", () => {
 
   it("fails as busy, keeping none of what Overpass wrote back, once it stays busy", async () => {
     const { fetch, asked } = recordingFetch(busy(503));
-    const asking = overpass(fetch, undefined, quick).nearEach(threePoints, { language: "en" }, signal());
+    const asking = overpass(fetch, undefined, quick).nearEach(threePoints, { names: "local" }, signal());
     await expect(asking).rejects.toMatchObject({ name: "BusyError" });
     await expect(asking).rejects.not.toThrow(/at capacity|\(test\)/);
     expect(asked).toHaveLength(3);
@@ -891,7 +894,7 @@ describe("overpass asking about many places at once", () => {
 
   it("fails at once on another error, giving at most its status code", async () => {
     const { fetch, asked } = recordingFetch(() => new Response("Internal error: out of memory (test)", { status: 500 }));
-    const asking = overpass(fetch, undefined, quick).nearEach(threePoints, { language: "en" }, signal());
+    const asking = overpass(fetch, undefined, quick).nearEach(threePoints, { names: "local" }, signal());
     await expect(asking).rejects.toThrow(/500/);
     await expect(asking).rejects.not.toThrow(/out of memory|\(test\)/);
     await expect(asking).rejects.not.toMatchObject({ name: "BusyError" });
@@ -899,7 +902,7 @@ describe("overpass asking about many places at once", () => {
   });
 
   it("is given up on as any ask is, with an error that is not an abort", async () => {
-    const asked = overpass(silentFetch, 30, quick, 30).nearEach(threePoints, { language: "en" }, signal());
+    const asked = overpass(silentFetch, 30, quick, 30).nearEach(threePoints, { names: "local" }, signal());
     await expect(asked).rejects.toMatchObject({ name: "TimeoutError" });
   });
 });
@@ -940,7 +943,7 @@ const somePoints = (n: number) => fc.array(fc.record({ lat: fc.double({ min: 24,
 async function queryFor(points: { lat: number; lng: number }[]): Promise<string> {
   const { fetch, asked } = recordingFetch(json(emptyAnswer));
   // The empty answer holds no place's marker, so the ask fails; only what it sent matters here.
-  await overpass(fetch, undefined, quick).nearEach(points, { language: "en" }, signal()).catch(() => undefined);
+  await overpass(fetch, undefined, quick).nearEach(points, { names: "local" }, signal()).catch(() => undefined);
   return asked[0]?.query ?? "";
 }
 
@@ -958,15 +961,15 @@ describe("overpass asks one search around each place, whatever kinds it looks fo
 
   it("sends one search around the point and one look at its areas when asked about a single place", async () => {
     const { fetch, asked } = recordingFetch(json(arashiyamaAnswer));
-    await overpass(fetch).near(arashiyamaPoint, { language: "en" }, signal());
+    await overpass(fetch).near(arashiyamaPoint, { names: "local" }, signal());
     const query = asked[0]?.query ?? "";
     expect(countOf(query, /\baround\s*:/g)).toBe(1);
     expect(countOf(query, /\bis_in\s*\(/g)).toBe(1);
   });
 
   it.each([
-    ["near", (poi: PointsOfInterest) => poi.near(arashiyamaPoint, { language: "en" }, signal())],
-    ["nearEach", (poi: PointsOfInterest) => poi.nearEach(threePoints, { language: "en" }, signal())],
+    ["near", (poi: PointsOfInterest) => poi.near(arashiyamaPoint, { names: "local" }, signal())],
+    ["nearEach", (poi: PointsOfInterest) => poi.nearEach(threePoints, { names: "local" }, signal())],
   ] as const)("%s picks every kind out of what was found around a place, never searching around a point for a kind", async (_, ask) => {
     const { fetch, asked } = recordingFetch(json(emptyAnswer));
     await ask(overpass(fetch, undefined, quick)).catch(() => undefined);
@@ -1052,13 +1055,13 @@ const timed = async (asking: Promise<unknown>) => {
 
 describe.each(waitHarnesses)("$name waits longer for many places than for one", (h) => {
   it("uses an answer for many places that comes after the time for one place and before its own", async () => {
-    const found = await h.answeringAfter(20, 2_000, 120).nearEach(threePoints, { language: "en-GB" }, signal());
+    const found = await h.answeringAfter(20, 2_000, 120).nearEach(threePoints, { names: "local" }, signal());
     expect(found).toHaveLength(3);
     expect(found[0]?.map((c) => c.providerId)).toContain("osm:N1001");
   });
 
   it("gives up on many places once their own time is up, not at the time for one place, with an error that is not an abort", async () => {
-    const got = await timed(h.silent(20, 200).nearEach(threePoints, { language: "en" }, signal()));
+    const got = await timed(h.silent(20, 200).nearEach(threePoints, { names: "local" }, signal()));
     expect(got.ok).toBe(false);
     expect(got.ok ? undefined : got.error).toMatchObject({ name: "TimeoutError" });
     expect(String(got.ok ? "" : got.error)).toMatch(/did not answer/);
@@ -1067,7 +1070,7 @@ describe.each(waitHarnesses)("$name waits longer for many places than for one", 
 
   // "every nearEach ask (one point or several)": an import of one new place is still a lookup of names.
   it("waits the time for many places when asked about a single place as many", async () => {
-    const got = await timed(h.silent(20, 200).nearEach([arashiyamaPoint], { language: "en" }, signal()));
+    const got = await timed(h.silent(20, 200).nearEach([arashiyamaPoint], { names: "local" }, signal()));
     expect(got.ok).toBe(false);
     expect(got.ms).toBeGreaterThanOrEqual(180);
   });
@@ -1075,14 +1078,14 @@ describe.each(waitHarnesses)("$name waits longer for many places than for one", 
   // map.md, "A service that does not answer": "An import's own lookup, which its summary waits for,
   // keeps the 8 seconds, so a slow or unreachable service never holds the summary back"
   it("gives up on many places after the time for one ask when someone is waiting on the answer", async () => {
-    const got = await timed(h.answeringAfter(20, 2_000, 300).nearEach([arashiyamaPoint, templePoint], { language: "en", waiting: true }, signal()));
+    const got = await timed(h.answeringAfter(20, 2_000, 300).nearEach([arashiyamaPoint, templePoint], { names: "local", waiting: true }, signal()));
     expect(got.ok).toBe(false);
     expect(got.ok ? undefined : got.error).toMatchObject({ name: "TimeoutError" });
     expect(got.ms).toBeLessThan(250);
   });
 
   it("still gives up on one place after the time for one place", async () => {
-    const got = await timed(h.answeringAfter(20, 2_000, 300).near(arashiyamaPoint, { language: "en" }, signal()));
+    const got = await timed(h.answeringAfter(20, 2_000, 300).near(arashiyamaPoint, { names: "local" }, signal()));
     expect(got.ok).toBe(false);
     expect(got.ok ? undefined : got.error).toMatchObject({ name: "TimeoutError" });
     expect(got.ms).toBeLessThan(250);
@@ -1090,7 +1093,7 @@ describe.each(waitHarnesses)("$name waits longer for many places than for one", 
 
   it("still rejects as aborted when the caller aborts many places first", async () => {
     const controller = new AbortController();
-    const asked = h.silent(20, 200).nearEach(threePoints, { language: "en" }, controller.signal);
+    const asked = h.silent(20, 200).nearEach(threePoints, { names: "local" }, controller.signal);
     controller.abort();
     await expect(asked).rejects.toMatchObject({ name: "AbortError" });
   });
@@ -1121,8 +1124,8 @@ describe("how long the app waits by default", () => {
     vi.useFakeTimers();
     const poi = make();
     const state = { one: "waiting", many: "waiting" };
-    poi.near(arashiyamaPoint, { language: "en" }, signal()).then(() => (state.one = "answered"), (e: unknown) => (state.one = (e as Error).name));
-    poi.nearEach(threePoints, { language: "en" }, signal()).then(() => (state.many = "answered"), (e: unknown) => (state.many = (e as Error).name));
+    poi.near(arashiyamaPoint, { names: "local" }, signal()).then(() => (state.one = "answered"), (e: unknown) => (state.one = (e as Error).name));
+    poi.nearEach(threePoints, { names: "local" }, signal()).then(() => (state.many = "answered"), (e: unknown) => (state.many = (e as Error).name));
 
     await vi.advanceTimersByTimeAsync(7_900);
     expect(state).toEqual({ one: "waiting", many: "waiting" });
@@ -1193,7 +1196,7 @@ describe("overpass: street furniture is never a candidate", () => {
 
   it("offers the temple the point lies in and not the telephone 10 m off", async () => {
     const { fetch } = recordingFetch(json(kuramaAnswer));
-    const found = await overpass(fetch).near(kuramaGate, { language: "ja-JP" }, signal());
+    const found = await overpass(fetch).near(kuramaGate, { names: "local" }, signal());
     expect(found).toEqual([{ name: "鞍馬寺", tag: "amenity=place_of_worship", distanceMeters: 0, providerId: "osm:W8001" }]);
   });
 
@@ -1201,7 +1204,7 @@ describe("overpass: street furniture is never a candidate", () => {
     const marker = (k: number) => ({ type: "sep", id: 1, tags: { i: String(k) } });
     const answer = JSON.stringify({ elements: [marker(0), ...(JSON.parse(kuramaAnswer) as { elements: unknown[] }).elements] });
     const { fetch } = recordingFetch(json(answer));
-    const [found] = await overpass(fetch).nearEach([kuramaGate], { language: "ja-JP" }, signal());
+    const [found] = await overpass(fetch).nearEach([kuramaGate], { names: "local" }, signal());
     expect(found?.map((c) => c.name)).toEqual(["鞍馬寺"]);
   });
 
@@ -1209,7 +1212,7 @@ describe("overpass: street furniture is never a candidate", () => {
   // offered; were one close candidate to name the place again, it would be the temple, not "電話".
   it("leaves the temple the only candidate offered, and the one a close candidate would name", async () => {
     const { fetch } = recordingFetch(json(kuramaAnswer));
-    const found = await overpass(fetch).near(kuramaGate, { language: "ja-JP" }, signal());
+    const found = await overpass(fetch).near(kuramaGate, { names: "local" }, signal());
     expect(chooseName(found)).toMatchObject({ kind: "choose", candidates: [{ name: "鞍馬寺", providerId: "osm:W8001" }] });
     expect(chooseName(found, "name-one-close")).toMatchObject({ kind: "named", candidate: { name: "鞍馬寺", providerId: "osm:W8001" } });
   });
