@@ -5,6 +5,7 @@ import { storeTrip, type StoredTripJson } from "./card-helpers";
 import { backToTrip, expectButtonsOnOwnLine, onPhone, openTodo, renameTo, shot, todoHeading } from "./edit-helpers";
 import { savedTrip } from "./import-helpers";
 import { makeCurrent, mapArea } from "./map-helpers";
+import { boxesNow } from "./layout-helpers";
 
 // "Open in maps", which opens a place with no name at its point in a map app, for the user to read
 // its name there and come back to name it:
@@ -142,7 +143,7 @@ const renameOnCard = (page: Page) => mapArea(page).getByRole("button", { name: "
 
 /** Whether two controls sit beside each other: on the same line, their middles within half a control's height. */
 async function expectBeside(a: Locator, b: Locator): Promise<void> {
-  const [boxA, boxB] = [await a.boundingBox(), await b.boundingBox()];
+  const [boxA, boxB] = await boxesNow(a, b);
   if (!boxA || !boxB) throw new Error("a control is not on screen");
   const middle = (box: { y: number; height: number }) => box.y + box.height / 2;
   expect(Math.abs(middle(boxA) - middle(boxB)), "on the same line").toBeLessThan(Math.max(boxA.height, boxB.height) / 2);

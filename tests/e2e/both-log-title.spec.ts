@@ -8,6 +8,7 @@ import { savedTrip } from "./import-helpers";
 import { bareMapPoint, mapArea } from "./map-helpers";
 import { barCancel, checkbox, choose, expectNotChoosing, mergeTrip, openConfirm, openMergeTrip, reason, savedLog as savedMergeLog, type MergeTrip } from "./merge-helpers";
 import { coordinates, tapAt } from "./pick-helpers";
+import { boxesNow } from "./layout-helpers";
 
 // A log's own title: spec/features/timeline.md, "Logs in the timeline" (a titled log shows its
 // title alone, wherever a log is named: its card, its sheet and the photo viewer, the logs "Move
@@ -147,8 +148,7 @@ test("gives a log at an unnamed point a title of its own, shown alone in place o
   await expect(titleField(form)).toHaveValue("");
   await expect(titleField(form)).toHaveAttribute("placeholder", metroName);
   await expect(form).toContainText(helpLine);
-  const titleBox = await titleField(form).boundingBox();
-  const dateBox = await dateField(form).boundingBox();
+  const [titleBox, dateBox] = await boxesNow(titleField(form), dateField(form));
   expect(titleBox && dateBox && titleBox.y + titleBox.height <= dateBox.y).toBe(true);
 
   await shot(page, "log-title-placeholder.png");

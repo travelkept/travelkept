@@ -7,6 +7,7 @@ import {
   busyFailure, busyLine, carried, expectAsks, foundNote, lookAgainNow, lookUpAgain, namePlaces, offlineLine, placeRows, poiAsks, poiFromStart, setPoi, statusLine, typeAName,
   type Candidate, type PointAnswer,
 } from "./poi-helpers";
+import { boxesNow } from "./layout-helpers";
 
 // "Look up again" on the to-do list:
 // - spec/features/photo-import.md, "Dealing with the to-do list", "Name places": "Without
@@ -177,12 +178,12 @@ test("a trip saved before the mark asks nothing as it opens, and 'Look up again'
   }
 
   // At the top of the group: above its rows and above "Name places with an assistant".
-  const top = (await button(page).boundingBox())?.y ?? Infinity;
-  const firstRow = (await placeRows(page).first().boundingBox())?.y ?? -Infinity;
-  expect(top, "above the rows").toBeLessThan(firstRow);
   const assistant = namePlaces(page).getByRole("button", { name: "Name places with an assistant", exact: true });
   await expect(assistant).toBeVisible();
-  expect(top, "above the assistant's button").toBeLessThan((await assistant.boundingBox())?.y ?? -Infinity);
+  // Read together, so a list still scrolling cannot move one between the reads.
+  const [top, firstRow, assistantBox] = await boxesNow(button(page), placeRows(page).first(), assistant);
+  expect(top?.y ?? Infinity, "above the rows").toBeLessThan(firstRow?.y ?? -Infinity);
+  expect(top?.y ?? Infinity, "above the assistant's button").toBeLessThan(assistantBox?.y ?? -Infinity);
 
   // Opening asked nothing, and marked nothing.
   for (const p of toAsk) expect((await savedPlace(page, p.id))?.lookUp).toBeUndefined();
