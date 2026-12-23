@@ -73,8 +73,10 @@ again (the user's decision, December 2026).
     what is close.
   - Only stays count, never recorded positions: a GPX track, or older Takeout `locations`, has no
     stays and ends no visit. Photos the history places at another place count, as any visit does.
-  - The later part of an ended visit is a visit like any other: it goes to a place within a short
-    walk of its photos, otherwise to a new one, and joins a log by the same rule.
+  - The parts of an ended visit are visits like any other: each goes to a place within a short
+    walk of its photos, otherwise to a new one, and joins a log by the same rule. Where a visit
+    ends is decided once, against the place the whole visit would go to; a part is not ended again
+    against its own place (open-questions.md, "Close enough").
   - A stay vouches for nothing: it places no photo, ends no row of photos with no place, and is not
     shown or kept. Photos with their own coordinates, photos placed from their neighbours and logs
     already in the trip are never split or joined by it.
