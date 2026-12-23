@@ -25,6 +25,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { panel, type FakeResult } from "./add-place-helpers";
 import { centre, isPhone, mapArea } from "./map-helpers";
+import { touchDownAndMove } from "./touch-helpers";
 
 export interface Point {
   x: number;
@@ -93,15 +94,7 @@ export async function rightClickAt(page: Page, at: Point): Promise<void> {
 /** Holds a finger at `at` for `holdMs`, moving it by `move` on the way, then lifts it. */
 export async function longPressAt(page: Page, at: Point, { holdMs = 800, move = { x: 0, y: 0 } } = {}): Promise<void> {
   const cdp = await page.context().newCDPSession(page);
-  const touch = (p: Point) => [{ x: p.x, y: p.y, id: 1 }];
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: touch(at) });
-  const steps = 10;
-  if (move.x !== 0 || move.y !== 0) {
-    for (let i = 1; i <= steps; i++) {
-      await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: touch({ x: at.x + (move.x * i) / steps, y: at.y + (move.y * i) / steps }) });
-      await page.waitForTimeout(16);
-    }
-  }
+  await touchDownAndMove(cdp, at, move);
   await page.waitForTimeout(holdMs);
   await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   await cdp.detach();

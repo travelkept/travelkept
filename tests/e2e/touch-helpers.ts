@@ -74,3 +74,20 @@ export async function tap(page: Page, point: Point): Promise<void> {
   await touch(page, "touchStart", [point]);
   await touch(page, "touchEnd", []);
 }
+
+/**
+ * Puts a finger down at `at` and, when `move` is not zero, slides it by `move` in ten steps, all
+ * sent together on `cdp`, the caller's session, which also lifts the finger. Sent one by one, each
+ * step waits a round trip to the browser; on a busy machine the slide then reaches the page after
+ * the app's long-press hold (500 ms), and a press that moves counts as one held still.
+ */
+export async function touchDownAndMove(cdp: CDPSession, at: Point, move: Point = { x: 0, y: 0 }): Promise<void> {
+  const finger = (x: number, y: number) => [{ x: Math.round(x), y: Math.round(y), id: 1, radiusX: 4, radiusY: 4, force: 1 }];
+  const steps = move.x !== 0 || move.y !== 0 ? 10 : 0;
+  await Promise.all([
+    cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: finger(at.x, at.y) }),
+    ...Array.from({ length: steps }, (_, i) =>
+      cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: finger(at.x + (move.x * (i + 1)) / steps, at.y + (move.y * (i + 1)) / steps) }),
+    ),
+  ]);
+}
