@@ -40,7 +40,7 @@ available to them.
 | Add a single photo | yes, place confirmed by hand | yes | yes |
 | Bulk photo import with coordinates | **no** (see below) | yes, once all photos are allowed | yes |
 | Save an export | yes, as a download | yes, to Downloads | yes |
-| Sync | yes | **no**, until native Google sign-in exists ([open-questions.md](open-questions.md), "Drive sign-in in the app") | yes |
+| Sync | yes | yes, with Google Play services ("The Android app") | yes |
 
 The expected workflow is: on the phone, use the Android app, which logs and pins during the trip
 and imports the trip's photos afterwards with their locations. Without the app, send the trip's
@@ -103,7 +103,8 @@ browser on Android cannot do, and for saving files, which the app's own page can
   Afterwards the user changes it in Android's settings. "Allow all" is what gives locations;
   choosing only some photos, or refusing, does not.
 - **Its capabilities.** The page reaches the app through one bridge, and only the site's own
-  pages may. The bridge has two capabilities, one a browser lacks and one the app's page lacks:
+  pages may. The bridge has three capabilities: one a browser lacks, and two the app's page
+  lacks:
   - **Reporting photo-location access**: whether the app may read photo locations, may not, or
     may only for some photos, read at each import so a change made in Android's settings shows at
     the next one. A browser has no such permission and cannot be granted one ("The Android
@@ -116,12 +117,20 @@ browser on Android cannot do, and for saving files, which the app's own page can
     freezes the page nor must fit in one message, and learns whether the save succeeded, so a
     failure is shown. A save the page abandons part-way leaves no partial file
     ([trips.md](features/trips.md), "Exporting a trip").
+  - **Google sign-in for Drive**: Google refuses sign-in inside an embedded page, so the app
+    signs in with Android's own Google authorization and hands the page a token for the same
+    Drive scopes as the web ([sync.md](features/sync.md), "Signing in"). The page asks for a
+    token when it needs one, and the app renews it with no tap once the user has agreed; "sign
+    out" forgets the account. The token stays in memory. The capability needs Google Play
+    services: on a phone without them the app offers no sign-in, and the user syncs by using
+    the site in the phone's browser ([drive-spike.md](drive-spike.md), "Sign-in in the Android
+    app").
 - **Its own storage.** The app keeps its trips apart from Chrome's, so trips move over once, by
   export in the browser and import in the app. No trip is moved automatically.
-- **Sync.** None until native Google sign-in exists, since Google blocks sign-in inside an
-  embedded page. The way to add it is studied in [drive-spike.md](drive-spike.md), "Sign-in in
-  the Android app", and still to decide ([open-questions.md](open-questions.md), "Drive sign-in
-  in the app").
+- **Sync.** As on the web, through the sign-in capability above. The app needs its own Android
+  OAuth client in the copy's Google Cloud project, registered with the app's package name and the
+  SHA-1 of its signing key; since the key never changes, neither does the client. Debug builds
+  register their own key, and a fork's app needs a client of its own.
 - **Offline.** It opens offline once it has been opened online, as the site does. Opened for the
   first time offline, it shows the system's own error page.
 
@@ -129,8 +138,9 @@ Rules for the app:
 
 - It shows the same web app. No feature is implemented twice, and the photo import is the web
   app's own.
-- It adds exactly the two capabilities above, each behind a check the web app already performs
-  ("what can this platform do with photo locations?"). Everything else keeps using the web path.
+- It adds exactly the three capabilities above, each behind a check the web app already performs
+  ("what can this platform do with photo locations?", "how does this platform sign in?").
+  Everything else keeps using the web path.
 - The web app stays complete without it. The app is a better input device, not a different
   product.
 - Builds happen in continuous integration, not on a maintainer's machine, so contributing to the
