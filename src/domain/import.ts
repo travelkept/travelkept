@@ -2,9 +2,10 @@
  * Turning selected photos into logs and places (spec/features/photo-import.md). Reading the files
  * is the photo provider's job; this decides what the readings mean.
  */
-import type { EstimateKind, Log, LogId, Photo, PhotoId, Place, PlaceId, TodoReason, Trip } from "./model";
+import type { EstimateKind, Log, LogId, Photo, PhotoId, Place, PlaceId, TodoReason, Trip, TripContents } from "./model";
 import type { PhotoCoords } from "./photo-coords";
 import { distanceMeters } from "./distance";
+import { keepGroups, withGroups } from "./groups";
 import { instantFromWallClock, localDate, resolveZone, type LocalTime, type WallClock, type Zone } from "./time";
 
 /** What the photo provider read from one file. Nothing here has been decided yet. */
@@ -24,13 +25,7 @@ export interface PhotoReading {
   camera?: string | undefined;
 }
 
-/** What a trip holds. */
-export interface TripContents {
-  trip: Trip;
-  places: Place[];
-  logs: Log[];
-  photos: Photo[];
-}
+export type { TripContents };
 
 export interface ImportResult {
   /**
@@ -458,7 +453,8 @@ export class Plan {
     // deletion record so other devices drop it too (spec/features/sync.md, "Conflicts").
     const kept = this.before.logs.filter((l) => !changed.has(l.id) || earliest.has(l.id));
     const logs = [...kept, ...this.created.sort(byTime)].map(retimed);
-    return { trip: this.before.trip, places: this.places, logs, photos };
+    const after: TripContents = { ...this.before, places: this.places, logs, photos };
+    return withGroups(after, keepGroups(this.before, after));
   }
 }
 

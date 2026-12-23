@@ -5,7 +5,10 @@
 import {
   parseExifOffset,
   type CameraClock,
+  keepGroups,
   type EstimateKind,
+  type Group,
+  type GroupId,
   type TodoReason,
   type Log,
   type LogId,
@@ -53,6 +56,8 @@ export function writeTripFile({ contents, unknown }: TripFile): string {
   const text = (key: string, value: string | undefined) => (value ? { [key]: value } : {});
   const time = (key: string, t: LocalTime) => ({ ...extra(key), instant: instantText(t.instant), zone: zoneText(t.zone), zoneSource: t.zoneSource });
   const { trip } = contents;
+  // A save drops what is left of groups that no longer hold together (spec/trip-format.md, "A group is read from its stops").
+  const groups = keepGroups(contents, contents);
   const file = {
     ...extra("file"),
     schemaVersion: SCHEMA_VERSION,
@@ -107,6 +112,7 @@ export function writeTripFile({ contents, unknown }: TripFile): string {
       ...text("camera", p.camera),
       ...grownEstimate(unknown.get(`photo:${p.id}.values`), p),
     })),
+    ...(groups && { groups: groups.map((g) => ({ ...extra(`group:${g.id}`), id: g.id, name: g.name, logs: g.logIds })) }),
   };
   return `${JSON.stringify(file, null, 2)}\n`;
 }
@@ -187,7 +193,7 @@ class Reader {
   }
 
   trip(file: Json): TripFile {
-    this.keep("file", file, ["schemaVersion", "trip", "places", "logs", "photos"]);
+    this.keep("file", file, ["schemaVersion", "trip", "places", "logs", "photos", "groups"]);
 
     const t = object(file.trip, "trip");
     this.keep("trip", t, ["id", "name", "homeZone", "unplacedGapMinutes", "cameraClocks"]);
@@ -283,7 +289,16 @@ class Reader {
       };
     });
 
-    return { contents: { trip, places, logs, photos }, unknown: this.unknown };
+    const groups = file.groups === undefined ? [] : list(file.groups, "groups", (o, at): Group => {
+      const groupId = id(o, at);
+      this.keep(`group:${groupId}`, o, ["id", "name", "logs"]);
+      if (!Array.isArray(o.logs) || !o.logs.every((l) => typeof l === "string")) throw new Invalid(`${at}.logs: expected a list of log identifiers`);
+      // A listed log the trip no longer has is ignored.
+      const listed = o.logs.filter((l) => logIds.has(l)) as LogId[];
+      return { id: groupId as GroupId, tripId, name: text(o, "name", at) ?? "", logIds: listed };
+    });
+
+    return { contents: { trip, places, logs, photos, ...(groups.length > 0 && { groups }) }, unknown: this.unknown };
   }
 
   /**

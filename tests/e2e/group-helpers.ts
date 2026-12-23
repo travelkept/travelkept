@@ -187,7 +187,6 @@ export const groupCard = (page: Page, name: string) => groupCards(page).filter({
 export const showStops = (card: Locator) => card.getByRole("button", { name: /^Show \d+ stops$/ });
 export const hideStops = (where: Page | Locator) => where.getByRole("button", { name: "Hide stops", exact: true });
 export const mosaic = (card: Locator) => card.getByRole("button", { name: /^Show the \d+ photos?$/ });
-export const allPhotos = (page: Page) => page.getByRole("button", { name: "All photos", exact: true });
 export const renameGroup = (page: Page) => page.getByRole("button", { name: "Rename", exact: true });
 export const ungroupButton = (page: Page) => page.getByRole("button", { name: "Ungroup", exact: true });
 
@@ -207,11 +206,6 @@ export const confirmGroup = (dialog: Locator) => dialog.getByRole("button", { na
 export const groupNote = (page: Page, text: string) => page.getByRole("status").filter({ hasText: text });
 export const undoIn = (where: Locator) => where.getByRole("button", { name: "Undo", exact: true });
 
-/** The photo viewer, whatever opened it. */
-export const anyViewer = (page: Page) => page.getByRole("dialog").and(page.locator(".viewer"));
-export const viewerCount = (page: Page) => anyViewer(page).locator(".viewer-count");
-export const viewerHead = (page: Page) => anyViewer(page).locator(".viewer-head");
-export const closeViewer = (page: Page) => anyViewer(page).getByRole("button", { name: "Close", exact: true });
 
 /** Whether focus is on `where` or inside it. */
 export const holdsFocus = (where: Locator) => where.evaluate((el) => el === document.activeElement || el.contains(document.activeElement));

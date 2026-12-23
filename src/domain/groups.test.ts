@@ -646,7 +646,9 @@ describe("for every trip of logs and groups", () => {
         for (const { group: g, stops } of result) {
           expect(stops.length).toBeGreaterThanOrEqual(2);
           expect(g.name.trim()).not.toBe("");
-          const at0 = order.indexOf(stops[0]?.id ?? "");
+          const first = stops[0];
+          if (!first) throw new Error("a group with no stops");
+          const at0 = order.indexOf(first.id);
           expect(stops.map((s) => s.id)).toEqual(order.slice(at0, at0 + stops.length));
           expect(at0).toBeGreaterThan(lastFirst);
           lastFirst = at0;

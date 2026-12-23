@@ -4,8 +4,9 @@
  * place"). Asking the service is a provider's job; this decides what its answer means.
  */
 import { arrayIn, isObject, nonEmpty, parse } from "./assistant-answer";
+import { groupsWithStops } from "./groups";
 import type { TripContents } from "./import";
-import type { Log, Photo, Place, PlaceId, PoiCandidate } from "./model";
+import type { Group, Log, Photo, Place, PlaceId, PoiCandidate } from "./model";
 import { localDate, wallClockAt, type LocalTime } from "./time";
 
 /**
@@ -247,6 +248,42 @@ export function nameRows(contents: TripContents): NameRow[] {
     const first = contents.logs.filter((l) => l.placeId === place.id && countsForNaming(l, withPhotos.has(l.id))).sort(byTime)[0];
     return first ? [{ id: place.id, lat: place.lat, lng: place.lng, first: first.time }] : [];
   });
+}
+
+/** One line of "Name places": a place's row, or the rows of one group's places collapsed into one. */
+export type NameItem =
+  | { kind: "place"; row: NameRow }
+  /** `logs` are the logs counting for `rows`, in time order. */
+  | { kind: "group"; group: Group; logs: Log[]; rows: NameRow[] };
+
+/**
+ * The rows of `nameRows`, those whose place's counting logs are all stops of one group shown as one
+ * where the first of them would be, when there are two or more (spec/features/photo-import.md,
+ * "Name places", "Stops of a group").
+ */
+export function nameRowsByGroup(contents: TripContents): NameItem[] {
+  const withPhotos = new Set(contents.photos.map((p) => p.logId));
+  const shown = groupsWithStops(contents.groups ?? [], contents.logs);
+  const stopOf = new Map(shown.flatMap(({ group, stops }) => stops.map((s) => [s.id, group] as const)));
+  const rows = nameRows(contents).map((row) => {
+    const logs = contents.logs.filter((l) => l.placeId === row.id && countsForNaming(l, withPhotos.has(l.id)));
+    const groups = new Set(logs.map((l) => stopOf.get(l.id)));
+    const [group] = groups;
+    return { row, logs, group: groups.size === 1 ? group : undefined };
+  });
+  const done = new Set<Group>();
+  return rows.flatMap(({ row, group }): NameItem[] => {
+    const together = group ? rows.filter((r) => r.group === group) : [];
+    if (!group || together.length < 2) return [{ kind: "place", row }];
+    if (done.has(group)) return [];
+    done.add(group);
+    return [{ kind: "group", group, logs: together.flatMap((r) => r.logs).sort(byTime), rows: together.map((r) => r.row) }];
+  });
+}
+
+/** "Fine as is" on a group's row: no name needed for any of its places. */
+export function markGroupNoNameNeeded(contents: TripContents, placeIds: readonly PlaceId[]): TripContents {
+  return placeIds.reduce(markNoNameNeeded, contents);
 }
 
 /** Four decimal places are about 10 metres: finer than photo coordinates can be trusted. */

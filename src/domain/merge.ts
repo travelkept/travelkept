@@ -1,3 +1,4 @@
+import { groupsAfterMerge, withGroups } from "./groups";
 import type { TripContents } from "./import";
 import { distanceMeters } from "./distance";
 import type { Log, LogId, Photo, Place, PlaceId, TodoReason } from "./model";
@@ -137,8 +138,6 @@ export function mergeLogs(contents: TripContents, ids: readonly LogId[], keep?: 
   // the one edit that removes an emptied place (spec/features/map.md, "Editing a place").
   const used = new Set(logs.map((l) => l.placeId));
   const removed = new Set(offered.map((x) => x.place.id).filter((id) => id !== placeId && !used.has(id)));
-  return {
-    contents: { ...contents, logs, photos, places: contents.places.filter((p) => !removed.has(p.id)) },
-    log,
-  };
+  const after: TripContents = { ...contents, logs, photos, places: contents.places.filter((p) => !removed.has(p.id)) };
+  return { contents: withGroups(after, groupsAfterMerge(contents, after, chosen.map((l) => l.id), log)), log };
 }

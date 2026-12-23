@@ -4,6 +4,7 @@
  * records the edit is about, so a later sync can let each win on its own (sync.md, "Conflicts").
  */
 import { matchingPlace } from "./add-place";
+import { groupsAfterTypedTime, keepGroups, withGroups } from "./groups";
 import { photoOf, placeFromNeighbours, type PhotoReading, type TripContents } from "./import";
 import type { Log, LogId, Photo, PhotoId, Place, PlaceId, TodoReason } from "./model";
 import type { LocalTime } from "./time";
@@ -236,7 +237,9 @@ export function editLog(contents: TripContents, edit: LogEdit, ids: { newPlace: 
   const logs = [...contents.logs.map((l) => changes.get(l.id) ?? l), ...made].map((l) => (changes.has(l.id) || made.includes(l)) && retimes(l.id) ? followed(l) : l);
 
   const unchanged = logs.every((l, i) => l === contents.logs[i] || i >= contents.logs.length) && places === contents.places && allPhotos.length === contents.photos.length && allPhotos.every((p, i) => p === contents.photos[i]);
-  return unchanged && made.length === 0 ? contents : { ...contents, places, logs, photos: allPhotos };
+  if (unchanged && made.length === 0) return contents;
+  const after: TripContents = { ...contents, places, logs, photos: allPhotos };
+  return withGroups(after, edit.time.kind === "user" ? groupsAfterTypedTime(contents, after, source.id) : keepGroups(contents, after));
 }
 
 /** Renames a place, keeping its coordinates and its source. An empty name leaves it unnamed. */
