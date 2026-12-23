@@ -36,6 +36,13 @@ type MapEnv = MapSetup & { onError: (report: ErrorReport) => void };
 
 export const MapContext = createContext<MapEnv | undefined>(undefined);
 
+/** Places to fit in view, once for each new frame. */
+export interface MapFrame {
+  places: readonly PlaceId[];
+  /** Fitted again as the map changes size, until it is moved or shows a log outside the frame. */
+  held?: boolean;
+}
+
 interface MapProps {
   pins: MapPin[];
   segments: RouteSegment[];
@@ -68,7 +75,7 @@ interface MapProps {
    * applies once (spec/features/photo-import.md, "After import"). The plain drawing shows every
    * place already.
    */
-  frame?: readonly PlaceId[] | undefined;
+  frame?: MapFrame | undefined;
   /** Told when a finger or the mouse starts moving the map (true) and when that move ends (false). */
   onHandMove?: ((moving: boolean) => void) | undefined;
   /** Offers "Rename" on a pin's card (spec/features/map.md, "Editing a place"); `waiting` while work runs on the trip. */
@@ -207,9 +214,9 @@ function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSe
   // Which style is drawn: a point is picked only on the base map, never on the plain background
   // that stands in for it (spec/features/map.md, "Adding a place on the map").
   const [drawn, setDrawn] = useState<"base" | "plain">();
-  // Whether the map still shows every place, as on opening, or has been flown to the current
-  // place or moved by hand since.
-  const framing = useRef<"all" | "moved">("all");
+  // Whether the map still shows every place, as on opening, or a held frame's places, or has been
+  // flown to the current place or moved by hand since.
+  const framing = useRef<"all" | "moved" | readonly PlaceId[]>("all");
   const measuring = useRef(false);
 
   useEffect(() => {
@@ -245,8 +252,9 @@ function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSe
     const keepInView = () => {
       const { currentPlace: id, spots: all } = latest.current;
       const i = insets();
-      if (framing.current === "all") {
-        fitPlaces(m, all.values(), i);
+      const framed = framing.current;
+      if (framed !== "moved") {
+        fitPlaces(m, framed === "all" ? all.values() : framed.flatMap((placeId) => { const spot = all.get(placeId); return spot ? [spot] : []; }), i);
         return;
       }
       const spot = id && all.get(id);
@@ -365,7 +373,7 @@ function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSe
   useEffect(() => {
     const el = area.current;
     if (!map || !el || !frame) return;
-    const inFrame = frame.map((id) => latest.current.spots.get(id)).filter((spot) => spot !== undefined);
+    const inFrame = frame.places.map((id) => latest.current.spots.get(id)).filter((spot) => spot !== undefined);
     if (inFrame.length === 0) return;
     // A flight still under way, as to a card the row passed while the import added its cards,
     // would otherwise carry on past the frame and end where it was going.
@@ -375,7 +383,7 @@ function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSe
     map.resize();
     measuring.current = false;
     fitPlaces(map, inFrame, readInsets(el));
-    framing.current = "moved";
+    framing.current = frame.held ? frame.places : "moved";
     latest.current.onCard?.(undefined);
   }, [map, frame]);
 
@@ -500,6 +508,8 @@ function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSe
     if (!map || !el || current?.id === shownLog.current) return;
     shownLog.current = current?.id;
     setArrived(undefined);
+    // A log outside a held frame is what the map is for now, not the frame.
+    if (typeof framing.current !== "string" && currentPlace && !framing.current.includes(currentPlace)) framing.current = "moved";
     const spot = follow && currentPlace ? spots.get(currentPlace) : undefined;
     if (!spot) return;
     const move = ++moves.current;

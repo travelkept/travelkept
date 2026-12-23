@@ -1,10 +1,15 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
-import { canMerge, countsForNaming, localDate, mergeCheck, mergeLogs, mergeOffered, mergePlaces, mergeSpread, placesOwedLookup, placesToName, routeSegments, timeline, type ImportFrame, type Log, type LogEdit, type LogId, type MapView, type Place, type PlaceId, type TripContents, type PoiCandidate } from "../domain";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
+import { canMerge, countsForNaming, groupCheck, groupsWithStops, localDate, makeGroup, removeFromGroup, renameGroup, ungroup, mergeCheck, mergeLogs, mergeOffered, mergePlaces, mergeSpread, placesOwedLookup, placesToName, routeSegments, timeline, type Group, type GroupCheck, type GroupId, type GroupStops, type ImportFrame, type Log, type LogEdit, type LogId, type MapView, type Place, type PlaceId, type TripContents, type PoiCandidate } from "../domain";
 import type { ReadPhoto } from "../providers";
 import { DesktopCard, LargePhoto } from "./DesktopCard";
 import type { DroppedItem } from "./dropped-files";
 import { draftPlaceholder, hasChanges as draftHasChanges, pickedChoice, pixelsToWrite, startDraft, logEditOf, withPlace, type Draft } from "./edit-draft";
 import type { ErrorReport } from "./ErrorNotice";
+import { GroupCard } from "./GroupCard";
+import { GroupNameDialog } from "./GroupNameDialog";
+import { GroupSheet } from "./GroupSheet";
+import { GroupStops as ExpandedStops } from "./GroupStops";
+import { daysWithGroups, groupRun, type GroupView } from "./group-views";
 import { useBackLayers, type Layer, type PageLayer } from "./history-layers";
 import { LogEditForm } from "./LogEditForm";
 import type { LookupStatus } from "./lookup-schedule";
@@ -20,7 +25,7 @@ import { PhotoViewer, type PhotoRun } from "./PhotoViewer";
 import type { MoveTarget } from "./PlaceDialogs";
 import { coverIndex, type ShownPhoto } from "./shown-photos";
 import { Dialog } from "./TripDialogs";
-import { TripMap } from "./TripMap";
+import { TripMap, type MapFrame } from "./TripMap";
 import { useSheetDrag } from "./use-sheet-drag";
 import { useFileDrop } from "./use-file-drop";
 
@@ -45,12 +50,24 @@ export interface PageLayers {
   onBackClosed: () => void;
 }
 
+/** The card a long press or a right click is on: a log's, or a group's. */
+type Pressed = { log: LogId; group?: undefined } | { log?: undefined; group: GroupId };
+
+function pressedCard(target: EventTarget): Pressed | undefined {
+  const card = target instanceof Element ? target.closest<HTMLElement>("[data-log-id], [data-group-id]") : null;
+  if (!card) return undefined;
+  const { logId, groupId } = card.dataset;
+  if (logId !== undefined) return { log: logId as LogId };
+  return groupId === undefined ? undefined : { group: groupId as GroupId };
+}
+
 /** What the trip screen shows: each log's photos in time order. */
 export interface TripView {
   name: string;
   places: Place[];
   logs: Log[];
   photos: Partial<Record<LogId, ShownPhoto[]>>;
+  groups?: Group[] | undefined;
 }
 
 /** What something open over the trip, such as "Add a place", can ask of the screen. */
@@ -168,6 +185,21 @@ export interface MergeActions {
   working: boolean;
 }
 
+/**
+ * Making and changing groups of logs (spec/features/timeline.md, "Groups"); absent where nothing
+ * can be saved. Choosing the logs is `MergeActions`'.
+ */
+export interface GroupActions {
+  newId: () => GroupId;
+  /** What is near a point, for the names to pick from. */
+  nearby: (point: { lat: number; lng: number }, signal: AbortSignal) => Promise<PoiCandidate[]>;
+  /**
+   * Saves the changed trip in one save; false when it failed, which the page has reported. With
+   * `undo`, a note says what was done and its Undo puts the groups back, then calls `restoreView`.
+   */
+  save: (next: TripContents, undo?: { words: string; restoreView: () => void }) => Promise<boolean>;
+}
+
 type Arrangement = "row" | "list";
 
 /** How the trip is added to (spec/features/timeline.md, "Adding to a trip"); absent where nothing can be saved. */
@@ -217,12 +249,13 @@ function useArrangement(screen: RefObject<HTMLElement | null>): Arrangement {
  * `tools` are the trip's actions, shown over the map. `back`, the way to the trip list, and `menu` sit beside the trip's title. `panel`, such as the to-do list, takes the
  * timeline's place while it is open: beside the map on a desktop, over everything on a phone.
  */
-export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onAddAt, add, edit, merge, rename, frame, layers: pageLayers }: {
+export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onAddAt, add, edit, merge, groups, rename, frame, layers: pageLayers }: {
   trip: TripView;
   layers?: PageLayers | undefined;
   add?: AddActions | undefined;
   edit?: EditActions | undefined;
   merge?: MergeActions | undefined;
+  groups?: GroupActions | undefined;
   rename?: PinRename | undefined;
   /** What an import just left: the map frames its places and its first log becomes current. */
   frame?: ImportFrame | undefined;
@@ -269,17 +302,30 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
     return [...byPlace.values()];
   }, [cards]);
   const segments = useMemo(() => routeSegments(days), [days]);
+  const shownGroups = useMemo(() => groupsWithStops(trip.groups ?? [], trip.logs), [trip.groups, trip.logs]);
+  const sections = useMemo(() => daysWithGroups(days, cards, shownGroups), [days, cards, shownGroups]);
+  // Which groups are open: collapsed when the trip opens, and never saved.
+  const [expanded, setExpanded] = useState<ReadonlySet<GroupId>>(new Set());
+  const expand = useCallback((id: GroupId) => { setExpanded((was) => new Set(was).add(id)); }, []);
+  const collapse = (id: GroupId) => { setExpanded((was) => new Set([...was].filter((g) => g !== id))); };
+  /** The group whose collapsed card stands for a log, so the log has no card of its own. */
+  const hiddenIn = useCallback((id: LogId): GroupStops | undefined => shownGroups.find((g) => !expanded.has(g.group.id) && g.stops.some((s) => s.id === id)), [shownGroups, expanded]);
 
   const [currentId, setCurrentId] = useState<LogId | undefined>(cards[0]?.entry.log.id);
   // The log open in the phone's sheet. A desktop has nothing to open: its cards show everything.
   const [openId, setOpenId] = useState<LogId | undefined>();
+  // The group open in the phone's sheet. A desktop's card shows all of it.
+  const [openGroupId, setOpenGroupId] = useState<GroupId | undefined>();
+  // The places of the group last opened, which the map frames until an import frames its own.
+  const [groupFrame, setGroupFrame] = useState<MapFrame & { over: ImportFrame | undefined }>();
+  const importFramed = useMemo(() => frame && { places: frame.places }, [frame]);
   // The place whose card is open on the map, with what was open over the trip when it opened.
   const [cardOpen, setCardOpen] = useState<{ id: PlaceId; under: readonly Held[] }>();
   // The desktop's photo viewer: whose photos, and which is shown.
   const [viewing, setViewing] = useState<{ id: LogId; index: number } | undefined>();
   // The viewer opened on a run that is no log's, from the to-do list. It keeps its photos whatever
   // happens to the row it came from, and says where focus goes when it closes.
-  const [runViewing, setRunViewing] = useState<{ run: PhotoRun; index: number; returnFocus: () => void } | undefined>();
+  const [runViewing, setRunViewing] = useState<{ run: PhotoRun; index: number; returnFocus: () => void; group?: GroupId } | undefined>();
   // Whether the current log was last chosen from a pin, which leaves the map where it is, rather
   // than from the timeline, which flies the map to it (spec/features/map.md, "Map and timeline together").
   const [chosenOnMap, setChosenOnMap] = useState(false);
@@ -355,6 +401,7 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
     const log = logs.find((l) => l.id === id);
     if (!log) return;
     forms.current += 1;
+    setOpenGroupId(undefined);
     setEditing({ id, draft: startDraft(log), form: forms.current });
     setCurrentId(id);
     setChosenOnMap(false);
@@ -432,6 +479,13 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
     }
   };
   const canSave = editing !== undefined && !saving && edit?.waiting === false && editing.draft.reading === 0 && logs.some((l) => l.id === editing.id && logEditOf(editing.draft, l) !== undefined);
+  // Choosing logs to group: the dialog is open.
+  const [groupRequested, setGroupRequested] = useState(false);
+  // The group being renamed, and the button that asked, which gets focus back.
+  const [renaming, setRenaming] = useState<GroupId>();
+  const renameOpener = useRef<HTMLElement>(undefined);
+  // A group just made, whose card gets the view and focus once it is there.
+  const [madeGroup, setMadeGroup] = useState<GroupId>();
   // Choosing logs to merge: only the ones that can still be merged count, so a trip that changed
   // under the choice never leaves a log chosen that cannot be.
   const mergeContents = merge?.contents;
@@ -452,15 +506,20 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
   useLayoutEffect(() => { mergeSavingNow.current = mergeSaving; });
   // The logs a delete asks about, from the bar or from a log's form.
   const [deleteAsk, setDeleteAsk] = useState<LogId[] | undefined>();
+  const toGroup = useMemo((): GroupCheck | undefined => (mergeContents && chosenIds ? groupCheck(mergeContents, chosenIds) : undefined), [mergeContents, chosenIds]);
+  const grouping = groupRequested && toGroup?.ok === true;
   const endMerge = merge?.end;
   const stopMerging = () => {
+    setGroupRequested(false);
     setConfirmRequested(false);
     setDeleteAsk(undefined);
     endMerge?.();
   };
   // A phone's sheet gives way to the row of cards when choosing starts.
   useEffect(() => {
-    if (merging) setOpenId(undefined);
+    if (!merging) return;
+    setOpenId(undefined);
+    setOpenGroupId(undefined);
   }, [merging]);
   // A log to scroll the timeline to once it is rendered, as when it has just been added.
   const [scrollTo, setScrollTo] = useState<LogId | undefined>();
@@ -472,8 +531,15 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
     setCurrentId(id);
     setChosenOnMap(false);
     setOpenId(undefined);
+    setOpenGroupId(undefined);
     setScrollTo(id);
   }, []);
+
+  /** A log's card, or the card of the collapsed group standing for it. */
+  const elementFor = useCallback((id: LogId): HTMLElement | null | undefined => {
+    const group = hiddenIn(id);
+    return strip.current?.querySelector<HTMLElement>(group ? `[data-group-id="${group.group.id}"]` : `[data-log-id="${id}"]`);
+  }, [hiddenIn]);
 
   // A card waiting for focus once it is on the screen: the one the viewer was opened from, when the
   // viewer closes, or the one a to-do row shows.
@@ -490,7 +556,9 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
   // A sheet open on a phone has no place on a desktop, whose card shows the same; its log, made
   // current when it opened, stays current. The viewer covers the window in both, so it stays.
   useEffect(() => {
-    if (isList) setOpenId(undefined);
+    if (!isList) return;
+    setOpenId(undefined);
+    setOpenGroupId(undefined);
   }, [isList]);
   // The to-do list takes the cards' place, and a sheet open on one of them closes with them, so it
   // is not found open again when the list goes, as after back from a form the list opened. A pin's
@@ -500,6 +568,7 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
   useEffect(() => {
     if (!todoShown) return;
     setOpenId(undefined);
+    setOpenGroupId(undefined);
     setCardOpen(undefined);
   }, [todoShown]);
   // The form moves with its log: a phone opens the sheet on it, in edit mode.
@@ -517,14 +586,18 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
     // list, before the rendered arrangement has caught up, and that is no choice of the user's.
     if (!row || holding.current || editingNow.current || arrangementOf(screen.current) === "list") return;
     const box = row.getBoundingClientRect();
-    let best: { id: string; distance: number } | undefined;
-    for (const el of row.querySelectorAll<HTMLElement>("[data-log-id]")) {
+    let best: { el: HTMLElement; distance: number } | undefined;
+    for (const el of row.querySelectorAll<HTMLElement>("[data-log-id], [data-group-id]")) {
       const r = el.getBoundingClientRect();
       const distance = Math.abs(r.left + r.width / 2 - (box.left + box.width / 2));
-      if (!best || distance < best.distance) best = { id: el.dataset.logId ?? "", distance };
+      if (!best || distance < best.distance) best = { el, distance };
     }
-    if (best && best.id !== currentId) {
-      setCurrentId(best.id as LogId);
+    if (!best) return;
+    // A group's card stands for its stops, open or not: the first becomes current, unless one is.
+    const stops = shownGroups.find((g) => g.group.id === best.el.dataset.groupId)?.stops;
+    const id = stops ? (stops.some((s) => s.id === currentId) ? currentId : stops[0]?.id) : (best.el.dataset.logId as LogId);
+    if (id !== undefined && id !== currentId) {
+      setCurrentId(id);
       setChosenOnMap(false);
     }
   };
@@ -535,13 +608,14 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
     // The log being edited stays current (spec/features/timeline.md, "Editing a log").
     if (editingNow.current) return;
     holding.current = true;
-    strip.current
-      ?.querySelector(`[data-log-id="${id}"]`)
-      ?.scrollIntoView(isList ? { behavior: "smooth", block: "center" } : { behavior: "smooth", inline: "center", block: "nearest" });
+    setScrollTo(id);
     setCurrentId(id);
     setChosenOnMap(true);
-    // With a log open, the map highlights the open one, so the selection must move it too.
-    if (openId !== undefined) setOpenId(id);
+    // With a log or a group open, the sheet shows the selected log, which the map highlights.
+    if (openId !== undefined || openGroupId !== undefined) {
+      setOpenId(id);
+      setOpenGroupId(undefined);
+    }
   };
   // Selecting a marker scrolls the timeline to the first log at that place, or keeps the current
   // log when it is one of the place's visits, so the user does not lose the visit they were on.
@@ -562,34 +636,36 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
   // (spec/features/timeline.md, "Choosing logs", "Starting"). Starting waits as "Merge logs…" does,
   // bar that one log is enough.
   const canStartChoosing = merge?.canStart === true && !prompt && picking === undefined && !panelNode && cards.length > 0;
-  const canPress = merge !== undefined && (merging ? !confirming && deleteAsk === undefined : canStartChoosing);
-  const pressCard = (id: LogId) => {
+  const canPress = merge !== undefined && (merging ? !confirming && !grouping && deleteAsk === undefined : canStartChoosing);
+  const pressCard = ({ log, group }: Pressed) => {
     if (!merge || !canPress) return;
-    if (merging) merge.toggle(id);
-    else merge.start(id);
+    // A group's card starts choosing with none ticked, and opens so its stops can be chosen.
+    if (group !== undefined) expand(group);
+    if (merging) {
+      if (log !== undefined) merge.toggle(log);
+    } else merge.start(log);
   };
   const pressNow = useRef(pressCard);
   useLayoutEffect(() => { pressNow.current = pressCard; });
-  const pressedId = useRef<LogId | undefined>(undefined);
+  const pressed = useRef<Pressed | undefined>(undefined);
   // The finger lifted after a long press makes a click, which must not untick what the press ticked.
   const swallowClick = useRef(false);
   const touching = useRef(false);
   const [holder] = useState(() => longPress(() => {
-    const id = pressedId.current;
-    if (id === undefined) return;
+    const target = pressed.current;
+    if (target === undefined) return;
     swallowClick.current = true;
-    pressNow.current(id);
+    pressNow.current(target);
   }));
   useEffect(() => () => { holder.cancel(); }, [holder]);
-  const cardIdOf = (target: EventTarget): LogId | undefined => (target instanceof Element ? (target.closest("[data-log-id]")?.getAttribute("data-log-id") ?? undefined) as LogId | undefined : undefined);
   const stripGestures = merge && {
     onPointerDown: (e: PointerEvent<HTMLElement>) => {
       swallowClick.current = false;
       // A held mouse button is a long press too; only the main button, as a right click is its own.
       if (e.pointerType === "mouse" && e.button !== 0) return;
       touching.current = e.pointerType !== "mouse";
-      pressedId.current = cardIdOf(e.target);
-      if (pressedId.current !== undefined && canPress) holder.down(e.pointerId, e.clientX, e.clientY);
+      pressed.current = pressedCard(e.target);
+      if (pressed.current !== undefined && canPress) holder.down(e.pointerId, e.clientX, e.clientY);
     },
     onPointerMove: (e: PointerEvent<HTMLElement>) => { holder.move(e.pointerId, e.clientX, e.clientY); },
     onPointerUp: (e: PointerEvent<HTMLElement>) => { touching.current = false; holder.up(e.pointerId); },
@@ -601,11 +677,11 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
       e.preventDefault();
     },
     onContextMenu: (e: MouseEvent<HTMLElement>) => {
-      const id = cardIdOf(e.target);
-      if (id === undefined || !canPress) return;
+      const target = pressedCard(e.target);
+      if (target === undefined || !canPress) return;
       // The app's own: the browser's menu does not open. A touch's long press is the timer's.
       e.preventDefault();
-      if (!touching.current) pressCard(id);
+      if (!touching.current) pressCard(target);
     },
   };
   const view = useCallback((id: LogId, index: number) => { setViewing({ id, index }); }, []);
@@ -631,23 +707,31 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
   // row meanwhile (that card is the button). Waits while the rendered arrangement still lags the
   // stylesheet, since the card in the DOM then is about to be replaced.
   useEffect(() => {
-    if (returnTo === undefined || (arrangementOf(screen.current) === "list") !== isList) return;
+    // A stop of a collapsed group has no card until the group has expanded.
+    if (returnTo === undefined || (arrangementOf(screen.current) === "list") !== isList || hiddenIn(returnTo)) return;
     setReturnTo(undefined);
     // A phone's sheet follows the viewer and is still open under it: focus returns to its photo.
     const sheetPhoto = isList ? null : screen.current?.querySelector<HTMLElement>(".sheet .large-photo");
     const card = strip.current?.querySelector<HTMLElement>(`[data-log-id="${returnTo}"]`);
     (sheetPhoto ?? card?.querySelector<HTMLElement>("button.card-title") ?? card)?.focus();
-  }, [returnTo, isList]);
+  }, [returnTo, isList, hiddenIn]);
 
   // Held as a pin's selection is, so the row's scrolling past other cards leaves the log current.
   useEffect(() => {
     if (scrollTo === undefined) return;
+    // Anything that shows a stop of a collapsed group expands it first; the scroll follows once
+    // the stop's card is there.
+    const group = hiddenIn(scrollTo);
+    if (group) {
+      expand(group.group.id);
+      return;
+    }
     setScrollTo(undefined);
     holding.current = true;
     strip.current
       ?.querySelector(`[data-log-id="${scrollTo}"]`)
       ?.scrollIntoView(isList ? { behavior: "smooth", block: "center" } : { behavior: "smooth", inline: "center", block: "nearest" });
-  }, [scrollTo, isList]);
+  }, [scrollTo, isList, hiddenIn, expand]);
 
   // The first log is current when the trip gains its first, as when a trip is opened with logs.
   const firstId = cards[0]?.entry.log.id;
@@ -693,16 +777,17 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
     stripWas.current = stripShown;
     if (!returned) return;
     holding.current = true;
-    strip.current
-      ?.querySelector(`[data-log-id="${currentId ?? ""}"]`)
-      ?.scrollIntoView(isList ? { behavior: "instant", block: "center" } : { behavior: "instant", inline: "center", block: "nearest" });
-  }, [stripShown, currentId, isList]);
+    if (currentId !== undefined) elementFor(currentId)?.scrollIntoView(isList ? { behavior: "instant", block: "center" } : { behavior: "instant", inline: "center", block: "nearest" });
+  }, [stripShown, currentId, isList, elementFor]);
 
   // A drop is ignored while a dialog of the screen's own is open, as well as when the caller says so.
-  const dragging = useFileDrop(viewing === undefined && runViewing === undefined ? add?.onDrop : undefined);
+  const dragging = useFileDrop(viewing === undefined && runViewing === undefined && !grouping && renaming === undefined ? add?.onDrop : undefined);
 
   const current = cards.find((c) => c.entry.log.id === currentId);
-  const open = merging ? undefined : cards.find((c) => c.entry.log.id === openId);
+  // As the timeline shows it, where a stop of a group is dated against the group's day.
+  const inTimeline = (id: LogId) => sections.flatMap((s) => s.items.flatMap((i) => (i.kind === "log" ? [i.card] : i.view.cards))).find((c) => c.entry.log.id === id);
+  const open = merging || openId === undefined ? undefined : inTimeline(openId);
+  const openedGroup = merging ? undefined : sections.flatMap((s) => s.items).flatMap((i) => (i.kind === "group" && i.view.group.id === openGroupId ? [i.view] : []))[0];
 
   // Edit is offered where something can be saved; it waits while work runs, and while another
   // form is open (one at a time).
@@ -801,10 +886,10 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
 
   // What is open over the trip, lowest first, each with a step of history (spec/features/timeline.md, "Layout").
   const layers: Layer[] = [...pageLayers?.below ?? []];
-  if (open && !panelNode && !isList) layers.push("sheet");
+  if ((open || openedGroup) && !panelNode && !isList) layers.push("sheet");
   if (merging) layers.push("merge");
   if (editing) layers.push("form");
-  if (confirming || deleteAsk !== undefined) layers.push("confirm");
+  if (confirming || deleteAsk !== undefined || grouping || renaming !== undefined) layers.push("confirm");
   if ((viewed && viewedIndex !== undefined && viewedIndex >= 0) || runViewing) layers.push("viewer");
   layers.push(...pageLayers?.above ?? []);
   // A point picked for a form is the form's to stop, as Escape does.
@@ -838,6 +923,7 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
         return true;
       case "sheet":
         setOpenId(undefined);
+        setOpenGroupId(undefined);
         return true;
       case "viewer":
         if (runViewing) closeRunViewer();
@@ -857,6 +943,8 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
         if (mergeSavingNow.current) return false;
         setConfirmRequested(false);
         setDeleteAsk(undefined);
+        setGroupRequested(false);
+        setRenaming(undefined);
         return true;
     }
   });
@@ -865,7 +953,7 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
   // open when asked.
   const viewerOpen = viewed !== undefined || runViewing !== undefined;
   useEffect(() => {
-    if (!merging || confirming || deleteAsk !== undefined || viewerOpen) return;
+    if (!merging || confirming || grouping || deleteAsk !== undefined || viewerOpen) return;
     const stop = (e: KeyboardEvent) => { if (e.key === "Escape" && !menuIsOpen()) stopMerging(); };
     window.addEventListener("keydown", stop, true);
     return () => { window.removeEventListener("keydown", stop, true); };
@@ -916,6 +1004,129 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
       setMergeSaving(false);
     }
   };
+  // Grouping (spec/features/timeline.md, "Groups"). Each change is one save of the trip.
+  const saveGroups = async (next: TripContents, undo?: { words: string; restoreView: () => void }) => {
+    if (!groups) return false;
+    setMergeSaving(true);
+    try {
+      return await groups.save(next, undo);
+    } finally {
+      setMergeSaving(false);
+    }
+  };
+  /** Puts back which groups are open as they were before a change, for its Undo. */
+  const restoreView = () => {
+    const was = expanded;
+    return () => { setExpanded(was); };
+  };
+  const confirmGroup = async (name: string) => {
+    if (!merge || !groups || !chosenIds || !toGroup?.ok) return;
+    const id = groups.newId();
+    if (!(await saveGroups(makeGroup(merge.contents, chosenIds, name, id)))) return;
+    setGroupRequested(false);
+    // The row shrinks as the stops give way to the card: the scroll that makes is no choice of the
+    // user's, so it does not change the current log.
+    holding.current = true;
+    merge.end();
+    const stops = toGroup.stops.map((s) => s.id);
+    if (currentId === undefined || !stops.includes(currentId)) setCurrentId(stops[0]);
+    setChosenOnMap(false);
+    setMadeGroup(id);
+  };
+  useEffect(() => {
+    if (madeGroup === undefined) return;
+    const card = strip.current?.querySelector<HTMLElement>(`[data-group-id="${madeGroup}"]`);
+    if (!card) return;
+    setMadeGroup(undefined);
+    holding.current = true;
+    card.scrollIntoView(isList ? { behavior: "instant", block: "center" } : { behavior: "instant", inline: "center", block: "nearest" });
+    card.focus({ preventScroll: true });
+  }, [madeGroup, sections, isList]);
+  const removeStops = async (from: GroupStops) => {
+    if (!merge || !groups || !chosenIds) return;
+    const removed = from.stops.filter((s) => chosenIds.includes(s.id));
+    const next = removeFromGroup(merge.contents, removed.map((s) => s.id), groups.newId);
+    const words = `Removed ${String(removed.length)} ${plural(removed.length, "stop", "stops")} from ${from.group.name}`;
+    if (!(await saveGroups(next, { words, restoreView: restoreView() }))) return;
+    // Groups left from an expanded group stay expanded.
+    if (expanded.has(from.group.id)) {
+      const before = new Set(merge.contents.groups?.map((g) => g.id));
+      for (const g of next.groups ?? []) if (!before.has(g.id)) expand(g.id);
+    }
+    merge.end();
+    setReturnTo(removed[0]?.id);
+  };
+  const ungroupNow = async ({ group, stops }: { group: Group; stops: LogId | undefined }) => {
+    if (!merge) return;
+    if (await saveGroups(ungroup(merge.contents, group.id), { words: `Ungrouped ${group.name}`, restoreView: restoreView() })) setReturnTo(stops);
+  };
+  const confirmRename = async (name: string) => {
+    if (!merge || renaming === undefined) return;
+    if (await saveGroups(renameGroup(merge.contents, renaming, name))) setRenaming(undefined);
+  };
+  // Focus goes back to "Rename" once its dialog has gone and the button no longer waits.
+  useEffect(() => {
+    const button = renameOpener.current;
+    if (renaming !== undefined || !button || button.matches(":disabled")) return;
+    renameOpener.current = undefined;
+    button.focus();
+  });
+  /** Opens a group as a log opens, and frames the places of its stops. */
+  const openGroupView = (view: GroupView) => {
+    if (editingNow.current) return;
+    const stops = view.cards.map((c) => c.entry.log.id);
+    const [first] = stops;
+    if (first !== undefined && (currentId === undefined || !stops.includes(currentId))) select(first);
+    setGroupFrame({ places: view.cards.flatMap((c) => c.place?.id ?? []), held: true, over: frame });
+    if (!isList) {
+      setOpenId(undefined);
+      setOpenGroupId(view.group.id);
+    }
+  };
+  const viewGroup = (view: GroupView, index: number) => {
+    const { id } = view.group;
+    // Back to the open group's large photo, in the sheet or on its card.
+    const returnFocus = () => { screen.current?.querySelector<HTMLElement>(`.sheet .large-photo, [data-group-id="${id}"] .large-photo`)?.focus(); };
+    setRunViewing({ run: groupRun(view), index, returnFocus, group: id });
+  };
+  const viewedInGroup = (id: GroupId) => (runViewing?.group === id ? runViewing.index : undefined);
+  const renamed = shownGroups.find((g) => g.group.id === renaming);
+  const groupWaits = !edit || edit.waiting || merging || editing !== undefined || mergeSaving;
+  const groupItem = (view: GroupView) => {
+    const { group } = view;
+    const stops = view.cards.map((c) => c.entry.log.id);
+    return (
+      <GroupCard
+        view={view}
+        list={isList}
+        current={currentId !== undefined && stops.includes(currentId)}
+        expanded={expanded.has(group.id)}
+        choosing={merging}
+        onExpand={() => { expand(group.id); }}
+        // A stop's open form keeps its group open.
+        onCollapse={editing && stops.includes(editing.id) ? undefined : () => { collapse(group.id); }}
+        onOpen={() => { openGroupView(view); }}
+        changes={groups && {
+          waiting: groupWaits,
+          // The menu has put focus back on its "⋯" button, where the dialog returns it.
+          onRename: () => {
+            renameOpener.current = document.activeElement as HTMLElement;
+            setRenaming(group.id);
+          },
+          onUngroup: () => { void ungroupNow({ group, stops: stops[0] }); },
+        }}
+        viewedIndex={viewedInGroup(group.id)}
+        onView={(index) => { viewGroup(view, index); }}
+      />
+    );
+  };
+  const logItem = (card: Card) => {
+    const id = card.entry.log.id;
+    const choice: Choice | undefined = !merging ? undefined : chosenIds.includes(id) ? "on" : "off";
+    return isList
+      ? <DesktopCard key={id} card={card} current={id === currentId} viewedIndex={id === viewing?.id ? viewedIndex : undefined} onSelect={select} onView={view} edit={editState} onEdit={startEdit} form={id === editing?.id ? form : undefined} heading={id === editing?.id ? heading : undefined} choice={choice} onToggle={toggleChoice} />
+      : <LogCard key={id} card={card} current={id === currentId} choice={choice} onToggle={toggleChoice} onOpen={() => { setOpenId(id); select(id); }} />;
+  };
   const mergeBar = merge && chosenIds && check && (() => {
     const cardOf = (id: LogId) => cards.find((c) => c.entry.log.id === id);
     const words = (id: LogId) => {
@@ -926,7 +1137,18 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
     };
     const way = check.kind === "between" || check.kind === "cannot" ? check.logs.flatMap(words) : [];
     const days = chosenIds.flatMap((id) => cardOf(id)?.day.number ?? []);
-    return <MergeBar count={chosenIds.length} reason={mergeReason(check, way, days)} ready={check.kind === "ok" && !merge.working} canDelete={chosenIds.length > 0 && !merge.working} onMerge={() => { setConfirmRequested(true); }} onDelete={() => { setDeleteAsk(chosenIds); }} onCancel={stopMerging} />;
+    const from = shownGroups.find((g) => chosenIds.length > 0 && chosenIds.every((id) => g.stops.some((s) => s.id === id)));
+    const taken = toGroup && !toGroup.ok && toGroup.why === "in-group" ? toGroup : undefined;
+    const takenCard = taken && cardOf(taken.log.id);
+    const groupAction = from
+      ? { label: "Remove from group" as const, ready: !merge.working && !mergeSaving, onClick: () => { void removeStops(from); } }
+      : {
+        label: "Group" as const,
+        ready: toGroup?.ok === true && !merge.working,
+        reason: taken && takenCard ? `${logTitle(takenCard)} at ${formatTime({ time: taken.log.time })} is in ${taken.group.name} already` : undefined,
+        onClick: () => { setGroupRequested(true); },
+      };
+    return <MergeBar group={groupAction} count={chosenIds.length} reason={mergeReason(check, way, days)} ready={check.kind === "ok" && !merge.working} canDelete={chosenIds.length > 0 && !merge.working} onMerge={() => { setConfirmRequested(true); }} onDelete={() => { setDeleteAsk(chosenIds); }} onCancel={stopMerging} />;
   })();
 
   return (
@@ -958,11 +1180,11 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
 
       <TripMap
         pins={pins}
-        frame={frame?.places}
+        frame={groupFrame && groupFrame.over === frame ? groupFrame : importFramed}
         segments={segments}
         current={(open ?? current)?.entry.log}
         follow={!chosenOnMap}
-        compact={open !== undefined && !prompt}
+        compact={(open !== undefined || openedGroup !== undefined) && !prompt}
         onSelect={showPlace}
         onChooseVisit={showFromMap}
         preview={preview}
@@ -980,34 +1202,35 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
       {tools && <div className="trip-tools">{tools}</div>}
 
       {panelNode ?? (cards.length === 0 ? <EmptyPanel add={add} /> : <div ref={strip} className="strip" role="region" aria-label="Logs by day" onScroll={onScroll} onScrollEnd={release} onWheel={release} onTouchStart={release} onKeyDown={release} {...stripGestures}>
-        {days.map((day) => (
-          <section key={day.number} className="day" aria-labelledby={`day-${String(day.number)}`}>
-            <div className="day-head">
-              <span className="day-dot" style={{ background: dayColor(day.number) }} aria-hidden="true" />
-              <h2 id={`day-${String(day.number)}`} data-day>{`Day ${String(day.number)}`}</h2>
-              <span>
-                {formatDate(day.date)}
-                {cards.find((c) => c.day === day)?.place ? ` · ${placeName(cards.find((c) => c.day === day)?.place)}` : ""}
-              </span>
-            </div>
-            <div className="cards">
-              {cards
-                .filter((c) => c.day === day)
-                .map((card) => {
-                  const id = card.entry.log.id;
-                  const choice: Choice | undefined = !merging ? undefined : chosenIds.includes(id) ? "on" : "off";
-                  return isList
-                    ? <DesktopCard key={id} card={card} current={id === currentId} viewedIndex={id === viewing?.id ? viewedIndex : undefined} onSelect={select} onView={view} edit={editState} onEdit={startEdit} form={id === editing?.id ? form : undefined} heading={id === editing?.id ? heading : undefined} choice={choice} onToggle={toggleChoice} />
-                    : <LogCard key={id} card={card} current={id === currentId} choice={choice} onToggle={toggleChoice} onOpen={() => { setOpenId(id); select(id); }} />;
-                })}
-            </div>
-          </section>
-        ))}
+        {sections.map(({ day, items }) => {
+          const [first] = items;
+          const place = first?.kind === "log" ? first.card.place : first?.view.cards[0]?.place;
+          return (
+            <section key={day.number} className="day" aria-labelledby={`day-${String(day.number)}`}>
+              <div className="day-head">
+                <span className="day-dot" style={{ background: dayColor(day.number) }} aria-hidden="true" />
+                <h2 id={`day-${String(day.number)}`} data-day>{`Day ${String(day.number)}`}</h2>
+                <span>
+                  {formatDate(day.date)}
+                  {place ? ` · ${placeName(place)}` : ""}
+                </span>
+              </div>
+              <div className="cards">
+                {items.map((item) => (item.kind === "log" ? logItem(item.card) : (
+                  <Fragment key={item.view.group.id}>
+                    {groupItem(item.view)}
+                    {expanded.has(item.view.group.id) && <ExpandedStops name={item.view.group.name}>{item.view.cards.map(logItem)}</ExpandedStops>}
+                  </Fragment>
+                )))}
+              </div>
+            </section>
+          );
+        })}
         {isList && mergeBar}
       </div>)}
       {!isList && !panelNode && mergeBar}
 
-      {!isList && add && cards.length > 0 && !add.waiting && !merging && open === undefined && !panelNode && (
+      {!isList && add && cards.length > 0 && !add.waiting && !merging && open === undefined && openedGroup === undefined && !panelNode && (
         <Menu
           label="Add to this trip"
           icon={(isOpen) => (isOpen ? "×" : "+")}
@@ -1046,8 +1269,56 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
           onClose={() => { setOpenId(undefined); }}
         />
       )}
+      {openedGroup && !panelNode && !isList && (
+        <GroupSheet
+          key={openedGroup.group.id}
+          view={openedGroup}
+          viewedIndex={viewedInGroup(openedGroup.group.id)}
+          onView={(index) => { viewGroup(openedGroup, index); }}
+          onClose={() => { setOpenGroupId(undefined); }}
+        />
+      )}
       {viewedRun && viewedIndex !== undefined && viewedIndex >= 0 && <PhotoViewer run={viewedRun} index={viewedIndex} phone={!isList} onShow={showInViewer} onClose={closeViewer} />}
       {runViewing && <PhotoViewer run={runViewing.run} index={runViewing.index} phone={!isList} onShow={showInRunViewer} onClose={closeRunViewer} />}
+      {grouping && merge && groups && (
+        <GroupNameDialog
+          title={`Group ${String(toGroup.stops.length)} logs`}
+          action="Group"
+          contents={merge.contents}
+          stops={toGroup.stops}
+          nearby={groups.nearby}
+          waiting={merge.working}
+          saving={mergeSaving}
+          onSave={(name) => { void confirmGroup(name); }}
+          onCancel={() => { setGroupRequested(false); }}
+        >
+          {toGroup.between.length > 0 && (
+            <div className="group-between">
+              <p className="summary-aside">{`Also takes in ${String(toGroup.between.length)} ${plural(toGroup.between.length, "log", "logs")} between them`}</p>
+              <ul>
+                {toGroup.between.map((log) => {
+                  const between = cards.find((c) => c.entry.log.id === log.id);
+                  return <li key={log.id}>{`${between ? logTitle(between) : ""} · ${formatTime({ time: log.time })}`}</li>;
+                })}
+              </ul>
+            </div>
+          )}
+        </GroupNameDialog>
+      )}
+      {renamed && merge && groups && (
+        <GroupNameDialog
+          title="Rename group"
+          action="Save"
+          initial={renamed.group.name}
+          contents={merge.contents}
+          stops={renamed.stops}
+          nearby={groups.nearby}
+          waiting={merge.working}
+          saving={mergeSaving}
+          onSave={(name) => { void confirmRename(name); }}
+          onCancel={() => { setRenaming(undefined); }}
+        />
+      )}
       {deleteAsk !== undefined && merge && (
         <DeleteConfirm
           question={deleteQuestion(deleteAsk.length, merge.contents.photos.filter((p) => deleteAsk.includes(p.logId)).length)}

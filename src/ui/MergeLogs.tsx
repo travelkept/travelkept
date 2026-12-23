@@ -4,8 +4,10 @@ import { placeName, titleOf } from "./log-parts";
 import { Dialog } from "./TripDialogs";
 
 /** The bar over the timeline while logs are chosen (spec/features/timeline.md, "Choosing logs"). */
-export function MergeBar({ count, reason, ready, canDelete, onMerge, onDelete, onCancel }: {
+export function MergeBar({ count, reason, ready, canDelete, group, onMerge, onDelete, onCancel }: {
   count: number;
+  /** "Group", or "Remove from group" when every ticked log is a stop of one group. */
+  group: { label: "Group" | "Remove from group"; ready: boolean; /** Why it waits, when that needs saying. */ reason?: string | undefined; onClick: () => void };
   /** Why "Merge N logs" waits; none when it does not. */
   reason: string | undefined;
   ready: boolean;
@@ -18,9 +20,11 @@ export function MergeBar({ count, reason, ready, canDelete, onMerge, onDelete, o
   return (
     <div className="merge-bar">
       {reason !== undefined && <p className="merge-reason">{reason}</p>}
+      {group.reason !== undefined && <p className="merge-reason">{group.reason}</p>}
       <div className="merge-actions">
         <button type="button" className="secondary" onClick={onCancel}>Cancel</button>
         <button type="button" className="secondary danger-outline" disabled={!canDelete} onClick={onDelete}>Delete</button>
+        <button type="button" className="secondary" disabled={!group.ready} onClick={group.onClick}>{group.label}</button>
         <button type="button" className="primary" disabled={!ready} onClick={onMerge}>{`Merge ${String(count)} ${plural(count, "log", "logs")}`}</button>
       </div>
     </div>

@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { PhotoLocations } from "../platform";
-import { cardTimeRange, countsForNaming, placeChoices, placesOwedLookup, placesToLookUpAgain, timeline, type Log, type LogId, type Photo, type PhotoId, type Place, type PlaceChoice, type PlaceId, type ToFindRow, type TodoReason, type TripContents } from "../domain";
+import { cardTimeRange, countsForNaming, nameRowsByGroup, placeChoices, placesOwedLookup, placesToLookUpAgain, timeline, type Group, type Log, type LogId, type NameItem, type Photo, type PhotoId, type Place, type PlaceChoice, type PlaceId, type ToFindRow, type TodoReason, type TripContents } from "../domain";
 import type { CameraRow } from "./camera-rows";
 import { dayColor, formatDate, formatTime, formatTimes, plural } from "./format";
 import { gapHint, gapOptions } from "./gap-options";
@@ -47,8 +47,8 @@ export interface TodoActions {
   onNamePlaces: () => void;
   /** Names a place after one of its candidates, by the provider's identifier. */
   onNameFromCandidate: (placeId: PlaceId, providerId: string) => void;
-  /** Says a place needs no name: it leaves the list. */
-  onNoNameNeeded: (placeId: PlaceId) => void;
+  /** Says places need no name: one, or those of a group's row. They leave the list. */
+  onNoNameNeeded: (placeIds: PlaceId[]) => void;
   /** Opens a camera's correction, at the suggestion. */
   onCorrectClock: (camera: string) => void;
   /** Records that a camera's clock is right, a correction of none. */
@@ -218,16 +218,26 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
     const shown = visits.flatMap((r) => photos[r.log.id] ?? []).sort((a, b) => a.time.instant - b.time.instant);
     return [{ place, first, shown, visits: visits.map((v) => v.log) }];
   });
+  // Rows of one group's stops show as one until "Name them" (spec/features/photo-import.md,
+  // "Stops of a group"). The read-only list, which has no actions, shows the usual rows.
+  const [named, setNamed] = useState(memory.current.named);
+  const together = useMemo(() => (actions ? nameRowsByGroup(actions.contents).flatMap((item: NameItem) => (item.kind === "group" ? [item] : [])) : []), [actions]);
+  const listed: ({ group?: undefined; row: (typeof nameRows)[number] } | { group: Group; logs: Log[]; places: PlaceId[] })[] = [];
+  for (const row of nameRows) {
+    const item = together.find((g) => !named.has(g.group.id) && g.rows.some((r) => r.id === row.place.id));
+    if (!item) listed.push({ row });
+    else if (!listed.some((l) => l.group === item.group)) listed.push({ group: item.group, logs: item.logs, places: item.rows.map((r) => r.id) });
+  }
   // The log, or the row of a place to find, a place is being chosen for, from "Give it a place".
   // Where focus goes when the viewer closes over a row that has left the list.
   const heading = useRef<HTMLHeadingElement>(null);
   /** The row's photos as a button opening the viewer on `photos`; none when there is nothing to open or no viewer. */
-  const photosOf = (photos: readonly ShownPhoto[], title: string, subtitle?: ReactNode) => (
+  const photosOf = (photos: readonly ShownPhoto[], title: string, subtitle?: ReactNode, caption?: PhotoRun["caption"]) => (
     <PhotoMosaic
       photos={photos}
       {...(onView && photos.length > 0 && {
         onOpen: (button: HTMLElement) => {
-          onView({ title, ...(subtitle !== undefined && { subtitle }), photos }, () => { (button.isConnected ? button : heading.current)?.focus(); });
+          onView({ title, ...(subtitle !== undefined && { subtitle }), photos, ...(caption && { caption }) }, () => { (button.isConnected ? button : heading.current)?.focus(); });
         },
       })}
     />
@@ -392,7 +402,40 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
             )}
             {actions && <button type="button" className="secondary find-points" disabled={actions.waiting} onClick={actions.onNamePlaces}>Name places with an assistant</button>}
             <ul>
-              {nameRows.map(({ place, first, shown, visits }) => {
+              {listed.map((entry) => {
+                if (entry.group) {
+                  const { group, logs: stops, places: ids } = entry;
+                  const first = rows.find((r) => r.log.id === stops[0]?.id);
+                  if (!first) return null;
+                  const owned = stops.flatMap((l) => (photos[l.id] ?? []).map((photo) => ({ photo, log: l }))).sort((a, b) => a.photo.time.instant - b.photo.time.instant);
+                  const shown = owned.map((o) => o.photo);
+                  const caption = (i: number) => {
+                    const at = rows.find((r) => r.log.id === owned[i]?.log.id);
+                    return at && { stop: titleOf(at.log, at.log.placeId ? placeById.get(at.log.placeId) : undefined), day: `Day ${String(at.day)} · ${at.date}` };
+                  };
+                  const title = titleOf(first.log, first.log.placeId ? placeById.get(first.log.placeId) : undefined);
+                  return (
+                    <li key={group.id} className="todo-row">
+                      {photosOf(shown, group.name, undefined, caption)}
+                      <span className="todo-text">
+                        <span className="todo-day">
+                          <span className="day-dot" style={{ background: dayColor(first.day) }} aria-hidden="true" />
+                          {`Day ${String(first.day)} · ${first.date}`}
+                        </span>
+                        <span className="todo-time">{rowTimes(first.log, photos[first.log.id] ?? [])}</span>
+                        <span className="todo-find-name">{`${group.name}: ${String(stops.length)} unnamed stops`}</span>
+                        {showOver(`group:${group.id}`, first.log.id, title, true)}
+                      </span>
+                      {actions && (
+                        <span className="todo-actions">
+                          <button type="button" className="secondary" disabled={actions.waiting} onClick={() => { actions.onNoNameNeeded(ids); }}>Fine as is</button>
+                          <button type="button" className="primary" onClick={() => { memory.current.named = new Set(named).add(group.id); setNamed(memory.current.named); }}>Name them</button>
+                        </span>
+                      )}
+                    </li>
+                  );
+                }
+                const { place, first, shown, visits } = entry.row;
                 const own = photos[first.log.id] ?? [];
                 const candidates = place.candidates ?? [];
                 return (
@@ -420,7 +463,7 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
                           <OpenInMaps point={place} className="secondary" />
                           <button type="button" className="primary" disabled={actions.waiting} onClick={() => { actions.onEditLog(first.log.id); }}>Type a name</button>
                         </span>
-                        <button type="button" className="link-button" disabled={actions.waiting} onClick={() => { actions.onNoNameNeeded(place.id); }}>No name needed</button>
+                        <button type="button" className="link-button" disabled={actions.waiting} onClick={() => { actions.onNoNameNeeded([place.id]); }}>No name needed</button>
                       </span>
                     )}
                   </li>

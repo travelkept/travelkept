@@ -4,9 +4,11 @@ import { useEffect, useRef, useState } from "react";
 export interface TodoMemory {
   scrollTop: number;
   row: string | undefined;
+  /** The groups whose row was opened into its places' rows, by "Name them". */
+  named: ReadonlySet<string>;
 }
 
-const fresh = (): TodoMemory => ({ scrollTop: 0, row: undefined });
+const fresh = (): TodoMemory => ({ scrollTop: 0, row: undefined, named: new Set() });
 
 /**
  * The to-do list closed to show one of its rows' logs, with its step of history kept, so back

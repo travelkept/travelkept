@@ -224,8 +224,14 @@ export function groupNameChoices(contents: TripContents, stops: readonly Log[], 
   return [...new Set([...own, ...nearby])].slice(0, NAME_CHOICES);
 }
 
-/** What a group's card shows: its time, its counts and the photos of its mosaic. */
-export function groupSummary(contents: TripContents, stops: readonly Log[]): { start: LocalTime; end?: LocalTime; stops: number; photos: number; mosaic: Photo[] } {
+/**
+ * What a group's card shows: its time, its counts and the photos of its mosaic. It asks only for
+ * what it reads of a photo, so the screens can give the photos they show.
+ */
+export function groupSummary<P extends Pick<Photo, "logId" | "time" | "timeSource" | "contentHash">>(
+  contents: { photos: readonly P[] },
+  stops: readonly Log[],
+): { start: LocalTime; end?: LocalTime; stops: number; photos: number; mosaic: P[] } {
   const [first] = stops;
   if (!first) throw new Error("A group has stops");
   const photosOf = stops.map((stop) =>
