@@ -21,7 +21,13 @@
 //   a dialog "Choose a place": a button "Pick a point on the map", then one choice per place with a
 //   log (a button, option or radio whose name starts with the place's name and holds "2 logs" or
 //   "1 log"), the current one marked (aria-current, aria-selected, aria-checked or aria-pressed);
-// - picking shows "Tap the map to pick a point" with a "Cancel" button;
+// - picking shows "Tap the map to pick a point" with a "Cancel" button. A tap on the map puts the
+//   red preview pin there (the image "Place being added", as in add-place-helpers.ts), and the bar
+//   then shows the point: its coordinates with a button "Use this point"; or, for a marker tapped
+//   or a point within a few metres of a place with a log, "At <name>" ("At the place at
+//   <coordinates>" for one with no name) with a button "Use this place". Its words are in a polite
+//   live region (aria-live="polite" or role "status"). Nothing is used until one of those buttons
+//   is pressed (spec/features/map.md, "Picking a point");
 // - the form's Rename opens, under the field, a text input labelled "Name" holding the place's name
 //   as the form has it, with a button "OK" and the hint "Renames it in every log there (N logs)"
 //   ("1 log" for one). The "To do" box holds a text input labelled "Type a name" with a button "OK"
@@ -44,6 +50,7 @@ import { logById, storeTrip, type StoredTripJson } from "./card-helpers";
 import { savedTrip } from "./import-helpers";
 import { mapArea } from "./map-helpers";
 import { boxesNow } from "./layout-helpers";
+import { tapAt, type Point } from "./pick-helpers";
 
 export const onPhone = () => test.info().project.name === "phone";
 
@@ -205,8 +212,29 @@ export const choices = (page: Page) =>
 export const isMarkedCurrent = (el: Locator) =>
   el.evaluate((e) => ["aria-current", "aria-selected", "aria-checked", "aria-pressed"].some((a) => !["", "false", null].includes(e.getAttribute(a))));
 export const pickBar = (page: Page) => page.getByText("Tap the map to pick a point", { exact: true });
-/** The picking bar's Cancel: the nearest Cancel button around "Tap the map to pick a point". */
-export const pickCancel = (page: Page) => pickBar(page).locator("xpath=ancestor::*[.//button][1]").getByRole("button", { name: "Cancel", exact: true });
+/** The bar's button that uses a tapped point. */
+export const useThisPoint = (page: Page) => page.getByRole("button", { name: "Use this point", exact: true });
+/** The bar's button that uses the place a tapped marker, or a point beside it, is. */
+export const useThisPlace = (page: Page) => page.getByRole("button", { name: "Use this place", exact: true });
+/**
+ * The picking bar, found by its words before a tap and by its Use button after one: the nearest
+ * block around them that holds a Cancel button.
+ */
+export const pickingBar = (page: Page) =>
+  pickBar(page).or(useThisPoint(page)).or(useThisPlace(page)).first().locator("xpath=ancestor::*[.//button[normalize-space(.)='Cancel']][1]");
+/** The picking bar's Cancel. */
+export const pickCancel = (page: Page) => pickingBar(page).getByRole("button", { name: "Cancel", exact: true });
+/**
+ * Picks the point at `at` while picking: taps it, sees the bar wait for "Use this point" (or "Use
+ * this place", for a point at a place the trip has), and uses it, which ends picking.
+ */
+export async function pickPointAt(page: Page, at: Point): Promise<void> {
+  await tapAt(page, at);
+  const use = useThisPoint(page).or(useThisPlace(page));
+  await expect(use, "the tapped point waits to be used").toBeVisible();
+  await use.click();
+  await expect(pickingBar(page)).toHaveCount(0);
+}
 
 /** The form's Rename, beside the place field. */
 export const renameButton = (where: Locator) => where.getByRole("button", { name: "Rename", exact: true });

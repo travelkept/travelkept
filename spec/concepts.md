@@ -27,7 +27,8 @@ A trip is one journey and the workspace that holds it.
 - Owns its places, logs, photos and groups. Nothing is shared between trips.
 - Is the unit of sync: each trip travels between devices as a whole
   ([sync.md](features/sync.md)).
-- Deleting a trip deletes everything in it.
+- Deleting a trip deletes everything in it, everywhere, after 30 days in Recently deleted or at once with "Delete now"
+  ([sync.md](features/sync.md), "Deleting a trip").
 
 The time zone is the default for interpreting times that carry none (see "Time" below).
 
@@ -134,7 +135,7 @@ Times are the backbone of the timeline, and the messiest input the app receives.
   confirmed its place, or moved its photos, so no later import or regrouping undoes it; a log the
   user gave a description or a title is theirs too, and no import takes its photos.
 - Logs already in a trip are never merged on their own; the user merges logs one after another
-  by hand, choosing which place the merged log keeps when they were at more than one, and the merged log counts as one whose photos the user moved
+  by hand, choosing which place the merged log keeps when they were at more than one and which time it keeps, and the merged log counts as one whose photos the user moved
   ([timeline.md](features/timeline.md), "Merging logs").
 - Logs and photos leave a trip only when the user merges or deletes logs, after a confirmation, or
   removes photos in a log's edit form and saves ([timeline.md](features/timeline.md), "Deleting

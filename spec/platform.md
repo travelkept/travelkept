@@ -119,7 +119,9 @@ browser on Android cannot do, and for saving files, which the app's own page can
 - **Its own storage.** The app keeps its trips apart from Chrome's, so trips move over once, by
   export in the browser and import in the app. No trip is moved automatically.
 - **Sync.** None until native Google sign-in exists, since Google blocks sign-in inside an
-  embedded page ([open-questions.md](open-questions.md), "Drive sign-in in the app").
+  embedded page. The way to add it is studied in [drive-spike.md](drive-spike.md), "Sign-in in
+  the Android app", and still to decide ([open-questions.md](open-questions.md), "Drive sign-in
+  in the app").
 - **Offline.** It opens offline once it has been opened online, as the site does. Opened for the
   first time offline, it shows the system's own error page.
 
@@ -258,8 +260,16 @@ way, at its own address; it is a first-class way to run the app.
   announced widely.
 - **Any path works.** The app refers to its own files by relative paths, so it runs at an
   origin's root or in a folder of it, without knowing which.
-- **No secret is built in.** The map needs no key. Optional services need one, such as Google's
-  place search or a Google OAuth client for Drive. These are the user's, entered in the app's settings, kept on their device, and never in
-  the source, the build or the hosted copy ([principles.md](principles.md), "Keys belong to the
-  user"). The build reads no environment variable that could hold one, and is checked for keys.
+- **No secret is built in.** The map needs no key. Services that can bill, such as Google's
+  place search, need one. Those keys are the user's, entered in the app's settings, kept on their
+  device, and never in the source, the build or the hosted copy ([principles.md](principles.md),
+  "Keys belong to the user"). The build reads no environment variable that could hold one, and is
+  checked for keys.
+- **The Google sign-in client is built in.** Each copy bundles one Google OAuth client ID, which
+  is public, not a secret, and which Google accepts only from the addresses registered with it
+  ([principles.md](principles.md), "Keys belong to the user"). The project's copy names its own.
+  A fork registers a client for its own address and names it the way it names its address; a
+  copy that names none has no sign-in, and works fully on each device without sync.
+  The Drive key for opening shared trips, when it is built, is bundled the same way
+  ([sync.md](features/sync.md), "Read-only sharing").
 - **The demo trip is not in the build.** It is for development only.

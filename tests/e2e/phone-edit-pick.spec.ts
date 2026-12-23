@@ -1,8 +1,8 @@
 import { expect, test } from "@playwright/test";
 import { logById } from "./card-helpers";
-import { cancelButton, descriptionField, openEdit, openEditTrip, pickBar, pickCancel, pickPoint, formPlace, placeButton, save, saveButton, savedLog, shot, timeField } from "./edit-helpers";
+import { cancelButton, descriptionField, openEdit, openEditTrip, pickBar, pickCancel, pickPoint, pickPointAt, formPlace, placeButton, save, saveButton, savedLog, shot, timeField } from "./edit-helpers";
 import { bareMapPoint, mapArea } from "./map-helpers";
-import { coordinates, tapAt } from "./pick-helpers";
+import { coordinates } from "./pick-helpers";
 
 // The phone's sheet while editing: spec/features/timeline.md, "Editing a log" ("On a phone the
 // sheet rises for the form but keeps a strip of map above it, does not close by dragging, and
@@ -37,7 +37,7 @@ test("the sheet hides while a point is picked and comes back with the form as it
   await expect(pickBar(page)).toBeVisible();
   await expect(sheet(page, "Note")).toBeHidden();
   await shot(page, "phone-edit-picking.png");
-  await tapAt(page, await bareMapPoint(page));
+  await pickPointAt(page, await bareMapPoint(page));
 
   await expect(sheet(page, "Note")).toBeVisible();
   await expect(descriptionField(form)).toHaveValue("Typed before picking");

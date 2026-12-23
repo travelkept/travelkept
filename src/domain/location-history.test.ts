@@ -410,6 +410,36 @@ describe("placeFromHistory: places and logs", () => {
     expect(logOf(c, "u1").time.instant).toBe(T(12));
   });
 
+  // A walk recorded as positions, as a phone records one: photos a minute apart get points more
+  // than a visit's step apart but within a short walk of one another, so they are two visits at
+  // one place, and the later joins the log the earlier just started.
+  it("puts photos placed a minute apart while walking at one place into one log", () => {
+    const walk = (meters: number) => ({ lat: shrine.lat + meters / 111_195, lng: shrine.lng });
+    const c = after(
+      // 60 m a minute: u1 at 360 m, u2 at 420 m, u3 at 450 m.
+      trip(row("a", ["u1", T(13, 26)]), row("b", ["u2", T(13, 27)], ["u3", T(13, 27, 30)])),
+      history([], [point(T(13, 20), walk(0)), point(T(13, 30), walk(600))]),
+    );
+    expect(together(c, "u1", "u2", "u3")).toBe(true);
+    expect(c.places.filter((p) => p.source === "inferred")).toHaveLength(1);
+    expect(logOf(c, "u1").time.instant).toBe(T(13, 26));
+    expect(c.photos.filter((p) => p.estimated === "history")).toHaveLength(3);
+  });
+
+  it("does not join a log it just started when a photo it placed puts the user elsewhere in between", () => {
+    const c = after(
+      trip(row("a", ["u1", T(12)]), row("b", ["u2", T(12, 10)]), row("c", ["u3", T(12, 20)])),
+      history([stay(T(11, 55), T(12, 5), shrine), stay(T(12, 8), T(12, 12), lake), stay(T(12, 15), T(12, 25), shrine)]),
+    );
+    expect(placeOf(c, "u1")?.id).toBe(placeOf(c, "u3")?.id);
+    expect(together(c, "u1", "u3")).toBe(false);
+  });
+
+  it("joins a log it just started at the same place later the same day when no photo is elsewhere in between", () => {
+    const c = after(trip(row("a", ["u1", T(12)]), row("b", ["u2", T(15)])), history([stay(T(11, 55), T(12, 5), shrine), stay(T(14, 55), T(15, 5), shrine)]));
+    expect(together(c, "u1", "u2")).toBe(true);
+  });
+
   it("puts photos placed far apart into logs of their own", () => {
     const c = after(trip(row("row", ["u1", T(12)], ["u2", T(12, 3)])), history([stay(T(11), T(12, 1), shrine), stay(T(12, 2), T(13), lake)]));
     expect(together(c, "u1", "u2")).toBe(false);

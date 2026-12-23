@@ -615,9 +615,16 @@ button.todo-photos { padding: 0; border: 0; background: none; cursor: pointer; }
 .choice-meta { font-size: 13px; color: var(--muted); }
 
 /* While a point is picked for the form or the to-do list. */
-.pick-bar { position: absolute; z-index: 3; top: 64px; left: 12px; right: 12px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 8px 8px 16px; border-radius: 16px; background: rgba(255, 255, 255, 0.96); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2); }
+.pick-bar { position: absolute; z-index: 3; top: 64px; left: 12px; right: 12px; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 12px; padding: 8px 8px 8px 16px; border-radius: 16px; background: #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2); }
 .pick-bar p { margin: 0; font-size: 15px; font-weight: 600; }
-.pick-bar .secondary { min-height: 40px; }
+.pick-bar .primary, .pick-bar .secondary { min-height: 40px; }
+/* The primary button last, as elsewhere. */
+.pick-bar .primary { flex: none; order: 1; }
+/* The words take a line of their own above the buttons, before a point is tapped as after, so the
+   bar never grows over a point just tapped below it (spec/features/map.md, "Picking a point"). */
+.pick-bar p { flex-basis: 100%; overflow-wrap: anywhere; }
+/* While picking, the words keep to one line, a long name shortened, so the bar keeps one height. */
+.pick-bar p.pick-words { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 899px) {
   /* The sheet or list that asked steps aside so the whole map can be tapped. */
   .trip.pick-away .sheet, .trip.pick-away .todo { display: none; }

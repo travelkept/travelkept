@@ -36,6 +36,13 @@
 //   "N photos" (the chosen logs' photos there; "1 photo" is fine) and "from HH:MM" (its first
 //   chosen log's time), as "FamilyMart · 3 photos · from 10:00". The default is checked; the
 //   preview (place, "N estimated") follows the checked radio;
+// - when more than one time is offered, the dialog holds a second group ("Keep which time?", a
+//   fieldset with that legend or a radiogroup with that name) right after the place's and before
+//   the lines on names and distance, one radio per time, in time order, none when one time is
+//   offered. Each radio's accessible name is the time, with its day first when the times offered
+//   are not all on one day, then where it comes from: "18:00 · set by you", "14:02 · first photo",
+//   "15:10 · Wangfujing", "Tue 15 Dec · 18:00 · set by you". The default is checked; the preview's
+//   time and its "set by you" follow the checked radio;
 // - with the chosen place unnamed and a named place to be removed, the dialog shows the line
 //   "The name Shanghai Tower goes with its place";
 // - with any two places more than 1 km apart, the dialog shows the line "These places are 2.0 km
@@ -68,7 +75,7 @@ export interface MergePlace {
   source: string;
   candidates?: { name: string; tag: string; distanceMeters: number; providerId: string }[];
 }
-export type MergeLog = EditLog & { toFind?: { name: string; area?: string } };
+export type MergeLog = EditLog & { title?: string; toFind?: { name: string; area?: string } };
 export interface MergeTrip {
   schemaVersion: number;
   trip: { id: string; name: string; homeZone: string };
@@ -200,10 +207,69 @@ export const placesTrip: MergeTrip = {
   ],
 };
 
+// Places in Beijing: the Forbidden City; Wangfujing, about 1.2 km east; Quanjude, a roast duck
+// restaurant on Wangfujing street about 300 m south of it; Nanluoguxiang and the Drum Tower, to the north.
+const palace = { id: "palace", lat: 39.9163, lng: 116.3972, name: "Forbidden City", source: "search" };
+const wangfujing = { id: "wangfujing", lat: 39.9139, lng: 116.4103, name: "Wangfujing", source: "search" };
+const quanjude = { id: "quanjude", lat: 39.9112, lng: 116.4118, name: "Quanjude", source: "search" };
+const hutong = { id: "hutong", lat: 39.9372, lng: 116.4031, name: "Nanluoguxiang", source: "search" };
+const drum = { id: "drum", lat: 39.9417, lng: 116.3956, name: "Drum Tower", source: "search" };
+export const dec15 = "2026-12-15";
+const dec16 = "2026-12-16";
+
+/**
+ * Tuesday 15 December 2026 in Beijing (Day 1), and the next morning (Day 2): the merge in Beijing
+ * that showed "Tue 15 Dec · 18:00 set by you" with no way to keep the photos' time
+ * (spec/features/timeline.md, "Merging logs", "Confirming").
+ * - palace, Forbidden City, 14:02: photos at 14:02 and 14:40;
+ * - wfj, Wangfujing, 15:10: a photo;
+ * - duck, Quanjude, 18:00 set by the user: a photo at 18:05;
+ * - hutong, Nanluoguxiang, 10:00 on Day 2, titled "Breakfast in the hutong": a photo;
+ * - drum, Drum Tower, 10:00 on Day 2 too, made after hutong: a photo at the same instant.
+ * Every log can be merged; each is at its own place.
+ */
+export const beijingTrip: MergeTrip = {
+  schemaVersion: 1,
+  trip: { id: "beijing-merge", name: "Beijing merges", homeZone: "Asia/Shanghai" },
+  places: [palace, wangfujing, quanjude, hutong, drum],
+  logs: [
+    log("palace", at("14:02", dec15), { placeId: "palace" }),
+    log("wfj", at("15:10", dec15), { placeId: "wangfujing" }),
+    log("duck", at("18:00", dec15), { placeId: "quanjude", timeSetByUser: true }),
+    log("hutong", at("10:00", dec16), { placeId: "hutong", title: "Breakfast in the hutong", createdAt: utc("10:05", dec16) }),
+    log("drum", at("10:00", dec16), { placeId: "drum", createdAt: utc("10:06", dec16) }),
+  ],
+  photos: [
+    photo("bp1", "palace", at("14:02", dec15), { coords: present(palace) }),
+    photo("bp2", "palace", at("14:40", dec15), { coords: present(palace) }),
+    photo("bw1", "wfj", at("15:10", dec15), { coords: present(wangfujing) }),
+    photo("bd1", "duck", at("18:05", dec15), { coords: present(quanjude) }),
+    photo("bh1", "hutong", at("10:00", dec16), { coords: present(hutong) }),
+    photo("bt1", "drum", at("10:00", dec16), { coords: present(drum) }),
+  ],
+};
+
+/** A group of radios in the dialog, by its legend: a fieldset or a radiogroup. */
+const choiceGroup = (dialog: Locator, name: string) => dialog.getByRole("group", { name, exact: true }).or(dialog.getByRole("radiogroup", { name, exact: true }));
+/** The dialog's choice of place, "Keep which place?"; absent for one place. */
+export const placeGroup = (dialog: Locator) => choiceGroup(dialog, "Keep which place?");
 /** The dialog's choice of place: one radio per place. */
-export const placeChoices = (dialog: Locator) => dialog.getByRole("radio");
+export const placeChoices = (dialog: Locator) => placeGroup(dialog).getByRole("radio");
 /** The radio for a place, by its name or coordinates. */
-export const placeChoice = (dialog: Locator, label: string) => dialog.getByRole("radio", { name: new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`) });
+export const placeChoice = (dialog: Locator, label: string) => placeGroup(dialog).getByRole("radio", { name: new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`) });
+/** The dialog's choice of time, "Keep which time?"; absent when one time is offered. */
+export const timeGroup = (dialog: Locator) => choiceGroup(dialog, "Keep which time?");
+/** The dialog's choice of time: one radio per time, in time order. */
+export const timeChoices = (dialog: Locator) => timeGroup(dialog).getByRole("radio");
+/** The radio for a time, by its whole words: "18:00 · set by you". */
+export const timeChoice = (dialog: Locator, words: string) => timeGroup(dialog).getByRole("radio", { name: words, exact: true });
+/** The dialog's preview of the merged log: its text without the choices and the buttons. */
+export const previewText = (dialog: Locator): Promise<string> =>
+  dialog.evaluate((el) => {
+    const copy = el.cloneNode(true) as Element;
+    for (const x of copy.querySelectorAll("fieldset, [role=radiogroup], [role=group], button")) x.remove();
+    return copy.textContent.replace(/\s+/g, " ");
+  });
 
 /** Writes the trip, with a copy of a fixture photo for each of its photos, and opens it. */
 export async function openMergeTrip(page: Page, trip: MergeTrip = mergeTrip): Promise<void> {

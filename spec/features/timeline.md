@@ -267,8 +267,9 @@ log is split by moving its later photos to a new log.
   "Move to another place" under it. Move offers "Pick a point on the map"
   and the trip's places that have a log, those visited nearest in time to this log first, each
   with how many logs it has, the current one marked. Removing a log's place is not offered. A point
-  is picked as in "Add a place" ([map.md](map.md), "Adding a place on the map"): only on the drawn
-  base map, a marker picks its place, and a point within a few meters of one of the trip's places
+  is picked as in "Add a place" ([map.md](map.md), "Adding a place on the map"), the pin showing
+  the tapped point until "Use this point", or "Use this place" for a marker ([map.md](map.md),
+  "Picking a point"): only on the drawn base map, a marker means its place, and a point within a few meters of one of the trip's places
   that has a log is that place, its name shown before Save. The form does not offer "Add as a new
   place" there, as "Add a place" does: a log is moved to where it was, and a separate place a few
   steps away is made with "Add a place". Otherwise the point is a new hand-placed place, unnamed,
@@ -519,15 +520,33 @@ decision, December 2026, from a prototype), with choosing started from the logs 
   several ("The names Shanghai Tower and The Bund go with their places"); a named place another
   log is still at stays, and is not named. When any two of the places are more
   than 1 km apart, a line says how far apart the farthest two are, rounded up to a tenth of a
-  kilometre, "These places are 2.3 km apart"; it warns and does not stop the merge. Merge applies it in one save of the trip, and
+  kilometre, "These places are 2.3 km apart"; it warns and does not stop the merge.
+  When more than one time is offered, the dialog then asks which time the merged log keeps,
+  right below the choice of place and above the lines on names and distance (the user's decision, December 2026: in Beijing, a
+  merge showed "Tue 15 Dec · 18:00 set by you" with no way to keep the photos' time instead).
+  The times offered are each chosen log's time, and the time of the earliest photo of all the
+  chosen logs when no chosen log has it, so logs at different times always ask; equal times
+  (the same instant) are offered once, as the first of them in this order: a time the user set,
+  then the earliest photo's, then the first log's in the timeline, whose zone and title it shows. Each choice reads as its
+  time, with its day ("Tue 15 Dec · 18:00") when the times offered are not all on one day, then
+  where it comes from: "set by you" for a time the user set on a chosen log (also when it is the
+  earliest photo's), "first photo" for the
+  earliest photo's, otherwise the title of the log whose time it is ("15:10 · Wangfujing"). They
+  are in time order, and the choice starts where the merged log's time would be without asking
+  ("The merged log"), so a user who does not touch it gets the same log. The preview follows the
+  choice. Merge applies it in one save of the trip, and
   waits, as "Merge N logs" does, while the trip has work running (an export, say); Cancel,
   Escape and back go back to choosing, and do nothing while the save runs. A save that fails
   shows the error and leaves the trip and the choice as they were.
 - **The merged log.** One log at the place kept, holding every photo of the chosen logs. It is
   the earliest chosen log, kept, and the other chosen logs are gone.
-  - Its time follows its earliest photo, which is the earliest chosen log's time. When any chosen
-    log has a time the user set, the earliest of those is kept instead and is the user's ("set by
-    you", "Editing a log").
+  - Its time is the time chosen ("Confirming"). Without a choice, it follows its earliest photo,
+    which is the earliest chosen log's time, unless any chosen log has a time the user set: the
+    earliest of those is kept instead and is the user's ("set by you", "Editing a log"). The
+    first photo's time keeps following the earliest photo, unless the user set that same time on
+    a chosen log ("set by you" in the choice): it stays the user's. Any other time chosen is the user's,
+    a chosen log's time the user set as much as one that followed that log's photos, since the
+    user picked it over the first photo's.
   - Its title is the first title of its own among the chosen logs, in time order, or none.
   - Its description is the chosen logs' descriptions that are not empty, in time order, separated
     by a blank line.
@@ -537,9 +556,11 @@ decision, December 2026, from a prototype), with choosing started from the logs 
     different place ("Editing a log"): the user chose where it goes. A photo whose log had no
     place joins the place kept without an estimated mark, as when the to-do list's "Give it a
     place" places its log ([photo-import.md](photo-import.md), "No place"): the user said where it
-    was. Its "time may be wrong" reason is the earliest chosen log's, since its time
-    is that log's, so a time the user said was right stays off the to-do list; with a time the
-    user set it has none ([photo-import.md](photo-import.md), "Dealing with the to-do list"). It
+    was. When its time follows the earliest photo, its "time may be wrong" reason is that of the
+    chosen log holding that photo, since its time is that log's, so a time the user said was
+    right stays off the to-do list; when that log's time was the user's, it has the reason
+    exactly when that photo's time came from the file, as a log whose time follows a photo does
+    ("Editing a log", "Photos"). With a time the user set it has none ([photo-import.md](photo-import.md), "Dealing with the to-do list"). It
     keeps any other reason a chosen log had, except "no place": it has a place, so a log without
     one that was on the to-do list for it leaves the list.
   - It counts as a log whose photos the user moved, and as one whose place the user set when the

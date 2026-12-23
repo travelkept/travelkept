@@ -166,4 +166,7 @@ The fields follow [concepts.md](concepts.md); the code's types are the precise d
   - **Keeping both** writes the archive's trip under a new identifier and folder: only `trip.id`
     and the name change; everything else, unknown fields and photo files included, is kept.
   - **Deleting** a trip removes its `trip.json` first, then its folder, so a delete that stops
-    halfway leaves a folder that is not a trip.
+    halfway leaves a folder that is not a trip. With Recently deleted
+    ([sync.md](features/sync.md), "Deleting a trip") this is what "Delete now" and the removal
+    after 30 days do; how a trip in Recently deleted and its deletion record are kept is open
+    ([open-questions.md](open-questions.md), "A deleted trip meeting its own copy").
