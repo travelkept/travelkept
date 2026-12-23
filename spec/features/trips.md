@@ -18,6 +18,11 @@ doc covers creating, choosing, renaming, deleting, exporting and importing trips
   a trip ([platform.md](../platform.md), "Installing"). Creating the first trip asks the browser
   to keep the app's storage.
 - Opened from the trip list, the form has a way back to the list. Creating opens the new trip.
+- When Recently deleted holds a trip, the form has a way to it, so the last trip deleted can
+  still be restored ("Deleting a trip").
+- On a device with no trip, the form also has a "Sign in with Google" link, so a user who syncs
+  on another device restores their trips here instead of starting over
+  ([sync.md](sync.md), "Signing in").
 
 ## Several trips
 
@@ -30,7 +35,9 @@ more, it opens to the trip list.
   own optional date range ([concepts.md](../concepts.md), "Trip") is not built yet.
 - **Order**: trips with no logs first, then by first day, newest first, and by name where those
   tie, as a person sorts names (letter case and accents aside). A trip that cannot be read comes last.
-- **On the list**: "New trip" and "Import a trip". Until the app is installed, the install steps
+- **On the list**: "New trip" and "Import a trip", the account button at the top right
+  ([sync.md](sync.md), "Signing in"), and a way to "Recently deleted" when it holds a trip
+  ("Deleting a trip"). Until the app is installed, the install steps
   show above the list ([platform.md](../platform.md), "Installing").
 - **Opening**: tapping a row opens the trip. The trip screen has a way back to the list.
 - **A menu on each row** of a trip that can be read offers "Rename trip", "Export trip" and
@@ -84,8 +91,14 @@ more, it opens to the trip list.
 ## Deleting a trip
 
 - **Delete trip** is in the trip menu and in the trip's row menu on the list. A confirm names
-  the trip, says that its photos are removed from this device and that this cannot be undone,
-  and offers "Export first" (which exports and leaves the confirm open), "Delete" and "Cancel".
+  the trip and says it is deleted from all the user's devices and their Google Drive, including
+  originals, and can be restored for 30 days. It offers "Export first" (which exports and leaves
+  the confirm open), "Delete" and "Cancel". On a device that has never signed in, it says the
+  trip is deleted from this device and can be restored for 30 days.
+- **Recently deleted** holds a deleted trip for 30 days, on every device once synced. From there
+  "Restore" brings the trip back as it was, originals included, and "Delete now" removes it at
+  once after a confirm. After 30 days it is removed for good
+  ([sync.md](sync.md), "Deleting a trip").
 - Delete is not offered while the trip has photos, an export or an import being processed, even
   when that work was started and the trip left and opened again: work belongs to the trip, not
   to the screen. A second photo import into a trip waits the same way, so two imports never
