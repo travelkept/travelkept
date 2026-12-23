@@ -7,6 +7,7 @@ import {
 import { savedTrip } from "./import-helpers";
 import { goOffline, mapArea } from "./map-helpers";
 import { busyFailure, carried, expectAsks, placeRows, poiAsks, poiFromStart, shownBackground, typeAName, type Candidate } from "./poi-helpers";
+import { boxesNow } from "./layout-helpers";
 
 // The "To do" box in a log's edit form:
 // - spec/features/timeline.md, "Editing a log", "To do": a box in the orange of the to-do list's
@@ -686,23 +687,15 @@ test("Discard after 'See all to do' on a changed form 'Type a name' opened shows
 /** Whether `a` comes before `b` in the page. */
 const precedes = async (a: Locator, b: Locator) =>
   a.evaluate((x, y) => (x.compareDocumentPosition(y as Node) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0, await b.elementHandle());
-/**
- * Where `a` and `b` are, read in one go from the same frame. Read one after the other, a list still
- * scrolling to the open log (smoothly) moves `b` between the two reads, by a few pixels.
- */
-const rects = async (a: Locator, b: Locator) => {
-  const other = await b.elementHandle();
-  return a.evaluate((ea, eb) => [ea, eb].map((e) => { const r = e.getBoundingClientRect(); return { y: r.y, height: r.height }; }), other);
-};
 /** `a` ends above where `b` starts. */
 async function expectAbove(a: Locator, b: Locator, what: string): Promise<void> {
-  const [ra, rb] = await rects(a, b);
+  const [ra, rb] = await boxesNow(a, b);
   if (!ra || !rb) throw new Error("not on screen");
   expect(ra.y + ra.height, what).toBeLessThanOrEqual(rb.y + 1);
 }
 /** `a` and `b` share a line. */
 async function expectSameRow(a: Locator, b: Locator, what: string): Promise<void> {
-  const [ra, rb] = await rects(a, b);
+  const [ra, rb] = await boxesNow(a, b);
   if (!ra || !rb) throw new Error("not on screen");
   expect(ra.y < rb.y + rb.height && rb.y < ra.y + ra.height, what).toBe(true);
 }

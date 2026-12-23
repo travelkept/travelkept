@@ -9,6 +9,7 @@ import {
   busyFailure, busyLine, carried, expectAsks, foundNote, lookAgainNow, lookUpAgain, namePlaces, placeRows, poiAsks, poiFromStart, setPoi, statusLine, typeAName,
   type Candidate,
 } from "./poi-helpers";
+import { boxesNow } from "./layout-helpers";
 
 // "No name needed" on the to-do list's "Name places" rows and in a log's edit form:
 // - spec/features/photo-import.md, "Dealing with the to-do list", "Name places", "No name needed":
@@ -284,9 +285,7 @@ test("every 'Name places' row, with candidates or without, offers 'No name neede
   for (const row of [laneRow(page), cornerRow(page), farRow(page), alleyRow(page)]) {
     await expect(noNameNeeded(row)).toBeVisible();
     await expect(noNameNeeded(row)).toBeEnabled();
-    const type = await typeAName(row).boundingBox();
-    const open = await openInMaps(row).boundingBox();
-    const mine = await noNameNeeded(row).boundingBox();
+    const [type, open, mine] = await boxesNow(typeAName(row), openInMaps(row), noNameNeeded(row));
     if (!type || !open || !mine) throw new Error("a row's buttons are not on screen");
     const below = mine.y >= Math.max(type.y + type.height, open.y + open.height) - 1;
     const beside = Math.abs(mine.y - type.y) < 4 && mine.x >= type.x + type.width;
@@ -308,9 +307,7 @@ test("at 390 px, 'No name needed' sits on a line of its own under 'Open in maps'
 
   for (const row of [laneRow(page), cornerRow(page), alleyRow(page)]) {
     await expectButtonsOnOwnLine(row, ["Open in maps", "Type a name", "No name needed"]);
-    const type = await typeAName(row).boundingBox();
-    const open = await openInMaps(row).boundingBox();
-    const mine = await noNameNeeded(row).boundingBox();
+    const [type, open, mine] = await boxesNow(typeAName(row), openInMaps(row), noNameNeeded(row));
     if (!type || !open || !mine) throw new Error("a row's buttons are not on screen");
     expect(mine.y, "under 'Type a name'").toBeGreaterThanOrEqual(type.y + type.height - 1);
     expect(mine.y, "under 'Open in maps'").toBeGreaterThanOrEqual(open.y + open.height - 1);
@@ -337,8 +334,7 @@ test("tapping it takes the place off the list for all its visits, drops the coun
   await expect(removedNote(page)).toBeVisible();
   await expect(undo(removedNote(page))).toBeEnabled();
   // Its words on one line, beside Undo, at phone width too.
-  const words = await removedNote(page).getByText("Removed from to do").boundingBox();
-  const undoBox = await undo(removedNote(page)).boundingBox();
+  const [words, undoBox] = await boxesNow(removedNote(page).getByText("Removed from to do"), undo(removedNote(page)));
   expect(words && undoBox && words.height < 1.6 * 14 * 1.3, "the note's words on one line").toBeTruthy();
   expect(words && undoBox && undoBox.x >= words.x + words.width, "Undo beside the words").toBeTruthy();
   await expect.poll(async () => savedPlace(page, "lane"), "saved at once").toEqual({ ...lane, noNameNeeded: true });
