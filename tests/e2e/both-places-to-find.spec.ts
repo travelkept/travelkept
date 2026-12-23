@@ -1,10 +1,10 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { addButton, answerSearches, failSearches, openAddPlace, panel, pasteIntoField, placeField, preview } from "./add-place-helpers";
 import { logById, storeTrip } from "./card-helpers";
-import { backToTrip, choice, chooser, editButton, expectButtonsOnOwnLine, onPhone, openEdit, openTodo, formPlace, placeButton, renameButton, save, saved, savedLog, shot, todoButton, todoHeading, type EditLog } from "./edit-helpers";
+import { backToTrip, choice, chooser, editButton, expectButtonsOnOwnLine, onPhone, openEdit, openTodo, formPlace, pickBar, pickPoint, placeButton, renameButton, save, saved, savedLog, shot, todoButton, todoHeading, useThisPoint, type EditLog } from "./edit-helpers";
 import { addControl, expectAddingWaits, holdReads, installReadGate, releaseReads } from "./import-helpers";
-import { goOffline, isPhone, mapArea, pin, settledCentre } from "./map-helpers";
-import { dragBy } from "./pick-helpers";
+import { bareMapPoint, goOffline, isPhone, mapArea, pin, settledCentre } from "./map-helpers";
+import { dragBy, tapAt } from "./pick-helpers";
 
 // Places without a point: spec/features/map.md, "Places without a point" ("Adding a place without
 // a point", "Finding points with an assistant"); spec/features/timeline.md, "Logs in the
@@ -742,6 +742,35 @@ test("'Give it a place' on a row places every log of the row and takes the row o
   await expect(logById(page, "kissa")).toContainText("Tenryu-ji");
   await expect(logById(page, "kissa")).not.toContainText(noPoint);
   await expect(todoButton(page)).toHaveText("To do · 2");
+});
+
+// spec/features/map.md, "Picking a point": the tapped point shows as the red pin and is used, for
+// every log of the row, only on "Use this point".
+test("'Give it a place' by a point on the map shows the pin and places the row's logs only on Use this point", async ({ page }) => {
+  await openFindTrip(page);
+  await openTodo(page);
+  await findRows(page).filter({ hasText: "Kissa Master" }).getByRole("button", { name: "Give it a place", exact: true }).click();
+  await expect(pickPoint(page)).toBeVisible({ timeout: 15_000 });
+  await pickPoint(page).click();
+  await expect(pickBar(page)).toBeVisible();
+  // On a phone the list has just stepped aside and the map is still growing to fill the screen.
+  await settledCentre(pin(page, "Arashiyama Station"));
+  await tapAt(page, await bareMapPoint(page));
+
+  await expect(preview(page)).toBeVisible();
+  await expect(useThisPoint(page)).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(((await savedLog(page, "kissa")) as FindLog | undefined)?.toFind, "nothing saved before Use").toEqual(kissa);
+
+  await useThisPoint(page).click();
+  await expect(preview(page)).toHaveCount(0);
+  await expect.poll(async () => (await saved(page)).places.length).toBe(findTrip.places.length + 1);
+  const made = (await saved(page)).places.find((p) => !findTrip.places.some((q) => q.id === p.id));
+  for (const id of ["kissa", "kissa-again"]) {
+    const log = (await savedLog(page, id)) as FindLog | undefined;
+    expect(log).toMatchObject({ placeId: made?.id });
+    expect(log).not.toHaveProperty("toFind");
+  }
 });
 
 test("the edit form shows the place to find, and giving the log a place there takes it off the list", async ({ page }) => {

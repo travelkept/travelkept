@@ -1,11 +1,10 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { storeTrip, type StoredTripJson } from "./card-helpers";
 import {
-  cancelButton, choice, chooser, pickBar, pickPoint, editButton, editTrip, formPlace, formTodoBox, okButton, onPhone, openEdit, openEditTrip, placeButton, renameButton, renameHint, renameInput, save,
+  cancelButton, choice, chooser, pickBar, pickPoint, pickPointAt, editButton, editTrip, formPlace, formTodoBox, okButton, onPhone, openEdit, openEditTrip, placeButton, renameButton, renameHint, renameInput, save,
   saveButton, saved, shot, surface, type EditLog, type EditTrip,
 } from "./edit-helpers";
 import { bareMapPoint, goOffline, mapArea } from "./map-helpers";
-import { tapAt } from "./pick-helpers";
 import { brokenFailure, busyFailure, carried, poiAsks, setPoi, type Candidate } from "./poi-helpers";
 
 // Help with the name: spec/features/timeline.md, "Editing a log", "Help with the name" (while
@@ -390,8 +389,7 @@ test("a point picked in the form counts before Save: 'Nearby places' and 'Open i
   await expect(pickPoint(page)).toBeVisible({ timeout: 15_000 });
   await pickPoint(page).click();
   await expect(pickBar(page)).toBeVisible();
-  await tapAt(page, await bareMapPoint(page));
-  await expect(pickBar(page)).toHaveCount(0);
+  await pickPointAt(page, await bareMapPoint(page));
   await expect(formPlace(form)).toContainText(/\d+\.\d+, \d+\.\d+/);
 
   await renameButton(form).click();

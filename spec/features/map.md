@@ -196,7 +196,7 @@ two-finger turn or Shift and an arrow key), so a right-drag cannot be mistaken f
 
 - **From the map**: a right-click, or a long press on a touch screen, on the map (not on a
   marker) opens a small menu at that spot with "Add a place here". A plain click or tap stays
-  what it is (closing a marker's card), so panning never starts adding by accident, and a long
+  what it is (closing a marker's card) until a point is being placed ("Picking a point"), so panning never starts adding by accident, and a long
   press that moves pans and opens nothing. The menu is one of the app's menus
   ([trips.md](trips.md), "Several trips", "Menus"): it leans away from the map's edges, clear of what covers the map as a marker's
   card is, and closes on a choice, a tap outside, Escape, a wheel over it, or the map moving;
@@ -204,7 +204,9 @@ two-finger turn or Shift and an arrow key), so a right-drag cannot be mistaken f
   opens the confirm step at that point; Back from there goes to an empty field.
 - **From the panel**: "Pick on the map", in the "Add a place" field step whatever the search
   found. The panel steps aside (on a phone, it shrinks to one line, "Tap the map where it is", with Cancel), and the next
-  tap on the map picks the point. A tap on a marker picks that place, adding another visit to it,
+  tap on the map picks the point, opening the confirm step with the red preview pin there; the
+  confirm step is this flow's confirming, and nothing is added until "Add" ("Picking a point").
+  A tap on a marker picks that place, adding another visit to it,
   with no offer of a new place, since the user chose that place.
   Cancel or Escape stops picking and returns to the field as it was. Whatever was typed or pasted
   is kept: when the place is new, a name read from it becomes the place's name, and an address
@@ -222,6 +224,43 @@ two-finger turn or Shift and an arrow key), so a right-drag cannot be mistaken f
 - A place picked on the map is hand-placed (`manual`), distinct from a searched one, so a later
   look can tell which were exact.
 - Pasting coordinates stays the way to place a point without a pointer.
+
+### Picking a point
+
+The one rule for every place the user picks a point on the map: "Pick on the map" in "Add a
+place", "Pick a point on the map" in the edit form's Move ([timeline.md](timeline.md), "Editing a
+log") and in a to-do row's "Give it a place" ([photo-import.md](photo-import.md), "Dealing with the
+to-do list"). A tap that left no mark gave no way to see which point was tapped (the user's report,
+December 2026), so the tapped point always shows before it is used.
+
+- **A tap shows the pin at once.** A tap on the map, not on a marker, puts the red preview pin
+  ("Moving the preview") at that point straight away, and the step says which point it is.
+- **Another tap moves it**, and so does dragging it on the drawn map; a tap on the pin itself
+  leaves it where it is. Neither moves the map, except that a point tapped so close under the bar
+  that its pin would stand behind the bar brings the map down just enough to show the pin. A quick
+  second tap moves the pin and does not zoom: the map's double-tap zoom is off while a point is
+  being picked.
+- **Nothing is used until the user confirms.**
+  - In the edit form and the to-do list, the bar over the map, "Tap the map to pick a point" with
+    Cancel, shows the point once tapped: its coordinates ("35.017416, 135.676578"), with "Use this
+    point". A point within a few meters of one of the trip's places that has a log is that place
+    ([timeline.md](timeline.md), "Editing a log"): the bar says "At <name>", or "At the place at
+    <coordinates>" for one with no name, with "Use this place". Using it gives the form the point,
+    as before, or saves the to-do row. The bar's words are read out as they change. The bar keeps
+    one height, its words on one line (a long name is shortened), so it never grows over a point
+    just tapped below it.
+  - In "Add a place", the tap opens the confirm step at that point, with what is there ("What is
+    there"); nothing is added until "Add". On that step a tap on the map moves the pin, as a drag
+    does, once the point is the user's own: a point picked on the map (from the panel or "Add a
+    place here") or dragged. A search result's, a pasted point's or a marker's pin is not moved by a
+    stray tap until it has been dragged, so an exact point is not lost to a tap meant for panning. The map's
+    double-tap zoom is off while a tap moves the pin.
+- **A tap on a marker means that place.** In the edit form and the to-do list it becomes the choice,
+  shown by the pin on that place and "At <name>" with "Use this place"; it is not used before that,
+  since on the to-do list using it saves. A later tap or drag replaces it. In "Add a place"'s field
+  step, as before, it picks that place; on the confirm step it opens the marker's card, as anywhere.
+- **Cancel, Escape and back** stop picking and leave no pin and no change: the form or list comes
+  back as it was.
 
 ### Moving the preview
 
