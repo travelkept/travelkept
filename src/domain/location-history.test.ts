@@ -426,6 +426,20 @@ describe("placeFromHistory: places and logs", () => {
     expect(c.photos.filter((p) => p.estimated === "history")).toHaveLength(3);
   });
 
+  it("does not join a log it just started when the history says the user went elsewhere in between", () => {
+    const c = after(
+      trip(row("a", ["u1", T(12)]), row("b", ["u2", T(12, 10)]), row("c", ["u3", T(12, 20)])),
+      history([stay(T(11, 55), T(12, 5), shrine), stay(T(12, 8), T(12, 12), lake), stay(T(12, 15), T(12, 25), shrine)]),
+    );
+    expect(placeOf(c, "u1")?.id).toBe(placeOf(c, "u3")?.id);
+    expect(together(c, "u1", "u3")).toBe(false);
+  });
+
+  it("joins a log it just started at the same place later the same day when it went nowhere else in between", () => {
+    const c = after(trip(row("a", ["u1", T(12)]), row("b", ["u2", T(15)])), history([stay(T(11, 55), T(12, 5), shrine), stay(T(14, 55), T(15, 5), shrine)]));
+    expect(together(c, "u1", "u2")).toBe(true);
+  });
+
   it("puts photos placed far apart into logs of their own", () => {
     const c = after(trip(row("row", ["u1", T(12)], ["u2", T(12, 3)])), history([stay(T(11), T(12, 1), shrine), stay(T(12, 2), T(13), lake)]));
     expect(together(c, "u1", "u2")).toBe(false);
