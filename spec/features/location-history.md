@@ -140,7 +140,8 @@ When the import ends, a sheet like a photo import's summary opens:
   the trip, by this import or an earlier one, whatever else the sheet says; after "Forget it",
   "Location history forgotten."; when the kept part cannot be read, its error with "Forget it";
   when keeping failed, "Couldn't keep the location history on this device" with the full error a
-  click away ("What is kept");
+  click away, beside the line of what was kept before, if anything, which stays as it was ("What
+  is kept");
 - "Open to-do list (N)" when the to-do list has anything on it, and "Close".
 
 A file that cannot be read, or that is not a location history in a shape the app reads, shows its

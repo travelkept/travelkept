@@ -2,9 +2,9 @@
  * Importing selected photos into a trip, from reading to saving (spec/features/photo-import.md):
  * read each file, place the photos, write their reduced copies, then `trip.json` last.
  */
-import { applyLookups, awaitsName, chooseName, importPhotos, placesMadeBy, type ImportResult, type Photo, type Place, type PhotoId, type PhotoReading, type PlaceId, type PoiCandidate, type TripContents } from "../domain";
+import { applyLookups, awaitsName, chooseName, importPhotos, placeFromHistory, placesMadeBy, type ImportResult, type Photo, type Place, type PhotoId, type PhotoReading, type PlaceId, type PoiCandidate, type TripContents } from "../domain";
 import type { PointsOfInterest, ReadPhoto } from "../providers";
-import type { TripFile, TripStore } from "../storage";
+import type { KeptRead, TripFile, TripStore } from "../storage";
 
 /**
  * What looking up names for the new places came to (spec/features/photo-import.md, "Placing
@@ -38,7 +38,14 @@ export type NotImported =
   | { name: string; reason: "unreadable"; error: unknown };
 
 export interface ImportOutcome {
-  summary: ImportResult["summary"];
+  summary: ImportResult["summary"] & {
+    /** New photos placed from the location history kept for the trip. */
+    fromHistory?: number;
+    /** Earlier imports' photos placed from it. */
+    fromHistoryEarlier?: number;
+  };
+  /** Why the kept location history cannot be read; nothing was placed from it. */
+  keptError?: unknown;
   notImported: NotImported[];
   /** Folders or files of a drop that could not be read; what could be read was imported. */
   readErrors: unknown[];
@@ -79,6 +86,8 @@ export interface ImportDeps extends NamingDeps {
   /** Asked once the files are read: why the background photo reader did not start, if it did not. */
   startError?: () => unknown;
   now: number;
+  /** The location history the device keeps for the trip, as `TripStore.keptHistory` gave it. */
+  keptHistory?: KeptRead | undefined;
   /** What could not be read of a drop before the import, to show with its summary. */
   readErrors?: unknown[];
   /** Says how many files are finished, of all chosen, each time one finishes. */
@@ -151,8 +160,9 @@ export async function runImport(files: File[], deps: ImportDeps): Promise<Import
   }
 
   const result = importPhotos(contents, readings, now);
+  const placement = placeFromKept(contents, result, deps);
   const isNew = new Set(result.newPhotoIds);
-  const added = result.contents.photos.filter((p) => isNew.has(p.id));
+  const added = placement.contents.photos.filter((p) => isNew.has(p.id));
   const copies = new Map<PhotoId, Blob>();
   // Only new photos need copies: photos the import moved between logs keep the copy they have,
   // its name coming from their content (spec/trip-format.md, "Layout").
@@ -184,12 +194,13 @@ export async function runImport(files: File[], deps: ImportDeps): Promise<Import
   const unknown = deps.unknown ?? new Map<string, never>();
   // The places it will ask about are saved owed a lookup, so they stay owed if their names are
   // never saved; the naming save clears the marks of the places answered.
-  const marked = markOwed(contents, result.contents);
+  const marked = markOwed(contents, placement.contents, placement.lookUp);
   await store.save({ contents: marked, unknown });
 
   const outcome = (namingOutcome: NamingOutcome, saved: TripContents): ImportOutcome => {
     return {
-      summary: result.summary,
+      summary: placement.summary,
+      ...(deps.keptHistory && !deps.keptHistory.ok && { keptError: deps.keptHistory.error }),
       notImported,
       skipped,
       readErrors: deps.readErrors ?? [],
@@ -204,8 +215,42 @@ export async function runImport(files: File[], deps: ImportDeps): Promise<Import
 
   // Names are what the app learns afterwards and saves as a second change, so an import cut short
   // while they are looked up is kept, its places unnamed.
-  const { contents: named, naming } = await nameAndSave(contents, marked, deps, unknown);
+  const { contents: named, naming } = await nameAndSave(contents, marked, deps, unknown, placement.lookUp);
   return outcome(naming, named);
+}
+
+/**
+ * After the import has placed what it can from coordinates and neighbours, places what is still
+ * without a place from the kept location history (spec/features/location-history.md, "What is
+ * kept"). `lookUp` holds the new places to name: the import's own and those made from a stay, not
+ * those made from a point while moving.
+ */
+function placeFromKept(before: TripContents, result: ImportResult, { keptHistory, now }: ImportDeps): { contents: TripContents; summary: ImportOutcome["summary"]; lookUp?: ReadonlySet<PlaceId> } {
+  const unused = { contents: result.contents, summary: { ...result.summary, fromHistory: 0, fromHistoryEarlier: 0 } };
+  if (!keptHistory?.ok) return unused;
+  const placement = placeFromHistory(result.contents, keptHistory.kept.history, now);
+  if (placement.summary.fromHistory + placement.summary.estimated === 0) return unused;
+
+  const { contents } = placement;
+  const isNew = new Set(result.newPhotoIds);
+  const estimateBefore = new Map(result.contents.photos.map((p) => [p.id, p.estimated]));
+  const placedNow = contents.photos.filter((p) => p.estimated !== undefined && estimateBefore.get(p.id) === undefined);
+  const fromHistory = placedNow.filter((p) => p.estimated === "history");
+  const newFromHistory = fromHistory.filter((p) => isNew.has(p.id)).length;
+  const newEstimated = placedNow.filter((p) => p.estimated !== "history" && isNew.has(p.id)).length;
+  const lookUp = new Set([...placesMadeBy(before, result.contents).map((p) => p.id), ...placement.fromStay]);
+  return {
+    contents,
+    lookUp,
+    summary: {
+      ...result.summary,
+      estimated: result.summary.estimated + newEstimated,
+      estimatedEarlier: result.summary.estimatedEarlier + placedNow.length - fromHistory.length - newEstimated,
+      toPlace: result.summary.toPlace - newFromHistory - newEstimated,
+      fromHistory: newFromHistory,
+      fromHistoryEarlier: fromHistory.length - newFromHistory,
+    },
+  };
 }
 
 /**

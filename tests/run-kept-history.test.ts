@@ -49,7 +49,7 @@ const hotelDay: TripContents = {
     { id: "morning" as LogId, tripId, time: at(T(9)), createdAt: 0, placeId: hotel.id },
     { id: "evening" as LogId, tripId, time: at(T(20)), createdAt: 0, placeId: hotel.id },
   ],
-  photos: [photo("a", "morning", T(9), { coords: { kind: "present", ...hotel } }), photo("b", "evening", T(20), { coords: { kind: "present", ...hotel } })],
+  photos: [photo("a", "morning", T(9), { coords: { kind: "present", lat: hotel.lat, lng: hotel.lng } }), photo("b", "evening", T(20), { coords: { kind: "present", lat: hotel.lat, lng: hotel.lng } })],
 };
 /** The same day with a photo an earlier import left without a place at 12:20. */
 const withWaiting: TripContents = {
@@ -107,9 +107,11 @@ function asking() {
 }
 const naming = () => ({ pointsOfInterest: asking().poi, isOnline: () => true, language: "en-GB" });
 
+/** A valid SHA-256 shape for a short name: its letters' codes in hexadecimal, padded with zeros. */
+const hexOf = (name: string) => Array.from({ length: name.length }, (_, i) => name.charCodeAt(i).toString(16)).join("").padEnd(64, "0");
 /** A photo without coordinates taken at `hour:minute` on 1 October at +09:00. */
 const noCoords = (hash: string, hour: number, minute = 0, day = 1): PhotoReading => ({
-  contentHash: hash.repeat(64),
+  contentHash: hexOf(hash),
   capturedAt: { year: 2026, month: 10, day, hour, minute, second: 0 },
   offset: plus9,
   coords: { kind: "absent" },
@@ -129,7 +131,7 @@ const near = (a: { lat: number; lng: number }, b: { lat: number; lng: number }) 
 const placeAt = (c: TripContents, spot: { lat: number; lng: number }) => c.places.find((p) => near(p, spot));
 /** The place of the photo whose hash starts with `hash`, and its mark. */
 function where(c: TripContents, hash: string): { place: Place | undefined; estimated: string | undefined } {
-  const p = c.photos.find((x) => x.contentHash.startsWith(hash));
+  const p = c.photos.find((x) => x.contentHash === hexOf(hash)) ?? c.photos.find((x) => x.contentHash.startsWith(hash));
   if (!p) throw new Error(`no photo ${hash}`);
   const placeId = c.logs.find((l) => l.id === p.logId)?.placeId;
   return { place: c.places.find((x) => x.id === placeId), estimated: p.estimated };
@@ -193,7 +195,7 @@ describe("runImport placing from the kept location history", () => {
     const outcome = await importPhotos(
       store,
       hotelDay,
-      { "half-past.jpg": noCoords("h", 9, 30), "ten.jpg": { ...noCoords("t", 10), coords: { kind: "present", ...hotel } } },
+      { "half-past.jpg": noCoords("h", 9, 30), "ten.jpg": { ...noCoords("t", 10), coords: { kind: "present", lat: hotel.lat, lng: hotel.lng } } },
       await store.keptHistory(tripId),
     );
 
