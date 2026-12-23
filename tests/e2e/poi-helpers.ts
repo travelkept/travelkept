@@ -162,7 +162,7 @@ function aboutIn(seconds: number): string {
 }
 
 /** The status line's words when waiting, `lead` then the countdown near `seconds`. */
-export const waitingLine = (lead: string, seconds: number) => new RegExp(`${lead.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} looking again in ${aboutIn(seconds)}`);
+const waitingLine = (lead: string, seconds: number) => new RegExp(`${lead.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} looking again in ${aboutIn(seconds)}`);
 export const busyLine = (seconds: number) => waitingLine("The place-lookup service is busy,", seconds);
 export const noAnswerLine = (seconds: number) => waitingLine("The place-lookup service didn't answer,", seconds);
 export const failedLine = (seconds: number) => waitingLine("Couldn't look up names,", seconds);

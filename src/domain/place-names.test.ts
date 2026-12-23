@@ -11,6 +11,7 @@ import {
   instantFromWallClock,
   markNoNameNeeded,
   markToLookUpAgain,
+  NAMING_RULE,
   mergeLogs,
   nameFromCandidate,
   nameListText,
@@ -118,14 +119,34 @@ const trip = (places: Place[], logs: Log[], photos: Photo[]): TripContents => ({
 const ids = (places: readonly Place[]) => places.map((p) => p.id);
 
 describe("chooseName", () => {
-  // "When exactly one candidate is within 30 m, it is clearly the likely one and the place takes its name."
-  it("names the place after the only candidate within 30 m, whatever lies farther off", () => {
-    expect(chooseName([far, station])).toEqual({ kind: "named", candidate: station });
+  // "Until the rule is tuned the app names no place on its own": the user's decision, December
+  // 2026, after names landed on the wrong places of a trip to Kyoto and Nara.
+  it("names no place on its own: the only candidate within 30 m is offered, nearest first", () => {
+    expect(NAMING_RULE).toBe("offer");
+    expect(chooseName([far, station])).toEqual({ kind: "choose", candidates: [station, far] });
+    expect(chooseName([station])).toEqual({ kind: "choose", candidates: [station] });
   });
 
-  it("counts a candidate at exactly 30 m as within 30 m", () => {
+  it("over any candidates: never names a place unless naming is turned back on", () => {
+    const arb = fc.record({
+      name: fc.stringMatching(/^[a-z]{1,6}$/),
+      tag: fc.constantFrom("amenity=cafe", "railway=station"),
+      distanceMeters: fc.oneof(fc.constantFrom(0, 30, 75), fc.double({ min: 0, max: 75, noNaN: true })),
+      providerId: fc.string({ minLength: 1, maxLength: 6 }).map((s) => `osm:N${s}`),
+    });
+    fc.assert(fc.property(fc.array(arb, { maxLength: 8 }), (candidates) => {
+      expect(chooseName(candidates).kind).toBe(candidates.length === 0 ? "none" : "choose");
+    }));
+  });
+
+  // The rule kept for when naming is turned back on: "exactly one candidate within 30 m".
+  it("with naming turned on, names the place after the only candidate within 30 m, whatever lies farther off", () => {
+    expect(chooseName([far, station], "name-one-close")).toEqual({ kind: "named", candidate: station });
+  });
+
+  it("with naming turned on, counts a candidate at exactly 30 m as within 30 m", () => {
     const edge = candidate("Edge Café", 30);
-    expect(chooseName([edge, far])).toEqual({ kind: "named", candidate: edge });
+    expect(chooseName([edge, far], "name-one-close")).toEqual({ kind: "named", candidate: edge });
   });
 
   it("does not name the place after a lone candidate just beyond 30 m, offering it instead", () => {
@@ -164,7 +185,7 @@ describe("chooseName", () => {
     expect(result.kind === "choose" && result.candidates.map((c) => c.name)).toEqual(["Alpha", "Bravo", "Charlie", "Delta", "Echo"]);
   });
 
-  it("over any candidates: names iff exactly one is within 30 m, else offers at most five of them, nearest first", () => {
+  it("with naming turned on, over any candidates: names iff exactly one is within 30 m, else offers at most five of them, nearest first", () => {
     const arb = fc.record({
       name: fc.stringMatching(/^[a-z]{1,6}$/),
       tag: fc.constantFrom("amenity=cafe", "railway=station", "tourism=attraction", "leisure=park"),
@@ -173,7 +194,7 @@ describe("chooseName", () => {
     });
     fc.assert(
       fc.property(fc.array(arb, { maxLength: 12 }), (candidates) => {
-        const result = chooseName(candidates);
+        const result = chooseName(candidates, "name-one-close");
         const close = candidates.filter((c) => c.distanceMeters <= 30);
         if (candidates.length === 0) expect(result).toEqual({ kind: "none" });
         else if (close.length === 1) expect(result).toEqual({ kind: "named", candidate: close[0] });
@@ -418,8 +439,23 @@ describe("applyLookups", () => {
   const b = place("b", spotB);
   const contents = trip([a, b], [log("la", 10, { placeId: a.id }), log("lb", 16, { placeId: b.id })], [photo("la", 10), photo("lb", 16, { coords: { kind: "present", ...spotB } })]);
 
-  it("names a place after its one clear candidate, keeping its point and source, with the candidate's identifier", () => {
-    const named = applyLookups(contents, new Map([[a.id, [station, far]]]));
+  it("offers a place's one clear candidate without naming the place, so it stays on the list to name", () => {
+    const looked = applyLookups(contents, new Map([[a.id, [station, far]]]));
+    const after = looked.places.find((p) => p.id === a.id);
+    expect(after?.name).toBeUndefined();
+    expect(after?.providerId).toBeUndefined();
+    expect(after?.candidates).toEqual([station, far]);
+    expect(ids(placesToName(looked))).toEqual(["a", "b"]);
+  });
+
+  it("keeps the names of places already named, by the app before or by the user", () => {
+    const earlier = place("earlier", { name: "Ximen Station", providerId: station.providerId });
+    const withEarlier = trip([earlier], [log("e", 10, { placeId: earlier.id })], [photo("e", 10)]);
+    expect(applyLookups(withEarlier, new Map([[earlier.id, [cafe]]])).places).toEqual([earlier]);
+  });
+
+  it("with naming turned on, names a place after its one clear candidate, keeping its point and source, with the candidate's identifier", () => {
+    const named = applyLookups(contents, new Map([[a.id, [station, far]]]), "name-one-close");
     const after = named.places.find((p) => p.id === a.id);
     expect(after).toMatchObject({ name: "Ximen Station", providerId: "osm:N1001", source: "inferred", lat: spotA.lat, lng: spotA.lng });
     expect(after?.candidates ?? []).toEqual([]);
@@ -453,11 +489,11 @@ describe("applyLookups", () => {
   // "Looking up names ... applies each answer by the import's rule: one candidate within 30 m names
   // the place and gives it the candidate's provider identifier, keeping its source (a point
   // picked by hand included)".
-  it("names any unnamed place by the same rule, a point picked by hand keeping its source", () => {
+  it("with naming turned on, names any unnamed place by the same rule, a point picked by hand keeping its source", () => {
     const dropped = place("dropped", { source: "manual" });
     const cleared = place("cleared", { ...spotB, source: "search" });
     const withBoth = trip([dropped, cleared], [log("d", 10, { placeId: dropped.id }), log("c", 11, { placeId: cleared.id })], [photo("d", 10), photo("c", 11)]);
-    const named = applyLookups(withBoth, new Map([[dropped.id, [station]], [cleared.id, [cafe, station]]]));
+    const named = applyLookups(withBoth, new Map([[dropped.id, [station]], [cleared.id, [cafe, station]]]), "name-one-close");
     expect(named.places.find((p) => p.id === dropped.id)).toMatchObject({ name: "Ximen Station", providerId: "osm:N1001", source: "manual", lat: spotA.lat, lng: spotA.lng });
     expect(named.places.find((p) => p.id === cleared.id)).toMatchObject({ source: "search", candidates: [station, cafe] });
     expect(named.places.find((p) => p.id === cleared.id)?.name).toBeUndefined();
@@ -530,7 +566,7 @@ describe("the mark of a place owed a lookup", () => {
   const placeIn = (x: TripContents, id: string) => x.places.find((p) => p.id === id);
 
   it("clears once a lookup answers for the place, whether it named it, gave it candidates or found nothing", () => {
-    const after = applyLookups(contents, new Map([[a.id, [station]], [b.id, [station, cafe]], [c.id, []]]));
+    const after = applyLookups(contents, new Map([[a.id, [station]], [b.id, [station, cafe]], [c.id, []]]), "name-one-close");
     expect(placeIn(after, "a")).toMatchObject({ name: "Ximen Station" });
     expect(placeIn(after, "a")?.lookUp).toBeUndefined();
     expect(placeIn(after, "b")).toMatchObject({ candidates: [station, cafe] });

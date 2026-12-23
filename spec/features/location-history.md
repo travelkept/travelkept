@@ -54,7 +54,8 @@ again (the user's decision, December 2026).
   between, by the same rule as an import's visits, and never a log the user wrote; otherwise it
   starts a log of its own.
 - New places made from a stay are named from points of interest as an import names its new places
-  ([photo-import.md](photo-import.md), "Otherwise a new place"); offline or when the lookup fails,
+  ([photo-import.md](photo-import.md), "Otherwise a new place"): for now only with candidates to
+  choose from, as the app names no place on its own; offline or when the lookup fails,
   the result says so as an import's summary does. A new place made from a point while moving is
   not looked up: it stays unnamed and shows its coordinates, since a point on a railway would
   take the name of whatever is beside it (the user's decision, December 2026), unless the user

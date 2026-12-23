@@ -10,5 +10,7 @@ import { rowWords, type LookupStatus } from "./lookup-schedule";
 export function nameStateWords(place: Place, lookup: LookupStatus): string {
   const candidates = place.candidates ?? [];
   if (candidates.length === 0) return (place.lookUp === true ? rowWords(lookup) : undefined) ?? "No nearby place found";
-  return candidates.length === 1 && candidates.every((c) => !isCloseEnough(c)) ? "A place nearby, not close enough to be sure" : "Several places nearby";
+  if (candidates.length > 1) return "Several places nearby";
+  // One candidate within 30 m is offered as the likely one, not taken (photo-import.md, "Placing photos").
+  return candidates.every(isCloseEnough) ? "A place nearby" : "A place nearby, not close enough to be sure";
 }

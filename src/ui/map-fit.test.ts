@@ -52,6 +52,15 @@ describe("fitToBox", () => {
     );
   });
 
+  it("places points too close for a scale at one place, never at NaN", () => {
+    // fast-check found it: a span of 1e-322 degrees made the scale Infinity, and 0 × Infinity is NaN.
+    const points = fitToBox([{ lat: 0, lng: 0 }, { lat: 0, lng: 0 }, { lat: 0, lng: -1.43e-322 }], box(200, 200));
+    for (const p of points) {
+      expect(Number.isFinite(p.x) && Number.isFinite(p.y)).toBe(true);
+      expect(p).toEqual({ x: 100, y: 100 });
+    }
+  });
+
   it("keeps the direction between two places level with each other", () => {
     // A latitude a hair below zero once put atan2 at -π in one box and π in the other.
     const coords = [{ lat: 0, lng: 10 }, { lat: -6e-15, lng: 0 }, { lat: 5, lng: 5 }];

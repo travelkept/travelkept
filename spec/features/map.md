@@ -570,8 +570,7 @@ never depends on which service drew it.
   stations, fire hydrants, clocks and picnic tables, and the like (after a public telephone
   under 30 m from a temple in Kurama named the place "電話" on a real trip, December 2026); the
   app's list of these kinds is kept in one place, in the points-of-interest provider. They are
-  left out of both services' answers, so they are never a candidate a lookup offers and never
-  name a place. A thing Overpass knows by such a kind and also by a kind that counts
+  left out of both services' answers, so they are never a candidate a lookup offers. A thing Overpass knows by such a kind and also by a kind that counts
   (`amenity=toilets` and `tourism=attraction`) counts by the second; Photon gives each thing one
   kind, so it is left out there. Candidates kept on places by lookups made before a kind was
   left out stay until the place is named, since "Look up again" does not ask about a place with

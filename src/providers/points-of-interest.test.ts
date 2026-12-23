@@ -1205,11 +1205,12 @@ describe("overpass: street furniture is never a candidate", () => {
     expect(found?.map((c) => c.name)).toEqual(["鞍馬寺"]);
   });
 
-  // photo-import.md, "Otherwise a new place": the one candidate within 30 m names the place
-  // (spec/open-questions.md, "When one nearby candidate is clearly the likely one").
-  it("leaves the temple the only candidate within 30 m, so it names the place", async () => {
+  // photo-import.md, "Otherwise a new place": names are only offered, so the temple is what is
+  // offered; were one close candidate to name the place again, it would be the temple, not "電話".
+  it("leaves the temple the only candidate offered, and the one a close candidate would name", async () => {
     const { fetch } = recordingFetch(json(kuramaAnswer));
     const found = await overpass(fetch).near(kuramaGate, { language: "ja-JP" }, signal());
-    expect(chooseName(found)).toMatchObject({ kind: "named", candidate: { name: "鞍馬寺", providerId: "osm:W8001" } });
+    expect(chooseName(found)).toMatchObject({ kind: "choose", candidates: [{ name: "鞍馬寺", providerId: "osm:W8001" }] });
+    expect(chooseName(found, "name-one-close")).toMatchObject({ kind: "named", candidate: { name: "鞍馬寺", providerId: "osm:W8001" } });
   });
 });

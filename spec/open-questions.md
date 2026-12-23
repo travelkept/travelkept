@@ -78,7 +78,13 @@ When an item is settled, remove it from here and record the outcome in that spec
   is asked about. Tune it on a real trip's photos against Photon, which now answers first and
   misses large areas a point lies in ([map.md](features/map.md), "Points of interest need no
   key"). The Overpass query and the Photon request were written from their documentation; check
-  both against the live services on the first real import.
+  both against the live services on the first real import. Until it is tuned the app names no
+  place on its own (the user's decision, December 2026): on a trip to Kyoto and Nara the one
+  candidate within 30 m was often the wrong thing, a hotel next to a breakfast place, a monument
+  near a deer. To turn naming back on, set `NAMING_RULE` in `src/domain/place-names.ts` to
+  `"name-one-close"`. Places also share one place when a visit has any photo within 100 m of it,
+  at any time of the trip ("Close enough"), so one name, the app's or the user's, can show on
+  logs at different spots.
 - [ ] **Writing files in Safari.** Device storage writes through a writable file stream on the main
   thread ([trip-format.md](trip-format.md), "Where the folders live"); end-to-end tests run in
   Chromium only. Check on the Mac which Safari versions support it, and whether a worker is

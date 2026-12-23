@@ -283,7 +283,7 @@ test("Save waits while a name lookup that came after the dialog opened is being 
   await expect(dialog(page)).toHaveCount(0);
   await expect(title(page, newName)).toBeVisible();
   await expect.poll(async () => (await savedTrip(page)).tripJson.trip.name).toBe(newName);
-  expect((await savedTrip(page)).tripJson.places.find((p) => p.id === "lane")?.name).toBe("Tianzifang");
+  expect((await savedTrip(page)).tripJson.places.find((p) => p.id === "lane")).toMatchObject({ candidates: [tianzifang] });
 });
 
 // "Never cutting off work": Reload waits while a trip is being renamed.

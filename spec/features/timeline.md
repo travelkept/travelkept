@@ -299,8 +299,8 @@ log is split by moving its later photos to a new log.
   log's place nor renamed it. It holds, in order:
   - the header "Name this place · 40.009, 116.463", with the place's coordinates, in capitals as
     the box's titles are;
-  - the place's state in the words of its row in the list: "Several places nearby", or "A place
-    nearby, not close enough to be sure", with the candidates as buttons; "No nearby place
+  - the place's state in the words of its row in the list: "Several places nearby", "A place
+    nearby", or "A place nearby, not close enough to be sure", with the candidates as buttons; "No nearby place
     found"; or, while a lookup is owed, what looking up says about it ("Looking up", "Waiting",
     "Waiting for network"). Choosing a candidate names the place at once, as in the list, apart
     from the form's Save and Cancel: the box goes, and the place shows its new name;

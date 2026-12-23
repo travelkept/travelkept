@@ -497,13 +497,20 @@ test("'Look up again' asks about this place only, says it is looking, then offer
   expect((await savedPlace(page, "alley"))?.candidates).toBeUndefined();
 });
 
-test("'Look up again' that finds one place within 30 m names it: the box goes and the place shows its name", async ({ page }) => {
+test("'Look up again' that finds one place within 30 m offers it, and choosing it names the place", async ({ page }) => {
   await poiFromStart(page, { byPoint: [{ at: lane, found: [tianzifang] }] });
   await openShanghai(page);
   const form = await openForm(page, "lane-1");
 
   await lookUpAgainIn(todoBox(form)).click();
   await expectAsks(page, 1);
+  await expect(todoBox(form)).toContainText("A place nearby");
+  await expect(chips(todoBox(form))).toHaveText(["Tianzifang · Attraction · 12 m"]);
+  expect((await savedPlace(page, "lane"))?.name).toBeUndefined();
+  await todoBox(form).scrollIntoViewIfNeeded();
+  await shot(page, "place-section-one-close.png");
+
+  await chip(todoBox(form), "Tianzifang").click();
   await expect(todoBox(form)).toHaveCount(0);
   await expect(formPlace(form)).toContainText("Tianzifang");
   await expect.poll(async () => (await savedPlace(page, "lane"))?.name).toBe("Tianzifang");
@@ -679,19 +686,24 @@ test("Discard after 'See all to do' on a changed form 'Type a name' opened shows
 /** Whether `a` comes before `b` in the page. */
 const precedes = async (a: Locator, b: Locator) =>
   a.evaluate((x, y) => (x.compareDocumentPosition(y as Node) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0, await b.elementHandle());
-const rect = async (where: Locator) => {
-  const box = await where.boundingBox();
-  if (!box) throw new Error("not on screen");
-  return box;
+/**
+ * Where `a` and `b` are, read in one go from the same frame. Read one after the other, a list still
+ * scrolling to the open log (smoothly) moves `b` between the two reads, by a few pixels.
+ */
+const rects = async (a: Locator, b: Locator) => {
+  const other = await b.elementHandle();
+  return a.evaluate((ea, eb) => [ea, eb].map((e) => { const r = e.getBoundingClientRect(); return { y: r.y, height: r.height }; }), other);
 };
 /** `a` ends above where `b` starts. */
 async function expectAbove(a: Locator, b: Locator, what: string): Promise<void> {
-  const [ra, rb] = [await rect(a), await rect(b)];
+  const [ra, rb] = await rects(a, b);
+  if (!ra || !rb) throw new Error("not on screen");
   expect(ra.y + ra.height, what).toBeLessThanOrEqual(rb.y + 1);
 }
 /** `a` and `b` share a line. */
 async function expectSameRow(a: Locator, b: Locator, what: string): Promise<void> {
-  const [ra, rb] = [await rect(a), await rect(b)];
+  const [ra, rb] = await rects(a, b);
+  if (!ra || !rb) throw new Error("not on screen");
   expect(ra.y < rb.y + rb.height && rb.y < ra.y + ra.height, what).toBe(true);
 }
 const header = (box: Locator) => box.getByText(/^Name this place · /i);
