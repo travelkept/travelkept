@@ -298,6 +298,7 @@ test("a marker tapped while picking shows the pin on it and At its name, used on
   await expectPinAt(page, at, "the red pin is on the garden");
   await expect(pickingBar(page)).toContainText("At Garden");
   await expect(useThisPlace(page)).toBeVisible();
+  await shot(page, "pick-point-place.png");
   if (!onPhone()) await expect(formPlace(form)).toContainText("No place");
   await useThisPlace(page).click();
 
