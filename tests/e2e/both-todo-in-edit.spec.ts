@@ -6,7 +6,7 @@ import {
 } from "./edit-helpers";
 import { savedTrip } from "./import-helpers";
 import { goOffline, mapArea } from "./map-helpers";
-import { busyFailure, carried, expectAsks, placeRows, poiAsks, poiFromStart, shownBackground, typeAName, type Candidate } from "./poi-helpers";
+import { busyFailure, carried, expectAsks, placeRows, poiAsks, poiFromStart, setPoi, shownBackground, typeAName, type Candidate } from "./poi-helpers";
 import { boxesNow } from "./layout-helpers";
 
 // The "To do" box in a log's edit form:
@@ -454,14 +454,20 @@ test("after choosing a candidate, back closes the form without asking", async ({
 
 // "its candidates and "Look up again" wait while the trip has work running"; "Open in maps" never
 // waits (photo-import.md, "Dealing with the to-do list"). The work here is a lookup's answer for
-// another place being saved.
+// another place being saved. That answer comes only once the form is open: the first ask is busy,
+// and the one a minute later is answered. Timed to come on its own while the form opened, it could
+// come first, and its held save would keep the form from opening.
 test("while the trip saves other work, the candidates wait and 'Open in maps' does not", async ({ page }) => {
+  await page.clock.install();
   await installSaveControl(page);
-  await poiFromStart(page, { byPoint: [{ at: alley, found: [dapuqiao, xintiandi] }], afterMs: 2500 });
+  await poiFromStart(page, { fail: busyFailure });
   await openShanghai(page, shanghaiTrip({ alley: { ...alley, lookUp: true } }));
-  await page.evaluate(() => Object.assign(window, { holdSaving: true }));
+  await expectAsks(page, 1);
   const box = todoBox(await openForm(page, "corner-1"));
   await expect(chips(box)).toHaveCount(2);
+  await setPoi(page, { byPoint: [{ at: alley, found: [dapuqiao, xintiandi] }] });
+  await page.evaluate(() => Object.assign(window, { holdSaving: true }));
+  await page.clock.fastForward(61_000);
 
   // The lookup's answer is being saved, and held.
   await page.waitForFunction(() => typeof (window as unknown as { releaseSaving?: unknown }).releaseSaving === "function");

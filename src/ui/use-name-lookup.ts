@@ -7,7 +7,7 @@
  * has other work running, and each ask's answer is applied to the trip as it is by then.
  */
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { applyLookups, placesOwedLookup, type Place, type PlaceId, type PoiCandidate, type TripContents } from "../domain";
+import { applyLookups, placesOwedLookup, type NameLanguage, type Place, type PlaceId, type PoiCandidate, type TripContents } from "../domain";
 import type { PointsOfInterest } from "../providers";
 import type { TripStore } from "../storage";
 import { errorReport, type ErrorReport } from "./ErrorNotice";
@@ -27,7 +27,7 @@ export interface LookupDeps {
   services: {
     store: TripStore;
     pointsOfInterest: PointsOfInterest;
-    language: string;
+    names: NameLanguage;
     isOnline: () => boolean;
     onOnline: (callback: () => void) => () => void;
   };
@@ -136,7 +136,7 @@ export function useNameLookup(deps: LookupDeps, contents: TripContents): { statu
           if (places.length === 0) continue;
           let answers: PoiCandidate[][];
           try {
-            answers = await d.current.services.pointsOfInterest.nearEach(places.map((p) => ({ lat: p.lat, lng: p.lng })), { language: d.current.services.language }, signal);
+            answers = await d.current.services.pointsOfInterest.nearEach(places.map((p) => ({ lat: p.lat, lng: p.lng })), { names: d.current.services.names }, signal);
           } catch (error) {
             if (closed()) return;
             // A network lost while the ask was out is no failure of the service: wait for it to come back.

@@ -12,6 +12,12 @@ When an item is settled, remove it from here and record the outcome in that spec
   when it was built (December 2026). Check on a phone that "豫園" and "豫园" near Shanghai both
   list Yu Garden first, and whether the wider bias Photon is asked for changes other searches.
 
+- [ ] **Searching in English for the place's own names.** Search asks Photon for the place's own
+  names ([map.md](features/map.md), "By name"); before, a device set to English asked for English
+  ones. Photon could not be reached when this changed (December 2026). Check on a phone that
+  "Kiyomizu" and "Kyoto Station" near Kyoto, and "Forbidden City" in Beijing, still list the place,
+  shown by its own name; if not, say in "By name" which searches are lost.
+
 - [ ] **Chrome adopting Android's photo-picker location option.** Re-test now and then with
   `tools/exif-test.html`. If a consent prompt appears and coordinates survive, phone-side import
   works in the browser and [platform.md](platform.md), "The Android photo-location limit", is
@@ -42,11 +48,16 @@ When an item is settled, remove it from here and record the outcome in that spec
   cover a gap at the far end of a large site, more than a short walk from the point the place
   was put at. Nor does an import cut a visit of its own at a photo or a log placed by hand
   already in the trip at another place: photos at one spot a few minutes apart still chain
-  across it. And a photo at another place taken at the very instant of a visit's photo is not
+  across it. Placing from location history does cut its own visits there, and at a stay
+  elsewhere ([location-history.md](features/location-history.md), "What the app does"). It decides
+  those ends once, against the place the whole visit would go to, so on a walk long enough that a
+  part ends up at another place, a stay is judged against the first place, not the part's own. And a photo at another place taken at the very instant of a visit's photo is not
   counted as between them, since which came first is unknown; this happens when two devices'
   photos are merged. Joining visits at one place on the same day (December 2026) also makes one
   log of a morning and an afternoon there when no located photo was taken in between, even if the
-  user went elsewhere and only took photos without coordinates.
+  user went elsewhere and only took photos without coordinates. Importing location history does
+  not split that log, as it never splits or merges logs already in the trip; its stays keep apart
+  only the photos it places.
 - [ ] **Telling two places apart a short walk from each other.** On a trip to Arashiyama
   (December 2026) a café at 10:20 and the station at 16:57 were 67 m apart, so the later visit
   reused the café's place (within the distance to an existing place) and the pin read as one
@@ -65,7 +76,9 @@ When an item is settled, remove it from here and record the outcome in that spec
   same day now join one log, such a pair also becomes one log, "10:20 – 16:57", when nothing
   elsewhere was photographed in between. The opposite also happens: a long site such as the Bund
   in Shanghai (December 2026) gets several places, each at least the distance to an existing
-  place apart, and walking back and forth between them keeps their logs apart.
+  place apart, and walking back and forth between them keeps their logs apart. Location history
+  cannot tell the café from the station either: a stay at one, between photos the history placed
+  at the other, would go to the same place, so it ends no visit.
 - [ ] **A view by place.** The timeline shows each visit as its own log, so a restaurant visited
   on the first and the last day is two logs at one place, one marker. A view listing places,
   each with all its visits together, may help looking back. A marker showing how many visits its
@@ -133,11 +146,17 @@ When an item is settled, remove it from here and record the outcome in that spec
 
 - [ ] **The real map.** End-to-end tests draw a plain stand-in or fixture tiles, never
   OpenFreeMap's own. Check by hand that the real OpenFreeMap map renders with its attribution,
-  credited once, with labels in the device's language, at phone and desktop sizes, and that a
+  credited once, with labels in the local language (Kyoto and Beijing), at phone and desktop sizes, and that a
   trip viewed before going offline shows its streets offline ([map.md](features/map.md), "Map
   provider").
 
 ## To decide
+
+- [ ] **Another language for place names.** Labels and looked-up names are the place's own today
+  ([map.md](features/map.md), "Labels in the local language"), as the user chose for trips in
+  Beijing and Kyoto (December 2026). An option may come later: Traditional Chinese where the data
+  has it, or following the device's language. It would change the one choice of language the
+  app makes for labels and lookups together. Names already saved on places stay as they are.
 
 - [ ] **Suggesting a group.** After an import, the app could say "These 12 stops are inside
   故宫博物院. Group them?" when its stops' places lie inside one big site
@@ -180,26 +199,11 @@ When an item is settled, remove it from here and record the outcome in that spec
   everywhere after 30 days in Recently deleted, and a deletion record keeps it from coming back
   through sync ([sync.md](features/sync.md), "Deleting a trip"). Still open: importing an archive
   of a trip that is in Recently deleted or was removed (suggested: offer to restore it, or import
-  it as a new trip), and an edit made on another device after the delete (suggested: the delete
-  wins and the edit is kept in the trip, so restoring shows it). Also open: how a trip in
+  it as a new trip). Also open: how a trip in
   Recently deleted and its deletion record are kept, on the device and in Drive
   ([trip-format.md](trip-format.md), "Where the folders live"), and whether originals kept in a
   local folder the user chose are deleted with the trip
   ([photo-import.md](features/photo-import.md), "Keeping originals").
-- [ ] **Deleting while signed out.** Decided December 2026 for a device that never signed in:
-  Recently deleted on the device alone. A device that synced, signed out, deleted a trip, then
-  signs in again would carry the deletion to Drive and the other devices. Decide whether the
-  confirm says so, or the deletion stays on the device ([sync.md](features/sync.md), "Deleting a
-  trip").
-- [ ] **Signing in with another account.** After signing out, signing in with a different
-  Google account would mix the device's trips, synced with the first account, into the second's
-  Drive. Decide whether to ask, keep them apart, or sync them ([sync.md](features/sync.md),
-  "Signing in").
-- [ ] **The hourly tap on the web.** A browser-only app cannot renew Google's one-hour token
-  without a tap ([drive-spike.md](drive-spike.md), "Sign-in on the web"). The status settled in
-  December 2026 shows "Sign-in expired → Sign in again" for that, which a user would see after
-  every hour away. Suggested: a quiet "Tap to sync" state for the routine renewal, keeping "Sign-in
-  expired" for when Google refuses it ([sync.md](features/sync.md), "Sync status").
 - [ ] **Originals in an archive.** An archive of a Drive folder can hold `originals/`, which the
   device never keeps ([trip-format.md](trip-format.md), "Where the folders live"). Whether
   importing one should say they were left out.
@@ -252,7 +256,7 @@ When an item is settled, remove it from here and record the outcome in that spec
   development sandbox failed, since neither service could be reached from it), at Kurama and
   Kibune (35.065,135.823; 35.067,135.808; 35.070,135.840), the Bund (31.2397,121.4908) and
   Beijing (39.990,116.331; 40.009,116.463): the names, kinds and distances each finds, and how long
-  it takes; whether Photon's names in only English, German and French, its missing the large
+  it takes; whether its missing the large
   areas a point lies in (which can name a place after a café inside a temple's grounds), and its
   "nothing found" being final where Overpass might have found something (mainland China), name
   fewer places, or wrong ones, than Overpass did; and whether another public Overpass
@@ -386,7 +390,10 @@ When an item is settled, remove it from here and record the outcome in that spec
   and differ from where a photo with coordinates, taken a minute before, was. The history only
   places photos without coordinates, so it never moves a visit, but its estimate is believed
   however far it is from the photos around it. Decide after real trips whether to check one
-  against the other ([location-history.md](features/location-history.md)).
+  against the other ([location-history.md](features/location-history.md)). The two can also
+  disagree on where the user went: a camera photo taken during a stay elsewhere is still placed
+  first from its neighbours at the place on either side, and a stale or misdetected stay now
+  ends a visit of the photos the history places.
 - [ ] **A clock correction from location history.** A camera's photos placed from the history at the
   wrong time cannot show the clock is wrong, since a continuous track lines up with any shift
   for photos without coordinates. Decide how to suggest a correction from the history, perhaps
@@ -417,13 +424,6 @@ When an item is settled, remove it from here and record the outcome in that spec
 - [ ] **How near "near in time" is for placing by neighbours.** One hour between the two
   neighbours is a guess
   ([photo-import.md](features/photo-import.md), "Placing photos"). Tune it on a real trip.
-- [ ] **Drive sign-in in the app.** Google blocks sign-in inside an embedded web view, so sync
-  in the Android app needs a native sign-in, handed to the page. Until then the app has no sync
-  ([platform.md](platform.md), "The Android app"; [sync.md](features/sync.md)). Suggested, from
-  [drive-spike.md](drive-spike.md), "Sign-in in the Android app": Android's own Google
-  authorization in the app, its token handed to the page through a third bridge capability. It
-  renews with no tap, needs an Android OAuth client tied to the release key, and leaves phones
-  without Google Play services without sync in the app.
 - [ ] **First open offline.** The Android app opened for the first time with no network shows the
   system's own error page, since nothing is kept yet. Decide whether to show something better
   ([platform.md](platform.md), "The Android app").

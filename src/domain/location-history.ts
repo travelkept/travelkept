@@ -3,7 +3,9 @@
  * (spec/features/location-history.md). Reading the file is the provider's job; this decides what
  * the positions mean for the photos. Nothing of the history is kept: only the places it gave photos.
  */
-import { byShotTime, estimateFromNeighbours, Plan, visits, type Shot, type TripContents } from "./import";
+import { distanceMeters } from "./distance";
+import { byShotTime, estimateFromNeighbours, Plan, VISIT_STEP_METERS, visits, type Shot, type TripContents } from "./import";
+import type { PlaceId } from "./model";
 import type { LocalTime } from "./time";
 
 /** A stay at a point from `start` to `end`, both included; instants in epoch milliseconds. */
@@ -59,7 +61,9 @@ type Spot = { lat: number; lng: number };
  * (spec/features/location-history.md, "What the app does"): first from the photos around them, as
  * an import does, then from where the history says the user was at each photo's time. Photos placed
  * close together form a visit, which goes to a place of the trip nearby or to a new inferred one,
- * and joins the log already there by the import's rule. Photos with no position on both sides of
+ * and joins the log already there by the import's rule. For these photos a stay of the history
+ * elsewhere also counts as the user going somewhere else: it ends a visit, as a voucher at another
+ * place does here, and keeps a visit out of a log across it. Photos with no position on both sides of
  * their time, or too far apart, stay on the to-do list. Photo times already carry each camera's
  * clock correction, and the history's are instants, so they are compared as they are.
  *
@@ -92,11 +96,32 @@ export function placeFromHistory(contents: TripContents, history: LocationHistor
     located.push({ ...p, coords: { kind: "present", lat: spot.lat, lng: spot.lng } });
   }
 
-  const placed = visits(located).map((visit) => ({ visit, placeId: plan.placeNear(visit).id }));
+  const placeOfVisit = (visit: Shot[]) => ({ visit, placeId: plan.placeNear(visit).id });
+
+  /**
+   * Whether a stay the user was at between two photos is somewhere other than `placeId`: a photo at
+   * its point would not go there, and it is more than a visit's step from both photos, so that a
+   * stay that placed one of them, or one along a large site they walk through, does not count.
+   */
+  const stayElsewhere = (from: Shot, to: Shot, placeId: PlaceId) =>
+    where
+      .staysBetween(from.time.instant, to.time.instant)
+      .some((s) => plan.nearby([s])?.id !== placeId && [from, to].every((p) => p.coords.kind === "present" && distanceMeters(p.coords.lat, p.coords.lng, s.lat, s.lng) > VISIT_STEP_METERS));
+
+  // Every visit's place first: whether a stay is elsewhere depends on all the places there are.
+  const whole = visits(located).map(placeOfVisit);
+  const wholeStops = plan.stops(whole);
+  // All ends are found before any later part gets a place, so a place made for one ends no other visit.
+  const ended = whole.map(({ visit, placeId }) => ({
+    parts: splitWhere(visit, (from, to) => wholeStops.elsewhereBetween(from.time.instant, to.time.instant, placeId) || stayElsewhere(from, to, placeId)),
+    placeId,
+  }));
+  // An ended visit's parts are visits like any other: each goes to a place near its own photos.
+  const placed = ended.flatMap(({ parts, placeId }) => (parts.length === 1 ? [{ visit: parts[0] ?? [], placeId }] : parts.map(placeOfVisit)));
   const stops = plan.stops(placed);
   for (const { visit, placeId } of placed) {
     // The visits put before this one join as photos with coordinates would: the stand-ins carry their points.
-    const logId = plan.joinableLog(visit, placeId, stops, located) ?? plan.newLog(visit, { placeId });
+    const logId = plan.joinableLog(visit, placeId, stops, located, stayElsewhere) ?? plan.newLog(visit, { placeId });
     for (const p of visit) plan.put(p, logId, "history");
   }
 
@@ -107,6 +132,18 @@ export function placeFromHistory(contents: TripContents, history: LocationHistor
     summary: { fromHistory: located.length, estimated, stillUnplaced: unlocated.length, nothingToPlace: candidates.length === 0, outsideSpan },
     ...(span && { span }),
   };
+}
+
+/** Cuts `photos` between each two neighbours that `ends` says do not belong together. */
+function splitWhere(photos: Shot[], ends: (from: Shot, to: Shot) => boolean): Shot[][] {
+  const parts: Shot[][] = [];
+  let last: Shot | undefined;
+  for (const p of photos) {
+    if (!last || ends(last, p)) parts.push([p]);
+    else parts.at(-1)?.push(p);
+    last = p;
+  }
+  return parts;
 }
 
 /** The trip's earliest and latest moment: its logs' times and its photos'. */
@@ -135,6 +172,8 @@ class Where {
   private readonly stays: HistoryStay[];
   /** Recorded positions in time order, a stay's start and end among them. */
   private readonly points: HistoryPoint[];
+  /** The stay the user was at over each stretch of time that had one, in time order. */
+  private readonly read: { from: number; to: number; stay: HistoryStay }[];
 
   constructor(history: LocationHistory) {
     this.stays = history.stays;
@@ -145,13 +184,38 @@ class Where {
         { instant: s.end, lat: s.lat, lng: s.lng },
       ]),
     ].sort((a, b) => compare(a.instant, b.instant) || compare(a.lat, b.lat) || compare(a.lng, b.lng));
+    // Which stay holds changes only at a start or an end, so reading each of those moments and one
+    // moment between each two, by the rule that places photos, covers every moment.
+    const edges = [...new Set(this.stays.flatMap((s) => [s.start, s.end]))].sort(compare);
+    this.read = edges.flatMap((edge, i) => {
+      const next = edges[i + 1];
+      const stretches = next === undefined ? [[edge, edge] as const] : [[edge, edge] as const, [edge, next] as const];
+      return stretches.flatMap(([from, to]) => {
+        const stay = this.stayAt((from + to) / 2);
+        return stay ? [{ from, to, stay }] : [];
+      });
+    });
+  }
+
+  /** The stays the user was at, at some moment strictly between two instants. */
+  staysBetween(after: number, before: number): HistoryStay[] {
+    if (after >= before) return [];
+    return this.read.filter((r) => r.from < before && r.to > after).map((r) => r.stay);
+  }
+
+  /**
+   * The stay the user was at, if any. Of stays that overlap, the latest to start (stays are in
+   * start order, so the first of equal starts is kept).
+   */
+  private stayAt(instant: number): HistoryStay | undefined {
+    let stay: HistoryStay | undefined;
+    for (const s of this.stays) if (s.start <= instant && instant <= s.end && (!stay || s.start > stay.start)) stay = s;
+    return stay;
   }
 
   at(instant: number): Spot | undefined {
-    // A stay wins over a recorded position at the same moment. Of stays that overlap, the latest
-    // to start (stays are in start order, so the first of equal starts is kept).
-    let stay: HistoryStay | undefined;
-    for (const s of this.stays) if (s.start <= instant && instant <= s.end && (!stay || s.start > stay.start)) stay = s;
+    // A stay wins over a recorded position at the same moment.
+    const stay = this.stayAt(instant);
     if (stay) return { lat: stay.lat, lng: stay.lng };
 
     // The recorded positions just before and just after: the last at or before, the first at or after.

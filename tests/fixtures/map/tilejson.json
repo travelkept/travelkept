@@ -7,6 +7,9 @@
   "bounds": [-180, -85.0511, 180, 85.0511],
   "vector_layers": [
     { "id": "water", "fields": {} },
-    { "id": "place", "fields": { "name": "String" } }
+    { "id": "water_name", "fields": { "class": "String", "name": "String", "name:latin": "String", "name_en": "String", "name:en": "String" } },
+    { "id": "transportation_name", "fields": { "class": "String", "name": "String", "name:latin": "String", "name_en": "String", "name:en": "String", "ref": "String", "ref_length": "Number" } },
+    { "id": "poi", "fields": { "class": "String", "subclass": "String", "name": "String", "name:latin": "String", "name_en": "String", "name:en": "String" } },
+    { "id": "place", "fields": { "class": "String", "name": "String", "name:latin": "String", "name_en": "String", "name:en": "String" } }
   ]
 }

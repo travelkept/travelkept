@@ -1,4 +1,5 @@
 import type { StyleSpecification } from "maplibre-gl";
+import type { NameLanguage } from "../domain";
 
 /**
  * What the map is drawn from: the streets and labels under the trip's markers (spec/features/map.md,
@@ -9,8 +10,8 @@ export interface BaseMap {
   attribution: string;
   /** A style MapLibre can draw: a style object, or the https address of one. */
   style(): Promise<StyleSpecification | string>;
-  /** A copy of `style` whose place labels try the name fields in `languages`, in order. */
-  withLabels(style: StyleSpecification, languages: readonly string[]): StyleSpecification;
+  /** A copy of `style` whose name labels give names in `names`. */
+  withLabels(style: StyleSpecification, names: NameLanguage): StyleSpecification;
 }
 
 type Layer = StyleSpecification["layers"][number];
@@ -23,8 +24,15 @@ function showsName(field: unknown): boolean {
   return field.some(showsName);
 }
 
-function withLabels(style: StyleSpecification, languages: readonly string[]): StyleSpecification {
-  const name = ["coalesce", ...languages.map((field) => ["get", field])];
+/**
+ * The map data's (OpenMapTiles') name fields a label tries, in order (spec/features/map.md, "Labels
+ * in the local language"): for local names the thing's own, else in Latin letters, else English.
+ * A Record, so a name language added later does not compile until its fields are given here.
+ */
+const NAME_FIELDS: Record<NameLanguage, readonly string[]> = { local: ["name", "name:latin", "name_en"] };
+
+function withLabels(style: StyleSpecification, names: NameLanguage): StyleSpecification {
+  const name = ["coalesce", ...NAME_FIELDS[names].map((field) => ["get", field])];
   const label = (layer: Layer): Layer =>
     layer.type === "symbol" && showsName(layer.layout?.["text-field"])
       ? ({ ...layer, layout: { ...layer.layout, "text-field": name } } as Layer)

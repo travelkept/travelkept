@@ -5,7 +5,7 @@
  */
 import type { PoiCandidate } from "../domain";
 import { giveUpAfter, SERVICE_TIMEOUT_MS } from "./give-up";
-import { photonLanguage } from "./place-search";
+import { PHOTON_LANG } from "./place-search";
 import {
   BUSY, BusyError, distanceTo, finite, isObject, KIND_KEYS, KIND_TAGS, kindOf, METERS_PER_DEGREE, RADIUS_METERS, text, type PoiOptions, type PointsOfInterest,
 } from "./points-of-interest";
@@ -150,7 +150,7 @@ export function photonPointsOfInterest(send: typeof globalThis.fetch = fetch, ti
         url.searchParams.set("lon", String(point.lng));
         url.searchParams.set("radius", String(RADIUS_METERS / 1000));
         url.searchParams.set("limit", String(LIMIT));
-        url.searchParams.set("lang", photonLanguage(options.language));
+        url.searchParams.set("lang", PHOTON_LANG[options.names]);
         for (const filter of KIND_FILTERS) url.searchParams.append("osm_tag", filter);
         let response: Response;
         try {

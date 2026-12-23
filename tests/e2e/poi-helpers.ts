@@ -4,7 +4,7 @@ import { expect, type Locator, type Page } from "@playwright/test";
 // src/main.tsx puts on `window.pointsOfInterest` in the development server's e2e mode, given up on
 // after 3 seconds. What the tests use of it:
 //
-//   calls: { points: { lat: number; lng: number }[]; options: { language: string } }[]
+//   calls: { points: { lat: number; lng: number }[]; options: { names: string; waiting?: boolean } }[]
 //     // one entry per ask, every point it carried, in order (`near` asks carry one point)
 //   answer(found: Candidate[] | ((point) => Candidate[]), afterMs?: number): void
 //     // what every later ask finds for each of its points; a function that throws for any point
@@ -24,11 +24,11 @@ export interface Point {
   lat: number;
   lng: number;
 }
-/** One ask of the fake: every point it carried, in order, and the language. */
+/** One ask of the fake: every point it carried, in order, and the names asked for ("local": each place's own). */
 export interface PoiAsk {
   points: Point[];
   /** `waiting` is the import's: the ask gives up after about 8 seconds in all (spec/features/map.md, "A service that does not answer"). */
-  options: { language: string; waiting?: boolean };
+  options: { names: string; waiting?: boolean };
 }
 /** How an ask fails: as a busy Overpass ("BusyError"), or any other error ("Error"). */
 export interface Failure {

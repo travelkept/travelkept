@@ -31,7 +31,7 @@ import { fakePointsOfInterest, firstThenFallback, overpass, photonPointsOfIntere
 const fixture = (name: string) => readFileSync(new URL(`../../tests/fixtures/points-of-interest/${name}`, import.meta.url), "utf8");
 
 /**
- * Around a point near Arashiyama station, asked in English: the station 18 m north, a café 22 m
+ * Around a point near Arashiyama station, asked for the places' own names (lang=default): the station 18 m north, a café 22 m
  * east (listed twice, the further copy first), a shop 60 m west, a park whose own point is 90 m
  * off and its box's north edge 40 m; and, none of them candidates, a vending machine with no name,
  * a building (place=house), a halt (railway=halt), a sight 127 m off and the ward the point lies in.
@@ -39,14 +39,24 @@ const fixture = (name: string) => readFileSync(new URL(`../../tests/fixtures/poi
 const arashiyamaAnswer = fixture("photon-arashiyama.json");
 const arashiyamaPoint = { lat: 35.017, lng: 135.678 };
 /**
- * Inside Tenryū-ji's grounds, a way whose box is wider than it is tall
+ * Inside 天龍寺's grounds, a way whose box is wider than it is tall
  * ([135.6716, 35.0172, 135.6772, 35.0148]), with a garden sight 30 m north.
  */
 const templeAnswer = fixture("photon-temple-grounds.json");
 const templePoint = { lat: 35.0156, lng: 135.6738 };
 const templeBox = { minLon: 135.6716, maxLat: 35.0172, maxLon: 135.6772, minLat: 35.0148 };
-/** At Kurama, asked in Japanese, so in the places' own names: the station 22 m off, a gate 45 m, the mountain (a relation) around the point. */
+/** At Kurama, in the places' own names: the station 22 m off, a gate 45 m, the mountain (a relation) around the point. */
 const kuramaAnswer = fixture("photon-kurama.json");
+/**
+ * Constructed in the shape of Photon's answer asked with lang=default (Photon could not be reached,
+ * December 2026), its `extra` tags holding the English names the data also has: at the Palace
+ * Museum in Beijing, 故宫博物院 18 m off (name:en "Palace Museum") and a bus stop, no candidate;
+ * at Kyoto Station, 京都駅 about 20 m off and 京都タワー about 70 m.
+ */
+const gugongAnswer = fixture("constructed-photon-gugong.json");
+const gugongPoint = { lat: 39.9163, lng: 116.3972 };
+const kyotoStationAnswer = fixture("constructed-photon-kyoto-station.json");
+const kyotoStationPoint = { lat: 34.9855, lng: 135.7585 };
 const kuramaPoint = { lat: 35.1176, lng: 135.7709 };
 const emptyAnswer = fixture("photon-empty.json");
 const quietPoint = { lat: 35.03, lng: 135.65 };
@@ -117,9 +127,9 @@ const byPoint = (url: URL): Response => {
   return json(emptyAnswer);
 };
 
-const ask = async (body: string, point: Point, language = "en-GB") => {
+const ask = async (body: string, point: Point) => {
   const { fetch } = serving(() => json(body));
-  return photonPointsOfInterest(fetch).near(point, { language }, signal());
+  return photonPointsOfInterest(fetch).near(point, { names: "local" }, signal());
 };
 const byId = (found: PoiCandidate[]) => new Map(found.map((c) => [c.providerId, c]));
 const metersAway = (found: PoiCandidate[], id: string) => byId(found).get(id)?.distanceMeters ?? -99;
@@ -137,7 +147,7 @@ const KINDS = ["amenity", "tourism", "shop", "leisure", "historic", "railway:sta
 describe("photonPointsOfInterest: what is sent", () => {
   it("asks Photon's /reverse once for one place, by GET, with no key and no body", async () => {
     const { fetch, sent } = serving(() => json(arashiyamaAnswer));
-    await photonPointsOfInterest(fetch).near(arashiyamaPoint, { language: "en-GB" }, signal());
+    await photonPointsOfInterest(fetch).near(arashiyamaPoint, { names: "local" }, signal());
     expect(sent).toHaveLength(1);
     expect(sent[0]?.method).toBe("GET");
     expect(sent[0]?.url.origin).toBe("https://photon.komoot.io");
@@ -145,9 +155,9 @@ describe("photonPointsOfInterest: what is sent", () => {
     expect(sent[0]?.body ?? undefined).toBeUndefined();
   });
 
-  it("sends only the point, 75 m as 0.075 km, at most 20 results, the language and the kinds looked for", async () => {
+  it("sends only the point, 75 m as 0.075 km, at most 20 results, the place's own names and the kinds looked for", async () => {
     const { fetch, sent } = serving(() => json(arashiyamaAnswer));
-    await photonPointsOfInterest(fetch).near(arashiyamaPoint, { language: "en-GB" }, signal());
+    await photonPointsOfInterest(fetch).near(arashiyamaPoint, { names: "local" }, signal());
     const params = sent[0]?.url.searchParams ?? new URLSearchParams();
     expect([...new Set(params.keys())].sort()).toEqual(["lang", "lat", "limit", "lon", "osm_tag", "radius"]);
     expect(Number(params.get("lat"))).toBeCloseTo(arashiyamaPoint.lat, 5);
@@ -156,33 +166,25 @@ describe("photonPointsOfInterest: what is sent", () => {
     expect(params.getAll("lon")).toHaveLength(1);
     expect(Number(params.get("radius"))).toBe(0.075);
     expect(Number(params.get("limit"))).toBe(20);
-    expect(params.getAll("lang")).toEqual(["en"]);
+    expect(params.getAll("lang")).toEqual(["default"]);
     expect(params.getAll("osm_tag").sort()).toEqual([...KINDS].sort());
   });
 
-  // "Photon's names are in the device's language only for English, German and French, as in place
-  // search, and otherwise the place's own."
-  it.each([
-    ["en-GB", "en"],
-    ["en-US", "en"],
-    ["de-DE", "de"],
-    ["de-AT", "de"],
-    ["fr-FR", "fr"],
-    ["fr-CA", "fr"],
-    ["zh-TW", "default"],
-    ["zh-CN", "default"],
-    ["ja-JP", "default"],
-    ["ko", "default"],
-  ])("asks in %s for names in Photon's %s", async (language, lang) => {
+  // map.md, "Points of interest need no key": "Both give each thing's own name, as place search
+  // does ("By name"): Photon is asked for the place's own names". Always explicit, since Photon
+  // otherwise follows the browser's language preference: lang=default, once, for one place or many.
+  it("asks for the place's own names as lang=default, for one place and for each of many", async () => {
     const { fetch, sent } = serving(() => json(emptyAnswer));
-    await photonPointsOfInterest(fetch).near(arashiyamaPoint, { language }, signal());
-    expect(sent[0]?.url.searchParams.getAll("lang")).toEqual([lang]);
+    const poi = photonPointsOfInterest(fetch);
+    await poi.near(arashiyamaPoint, { names: "local" }, signal());
+    await poi.nearEach([templePoint, quietPoint], { names: "local" }, signal());
+    expect(sent.map((s) => s.url.searchParams.getAll("lang"))).toEqual([["default"], ["default"], ["default"]]);
   });
 
   it("asks about many places one request per place, each carrying its own point and the same everything else", async () => {
     const { fetch, sent } = serving(byPoint);
     const points = [arashiyamaPoint, quietPoint, templePoint];
-    await photonPointsOfInterest(fetch).nearEach(points, { language: "fr-FR" }, signal());
+    await photonPointsOfInterest(fetch).nearEach(points, { names: "local" }, signal());
     expect(sent).toHaveLength(3);
     const asked = sent.map((s) => pointOf(s.url));
     for (const p of points) expect(asked.filter((a) => near(a, p))).toHaveLength(1);
@@ -212,7 +214,7 @@ const cableStationPoint = { lat: 35.0642184, lng: 135.8224858 };
 
 describe("photonPointsOfInterest: the recorded answer at the Eizan ropeway", () => {
   it("offers the ropeway's station, a station building, and nothing else within 75 m", async () => {
-    const found = await ask(eizanAnswer, eizanPoint, "ja-JP");
+    const found = await ask(eizanAnswer, eizanPoint);
     expect(found).toHaveLength(1);
     expect(found[0]).toMatchObject({ name: "Ropeway Hiei", tag: "building=train_station", providerId: "osm:W303316302" });
     expect(found[0]?.distanceMeters).toBeGreaterThan(38);
@@ -220,7 +222,7 @@ describe("photonPointsOfInterest: the recorded answer at the Eizan ropeway", () 
   });
 
   it("offers both stations from the cable car's station, and no boards, maps, guideposts or recreation ground", async () => {
-    const found = await ask(eizanAnswer, cableStationPoint, "ja-JP");
+    const found = await ask(eizanAnswer, cableStationPoint);
     expect(found.map((c) => c.name).sort()).toEqual(["Ropeway Hiei", "ケーブル比叡駅"].sort());
     expect(found.every((c) => c.tag === "building=train_station")).toBe(true);
     expect(byId(found).get("osm:W303316267")?.distanceMeters).toBe(0);
@@ -235,20 +237,32 @@ describe("photonPointsOfInterest: reading the answer", () => {
     const found = await ask(arashiyamaAnswer, arashiyamaPoint);
     expect(found.map((c) => c.providerId).sort()).toEqual(["osm:N1001", "osm:N1002", "osm:N1003", "osm:W2001"]);
     const got = byId(found);
-    expect(got.get("osm:N1001")).toMatchObject({ name: "Arashiyama Station", tag: "railway=station" });
-    expect(got.get("osm:N1002")).toMatchObject({ name: "% Arabica Kyoto Arashiyama", tag: "amenity=cafe" });
+    expect(got.get("osm:N1001")).toMatchObject({ name: "嵐山駅", tag: "railway=station" });
+    expect(got.get("osm:N1002")).toMatchObject({ name: "% Arabica 京都嵐山", tag: "amenity=cafe" });
     expect(got.get("osm:N1003")).toMatchObject({ name: "ローソン 嵐山駅前店", tag: "shop=convenience" });
-    expect(got.get("osm:W2001")).toMatchObject({ name: "Arashiyama Park", tag: "leisure=park" });
+    expect(got.get("osm:W2001")).toMatchObject({ name: "嵐山公園", tag: "leisure=park" });
   });
 
-  // Photon picks the language from `lang`; the name it gives is the one kept.
-  it("takes each name as Photon gives it, the place's own where the language is not offered", async () => {
-    const found = await ask(kuramaAnswer, kuramaPoint, "ja-JP");
+  // Photon gives names in the language `lang` asks for, here the place's own; the name it gives is the one kept.
+  it("takes each name as Photon gives it", async () => {
+    const found = await ask(kuramaAnswer, kuramaPoint);
     expect(found.map((c) => c.name).sort()).toEqual(["鞍馬", "鞍馬寺 仁王門", "鞍馬山"].sort());
   });
 
+  // map.md, "By name": names "as on the signs there ... 故宫博物院 in Beijing, 京都駅 and 清水寺 in Kyoto".
+  it("names the Palace Museum in Beijing 故宫博物院, as Photon gives it asked for the place's own names", async () => {
+    const found = await ask(gugongAnswer, gugongPoint);
+    expect(found.map((c) => c.name)).toContain("故宫博物院");
+    expect(found.map((c) => c.name).join()).not.toMatch(/Palace Museum|Forbidden City/);
+  });
+
+  it("names Kyoto Station 京都駅 and the tower beside it 京都タワー", async () => {
+    const found = await ask(kyotoStationAnswer, kyotoStationPoint);
+    expect(found.map((c) => c.name).sort()).toEqual(["京都タワー", "京都駅"].sort());
+  });
+
   it("writes identifiers as OpenStreetMap's, osm: then N, W or R and the number", async () => {
-    const found = await ask(kuramaAnswer, kuramaPoint, "ja-JP");
+    const found = await ask(kuramaAnswer, kuramaPoint);
     expect(found.map((c) => c.providerId).sort()).toEqual(["osm:N7101", "osm:N7102", "osm:R7001"]);
     expect(byId(await ask(arashiyamaAnswer, arashiyamaPoint)).get("osm:W2001")).toBeDefined();
   });
@@ -272,7 +286,7 @@ describe("photonPointsOfInterest: reading the answer", () => {
     expect(Math.abs(metersAway(found, "osm:N1001") - 18)).toBeLessThan(1);
     expect(Math.abs(metersAway(found, "osm:N1002") - 22)).toBeLessThan(1);
     expect(Math.abs(metersAway(found, "osm:N1003") - 60)).toBeLessThan(1);
-    const kurama = await ask(kuramaAnswer, kuramaPoint, "ja-JP");
+    const kurama = await ask(kuramaAnswer, kuramaPoint);
     expect(Math.abs(metersAway(kurama, "osm:N7101") - 22.2)).toBeLessThan(1);
     expect(Math.abs(metersAway(kurama, "osm:N7102") - 45.5)).toBeLessThan(1);
   });
@@ -283,9 +297,9 @@ describe("photonPointsOfInterest: reading the answer", () => {
 
   it("puts an area at 0 m when the point lies inside its box, a way or a relation", async () => {
     const temple = await ask(templeAnswer, templePoint);
-    expect(byId(temple).get("osm:W4001")).toEqual({ name: "Tenryū-ji", tag: "amenity=place_of_worship", distanceMeters: 0, providerId: "osm:W4001" });
+    expect(byId(temple).get("osm:W4001")).toEqual({ name: "天龍寺", tag: "amenity=place_of_worship", distanceMeters: 0, providerId: "osm:W4001" });
     expect(Math.abs(metersAway(temple, "osm:N5101") - 30)).toBeLessThan(1);
-    expect(metersAway(await ask(kuramaAnswer, kuramaPoint, "ja-JP"), "osm:R7001")).toBe(0);
+    expect(metersAway(await ask(kuramaAnswer, kuramaPoint), "osm:R7001")).toBe(0);
   });
 
   // The extent is [minLon, maxLat, maxLon, minLat]; the box is wider than tall, so reading its
@@ -384,7 +398,7 @@ describe("photonPointsOfInterest: properties of reading any answer", () => {
   it("keeps only named things of the kinds looked for, within 75 m, once each, an area around the point at 0 m", async () => {
     await fc.assert(
       fc.asyncProperty(fc.array(someFeature, { maxLength: 12 }), async (features) => {
-        const found = await ask(asPhoton(features), origin, "zh-CN");
+        const found = await ask(asPhoton(features), origin);
         const ids = found.map((c) => c.providerId);
         expect(new Set(ids).size).toBe(ids.length);
         for (const c of found) {
@@ -421,7 +435,7 @@ describe("photonPointsOfInterest: when Photon fails", () => {
 
   it.each([429, 502, 503, 504])("fails as busy on a %i, asking once and keeping none of what Photon wrote back", async (status) => {
     const { fetch, sent } = serving(() => new Response(busyPage(), { status }));
-    const asking = photonPointsOfInterest(fetch).near(arashiyamaPoint, { language: "en" }, signal());
+    const asking = photonPointsOfInterest(fetch).near(arashiyamaPoint, { names: "local" }, signal());
     await expect(asking).rejects.toMatchObject({ name: "BusyError" });
     await expect(asking).rejects.not.toThrow(/Too many|\(test\)/);
     expect(sent).toHaveLength(1);
@@ -429,13 +443,13 @@ describe("photonPointsOfInterest: when Photon fails", () => {
 
   it("fails as busy when the browser cannot read the answer at all, asking once", async () => {
     const { fetch, sent } = serving(() => "unreadable");
-    await expect(photonPointsOfInterest(fetch).near(arashiyamaPoint, { language: "en" }, signal())).rejects.toMatchObject({ name: "BusyError" });
+    await expect(photonPointsOfInterest(fetch).near(arashiyamaPoint, { names: "local" }, signal())).rejects.toMatchObject({ name: "BusyError" });
     expect(sent).toHaveLength(1);
   });
 
   it.each([500, 400, 404])("fails on a %i with at most the status code, not as busy, asking once", async (status) => {
     const { fetch, sent } = serving(() => new Response("<html>java.lang.IllegalArgumentException: bad radius (test)</html>", { status }));
-    const asking = photonPointsOfInterest(fetch).near(arashiyamaPoint, { language: "en" }, signal());
+    const asking = photonPointsOfInterest(fetch).near(arashiyamaPoint, { names: "local" }, signal());
     await expect(asking).rejects.toThrow(new RegExp(String(status)));
     await expect(asking).rejects.not.toThrow(/IllegalArgument|bad radius|\(test\)|<html>/);
     await expect(asking).rejects.not.toMatchObject({ name: "BusyError" });
@@ -448,21 +462,21 @@ describe("photonPointsOfInterest: when Photon fails", () => {
     ["an answer that is not JSON", "<html>maintenance (test)</html>"],
   ])("fails, not with nothing found, on %s", async (_, body) => {
     const { fetch } = serving(() => json(body));
-    const asking = photonPointsOfInterest(fetch).near(arashiyamaPoint, { language: "en" }, signal());
+    const asking = photonPointsOfInterest(fetch).near(arashiyamaPoint, { names: "local" }, signal());
     await expect(asking).rejects.toBeInstanceOf(Error);
     await expect(asking).rejects.not.toMatchObject({ name: "BusyError" });
   });
 
   // "A service that does not answer is given up on after about 8 seconds, and that counts as a failure."
   it("gives up on a request that does not answer, with an error that is not an abort", async () => {
-    const asking = photonPointsOfInterest(silentFetch, 30).near(arashiyamaPoint, { language: "en" }, signal());
+    const asking = photonPointsOfInterest(silentFetch, 30).near(arashiyamaPoint, { names: "local" }, signal());
     await expect(asking).rejects.toMatchObject({ name: "TimeoutError" });
     await expect(asking).rejects.toThrow(/did not answer/);
   });
 
   it("rejects as aborted when the caller aborts, not as given up on", async () => {
     const controller = new AbortController();
-    const asking = photonPointsOfInterest(silentFetch, 60_000).nearEach([arashiyamaPoint, templePoint], { language: "en" }, controller.signal);
+    const asking = photonPointsOfInterest(silentFetch, 60_000).nearEach([arashiyamaPoint, templePoint], { names: "local" }, controller.signal);
     controller.abort();
     await expect(asking).rejects.toMatchObject({ name: "AbortError" });
   });
@@ -478,7 +492,7 @@ describe("photonPointsOfInterest: asking about many places", () => {
 
   it("answers one list per place, in the order asked, though later places answer first", async () => {
     const { fetch } = serving(byPoint, (url) => (near(pointOf(url), arashiyamaPoint) ? 60 : 5));
-    const [first, middle, last] = await photonPointsOfInterest(fetch).nearEach(threePoints, { language: "en-GB" }, signal());
+    const [first, middle, last] = await photonPointsOfInterest(fetch).nearEach(threePoints, { names: "local" }, signal());
     expect(first?.map((c) => c.providerId).sort()).toEqual(["osm:N1001", "osm:N1002", "osm:N1003", "osm:W2001"]);
     expect(middle).toEqual([]);
     expect(last?.map((c) => c.providerId).sort()).toEqual(["osm:N5101", "osm:W4001"]);
@@ -490,8 +504,8 @@ describe("photonPointsOfInterest: asking about many places", () => {
       fc.asyncProperty(fc.array(fc.constantFrom(...places), { minLength: 1, maxLength: 5 }), async (points) => {
         const { fetch } = serving(byPoint, () => 1);
         const poi = photonPointsOfInterest(fetch, undefined, { most: 3, gapMs: 1 });
-        const each = await poi.nearEach(points, { language: "en" }, signal());
-        const alone = await Promise.all(points.map((p) => poi.near(p, { language: "en" }, signal())));
+        const each = await poi.nearEach(points, { names: "local" }, signal());
+        const alone = await Promise.all(points.map((p) => poi.near(p, { names: "local" }, signal())));
         expect(each).toEqual(alone);
       }),
       { numRuns: 25 },
@@ -500,7 +514,7 @@ describe("photonPointsOfInterest: asking about many places", () => {
 
   it("finds nothing for no places, sending nothing", async () => {
     const { fetch, sent } = serving(byPoint);
-    await expect(photonPointsOfInterest(fetch).nearEach([], { language: "en" }, signal())).resolves.toEqual([]);
+    await expect(photonPointsOfInterest(fetch).nearEach([], { names: "local" }, signal())).resolves.toEqual([]);
     expect(sent).toHaveLength(0);
   });
 
@@ -517,7 +531,7 @@ describe("photonPointsOfInterest: asking about many places", () => {
 
     it("sends the first 3 at once and the 4th and 5th about a second apart, answering all well within 8 s", async () => {
       const { fetch, sent } = serving(() => json(emptyAnswer), () => 50);
-      const got = track(photonPointsOfInterest(fetch).nearEach(fivePoints, { language: "en" }, signal()));
+      const got = track(photonPointsOfInterest(fetch).nearEach(fivePoints, { names: "local" }, signal()));
       await vi.advanceTimersByTimeAsync(8_000);
       expect(got.state).toBe("answered");
       expect(got.value).toHaveLength(5);
@@ -532,7 +546,7 @@ describe("photonPointsOfInterest: asking about many places", () => {
 
     it("never has more than 3 requests out at once, even once the second has passed", async () => {
       const { fetch, sent, counts } = serving(() => json(emptyAnswer), () => 3_000);
-      const got = track(photonPointsOfInterest(fetch, 60_000).nearEach(fivePoints, { language: "en" }, signal()));
+      const got = track(photonPointsOfInterest(fetch, 60_000).nearEach(fivePoints, { names: "local" }, signal()));
       await vi.advanceTimersByTimeAsync(2_500);
       expect(sent).toHaveLength(3);
       await vi.advanceTimersByTimeAsync(10_000);
@@ -545,11 +559,11 @@ describe("photonPointsOfInterest: asking about many places", () => {
     it("paces every ask of the same lookup together: a second ask straight after the first waits its turn", async () => {
       const { fetch, sent } = serving(() => json(emptyAnswer), () => 50);
       const poi = photonPointsOfInterest(fetch);
-      const first = track(poi.nearEach(fivePoints.slice(0, 3), { language: "en" }, signal()));
+      const first = track(poi.nearEach(fivePoints.slice(0, 3), { names: "local" }, signal()));
       await vi.advanceTimersByTimeAsync(100);
       expect(first.state).toBe("answered");
-      const second = track(poi.nearEach(fivePoints.slice(3), { language: "en" }, signal()));
-      const third = track(poi.near(templePoint, { language: "en" }, signal()));
+      const second = track(poi.nearEach(fivePoints.slice(3), { names: "local" }, signal()));
+      const third = track(poi.near(templePoint, { names: "local" }, signal()));
       await vi.advanceTimersByTimeAsync(5_000);
       expect(second.state).toBe("answered");
       expect(third.state).toBe("answered");
@@ -563,9 +577,9 @@ describe("photonPointsOfInterest: asking about many places", () => {
     it("sends 3 at once again after a quiet spell", async () => {
       const { fetch, sent } = serving(() => json(emptyAnswer), () => 50);
       const poi = photonPointsOfInterest(fetch);
-      track(poi.nearEach(fivePoints.slice(0, 3), { language: "en" }, signal()));
+      track(poi.nearEach(fivePoints.slice(0, 3), { names: "local" }, signal()));
       await vi.advanceTimersByTimeAsync(10_000);
-      const second = track(poi.nearEach(fivePoints.slice(2), { language: "en" }, signal()));
+      const second = track(poi.nearEach(fivePoints.slice(2), { names: "local" }, signal()));
       await vi.advanceTimersByTimeAsync(100);
       expect(second.state).toBe("answered");
       const at = sent.slice(3).map((s) => s.at);
@@ -579,7 +593,7 @@ describe("photonPointsOfInterest: asking about many places", () => {
         (url) => (near(pointOf(url), failing) ? new Response("Internal error (test)", { status: 500 }) : json(emptyAnswer)),
         (url) => (near(pointOf(url), failing) ? 50 : 3_000),
       );
-      const got = track(photonPointsOfInterest(fetch, 60_000).nearEach(fivePoints, { language: "en" }, signal()));
+      const got = track(photonPointsOfInterest(fetch, 60_000).nearEach(fivePoints, { names: "local" }, signal()));
       await vi.advanceTimersByTimeAsync(100);
       expect(got.state).not.toBe("waiting");
       expect(got.state).not.toBe("AbortError");
@@ -596,7 +610,7 @@ describe("photonPointsOfInterest: asking about many places", () => {
         (url) => (near(pointOf(url), failing) ? new Response(null, { status: 503 }) : json(emptyAnswer)),
         (url) => (near(pointOf(url), failing) ? 50 : 3_000),
       );
-      const got = track(photonPointsOfInterest(fetch, 60_000).nearEach(fivePoints, { language: "en" }, signal()));
+      const got = track(photonPointsOfInterest(fetch, 60_000).nearEach(fivePoints, { names: "local" }, signal()));
       await vi.advanceTimersByTimeAsync(100);
       expect(got.state).toBe("BusyError");
     });
@@ -605,13 +619,13 @@ describe("photonPointsOfInterest: asking about many places", () => {
       const { fetch, sent } = serving(() => json(emptyAnswer), () => 3_000);
       const poi = photonPointsOfInterest(fetch, 60_000);
       const controller = new AbortController();
-      const aborted = track(poi.nearEach(fivePoints, { language: "en" }, controller.signal));
+      const aborted = track(poi.nearEach(fivePoints, { names: "local" }, controller.signal));
       await vi.advanceTimersByTimeAsync(100);
       controller.abort();
       await vi.advanceTimersByTimeAsync(0);
       expect(aborted.state).toBe("AbortError");
       expect(sent.every((s) => s.signal?.aborted === true)).toBe(true);
-      const next = track(poi.near(templePoint, { language: "en" }, signal()));
+      const next = track(poi.near(templePoint, { names: "local" }, signal()));
       await vi.advanceTimersByTimeAsync(20_000);
       expect(next.state).toBe("answered");
       expect(sent).toHaveLength(4);
@@ -624,7 +638,7 @@ describe("photonPointsOfInterest: asking about many places", () => {
     // map.md, "A service that does not answer": "each of its requests to Photon waits about 8 seconds",
     // also when looking up names on the to-do list, where no one is waiting.
     it("gives up on its requests after about 8 seconds, even when no one is waiting", async () => {
-      const got = track(photonPointsOfInterest(silentFetch).nearEach([arashiyamaPoint, templePoint], { language: "en" }, signal()));
+      const got = track(photonPointsOfInterest(silentFetch).nearEach([arashiyamaPoint, templePoint], { names: "local" }, signal()));
       await vi.advanceTimersByTimeAsync(7_900);
       expect(got.state).toBe("waiting");
       await vi.advanceTimersByTimeAsync(200);
@@ -636,9 +650,9 @@ describe("photonPointsOfInterest: asking about many places", () => {
 // ---- Photon first, Overpass when it fails (map.md, "Points of interest need no key", "A busy
 // service", "A service that does not answer").
 
-const station: PoiCandidate = { name: "Arashiyama Station", tag: "railway=station", distanceMeters: 18, providerId: "osm:N1001" };
-const cafe: PoiCandidate = { name: "% Arabica Kyoto Arashiyama", tag: "amenity=cafe", distanceMeters: 22, providerId: "osm:N1002" };
-const tenryuji: PoiCandidate = { name: "Tenryū-ji", tag: "amenity=place_of_worship", distanceMeters: 0, providerId: "osm:W4001" };
+const station: PoiCandidate = { name: "嵐山駅", tag: "railway=station", distanceMeters: 18, providerId: "osm:N1001" };
+const cafe: PoiCandidate = { name: "% Arabica 京都嵐山", tag: "amenity=cafe", distanceMeters: 22, providerId: "osm:N1002" };
+const tenryuji: PoiCandidate = { name: "天龍寺", tag: "amenity=place_of_worship", distanceMeters: 0, providerId: "osm:W4001" };
 
 const answering = (found: PoiCandidate[], afterMs = 0, timeoutMs?: number, manyTimeoutMs?: number) => {
   const fake = fakePointsOfInterest(timeoutMs, manyTimeoutMs);
@@ -653,7 +667,7 @@ const failingWith = (error: Error, afterMs = 0) => {
 };
 
 type Which = "near" | "nearEach";
-const askOf = (poi: PointsOfInterest, which: Which, s: AbortSignal = signal(), options: { language: string; waiting?: true } = { language: "zh-TW" }) =>
+const askOf = (poi: PointsOfInterest, which: Which, s: AbortSignal = signal(), options: { names: "local"; waiting?: true } = { names: "local" }) =>
   which === "near" ? poi.near(arashiyamaPoint, options, s) : poi.nearEach([arashiyamaPoint, templePoint], options, s);
 const asked = (which: Which) => (which === "near" ? [arashiyamaPoint] : [arashiyamaPoint, templePoint]);
 const answerOf = (which: Which, found: PoiCandidate[]) => (which === "near" ? found : [found, found]);
@@ -680,7 +694,7 @@ describe.each(["near", "nearEach"] as const)("firstThenFallback.%s", (which) => 
     ["answers something that is not Photon's", () => photonPointsOfInterest(serving(() => json(JSON.stringify({ message: "unexpected" }))).fetch)],
   ])("asks the fallback, with the same places and options, when the first %s, and answers what it finds", async (_, makeFirst) => {
     const fallback = answering([cafe]);
-    const options = { language: "zh-TW" };
+    const options = { names: "local" } as const;
     await expect(askOf(firstThenFallback(makeFirst(), fallback), which, signal(), options)).resolves.toEqual(answerOf(which, [cafe]));
     expect(fallback.calls).toEqual([{ points: asked(which), options }]);
   });
@@ -752,15 +766,15 @@ describe("firstThenFallback over Photon", () => {
     const fallback = fakePointsOfInterest();
     fallback.answer((p) => (near(p, templePoint) ? [tenryuji] : [station]));
     const points = [arashiyamaPoint, quietPoint, templePoint];
-    const found = await firstThenFallback(photonPointsOfInterest(fetch), fallback).nearEach(points, { language: "en" }, signal());
+    const found = await firstThenFallback(photonPointsOfInterest(fetch), fallback).nearEach(points, { names: "local" }, signal());
     expect(found).toEqual([[station], [station], [tenryuji]]);
-    expect(fallback.calls).toEqual([{ points, options: { language: "en" } }]);
+    expect(fallback.calls).toEqual([{ points, options: { names: "local" } }]);
   });
 
   it("answers Photon's findings when it answers, asking no fallback", async () => {
     const { fetch } = serving(byPoint);
     const fallback = answering([cafe]);
-    const [first] = await firstThenFallback(photonPointsOfInterest(fetch), fallback).nearEach([arashiyamaPoint], { language: "en" }, signal());
+    const [first] = await firstThenFallback(photonPointsOfInterest(fetch), fallback).nearEach([arashiyamaPoint], { names: "local" }, signal());
     expect(first?.map((c) => c.providerId).sort()).toEqual(["osm:N1001", "osm:N1002", "osm:N1003", "osm:W2001"]);
     expect(fallback.calls).toHaveLength(0);
   });
@@ -805,7 +819,7 @@ describe("firstThenFallback: how long it waits, on the test's clock", () => {
     p.then((value) => { s.state = "answered"; s.value = value; }, (error: unknown) => { s.state = nameOf(error); s.error = error; });
     return s;
   };
-  const waiting = { language: "en", waiting: true } as const;
+  const waiting = { names: "local", waiting: true } as const;
   /** Photon answering `status` after `ms`. */
   const photonFailingAfter = (ms: number, status = 503) => photonPointsOfInterest(serving(() => new Response(null, { status }), () => ms).fetch);
 
@@ -862,7 +876,7 @@ describe("firstThenFallback: how long it waits, on the test's clock", () => {
 
   it("gives up on one place after 8 s in all, Photon and the fallback together", async () => {
     const fallback = answering([cafe], 5_000);
-    const got = track(firstThenFallback(photonFailingAfter(5_000), fallback).near(arashiyamaPoint, { language: "en" }, signal()));
+    const got = track(firstThenFallback(photonFailingAfter(5_000), fallback).near(arashiyamaPoint, { names: "local" }, signal()));
     await vi.advanceTimersByTimeAsync(7_900);
     expect(got.state).toBe("waiting");
     expect(fallback.calls).toHaveLength(1);
@@ -871,7 +885,7 @@ describe("firstThenFallback: how long it waits, on the test's clock", () => {
   });
 
   it("with no one waiting, gives Photon its 8 s and Overpass its own 30 s after", async () => {
-    const got = track(firstThenFallback(photonPointsOfInterest(silentFetch), overpass(silentFetch)).nearEach([arashiyamaPoint, quietPoint, templePoint], { language: "en" }, signal()));
+    const got = track(firstThenFallback(photonPointsOfInterest(silentFetch), overpass(silentFetch)).nearEach([arashiyamaPoint, quietPoint, templePoint], { names: "local" }, signal()));
     await vi.advanceTimersByTimeAsync(8_100);
     expect(got.state).toBe("waiting");
     await vi.advanceTimersByTimeAsync(37_900 - 8_100);
@@ -935,7 +949,7 @@ describe("photonPointsOfInterest: street furniture is never a candidate", () => 
   });
 
   it("offers the temple the point lies in and not the telephone 10 m off", async () => {
-    const found = await ask(kuramaGateAnswer(), kuramaGate, "ja-JP");
+    const found = await ask(kuramaGateAnswer(), kuramaGate);
     expect(found).toEqual([{ name: "鞍馬寺", tag: "amenity=place_of_worship", distanceMeters: 0, providerId: "osm:W8001" }]);
   });
 
@@ -948,14 +962,14 @@ describe("photonPointsOfInterest: street furniture is never a candidate", () => 
     ["a picnic table", "leisure", "picnic_table"],
   ])("leaves out %s as it does the telephone", async (_, key, value) => {
     const near = feature({ lat: kuramaGate.lat - 8 / 111_195, lng: kuramaGate.lng }, { osm_type: "N", osm_id: 8102, osm_key: key, osm_value: value, name: "近く" });
-    const found = await ask(kuramaGateAnswer([near]), kuramaGate, "ja-JP");
+    const found = await ask(kuramaGateAnswer([near]), kuramaGate);
     expect(found.map((c) => c.providerId)).toEqual(["osm:W8001"]);
   });
 
   // photo-import.md, "Otherwise a new place": names are only offered, so the temple is what is
   // offered; were one close candidate to name the place again, it would be the temple, not "電話".
   it("leaves the temple the only candidate offered, and the one a close candidate would name", async () => {
-    const found = await ask(kuramaGateAnswer(), kuramaGate, "ja-JP");
+    const found = await ask(kuramaGateAnswer(), kuramaGate);
     expect(chooseName(found)).toMatchObject({ kind: "choose", candidates: [{ name: "鞍馬寺", providerId: "osm:W8001" }] });
     expect(chooseName(found, "name-one-close")).toMatchObject({ kind: "named", candidate: { name: "鞍馬寺", providerId: "osm:W8001" } });
   });

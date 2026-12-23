@@ -95,6 +95,13 @@ export interface Preview {
    * hold and drag, as when points are checked one after another, which must not move under a hand.
    */
   instant?: boolean | undefined;
+  /** A tap on the bare drawn map moves the preview too, through `onMove` (spec/features/map.md, "Picking a point"). */
+  tapMoves?: boolean | undefined;
+  /**
+   * The point is where the user's own tap or drag put it, so the map does not fly to it; it only
+   * moves down enough to bring a pin tapped just under `clearOf` out from behind it.
+   */
+  still?: boolean | undefined;
 }
 
 export interface LatLng {

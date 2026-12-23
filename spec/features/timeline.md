@@ -267,8 +267,9 @@ log is split by moving its later photos to a new log.
   "Move to another place" under it. Move offers "Pick a point on the map"
   and the trip's places that have a log, those visited nearest in time to this log first, each
   with how many logs it has, the current one marked. Removing a log's place is not offered. A point
-  is picked as in "Add a place" ([map.md](map.md), "Adding a place on the map"): only on the drawn
-  base map, a marker picks its place, and a point within a few meters of one of the trip's places
+  is picked as in "Add a place" ([map.md](map.md), "Adding a place on the map"), the pin showing
+  the tapped point until "Use this point", or "Use this place" for a marker ([map.md](map.md),
+  "Picking a point"): only on the drawn base map, a marker means its place, and a point within a few meters of one of the trip's places
   that has a log is that place, its name shown before Save. The form does not offer "Add as a new
   place" there, as "Add a place" does: a log is moved to where it was, and a separate place a few
   steps away is made with "Add a place". Otherwise the point is a new hand-placed place, unnamed,

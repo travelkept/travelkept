@@ -56,7 +56,7 @@ async function folderFailing(fails: (path: string, photoWrites: number) => boole
 
 /** Points of interest that find nothing, for the tests about other things than naming places. */
 const findsNothing: PointsOfInterest = { near: () => Promise.resolve([]), nearEach: (points) => Promise.resolve(points.map(() => [])) };
-const noNaming = () => ({ pointsOfInterest: findsNothing, isOnline: () => true, language: "en-GB" });
+const noNaming = () => ({ pointsOfInterest: findsNothing, isOnline: () => true, names: "local" as const });
 
 const run = (store: TripStore, current = contents) => runImport(files, { contents: current, store, readPhoto, writeCopy, now: 1_000, ...noNaming() });
 
@@ -340,7 +340,7 @@ describe("runImport reading a few files at once", () => {
 // ImportDeps gains, beside what it has:
 //   pointsOfInterest: PointsOfInterest  // src/providers
 //   isOnline: () => boolean
-//   language: string                    // the device's, "en-GB"
+//   names: NameLanguage                 // which names to ask for: "local", the places' own (src/domain)
 //   onNaming?: () => void               // said once, when names start being looked up
 // ImportOutcome gains:
 //   naming: { named: number; toName: number; toNamePhotos?: number; offline?: true; busy?: "busy" | "timeout"; error?: unknown; saveError?: unknown }
@@ -379,18 +379,18 @@ const near = (a: { lat: number; lng: number }, b: { lat: number; lng: number }) 
  * `before` runs as each ask is made, before it answers. Each ask is recorded with all its points.
  */
 function answeringByPoint(answers: { at: { lat: number; lng: number }; found: PoiCandidate[] | Error }[], before: () => Promise<void> | void = () => undefined) {
-  const calls: { points: { lat: number; lng: number }[]; language: string }[] = [];
+  const calls: { points: { lat: number; lng: number }[]; names: string }[] = [];
   const answer = (point: { lat: number; lng: number }) => answers.find((a) => near(a.at, point))?.found ?? [];
   const poi: PointsOfInterest = {
     async near(point, options) {
-      calls.push({ points: [{ lat: point.lat, lng: point.lng }], language: options.language });
+      calls.push({ points: [{ lat: point.lat, lng: point.lng }], names: options.names });
       await before();
       const found = answer(point);
       if (found instanceof Error) throw found;
       return found;
     },
     async nearEach(points, options) {
-      calls.push({ points: points.map((p) => ({ lat: p.lat, lng: p.lng })), language: options.language });
+      calls.push({ points: points.map((p) => ({ lat: p.lat, lng: p.lng })), names: options.names });
       await before();
       const found = points.map(answer);
       const failure = found.find((f) => f instanceof Error);
@@ -417,15 +417,15 @@ const placeAt = (c: TripContents, spot: { lat: number; lng: number }) => c.place
 describe("runImport naming the places it made", () => {
   const twoSpots = { "later.jpg": readingAt("b", 16, spotB), "earlier.jpg": readingAt("a", 10, spotA) };
 
-  it("asks once about every new place together, in time order, with their points and the device's language, once the import is saved", async () => {
+  it("asks once about every new place together, in time order, with their points, asking for the places' own names, once the import is saved", async () => {
     const { store, savedContents } = await seededStore();
     const photosSavedAtAsk: number[] = [];
     const { poi, calls } = answeringByPoint([], async () => { photosSavedAtAsk.push((await savedContents()).photos.length); });
     const { files, readPhoto } = photoFiles(twoSpots);
 
-    await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => true, language: "zh-TW" });
+    await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => true, names: "local" });
 
-    expect(calls).toEqual([{ points: [spotA, spotB], language: "zh-TW" }]);
+    expect(calls).toEqual([{ points: [spotA, spotB], names: "local" }]);
     // "What the app learns is saved as a second change": the photos were saved before any ask.
     expect(photosSavedAtAsk).toEqual([2]);
   });
@@ -436,7 +436,7 @@ describe("runImport naming the places it made", () => {
     const { poi } = answeringByPoint([{ at: spotA, found: [ximen, market] }, { at: spotB, found: [market, fongDa, ximen] }]);
     const { files, readPhoto } = photoFiles(twoSpots);
 
-    const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => true, language: "en-GB" });
+    const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => true, names: "local" });
 
     expect(outcome.naming).toEqual({ named: 0, toName: 2, toNamePhotos: 2 });
     const likely = placeAt(outcome.contents, spotA);
@@ -456,7 +456,7 @@ describe("runImport naming the places it made", () => {
     const { poi } = answeringByPoint([]);
     const { files, readPhoto } = photoFiles(twoSpots);
 
-    const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => true, language: "en-GB" });
+    const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => true, names: "local" });
 
     expect(outcome.naming).toEqual({ named: 0, toName: 2, toNamePhotos: 2 });
     for (const p of (await savedContents()).places) {
@@ -472,7 +472,7 @@ describe("runImport naming the places it made", () => {
     const { poi } = answeringByPoint([{ at: spotA, found: [ximen, fongDa] }]);
     const { files, readPhoto } = photoFiles({ "a1.jpg": readingAt("a", 10, spotA), "a2.jpg": { ...readingAt("e", 10, spotA), capturedAt: { year: 2026, month: 10, day: 1, hour: 10, minute: 5, second: 0 } }, "b.jpg": readingAt("b", 16, spotB) });
 
-    const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => true, language: "en-GB" });
+    const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => true, names: "local" });
 
     expect(outcome.contents.places).toHaveLength(2);
     expect(outcome.naming).toEqual({ named: 0, toName: 2, toNamePhotos: 3 });
@@ -486,7 +486,7 @@ describe("runImport naming the places it made", () => {
     const { files, readPhoto } = photoFiles(twoSpots);
 
     await runImport(files, {
-      contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => true, language: "en-GB",
+      contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => true, names: "local",
       onPlacing: () => events.push("placing"),
       onNaming: () => events.push("naming"),
     });
@@ -501,7 +501,7 @@ describe("runImport naming the places it made", () => {
     const { files, readPhoto } = photoFiles(twoSpots);
     let naming = 0;
 
-    const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => false, language: "en-GB", onNaming: () => (naming += 1) });
+    const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => false, names: "local", onNaming: () => (naming += 1) });
 
     expect(calls).toEqual([]);
     expect(naming).toBe(0);
@@ -521,7 +521,7 @@ describe("runImport naming the places it made", () => {
     const { poi, calls } = answeringByPoint([{ at: spotA, found: [ximen] }, { at: spotB, found: down }]);
     const { files, readPhoto } = photoFiles(twoSpots);
 
-    const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => true, language: "en-GB" });
+    const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => true, names: "local" });
 
     expect(calls).toHaveLength(1);
     expect(outcome.naming).toEqual({ named: 0, toName: 2, toNamePhotos: 2, error: down });
@@ -542,7 +542,7 @@ describe("runImport naming the places it made", () => {
     const { poi } = answeringByPoint([{ at: spotA, found: [ximen] }, { at: spotB, found: [ximen, fongDa, market] }]);
     const { files, readPhoto } = photoFiles(twoSpots);
 
-    const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => true, language: "en-GB" });
+    const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => true, names: "local" });
 
     expect(tripJsonWrites).toBe(2);
     expect(outcome.naming.error).toBeUndefined();
@@ -566,7 +566,7 @@ describe("runImport naming the places it made", () => {
     const { poi } = answeringByPoint([{ at: spotA, found: [ximen] }, { at: spotB, found: [ximen, fongDa, market] }]);
     const { files, readPhoto } = photoFiles(twoSpots);
 
-    const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => true, language: "en-GB" });
+    const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => true, names: "local" });
 
     expect(String(outcome.naming.saveError)).toMatch(/disk full/);
     expect(outcome.contents.places.map((p) => p.lookUp)).toEqual([true, true]);
@@ -583,7 +583,7 @@ describe("runImport naming the places it made", () => {
     slow.answer([ximen], 60_000);
     const { files, readPhoto } = photoFiles(twoSpots);
 
-    const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: slow, isOnline: () => true, language: "en-GB" });
+    const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: slow, isOnline: () => true, names: "local" });
 
     expect(slow.calls).toHaveLength(1);
     expect(outcome.naming).toEqual({ named: 0, toName: 2, toNamePhotos: 2, busy: "timeout" });
@@ -601,10 +601,10 @@ describe("runImport naming the places it made", () => {
     const { files, readPhoto } = photoFiles(twoSpots);
 
     const started = Date.now();
-    const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: slow, isOnline: () => true, language: "en-GB" });
+    const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: slow, isOnline: () => true, names: "local" });
 
     expect(Date.now() - started).toBeLessThan(900);
-    expect(slow.calls[0]?.options).toEqual({ language: "en-GB", waiting: true });
+    expect(slow.calls[0]?.options).toEqual({ names: "local", waiting: true });
     expect(outcome.naming).toEqual({ named: 0, toName: 2, toNamePhotos: 2, busy: "timeout" });
     const saved = await savedContents();
     expect(saved.places.map((p) => p.lookUp)).toEqual([true, true]);
@@ -618,7 +618,7 @@ describe("runImport naming the places it made", () => {
     const { poi } = answeringByPoint([{ at: spotA, found: busy }], () => { online = false; });
     const { files, readPhoto } = photoFiles(twoSpots);
 
-    const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => online, language: "en-GB" });
+    const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => online, names: "local" });
 
     expect(outcome.naming).toEqual({ named: 0, toName: 2, toNamePhotos: 2, offline: true });
     const saved = await savedContents();
@@ -631,7 +631,7 @@ describe("runImport naming the places it made", () => {
     const { poi } = answeringByPoint([{ at: spotA, found: busy }]);
     const { files, readPhoto } = photoFiles(twoSpots);
 
-    const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => true, language: "en-GB" });
+    const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => true, names: "local" });
 
     expect(outcome.naming).toEqual({ named: 0, toName: 2, toNamePhotos: 2, busy: "busy" });
     expect((await savedContents()).places.map((p) => p.lookUp)).toEqual([true, true]);
@@ -651,7 +651,7 @@ describe("runImport naming the places it made", () => {
     };
     const { files, readPhoto } = photoFiles(twoSpots);
 
-    const ended = runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: never, isOnline: () => true, language: "en-GB" }).then(() => {
+    const ended = runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: never, isOnline: () => true, names: "local" }).then(() => {
       throw new Error("the import ended without asking for a name");
     });
     await Promise.race([askedYet, ended]);
@@ -668,7 +668,7 @@ describe("runImport naming the places it made", () => {
     const first = await seededStore();
     const quiet = answeringByPoint([]);
     const once = photoFiles({ "a.jpg": readingAt("a", 10, spotA), "b.jpg": readingAt("b", 16, spotB) });
-    const imported = await runImport(once.files, { contents, store: first.store, readPhoto: once.readPhoto, writeCopy, now: 1_000, pointsOfInterest: quiet.poi, isOnline: () => true, language: "en-GB" });
+    const imported = await runImport(once.files, { contents, store: first.store, readPhoto: once.readPhoto, writeCopy, now: 1_000, pointsOfInterest: quiet.poi, isOnline: () => true, names: "local" });
     const hotel = placeAt(imported.contents, spotA);
     if (!hotel) throw new Error("no place at spot A");
     // The user names the place at spot A; the one at spot B stays unnamed.
@@ -677,7 +677,7 @@ describe("runImport naming the places it made", () => {
     const { poi, calls } = answeringByPoint([{ at: spotA, found: [ximen] }, { at: spotB, found: [fongDa] }]);
     const again = photoFiles({ "a2.jpg": readingAt("c", 10, spotA), "b2.jpg": readingAt("d", 16, spotB) });
 
-    const outcome = await runImport(again.files, { contents: named, store, readPhoto: again.readPhoto, writeCopy, now: 2_000, pointsOfInterest: poi, isOnline: () => true, language: "en-GB" });
+    const outcome = await runImport(again.files, { contents: named, store, readPhoto: again.readPhoto, writeCopy, now: 2_000, pointsOfInterest: poi, isOnline: () => true, names: "local" });
 
     expect(outcome.contents.places).toHaveLength(2);
     expect(calls).toEqual([]);
@@ -693,7 +693,7 @@ describe("runImport naming the places it made", () => {
   it("asks nothing about a place the user said needs no name, and leaves it so, when an import adds photos at it", async () => {
     const first = await seededStore();
     const once = photoFiles({ "a.jpg": readingAt("a", 10, spotA) });
-    const imported = await runImport(once.files, { contents, store: first.store, readPhoto: once.readPhoto, writeCopy, now: 1_000, pointsOfInterest: answeringByPoint([]).poi, isOnline: () => true, language: "en-GB" });
+    const imported = await runImport(once.files, { contents, store: first.store, readPhoto: once.readPhoto, writeCopy, now: 1_000, pointsOfInterest: answeringByPoint([]).poi, isOnline: () => true, names: "local" });
     const passing = placeAt(imported.contents, spotA);
     if (!passing) throw new Error("no place at spot A");
     const dismissed: TripContents = { ...imported.contents, places: imported.contents.places.map((p) => (p.id === passing.id ? { ...p, noNameNeeded: true as const } : p)) };
@@ -701,7 +701,7 @@ describe("runImport naming the places it made", () => {
     const { poi, calls } = answeringByPoint([{ at: spotA, found: [ximen] }]);
     const again = photoFiles({ "a2.jpg": readingAt("c", 15, spotA) });
 
-    const outcome = await runImport(again.files, { contents: dismissed, store, readPhoto: again.readPhoto, writeCopy, now: 2_000, pointsOfInterest: poi, isOnline: () => true, language: "en-GB" });
+    const outcome = await runImport(again.files, { contents: dismissed, store, readPhoto: again.readPhoto, writeCopy, now: 2_000, pointsOfInterest: poi, isOnline: () => true, names: "local" });
 
     expect(calls).toEqual([]);
     expect(outcome.contents.places).toHaveLength(1);
@@ -717,7 +717,7 @@ describe("runImport naming the places it made", () => {
     const { store } = await seededStore();
     const { poi, calls } = answeringByPoint([{ at: spotA, found: [ximen] }, { at: spotB, found: [fongDa, market] }]);
     const { files, readPhoto } = photoFiles(twoSpots);
-    const deps = { store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => true, language: "en-GB" };
+    const deps = { store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => true, names: "local" as const };
     const first = await runImport(files, { contents, ...deps });
     expect(calls).toHaveLength(1);
 
@@ -735,7 +735,7 @@ describe("runImport naming the places it made", () => {
       const { store } = await seededStore();
       const { poi, calls } = answeringByPoint(answers);
       const chosen = photoFiles(Object.fromEntries(names.map((n) => [n, byName[n as keyof typeof byName]])));
-      const outcome = await runImport(chosen.files, { contents, store, readPhoto: chosen.readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => true, language: "en-GB" });
+      const outcome = await runImport(chosen.files, { contents, store, readPhoto: chosen.readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => true, names: "local" });
       return { asked: calls.map((c) => c.points), naming: outcome.naming, names: outcome.contents.places.map((p) => [p.lat, p.name ?? null, p.candidates?.length ?? 0]).sort() };
     };
     const expected = await once(Object.keys(byName));
@@ -786,7 +786,7 @@ describe("runImport naming many new places", () => {
     const { poi, calls } = answeringByPoint([]);
     const { files, readPhoto } = manyPhotos(spots);
 
-    const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => true, language: "en-GB" });
+    const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => true, names: "local" });
 
     expect(outcome.contents.places).toHaveLength(n);
     expect(calls.map((c) => c.points.length)).toEqual(sizes);
@@ -807,7 +807,7 @@ describe("runImport naming many new places", () => {
     ]);
     const { files, readPhoto } = manyPhotos(spots);
 
-    const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => true, language: "en-GB" });
+    const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => true, names: "local" });
 
     expect(calls.map((c) => c.points.length)).toEqual([5, 5, 5]);
     expect(outcome.naming).toEqual({ named: 0, toName: 23, toNamePhotos: 23, busy: "busy" });
@@ -830,7 +830,7 @@ describe("runImport naming many new places", () => {
     const { poi } = answeringByPoint([{ at: spots[0] ?? spotA, found: [clear(0)] }, { at: spots[11] ?? spotA, found: timeout }]);
     const { files, readPhoto } = manyPhotos(spots);
 
-    const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => true, language: "en-GB" });
+    const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => true, names: "local" });
 
     expect(outcome.naming).toEqual({ named: 0, toName: 12, toNamePhotos: 12, busy: "timeout" });
     const saved = await savedContents();
@@ -845,7 +845,7 @@ describe("runImport naming many new places", () => {
     const { poi, calls } = answeringByPoint([{ at: spots[15] ?? spotA, found: down }]);
     const { files, readPhoto } = manyPhotos(spots);
 
-    const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => true, language: "en-GB" });
+    const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => true, names: "local" });
 
     // Asks of 5: the sixteenth place is in the fourth ask, and nothing is asked after it.
     expect(calls).toHaveLength(4);
@@ -863,7 +863,7 @@ describe("runImport naming many new places", () => {
     const { poi, calls } = answeringByPoint([]);
     const { files, readPhoto } = manyPhotos(spots);
 
-    await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => false, language: "en-GB" });
+    await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => false, names: "local" });
 
     expect(calls).toEqual([]);
     expect((await savedContents()).places.map((p) => p.lookUp)).toEqual(spots.map(() => true));

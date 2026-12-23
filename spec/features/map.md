@@ -124,11 +124,17 @@ ahead. While the panel is open, and while the trip has work running ([trips.md](
   of them fails and the other finds nothing, the search has failed, shown as an error, never as
   nothing found. Japanese forms (桜 for 櫻) are not converted
   ([open-questions.md](../open-questions.md), "Japanese character forms in search").
-- Names come in the place's own language, as people on the spot use them and as a map app shows
-  them, or in English, German or French when the device's language is one of those (`en-GB`
-  counts as English); those are all the search service offers (checked December 2026). The
-  language is always asked for explicitly: left out, the service answers in the browser's
-  language preference instead, so a device set to Chinese would get English names.
+- Names come in the place's own language, as on the signs there and as people on the spot and
+  map apps there use them: 故宫博物院 in Beijing, 京都駅 and 清水寺 in Kyoto, whatever the device's
+  language. So do a suggestion's line (street, city, country: "音羽道, 京都市, 日本") and the
+  line saying what is at a picked point ("Adding a place"). This follows the user's trips in Beijing
+  and Kyoto (December 2026): English names ("Kyoto", "Palace Museum") match neither the signs nor
+  what a local or a map app there says. The search service is always asked for the place's own
+  names explicitly: left out, it answers in the browser's language preference instead, which on
+  most devices is English. Text typed in another language than the place's own, English
+  included, may find fewer places this way ([open-questions.md](../open-questions.md),
+  "Searching in English for the place's own names"); what a map app shares, and picking a point
+  on the map, cover those.
 - The place keeps only what it needs: the coordinates of the result the user picked, its name and
   the provider's identifier for it, naming the provider and the object (`osm:W336641107`), so one
   provider's identifiers are never compared with another's ([trip-format.md](../trip-format.md),
@@ -196,7 +202,7 @@ two-finger turn or Shift and an arrow key), so a right-drag cannot be mistaken f
 
 - **From the map**: a right-click, or a long press on a touch screen, on the map (not on a
   marker) opens a small menu at that spot with "Add a place here". A plain click or tap stays
-  what it is (closing a marker's card), so panning never starts adding by accident, and a long
+  what it is (closing a marker's card) until a point is being placed ("Picking a point"), so panning never starts adding by accident, and a long
   press that moves pans and opens nothing. The menu is one of the app's menus
   ([trips.md](trips.md), "Several trips", "Menus"): it leans away from the map's edges, clear of what covers the map as a marker's
   card is, and closes on a choice, a tap outside, Escape, a wheel over it, or the map moving;
@@ -204,7 +210,9 @@ two-finger turn or Shift and an arrow key), so a right-drag cannot be mistaken f
   opens the confirm step at that point; Back from there goes to an empty field.
 - **From the panel**: "Pick on the map", in the "Add a place" field step whatever the search
   found. The panel steps aside (on a phone, it shrinks to one line, "Tap the map where it is", with Cancel), and the next
-  tap on the map picks the point. A tap on a marker picks that place, adding another visit to it,
+  tap on the map picks the point, opening the confirm step with the red preview pin there; the
+  confirm step is this flow's confirming, and nothing is added until "Add" ("Picking a point").
+  A tap on a marker picks that place, adding another visit to it,
   with no offer of a new place, since the user chose that place.
   Cancel or Escape stops picking and returns to the field as it was. Whatever was typed or pasted
   is kept: when the place is new, a name read from it becomes the place's name, and an address
@@ -222,6 +230,43 @@ two-finger turn or Shift and an arrow key), so a right-drag cannot be mistaken f
 - A place picked on the map is hand-placed (`manual`), distinct from a searched one, so a later
   look can tell which were exact.
 - Pasting coordinates stays the way to place a point without a pointer.
+
+### Picking a point
+
+The one rule for every place the user picks a point on the map: "Pick on the map" in "Add a
+place", "Pick a point on the map" in the edit form's Move ([timeline.md](timeline.md), "Editing a
+log") and in a to-do row's "Give it a place" ([photo-import.md](photo-import.md), "Dealing with the
+to-do list"). A tap that left no mark gave no way to see which point was tapped (the user's report,
+December 2026), so the tapped point always shows before it is used.
+
+- **A tap shows the pin at once.** A tap on the map, not on a marker, puts the red preview pin
+  ("Moving the preview") at that point straight away, and the step says which point it is.
+- **Another tap moves it**, and so does dragging it on the drawn map; a tap on the pin itself
+  leaves it where it is. Neither moves the map, except that a point tapped so close under the bar
+  that its pin would stand behind the bar brings the map down just enough to show the pin. A quick
+  second tap moves the pin and does not zoom: the map's double-tap zoom is off while a point is
+  being picked.
+- **Nothing is used until the user confirms.**
+  - In the edit form and the to-do list, the bar over the map, "Tap the map to pick a point" with
+    Cancel, shows the point once tapped: its coordinates ("35.017416, 135.676578"), with "Use this
+    point". A point within a few meters of one of the trip's places that has a log is that place
+    ([timeline.md](timeline.md), "Editing a log"): the bar says "At <name>", or "At the place at
+    <coordinates>" for one with no name, with "Use this place". Using it gives the form the point,
+    as before, or saves the to-do row. The bar's words are read out as they change. The bar keeps
+    one height, its words on one line (a long name is shortened), so it never grows over a point
+    just tapped below it.
+  - In "Add a place", the tap opens the confirm step at that point, with what is there ("What is
+    there"); nothing is added until "Add". On that step a tap on the map moves the pin, as a drag
+    does, once the point is the user's own: a point picked on the map (from the panel or "Add a
+    place here") or dragged. A search result's, a pasted point's or a marker's pin is not moved by a
+    stray tap until it has been dragged, so an exact point is not lost to a tap meant for panning. The map's
+    double-tap zoom is off while a tap moves the pin.
+- **A tap on a marker means that place.** In the edit form and the to-do list it becomes the choice,
+  shown by the pin on that place and "At <name>" with "Use this place"; it is not used before that,
+  since on the to-do list using it saves. A later tap or drag replaces it. In "Add a place"'s field
+  step, as before, it picks that place; on the confirm step it opens the marker's card, as anywhere.
+- **Cancel, Escape and back** stop picking and leave no pin and no change: the form or list comes
+  back as it was.
 
 ### Moving the preview
 
@@ -509,8 +554,12 @@ never depends on which service drew it.
   or cookies, and promises nothing about staying (checked December 2026). The attribution it
   asks for is shown on the map at every size; on a narrow map it starts folded behind
   the map's attribution button, one tap away.
-- **Labels in the device's language.** Place names show in the device's language where the map
-  has a name in it, otherwise in the place's own name.
+- **Labels in the local language.** Labels on the map (places, roads, points of interest, water)
+  show each thing's own name, as on the signs there, whatever the device's language; a thing with
+  no name of its own in the map's data shows its name in Latin letters, else in English. The
+  language of labels and of the names looked up (place search, what is at a point, points of
+  interest) is one choice, made in one place for the whole app; today it is always the place's
+  own ([open-questions.md](../open-questions.md), "Another language for place names").
 - **Markers and lines never need the network.** They come from the trip. When the base map
   cannot load (offline with nothing kept, or the service failing), the map shows a plain
   background with every marker and line. A failure while online, of the style or of the map's
@@ -625,9 +674,8 @@ never depends on which service drew it.
   thing by one point and, for an area, its bounding box, so its distance is to the nearer of the
   two, zero when the point lies inside the box, and an area whose own point is further than 75 m
   away may not be found, since Photon looks within 75 m of what it holds for it; Overpass measures to the area's outline and also finds the areas the point
-  lies in, however large. Photon's names are in the device's language only for English, German
-  and French, as in place search, and otherwise the place's own; Overpass's are in the device's
-  language whenever the data has one ("Labels in the device's language"). Both public services
+  lies in, however large. Both give each thing's own name, as place search does ("By name"):
+  Photon is asked for the place's own names, and Overpass's are OpenStreetMap's `name`. Both public services
   ask for fair use and promise nothing about staying. A point of interest's kind is kept as
   OpenStreetMap's tag (`amenity=cafe`) and put into words on the screen; its identifier is
   OpenStreetMap's, the same from either, though a thing tagged with two kinds may be given a
