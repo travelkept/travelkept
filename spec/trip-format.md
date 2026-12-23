@@ -73,6 +73,7 @@ Plain JSON, indented, readable in a text editor. One object:
 | `trip` | Identifier, name, home zone, the gap that groups photos that cannot be placed, in minutes, if the user chose one (`0` is off; absent is five minutes), and the cameras whose clock the user corrected or said was right (`cameraClocks`: each one's camera, as photos name it, and its correction in whole minutes, positive when the camera was behind, `0` when its clock is right; a camera at most once, and a correction beyond the 48 hours the app offers is read as written) |
 | `places` | Each place: identifier, coordinates, name if any, source (`search`, `manual`, `inferred`; a found point the user accepted is `manual`), the map provider's identifier for it if any, and, for an unnamed place, the points of interest offered to name it (found by an import or by looking up names on the to-do list) (`candidates`: each one's name, kind as the provider's tag, distance in metres, provider identifier), and, for an unnamed place the app still owes a lookup of points of interest, including one the user asked to look up again, `lookUp: true` (written only when true; absent in files from before it, which are read as owing none), and, for an unnamed place the user said needs no name ([photo-import.md](features/photo-import.md), "No name needed"), `noNameNeeded: true` (written only when true; such a place is not looked up, whatever else it carries; ignored once the place has a name, and dropped when the place is named or its name is cleared) |
 | `logs` | Each log: identifier, time, creation time, place identifier if any, the place to find if it has no place (`toFind`: its name, and its area if any; a log with both a place and a place to find, as an older app can write by giving it a place, is read as having the place only, and an empty name as no place to find), its own title if any, description if any, why it is on the to-do list, if the import left it there, and what the user set by hand: its time, its place (set or confirmed), its photos (moved in or out), each written only when true |
+| `groups` | Each group of logs ([concepts.md](concepts.md), "Group"): identifier, name, and its stops as the user last set them (`logs`: log identifiers, in time order when written). Absent when the trip has none |
 | `photos` | Each photo: identifier, content hash, log identifier, time (with the clock correction of its camera applied), where the time came from, the camera that took it if its metadata named one, coordinates as read (`present` with values, `absent`, `stripped`), and how its place was estimated, if it was (`neighbours`, `history` for location history, or `set-time` for a log placed from the time the user set, [photo-import.md](features/photo-import.md), "A time the user sets on a log with no place") |
 
 The fields follow [concepts.md](concepts.md); the code's types are the precise definition.
@@ -92,6 +93,16 @@ The fields follow [concepts.md](concepts.md); the code's types are the precise d
 - **Zone offsets** lie between `-12:00` and `+14:00`, the range clocks on Earth use.
 - **A photo with no keeping mode** was kept as a reduced copy only, the default
   ([photo-import.md](features/photo-import.md), "Keeping originals").
+- **A group is read from its stops.** Its span runs from the earliest of its listed logs to the
+  latest, in the order the timeline sorts by, and every log in it is a stop
+  ([timeline.md](features/timeline.md), "When stops change"); logs that join are not written into
+  the list, so a log an older app adds or moves, knowing nothing of groups, lands in a group or
+  out of it by the same rule. A listed log the trip no longer has is ignored and dropped at the
+  next save; an older app, or another device, deleting a group's first or last stop can so let
+  logs that had only joined fall out of it. A group with fewer than two listed logs the trip still
+  has, or with no name, is dropped at the next save; one whose span holds fewer than two stops
+  for any other reason is only not shown. Dropping is not an edit of the group
+  ([sync.md](features/sync.md), "Conflicts"). Group identifiers are unique, as all identifiers are.
 - **Empty text is no text.** An empty name, title or description is not written, and reads as
   absent; so does a title of spaces only.
 

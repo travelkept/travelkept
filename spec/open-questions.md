@@ -129,6 +129,13 @@ When an item is settled, remove it from here and record the outcome in that spec
 
 ## To decide
 
+- [ ] **Suggesting a group.** After an import, the app could say "These 12 stops are inside
+  故宫博物院. Group them?" when its stops' places lie inside one big site
+  ([timeline.md](features/timeline.md), "Groups"). Not built (the user's decision, December 2026):
+  the points-of-interest services often return the shops and halls inside a big site but not the
+  site itself, so the suggestion would rarely come. Decide once a service is found that answers
+  "what large area is this point inside".
+
 - [ ] **Photon's answers crowded out.** Photon gives at most 20 things for a point, and the
   street furniture and small amenities left out of candidates ([map.md](features/map.md), "Points
   of interest need no key") are dropped only after it answers, so on a street dense with them a
