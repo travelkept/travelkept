@@ -109,7 +109,10 @@ point with an address is the fallback, not the goal.
   belong to one visit, so walking around one temple for an hour gives one visit, and coming back
   to the hotel in the evening gives another. Grouping chains from photo to photo, among photos
   placed from their own coordinates with a time from the photo, so a visit can cover a large
-  site and a photo without coordinates taken in between does not split it. All photos of a visit share one place, and the to-do list asks about the
+  site and a photo without coordinates taken in between does not split it. Photos placed from
+  location history form visits the same way, and their visit also ends where the history or the
+  trip says the user went somewhere else ([location-history.md](location-history.md), "What the
+  app does"). All photos of a visit share one place, and the to-do list asks about the
   visit once, not about each photo.
 - **Near an existing place:** if any photo of a visit is within a short walking distance of a
   place already in the trip, the visit's log points at that place. Two visits to the same hotel
@@ -175,7 +178,10 @@ point with an address is the fallback, not the goal.
   in the log. Only photos placed from their own coordinates and whose time came from the photo
   count for this, so a log whose time is in doubt never takes others in (the user's
   decision, December 2026: on a trip to Shanghai, visits to one bar half an hour apart, and
-  several to the Bund, with nothing elsewhere in between, had been separate logs).
+  several to the Bund, with nothing elsewhere in between, had been separate logs). For photos
+  placed from location history, a stay of the history elsewhere also counts as going somewhere
+  else, though it vouches for nothing ([location-history.md](location-history.md), "What the app
+  does").
   - A visit's day is the local date of its first photo, and a log's day here is the local date of
     its earliest photo that counts, each read in its own zone ([timeline.md](timeline.md),
     "Days"). A log with no such photo, such as one whose only photo has a time from the file,

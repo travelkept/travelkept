@@ -46,6 +46,8 @@ test.use({ timezoneId: "Asia/Taipei" });
 const spotE = { lat: 25.05, lng: 121.52 };
 /** Where the history says the user stayed at 20:00, when gps-zeroed.jpg was taken. */
 const spotF = { lat: 25.08, lng: 121.54 };
+/** Where the history says the user stayed between the 15:00 and 15:04 photos: far from spot E. */
+const spotG = { lat: 25.0987, lng: 121.5876 };
 /** A point the history holds that places no photo; it must not end up in the trip. */
 const unusedPoint = { lat: 25.0123, lng: 121.4567 };
 const unnamed = (spot: { lat: number; lng: number }) => `${spot.lat.toFixed(3)}, ${spot.lng.toFixed(3)}`;
@@ -110,6 +112,13 @@ const taipeiTimeline = JSON.stringify(
   null,
   2,
 );
+
+/** A Google Maps Timeline visit at `spot`. */
+const timelineVisit = (spot: { lat: number; lng: number }) => ({
+  hierarchyLevel: 0,
+  probability: 0.9,
+  topCandidate: { placeId: "made-up", semanticType: "UNKNOWN", probability: 0.8, placeLocation: { latLng: `${String(spot.lat)}°, ${String(spot.lng)}°` } },
+});
 
 // ---- The screens ----
 
@@ -346,6 +355,65 @@ test("puts the photos of a burst taken while walking into one log at one place",
   await expect(row).toContainText(/2 of 2 photos placed at .+ from your location history\./);
   await row.scrollIntoViewIfNeeded();
   await shot(page, "location-history-walk-todo.png");
+});
+
+// "For photos placed this way, the history's stays also say where the user went: a stay elsewhere
+// counts as going somewhere else ... So photos at one place before and after a stay elsewhere are
+// two logs at that place." (location-history.md, "What the app does"). Nothing of the stay
+// elsewhere is shown or kept.
+test("puts the photos of a burst at one place into two logs when the history says the user went elsewhere between them", async ({ page }) => {
+  await fixtureTrip(page);
+  await importFromMenu(page, timelineFile(JSON.stringify({
+    semanticSegments: [
+      { startTime: local("14:55"), endTime: local("15:01"), visit: timelineVisit(spotE) },
+      { startTime: "2026-10-01T15:01:30.000+08:00", endTime: local("15:03"), visit: timelineVisit(spotG) },
+      { startTime: "2026-10-01T15:03:30.000+08:00", endTime: local("15:10"), visit: timelineVisit(spotE) },
+    ],
+    rawSignals: [],
+  })));
+
+  const dialog = result(page);
+  await expect(dialog).toBeVisible({ timeout: 30_000 });
+  await expect(dialog).toContainText("2 placed from location history");
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+
+  // Two cards at spot E, one photo each, not one card "15:00 – 15:04".
+  await expect(card(page, "15:00 – 15:04")).toHaveCount(0);
+  for (const time of ["15:00", "15:04"]) {
+    await expect(card(page, time)).toHaveCount(1);
+    await expect(card(page, time)).toContainText("1 of 1 estimated");
+    await expect(card(page, time)).toContainText(unnamed(spotE));
+  }
+  // One place, one marker naming its two visits; nothing at spot G.
+  await expect(pin(page, `${unnamed(spotE)}, 2 visits`)).toBeVisible();
+  await expect(pin(page, unnamed(spotG))).toHaveCount(0);
+  await expect(page.getByText(unnamed(spotG))).toHaveCount(0);
+  await card(page, "15:00").scrollIntoViewIfNeeded();
+  await shot(page, "location-history-stay-split-cards.png");
+
+  // Saved: two logs sharing one place at spot E, and nothing of spot G.
+  const { tripJson } = await savedTrip(page);
+  const burstPhotos = tripJson.photos.filter((p) => p.time.instant === iso("15:00") || p.time.instant === iso("15:04"));
+  expect(burstPhotos.map((p) => p.estimated)).toEqual(["history", "history"]);
+  expect(new Set(burstPhotos.map((p) => p.logId)).size).toBe(2);
+  const placeIds = new Set(burstPhotos.map((p) => tripJson.logs.find((l) => l.id === p.logId)?.placeId));
+  expect(placeIds.size).toBe(1);
+  const place = tripJson.places.find((p) => placeIds.has(p.id));
+  expect(place?.lat).toBeCloseTo(spotE.lat, 4);
+  expect(place?.lng).toBeCloseTo(spotE.lng, 4);
+  const text = JSON.stringify(tripJson);
+  expect(text).not.toContain(String(spotG.lat));
+  expect(text).not.toContain(String(spotG.lng));
+
+  // The to-do list asks about each log's place once, in words saying how, and never shows spot G.
+  await openTodo(page);
+  const rows = estimatedPlace(page).getByRole("listitem").filter({ hasText: "from your location history" });
+  await expect(rows).toHaveCount(2);
+  for (const row of await rows.all()) await expect(row).toContainText(/1 of 1 photos? placed at .+ from your location history\./);
+  await expect(page.getByText(unnamed(spotG))).toHaveCount(0);
+  await rows.first().scrollIntoViewIfNeeded();
+  await shot(page, "location-history-stay-split-todo.png");
 });
 
 test("imports a Google Maps Timeline export, offering points of interest for the places made from stays", async ({ page }) => {

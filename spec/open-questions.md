@@ -48,11 +48,16 @@ When an item is settled, remove it from here and record the outcome in that spec
   cover a gap at the far end of a large site, more than a short walk from the point the place
   was put at. Nor does an import cut a visit of its own at a photo or a log placed by hand
   already in the trip at another place: photos at one spot a few minutes apart still chain
-  across it. And a photo at another place taken at the very instant of a visit's photo is not
+  across it. Placing from location history does cut its own visits there, and at a stay
+  elsewhere ([location-history.md](features/location-history.md), "What the app does"). It decides
+  those ends once, against the place the whole visit would go to, so on a walk long enough that a
+  part ends up at another place, a stay is judged against the first place, not the part's own. And a photo at another place taken at the very instant of a visit's photo is not
   counted as between them, since which came first is unknown; this happens when two devices'
   photos are merged. Joining visits at one place on the same day (December 2026) also makes one
   log of a morning and an afternoon there when no located photo was taken in between, even if the
-  user went elsewhere and only took photos without coordinates.
+  user went elsewhere and only took photos without coordinates. Importing location history does
+  not split that log, as it never splits or merges logs already in the trip; its stays keep apart
+  only the photos it places.
 - [ ] **Telling two places apart a short walk from each other.** On a trip to Arashiyama
   (December 2026) a café at 10:20 and the station at 16:57 were 67 m apart, so the later visit
   reused the café's place (within the distance to an existing place) and the pin read as one
@@ -71,7 +76,9 @@ When an item is settled, remove it from here and record the outcome in that spec
   same day now join one log, such a pair also becomes one log, "10:20 – 16:57", when nothing
   elsewhere was photographed in between. The opposite also happens: a long site such as the Bund
   in Shanghai (December 2026) gets several places, each at least the distance to an existing
-  place apart, and walking back and forth between them keeps their logs apart.
+  place apart, and walking back and forth between them keeps their logs apart. Location history
+  cannot tell the café from the station either: a stay at one, between photos the history placed
+  at the other, would go to the same place, so it ends no visit.
 - [ ] **A view by place.** The timeline shows each visit as its own log, so a restaurant visited
   on the first and the last day is two logs at one place, one marker. A view listing places,
   each with all its visits together, may help looking back. A marker showing how many visits its
@@ -383,7 +390,10 @@ When an item is settled, remove it from here and record the outcome in that spec
   and differ from where a photo with coordinates, taken a minute before, was. The history only
   places photos without coordinates, so it never moves a visit, but its estimate is believed
   however far it is from the photos around it. Decide after real trips whether to check one
-  against the other ([location-history.md](features/location-history.md)).
+  against the other ([location-history.md](features/location-history.md)). The two can also
+  disagree on where the user went: a camera photo taken during a stay elsewhere is still placed
+  first from its neighbours at the place on either side, and a stale or misdetected stay now
+  ends a visit of the photos the history places.
 - [ ] **A clock correction from location history.** A camera's photos placed from the history at the
   wrong time cannot show the clock is wrong, since a continuous track lines up with any shift
   for photos without coordinates. Decide how to suggest a correction from the history, perhaps
