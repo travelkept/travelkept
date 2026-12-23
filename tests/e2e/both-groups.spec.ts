@@ -1,14 +1,14 @@
 import { expect, test, type Page } from "@playwright/test";
 import { answerSearches, openAddPlace, panel, pasteIntoField, addButton } from "./add-place-helpers";
-import { logById } from "./card-helpers";
+import { logById, shownImage } from "./card-helpers";
 import { gestureHere, press, startChoosingAt } from "./delete-helpers";
 import { onPhone } from "./edit-helpers";
 import {
-  beijingTrip, confirmGroup, dec5, dec6, dec7, forbiddenCity, groupButton, groupCard, groupCards, groupDialog, groupNote, groupsShape, hideStops, holdsFocus, mosaic,
+  beijingTrip, confirmGroup, dec5, dec6, dec7, forbiddenCity, groupButton, groupCard, groupCards, groupDialog, groupNote, groupsShape, hideStops, holdsFocus, moreButton, fromGroupMenu,
   nameChoice, nameChoices, nameField, openGroupTrip, palaceGroup, pinAt, ptA, removeFromGroup, renameDialog, renameGroup, savedGroupTrip, savedGroups, showStops, titles, undoIn, ungroupButton,
   at, type GroupPlace, type GroupTrip,
 } from "./group-helpers";
-import { pin } from "./map-helpers";
+import { mapArea, pin } from "./map-helpers";
 import { allCheckboxes, bar, barCancel, checkbox, expectNotChoosing, installSaveControl, reason, shot, startMerging, tick } from "./merge-helpers";
 import { expectAsks, poiAsks, poiFromStart } from "./poi-helpers";
 
@@ -17,7 +17,7 @@ import { expectAsks, poiAsks, poiFromStart } from "./poi-helpers";
 // group's dialog or its Rename, then choosing; spec/concepts.md, "Group"). The trip is
 // group-helpers.ts's beijingTrip, a day at the Forbidden City with several logs in a row at
 // unnamed points; what the screens offer is in group-helpers.ts. The photos are in
-// both-group-viewer.spec.ts, the to-do list in both-group-todo.spec.ts, the read-only view in
+// both-group-open.spec.ts, the to-do list in both-group-todo.spec.ts, the read-only view in
 // both-group-demo.spec.ts. The map's part (spec/features/map.md, "Groups on the map") is not here.
 // The rules with many cases are in src/domain/groups.test.ts.
 test.use({ timezoneId: "Asia/Shanghai" });
@@ -79,6 +79,11 @@ test("groups a run of logs: Group waits for two, the dialog lists the log betwee
   await nameChoice(dialog, forbiddenCity.name).click();
   await expect(nameField(dialog)).toHaveValue("Forbidden City");
   await expect(confirmGroup(dialog)).toBeEnabled();
+  // The log current just before: a stop of the group stays current, anything else gives way to a.
+  const currentPin = mapArea(page).locator('[aria-current="location"]');
+  const currentBefore = await currentPin.getAttribute("aria-label");
+  const stopPins = [ptA, { lat: 39.915, lng: 116.397 }, { lat: 39.917, lng: 116.397 }].map((p) => `${p.lat.toFixed(3)}, ${p.lng.toFixed(3)}`);
+  const expectedCurrent = currentBefore !== null && stopPins.includes(currentBefore) ? currentBefore : (stopPins[0] ?? "");
   await confirmGroup(dialog).click();
 
   // "choosing ends, the group's card is in view, collapsed, on a phone in the middle of the row,
@@ -94,7 +99,10 @@ test("groups a run of logs: Group waits for two, the dialog lists the log betwee
   for (const id of ["a", "hall", "c"]) await expect(logById(page, id)).toBeHidden();
   await expect(logById(page, "gate")).toBeAttached();
   await expectInMiddle(page, card);
-  await expect(pinAt(page, ptA)).toHaveAttribute("aria-current", "location");
+  // "its first stop is current unless a stop of it already was": on a desktop the trip's first log
+  // was, so a becomes current; on a phone the long press may have brought a stop to the middle.
+  if (!onPhone()) expect(currentBefore).toBe("Tiananmen");
+  await expect(currentPin).toHaveAttribute("aria-label", expectedCurrent);
   await expect(card).toHaveAttribute("aria-current", "true");
   expect(await holdsFocus(card), "focus is on the group's card").toBe(true);
   await shot(page, "group-card.png");
@@ -229,8 +237,14 @@ test("the group's card shows its name, time and counts, expands to its stops in 
   await expect(card).toContainText("Forbidden City");
   await expect(card).toContainText("11:18–13:27");
   await expect(card).toContainText("6 stops · 9 photos");
-  await expect(mosaic(card)).toBeVisible();
-  await expect(card.getByRole("img").or(card.locator("img"))).not.toHaveCount(0);
+  await expect(card).toContainText("Forbidden City · 11:18–13:27");
+  // On a phone its picture is a mosaic of covers; on a desktop it shows the group's photos.
+  expect(await shownImage(card), "the card shows a picture").not.toBe("");
+  // No row of buttons: Rename and Ungroup are in the "⋯" menu, and there is no "All photos".
+  await expect(moreButton(card)).toHaveAccessibleName("More for Forbidden City");
+  await expect(renameGroup(page)).toHaveCount(0);
+  await expect(ungroupButton(page)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "All photos", exact: true })).toHaveCount(0);
   for (const id of ["a", "hall", "c", "tea", "shop", "d"]) await expect(logById(page, id)).toBeHidden();
   await expect(logById(page, "jingshan")).toBeAttached();
   await shot(page, "group-collapsed.png");
@@ -244,9 +258,12 @@ test("the group's card shows its name, time and counts, expands to its stops in 
   // A stop with no photos and a stop with a place to find are stops like any other.
   await expect(logById(page, "tea")).toContainText(titles.tea);
   await expect(logById(page, "shop")).toContainText("No point on the map");
+  await moreButton(card).click();
   await expect(renameGroup(page)).toBeVisible();
   await expect(ungroupButton(page)).toBeVisible();
   await shot(page, "group-expanded.png");
+  await page.keyboard.press("Escape");
+  await expect(renameGroup(page)).toHaveCount(0);
 
   await hideStops(page).click();
   await expect(showStops(card)).toHaveText("Show 6 stops");
@@ -262,7 +279,7 @@ test("an expanded group is collapsed again when the trip is opened again", async
   expect(await groupsShape(page)).toEqual([{ name: "Forbidden City", logs: ["a", "d"] }]);
 });
 
-test("a group of logs without photos shows '2 stops', with no mosaic", async ({ page }) => {
+test("a group of logs without photos shows '2 stops', with no picture", async ({ page }) => {
   const wangfujing: GroupPlace = { id: "wfj", lat: 39.914, lng: 116.411, name: "Wangfujing", source: "search" };
   const trip = beijingTrip([{ id: "grp-evening", name: "Evening", logs: ["walk", "dinner"] }], {
     places: [wangfujing],
@@ -275,7 +292,7 @@ test("a group of logs without photos shows '2 stops', with no mosaic", async ({ 
   const card = groupCard(page, "Evening");
   await expect(card).toContainText("2 stops");
   await expect(card).not.toContainText("photo");
-  await expect(mosaic(card)).toHaveCount(0);
+  expect(await shownImage(card), "no picture").toBe("");
   await showStops(card).click();
   await expect(logById(page, "dinner")).toBeVisible();
 });
@@ -300,22 +317,10 @@ test("while choosing, a tap on a collapsed group's card expands it and ticks not
   await startMerging(page);
   await expect(showStops(palace(page))).toBeVisible();
   await expect(palace(page).getByRole("checkbox")).toHaveCount(0);
-  await palace(page).getByText("Forbidden City", { exact: true }).click();
+  await palace(page).getByText("Forbidden City").first().click();
   await expect(hideStops(page)).toBeVisible();
   await expect(checkbox(page, "a")).not.toBeChecked();
   await expect(bar(page)).toBeVisible();
-});
-
-// "On a desktop, a click anywhere else on the card makes its first stop current"; "The card is
-// marked current while any of its stops is current".
-test("on a desktop, a click on the group's card makes its first stop current and marks the card", async ({ page }) => {
-  test.skip(onPhone(), "a click on a desktop's card");
-  await openGroupTrip(page, beijingTrip([palaceGroup]));
-  await expect(pin(page, "Tiananmen")).toHaveAttribute("aria-current", "location");
-  await palace(page).getByText("6 stops · 9 photos").click();
-  await expect(pinAt(page, ptA)).toHaveAttribute("aria-current", "location");
-  await expect(palace(page)).toHaveAttribute("aria-current", "true");
-  await expect(logById(page, "a")).toBeHidden();
 });
 
 // "On a phone, when it is the card nearest the middle of the row, its first stop becomes current".
@@ -332,10 +337,10 @@ test("on a phone, the group's card in the middle of the row makes its first stop
 
 // ---- Rename
 
-test("Rename renames the group, waiting while the name is empty, with focus back on Rename", async ({ page }) => {
+test("Rename, from the card's menu, renames the group, waiting while the name is empty, with focus back on the menu button", async ({ page }) => {
   await poiFromStart(page, { otherwise: [] });
   await openExpanded(page);
-  await renameGroup(page).click();
+  await fromGroupMenu(palace(page), "Rename");
   const dialog = renameDialog(page);
   await expect(dialog).toBeVisible();
   await expect(nameChoice(dialog, "Meridian Gate")).toBeVisible();
@@ -351,14 +356,14 @@ test("Rename renames the group, waiting while the name is empty, with focus back
   await expect(dialog).toHaveCount(0);
   await expect(groupCard(page, "Palace Museum")).toHaveCount(1);
   await expect(palace(page)).toHaveCount(0);
-  await expect(renameGroup(page)).toBeFocused();
+  await expect(moreButton(groupCard(page, "Palace Museum"))).toBeFocused();
   await expect.poll(() => groupsShape(page)).toEqual([{ name: "Palace Museum", logs: ["a", "d"] }]);
 });
 
 for (const how of ["back", "Escape", "Cancel"] as const) {
   test(`${how} closes the group's Rename with nothing changed`, async ({ page }) => {
     await openExpanded(page);
-    await renameGroup(page).click();
+    await fromGroupMenu(palace(page), "Rename");
     const dialog = renameDialog(page);
     await nameField(dialog).fill("Something else");
     if (how === "Escape") await page.keyboard.press("Escape");
@@ -367,16 +372,16 @@ for (const how of ["back", "Escape", "Cancel"] as const) {
     await expect(dialog).toHaveCount(0);
     await expect(palace(page)).toHaveCount(1);
     await expect(hideStops(page)).toBeVisible();
-    await expect(renameGroup(page)).toBeFocused();
+    await expect(moreButton(palace(page))).toBeFocused();
     expect(await groupsShape(page)).toEqual([{ name: "Forbidden City", logs: ["a", "d"] }]);
   });
 }
 
 // ---- Ungroup
 
-test("Ungroup removes the group at once, leaving its stops in view, and Undo puts it back expanded", async ({ page }) => {
+test("Ungroup, from the card's menu, removes the group at once, leaving its stops in view, and Undo puts it back expanded", async ({ page }) => {
   await openExpanded(page);
-  await ungroupButton(page).click();
+  await fromGroupMenu(palace(page), "Ungroup");
 
   await expect(groupCards(page)).toHaveCount(0);
   for (const id of ["a", "hall", "c", "tea", "shop", "d"]) await expect(logById(page, id)).toBeVisible();
@@ -446,7 +451,7 @@ test("removing two stops says so, and a side left with one stop leaves it ungrou
 // "It goes when choosing logs starts, so a stop cannot be grouped again before Undo."
 test("the note goes when choosing starts", async ({ page }) => {
   await openExpanded(page);
-  await ungroupButton(page).click();
+  await fromGroupMenu(palace(page), "Ungroup");
   await expect(groupNote(page, "Ungrouped Forbidden City")).toBeVisible();
   await startChoosingAt(page, "jingshan");
   await expect(groupNote(page, "Ungrouped Forbidden City")).toHaveCount(0);

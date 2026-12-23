@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { logById } from "./card-helpers";
 import { openTodo, todoHeading } from "./edit-helpers";
 import {
-  beijingTrip, groupCard, groupNote, hideStops, holdsFocus, openGroupTrip, palaceGroup, pinAt, ptA, savedGroupTrip, showStops, titles, undoIn, ungroupButton,
+  beijingTrip, groupCard, groupNote, hideStops, holdsFocus, openGroupTrip, palaceGroup, pinAt, ptA, savedGroupTrip, showStops, titles, undoIn, fromGroupMenu, anyViewer, viewerCount,
 } from "./group-helpers";
 import { shot } from "./merge-helpers";
 import { namePlaces, placeRows, typeAName } from "./poi-helpers";
@@ -10,7 +10,7 @@ import { namePlaces, placeRows, typeAName } from "./poi-helpers";
 // The to-do list with groups (spec/features/photo-import.md, "Name places", "Stops of a group"):
 // rows whose place's counting logs are all stops of one group, when there are two or more such
 // rows, show as one row where the first of them would be, "<group>: N unnamed stops", its tiles
-// holding all their photos in time order (its viewer is in both-group-viewer.spec.ts), its words
+// holding all their photos in time order , its words
 // showing the first of them; "Fine as is" says "No name needed" for every place at once, with one
 // note whose Undo puts them all back; "Name them" shows the usual rows while the list is open;
 // the heading still counts places; ungrouping brings the rows back. And spec/features/timeline.md,
@@ -81,8 +81,7 @@ test("a single row of a group's stops stays as it is", async ({ page }) => {
 
 test("ungrouping brings the usual rows back", async ({ page }) => {
   await openGroupTrip(page, beijingTrip([palaceGroup]));
-  await showStops(palace(page)).click();
-  await ungroupButton(page).click();
+  await fromGroupMenu(palace(page), "Ungroup");
   await expect(palace(page)).toHaveCount(0);
   await openTodo(page);
   await expect(placeRows(page)).toHaveCount(3);
@@ -111,4 +110,14 @@ test("a place-to-find row's words showing a stop of a collapsed group expand it"
   await expect(todoHeading(page)).toHaveCount(0);
   await expect(hideStops(page)).toBeVisible();
   await expect(logById(page, "shop")).toBeInViewport();
+});
+
+// "its tiles holding the photos of all of them in time order, its photo viewer titled with the group's name".
+test("the group's row opens the viewer on its stops' photos, titled with the group's name", async ({ page }) => {
+  await openGroupTrip(page, beijingTrip([palaceGroup]));
+  await openTodo(page);
+  await groupRow(page).getByRole("button", { name: "Show the 5 photos", exact: true }).click();
+  await expect(anyViewer(page)).toHaveAccessibleName("Forbidden City");
+  if (test.info().project.name === "phone") await expect(viewerCount(page)).toHaveText(`${titles.a} · 11:18 · 1 / 5`);
+  else await expect(anyViewer(page)).toContainText("1 / 5");
 });

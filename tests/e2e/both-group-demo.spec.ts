@@ -1,12 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
 import { contextMenus, gestureHere, press, watchContextMenus } from "./delete-helpers";
 import { onPhone, openTodo } from "./edit-helpers";
-import { groupCard, hideStops, renameGroup, showStops, ungroupButton } from "./group-helpers";
+import { anyViewer, closeViewer, groupCard, hideStops, largePhoto, moreButton, openGroup, showStops, viewerCount } from "./group-helpers";
 import { allCheckboxes, mergeButton, shot } from "./merge-helpers";
 import { namePlaces } from "./poi-helpers";
 
 // Groups in the read-only view (spec/features/timeline.md, "Read-only view": "Groups show as in the
-// trip, and expanding them ... work as usual" ('All photos' is in both-group-viewer.spec.ts); no grouping logs, no changing a group;
+// trip, and expanding and opening them and their photo viewer work as usual"; no grouping logs, no changing a group;
 // a long press or a right click on a card does nothing of the app's own; spec/features/photo-import.md,
 // "Stops of a group": "The read-only view and the demo show the usual rows"). The demo trip
 // (tests/demo-trip.ts, `/?demo`) has on Day 1, in Nara, the group "Tōdai-ji" over two logs with
@@ -25,8 +25,7 @@ test("the demo's group shows collapsed, expands to its stops and collapses", asy
   await expect(stop(page, "Tōdai-ji Nandaimon")).toBeVisible();
   await expect(stop(page, "Tōdai-ji Great Buddha Hall")).toBeVisible();
   // "no changing a group".
-  await expect(renameGroup(page)).toHaveCount(0);
-  await expect(ungroupButton(page)).toHaveCount(0);
+  await expect(moreButton(card)).toHaveCount(0);
   await shot(page, "group-demo-expanded.png");
   await hideStops(page).click();
   await expect(stop(page, "Tōdai-ji Nandaimon")).toBeHidden();
@@ -52,4 +51,19 @@ test("the demo's to-do list shows the usual rows", async ({ page }) => {
   await expect(namePlaces(page)).toBeVisible();
   await expect(namePlaces(page)).not.toContainText("unnamed stop");
   await expect(page.getByRole("button", { name: "Fine as is", exact: true })).toHaveCount(0);
+});
+
+test("the demo's group opens, and its large photo opens the viewer across its photos", async ({ page }) => {
+  await page.goto("/?demo");
+  const card = todaiji(page);
+  await expect(card).toBeVisible();
+  const open = await openGroup(page, card, "Tōdai-ji", /^Tōdai-ji · \d\d:\d\d–\d\d:\d\d$/);
+  // No edit control on an open group.
+  await expect(open.getByRole("button", { name: "Edit", exact: true })).toHaveCount(0);
+  await largePhoto(open).first().click();
+  await expect(anyViewer(page)).toBeVisible();
+  if (onPhone()) await expect(viewerCount(page)).toHaveText(/^Tōdai-ji (Nandaimon|Great Buddha Hall) · \d\d:\d\d · 1 \/ \d+$/);
+  else await expect(anyViewer(page)).toHaveAccessibleName("Tōdai-ji");
+  await closeViewer(page).click();
+  await expect(anyViewer(page)).toHaveCount(0);
 });

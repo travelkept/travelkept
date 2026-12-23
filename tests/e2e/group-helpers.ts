@@ -6,13 +6,18 @@
 //
 // What the screens are expected to offer, by role and name, so the implementation follows them:
 // - a group's card is an element carrying `data-group-id` (the group's id) and no `data-log-id`.
-//   It holds the group's name, its time ("11:18–13:27", with "+1" when it ends a day later), its
-//   counts ("6 stops · 9 photos", "2 stops" without photos), a button "Show 6 stops" or "Hide
-//   stops", and, when it has photos, its mosaic: a button named "Show the 9 photos". It does not
-//   wrap its stops: when expanded, the stops' own cards ([data-log-id]) follow it. It carries
-//   aria-current="true" while one of its stops is current (as a desktop log's card does);
-// - an expanded group also offers, on or under its card, the buttons "All photos" (with photos),
-//   "Rename" and "Ungroup";
+//   It holds the group's name and time, "Forbidden City · 11:18–13:27" (with "+1" when it ends a
+//   day later), its counts ("6 stops · 9 photos", "2 stops" without photos), the chevron, a button
+//   named "Show 6 stops" or "Hide stops", and a "⋯" button named "More for <group name>" (none in
+//   the read-only view and the demo) whose menu holds "Rename" and "Ungroup" (menu items or
+//   buttons). It does not wrap its stops: when expanded, the stops' own cards ([data-log-id])
+//   follow it. It carries aria-current="true" while one of its stops is current (as a desktop
+//   log's card does);
+// - a tap on the card anywhere but the chevron opens the group: on a phone the usual log sheet
+//   (`.sheet`, a dialog named "<name> · 11:18–13:27"); on a desktop the card itself, shown as a
+//   log's card is. Either shows the large photo (an img named "Photo 3 of 9, 11:42"), the line
+//   "<stop title> · 11:42 · 3 / 9", and the thumbnails ("Show photo N, HH:MM"); a desktop's has
+//   previous and next. Tapping the large photo opens the photo viewer;
 // - while choosing (merge-helpers.ts), the bar holds a button "Group" beside "Delete" and "Merge N
 //   logs", or "Remove from group" in its place when every chosen log is a stop of one group. When
 //   Group waits because a log is in a group, the line "<title> at HH:MM is in <group> already"
@@ -24,14 +29,15 @@
 //   to pick, and the buttons "Cancel" and "Save";
 // - after Ungroup or Remove from group, an element with role "status" says "Ungrouped <name>" or
 //   "Removed 2 stops from <name>" ("Removed 1 stop from <name>") with a button "Undo";
-// - the photo viewer opened on a group's photos is the app's viewer (a dialog, `.viewer`): on a
+// - the photo viewer opened on a group's photos (from the open group's large photo, or the to-do
+//   group row's tiles) is the app's viewer (a dialog, `.viewer`): on a
 //   phone its head's `.viewer-count` reads "<stop title> · HH:MM · 3 / 9"; on a desktop it is
 //   named by the group's name and its `.viewer-head` names the stop, its day and date, the time
 //   and position;
 // - on the to-do list, a collapsed "Name places" row is a list item holding "<group>: N unnamed
 //   stops", with the buttons "Fine as is" and "Name them", its photos button "Show the N photos"
 //   and its words a button "Show <first stop's title> on the map".
-import { expect, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { storeTrip, type StoredTripJson } from "./card-helpers";
 import { savedTrip } from "./import-helpers";
 import { mapArea } from "./map-helpers";
@@ -44,7 +50,7 @@ export const dec5 = "2026-12-05";
 export const dec6 = "2026-12-06";
 export const dec7 = "2026-12-07";
 export const at = (date: string, hhmm: string) => ({ instant: new Date(`${date}T${hhmm}:00+08:00`).toISOString().replace(".000Z", "Z"), zone: "+08:00", zoneSource: "metadata" });
-const stamp = new Date("2026-12-06T01:00:00Z").toISOString();
+const stamp = "2026-12-06T01:00:00Z";
 
 export interface GroupPlace {
   id: string;
@@ -186,9 +192,30 @@ export const groupCards = (page: Page) => page.locator("[data-group-id]");
 export const groupCard = (page: Page, name: string) => groupCards(page).filter({ hasText: name });
 export const showStops = (card: Locator) => card.getByRole("button", { name: /^Show \d+ stops$/ });
 export const hideStops = (where: Page | Locator) => where.getByRole("button", { name: "Hide stops", exact: true });
-export const mosaic = (card: Locator) => card.getByRole("button", { name: /^Show the \d+ photos?$/ });
-export const renameGroup = (page: Page) => page.getByRole("button", { name: "Rename", exact: true });
-export const ungroupButton = (page: Page) => page.getByRole("button", { name: "Ungroup", exact: true });
+/** The card's "⋯" button, whose menu holds Rename and Ungroup. */
+export const moreButton = (card: Locator) => card.getByRole("button", { name: /^More for / });
+const menuEntry = (page: Page, name: string) => page.getByRole("menuitem", { name, exact: true }).or(page.getByRole("button", { name, exact: true }));
+export const renameGroup = (page: Page) => menuEntry(page, "Rename");
+export const ungroupButton = (page: Page) => menuEntry(page, "Ungroup");
+/** Opens the card's "⋯" menu and picks an item. */
+export async function fromGroupMenu(card: Locator, item: "Rename" | "Ungroup"): Promise<void> {
+  await moreButton(card).click();
+  await menuEntry(card.page(), item).click();
+}
+
+/** The open group: on a phone its sheet, named by its title; on a desktop its card. */
+const openedGroup = (page: Page, title: string | RegExp, card: Locator): Locator =>
+  test.info().project.name === "phone" ? page.getByRole("dialog", { name: title, exact: typeof title === "string" }).and(page.locator(".sheet")) : card;
+/** Opens the group with a tap on its card's name, away from the chevron, and returns where it shows. */
+export async function openGroup(page: Page, card: Locator, name: string, title: string | RegExp): Promise<Locator> {
+  await card.getByText(name, { exact: false }).first().click();
+  const where = openedGroup(page, title, card);
+  await expect(where).toBeVisible();
+  return where;
+}
+/** The photo an open group shows large: "Photo 3 of 9, 11:42". */
+export const largePhoto = (where: Locator) => where.getByRole("img", { name: /^Photo \d+ of \d+/ });
+export const groupThumbnails = (where: Locator) => where.getByRole("button", { name: /^Show photo \d+, / });
 
 export const groupButton = (page: Page) => bar(page).getByRole("button", { name: "Group", exact: true });
 export const removeFromGroup = (page: Page) => bar(page).getByRole("button", { name: "Remove from group", exact: true });
@@ -212,3 +239,9 @@ export const holdsFocus = (where: Locator) => where.evaluate((el) => el === docu
 
 /** The pin of an unnamed place, by its coordinates. */
 export const pinAt = (page: Page, p: { lat: number; lng: number }) => mapArea(page).getByRole("button", { name: new RegExp(`^${coordsOf(p).replace(/\./g, "\\.")}`) });
+
+/** The photo viewer, whatever opened it. */
+export const anyViewer = (page: Page) => page.getByRole("dialog").and(page.locator(".viewer"));
+export const viewerCount = (page: Page) => anyViewer(page).locator(".viewer-count");
+export const viewerHead = (page: Page) => anyViewer(page).locator(".viewer-head");
+export const closeViewer = (page: Page) => anyViewer(page).getByRole("button", { name: "Close", exact: true });
