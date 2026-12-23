@@ -53,6 +53,31 @@ again (the user's decision, December 2026).
   coordinates do. A visit joins the log already at its place when the user went nowhere else in
   between, by the same rule as an import's visits, and never a log the user wrote; otherwise it
   starts a log of its own.
+- For photos placed this way, the history's stays also say where the user went: a stay elsewhere
+  counts as going somewhere else (the user's decision, December 2026). Between two of these photos,
+  a stay elsewhere ends their visit, as the gap or the step does, and keeps a visit out of a log at
+  its place across it, whether that log holds photos with coordinates or photos this import just
+  placed. So photos at one place before and after a stay elsewhere are two logs at that place. A
+  photo or log already in the trip that vouches for another place between two of these photos
+  ([photo-import.md](photo-import.md), "No coordinates") does the same, though it does not end a
+  visit of photos with coordinates.
+  - A stay is between two photos when it is where the user was, as placing reads it, at some
+    moment strictly between their times: where stays overlap, the one that started last. So the
+    gap between two visits inside a larger stay, such as a park or a mall whose point is more than
+    a short walk from the shop, counts as the larger stay, and the shop visits on either side are
+    two logs, though the user never left the park.
+  - A stay is elsewhere when a photo at its point would go to another place or to a new one, by
+    "Near an existing place" and among the places the trip has and this import made, and it is
+    more than a visit's step from both photos. So a stay along a large site the photos walk
+    through, or a stay that placed one of them, never ends their visit, and nothing new decides
+    what is close.
+  - Only stays count, never recorded positions: a GPX track, or older Takeout `locations`, has no
+    stays and ends no visit. Photos the history places at another place count, as any visit does.
+  - The later part of an ended visit is a visit like any other: it goes to a place within a short
+    walk of its photos, otherwise to a new one, and joins a log by the same rule.
+  - A stay vouches for nothing: it places no photo, ends no row of photos with no place, and is not
+    shown or kept. Photos with their own coordinates, photos placed from their neighbours and logs
+    already in the trip are never split or joined by it.
 - New places made from a stay are named from points of interest as an import names its new places
   ([photo-import.md](photo-import.md), "Otherwise a new place"): for now only with candidates to
   choose from, as the app names no place on its own; offline or when the lookup fails,
