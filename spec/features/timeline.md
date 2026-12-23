@@ -37,8 +37,10 @@ On a phone:
 - Each log is a card: its cover photo fills the card, with the title, time (from the log's time to
   its last photo, or a time the user set alone, as "Logs in the timeline" says; an end on a later date is marked
   "+1", "+2", and the log stays in the day of its own time), date shift and photo count over it. A log without photos is a plain card with the same text.
-- Each day starts with a divider in the row: a thin line and a heading with the day number, date
-  and place. The divider does the job a day heading does in a list.
+- Each day starts with a divider in the row: a thin line and a heading with the day number and
+  date ("Days"). The divider does the job a day heading does in a list. While an expanded group's
+  stops are in the middle of the row, the heading of their day stays at the row's left edge and
+  carries the group's name ("A group in the timeline", "Expanding").
 - Opening a log raises a sheet from the bottom. A strip of map stays above it, showing the log's
   place. The sheet holds the cover photo large, every photo of the log (the one shown large has its
   own time beside its position, "12:15 · 2 / 4"), the time with its date
@@ -182,8 +184,11 @@ bare trip. The demo's list has the same step (["Read-only view"](#read-only-view
 
 ## Days
 
-- A day heading shows the day number, the date and, when the trip has places, the day's first
-  place or a summary of its places.
+- A day heading shows the day number and the date, "Day 5 Wed 16 Dec", on a phone and on a
+  desktop, and nothing else (the user's decision, December 2026: the day's first place was
+  usually the hotel or breakfast, and often only coordinates, so it said little about the day).
+  An expanded group's name follows it only while the group's stops are in view ("A group in the
+  timeline", "Expanding").
 - Logs always stay in time order. A new day starts when the local date moves forward, that is
   after a local midnight. Each log's date is read in its own zone.
 - Days are numbered from Day 1, the date of the trip's first log, and the number counts calendar
@@ -667,14 +672,26 @@ which logs are its stops, is in [concepts.md](../concepts.md), "Group".
   otherwise starts as it always does ("Choosing logs").
 - **Expanding.** The chevron is the only way to see the stops one by one. On a phone, where the
   timeline is a row, it points right ("▸"): its stops slide out to the right of the card in the
-  same row, in time order, as their own cards, with a bracket under them carrying the group's
-  name, and the chevron, now "◂", pulls them back. On a desktop it is "▸", and "▾" while
-  expanded, with the stops indented under the card and a line beside them. Its name for assistive
+  same row, in time order, as their own cards, with a thin line under them, and the chevron, now
+  "◂", pulls them back. On a desktop it points down ("▾") on the card's title row, and up ("▴")
+  while expanded, with the stops indented under the card and a line beside them (the user's
+  decisions, December 2026). Its name for assistive
   technology is "Show 12 stops", or "Hide stops" while expanded. Stops behave as any log's card
   does: on a phone tapping one opens its sheet, on a desktop it is current when clicked, and each
   can be edited, chosen, merged and deleted. Groups are collapsed when the trip opens, and which
   are open is kept while the trip stays open, also when the width crosses between the
   arrangements; it is not saved.
+- **The expanded group's name** (the user's decision, December 2026) sits by the day heading,
+  not under the stops. On a phone, while the card nearest the middle of the row is the group's
+  card or one of its stops, the heading of that day stays at the row's left edge and reads
+  "● Day 5 Wed 16 Dec · 故宫博物院 ◂ ⋯": the same height and font as any day heading, the
+  name in the heading's font at weight 600, then the chevron that pulls the stops back and the
+  group's "⋯" menu, each a small icon with a touch target of 44 px. When the middle of the row
+  moves off the group, the heading is a plain day heading again. On a desktop, while any stop of
+  an expanded group is in view, a second line under the day heading, which stays in view as the
+  heading does, reads "故宫博物院 · 11:18–13:27 ▴ ⋯", its chevron collapsing the group and its "⋯"
+  the group's menu. Collapsing from the heading or the line brings the group's card into view with
+  focus on it, as the chevron pressed is gone. In the read-only view and the demo neither has a "⋯".
 - **Opening a group** (the user's decision, December 2026, from a prototype: the whole site seen
   at once, without opening each log). A group opens as a log does: on a phone in the usual sheet,
   on a desktop as its card, which shows it all. It is titled with its name and its time, "故宫博物院
