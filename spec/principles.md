@@ -43,7 +43,9 @@ These are out of scope. Proposals that need them should be declined or reshaped.
 - **Navigation.** Lines between places show the order of a journey, not a route to drive.
 - **Automatic tracking.** The app never records location in the background. Places come from the
   user's actions, from photo metadata, and from location history the user chooses to import
-  ([location-history.md](features/location-history.md)).
+  ([location-history.md](features/location-history.md)). The part of that history covering a
+  trip's dates is kept on the device for later imports, and never leaves it: not synced, not
+  shared, not exported, and forgotten with one tap.
 - **Hosting user data.** The project never stores, proxies or sees a user's trips or photos. A
   shared trip is served by the user's Drive, not by the project.
 

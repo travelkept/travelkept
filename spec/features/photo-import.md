@@ -271,7 +271,9 @@ point with an address is the fallback, not the goal.
   ("Correcting a camera's clock")
   ([concepts.md](../concepts.md), "Invariants").
 - Location history the user imports can place such photos too
-  ([location-history.md](location-history.md)).
+  ([location-history.md](location-history.md)), and so can its part kept on the device for the
+  trip, which every later import uses after the photos' neighbours (location-history.md, "What is
+  kept").
 
 The user can change any of this afterwards ([timeline.md](timeline.md), "Editing a log"): move a
 log to a different place, rename or move an inferred place, or split a visit the app grouped into
@@ -291,7 +293,12 @@ Import ends by saying what happened, not with a silent result.
   new place left without a name counts, whether it had candidates, none, or was not asked about,
   or its name was found but could not be saved; a place the import reused that still has no name
   is not counted here, since the import did not make it, though its new photos in logs without a
-  title of their own count on the list;
+  title of their own count on the list; while location history is kept for the trip, new photos
+  placed from it ("N placed from location history", "Placed where your history says you were"),
+  not counted among those left to place, and earlier photos placed from it ("N earlier photos
+  placed from location history"), its places counted and named as a location history import's
+  ([location-history.md](location-history.md), "What is kept"), or that the kept part cannot be
+  read, with the full error a click away;
   offline, also that new places were left unnamed; when the service was busy or did not answer,
   a line, not an error: "The place-lookup service is busy, so the app will look again for the places
   left to name" ("didn't answer" in place of "is busy"), and the app looks again as on the to-do
@@ -310,8 +317,8 @@ Import ends by saying what happened, not with a silent result.
   before it, opens it; what earlier imports left is reached from the trip page.
 - **The map shows the import.** When the summary opens, the map behind it frames the places this
   import placed photos at: the places of the logs holding its new photos, whether placed from
-  their own coordinates or by estimate, and of the logs that gained photos an earlier import had
-  left to place. It fits them clear of what overlaps the map, as opening a trip does (on a phone,
+  their own coordinates, by estimate or from kept location history, and of the logs that gained
+  photos an earlier import had left to place. It fits them clear of what overlaps the map, as opening a trip does (on a phone,
   above the cards), whether or not the user had moved the map. When those places are more than
   100 km apart, measured corner to corner across the box around them, the import spans more than
   one area, such as several cities, and the map frames only the places of the import's first day

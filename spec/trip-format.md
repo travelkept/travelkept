@@ -123,6 +123,14 @@ The fields follow [concepts.md](concepts.md); the code's types are the precise d
   ([implementation-guidelines.md](implementation-guidelines.md), "Errors"). The app asks the
   browser to keep this storage, and an app added to an iPhone's home screen or a Mac's Dock has
   storage of its own, apart from the browser's ([platform.md](platform.md), "Installing").
+- **Kept location history**, the part of an imported history covering a trip's dates
+  ([location-history.md](features/location-history.md), "What is kept"), is a file on the device
+  only, `.history/<trip id>.json` at the top of the app's storage, beside the trips' folders and
+  never inside one, so nothing that copies a trip's folder (an export, Drive, a shared folder)
+  ever carries it. A dot cannot start a trip's identifier, so it is never read as a trip or as a
+  folder a stopped import left. It holds the days kept, as ranges of local dates, and the stays and
+  recorded positions within them, and is checked when read, as `trip.json` is; one that fails the
+  check is an error, never read as nothing kept.
 - **In Drive**, in the app's hidden space, one folder per trip; a shared trip's folder is copied to
   a visible folder ([sync.md](features/sync.md), "Read-only sharing").
 - **Out of the app**, a trip can be exported as a single archive of its folder, and an archive
@@ -154,5 +162,6 @@ The fields follow [concepts.md](concepts.md); the code's types are the precise d
     time and hash, so the same picture.
   - **Keeping both** writes the archive's trip under a new identifier and folder: only `trip.id`
     and the name change; everything else, unknown fields and photo files included, is kept.
-  - **Deleting** a trip removes its `trip.json` first, then its folder, so a delete that stops
-    halfway leaves a folder that is not a trip.
+  - **Deleting** a trip removes its kept location history first, then its `trip.json`, then its
+    folder, so a delete that stops halfway leaves a folder that is not a trip, and never a kept
+    history for a trip that is gone.

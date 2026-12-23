@@ -84,7 +84,9 @@ more, it opens to the trip list.
 ## Deleting a trip
 
 - **Delete trip** is in the trip menu and in the trip's row menu on the list. A confirm names
-  the trip, says that its photos are removed from this device and that this cannot be undone,
+  the trip, says that its photos are removed from this device (and "the location history kept for
+  it" too, when one is kept, [location-history.md](location-history.md), "What is kept") and that
+  this cannot be undone,
   and offers "Export first" (which exports and leaves the confirm open), "Delete" and "Cancel".
 - Delete is not offered while the trip has photos, an export or an import being processed, even
   when that work was started and the trip left and opened again: work belongs to the trip, not

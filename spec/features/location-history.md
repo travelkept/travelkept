@@ -17,15 +17,16 @@ location itself ([principles.md](../principles.md), non-goals: automatic trackin
    them by type.
 
 History is imported after the photos it places: it places the photos already in the trip that
-are still without a place. Nothing of it is kept, so photos imported later are not placed from
-it; when that import leaves photos without a place, its summary offers importing the history
-again (the user's decision, December 2026).
+are still without a place. The part covering the trip's dates is then kept on this device, and
+photos imported into the trip later are placed from it too ("What is kept"; the user's decision,
+December 2026, replacing an earlier one that kept nothing). When an import still leaves photos
+without a place, its summary offers importing the history again.
 
 ## What the app does
 
-- Reads only the part of the history within the trip's span, from its earliest log or photo to
-  its latest, with 6 hours' margin either side, and ignores the rest. The file is read on the
-  device and not kept.
+- Places photos from only the part of the history within the trip's span, from its earliest log
+  or photo to its latest, with 6 hours' margin either side, and ignores the rest. The file is read
+  on the device; only the part described in "What is kept" stays, and only on the device.
 - While it reads and places, the trip shows "Reading location history…" where an import shows its
   progress, and the trip's other work waits, as for a photo import.
 - First it places what the photos around them now agree on, as an import does
@@ -64,8 +65,63 @@ again (the user's decision, December 2026).
   keeps the rest, its time following its earliest remaining photo, and they are chained again by
   the trip's gap ([photo-import.md](photo-import.md), "Photos that cannot be placed"). A photo
   placed from the history does not vouch for its place, as no estimated photo does.
-- Keeps only what it uses: the positions it gave to photos, as those photos' places. The history
-  itself is not stored in the trip.
+- In the trip itself it keeps only what it uses: the positions it gave to photos, as those
+  photos' places. The history is never written to `trip.json` ("What is kept").
+
+## What is kept
+
+The part of the history covering the trip's dates is kept on this device, for the trip, so that
+photos imported later can be placed from it (the user's decision, December 2026).
+
+- **Which part.** The trip's days are its first and last days as its timeline shows them, the span
+  on its row of the trip list ([trips.md](trips.md), "Several trips"). The part kept runs from
+  00:00 of the first day, in the zone of the trip's first log, less one day, to the end of the
+  last day, in the zone of its last log, plus one day. The day either side covers a camera clock
+  set to another zone, which moves a photo by up to about a day, overnight travel before the first
+  photo or after the last, such as a night train, and photos imported later that make the trip a
+  day longer. A trip with no logs has no days and keeps nothing.
+- **When.** Each history import that reads a file keeps the file's part within those days, after
+  the trip and the names of its new places are saved. Nothing new is kept when the file holds no
+  position within the trip's span (when the result says "Your location history has nothing
+  between …"), so the result never says that and "kept" of the same file. What was kept before
+  stays as it was.
+- **A later history import adds to it** rather than replacing it: the positions and stays are those
+  of both, with exact repeats dropped, so importing the same file again changes nothing. A user may
+  import two files that each cover part of the trip, such as the phone's Timeline and a GPX
+  logger's track, or a later export for days the first missed; replacing would silently drop what
+  the first covered. For a clean slate the user forgets it and imports again. The days it covers
+  are kept as a list of ranges, joined where they overlap or touch, so that days never kept are
+  never claimed.
+- **Where.** In the app's private file storage on this device, beside the trips' folders and
+  never inside one ([trip-format.md](../trip-format.md), "Where the folders live"). It is never in
+  `trip.json`, never synced to Drive, never in a shared folder and never in an exported archive:
+  it is where the user was, more than the trip shows, and it stays where it was imported
+  ([principles.md](../principles.md), "Automatic tracking").
+- **Later photo imports** place from it: after an import has placed what it can from coordinates
+  and from neighbours ([photo-import.md](photo-import.md), "Placing photos"), the photos an import
+  may place again that are still without a place, earlier imports' included, are placed from the
+  kept part by the rules of "What the app does", with the same marks ("Marks"), places and naming
+  (a place from a stay looked up, a point while moving not). Photos outside the kept days, as when
+  the trip's dates have moved since, are simply not placed from it.
+- **A kept part that cannot be read** is an error, never taken as nothing kept
+  ([implementation-guidelines.md](../implementation-guidelines.md), "Errors"): "Couldn't read the
+  location history kept on this device", with the full error a click away, wherever the kept part
+  is shown or used. A history import then places from its file but leaves the kept part as it is,
+  and a photo import places nothing from it; "Forget it" still removes it.
+- **Shown** in the trip menu, after "Import location history…", as "Location history: 12–19 Dec…"
+  ("Location history: can't be read…" when it cannot be read). It opens a dialog titled "Location
+  history" saying "Location history kept on this device for 12–19 Dec. Photos you import into
+  this trip later are placed from it. It stays on this device: it is not in the trip's file, not
+  synced to Drive and not shared.", with "Forget it" and "Keep it". The days read "12–19 Dec",
+  "28 Dec – 3 Jan", "28 Dec 2026 – 2 Jan 2027" across years, "12 Dec" for one day, and several
+  ranges are listed "1–3 Dec, 9–12 Dec". Neither the item nor the result's line is offered in the
+  read-only view or the demo, where nothing is kept.
+- **Forget it** removes the kept part from this device at once; the trip is unchanged, and photos
+  already placed from it stay where they are. It waits while the trip has work running. A forget
+  that fails says so, with the full error a click away, and the part stays kept.
+- **Deleting the trip** removes its kept part first, then the trip ([trips.md](trips.md),
+  "Deleting a trip"). Replacing a trip from an archive keeps the device's kept part, as it is the
+  same trip; "Keep both" gives the copy none.
 
 ## The result
 
@@ -80,6 +136,11 @@ When the import ends, a sheet like a photo import's summary opens:
   file holds;
 - "Your location history has nothing between 20 Oct and 24 Oct." when the file holds no position
   within the trip's span (the span's dates without the margin; "on 1 Oct" for a span of one day);
+- "Location history kept on this device for 12–19 Dec" with "Forget it", when a part is kept for
+  the trip, by this import or an earlier one, whatever else the sheet says; after "Forget it",
+  "Location history forgotten."; when the kept part cannot be read, its error with "Forget it";
+  when keeping failed, "Couldn't keep the location history on this device" with the full error a
+  click away ("What is kept");
 - "Open to-do list (N)" when the to-do list has anything on it, and "Close".
 
 A file that cannot be read, or that is not a location history in a shape the app reads, shows its
@@ -103,8 +164,11 @@ decision, December 2026):
 
 A camera clock correction places such photos again like any estimated photo of that camera, since
 their position was for the old time ([photo-import.md](photo-import.md), "Correcting a camera's
-clock"): from their neighbours, or back to "No place". The history is not kept, so it can be
-imported again (the user's decision, December 2026).
+clock"): from their neighbours, or back to "No place". Importing the history again places them
+from it at their corrected time, and so does the next photo import while a part is kept ("What is
+kept"), which is where they belong, since the history's times are instants. The correction itself
+placing them from the kept part is for later ([open-questions.md](../open-questions.md), "A clock
+correction from location history").
 
 ## Times
 
