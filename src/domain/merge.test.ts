@@ -4,15 +4,18 @@ import {
   canMerge,
   instantFromWallClock,
   mergeCheck,
+  mergeDefaultTime,
   mergeLogs,
   mergeOffered,
   mergePlaces,
   mergeSpread,
+  mergeTimes,
   placesToName,
   timeline,
   type Log,
   type LogId,
   type MergeCheck,
+  type MergeTime,
   type Photo,
   type PhotoId,
   type Place,
@@ -1226,6 +1229,353 @@ describe("for every choice of logs one after another, and every place kept", () 
         if (places.length === 1) expect(spread).toBe(0);
         else expectNear(spread, farthest);
         expect(mergeSpread(contents, [...ids].reverse())).toBe(spread);
+      }),
+    );
+  });
+});
+
+// ---- The time the merged log keeps: spec/features/timeline.md, "Merging logs", "Confirming" (the
+// paragraph "When more than one time is offered": the times offered, equal times offered once, time
+// order, the default) and "The merged log" (its time; its "time may be wrong" reason). The words
+// each choice reads as are in src/ui/merge-words.test.ts; what a user sees in
+// tests/e2e/both-merge-time.spec.ts.
+
+/** `trip` with some photos changed. */
+function withPhotos(changes: Record<string, Partial<Photo>>, base: TripContents = trip): TripContents {
+  return { ...base, photos: base.photos.map((p) => (p.id in changes ? { ...p, ...changes[p.id] } : p)) };
+}
+/** Each offered time as "HH:MM" on its own clock, with its marks, for reading at a glance. */
+const plain = (times: readonly MergeTime[]) => times.map((t) => ({ instant: t.time.instant, setByUser: t.setByUser, firstPhoto: t.firstPhoto }));
+const offered = (instant: number, setByUser: boolean, firstPhoto: boolean) => ({ instant, setByUser, firstPhoto });
+const plus9: Zone = { kind: "offset", minutes: 540 };
+
+describe("the times the merged log can keep", () => {
+  // "The times offered are each chosen log's time".
+  it("offers each chosen log's time, the earliest log's marked as the first photo's", () => {
+    const times = mergeTimes(trip, L("y12", "y10", "y11"));
+    expect(plain(times)).toEqual([offered(at(10).instant, false, true), offered(at(11).instant, false, false), offered(at(12).instant, false, false)]);
+    expect(times.map((t) => t.logs)).toEqual([L("y10"), L("y11"), L("y12")]);
+    expect(times[0]?.time).toEqual(at(10));
+  });
+
+  it("marks a time the user set on a chosen log", () => {
+    const times = mergeTimes(trip, L("y14", "y15"));
+    expect(plain(times)).toEqual([offered(at(14).instant, false, true), offered(at(15).instant, true, false)]);
+    expect(times[1]?.logs).toEqual(L("y15"));
+  });
+
+  // "... and the time of the earliest photo of all the chosen logs when no chosen log has it".
+  it("adds the earliest photo's time when no chosen log has it, belonging to no log", () => {
+    const earlier = withLogs({ y14: { time: at(13, 50), timeSetByUser: true } });
+    const times = mergeTimes(earlier, L("y14", "y15"));
+    expect(plain(times)).toEqual([offered(at(13, 50).instant, true, false), offered(at(14).instant, false, true), offered(at(15).instant, true, false)]);
+    expect(times[1]?.logs).toEqual([]);
+    expect(times[1]?.time).toEqual(at(14));
+  });
+
+  it("adds the earliest photo's time for a note written by hand whose time the user set before its photo", () => {
+    // lostTrip's "hand": 9:40 set by the user, its photo at 9:50.
+    const times = mergeTimes(lostTrip, L("hand", "y10"));
+    expect(plain(times)).toEqual([offered(at(9, 40).instant, true, false), offered(at(9, 50).instant, false, true), offered(at(10).instant, false, false)]);
+  });
+
+  it("does not add the first photo's time again when a chosen log's time is it", () => {
+    expect(mergeTimes(trip, L("y10", "y11"))).toHaveLength(2);
+  });
+
+  // The first photo is the earliest photo of all the chosen logs, not the earliest log's time.
+  it("marks the earliest photo's time, not a later log's, when the earliest photo is in a log whose time the user set", () => {
+    const later = withLogs({ y14: { time: at(14, 30), timeSetByUser: true }, y15: { time: at(15, 20), timeSetByUser: undefined } });
+    const times = mergeTimes(later, L("y14", "y15"));
+    expect(plain(times)).toEqual([offered(at(14).instant, false, true), offered(at(14, 30).instant, true, false), offered(at(15, 20).instant, false, false)]);
+    expect(times[2]?.logs).toEqual(L("y15"));
+  });
+
+  // "equal times (the same instant) are offered once, as the first of them in this order: a time the
+  // user set, then the earliest photo's, then the first log's in the timeline".
+  it("offers a time the user set that is also the earliest photo's once, as set by the user", () => {
+    const same = withLogs({ y14: { createdAt: 1 }, y15: { time: at(14), createdAt: 2 } });
+    const times = mergeTimes(same, L("y14", "y15"));
+    expect(plain(times)).toEqual([offered(at(14).instant, true, true)]);
+    expect(times[0]?.logs).toContain("y15");
+  });
+
+  it("offers a time the user set that is also another log's once, as set by the user, in that log's zone", () => {
+    // y11 at 11:00 from its photos; y12 set by the user to the same instant, read in +09:00 (12:00 there).
+    const same = withLogs({ y12: { time: { ...at(11), zone: plus9 }, timeSetByUser: true } });
+    const times = mergeTimes(same, L("y10", "y11", "y12"));
+    expect(plain(times)).toEqual([offered(at(10).instant, false, true), offered(at(11).instant, true, false)]);
+    expect(times[1]?.time.zone).toEqual(plus9);
+    expect(times[1]?.logs[0]).toBe("y12");
+  });
+
+  it("offers two logs' equal times once, as the first log's in the timeline, in its zone", () => {
+    // y11 and y12 both at 11:00 (y12 made later, so after y11 in the timeline), y12 read in +09:00.
+    const same = withPhotos({ c1: { time: { ...at(11), zone: plus9 } } }, withLogs({ y12: { time: { ...at(11), zone: plus9 } } }));
+    const times = mergeTimes(same, L("y10", "y11", "y12"));
+    expect(plain(times)).toEqual([offered(at(10).instant, false, true), offered(at(11).instant, false, false)]);
+    expect(times[1]?.time.zone).toEqual(plus8);
+    expect(times[1]?.logs[0]).toBe("y11");
+  });
+
+  it("offers one time when every chosen log is at the same instant", () => {
+    const same = withPhotos({ c1: { time: at(11) } }, withLogs({ y12: { time: at(11) } }));
+    expect(plain(mergeTimes(same, L("y11", "y12")))).toEqual([offered(at(11).instant, false, true)]);
+  });
+
+  // "They are in time order".
+  it("lists the times in time order across days, whatever order the logs are given in", () => {
+    const times = mergeTimes(trip, L("y2", "y15"));
+    expect(plain(times)).toEqual([offered(at(15).instant, true, false), offered(at(15, 20).instant, false, true), offered(at(9, 0, 2).instant, false, false)]);
+    expect(mergeTimes(trip, L("y15", "y2"))).toEqual(times);
+  });
+});
+
+describe("the time the choice starts on", () => {
+  // "the choice starts where the merged log's time would be without asking".
+  it("is the first photo's when no chosen log's time was set by the user", () => {
+    expect(mergeDefaultTime(trip, L("y10", "y11", "y12"))).toBe(at(10).instant);
+  });
+
+  it("is the time the user set, over the first photo's", () => {
+    expect(mergeDefaultTime(trip, L("y14", "y15"))).toBe(at(15).instant);
+  });
+
+  it("is the earliest of several times the user set", () => {
+    const twoSet = withLogs({ y14: { time: at(14, 30), timeSetByUser: true } });
+    expect(mergeDefaultTime(twoSet, L("y14", "y15"))).toBe(at(14, 30).instant);
+  });
+
+  it("is a time the user set before the first photo, for a note written by hand", () => {
+    expect(mergeDefaultTime(lostTrip, L("hand", "y10"))).toBe(at(9, 40).instant);
+  });
+});
+
+describe("the merged log at the time chosen", () => {
+  it("is as without a choice when the time chosen is the one the choice starts on", () => {
+    for (const ids of [L("y10", "y11", "y12"), L("y14", "y15"), L("y2", "y15")]) {
+      expect(mergeLogs(trip, ids, undefined, mergeDefaultTime(trip, ids))).toEqual(mergeLogs(trip, ids));
+    }
+  });
+
+  // "The first photo's time keeps following the earliest photo".
+  it("at the first photo's time, follows the earliest photo and is not the user's", () => {
+    const { log: made } = mergeLogs(trip, L("y14", "y15"), undefined, at(14).instant);
+    expect(made.id).toBe("y14");
+    expect(made.time).toEqual(at(14));
+    expect(made.timeSetByUser).toBeUndefined();
+    expect(made.photosSetByUser).toBe(true);
+  });
+
+  it("at the first photo's time when no log has it, takes that photo's time and is not the user's", () => {
+    const earlier = withLogs({ y14: { time: at(13, 50), timeSetByUser: true } });
+    const { log: made } = mergeLogs(earlier, L("y14", "y15"), undefined, at(14).instant);
+    expect(made.time).toEqual(at(14));
+    expect(made.timeSetByUser).toBeUndefined();
+  });
+
+  it("at a time the user set, is the user's", () => {
+    const twoSet = withLogs({ y14: { time: at(13, 50), timeSetByUser: true } });
+    const { log: made } = mergeLogs(twoSet, L("y14", "y15"), undefined, at(15).instant);
+    expect(made.id).toBe("y14");
+    expect(made.time).toEqual(at(15));
+    expect(made.timeSetByUser).toBe(true);
+  });
+
+  // "Any other time chosen is the user's, ... one that followed that log's photos".
+  it("at a later log's time that followed its photos, is the user's", () => {
+    const { contents, log: made } = mergeLogs(trip, L("y10", "y11", "y12"), undefined, at(11).instant);
+    expect(made.id).toBe("y10");
+    expect(made.time).toEqual(at(11));
+    expect(made.timeSetByUser).toBe(true);
+    expect(logIn(contents, "y10")).toEqual(made);
+  });
+
+  // "unless the user set that same time on a chosen log ('set by you' in the choice): it stays the user's".
+  it("at a time the user set that is also the first photo's, stays the user's", () => {
+    const same = withLogs({ y14: { createdAt: 1 }, y15: { time: at(14), createdAt: 2 } });
+    const { log: made } = mergeLogs(same, L("y14", "y15"), undefined, at(14).instant);
+    expect(made.time.instant).toBe(at(14).instant);
+    expect(made.timeSetByUser).toBe(true);
+  });
+
+  it("keeps the zone of the time offered", () => {
+    const same = withLogs({ y12: { time: { ...at(11), zone: plus9 }, timeSetByUser: true } });
+    expect(mergeLogs(same, L("y10", "y11", "y12"), undefined, at(11).instant).log.time.zone).toEqual(plus9);
+  });
+
+  it("changes nothing but the time and whether it is the user's", () => {
+    const titled = withLogs({ y11: { title: "On the bridge" } });
+    const without = mergeLogs(titled, L("y10", "y11", "y12"));
+    const chosen = mergeLogs(titled, L("y10", "y11", "y12"), undefined, at(12).instant);
+    expect({ ...chosen.log, time: without.log.time, timeSetByUser: undefined }).toEqual({ ...without.log, timeSetByUser: undefined });
+    expect(chosen.contents.photos).toEqual(without.contents.photos);
+    expect(chosen.contents.places).toEqual(without.contents.places);
+    expect(chosen.contents.logs.filter((l) => l.id !== "y10")).toEqual(without.contents.logs.filter((l) => l.id !== "y10"));
+  });
+
+  it("works with a place kept as well", () => {
+    const { log: made } = mergeLogs(bundTrip, L("n", "s"), "bund-n" as PlaceId, mergeTimes(bundTrip, L("n", "s")).at(-1)?.time.instant);
+    expect(made.placeId).toBe("bund-n");
+    expect(made.time.instant).toBe(mergeTimes(bundTrip, L("n", "s")).at(-1)?.time.instant);
+  });
+
+  it("throws for a time that is not offered", () => {
+    // 10:20 is a photo's, but not the earliest; 13:00 is a log's, but not a chosen one.
+    expect(() => mergeLogs(trip, L("y10", "y11"), undefined, at(10, 20).instant)).toThrow();
+    expect(() => mergeLogs(trip, L("y10", "y11"), undefined, at(13).instant)).toThrow();
+    expect(() => mergeLogs(trip, L("y10", "y11"), undefined, at(11).instant + 1)).toThrow();
+  });
+
+  // "The merged log": "When its time follows the earliest photo, its 'time may be wrong' reason is
+  // that of the chosen log holding that photo ...; when that log's time was the user's, it has the
+  // reason exactly when that photo's time came from the file ... With a time the user set it has none."
+  describe("its 'time may be wrong' reason", () => {
+    it("at the first photo's time, is the reason of the log holding that photo", () => {
+      const doubted = withLogs({ y14: { todo: ["time-from-file"] } });
+      expect(mergeLogs(doubted, L("y14", "y15"), undefined, at(14).instant).log.todo).toEqual(["time-from-file"]);
+      const notDoubted = withLogs({ y15: { todo: ["time-from-file"] } });
+      expect(mergeLogs(notDoubted, L("y14", "y15"), undefined, at(14).instant).log.todo ?? []).not.toContain("time-from-file");
+    });
+
+    it("at the first photo's time held by a log whose time the user set, is there exactly when that photo's time came from the file", () => {
+      // y14's time set by the user to 14:30, its photo d1 at 14:00 the earliest; y15 follows its photo at 15:20.
+      const later = withLogs({ y14: { time: at(14, 30), timeSetByUser: true }, y15: { time: at(15, 20), timeSetByUser: undefined, todo: ["time-from-file"] } });
+      const fromFile = withPhotos({ d1: { timeSource: "file" } }, later);
+      expect(mergeLogs(fromFile, L("y14", "y15"), undefined, at(14).instant).log.todo).toEqual(["time-from-file"]);
+      expect(mergeLogs(later, L("y14", "y15"), undefined, at(14).instant).log.todo ?? []).not.toContain("time-from-file");
+    });
+
+    it("at a time the user set, is gone", () => {
+      const doubted = withLogs({ y14: { todo: ["time-from-file"] }, y15: { todo: ["time-from-file"] } });
+      expect(mergeLogs(doubted, L("y14", "y15"), undefined, at(15).instant).log.todo ?? []).not.toContain("time-from-file");
+    });
+
+    it("at a later log's time, now the user's, is gone, though that log had it", () => {
+      const doubted = withLogs({ y10: { todo: ["time-from-file"] }, y11: { todo: ["time-from-file"] } });
+      expect(mergeLogs(doubted, L("y10", "y11"), undefined, at(11).instant).log.todo ?? []).not.toContain("time-from-file");
+    });
+
+    it("leaves any other reason a chosen log had, whatever time is chosen", () => {
+      const other = withLogs({ y11: { todo: ["other"] } });
+      expect(mergeLogs(other, L("y10", "y11"), undefined, at(11).instant).log.todo).toEqual(["other"]);
+    });
+  });
+});
+
+/**
+ * Logs one after another, at places or without one, each with one to three photos ten minutes apart
+ * from the hour, some photos' times from the file; a log's time is its first photo's unless the user
+ * set it, up to 25 minutes either side; some logs on the to-do list for a time from the file. A run of
+ * them is chosen.
+ */
+const timesChoice = fc
+  .array(
+    fc.record({
+      place: fc.option(fc.constantFrom(yu, tea, bund), { nil: undefined, freq: 3 }),
+      photos: fc.array(fc.boolean(), { minLength: 1, maxLength: 3 }),
+      set: fc.option(fc.integer({ min: -25, max: 25 }), { nil: undefined }),
+      doubted: fc.boolean(),
+    }),
+    { minLength: 2, maxLength: 7 },
+  )
+  .chain((specs) => {
+    const logs: Log[] = [];
+    const photos: Photo[] = [];
+    specs.forEach((s, i) => {
+      const id = `l${String(i)}`;
+      const where: Partial<Log> = s.place ? { placeId: s.place.id } : {};
+      const time = s.set === undefined ? at(8 + i) : { ...at(8 + i), instant: at(8 + i).instant + s.set * 60_000 };
+      const todo: Log["todo"] = [...(s.place ? [] : ["no-place" as const]), ...(s.doubted ? ["time-from-file" as const] : [])];
+      logs.push(log(id, time, { ...where, createdAt: i, ...(s.set === undefined ? {} : { timeSetByUser: true }), ...(todo.length > 0 ? { todo } : {}) }));
+      s.photos.forEach((fromFile, k) => {
+        photos.push(photo(`${id}-p${String(k)}`, id, at(8 + i, k * 10), { coords: s.place ? present(s.place) : absent, timeSource: fromFile ? "file" : "metadata" }));
+      });
+    });
+    const contents: TripContents = { trip: { id: tripId, name: "Generated", homeZone: plus8 }, places: [yu, tea, bund], logs, photos };
+    return fc.record({
+      contents: fc.constant(contents),
+      range: fc.tuple(fc.nat(logs.length - 1), fc.nat(logs.length - 1)).filter(([a, b]) => a !== b).map(([a, b]) => [Math.min(a, b), Math.max(a, b)] as const),
+      pick: fc.nat(),
+      shuffle: fc.array(fc.nat(), { minLength: logs.length, maxLength: logs.length }),
+    });
+  })
+  .map(({ contents, range, pick, shuffle }) => ({ contents, ids: contents.logs.slice(range[0], range[1] + 1).map((l) => l.id), pick, shuffle }))
+  .filter(({ contents, ids }) => mergeCheck(contents, ids).kind === "ok");
+
+describe("for every choice of logs one after another, and every time kept", () => {
+  it("offers each chosen log's time and the earliest photo's, each instant once, in time order, the same in any order", () => {
+    fc.assert(
+      fc.property(timesChoice, ({ contents, ids, shuffle }) => {
+        const chosen = contents.logs.filter((l) => ids.includes(l.id));
+        const firstPhoto = Math.min(...contents.photos.filter((p) => ids.includes(p.logId)).map((p) => p.time.instant));
+        const instants = [...new Set([...chosen.map((l) => l.time.instant), firstPhoto])].sort((a, b) => a - b);
+        const times = mergeTimes(contents, ids);
+        expect(times.map((t) => t.time.instant)).toEqual(instants);
+        for (const t of times) {
+          expect(t.firstPhoto).toBe(t.time.instant === firstPhoto);
+          expect(t.setByUser).toBe(chosen.some((l) => l.timeSetByUser === true && l.time.instant === t.time.instant));
+          for (const id of t.logs) expect(chosen.find((l) => l.id === id)?.time.instant).toBe(t.time.instant);
+        }
+        expect(mergeTimes(contents, reorder(ids, shuffle))).toEqual(times);
+      }),
+    );
+  });
+
+  it("starts on the earliest time the user set, else the first photo's, and keeping it is the same as not choosing", () => {
+    fc.assert(
+      fc.property(timesChoice, ({ contents, ids }) => {
+        const times = mergeTimes(contents, ids);
+        const userSet = times.find((t) => t.setByUser);
+        const expected = userSet ? userSet.time.instant : times.find((t) => t.firstPhoto)?.time.instant;
+        expect(mergeDefaultTime(contents, ids)).toBe(expected);
+        expect(mergeLogs(contents, ids, undefined, mergeDefaultTime(contents, ids))).toEqual(mergeLogs(contents, ids));
+      }),
+    );
+  });
+
+  it("gives the merged log the time chosen, the user's unless it is only the first photo's, and changes nothing else", () => {
+    fc.assert(
+      fc.property(timesChoice, ({ contents, ids, pick }) => {
+        const times = mergeTimes(contents, ids);
+        const choice = times[pick % times.length];
+        if (!choice) return;
+        const without = mergeLogs(contents, ids);
+        const { contents: after, log: made } = mergeLogs(contents, ids, undefined, choice.time.instant);
+        expect(made.time).toEqual(choice.time);
+        expect(made.timeSetByUser === true).toBe(choice.setByUser || !choice.firstPhoto);
+        if (made.timeSetByUser === true) expect(made.todo ?? []).not.toContain("time-from-file");
+        expect({ ...made, time: undefined, timeSetByUser: undefined, todo: undefined }).toEqual({ ...without.log, time: undefined, timeSetByUser: undefined, todo: undefined });
+        expect((made.todo ?? []).filter((r) => r !== "time-from-file")).toEqual((without.log.todo ?? []).filter((r) => r !== "time-from-file"));
+        expect(after.photos).toEqual(without.contents.photos);
+        expect(after.places).toEqual(without.contents.places);
+      }),
+    );
+  });
+
+  // "When its time follows the earliest photo, its 'time may be wrong' reason is that of the chosen
+  // log holding that photo; when that log's time was the user's, it has the reason exactly when
+  // that photo's time came from the file."
+  it("at the first photo's time, not set by the user, has a 'time may be wrong' reason as the log holding that photo says", () => {
+    fc.assert(
+      fc.property(timesChoice, ({ contents, ids }) => {
+        const choice = mergeTimes(contents, ids).find((t) => t.firstPhoto && !t.setByUser);
+        if (!choice) return;
+        const earliest = contents.photos.filter((p) => ids.includes(p.logId)).sort((a, b) => a.time.instant - b.time.instant)[0];
+        const holder = contents.logs.find((l) => l.id === earliest?.logId);
+        const expected = holder?.timeSetByUser === true ? earliest?.timeSource === "file" : (holder?.todo ?? []).includes("time-from-file");
+        const { log: made } = mergeLogs(contents, ids, undefined, choice.time.instant);
+        expect((made.todo ?? []).includes("time-from-file")).toBe(expected);
+      }),
+    );
+  });
+
+  it("refuses a time not offered", () => {
+    fc.assert(
+      fc.property(timesChoice, fc.integer({ min: -600, max: 600 }), ({ contents, ids }, minutes) => {
+        const instant = at(8).instant + minutes * 60_000 + 1;
+        fc.pre(!mergeTimes(contents, ids).some((t) => t.time.instant === instant));
+        expect(() => mergeLogs(contents, ids, undefined, instant)).toThrow();
       }),
     );
   });

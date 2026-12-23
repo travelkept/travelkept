@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
-import { canMerge, countsForNaming, localDate, mergeCheck, mergeLogs, mergeOffered, mergePlaces, mergeSpread, placesOwedLookup, placesToName, routeSegments, timeline, type ImportFrame, type Log, type LogEdit, type LogId, type MapView, type Place, type PlaceId, type TripContents } from "../domain";
+import { canMerge, countsForNaming, localDate, mergeCheck, mergeDefaultTime, mergeLogs, mergeOffered, mergePlaces, mergeSpread, mergeTimes, placesOwedLookup, placesToName, routeSegments, timeline, type ImportFrame, type Log, type LogEdit, type LogId, type MapView, type Place, type PlaceId, type TripContents } from "../domain";
 import type { ReadPhoto } from "../providers";
 import { DesktopCard, LargePhoto } from "./DesktopCard";
 import type { DroppedItem } from "./dropped-files";
@@ -11,10 +11,10 @@ import type { LookupStatus } from "./lookup-schedule";
 import { DeleteConfirm, MergeBar, MergeConfirm } from "./MergeLogs";
 import { deleteQuestion } from "./delete-words";
 import { longPress } from "./long-press";
-import { apartWords, mergeReason, namesGoWords } from "./merge-words";
+import { apartWords, mergeReason, namesGoWords, timeChoiceWords } from "./merge-words";
 import { Menu, menuIsOpen } from "./Menu";
 import { dayColor, formatDate, formatSpan, formatTime, plural } from "./format";
-import { cardTimes, ChoiceBox, coverOf, dayAndDate, EstimateRing, EstimateTag, estimatedCount, logTitle, markedDate, Marks, NoPoint, photoPosition, placeName, SetByYou, ShiftMark, thumbLabel, type Card, type Choice } from "./log-parts";
+import { cardTimes, ChoiceBox, coverOf, dayAndDate, EstimateRing, EstimateTag, estimatedCount, logTitle, markedDate, Marks, NoPoint, photoPosition, placeName, SetByYou, ShiftMark, thumbLabel, titleOf, type Card, type Choice } from "./log-parts";
 import type { LatLng, MapPin, Picked, Preview } from "./map-parts";
 import { PhotoViewer, type PhotoRun } from "./PhotoViewer";
 import type { MoveTarget } from "./PlaceDialogs";
@@ -152,8 +152,8 @@ export interface MergeActions {
   toggle: (id: LogId) => void;
   /** Ends choosing, merged or not. */
   end: () => void;
-  /** Merges the logs in one save, at the place `keep`; false when it failed, which the page has reported. */
-  save: (ids: LogId[], keep: PlaceId) => Promise<boolean>;
+  /** Merges the logs in one save, at the place `keep` and the time `time`; false when it failed, which the page has reported. */
+  save: (ids: LogId[], keep: PlaceId, time: number) => Promise<boolean>;
   /** Deletes the logs and their photos in one save; false when it failed, which the page has reported. */
   delete: (ids: LogId[]) => Promise<boolean>;
   /** A long press or a right click on a card may start choosing: nothing else has the trip. */
@@ -855,20 +855,25 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
     return () => { window.removeEventListener("keydown", stop, true); };
   });
 
-  // The place the user picked to keep; the first offered until then. Forgotten when the dialog closes.
+  // The place and time the user picked to keep; the defaults until then. Forgotten when the dialog opens.
   const [keepPicked, setKeepPicked] = useState<PlaceId>();
+  const [timePicked, setTimePicked] = useState<number>();
   const offered = confirming && mergeContents ? mergePlaces(mergeContents, chosenIds) : undefined;
   const keep = offered?.find((x) => x.place.id === keepPicked)?.place.id ?? offered?.[0]?.place.id;
-  const mergePreview = confirming && mergeContents ? mergeLogs(mergeContents, chosenIds, keep) : undefined;
-  const closeConfirm = () => {
-    setConfirmRequested(false);
+  const times = confirming && mergeContents ? mergeTimes(mergeContents, chosenIds) : undefined;
+  const time = times && mergeContents && chosenIds ? (times.find((t) => t.time.instant === timePicked)?.time.instant ?? mergeDefaultTime(mergeContents, chosenIds)) : undefined;
+  const mergePreview = confirming && mergeContents ? mergeLogs(mergeContents, chosenIds, keep, time) : undefined;
+  const openConfirm = () => {
     setKeepPicked(undefined);
+    setTimePicked(undefined);
+    setConfirmRequested(true);
   };
+  const closeConfirm = () => { setConfirmRequested(false); };
   const confirmMerge = async () => {
-    if (!merge || !chosenIds || keep === undefined) return;
+    if (!merge || !chosenIds || keep === undefined || time === undefined) return;
     setMergeSaving(true);
     try {
-      if (await merge.save(chosenIds, keep)) {
+      if (await merge.save(chosenIds, keep, time)) {
         closeConfirm();
         merge.end();
         if (mergePreview) goTo(mergePreview.log.id);
@@ -910,7 +915,7 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
     };
     const way = check.kind === "between" || check.kind === "cannot" ? check.logs.flatMap(words) : [];
     const days = chosenIds.flatMap((id) => cardOf(id)?.day.number ?? []);
-    return <MergeBar count={chosenIds.length} reason={mergeReason(check, way, days)} ready={check.kind === "ok" && !merge.working} canDelete={chosenIds.length > 0 && !merge.working} onMerge={() => { setConfirmRequested(true); }} onDelete={() => { setDeleteAsk(chosenIds); }} onCancel={stopMerging} />;
+    return <MergeBar count={chosenIds.length} reason={mergeReason(check, way, days)} ready={check.kind === "ok" && !merge.working} canDelete={chosenIds.length > 0 && !merge.working} onMerge={openConfirm} onDelete={() => { setDeleteAsk(chosenIds); }} onCancel={stopMerging} />;
   })();
 
   return (
@@ -1042,11 +1047,17 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
           onCancel={() => { setDeleteAsk(undefined); }}
         />
       )}
-      {mergePreview && offered && mergeContents && chosenIds && (() => {
+      {mergePreview && offered && times && mergeContents && chosenIds && (() => {
         const chosenLogs = mergeContents.logs.filter((l) => chosenIds.includes(l.id));
         const choices = offered.map((x) => {
           const first = chosenLogs.filter((l) => l.placeId === x.place.id).reduce((a, b) => (b.time.instant < a.time.instant ? b : a));
           return { place: x.place, photos: x.photos, from: formatTime({ time: first.time }) };
+        });
+        const acrossDays = new Set(times.map((t) => localDate(t.time))).size > 1;
+        const timeOptions = times.map((t) => {
+          const log = chosenLogs.find((l) => l.id === t.logs[0]);
+          const title = log ? titleOf(log, mergeContents.places.find((p) => p.id === log.placeId)) : "";
+          return { instant: t.time.instant, label: timeChoiceWords(t, acrossDays, title) };
         });
         // A named place that goes while the one kept has no name: the name is lost with it.
         const kept = mergePreview.contents.places.find((p) => p.id === keep);
@@ -1061,6 +1072,9 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
             choices={choices}
             keep={keep}
             onKeep={setKeepPicked}
+            times={timeOptions}
+            time={time}
+            onTime={setTimePicked}
             nameGoes={goes}
             apart={spread > 1000 ? apartWords(spread) : undefined}
             saving={mergeSaving}
