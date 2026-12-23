@@ -153,8 +153,9 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 /* The title breaks between the name and the time, never inside the time. */
 .group-time { white-space: nowrap; }
 .add-menu.group-menu-items { position: absolute; z-index: 2; right: 8px; bottom: 50px; width: 150px; }
-/* The stops of an open group: a thin line under their row. */
-.group-stops { display: flex; align-items: flex-start; gap: 8px; padding-bottom: 6px; border-bottom: 2px solid var(--route); }
+/* The stops of an open group: a thin line under their row. With the line, no taller than the
+   group's card, so the row, held at the bottom, does not lift its headings when a group opens. */
+.group-stops { display: flex; align-items: flex-start; gap: 8px; padding-bottom: 4px; border-bottom: 2px solid var(--route); }
 /* The expanded group's name by its day's heading, with its chevron and menu as small icons. */
 .head-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: "Space Grotesk", Inter, system-ui, sans-serif; font-size: 14px; font-weight: 600; color: var(--ink); }
 .head-controls { flex: none; display: flex; align-items: center; }
@@ -577,13 +578,15 @@ button.todo-photos { padding: 0; border: 0; background: none; cursor: pointer; }
   /* The map runs under the cards, so its attribution sits just above them. */
   .map:not(.compact) .maplibregl-ctrl-bottom-right { bottom: calc(var(--strip-height, 240px) + 16px); }
   .trip:has(.empty-panel) .map .maplibregl-ctrl-bottom-right { bottom: var(--strip-height, 240px); }
-  /* Room above the headings for the 44 px touch targets of the one that names a group, which the
-     row's scrolling would otherwise clip. Only while there is one: the padding covers the map, and
-     a pin under it cannot be tapped. */
-  .strip:has(.day-head.named) { padding-top: 11px; }
-  /* The heading that names a group stays at the row's left edge. The negative margin lets it
-     stay there while its day's last stop leaves, rather than be pushed off with the day. */
-  .strip .day-head.named { position: sticky; left: 0; z-index: 2; max-width: calc(100vw - 32px); box-sizing: border-box; margin-right: -100vw; }
+  /* The heading of the day in view stays at the row's left edge, and its day's end pushes it off
+     as the next day starts. Always, not only while it names a group, so it never jumps. */
+  .strip .day-head { position: sticky; left: 0; z-index: 2; max-width: calc(100vw - 32px); box-sizing: border-box; }
+  /* The row clips what reaches above the heading, and room up there would cover a map pin, so the
+     heading's 44 px buttons reach down instead, with their icons and the heading's height as
+     they were. */
+  .strip .head-button { height: 44px; margin-bottom: -28px; place-items: start center; align-content: start; }
+  .strip .head-button::after { display: none; }
+  .strip .head-button::before { content: ""; position: absolute; left: 50%; top: 0; width: 44px; height: 44px; transform: translateX(-50%); }
   /* Each day's heading has the same pill, hugging its text. */
   .strip .day-head { align-self: flex-start; padding: 3px 10px; border-radius: 12px; background: rgba(255, 255, 255, 0.86); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12); }
   .map .maplibregl-ctrl-attrib.maplibregl-compact:not(.maplibregl-compact-show) { background: transparent; opacity: 0.45; }

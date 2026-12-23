@@ -1246,7 +1246,7 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
           const inHead = !isList && shown;
           return (
             <section key={day.number} className="day" aria-labelledby={`day-${String(day.number)}`}>
-              <div className={inHead ? "day-head named" : "day-head"}>
+              <div className="day-head">
                 <span className="day-dot" style={{ background: dayColor(day.number) }} aria-hidden="true" />
                 <h2 id={`day-${String(day.number)}`} data-day>{`Day ${String(day.number)}`}</h2>
                 <span>{formatDate(day.date)}</span>
