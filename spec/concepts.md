@@ -97,8 +97,9 @@ it ([timeline.md](features/timeline.md), "Groups").
   that left since. Its span runs from the earliest recorded stop to the latest, wherever
   their times move, and every log in that span is a stop too: a log that comes to lie inside it
   joins. So a group is always one run of logs in time order, with nothing of its own between them.
-- A recorded stop leaves only by the user's hand: removed from the group, deleted, merged away, or
-  given a time with another log between it and the other stops. A log that joined by lying in the
+- A recorded stop leaves when the user removes it from the group, deletes it, merges it away or
+  gives it a time with another log between it and the other stops, or when an import or a clock
+  correction removes its log. A log that joined by lying in the
   span leaves when it no longer does. Where spans would overlap,
   [timeline.md](features/timeline.md), "When stops change", decides.
 - Has at least two stops. A group left with fewer goes away; its stops stay, ungrouped.

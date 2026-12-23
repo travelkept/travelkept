@@ -39,7 +39,8 @@ Two devices can edit the same trip while apart. The rule is **last edit wins, pe
   copy with the later change replaces the other.
 - Deletions win over edits made before the deletion and lose to edits made after it.
 - A group ([concepts.md](../concepts.md), "Group") is an item like a log, with its own change
-  time: its name and its stops change when the user changes the group, and ungrouping deletes it.
+  time: its name and its recorded stops change when the user changes the group or a recorded stop
+  leaves ([timeline.md](timeline.md), "When stops change"), and ungrouping deletes it.
   A log joining a group's span changes neither the log nor the group, so an import on one device
   never overrides a rename on another, and dropping a group whose recorded stops are gone
   ([trip-format.md](../trip-format.md), "trip.json") is not an edit either. Groups that two devices made over the same logs are kept
