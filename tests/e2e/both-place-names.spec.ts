@@ -7,8 +7,8 @@ import { unnamedPin } from "./pick-helpers";
 
 // Naming imported places from nearby points of interest:
 // - spec/features/photo-import.md, "Choosing photos" ("Naming places…" while names are looked
-//   up), "Placing photos" (the new-place bullets: one candidate within 30 m names the place;
-//   several are kept to choose from; none leaves it unnamed; offline nothing is asked; a failure
+//   up), "Placing photos" (the new-place bullets: the app names no place on its own, so
+//   candidates, one within 30 m included, are kept to choose from; none leaves it unnamed; offline nothing is asked; a failure
 //   or a service that does not answer stops the asking and is shown; only places the import made
 //   are named; an import cut short while names are looked up is kept), "After import" (the
 //   summary's lines, every new place left unnamed counting to name; the to-do list's "places with
@@ -20,8 +20,7 @@ import { unnamedPin } from "./pick-helpers";
 // What the screens are expected to offer, by role and name, so the implementation follows them:
 // - the import's progress shows a heading "Naming places…" while names are looked up, after
 //   "Placing photos…";
-// - the summary says "Named 1 new place from nearby points of interest" ("Named 2 new places
-//   …"), "1 place to name · 1 photo" ("2 places to name · 3 photos", counting every new place
+// - the summary says no "Named …" line while the app names no place on its own, "1 place to name · 1 photo" ("2 places to name · 3 photos", counting every new place
 //   left unnamed, with candidates, none, or not asked about), offline "You were offline, so new
 //   places were left unnamed", when the service was busy or did not answer the line "The
 //   place-lookup service is busy, so the app will look again for the places left to name" ("didn't
@@ -29,8 +28,8 @@ import { unnamedPin } from "./pick-helpers";
 //   look up place names: something went wrong with the map service." with its "View details";
 //   with places to name it offers "Open to-do list (N)";
 // - the to-do list has a group headed "Name places · N" (N its rows, which are places), one row (a list item) per
-//   place with no name. A row with candidates says "Several places nearby" (or, with one farther
-//   than 30 m, "A place nearby, not close enough to be sure"), with one button per candidate,
+//   place with no name. A row with candidates says "Several places nearby" (or, with a single one,
+//   "A place nearby" within 30 m and, farther than that, "A place nearby, not close enough to be sure"), with one button per candidate,
 //   nearest first, named "<name> · <Kind> · <distance> m" ("Ximen Station · Station · 18 m"), and
 //   a button "Type a name". A row without candidates says "No nearby place found", with the
 //   button "Type a name", or, while the app owes it a lookup, what looking up says of it
@@ -149,15 +148,14 @@ const savedPlaceAt = async (page: Page, spot: { lat: number; lng: number }) => (
 
 // ---- Importing: asking, naming, and what the summary says.
 
-test("one clear point of interest names the new place: on its card and pin, not on the list, and in the summary", async ({ page }) => {
+test("one clear point of interest leaves the new place unnamed and offers it, and tapping it names the place", async ({ page }) => {
   await createTrip(page);
-  await answerPoi(page, [{ ...ximen, distanceMeters: 12 }, { ...fongDa, distanceMeters: 64 }]);
+  await answerPoi(page, [{ ...ximen, distanceMeters: 8 }]);
   await importFiles(page, fixturePaths(["gps-and-zone.jpg"]));
 
-  await expect(summary(page)).toContainText("Named 1 new place from nearby points of interest");
-  await expect(summary(page)).not.toContainText("to name");
-  await expect(summary(page).getByRole("button", { name: /^Open to-do list/ })).toHaveCount(0);
-  await shot(page, "place-names-named-summary.png");
+  await expect(summary(page)).toContainText("1 place to name · 1 photo");
+  await expect(summary(page)).not.toContainText("Named");
+  await shot(page, "place-names-one-close-summary.png");
 
   // "What is sent": the place's point, from the photo, and the device's language.
   const calls = await poiCalls(page);
@@ -167,14 +165,31 @@ test("one clear point of interest names the new place: on its card and pin, not 
   expect(calls[0]?.options.language).toBe(await page.evaluate(() => navigator.language));
 
   await closeSummary(page);
+  await expect(cardAt(page, "10:00")).toContainText("25.033, 121.500");
+  await expect(cardAt(page, "10:00")).toContainText("To do");
+  await expect(unnamedPin(page)).toHaveCount(1);
+  expect((await savedPlaceAt(page, spots.A))?.name).toBeUndefined();
+  expect((await savedPlaceAt(page, spots.A))?.providerId).toBeUndefined();
+
+  await openTodo(page);
+  const row = placeRows(page).first();
+  await expect(row).toContainText("A place nearby");
+  await expect(row).not.toContainText("not close enough");
+  await expect(candidateButtons(row)).toHaveText(["Ximen Station · Station · 8 m"]);
+  await shot(page, "place-names-one-close-row.png");
+  await candidateButtons(row).click();
+
+  await expect(page.getByRole("heading", { name: /^Name places/ })).toHaveCount(0);
+  await backToTrip(page);
   await expect(cardAt(page, "10:00")).toContainText("Ximen Station");
   await expect(cardAt(page, "10:00")).not.toContainText("To do");
   await expect(pin(page, "Ximen Station")).toBeVisible();
   await expect(todoButton(page)).toHaveCount(0);
 
   // It keeps its provider identifier and the photos' point; its source stays inferred.
+  await expect.poll(async () => (await savedPlaceAt(page, spots.A))?.name).toBe("Ximen Station");
   const place = await savedPlaceAt(page, spots.A);
-  expect(place).toMatchObject({ name: "Ximen Station", providerId: "osm:N1001", source: "inferred" });
+  expect(place).toMatchObject({ providerId: "osm:N1001", source: "inferred" });
   expect(place?.candidates).toBeUndefined();
 });
 

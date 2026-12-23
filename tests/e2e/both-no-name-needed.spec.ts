@@ -644,7 +644,7 @@ test("the note's Undo puts back the lookup a place was owed, and the app asks ab
 
 // "Looking up names": "A place that comes to be owed a lookup while one runs, as the note's Undo can
 // make one, is asked about once that lookup's asks end, in the same lookup."
-test("Undo while a lookup is out: the place put back is asked about in the same lookup and named", async ({ page }) => {
+test("Undo while a lookup is out: the place put back is asked about in the same lookup and offered what was found", async ({ page }) => {
   await poiFromStart(page, { fail: busyFailure });
   await openTrip(page, shanghaiTrip({ places: { lane: { lookUp: true }, alley: { lookUp: true } } }));
   await expectAsks(page, 1);
@@ -661,9 +661,9 @@ test("Undo while a lookup is out: the place put back is asked about in the same 
   const asks = await expectAsks(page, 3);
   expect(carried(asks[1], [alley]), "the lookup's own ask").toBe(true);
   expect(carried(asks[2], [lane]), "the lane, put back meanwhile, in the same lookup").toBe(true);
-  await expect(laneRow(page)).toHaveCount(0, { timeout: 10_000 });
-  await expect(foundNote(page, "Found names for 1 place")).toBeVisible();
-  await expect.poll(async () => (await savedPlace(page, "lane"))?.name).toBe("Tianzifang");
+  await expect(laneRow(page).getByRole("button", { name: "Tianzifang · Attraction · 12 m", exact: true })).toBeVisible({ timeout: 10_000 });
+  await expect.poll(async () => (await savedPlace(page, "lane"))?.candidates).toEqual([tianzifang]);
+  expect((await savedPlace(page, "lane"))?.name).toBeUndefined();
   expect((await savedPlace(page, "lane"))?.noNameNeeded).toBeUndefined();
 });
 

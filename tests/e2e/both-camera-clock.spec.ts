@@ -172,13 +172,9 @@ test("keeps the camera each photo's metadata names", async ({ page }) => {
 
 // "After import": the list opens for "a camera whose clock may be wrong that was not on the list before it".
 test("the summary opens the list for a camera newly on it, and not again for one already there", async ({ page }) => {
-  await openEditTrip(page, clockTrip);
-  // Every place the imports make is named, so only the camera is left to do.
-  await page.evaluate(() => {
-    const fake = (window as unknown as { pointsOfInterest?: { answer(c: unknown[]): void } }).pointsOfInterest;
-    if (!fake) throw new Error("No fake points of interest on window.pointsOfInterest");
-    fake.answer([{ name: "Taipei corner", tag: "amenity=cafe", distanceMeters: 8, providerId: "osm:N1" }]);
-  });
+  // Every spot the imports use already has a named place, spot A too, so only the camera is left to do.
+  const station = { id: "station", lat: spots.A.lat, lng: spots.A.lng, name: "Ximen Station", source: "search" };
+  await openEditTrip(page, { ...clockTrip, places: [...clockTrip.places, station] });
   await importFiles(page, fixturePaths(phoneFiles));
   await expect(openListButton(page)).toHaveCount(0);
   await closeSummary(page);
