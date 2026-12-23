@@ -268,14 +268,17 @@ export class Plan {
    * are put in time order, so a photo this import has just put into a log carries the next visit
    * into it too. A log whose time the user set never takes one. When two logs qualify the one
    * nearest in time takes the visit, the earlier on a tie: logs are never merged with each other.
+   * `standIns` are photos of the trip given a point for this pass only, as location history gives
+   * them: they vouch as photos with coordinates would, so a visit joins the log an earlier one of
+   * them just started.
    */
-  joinableLog(visit: Shot[], placeId: PlaceId, stops: Stops): LogId | undefined {
+  joinableLog(visit: Shot[], placeId: PlaceId, stops: Stops, standIns: readonly Shot[] = []): LogId | undefined {
     const [first, last] = [visit[0], visit.at(-1)];
     if (!first || !last) return undefined;
     const start = first.time.instant;
     const end = last.time.instant;
     const visitDay = localDate(first.time);
-    const candidates = [...this.before.photos, ...this.added].flatMap((p) => {
+    const candidates = [...this.before.photos, ...this.added, ...standIns].flatMap((p) => {
       const logId = this.logIdOf(p);
       const log = logId && this.logById.get(logId);
       return log && log.placeId === placeId && !log.timeSetByUser && vouches(p) ? [{ p, log }] : [];

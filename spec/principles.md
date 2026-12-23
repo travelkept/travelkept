@@ -94,10 +94,34 @@ the other. Neither is a prerequisite for using the web app.
 ### Keys belong to the user
 
 The map needs no key: it is drawn from a free, key-free service by default
-([map.md](features/map.md), "Map provider"). Optional services, such as Google's place search or
-Google Drive, need API keys and OAuth credentials. These are the user's, entered in settings,
-never bundled with the app. This keeps the project free of billing risk and lets anyone host a
-copy.
+([map.md](features/map.md), "Map provider"). Services that can bill, such as Google's place
+search, need an API key. That key is the user's, entered in settings, never bundled with the app.
+This keeps the project free of billing risk and lets anyone host a copy.
+
+Signing in to Google Drive is the exception. A copy of the app bundles its own Google OAuth client
+ID, so the user gets Google's standard sign-in and consent screens and has nothing to set up.
+Why this is allowed:
+
+- **It is not a secret.** A client ID for a web page is public by design: it is in every page that
+  signs in, and Google only accepts it from the addresses its owner lists. It cannot be used to
+  read anyone's data without that person signing in and agreeing.
+- **It carries no billing.** Drive's API is free; its limits are per user, and a user's data
+  counts against their own Drive storage.
+- **It reaches only what the app needs**: the app's own hidden space in Drive, the visible files
+  the app itself made (for a shared trip), and the user's email address to show which account is
+  signed in. The app asks for nothing that lets it see the user's other files.
+- **It needs no server.** The sign-in gives the page a token that the page uses to talk to Drive
+  directly ([sync.md](features/sync.md), "Signing in"). The project still never sees user data.
+- **Anyone can still host a copy.** A fork registers its own client ID for its own address and
+  names it in its build ([platform.md](platform.md), "Hosting and keys").
+
+The same holds for the Drive API key a copy may bundle so a viewer can open a shared trip with
+no sign-in: it is restricted to Drive and to the copy's address, and reads only what the share
+link already makes public ([sync.md](features/sync.md), "Read-only sharing").
+
+Asking each user to create their own Google Cloud project and OAuth client, as before, would have
+made sync something only developers could use. Sync is how the app keeps a trip safe from a lost
+phone, so it has to be one tap away.
 
 ### The timeline is the product
 

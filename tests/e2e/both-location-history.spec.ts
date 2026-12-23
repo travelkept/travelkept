@@ -312,6 +312,43 @@ test("imports a GPX track from the trip menu, placing the photos without a place
   await shot(page, "location-history-todo-estimated.png");
 });
 
+// "Photos placed close together in place and time form a visit ... A visit joins the log already at
+// its place when the user went nowhere else in between": a walk recorded as positions puts the
+// burst's photos 80 m apart, more than a visit's step, yet within a short walk of one place, so the
+// later photo joins the log the earlier one starts rather than a second log beside it.
+test("puts the photos of a burst taken while walking into one log at one place", async ({ page }) => {
+  await fixtureTrip(page);
+  // 400 m north of spot E over 20 minutes: 15:00 is 200 m along, 15:04 is 280 m.
+  const walkEnd = { lat: spotE.lat + 400 / 111_195, lng: spotE.lng };
+  await importFromMenu(page, gpxFile(gpx([{ at: "14:50", spot: spotE }, { at: "15:10", spot: walkEnd }])));
+
+  const dialog = result(page);
+  await expect(dialog).toBeVisible({ timeout: 30_000 });
+  await expect(dialog).toContainText("2 placed from location history");
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+
+  const burst = card(page, "15:00 – 15:04");
+  await expect(burst).toHaveCount(1);
+  await expect(burst).toContainText("2 of 2 estimated");
+  await expect(card(page, "15:04")).toHaveCount(1);
+  await burst.scrollIntoViewIfNeeded();
+  await shot(page, "location-history-walk-cards.png");
+
+  // One place, one log: both photos in it.
+  const { tripJson } = await savedTrip(page);
+  const burstPhotos = tripJson.photos.filter((p) => p.time.instant === iso("15:00") || p.time.instant === iso("15:04"));
+  expect(burstPhotos.map((p) => p.estimated)).toEqual(["history", "history"]);
+  expect(new Set(burstPhotos.map((p) => p.logId)).size).toBe(1);
+
+  await openTodo(page);
+  const row = estimatedPlace(page).getByRole("listitem").filter({ hasText: "from your location history" });
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText(/2 of 2 photos placed at .+ from your location history\./);
+  await row.scrollIntoViewIfNeeded();
+  await shot(page, "location-history-walk-todo.png");
+});
+
 test("imports a Google Maps Timeline export, offering points of interest for the places made from stays", async ({ page }) => {
   await fixtureTrip(page);
   const poiBefore = (await poiCalls(page)).length;

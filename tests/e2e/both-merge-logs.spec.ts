@@ -28,6 +28,10 @@ import {
   openConfirm,
   openMergeTrip,
   photoFiles,
+  placeChoices,
+  placeGroup,
+  timeChoice,
+  timeChoices,
   placelessOnly,
   reason,
   saveOrCancelFirst,
@@ -110,8 +114,12 @@ test("merges three logs at one place into one, after showing what it will make",
   await expect(dialog).toContainText("5 photos");
   await expect(dialog).toContainText("1 estimated");
   await expect(dialog).toContainText(/Zigzag bridge\s*Lunch nearby/);
-  // One place: nothing to choose and nothing to warn of.
-  await expect(dialog.getByRole("radio")).toHaveCount(0);
+  // One place: no place to choose and nothing to warn of. The logs' times differ, so the time is
+  // asked on its own, starting on the first photo's (the rest is in both-merge-time.spec.ts).
+  await expect(placeGroup(dialog)).toHaveCount(0);
+  await expect(placeChoices(dialog)).toHaveCount(0);
+  await expect(timeChoices(dialog)).toHaveCount(3);
+  await expect(timeChoice(dialog, "10:00 · first photo")).toBeChecked();
   await expect(dialog.getByText(/^These places are .* apart$/)).toHaveCount(0);
   await shot(page, "merge-confirm.png");
 
@@ -295,8 +303,9 @@ test("merges a log with no place into the named log just before it, at that plac
   await expect(dialog).toContainText("Yu Garden");
   await expect(dialog).toContainText("09:00");
   await expect(dialog).toContainText("3 photos");
-  // One place: a log without a place is at none, so there is nothing to choose.
-  await expect(dialog.getByRole("radio")).toHaveCount(0);
+  // One place: a log without a place is at none, so there is no place to choose.
+  await expect(placeGroup(dialog)).toHaveCount(0);
+  await expect(placeChoices(dialog)).toHaveCount(0);
   await shot(page, "merge-no-place-confirm.png");
   await dialog.getByRole("button", { name: "Merge", exact: true }).click();
 

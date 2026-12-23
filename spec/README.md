@@ -26,9 +26,10 @@ implementation choices and can change without changing what the app is.
 | [`features/map.md`](features/map.md) | Pinning places, searching by name, connecting places with lines |
 | [`features/timeline.md`](features/timeline.md) | The day-by-day timeline and how it moves with the map |
 | [`features/photo-import.md`](features/photo-import.md) | Importing photos in bulk and turning their metadata into logs |
-| [`features/trips.md`](features/trips.md) | Creating a trip |
+| [`features/trips.md`](features/trips.md) | Creating, listing, renaming, deleting (Recently deleted), exporting and importing trips |
 | [`features/location-history.md`](features/location-history.md) | Placing photos from location history the user imports |
 | [`features/sync.md`](features/sync.md) | Offline-first storage and sync through Google Drive |
 | [`trip-format.md`](trip-format.md) | How a trip is kept as files, on the device, in Drive and in a shared folder |
 | [`implementation-guidelines.md`](implementation-guidelines.md) | Principles for writing and reviewing the implementation: structure, checks, and how changes are verified |
+| [`drive-spike.md`](drive-spike.md) | Findings on Google sign-in and Drive's app space, ahead of building sync |
 | [`open-questions.md`](open-questions.md) | Assumptions still to verify and decisions still to make |

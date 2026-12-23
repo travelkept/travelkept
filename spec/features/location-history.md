@@ -120,7 +120,9 @@ photos imported later can be placed from it (the user's decision, December 2026)
   already placed from it stay where they are. It waits while the trip has work running. A forget
   that fails says so, with the full error a click away, and the part stays kept.
 - **Deleting the trip** removes its kept part first, then the trip ([trips.md](trips.md),
-  "Deleting a trip"). Replacing a trip from an archive keeps the device's kept part, as it is the
+  "Deleting a trip"). With Recently deleted, the kept part goes when the trip is removed for good,
+  by "Delete now" or after 30 days, so a restored trip still has it
+  ([trip-format.md](../trip-format.md), "Deleting"). Replacing a trip from an archive keeps the device's kept part, as it is the
   same trip; "Keep both" gives the copy none.
 
 ## The result

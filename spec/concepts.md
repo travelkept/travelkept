@@ -8,26 +8,29 @@ and invariants, not storage format.
 ```
 Trip
  ├── Place *        a named point on the map
- └── Log *          a moment in time, in order
-      ├── place?    where it happened (optional), or a place to find
-      └── Photo *   what it looked like
+ ├── Log *          a moment in time, in order
+ │    ├── place?    where it happened (optional), or a place to find
+ │    └── Photo *   what it looked like
+ └── Group *        a name over a run of logs, one big site seen stop by stop
 ```
 
 A **Trip** is a workspace. It contains **Places** (where) and **Logs** (when). A Log may point at a
-Place. A **Photo** belongs to a Log. The **timeline** is the Trip's Logs sorted by time; the
-**map** is the Trip's Places, with lines through them in Log order.
+Place. A **Photo** belongs to a Log. A **Group** names a run of Logs one after another. The
+**timeline** is the Trip's Logs sorted by time; the **map** is the Trip's Places, with lines through
+them in Log order.
 
 ## Trip
 
 A trip is one journey and the workspace that holds it.
 
 - Has a name, an optional date range, and a home time zone.
-- Owns its places, logs and photos. Nothing is shared between trips.
+- Owns its places, logs, photos and groups. Nothing is shared between trips.
 - Is the unit of sync: each trip travels between devices as a whole
   ([sync.md](features/sync.md)). The location history kept for a trip is the one exception: it
   stays on the device it was imported on and never travels
   ([location-history.md](features/location-history.md), "What is kept").
-- Deleting a trip deletes everything in it, and the location history kept for it.
+- Deleting a trip deletes everything in it, everywhere, after 30 days in Recently deleted or at once with "Delete now"
+  ([sync.md](features/sync.md), "Deleting a trip"), and the location history kept for it.
 
 The time zone is the default for interpreting times that carry none (see "Time" below).
 
@@ -84,6 +87,28 @@ A photo is an image attached to a log.
   if the user chooses to ([photo-import.md](features/photo-import.md), "Keeping originals");
   by default it stays wherever the user keeps it, since the app is a log first.
 
+## Group
+
+A group is a run of logs that are parts of one big site, under one name: a palace seen hall by
+hall, a park walked through, a market (the user's decision, December 2026, after the Forbidden
+City became twelve logs in a row, most at unnamed points, on a trip to Beijing). The user makes
+it ([timeline.md](features/timeline.md), "Groups").
+
+- Has a name, always. It has no point and is not a place: the map draws it around the places of
+  its logs ([map.md](features/map.md), "Groups on the map"), and its logs keep their own places.
+- Records its **stops**: the logs it was made with, the chosen ones and those between, less those
+  that left since. Its span runs from the earliest recorded stop to the latest, wherever
+  their times move, and every log in that span is a stop too: a log that comes to lie inside it
+  joins. So a group is always one run of logs in time order, with nothing of its own between them.
+- A recorded stop leaves when the user removes it from the group, deletes it, merges it away or
+  gives it a time with another log between it and the other stops, or when an import or a clock
+  correction removes its log. A log that joined by lying in the
+  span leaves when it no longer does. Where spans would overlap,
+  [timeline.md](features/timeline.md), "When stops change", decides.
+- Has at least two stops. A group left with fewer goes away; its stops stay, ungrouped.
+- A log is a stop of at most one group. Groups do not hold groups.
+- Grouping changes no log, place or photo, and ungrouping changes none back.
+
 ## Time
 
 Times are the backbone of the timeline, and the messiest input the app receives.
@@ -104,12 +129,15 @@ Times are the backbone of the timeline, and the messiest input the app receives.
 - A log points at zero or one place; a photo belongs to exactly one log. A log has a place or a
   place to find, never both: giving it a place drops its place to find.
 - A place or log belongs to exactly one trip.
+- A group's stops are the logs in its span, spans kept apart as
+  [timeline.md](features/timeline.md), "When stops change", says; a group shows with at least two
+  stops, and a log is a stop of at most one group.
 - Any value the app inferred (place from coordinates, time zone, day) can be changed by the user
   and, once changed, is never re-inferred. A log records that the user set its time, set or
   confirmed its place, or moved its photos, so no later import or regrouping undoes it; a log the
   user gave a description or a title is theirs too, and no import takes its photos.
 - Logs already in a trip are never merged on their own; the user merges logs one after another
-  by hand, choosing which place the merged log keeps when they were at more than one, and the merged log counts as one whose photos the user moved
+  by hand, choosing which place the merged log keeps when they were at more than one and which time it keeps, and the merged log counts as one whose photos the user moved
   ([timeline.md](features/timeline.md), "Merging logs").
 - Logs and photos leave a trip only when the user merges or deletes logs, after a confirmation, or
   removes photos in a log's edit form and saves ([timeline.md](features/timeline.md), "Deleting

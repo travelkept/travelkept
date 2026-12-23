@@ -56,9 +56,9 @@ export function DeleteConfirm({ question, photos, saving, working, onDelete, onC
 
 /**
  * The confirmation that shows the log the merge will make: its place, day and time, its photos and
- * its description. Cancel waits while the save runs.
+ * its description, after asking which place and time to keep. Cancel waits while the save runs.
  */
-export function MergeConfirm({ count, log, place, photos, choices, keep, onKeep, nameGoes, apart, saving, working, onMerge, onCancel }: {
+export function MergeConfirm({ count, log, place, photos, choices, keep, onKeep, times, time, onTime, nameGoes, apart, saving, working, onMerge, onCancel }: {
   count: number;
   log: Log;
   place: Place | undefined;
@@ -67,6 +67,10 @@ export function MergeConfirm({ count, log, place, photos, choices, keep, onKeep,
   choices: readonly { place: Place; photos: number; /** "09:30", the time of its first chosen log. */ from: string }[];
   keep: PlaceId | undefined;
   onKeep: (id: PlaceId) => void;
+  /** The times the merged log can keep, in time order; the choice shows only when there are several. */
+  times: readonly { instant: number; label: string }[];
+  time: number | undefined;
+  onTime: (instant: number) => void;
   /** The line naming the places' names a merge loses, when the place kept has none. */
   nameGoes: string | undefined;
   /** How far apart the farthest two places are, when far. */
@@ -96,6 +100,17 @@ export function MergeConfirm({ count, log, place, photos, choices, keep, onKeep,
             <label key={c.place.id} className="merge-place">
               <input type="radio" name="merge-place" checked={c.place.id === keep} onChange={() => { onKeep(c.place.id); }} />
               {`${placeName(c.place)} · ${String(c.photos)} ${plural(c.photos, "photo", "photos")} · from ${c.from}`}
+            </label>
+          ))}
+        </fieldset>
+      )}
+      {times.length > 1 && (
+        <fieldset className="merge-places" disabled={saving}>
+          <legend>Keep which time?</legend>
+          {times.map((t) => (
+            <label key={t.instant} className="merge-place">
+              <input type="radio" name="merge-time" checked={t.instant === time} onChange={() => { onTime(t.instant); }} />
+              {t.label}
             </label>
           ))}
         </fieldset>
