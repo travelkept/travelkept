@@ -96,6 +96,16 @@ When an item is settled, remove it from here and record the outcome in that spec
   can be read from the app with a Drive API key alone, with no sign-in, and that Drive's
   download limits are not hit by a handful of viewers ([sync.md](features/sync.md), "Read-only
   sharing"). Verify before the share feature is built.
+- [ ] **Drive sign-in on the web.** The token model's renewal was studied on paper
+  ([drive-spike.md](drive-spike.md), "Sign-in on the web"). Check in Chrome, Safari and an
+  installed home-screen app on Android and iOS: that `prompt: ''` with the account's email renews
+  the token in a popup that closes by itself, what `prompt: 'none'` does, that the popup returns
+  to an installed app, and that blocking third-party cookies changes nothing. Also check the
+  Drive scopes' classification and the steps to publish the consent screen
+  ([drive-spike.md](drive-spike.md), "Consent screen").
+- [ ] **The app's space in Drive.** Whether files in `appDataFolder` can be trashed, how fast a
+  trip of several thousand photos lists, and whether Drive's changes list covers the space so a
+  sync need not list everything ([drive-spike.md](drive-spike.md), "The app's space in Drive").
 - [ ] **Exact original in Safari.** The exact original mode
   ([photo-import.md](features/photo-import.md), "Keeping originals") was measured in Chrome on a
   Mac with `tools/compress-bench.html` (November 2026): 0.4 s per photo including the reduced
@@ -166,9 +176,30 @@ When an item is settled, remove it from here and record the outcome in that spec
 
 - [ ] **Merging two versions of a trip.** Importing a trip the device holds offers replace or keep
   both. Merging the two item by item belongs with sync's rules ([sync.md](features/sync.md)).
-- [ ] **Deleting a trip under sync.** A deleted trip would come back from Drive. Sync needs a
-  deletion record for a whole trip, not only for its items ([trips.md](features/trips.md),
-  "Deleting a trip").
+- [ ] **A deleted trip meeting its own copy.** Decided December 2026: deleting a trip deletes it
+  everywhere after 30 days in Recently deleted, and a deletion record keeps it from coming back
+  through sync ([sync.md](features/sync.md), "Deleting a trip"). Still open: importing an archive
+  of a trip that is in Recently deleted or was removed (suggested: offer to restore it, or import
+  it as a new trip), and an edit made on another device after the delete (suggested: the delete
+  wins and the edit is kept in the trip, so restoring shows it). Also open: how a trip in
+  Recently deleted and its deletion record are kept, on the device and in Drive
+  ([trip-format.md](trip-format.md), "Where the folders live"), and whether originals kept in a
+  local folder the user chose are deleted with the trip
+  ([photo-import.md](features/photo-import.md), "Keeping originals").
+- [ ] **Deleting while signed out.** Decided December 2026 for a device that never signed in:
+  Recently deleted on the device alone. A device that synced, signed out, deleted a trip, then
+  signs in again would carry the deletion to Drive and the other devices. Decide whether the
+  confirm says so, or the deletion stays on the device ([sync.md](features/sync.md), "Deleting a
+  trip").
+- [ ] **Signing in with another account.** After signing out, signing in with a different
+  Google account would mix the device's trips, synced with the first account, into the second's
+  Drive. Decide whether to ask, keep them apart, or sync them ([sync.md](features/sync.md),
+  "Signing in").
+- [ ] **The hourly tap on the web.** A browser-only app cannot renew Google's one-hour token
+  without a tap ([drive-spike.md](drive-spike.md), "Sign-in on the web"). The status settled in
+  December 2026 shows "Sign-in expired → Sign in again" for that, which a user would see after
+  every hour away. Suggested: a quiet "Tap to sync" state for the routine renewal, keeping "Sign-in
+  expired" for when Google refuses it ([sync.md](features/sync.md), "Sync status").
 - [ ] **Originals in an archive.** An archive of a Drive folder can hold `originals/`, which the
   device never keeps ([trip-format.md](trip-format.md), "Where the folders live"). Whether
   importing one should say they were left out.
@@ -388,7 +419,11 @@ When an item is settled, remove it from here and record the outcome in that spec
   ([photo-import.md](features/photo-import.md), "Placing photos"). Tune it on a real trip.
 - [ ] **Drive sign-in in the app.** Google blocks sign-in inside an embedded web view, so sync
   in the Android app needs a native sign-in, handed to the page. Until then the app has no sync
-  ([platform.md](platform.md), "The Android app"; [sync.md](features/sync.md)).
+  ([platform.md](platform.md), "The Android app"; [sync.md](features/sync.md)). Suggested, from
+  [drive-spike.md](drive-spike.md), "Sign-in in the Android app": Android's own Google
+  authorization in the app, its token handed to the page through a third bridge capability. It
+  renews with no tap, needs an Android OAuth client tied to the release key, and leaves phones
+  without Google Play services without sync in the app.
 - [ ] **First open offline.** The Android app opened for the first time with no network shows the
   system's own error page, since nothing is kept yet. Decide whether to show something better
   ([platform.md](platform.md), "The Android app").
