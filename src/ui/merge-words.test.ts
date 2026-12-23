@@ -1,7 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import type { LogId, Place, PlaceId, TripId } from "../domain";
-import { apartWords, mergeReason, namesGoWords } from "./merge-words";
+import { instantFromWallClock, type LocalTime, type LogId, type Place, type PlaceId, type TripId } from "../domain";
+import { apartWords, mergeReason, namesGoWords, timeChoiceWords } from "./merge-words";
 
 // spec/features/timeline.md, "Merging logs", "What can be merged": the line says why the merge waits.
 
@@ -127,5 +127,53 @@ describe("namesGoWords", () => {
     const third = place("yu", "Yu Garden");
     expect(namesGoWords([spot, tower, bund, third], spot, [spot])).toBe("The names Shanghai Tower, The Bund and Yu Garden go with their places");
     expect(namesGoWords([spot, tower, bund], spot, [spot])).toBe("The names Shanghai Tower and The Bund go with their places");
+  });
+});
+
+// "Confirming", the choice of time: "Each choice reads as its time, with its day ('Tue 15 Dec ·
+// 18:00') when the times offered are not all on one day, then where it comes from: 'set by you' for
+// a time the user set on a chosen log (also when it is the earliest photo's), 'first photo' for the
+// earliest photo's, otherwise the title of the log whose time it is ('15:10 · Wangfujing')."
+describe("timeChoiceWords", () => {
+  const beijing = { kind: "offset", minutes: 480 } as const;
+  const at = (hour: number, minute: number, day = 15): LocalTime => ({
+    instant: instantFromWallClock({ year: 2026, month: 12, day, hour, minute, second: 0 }, beijing),
+    zone: beijing,
+    zoneSource: "metadata",
+  });
+  const choice = (time: LocalTime, setByUser: boolean, firstPhoto: boolean) => ({ time, setByUser, firstPhoto });
+
+  it("says a time the user set is set by you", () => {
+    expect(timeChoiceWords(choice(at(18, 0), true, false), false, "Quanjude")).toBe("18:00 · set by you");
+  });
+
+  it("says the earliest photo's time is the first photo's", () => {
+    expect(timeChoiceWords(choice(at(14, 2), false, true), false, "Forbidden City")).toBe("14:02 · first photo");
+  });
+
+  it("names the log whose time it is otherwise", () => {
+    expect(timeChoiceWords(choice(at(15, 10), false, false), false, "Wangfujing")).toBe("15:10 · Wangfujing");
+  });
+
+  it("says set by you when the time the user set is also the first photo's", () => {
+    expect(timeChoiceWords(choice(at(14, 2), true, true), false, "Forbidden City")).toBe("14:02 · set by you");
+  });
+
+  it("puts the day first when the times offered are not all on one day", () => {
+    expect(timeChoiceWords(choice(at(18, 0), true, false), true, "Quanjude")).toBe("Tue 15 Dec · 18:00 · set by you");
+    expect(timeChoiceWords(choice(at(18, 5), false, true), true, "Quanjude")).toBe("Tue 15 Dec · 18:05 · first photo");
+    expect(timeChoiceWords(choice(at(10, 0, 16), false, false), true, "Nanluoguxiang")).toBe("Wed 16 Dec · 10:00 · Nanluoguxiang");
+  });
+
+  it("reads the time and day on the clock of the time's own zone", () => {
+    // 23:30 in Beijing is already the next day in Tokyo.
+    const tokyo = { kind: "offset", minutes: 540 } as const;
+    const late = { ...at(23, 30), zone: tokyo };
+    expect(timeChoiceWords(choice(late, false, false), true, "Bar")).toBe("Wed 16 Dec · 00:30 · Bar");
+    expect(timeChoiceWords(choice(at(23, 30), false, false), true, "Bar")).toBe("Tue 15 Dec · 23:30 · Bar");
+  });
+
+  it("pads the hour to two digits", () => {
+    expect(timeChoiceWords(choice(at(9, 5), false, false), false, "Hutong")).toBe("09:05 · Hutong");
   });
 });

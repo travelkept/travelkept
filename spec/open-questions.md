@@ -141,6 +141,13 @@ When an item is settled, remove it from here and record the outcome in that spec
   has it, or following the device's language. It would change the one choice of language the
   app makes for labels and lookups together. Names already saved on places stay as they are.
 
+- [ ] **Suggesting a group.** After an import, the app could say "These 12 stops are inside
+  故宫博物院. Group them?" when its stops' places lie inside one big site
+  ([timeline.md](features/timeline.md), "Groups"). Not built (the user's decision, December 2026):
+  the points-of-interest services often return the shops and halls inside a big site but not the
+  site itself, so the suggestion would rarely come. Decide once a service is found that answers
+  "what large area is this point inside".
+
 - [ ] **Photon's answers crowded out.** Photon gives at most 20 things for a point, and the
   street furniture and small amenities left out of candidates ([map.md](features/map.md), "Points
   of interest need no key") are dropped only after it answers, so on a street dense with them a
@@ -190,7 +197,7 @@ When an item is settled, remove it from here and record the outcome in that spec
   what another app shares) helps.
 - [ ] **More of merging logs.** Decided December 2026: only logs one after another, each with
   photos and at least one with a place, are merged, after a confirmation, at one place the user
-  chooses when they were at more than one; a log without a place joins at that place
+  chooses when they were at more than one, at a time the user chooses among the chosen logs' times and the first photo's; a log without a place joins at that place
   ([timeline.md](features/timeline.md), "Merging logs"). Still open: merging a log written by hand
   or one with a place to find into another; an undo for a merge, beyond moving its photos back; and sync: the
   merged-away logs are deleted, so an edit made to one on another device after the merge brings it

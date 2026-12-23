@@ -1,6 +1,7 @@
 import type { TripContents } from "./import";
 import { distanceMeters } from "./distance";
 import type { Log, LogId, Photo, Place, PlaceId, TodoReason } from "./model";
+import type { LocalTime } from "./time";
 import { timeline } from "./timeline";
 
 // Merging logs by hand (spec/features/timeline.md, "Merging logs").
@@ -83,12 +84,67 @@ export function mergeSpread(contents: TripContents, ids: readonly LogId[]): numb
   return farthest;
 }
 
+/** A time the merged log can keep. */
+export interface MergeTime {
+  time: LocalTime;
+  /** A chosen log's user set this time. */
+  setByUser: boolean;
+  /** It is the earliest photo's time of all the chosen logs. */
+  firstPhoto: boolean;
+  /** The chosen logs whose time this is, the one it is offered as first; empty when only the first photo has it. */
+  logs: LogId[];
+}
+
+/** The earliest photo of all the logs; of equal ones, the first log's in the order given. */
+function earliestPhoto(contents: TripContents, logs: readonly Log[]): Photo | undefined {
+  let found: Photo | undefined;
+  for (const l of logs) {
+    for (const p of contents.photos) {
+      if (p.logId === l.id && (!found || p.time.instant < found.time.instant)) found = p;
+    }
+  }
+  return found;
+}
+
+const setByItsUser = (log: Log) => log.timeSetByUser === true;
+
+/**
+ * The times the merged log can keep, in time order, each instant once: every chosen log's time and
+ * the earliest photo's (spec/features/timeline.md, "Merging logs", "Confirming"). Throws as
+ * `mergePlaces` does.
+ */
+export function mergeTimes(contents: TripContents, ids: readonly LogId[]): MergeTime[] {
+  const { chosen } = inTimelineOrder(contents, ids);
+  const photo = earliestPhoto(contents, chosen);
+  if (!photo) return [];
+  const userFirst = [...chosen].sort((a, b) => Number(setByItsUser(b)) - Number(setByItsUser(a)));
+  // Equal instants are offered as the first of these, which settles the zone and title shown: a time
+  // the user set, then the earliest photo's, then a log's.
+  const candidates = [...userFirst.filter(setByItsUser).map((l) => l.time), photo.time, ...userFirst.map((l) => l.time)];
+  return candidates
+    .filter((time, i) => candidates.findIndex((other) => other.instant === time.instant) === i)
+    .sort((a, b) => a.instant - b.instant)
+    .map((time) => {
+      const at = userFirst.filter((l) => l.time.instant === time.instant);
+      return { time, setByUser: at.some(setByItsUser), firstPhoto: time.instant === photo.time.instant, logs: at.map((l) => l.id) };
+    });
+}
+
+/** The instant the merged log keeps without a choice: the earliest time the user set, else the first photo's. */
+export function mergeDefaultTime(contents: TripContents, ids: readonly LogId[]): number {
+  const { chosen } = inTimelineOrder(contents, ids);
+  const time = chosen.find(setByItsUser)?.time ?? earliestPhoto(contents, chosen)?.time;
+  if (!time) throw new Error("No logs to merge");
+  return time.instant;
+}
+
 /**
  * The trip with the chosen logs made one: the earliest chosen log, kept, holding every photo, at
- * the place `keep` (the first of `mergePlaces` when not given), as in spec/features/timeline.md,
- * "The merged log". Throws unless the choice can be merged and `keep` is one of its places.
+ * the place `keep` (the first of `mergePlaces` when not given) and the time `time` (an instant of
+ * `mergeTimes`; `mergeDefaultTime` when not given), as in spec/features/timeline.md, "The merged
+ * log". Throws unless the choice can be merged and `keep` and `time` are among what it offers.
  */
-export function mergeLogs(contents: TripContents, ids: readonly LogId[], keep?: PlaceId): { contents: TripContents; log: Log } {
+export function mergeLogs(contents: TripContents, ids: readonly LogId[], keep?: PlaceId, time?: number): { contents: TripContents; log: Log } {
   if (mergeCheck(contents, ids).kind !== "ok") throw new Error("These logs cannot be merged");
   const { chosen } = inTimelineOrder(contents, ids);
   const [earliest, ...others] = chosen;
@@ -96,30 +152,38 @@ export function mergeLogs(contents: TripContents, ids: readonly LogId[], keep?: 
   const offered = mergePlaces(contents, ids);
   const placeId = keep ?? offered[0]?.place.id;
   if (placeId === undefined || !offered.some((x) => x.place.id === placeId)) throw new Error("That place is not one of the chosen logs' places");
-  const userSet = chosen.find((l) => l.timeSetByUser === true);
+  const instant = time ?? mergeDefaultTime(contents, ids);
+  const kept = mergeTimes(contents, ids).find((t) => t.time.instant === instant);
+  if (!kept) throw new Error("That time is not one of the chosen logs' times");
+  // Only the first photo's time can keep following the photos; any other the user picked over it.
+  const setByUser = kept.setByUser || !kept.firstPhoto;
 
   const title = chosen.find((l) => l.title !== undefined)?.title;
   const description = chosen.map((l) => l.description ?? "").filter((d) => d !== "").join("\n\n");
-  // A time the user set is not doubted, and the earliest log's doubt is the merged time's; a later
-  // log's doubt was about its own time, which is gone.
+  // A time the user set is not doubted. A time following the first photo is doubted as the log
+  // holding that photo was; a log whose time was the user's says nothing about the photo's, so the
+  // photo's own source does. The other logs' doubts were about times that are gone.
+  const photo = earliestPhoto(contents, chosen);
+  const holder = chosen.find((l) => l.id === photo?.logId);
+  const doubted = !setByUser && (holder?.timeSetByUser === true ? photo?.timeSource === "file" : holder?.todo?.includes("time-from-file") === true);
   const todo: TodoReason[] = [];
   for (const reason of chosen.flatMap((l) => l.todo ?? [])) {
     // The merged log has a place, so a "no place" reason leaves the to-do list with it.
     if (reason === "time-from-file" || reason === "no-place") continue;
     if (!todo.includes(reason)) todo.push(reason);
   }
-  if (userSet === undefined && earliest.todo?.includes("time-from-file")) todo.unshift("time-from-file");
+  if (doubted) todo.unshift("time-from-file");
 
   const log: Log = {
     id: earliest.id,
     tripId: earliest.tripId,
     createdAt: earliest.createdAt,
     placeId,
-    time: (userSet ?? earliest).time,
+    time: kept.time,
     ...(title !== undefined ? { title } : {}),
     ...(description !== "" ? { description } : {}),
     ...(todo.length > 0 ? { todo } : {}),
-    ...(userSet ? { timeSetByUser: true as const } : {}),
+    ...(setByUser ? { timeSetByUser: true as const } : {}),
     ...(offered.length > 1 || chosen.some((l) => l.placeSetByUser === true || l.placeId === undefined) ? { placeSetByUser: true as const } : {}),
     photosSetByUser: true,
   };

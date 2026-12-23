@@ -566,6 +566,21 @@ offered everywhere.
       its place, and, for a place marked so, a way back ("In the edit form").
     - The read-only view and the demo do not offer it, and it waits while the trip has work
       running, as the row's other buttons do.
+  - **Stops of a group** (the user's decision, December 2026, from a prototype, after the
+    Forbidden City left nine rows of unnamed points that were all parts of one site). Rows whose
+    place's logs counting for it are all stops of one group ([timeline.md](timeline.md),
+    "Groups"), when there are two or more such rows, show as one row in their place, where the
+    first of them would be: "故宫博物院: 9 unnamed stops", counting those logs, its tiles holding
+    the photos of all of them in time order, its photo viewer titled with the group's name, and its
+    words showing the first of them in the trip. It offers "Fine as is" and "Name them". "Fine as
+    is" says "No name needed" for every place of the row at once, with one note "Removed from to
+    do" whose "Undo" puts them all back, as for one place. "Name them" shows the usual rows in its
+    place, each with its own state and buttons, lookups included; they stay shown while the list is
+    open. A place with a counting log outside the group keeps its own row. The heading of "Name
+    places" still counts places, and the to-do counts are unchanged. Ungrouping, or removing
+    stops, brings the rows back, since the row is worked out from the groups each time. The list's
+    other reasons ("Estimated place", "No place" and the rest) are not collapsed. The read-only
+    view and the demo show the usual rows.
   - "Type a name" opens, in the list's place, the edit form of the row's first visit, where the "To do" box's own "Type a
     name", or the place's Rename when the log has a title of its own, names it ([timeline.md](timeline.md), "Editing a log").
   - **In the edit form** (the user's decision, December 2026, from a prototype). The edit form of
