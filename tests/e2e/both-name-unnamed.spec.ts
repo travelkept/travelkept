@@ -2,11 +2,11 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { preview } from "./add-place-helpers";
 import { logById, storeTrip, type StoredTripJson } from "./card-helpers";
 import {
-  backToTrip, editButton, formTodoBox, nameInBox, namesHint, editTrip, noPlace, onPhone, openEditTrip, openTodo, pickBar, pickPoint, renameTo, saved, todoButton, todoHeading,
+  backToTrip, editButton, formTodoBox, nameInBox, namesHint, editTrip, noPlace, onPhone, openEditTrip, openTodo, pickBar, pickPoint, pickPointAt, renameTo, saved, todoButton, todoHeading,
 } from "./edit-helpers";
 import { createTrip, expectAddingWaits, fixturePaths, importFiles, savedTrip } from "./import-helpers";
 import { bareMapPoint, centre, goOffline, mapArea } from "./map-helpers";
-import { dragBy, tapAt } from "./pick-helpers";
+import { dragBy } from "./pick-helpers";
 
 // Every place with no name on the to-do list, and naming places with an assistant:
 // - spec/features/photo-import.md, "Placing photos" (with no candidates the place is on the list;
@@ -383,8 +383,7 @@ test("giving a row with no place a point picked on the map moves it to 'Name pla
   await expect(pickPoint(page)).toBeVisible({ timeout: 15_000 });
   await pickPoint(page).click();
   await expect(pickBar(page)).toBeVisible();
-  await tapAt(page, await bareMapPoint(page));
-  await expect(pickBar(page)).toHaveCount(0);
+  await pickPointAt(page, await bareMapPoint(page));
 
   await expect(todoHeading(page)).toBeVisible();
   await expect(noPlace(page).getByRole("listitem")).toHaveCount(1);

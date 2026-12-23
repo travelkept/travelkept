@@ -410,9 +410,12 @@ offered everywhere.
   choice never undoes an earlier decision ([concepts.md](../concepts.md), "Invariants").
   Regrouping only chains again; it estimates nothing. Each row has "Give it a place", which offers
   the trip's places that have a log, nearest in time first, and "Pick a point on the map", picked as
-  in "Add a place" ([map.md](map.md), "Adding a place on the map"); on a phone the list hides while
-  the point is picked. Choosing saves at once: the log is at that place, its "no place" reason
-  clears, and it vouches for the place at its own time in later imports. A picked point is a new
+  in "Add a place" ([map.md](map.md), "Adding a place on the map"), the pin showing the tapped point
+  until "Use this point" ([map.md](map.md), "Picking a point"); on a phone the list hides while
+  the point is picked. Choosing a place offered, or "Use this point" or "Use this place" after a tap, saves at once: the log is at that place, its "no place" reason
+  clears, and it vouches for the place at its own time in later imports. A picked point within a few
+  meters of one of the trip's places that has a log is that place, as in the edit form's Move
+  ([timeline.md](timeline.md), "Editing a log"); any other picked point is a new
   place with no name, so its row moves to "Name places" ("No nearby place found"), and the to-do
   count stays the same until it is named; a log with its own title leaves the list instead, as it
   needs no place named ("Name places").

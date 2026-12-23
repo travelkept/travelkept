@@ -1,12 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
 import { logById } from "./card-helpers";
 import {
-  backToTrip, choice, chooser, editTrip, estimatedPlace, expectButtonsOnOwnLine, gapControl, noPlace, onPhone, openEditTrip, openTodo, pickBar, pickPoint, save, saveButton, saved, savedLog, savedPhoto, shot,
+  backToTrip, choice, chooser, editTrip, estimatedPlace, expectButtonsOnOwnLine, gapControl, noPlace, onPhone, openEditTrip, openTodo, pickBar, pickPoint, pickPointAt, save, saveButton, saved, savedLog, savedPhoto, shot,
   surface, timeField, timeMayBeWrong, todoButton, todoHeading, withLogs,
 } from "./edit-helpers";
 import { chooseImport, createTrip, createTripAndImport, fixturePaths, holdReads, imported, importFiles, installReadGate, releaseReads } from "./import-helpers";
 import { bareMapPoint } from "./map-helpers";
-import { tapAt } from "./pick-helpers";
 
 // Dealing with the to-do list: spec/features/photo-import.md, "Dealing with the to-do list" (the
 // gap, "Give it a place", "Time is right", "Edit time", "Estimated place", "Confirm <place>"),
@@ -96,8 +95,7 @@ test("'Give it a place' with a point picked on the map makes a new place there, 
   // On a phone the list hides while the point is picked.
   if (onPhone()) await expect(todoHeading(page)).toBeHidden();
 
-  await tapAt(page, await bareMapPoint(page));
-  await expect(pickBar(page)).toHaveCount(0);
+  await pickPointAt(page, await bareMapPoint(page));
   await expect(todoHeading(page)).toBeVisible();
   await expect(rows(noPlace(page))).toHaveCount(1);
   await expect.poll(async () => (await saved(page)).places.length).toBe(editTrip.places.length + 1);

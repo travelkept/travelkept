@@ -3,6 +3,9 @@ import { localDate, wallClockAt, type LocalDate, type LocalTime, type Zone } fro
 const DAY = 86_400_000;
 const dateFormat = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 
+/** A point picked or pasted, to six decimals at most. */
+export const coordinatesText = (lat: number, lng: number) => `${String(Number(lat.toFixed(6)))}, ${String(Number(lng.toFixed(6)))}`;
+
 /** "Thu 22 Oct" for a calendar date, optionally moved by a number of days. */
 export function formatDate(date: LocalDate, shiftDays = 0): string {
   return dateFormat.format(new Date(Date.parse(date) + shiftDays * DAY)).replace(",", "");

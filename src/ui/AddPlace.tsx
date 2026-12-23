@@ -5,7 +5,7 @@ import {
 } from "../domain";
 import type { PlaceResult, PlaceSearch, ReverseGeocoder } from "../providers";
 import { ErrorDetails, ErrorNotice, errorReport, type ErrorReport } from "./ErrorNotice";
-import { formatZone, plural } from "./format";
+import { coordinatesText, formatZone, plural } from "./format";
 import { placeName } from "./log-parts";
 import type { LatLng, Picked } from "./map-parts";
 import { placeZone } from "./place-zone";
@@ -101,8 +101,6 @@ type Nearby =
   | { for: string; kind: "asking" }
   | { for: string; kind: "found"; result: PlaceResult }
   | { for: string; kind: "failed"; report: ErrorReport };
-
-const coordinatesText = (lat: number, lng: number) => `${String(Number(lat.toFixed(6)))}, ${String(Number(lng.toFixed(6)))}`;
 
 const isAbort = (e: unknown) => e instanceof Error && e.name === "AbortError";
 
@@ -457,8 +455,9 @@ function Confirm({ chosen, contents, controls, panel, services, onAdd, onMove, o
   // The preview, which can be dragged until the place is being saved (spec/features/map.md, "Moving the preview").
   const { setPreview } = controls;
   useEffect(() => {
-    setPreview({ lat: candidate.lat, lng: candidate.lng, clearOf: panel.current, onMove: saving ? undefined : onMove });
-  }, [candidate.lat, candidate.lng, saving]);
+    // A tap moves only a point that is the user's own, picked or dragged (spec/features/map.md, "Picking a point").
+    setPreview({ lat: candidate.lat, lng: candidate.lng, clearOf: panel.current, onMove: saving ? undefined : onMove, tapMoves: chosen.lookUp });
+  }, [candidate.lat, candidate.lng, chosen.lookUp, saving]);
   // The preview goes with the confirm step, so Back forgets it, a moved point too.
   useEffect(() => () => { setPreview(undefined); }, [setPreview]);
 

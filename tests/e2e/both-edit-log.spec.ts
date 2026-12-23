@@ -4,12 +4,12 @@ import { logById, storeTrip, type StoredTripJson } from "./card-helpers";
 import { dragEvent, dragOver, dropOverlay, filesToDrop } from "./drop-helpers";
 import {
   cancelButton, choice, choices, chooser, dateField, descriptionField, editButton, editTrip, firstPhotoTime, followsHint, isMarkedCurrent, onPhone, openEdit, openEditTrip,
-  pickBar, pickCancel, pickPoint, photoToggle, photoToggles, formPlace, placeButton, renameButton, renameHint, renameInForm, renameInput, okButton, save, saveButton, saved, savedLog, savedPhoto, setHint, shot, surface,
+  pickBar, pickCancel, pickPoint, pickPointAt, pickingBar, useThisPlace, photoToggle, photoToggles, formPlace, placeButton, renameButton, renameHint, renameInForm, renameInput, okButton, save, saveButton, saved, savedLog, savedPhoto, setHint, shot, surface,
   timeField, todoButton, utc, withLogs, moveButton, moveDialog, openTodo, type EditTrip,
 } from "./edit-helpers";
 import { chooseImport, expectAddingWaits, fixturePaths, holdReads, installReadGate, releaseReads } from "./import-helpers";
 import { bareMapPoint, mapArea, pin } from "./map-helpers";
-import { coordinates, mapMenuItem, openMapMenuAt, tapAt } from "./pick-helpers";
+import { coordinates, mapMenuItem, openMapMenuAt } from "./pick-helpers";
 
 // Editing a log: spec/features/timeline.md, "Editing a log", "Logs in the timeline" (a time the
 // user set), "Layout" (the form moves with its log across the breakpoint), "Read-only view";
@@ -274,8 +274,7 @@ test("a point picked on the map becomes a new place, shown by its coordinates, m
   await expect(chooser(page)).toHaveCount(0);
   await shot(page, "edit-picking.png");
 
-  await tapAt(page, await bareMapPoint(page));
-  await expect(pickBar(page)).toHaveCount(0);
+  await pickPointAt(page, await bareMapPoint(page));
   await expect(formPlace(form)).toContainText(coordinates);
   // Nothing is made until the form is saved.
   expect((await saved(page)).places).toHaveLength(editTrip.places.length);
@@ -294,7 +293,7 @@ test("a picked point can be named in the form before it is saved", async ({ page
   await openEditTrip(page);
   const form = await openEdit(page, "burst", "Note");
   await startPick(page, form);
-  await tapAt(page, await bareMapPoint(page));
+  await pickPointAt(page, await bareMapPoint(page));
   await expect(formPlace(form)).toContainText(coordinates);
 
   await renameButton(form).click();
@@ -309,14 +308,16 @@ test("a picked point can be named in the form before it is saved", async ({ page
   await expect.poll(async () => (await saved(page)).places.find((p) => p.name === "Night market")?.source).toBe("manual");
 });
 
-// map.md, "Adding a place on the map": a tap on a marker picks that place.
+// map.md, "Picking a point": a tap on a marker means that place, used once the user says so.
 test("a marker tapped while picking picks its place", async ({ page }) => {
   await openEditTrip(page);
   const form = await openEdit(page, "burst", "Note");
   await startPick(page, form);
   await pin(page, "Garden, 2 visits").click();
+  await expect(pickingBar(page)).toContainText("At Garden");
+  await useThisPlace(page).click();
 
-  await expect(pickBar(page)).toHaveCount(0);
+  await expect(pickingBar(page)).toHaveCount(0);
   await expect(formPlace(form)).toContainText("Garden");
   await save(form);
   await expect(card(page, "burst")).toContainText("Garden");
@@ -331,7 +332,7 @@ test("Cancel while picking returns to the form as it was", async ({ page }) => {
   await startPick(page, form);
   await pickCancel(page).click();
 
-  await expect(pickBar(page)).toHaveCount(0);
+  await expect(pickingBar(page)).toHaveCount(0);
   await expect(formPlace(form)).toContainText("Temple");
   await expect(descriptionField(form)).toHaveValue("Still here");
 });

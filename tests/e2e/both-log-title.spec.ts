@@ -1,13 +1,13 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { logById, mainPhoto, storeTrip, viewer, type StoredTripJson } from "./card-helpers";
 import {
-  backToTrip, choice, dateField, editTrip, moveButton, moveDialog, noPlace, onPhone, openEdit, openEditTrip, openTodo, photoToggle, pickBar, pickPoint,
+  backToTrip, choice, dateField, editTrip, moveButton, moveDialog, noPlace, onPhone, openEdit, openEditTrip, openTodo, photoToggle, pickBar, pickPoint, pickPointAt,
   formPlace, placeButton, save, saveButton, savedLog, surface, timeField, todoButton, todoHeading, type EditLog, type EditTrip,
 } from "./edit-helpers";
 import { savedTrip } from "./import-helpers";
 import { bareMapPoint, mapArea } from "./map-helpers";
 import { barCancel, checkbox, choose, expectNotChoosing, mergeTrip, openConfirm, openMergeTrip, reason, savedLog as savedMergeLog, type MergeTrip } from "./merge-helpers";
-import { coordinates, tapAt } from "./pick-helpers";
+import { coordinates } from "./pick-helpers";
 import { boxesNow } from "./layout-helpers";
 
 // A log's own title: spec/features/timeline.md, "Logs in the timeline" (a titled log shows its
@@ -230,8 +230,7 @@ test("the title's placeholder follows a place chosen or picked in the form", asy
   await expect(pickPoint(page)).toBeVisible({ timeout: 15_000 });
   await pickPoint(page).click();
   await expect(pickBar(page)).toBeVisible();
-  await tapAt(page, await bareMapPoint(page));
-  await expect(pickBar(page)).toHaveCount(0);
+  await pickPointAt(page, await bareMapPoint(page));
   await expect(formPlace(form)).toContainText(coordinates);
   const picked = /-?\d{1,2}\.\d{3}, -?\d{1,3}\.\d{3}/.exec((await formPlace(form).textContent()) ?? "")?.[0];
   expect(picked).toBeDefined();
@@ -374,8 +373,7 @@ test("a point picked for a titled log with no place takes it off the list, not t
   await expect(pickPoint(page)).toBeVisible({ timeout: 15_000 });
   await pickPoint(page).click();
   await expect(pickBar(page)).toBeVisible();
-  await tapAt(page, await bareMapPoint(page));
-  await expect(pickBar(page)).toHaveCount(0);
+  await pickPointAt(page, await bareMapPoint(page));
 
   await expect(todoHeading(page)).toBeVisible();
   await expect(noPlace(page).getByRole("listitem")).toHaveCount(1);

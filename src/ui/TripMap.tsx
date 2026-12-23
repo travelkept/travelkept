@@ -134,6 +134,14 @@ function inView(map: MapLibre, el: HTMLElement, spot: Spot, i: Insets): boolean 
   return p.x >= i.left - 1 && p.x <= el.clientWidth - i.right + 1 && p.y >= i.top - 1 && p.y <= el.clientHeight - i.bottom + 1;
 }
 
+/** How far `pin` must move down to be clear of `cover` (and a small gap), or 0 when it is clear. */
+function coveredBy(pin: Element, cover: Element | null): number {
+  if (!cover) return 0;
+  const p = pin.getBoundingClientRect(), c = cover.getBoundingClientRect();
+  const overlaps = p.left < c.right && c.left < p.right && p.top < c.bottom && c.top < p.bottom;
+  return overlaps ? c.bottom - p.top + 8 : 0;
+}
+
 /** Fits every place in view inside `padding`, a few streets around at the closest. */
 function fitPlaces(map: MapLibre, spots: Iterable<Spot>, padding: Insets) {
   const all = [...spots];
@@ -204,6 +212,8 @@ function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSe
   // What the map's own event handlers read, kept current on every render.
   const latest = useRef({ spots, route, currentPlace, onView, picking, onDrawn, preview, onHandMove, card, onCard });
   useLayoutEffect(() => { latest.current = { spots, route, currentPlace, onView, picking, onDrawn, preview, onHandMove, card, onCard }; });
+  // Where the preview was last dropped or tapped to, so the point it reports coming back is not flown to.
+  const dropped = useRef<LatLng>(undefined);
   // Which style is drawn: a point is picked only on the base map, never on the plain background
   // that stands in for it (spec/features/map.md, "Adding a place on the map").
   const [drawn, setDrawn] = useState<"base" | "plain">();
@@ -269,16 +279,22 @@ function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSe
       latest.current.onCard?.(undefined);
       framing.current = "moved";
     });
-    // Tapping the map closes a pin's card, or while picking picks the point. A tap on a pin is the
-    // pin's, not the map's.
+    // Tapping the map closes a pin's card, and moves a preview that taps move; while picking it
+    // picks the point instead. A tap on a pin, the preview's too, is the pin's, not the map's.
     m.on("click", (e) => {
       const target = e.originalEvent.target;
       if (target instanceof Element && target.closest(".marker")) return;
-      const pick = latest.current.picking;
+      const { picking: pick, preview: shown } = latest.current;
+      const { lat, lng } = e.lngLat.wrap();
       if (pick) {
-        const at = e.lngLat.wrap();
-        pick({ kind: "point", lat: at.lat, lng: at.lng });
-      } else latest.current.onCard?.(undefined);
+        pick({ kind: "point", lat, lng });
+        return;
+      }
+      latest.current.onCard?.(undefined);
+      if (shown?.tapMoves && shown.onMove) {
+        dropped.current = { lat, lng };
+        shown.onMove(dropped.current);
+      }
     });
     // A flight under way ends on the current place anyway; whether it is still in view is checked
     // once it lands.
@@ -384,8 +400,6 @@ function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSe
   // as long as there is a preview, and is moved rather than made again, so a drag of it ends where
   // it was dropped (spec/features/map.md, "Moving the preview").
   const [previewMarker, setPreviewMarker] = useState<Marker>();
-  // Where the preview was last dropped, so the point it reports coming back is not flown to.
-  const dropped = useRef<LatLng>(undefined);
   const hasPreview = preview !== undefined;
   useEffect(() => {
     const start = latest.current.preview;
@@ -423,10 +437,20 @@ function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSe
     if (!map || !el || !previewMarker || !preview) return;
     const centre = new LngLat(nearCentre(map, preview.lng), preview.lat);
     previewMarker.setLngLat(centre);
-    // The map does not move for a drag: the point is where the user put it, in view.
+    // The map does not move for a drag or a tap: the point is where the user put it, in view.
     const wasDropped = dropped.current?.lat === preview.lat && dropped.current.lng === preview.lng;
     dropped.current = undefined;
     if (wasDropped) return;
+    if (preview.still) {
+      // Except that a pin tapped just under what covers the map, which it would stand behind, is
+      // brought down just enough to show (spec/features/map.md, "Picking a point").
+      const under = coveredBy(previewMarker.getElement(), preview.clearOf);
+      if (under > 0) {
+        framing.current = "moved";
+        map.panBy([0, -under], { duration: 0 });
+      }
+      return;
+    }
     const padding = insetsClearOf(el, readInsets(el), preview.clearOf);
     if (!inView(map, el, [preview.lng, preview.lat], padding)) {
       framing.current = "moved";
@@ -435,6 +459,14 @@ function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSe
       map.flyTo({ center: centre, zoom: map.getZoom(), offset: offsetFor(padding), duration: preview.instant ? 0 : moveDuration(screens), essential: true });
     }
   }, [map, previewMarker, preview?.lat, preview?.lng]);
+
+  // Where a tap places a point, a quick second tap moves it rather than zooming the map.
+  const tapPlaces = picking !== undefined || (preview?.tapMoves === true && preview.onMove !== undefined);
+  useEffect(() => {
+    if (!map || !tapPlaces) return;
+    map.doubleClickZoom.disable();
+    return () => { map.doubleClickZoom.enable(); };
+  }, [map, tapPlaces]);
 
   useEffect(() => {
     void map?.getSource<GeoJSONSource>("route")?.setData(route);
