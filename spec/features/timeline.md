@@ -630,51 +630,69 @@ which logs are its stops, is in [concepts.md](../concepts.md), "Group".
 ### A group in the timeline
 
 - **Its card** stands where its first stop would be, one card for the whole run: the group's
-  name, its time from its first stop's time to the latest end among its stops' times ("Logs in the
-  timeline"), how many stops and photos it has ("12 stops · 20 photos"; "2 stops" without photos),
-  and a mosaic of up to four photos, the covers of stops spread from its first to its last. A group
-  without photos has no mosaic and no "All photos". On a phone the card is the size of a log's
-  card, the mosaic filling it above a strip with the name, time, counts and "Show 12 stops"; on a
-  desktop it is a card in the list like a log's, the mosaic in its photo's place.
-- **What a tap does.** The mosaic opens the photo viewer ("All photos"). "Show 12 stops" expands
-  the group. On a desktop, a click anywhere else on the card makes its first stop current, unless
-  a stop of it already is; on a phone, the strip does nothing more than the row's scrolling does.
-  A long press, or on a desktop a right click, starts choosing logs with none ticked and expands
-  the group, so its stops can be chosen; while choosing, the card has no checkbox and a tap on it
-  expands the group.
-- **Expanding.** "Show 12 stops" opens the group in the same list: its stops follow the card in
-  time order, as their own cards, marked as the group's (on a phone a bracket under the row of its
-  stops, with the group's name at its start; on a desktop the stops indented under the card, with
-  a line beside them). "Hide stops" collapses it back. Stops behave as any log's card does: on a
-  phone tapping one opens its sheet, on a desktop it is current when clicked, and each can be
-  edited, chosen and merged. Groups are collapsed when the trip opens, and which are open is kept
-  while the trip stays open, also when the width crosses between the arrangements; it is not
-  saved.
+  name and its time, from its first stop's time to the latest end among its stops' times ("Logs in
+  the timeline"), "故宫博物院 · 11:18–13:27", how many stops and photos it has ("12 stops · 20
+  photos"; "2 stops" without photos), a chevron, and a "⋯" button whose menu holds Rename and
+  Ungroup (not offered in the read-only view and the demo, where the card has no "⋯"). On a phone
+  the card is the size of a log's card, its picture a mosaic of up to four photos, the covers of
+  stops spread from its first to its last; on a desktop it is a card in the list shown like a
+  log's, with every photo of the group (see "Opening a group"). A group without photos has no
+  picture. There is no row of buttons on the card (the user's decision, December 2026, from a
+  prototype).
+- **What a tap does.** The chevron expands or collapses the group. A tap anywhere else on the
+  card opens the group ("Opening a group"). A long press, or on a desktop a right click or a held
+  mouse button, starts choosing logs with none ticked and expands the group, so its stops can be
+  chosen; while choosing, the card has no checkbox and a tap on it expands the group. Choosing
+  otherwise starts as it always does ("Choosing logs").
+- **Expanding.** The chevron is the only way to see the stops one by one. On a phone, where the
+  timeline is a row, it points right ("▸"): its stops slide out to the right of the card in the
+  same row, in time order, as their own cards, with a bracket under them carrying the group's
+  name, and the chevron, now "◂", pulls them back. On a desktop it is "▸", and "▾" while
+  expanded, with the stops indented under the card and a line beside them. Its name for assistive
+  technology is "Show 12 stops", or "Hide stops" while expanded. Stops behave as any log's card
+  does: on a phone tapping one opens its sheet, on a desktop it is current when clicked, and each
+  can be edited, chosen, merged and deleted. Groups are collapsed when the trip opens, and which
+  are open is kept while the trip stays open, also when the width crosses between the
+  arrangements; it is not saved.
+- **Opening a group** (the user's decision, December 2026, from a prototype: the whole site seen
+  at once, without opening each log). A group opens as a log does: on a phone in the usual sheet,
+  on a desktop as its card, which shows it all. It is titled with its name and its time, "故宫博物院
+  · 11:18–13:27", and holds every photo of its stops, in time order of its stops and each stop's
+  photos in its own order, shown as a log shows its photos (the one shown large with its stop's
+  title, its own time and its position, "Hall of Supreme Harmony · 11:42 · 3 / 20", and the
+  thumbnails under it). It has no edit control and no stops of its own to tap: the chevron is
+  for those. Opening it makes its first stop current, unless a stop of it already is, and the map
+  frames the places of its stops, clear of what overlaps the map, as opening a trip fits its
+  places ([map.md](map.md), "Map and timeline together"); a group none of whose stops has a place
+  moves the map no more than opening a log without a place does. The map keeps that frame, fitting it again when the map's space
+  changes, until the user moves the map or a log outside the group becomes current. On a phone the sheet closes as a log's does, and is a layer for the
+  back button as a log's sheet is ("Layout").
+- **The photo viewer.** Tapping the large photo of an open group opens the usual photo viewer
+  ("Layout") on that photo, across every photo of the group in the same order, each captioned with
+  its stop: on a phone the head shows "Hall of Supreme Harmony · 11:42 · 3 / 20"; on a desktop the
+  viewer is titled with the group's name, and the line under it names the stop, its day and date,
+  and the photo's time and position. The open group's photo follows the viewer, as a log's does;
+  the current log does not. Closing it returns to the open group on the last photo shown, with
+  focus on that photo.
+- **A stop's marker while a group is open.** Selecting on the map the marker of a place one of
+  its stops is at expands the group in the timeline and goes to that stop: the stop becomes
+  current and is in view, and on a phone the sheet shows that stop instead of the group.
 - **Across midnight.** A group sits in the day of its first stop, its time marked "+1", "+2" when
   it ends on a later date, as a card's is. Its stops stay with it when expanded, with no day
   heading between them, each on a later date marked with its date shift. A day whose only logs are
   stops of a group in an earlier day shows no heading, and is counted, as a day with no logs is
   ("Days").
-- **All photos.** The mosaic, or "All photos" on an expanded group, opens the photo viewer on
-  every photo of its stops, in time order of its stops and each stop's photos in its own order,
-  from the first. Each photo is captioned with its stop: on a phone the head shows the stop's
-  title, the photo's time and its position among the group's photos ("Hall of Supreme Harmony ·
-  11:42 · 3 / 20"); on a desktop the viewer is titled with the group's name, and the line under it
-  names the stop, its day and date, and the photo's time and position. Nothing follows the viewer:
-  the current log and each stop's card stay as they were. Gestures, keys and layers are the
-  viewer's own ("Layout"); closing it returns focus to what opened it, the mosaic or "All photos",
-  or to the group's card when that is gone from view as the width crossed.
 - **The current log.** A collapsed group's card stands for its stops. On a phone, when it is the
   card nearest the middle of the row, its first stop becomes current, unless a stop of it already
-  is. The card is marked current while any of its stops is current. The map follows the current
+  is; an expanded group's card does the same, its first stop sitting right beside it. The card is marked current while any of its stops is current. The map follows the current
   log as usual ("Following the map"). Anything that shows a stop of a collapsed group in the
   timeline expands the group first, so the stop's own card is in view: a marker selected on the
   map, a visit chosen on a pin's card, a to-do row's words, a merge or a delete leaving a stop
   current.
-- **Rename.** On an expanded group, "Rename" opens a dialog with the name field and the names to
+- **Rename.** "Rename" in the card's "⋯" menu opens a dialog with the name field and the names to
   pick from, as when making it. Save waits while the field is empty; Cancel, Escape and back
-  close it. Focus returns to "Rename".
-- **Ungroup.** On an expanded group, "Ungroup" removes the group at once, leaving its stops as
+  close it. Focus returns to the "⋯" button.
+- **Ungroup.** "Ungroup" in the card's "⋯" menu removes the group at once, leaving its stops as
   they were and in view, with focus on the first stop's card, and a note shows for a few seconds
   over the map, "Ungrouped 故宫博物院", with "Undo".
 - **Removing stops.** While choosing, when every chosen log is a stop of one group, the bar offers
@@ -690,7 +708,10 @@ which logs are its stops, is in [concepts.md](../concepts.md), "Group".
   it, and only the latest can be undone. It goes when choosing logs starts, so a stop cannot be
   grouped again before Undo. Undo waits while the trip has work running, and the note stays
   meanwhile: its few seconds count from when the work ends.
-- Group, Rename, Ungroup and "Remove from group" wait while the trip has work running.
+- Group, Rename, Ungroup and "Remove from group" wait while the trip has work running. Rename and
+  Ungroup also wait while logs are being chosen, a log is being edited or a place added. While a
+  stop's edit form is open, its group's chevron does not collapse the group and a tap on the card
+  does not open it; on a phone, an open group's sheet steps aside while logs are being chosen.
 
 ### When stops change
 
@@ -783,7 +804,7 @@ editing removed: no editing a log, no choosing logs (a long press or a right cli
 does nothing of the app's own), so no merging, deleting or grouping logs, no changing a group ("Groups"), no renaming a place, no adding places, no import, and the to-do
 list, where shown, only for reading. The demo trip is the same. A log still opens to be read on
 a phone, and on a desktop the cards and the photo viewer work as usual. Groups show as in the
-trip, and expanding them and "All photos" work as usual.
+trip, and expanding and opening them work as usual.
 Everything else, including the map following the current log, the back button on the to-do list
 and a log shown from one of its rows ("Layout"), behaves the same.
 

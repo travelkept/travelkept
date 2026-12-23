@@ -407,11 +407,13 @@ prototype).
   places do, and around them a soft shaded outline, the smallest shape that wraps the places of
   its stops with room for their markers inside, in its first stop's day's color, its name written along
   its top. Two stops at one place make a round outline.
-- **Selecting a group's marker** frames its stops' places, clear of what overlaps the map, as
-  opening a trip fits its places, so its stops and its outline show, and
-  makes its first stop current, unless one already is; the timeline scrolls to the group's card.
-  It opens no pin card. This is the one time the map zooms in for a tap: the user asked to see
-  inside.
+- **Selecting a group's marker** opens the group, as tapping its card does
+  ([timeline.md](timeline.md), "Opening a group"): its first stop becomes current, unless one
+  already is, the timeline scrolls to the group's card, and the map frames its stops' places,
+  clear of what overlaps the map, so its stops and its outline show. It opens no pin card. This
+  is the one time the map zooms in for a tap: the user asked to see inside. Selecting a stop's
+  marker while the group is open goes to that stop ([timeline.md](timeline.md), "A stop's marker
+  while a group is open").
 - **A place visited inside and outside a group.** A place with any log that is not a stop of the
   group, a stop of another group included, keeps its own marker when the group shows as one, and
   its visit count counts all its logs, as before. The group's marker stands only for places whose
