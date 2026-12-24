@@ -395,8 +395,10 @@ test("selecting the group's marker keeps a stop that is already current", async 
 // "While a stop's edit form is open or logs are being chosen, selecting the marker does nothing".
 test("selecting the group's marker does nothing while logs are being chosen", async ({ page }) => {
   await openGroupTrip(page, beijingTrip([palaceGroup]));
-  const before = await settledCentre(palaceMarker(page));
   await startChoosingAt(page, "gate");
+  // Starting to choose fits the places clear of the choosing bar (map.md, "Map and timeline
+  // together"); the marker is measured once that has settled.
+  const before = await settledCentre(palaceMarker(page));
   const wasCurrent = await palaceCard(page).getAttribute("aria-current");
   await palaceMarker(page).click();
   await page.waitForTimeout(800);

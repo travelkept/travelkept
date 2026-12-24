@@ -470,8 +470,10 @@ function LibreMap({ pins, space, segments, groups, onOpenGroup, current, follow,
   const paddedFor = useRef(space);
   useEffect(() => {
     if (paddedFor.current === space) return;
+    // The first measurement is the space the map opened with, which its first fit already used.
+    const first = paddedFor.current === "";
     paddedFor.current = space;
-    spaceChanged.current?.();
+    if (!first) spaceChanged.current?.();
   }, [space]);
 
   // Each place's pin, rendered by React into an element MapLibre moves with the map.
