@@ -94,7 +94,7 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 .pin-card.visits button { display: block; width: 100%; padding: 4px 6px; border: 0; border-radius: 6px; background: none; font-size: 12px; text-align: left; cursor: pointer; }
 .pin-card.visits button[aria-current] { background: #e8eef0; font-weight: 600; }
 
-.strip { position: absolute; left: 0; right: 0; bottom: 16px; display: flex; align-items: flex-start; gap: 14px; padding: 0 16px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; }
+.strip { position: absolute; left: 0; right: 0; bottom: 16px; display: flex; align-items: flex-start; gap: 14px; padding: 0 16px; overflow-x: auto; scrollbar-width: none; }
 .day { flex: 0 0 auto; display: flex; flex-direction: column; gap: 8px; padding-left: 10px; border-left: 1px solid #9aa7ae; }
 .day-head { display: flex; align-items: center; gap: 6px; white-space: nowrap; font-size: 12px; color: #45453f; }
 .day-head h2 { font-size: 14px; color: var(--ink); }
@@ -103,14 +103,14 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 
 /* A card keeps its size while logs are chosen, when it is a box rather than a button (which sizes
    with its border inside): a card a few pixels wider would move every card after it. */
-.card { position: relative; box-sizing: border-box; flex: 0 0 220px; height: 210px; padding: 0; scroll-snap-align: center; border: 3px solid #fff; border-radius: 14px; overflow: hidden; background: #e8e8e4 center / cover; text-align: left; cursor: pointer; }
+.card { position: relative; box-sizing: border-box; flex: 0 0 220px; height: 210px; padding: 0; border: 3px solid #fff; border-radius: 14px; overflow: hidden; background: #e8e8e4 center / cover; text-align: left; cursor: pointer; }
 .card-text { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; background: rgba(20, 24, 22, 0.62); color: #fff; }
 .card.plain .card-text { background: transparent; color: var(--ink); }
 .card-title { font-size: 15px; font-weight: 600; }
 .card-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12px; }
 /* Marks an import left on a log (spec/features/timeline.md, "Reviewing imported logs"). */
 .marks { position: absolute; top: 8px; left: 8px; display: flex; gap: 4px; }
-.mark { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 10px; font-size: 11px; font-weight: 600; }
+.mark { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; padding: 3px 8px; border-radius: 10px; font-size: 11px; font-weight: 600; }
 .mark-estimated { background: rgba(255, 255, 255, 0.92); color: #0f766e; }
 /* A photo placed by estimate, on a card's count, a thumbnail and the shown photo's tag. */
 .estimate-ring { flex-shrink: 0; fill: none; stroke: #0f766e; stroke-width: 2.5; stroke-dasharray: 3 3; }
@@ -145,7 +145,7 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 
 /* A group of logs (spec/features/timeline.md, "Groups"): on a phone a card of a log card's size,
    its mosaic above a strip of words with the menu and the chevron. */
-.group-card { position: relative; flex: 0 0 220px; height: 210px; box-sizing: content-box; display: flex; flex-direction: column; justify-content: flex-end; scroll-snap-align: center; border: 3px solid #fff; border-radius: 14px; overflow: hidden; background: var(--surface); cursor: pointer; }
+.group-card { position: relative; flex: 0 0 220px; height: 210px; box-sizing: content-box; display: flex; flex-direction: column; justify-content: flex-end; border: 3px solid #fff; border-radius: 14px; overflow: hidden; background: var(--surface); cursor: pointer; }
 .group-mosaic { flex: 1; min-height: 0; display: grid; gap: 2px; grid-template: 1fr / 1fr; }
 .group-mosaic.tiles-2 { grid-template: 1fr / 1fr 1fr; }
 .group-mosaic.tiles-3 { grid-template: 1fr 1fr / 1fr 1fr; }
@@ -201,7 +201,7 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
   .trip > .found-note { grid-area: map; bottom: 24px; }
   .trip > .undo-note.above-found { bottom: 76px; }
 
-  .strip { grid-area: strip; position: static; flex-direction: column; align-items: stretch; gap: 0; padding: 0 12px 16px; overflow-x: hidden; overflow-y: auto; scroll-snap-type: none; background: var(--surface); border-right: 1px solid #e4e4e0; }
+  .strip { grid-area: strip; position: static; flex-direction: column; align-items: stretch; gap: 0; padding: 0 12px 16px; overflow-x: hidden; overflow-y: auto; background: var(--surface); border-right: 1px solid #e4e4e0; }
   .day { gap: 6px; padding-left: 0; border-left: 0; }
   .day-head { position: sticky; top: 0; z-index: 1; height: 40px; box-sizing: border-box; padding: 0 6px; background: var(--surface); white-space: normal; }
   .cards { flex-direction: column; gap: 10px; padding-bottom: 12px; }
@@ -796,6 +796,70 @@ textarea.find-box[readonly] { font-family: ui-monospace, monospace; background: 
 /* Under the box, as quiet as its "See all to do": moving the log is not the to-do item. */
 .link-button.place-move-quiet { align-self: flex-start; margin-top: 6px; font-size: 13px; font-weight: 400; color: var(--muted); }
 
+/* A menu's segmented control, "Card size  S · M · L": its label, then its buttons side by side. */
+.trip-menu-items:has(.menu-choices) { width: 232px; }
+.menu-choices { display: flex; align-items: center; padding-left: 12px; font-size: 14px; font-weight: 500; }
+.add-menu .menu-choices span { flex: 1; font-size: 14px; color: var(--ink); white-space: nowrap; }
+.add-menu .menu-choices button { width: 44px; padding: 0; border: 1px solid var(--line); border-radius: 0; text-align: center; }
+.add-menu .menu-choices button + button { border-left: 0; }
+.add-menu .menu-choices button:first-of-type { border-radius: 8px 0 0 8px; }
+.add-menu .menu-choices button:last-of-type { border-radius: 0 8px 8px 0; }
+.add-menu .menu-choices button[aria-pressed="true"] { border-color: var(--current); background: var(--current); color: #fff; font-weight: 600; }
+
+/* The phone's card sizes (spec/features/timeline.md, "Layout", "On a phone", "Card size"). Only the
+   row has them: a desktop's list is left as it is. */
+@media (max-width: 899px) {
+  .trip { --card-w: 220px; --card-h: 210px; }
+  .trip.cards-medium { --card-w: 147px; --card-h: 140px; }
+  .trip.cards-small { --card-w: 110px; --card-h: 105px; }
+  .card { flex-basis: var(--card-w); height: var(--card-h); }
+  /* A smaller card at an end of the row would stop well short of its middle, with its neighbour
+     nearer to it, and could never be the current one by scrolling; so the ends are padded until the
+     first and last cards reach the middle (spec/features/timeline.md, "Following the map" and
+     "Card size"). The 11px is a day's line and space before its cards. Large is as it was. */
+  .trip:is(.cards-medium, .cards-small) { --row-pad: calc(50vw - var(--card-w) / 2 - 11px); }
+  .trip:is(.cards-medium, .cards-small) .strip { padding: 0 var(--row-pad); }
+  /* A sticky heading rests inside the row's padding, so it is told to go back out to where it
+     rests in a row of Large cards: the row's left edge. */
+  .trip:is(.cards-medium, .cards-small) .strip .day-head { left: calc(16px - var(--row-pad)); }
+  /* A group's card measures as a log's, border included. The space under it is the line under an
+     open group's stops, so the row, held at the bottom, does not lift its headings when one opens. */
+  .group-card { box-sizing: border-box; flex-basis: var(--card-w); height: var(--card-h); margin-bottom: 6px; }
+  /* What the map keeps clear of follows the cards' top. */
+  .trip.cards-medium .map:not(.compact) { --fit-bottom: 260px; }
+  .trip.cards-small .map:not(.compact) { --fit-bottom: 225px; }
+  /* While logs are chosen their bar floats over the map just above the cards: places stay clear of it. */
+  .trip:is(.cards-medium, .cards-small):has(> .merge-bar) .map:not(.compact) { --fit-bottom: 330px; }
+
+  /* A smaller card keeps all it shows, in smaller text. */
+  .trip:is(.cards-medium, .cards-small) .card-text { gap: 2px; padding: 5px 7px; }
+  .trip:is(.cards-medium, .cards-small) .card .card-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; font-size: 13px; }
+  .trip.cards-small .card .card-title { -webkit-line-clamp: 1; line-clamp: 1; font-size: 12px; }
+  .trip:is(.cards-medium, .cards-small) .card-meta { gap: 2px 6px; font-size: 11px; line-height: 1.25; }
+  .trip:is(.cards-medium, .cards-small) :is(.card, .group-card) :is(.no-point, .shift) { font-size: 11px; }
+  .trip:is(.cards-medium, .cards-small) .card .marks { flex-wrap: wrap; top: 4px; left: 4px; right: 4px; gap: 2px; }
+  /* At Small a long mark may take two lines rather than leave the card. */
+  .trip.cards-small .card .mark { padding: 1px 5px; font-size: 10px; white-space: normal; }
+  .trip:is(.cards-medium, .cards-small) .card.choosing .merge-check { top: 4px; left: 4px; }
+  .trip:is(.cards-medium, .cards-small) .card.choosing .marks { left: 32px; }
+
+  /* A group's name is on its own line above its "⋯" and chevron, its time under the name, since
+     beside them a narrow card would leave the words no room. */
+  .trip:is(.cards-medium, .cards-small) .group-text { flex-wrap: wrap; justify-content: space-between; gap: 0 4px; padding: 3px 4px 2px; }
+  .trip:is(.cards-medium, .cards-small) .group-words { flex-basis: 100%; gap: 0; padding: 0 3px; line-height: 1.2; }
+  .trip:is(.cards-medium, .cards-small) .group-words .card-title { align-self: stretch; min-width: 0; font-size: 13px; }
+  .trip.cards-small .group-words .card-title { font-size: 12px; }
+  .trip:is(.cards-medium, .cards-small) .group-words .card-title > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* At Medium a name has two lines, as a log's title does. */
+  .trip.cards-medium .group-words .card-title > span:first-child { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
+  .trip:is(.cards-medium, .cards-small) .group-words .card-title > .group-dot { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+  .trip:is(.cards-medium, .cards-small) .group-words .card-meta { font-size: 10px; }
+  .trip:is(.cards-medium, .cards-small) :is(.group-chevron, .group-menu .trip-menu-button) { width: 44px; height: 44px; border-radius: 22px; }
+  .trip:is(.cards-medium, .cards-small) .group-chevron { margin-left: auto; }
+  /* A narrow card would clip the group's menu, so it floats just above the row instead, over the
+     notes that float there too. */
+  .trip:is(.cards-medium, .cards-small) .group-card .add-menu.group-menu-items { position: fixed; z-index: 7; left: 50%; right: auto; bottom: calc(var(--strip-height, 240px) + 28px); transform: translateX(-50%); }
+
 /* Drawing around places (spec/features/timeline.md, "Drawing around places"). */
 .merge-line { display: flex; align-items: center; gap: 8px; }
 .merge-line p { flex: 1; min-width: 0; font-weight: 600; }
@@ -814,8 +878,7 @@ textarea.find-box[readonly] { font-family: ui-monospace, monospace; background: 
 .lasso-kept { position: absolute; inset: 0; pointer-events: none; }
 .lasso-line, .lasso-loop { stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; fill-opacity: 0.14; fill-rule: evenodd; }
 .marker.lasso-caught .pin { outline: 3px solid var(--current); outline-offset: 3px; }
-/* After a loop the first ticked card stands first: the row does not snap it to the middle. */
-.strip.loop-pinned { scroll-snap-type: none; }
+/* After a loop the first ticked card stands first in the row, a little in from its edge. */
 .strip.loop-pinned .card { scroll-margin-left: 16px; }
 .lasso-float { display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 16px; border-radius: 16px; background: rgba(255, 255, 255, 0.96); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2); }
 @media (max-width: 899px) {

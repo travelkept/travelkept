@@ -9,6 +9,7 @@ import type { KeptRead, TripStore } from "../storage";
 import { AddPlace, type AddedPlace, type AddedToFind, type PlaceServices } from "./AddPlace";
 import { CameraClocksDialog, CorrectClockDialog } from "./CameraClock";
 import { cameraRows } from "./camera-rows";
+import { useCardSize } from "./card-size-setting";
 import { deletedNote } from "./delete-words";
 import { createDropFlow } from "./drop-flow";
 import type { DroppedFiles } from "./dropped-files";
@@ -489,7 +490,8 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
     setShowTodo(true);
   };
 
-  const menu = (
+  const cardSize = useCardSize(onError);
+  const menu = ({ arrangement }: ScreenControls) => (
     <Menu
       label="Trip menu"
       icon={<MoreIcon />}
@@ -501,6 +503,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
         { label: "Camera clocks…", disabled: choosing, onChoose: () => { setClocks({ kind: "list" }); } },
         { label: "Import location history…", disabled: waiting, onChoose: () => { historyPicker.current?.click(); } },
         ...(kept ? [{ label: keptLabel(kept), onChoose: () => { setShowKept(true); } }] : []),
+        ...cardSize.items(arrangement),
         { label: "Rename trip", disabled: waiting || showTodo, onChoose: () => { setRenamingTrip(true); } },
         { label: "Export trip", onChoose: () => { void track(exportTrip()); } },
         { label: "Delete trip", disabled: busy || choosing, onChoose: () => { setConfirmDelete(true); } },
@@ -675,6 +678,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
     <>
       <TripScreen
         trip={view}
+        cardSize={cardSize.size}
         tools={tools}
         menu={menu}
         panel={panel}

@@ -12,6 +12,14 @@ export interface Box {
   inset: { top: number; right: number; bottom: number; left: number };
 }
 
+/**
+ * Whether any of the area is left inside the insets. A map passing through a height that leaves
+ * none, as it grows back from the strip above a sheet, has nothing to fit into.
+ */
+export function hasRoom({ width, height, inset }: Box): boolean {
+  return width > inset.left + inset.right && height > inset.top + inset.bottom;
+}
+
 export interface Point {
   x: number;
   y: number;

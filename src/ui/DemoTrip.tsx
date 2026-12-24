@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
 import { placesToFind, placesToName, type LogId } from "../domain";
 import { ReadOnlyCameraClocks } from "./CameraClock";
+import { useCardSize } from "./card-size-setting";
+import type { ErrorReport } from "./ErrorNotice";
 import { TodoList, todoCount } from "./TodoList";
 import { TripScreen, type ScreenControls, type TripView } from "./TripScreen";
 import { closesDialogFirst, useTodoAway } from "./use-todo-away";
@@ -12,7 +14,8 @@ import { closesDialogFirst, useTodoAway } from "./use-todo-away";
  * for a name, shown without its buttons. Its rows show their logs, and back works on the list as
  * on a stored trip (spec/features/timeline.md, "Read-only view").
  */
-export function DemoTrip({ trip }: { trip: TripView }) {
+export function DemoTrip({ trip, onError }: { trip: TripView; onError: (report: ErrorReport) => void }) {
+  const cardSize = useCardSize(onError);
   const [showTodo, setShowTodo] = useState(false);
   const toFind = useMemo(() => placesToFind(trip), [trip]);
   // The demo holds photos by log, so the places to name are worked out from those.
@@ -39,7 +42,8 @@ export function DemoTrip({ trip }: { trip: TripView }) {
   return (
     <TripScreen
       trip={trip}
-      menu={<ReadOnlyCameraClocks cameras={[]} />}
+      cardSize={cardSize.size}
+      menu={({ arrangement }: ScreenControls) => <ReadOnlyCameraClocks cameras={[]} more={cardSize.items(arrangement)} />}
       tools={todo > 0 && <button type="button" className="todo-button" onClick={openTodoList}>{`To do · ${String(todo)}`}</button>}
       layers={{ below: showTodo || away ? ["todo"] : [], above: [], close: closeLayer, onBackClosed: () => undefined }}
       panel={showTodo ? (controls: ScreenControls) => (

@@ -117,7 +117,7 @@ export function GroupCard({ view, list, current, expanded, choosing, onExpand, o
 
 /** "故宫博物院 · 11:18–13:27", on the card and on the open group. */
 export function GroupTitle({ view }: { view: GroupView }) {
-  return <><span>{view.group.name}</span>{" · "}<span className="group-time">{view.time}</span></>;
+  return <><span>{view.group.name}</span><span className="group-dot">{" · "}</span><span className="group-time">{view.time}</span></>;
 }
 
 /** A desktop's card holds every photo of the group, shown as a log's card shows its own. */
