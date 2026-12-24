@@ -406,18 +406,25 @@ describe("placeFromHistory: places and logs", () => {
   });
 
   // A walk recorded as positions, as a phone records one: photos a minute apart get points more
-  // than a visit's step apart but within a short walk of one another, so they are two visits at
-  // one place, and the later joins the log the earlier just started.
-  it("puts photos placed a minute apart while walking at one place into one log", () => {
+  // than a visit's step apart but within a short walk of one another. Placed while moving, each
+  // visit keeps its own point, and a place made from a point while moving is never one another
+  // visit placed while moving goes to
+  // (location-history.md, "What the app does": "A photo placed from a point while moving ... keeps
+  // its own point"; this test once expected one log at one place, before that decision).
+  it("puts photos placed a minute apart while walking, more than a visit's step apart, at places of their own in two logs", () => {
     const walk = (meters: number) => ({ lat: shrine.lat + meters / 111_195, lng: shrine.lng });
     const c = after(
       // 60 m a minute: u1 at 360 m, u2 at 420 m, u3 at 450 m.
       trip(row("a", ["u1", T(13, 26)]), row("b", ["u2", T(13, 27)], ["u3", T(13, 27, 30)])),
       history([], [point(T(13, 20), walk(0)), point(T(13, 30), walk(600))]),
     );
-    expect(together(c, "u1", "u2", "u3")).toBe(true);
-    expect(c.places.filter((p) => p.source === "inferred")).toHaveLength(1);
-    expect(logOf(c, "u1").time.instant).toBe(T(13, 26));
+    // u2 and u3, 30 m apart, are one visit, at u2's point; u1, 60 m before, is another.
+    expect(together(c, "u2", "u3")).toBe(true);
+    expect(together(c, "u1", "u2")).toBe(false);
+    expectAt(c, "u1", walk(360));
+    expectAt(c, "u2", walk(420));
+    expect(c.places.filter((p) => p.source === "inferred")).toHaveLength(2);
+    expect(logOf(c, "u2").time.instant).toBe(T(13, 27));
     expect(c.photos.filter((p) => p.estimated === "history")).toHaveLength(3);
   });
 
@@ -557,6 +564,19 @@ describe("placeFromHistory: a camera clock correction afterwards", () => {
     const corrected = correctClock(placed, camera, 60, NOW + 1);
     expect(placeOf(corrected, "u1")?.id).toBe(hotel.id);
     expect(photoOf(corrected, "u1").estimated).toBe("neighbours");
+  });
+
+  // trip-format.md, "Identifiers are opaque strings … unique within their list": after a correction
+  // sends a photo back to no place, a later history import makes a new place for it, beside the one
+  // the first import made for the same photo, which the trip still holds.
+  it("gives a place made again for a photo a correction sent back to no place an identifier of its own", () => {
+    const placed = after(trip(row("row", ["u1", T(12), { camera }])), history([stay(T(11), T(12, 30), shrine)]));
+    const corrected = correctClock(placed, camera, 60, NOW + 1);
+    expectUnplaced(corrected, "u1");
+    const again = after(corrected, history([stay(T(12, 50), T(13, 10), lake)]), NOW + 2);
+    expectAt(again, "u1", lake);
+    const ids = again.places.map((p) => p.id);
+    expect(new Set(ids).size).toBe(ids.length);
   });
 });
 
@@ -769,22 +789,83 @@ describe("placeFromHistory: a stay elsewhere", () => {
     }
   });
 
+  // "A stay that encloses both photos, lasting from at or before the earlier one's time to at or
+  // after the later one's, is never elsewhere between them" (the user's decision, December 2026,
+  // replacing one that counted the larger stay, which this describe once tested).
   describe("visits inside a larger stay", () => {
     // A park whose point is 300 m from the shop the photos were taken at, from 11:00 to 13:00.
     const park = stay(T(11), T(13), nearShrine(300));
     const shop = [stay(T(12), T(12, 5), shrine), stay(T(12, 15), T(12, 20), shrine)];
     const c = () => trip(row("a", ["u1", T(12, 2)]), row("b", ["u2", T(12, 17)]));
 
-    it("puts the shop visits either side of a gap covered only by the park into two logs", () => {
+    it("keeps the shop visits either side of a gap covered only by the park in one log, the park enclosing both", () => {
       const placed = after(c(), history([park, ...shop]));
       expectAt(placed, "u1", shrine);
       samePlace(placed, "u1", "u2");
-      expect(together(placed, "u1", "u2")).toBe(false);
+      expect(together(placed, "u1", "u2")).toBe(true);
     });
 
     it("keeps them in one log when another visit near the shop covers the gap", () => {
       const placed = after(c(), history([park, ...shop, stay(T(12, 5), T(12, 15), nearShrine(20))]));
       expect(together(placed, "u1", "u2")).toBe(true);
+    });
+
+    // The Forbidden City: Android's Timeline export nests short visits at one lawn inside the
+    // large site's visit, whose point is far from the lawn; between them only the site holds.
+    it("keeps three short visits at one spot inside a large site's visit, with gaps between them, in one log", () => {
+      const site = stay(T(11), T(14), nearShrine(600));
+      const lawn = [stay(T(12), T(12, 5), shrine), stay(T(12, 15), T(12, 20), shrine), stay(T(12, 35), T(12, 40), shrine)];
+      const placed = after(trip(row("a", ["u1", T(12, 2)]), row("b", ["u2", T(12, 17)]), row("c", ["u3", T(12, 37)])), history([site, ...lawn]));
+      expectAt(placed, "u1", shrine);
+      expect(together(placed, "u1", "u2", "u3")).toBe(true);
+      expect(placed.logs.filter((l) => placed.photos.some((p) => p.logId === l.id && p.estimated === "history"))).toHaveLength(1);
+    });
+
+    // "lasting ... to at or after the later one's"
+    it("keeps them in one log when the larger stay ends at the later photo's time", () => {
+      const placed = after(trip(row("a", ["u1", T(12, 2)]), row("b", ["u2", T(12, 20)])), history([stay(T(11), T(12, 20), nearShrine(300)), ...shop]));
+      expectAt(placed, "u2", shrine);
+      expect(together(placed, "u1", "u2")).toBe(true);
+    });
+
+    // "lasting from at or before the earlier one's time": at its start the larger stay is the one
+    // that started last, so the earlier photo is one with its own coordinates, in a log at the shop.
+    it("lets a visit join the log at its place when the larger stay starts at the time of the log's photo", () => {
+      const placed = after(
+        tripWith([teahouse], located("lunch", teahouse, T(12)), row("b", ["u2", T(12, 17)])),
+        history([stay(T(12), T(13), nearShrine(300)), stay(T(12, 15), T(12, 20), shrine)]),
+      );
+      expect(placeOf(placed, "u2")?.id).toBe(teahouse.id);
+      expect(logOf(placed, "u2").id).toBe("lunch");
+    });
+
+    it("still puts them into two logs when the larger stay encloses only the earlier photo", () => {
+      // The park ends at 12:10, before the later photo; from then on the user was moving.
+      const placed = after(c(), history([stay(T(11), T(12, 10), nearShrine(300)), ...shop]));
+      samePlace(placed, "u1", "u2");
+      expect(together(placed, "u1", "u2")).toBe(false);
+    });
+
+    it("still puts them into two logs when the larger stay encloses only the later photo", () => {
+      const placed = after(c(), history([stay(T(12, 4), T(13), nearShrine(300)), ...shop]));
+      samePlace(placed, "u1", "u2");
+      expect(together(placed, "u1", "u2")).toBe(false);
+    });
+
+    // "... and 'a stay elsewhere starts a new log' still holds for real trips away": a short visit
+    // to a hall more than a short walk away, strictly between the photos, encloses neither.
+    it("still puts them into two logs when a short visit to a hall elsewhere inside the park comes between them", () => {
+      const placed = after(c(), history([park, ...shop, stay(T(12, 8), T(12, 12), nearShrine(-150))]));
+      samePlace(placed, "u1", "u2");
+      expect(together(placed, "u1", "u2")).toBe(false);
+    });
+
+    // "... keeps a visit out of a log at its place across it, whether that log holds photos with
+    // coordinates": inside the park all along, the visit joins the log.
+    it("lets a visit inside the park join a log at its place whose photo with coordinates was taken inside the park too", () => {
+      const placed = after(tripWith([teahouse], located("lunch", teahouse, T(11, 30)), row("a", ["u1", T(12, 2)])), history([park, ...shop.slice(0, 1)]));
+      expect(placeOf(placed, "u1")?.id).toBe(teahouse.id);
+      expect(logOf(placed, "u1").id).toBe("lunch");
     });
   });
 
@@ -865,6 +946,185 @@ describe("placeFromHistory: a stay elsewhere", () => {
     expect(text).not.toContain("135.9876");
     // Only the shrine's place is new: the stay elsewhere makes none.
     expect(placesMadeBy(before, result.contents)).toHaveLength(1);
+  });
+});
+
+// location-history.md, "What the app does": "A photo placed from a point while moving (between
+// recorded positions, not inside a stay) keeps its own point: it never goes to an existing place
+// within a short walk" (the user's decision, December 2026), with its sub-bullets.
+describe("placeFromHistory: a photo placed while moving keeps its own point", () => {
+  /** A spot `meters` north of the shrine, far from the hotel. */
+  const nearShrine = (meters: number) => ({ lat: shrine.lat + meters / 111_195, lng: shrine.lng });
+  /** A teahouse already in the trip, at the shrine. */
+  const teahouse: Place = { id: "teahouse" as PlaceId, tripId, ...shrine, name: "Teahouse", source: "search" };
+  const tripWith = (places: Place[], ...items: { log: Log; photos: Photo[] }[]): TripContents => ({ ...trip(...items), places: [hotel, ...places] });
+  /** Positions either side of `instant`, both at `p`: a photo at `instant` is placed at `p` while moving. */
+  const passing = (instant: number, p: { lat: number; lng: number }) => [point(instant - 2 * MINUTE, p), point(instant + 2 * MINUTE, p)];
+  const expectUniquePlaceIds = (c: TripContents) => {
+    expect(new Set(c.places.map((p) => p.id)).size, "place ids are unique").toBe(c.places.length);
+  };
+
+  it("puts a photo placed while walking past a place of the trip, within a short walk of it, at a new place at its own point", () => {
+    // Walking north past the hotel at 30 m a minute: at 11:58 the walk is 60 m south of it.
+    const before = trip(row("row", ["u1", T(11, 58)]));
+    const result = run(before, history([], [point(T(11, 50), north(-300)), point(T(12, 10), north(300))]));
+    const c = result.contents;
+    expectAt(c, "u1", north(-60));
+    const place = placeOf(c, "u1");
+    expect(place?.id).not.toBe(hotel.id);
+    // "at a new place ..., marked as inferred and named only by offer, as any new place is"
+    expect(place).toMatchObject({ source: "inferred", tripId });
+    expect(place?.name).toBeUndefined();
+    expect(placesMadeBy(before, c).map((p) => p.id)).toEqual([place?.id]);
+    expect(logOf(c, "u1").id).not.toBe(morning.id);
+    expect(photoOf(c, "u1").estimated).toBe("history");
+    expect(result.summary.fromHistory).toBe(1);
+  });
+
+  // "Such photos close together in place and time still form one visit, by the visit rules above,
+  // and one log, at a new place at the visit's first point"
+  it("puts photos placed while moving close together in place and time into one log at a new place at the first one's point", () => {
+    // 10 m a minute, from 70 m north of the hotel: 70 m, 100 m and 130 m, each within a visit's step of the one before.
+    const c = after(trip(row("a", ["u1", T(12)], ["u2", T(12, 3)]), row("b", ["u3", T(12, 6)])), history([], [point(T(11, 53), north(0)), point(T(12, 10), north(170))]));
+    expect(together(c, "u1", "u2", "u3")).toBe(true);
+    expectAt(c, "u1", north(70));
+    expect(placeOf(c, "u1")?.id).not.toBe(hotel.id);
+    expect(c.places.filter((p) => p.source === "inferred")).toHaveLength(1);
+    expect(logOf(c, "u1").time.instant).toBe(T(12));
+  });
+
+  // "A place made from a point while moving is never one another visit placed while moving goes to."
+  it("gives visits placed while moving 70 m apart, more than a visit's step but within a short walk, a place and a log each", () => {
+    const c = after(trip(row("a", ["u1", T(12)]), row("b", ["u2", T(12, 6)])), history([], [...passing(T(12), shrine), ...passing(T(12, 6), nearShrine(70))]));
+    expectAt(c, "u1", shrine);
+    expectAt(c, "u2", nearShrine(70));
+    expect(placeOf(c, "u1")?.id).not.toBe(placeOf(c, "u2")?.id);
+    expect(together(c, "u1", "u2")).toBe(false);
+    expectUniquePlaceIds(c);
+  });
+
+  it("never puts a photo placed while moving at a place a stay of the same import made", () => {
+    const c = after(trip(row("a", ["u1", T(12)]), row("b", ["u2", T(13)])), history([stay(T(11, 50), T(12, 10), shrine)], passing(T(13), nearShrine(40))));
+    expectAt(c, "u1", shrine);
+    expectAt(c, "u2", nearShrine(40));
+    expect(placeOf(c, "u1")?.id).not.toBe(placeOf(c, "u2")?.id);
+  });
+
+  // "Stays are unchanged": a photo inside a stay still goes to a place within a short walk.
+  it("still puts a photo placed from a stay within a short walk of a place of the trip at that place, beside one placed while moving that does not", () => {
+    const c = after(trip(row("a", ["stayed", T(12)]), row("b", ["moving", T(15)])), history([stay(T(11, 50), T(12, 10), north(60))], passing(T(15), north(60))));
+    expect(placeOf(c, "stayed")?.id).toBe(hotel.id);
+    expect(placeOf(c, "moving")?.id).not.toBe(hotel.id);
+    expectAt(c, "moving", north(60));
+  });
+
+  // "A visit holding a photo placed from a stay is placed as a stay's: it goes to a place within a
+  // short walk, among the trip's places and all the ones this import made, that one included."
+  it("places a visit of a photo from a stay and one placed while moving 15 m on as a stay's, at a place of the trip within a short walk", () => {
+    // The stay at 60 m north of the hotel ends at 12:00; moving on to 90 m by 12:04, at 12:02 the walk is at 75 m.
+    const c = after(trip(row("a", ["stayed", T(11, 58)]), row("b", ["moving", T(12, 2)])), history([stay(T(11, 50), T(12), north(60))], [point(T(12, 4), north(90))]));
+    expect(together(c, "stayed", "moving")).toBe(true);
+    expect(placeOf(c, "moving")?.id).toBe(hotel.id);
+  });
+
+  // "A visit placed from a stay still goes to a place within a short walk, among the trip's places
+  // and all the ones this import made, that one included, so a stay right where a walk stopped
+  // shares its place rather than making a second one at the same point."
+  it("puts a visit placed from a stay at a place made from a point while moving within a short walk of it", () => {
+    const c = after(trip(row("a", ["moving", T(12)]), row("b", ["stayed", T(13)])), history([stay(T(12, 50), T(13, 10), nearShrine(40))], passing(T(12), shrine)));
+    expectAt(c, "moving", shrine);
+    expect(placeOf(c, "stayed")?.id).toBe(placeOf(c, "moving")?.id);
+    expectUniquePlaceIds(c);
+  });
+
+  // "A stay is elsewhere when a photo at its point would go to another place or to a new one ...
+  // among the places the trip has and this import made": a place made from a point while moving
+  // counts there as any place, since a photo at a stay's point is placed as a stay's.
+  it("puts photos into two logs across a stay 80 m from their place but nearer a place made from a point while moving", () => {
+    // An hour earlier, a photo placed while moving 110 m north of the shrine makes a place there,
+    // 30 m from the stay between the later photos.
+    const c = after(
+      trip(row("early", ["u0", T(11)]), row("a", ["u1", T(12)]), row("b", ["u2", T(12, 15)])),
+      history([stay(T(11, 55), T(12, 2), shrine), stay(T(12, 5), T(12, 10), nearShrine(80)), stay(T(12, 13), T(12, 20), shrine)], passing(T(11), nearShrine(110))),
+    );
+    expectAt(c, "u0", nearShrine(110));
+    expect(placeOf(c, "u0")?.id).not.toBe(placeOf(c, "u1")?.id);
+    expect(placeOf(c, "u2")?.id).toBe(placeOf(c, "u1")?.id);
+    expect(together(c, "u1", "u2")).toBe(false);
+  });
+
+  // "The parts of an ended visit are visits like any other" (the added decision: a part wholly of
+  // photos placed while moving keeps its own point).
+  describe("the parts of a visit ended by a stay elsewhere", () => {
+    // From 12:02 to 12:03 the user stayed at the lake, 9 km away; the photos either side are 20 m apart.
+    const lakeStay = stay(T(12, 2), T(12, 3), lake);
+
+    it("gives each part of a visit wholly placed while moving a place of its own at its point, with unique ids", () => {
+      const before = trip(row("a", ["u1", T(11, 59)]), row("b", ["u2", T(12, 6)]));
+      const c = after(before, history([lakeStay], [point(T(11, 58), shrine), point(T(12), shrine), point(T(12, 5), nearShrine(20)), point(T(12, 7), nearShrine(20))]));
+      expectAt(c, "u1", shrine);
+      expectAt(c, "u2", nearShrine(20));
+      expect(placeOf(c, "u1")?.id).not.toBe(placeOf(c, "u2")?.id);
+      expect(together(c, "u1", "u2")).toBe(false);
+      expectUniquePlaceIds(c);
+      expect(placesMadeBy(before, c)).toHaveLength(2);
+    });
+
+    it("keeps a part wholly placed while moving at its own point, though the part from a stay goes to a place of the trip", () => {
+      const c = after(
+        tripWith([teahouse], row("a", ["u1", T(11, 59)]), row("b", ["u2", T(12, 6)])),
+        history([stay(T(11, 55), T(12), shrine), lakeStay], [point(T(12, 5), nearShrine(20)), point(T(12, 7), nearShrine(20))]),
+      );
+      expect(placeOf(c, "u1")?.id).toBe(teahouse.id);
+      expect(placeOf(c, "u2")?.id).not.toBe(teahouse.id);
+      expectAt(c, "u2", nearShrine(20));
+      expectUniquePlaceIds(c);
+    });
+  });
+
+  // "a stay's start and end count as inside it": a photo at either is placed from the stay; one a
+  // moment outside it, between the stay and a recorded position, is placed while moving.
+  describe("at a stay's start and end", () => {
+    const atHotel = stay(T(12), T(12, 10), north(60));
+    const positions = [point(T(11, 50), north(60)), point(T(12, 20), north(60))];
+    const placedAlone = (instant: number) => after(trip(row("row", ["u1", instant])), history([atHotel], positions));
+
+    it("places a photo taken at a stay's start or end as a stay's, at a place of the trip within a short walk", () => {
+      expect(placeOf(placedAlone(T(12)), "u1")?.id).toBe(hotel.id);
+      expect(placeOf(placedAlone(T(12, 10)), "u1")?.id).toBe(hotel.id);
+    });
+
+    it("places a photo taken a second before a stay starts or after it ends at its own point", () => {
+      for (const instant of [T(11, 59, 59), T(12, 10, 1)]) {
+        const c = placedAlone(instant);
+        expect(placeOf(c, "u1")?.id, new Date(instant).toISOString()).not.toBe(hotel.id);
+        expectAt(c, "u1", north(60));
+      }
+    });
+  });
+
+  // photo-import.md, "One log per visit": coming back after going somewhere else is a new log. A
+  // place made from a point while moving is another place.
+  it("puts photos at a place of the trip before and after a photo placed while walking 55 m away, within a short walk of it, into two logs there", () => {
+    const c = after(
+      trip(row("a", ["u1", T(12, 5)]), row("b", ["u2", T(12, 15)]), row("c", ["u3", T(12, 30)])),
+      // At 40 m north of the hotel until 12:10, out to 150 m by 12:20, back at 40 m from 12:25: at
+      // 12:15 the walk is at 95 m, within a short walk of the hotel and more than a visit's step from both stays.
+      history([stay(T(12), T(12, 10), north(40)), stay(T(12, 25), T(12, 35), north(40))], [point(T(12, 20), north(150))]),
+    );
+    expect(placeOf(c, "u1")?.id).toBe(hotel.id);
+    expect(placeOf(c, "u3")?.id).toBe(hotel.id);
+    expectAt(c, "u2", north(95));
+    expect(placeOf(c, "u2")?.id).not.toBe(hotel.id);
+    expect(together(c, "u1", "u3")).toBe(false);
+  });
+
+  // "photos and logs already in a trip are never moved by it"
+  it("leaves a photo an earlier history import put at a place of the trip where it is", () => {
+    const c = trip({ log: log("earlier", T(12), { placeId: hotel.id }), photos: [photo("u1", "earlier", T(12), { estimated: "history" })] });
+    const result = run(c, history([], passing(T(12), north(60))));
+    expect(result.contents).toEqual(c);
+    expect(result.summary.nothingToPlace).toBe(true);
   });
 });
 
@@ -966,6 +1226,39 @@ describe("placeFromHistory properties", () => {
         expect(result.summary.fromHistory + result.summary.estimated).toBe(placedCount);
         expect(result.summary.stillUnplaced).toBe(ps.length - placedCount);
         expect(c.logs.every((l) => l.id === morning.id || l.id === evening.id || c.photos.some((p) => p.logId === l.id))).toBe(true);
+      }),
+    );
+  });
+
+  // location-history.md, "What the app does": a photo placed from a point while moving "never goes
+  // to an existing place within a short walk", and "A place made from a point while moving is never
+  // one another visit placed while moving goes to". Recorded positions alone, as a GPX track holds,
+  // place every photo while moving.
+  it("never puts a photo placed from recorded positions alone at a place of the trip, nor two visits at one such place", () => {
+    const aroundHotel = fc.record({ n: fc.integer({ min: -300, max: 300 }), e: fc.integer({ min: -300, max: 300 }) }).map(({ n, e }) => ({ lat: hotel.lat + n / 111_195, lng: hotel.lng + e / 91_000 }));
+    const track = fc.array(fc.tuple(fc.integer({ min: 0, max: 4 * 60 }), aroundHotel).map(([m, p]) => point(T(11) + m * MINUTE, p)), { minLength: 2, maxLength: 12 });
+    const walkPhotos = fc.uniqueArray(fc.integer({ min: 0, max: 4 * 60 }), { minLength: 1, maxLength: 8 }).map((minutes) => minutes.map((m, i) => [`u${String(i)}`, T(11) + m * MINUTE] as [string, number]));
+    fc.assert(
+      fc.property(walkPhotos, track, (ps, pts) => {
+        const c = after(tripOf(ps), history([], pts));
+        const fromHistory = ps.map(([id]) => id).filter((id) => photoOf(c, id).estimated === "history");
+        for (const id of fromHistory) {
+          expect(placeOf(c, id)?.id, `photo ${id}`).not.toBe(hotel.id);
+          expect(placeOf(c, id)?.source).toBe("inferred");
+        }
+        // Each such place holds the photos of one log only.
+        for (const place of c.places.filter((p) => p.id !== hotel.id)) {
+          expect(c.logs.filter((l) => l.placeId === place.id), `logs at ${place.id}`).toHaveLength(1);
+        }
+      }),
+    );
+  });
+
+  it("makes places with unique ids, whatever the history holds", () => {
+    fc.assert(
+      fc.property(photos, stays, points, (ps, ss, pts) => {
+        const c = after(tripOf(ps), history(ss, pts));
+        expect(new Set(c.places.map((p) => p.id)).size).toBe(c.places.length);
       }),
     );
   });
