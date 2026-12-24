@@ -565,6 +565,19 @@ describe("placeFromHistory: a camera clock correction afterwards", () => {
     expect(placeOf(corrected, "u1")?.id).toBe(hotel.id);
     expect(photoOf(corrected, "u1").estimated).toBe("neighbours");
   });
+
+  // trip-format.md, "Identifiers are opaque strings … unique within their list": after a correction
+  // sends a photo back to no place, a later history import makes a new place for it, beside the one
+  // the first import made for the same photo, which the trip still holds.
+  it("gives a place made again for a photo a correction sent back to no place an identifier of its own", () => {
+    const placed = after(trip(row("row", ["u1", T(12), { camera }])), history([stay(T(11), T(12, 30), shrine)]));
+    const corrected = correctClock(placed, camera, 60, NOW + 1);
+    expectUnplaced(corrected, "u1");
+    const again = after(corrected, history([stay(T(12, 50), T(13, 10), lake)]), NOW + 2);
+    expectAt(again, "u1", lake);
+    const ids = again.places.map((p) => p.id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
 });
 
 // location-history.md, "What the app does": for photos placed from the history, a stay of the
@@ -1006,7 +1019,7 @@ describe("placeFromHistory: a photo placed while moving keeps its own point", ()
   });
 
   // "A visit holding a photo placed from a stay is placed as a stay's: it goes to a place within a
-  // short walk, among the trip's places and the ones this import made from stays."
+  // short walk, among the trip's places and all the ones this import made, that one included."
   it("places a visit of a photo from a stay and one placed while moving 15 m on as a stay's, at a place of the trip within a short walk", () => {
     // The stay at 60 m north of the hotel ends at 12:00; moving on to 90 m by 12:04, at 12:02 the walk is at 75 m.
     const c = after(trip(row("a", ["stayed", T(11, 58)]), row("b", ["moving", T(12, 2)])), history([stay(T(11, 50), T(12), north(60))], [point(T(12, 4), north(90))]));

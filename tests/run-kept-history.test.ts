@@ -289,7 +289,7 @@ describe("runImport placing from the kept location history", () => {
     expect(await keptText()).toBe("{ half a file");
   });
 
-  // "... places and naming (a place from a stay looked up, a point while moving not)".
+  // "... places and naming": a new place is looked up as a history import looks up its own.
   it("looks up a new place made from a stay, as a history import does", async () => {
     const { store } = await storeWith(hotelDay, stayingAtShrine);
     const { poi, asked } = asking();
