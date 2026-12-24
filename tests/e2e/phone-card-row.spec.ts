@@ -87,3 +87,15 @@ test("scrolling the row across many cards follows them on the map without redraw
   await expect(logById(page, "l39")).toHaveClass(/\bcurrent\b/);
   expect(await page.evaluate(() => (window as unknown as { canvasSized: number }).canvasSized)).toBe(0);
 });
+
+// A small card at an end of the row must still reach its middle, or its neighbour stays nearer.
+test("scrolling the row back to its start makes the first log current", async ({ page }) => {
+  await openLongTrip(page);
+  await toMiddle(page, "l20");
+  await expect(logById(page, "l20")).toHaveClass(/\bcurrent\b/);
+
+  await row(page).hover();
+  await page.mouse.wheel(-100_000, 0);
+
+  await expect(logById(page, "l0")).toHaveClass(/\bcurrent\b/);
+});

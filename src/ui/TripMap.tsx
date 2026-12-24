@@ -5,8 +5,10 @@ import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef,
 import { createPortal } from "react-dom";
 import { awaitsName, unwrapLongitudes, type Log, type LogId, type MapView, type NameLanguage, type PlaceId, type RouteSegment } from "../domain";
 import type { BaseMap } from "../providers";
+import type { CardSize } from "../storage";
 import type { ErrorReport } from "./ErrorNotice";
 import { loadBaseMap, routeData, type Spot } from "./map-drawing";
+import { hasRoom } from "./map-fit";
 import { moveDuration } from "./map-motion";
 import { insetsClearOf, PinButton, PreviewMark, readInsets, visitText, type Insets, type LatLng, type MapPin, type Picked, type Preview } from "./map-parts";
 import { MapMenu } from "./MapMenu";
@@ -68,6 +70,8 @@ interface MapProps {
   picking?: ((picked: Picked) => void) | undefined;
   /** The trip has no logs, so the map says where its places will appear. */
   empty?: boolean | undefined;
+  /** The phone's card size, on which the space the cards leave the map depends (`--fit-bottom`, app.css). */
+  cardSize: CardSize;
   /** Told each time a style has loaded: the base map, on which a point can be picked, or the plain background standing in for it. */
   onDrawn?: ((style: "base" | "plain") => void) | undefined;
   /**
@@ -90,7 +94,7 @@ interface MapProps {
 }
 
 /** The trip's map: drawn with MapLibre, or the plain drawing where the browser cannot. */
-export function TripMap({ pins, segments, current, follow, compact, onSelect, onChooseVisit, preview, onView, onAddHere, picking, onDrawn, empty, onHandMove, rename, frame, card, onCard }: MapProps) {
+export function TripMap({ pins, cardSize, segments, current, follow, compact, onSelect, onChooseVisit, preview, onView, onAddHere, picking, onDrawn, empty, onHandMove, rename, frame, card, onCard }: MapProps) {
   const setup = useContext(MapContext);
   if (!setup) throw new Error("TripMap is used outside a MapContext");
   // A log whose place is not among the pins, such as one pointing at a deleted place, has none.
@@ -99,6 +103,7 @@ export function TripMap({ pins, segments, current, follow, compact, onSelect, on
     ? (
       <LibreMap
         pins={pins}
+        cardSize={cardSize}
         segments={segments}
         current={current}
         follow={follow}
@@ -120,7 +125,7 @@ export function TripMap({ pins, segments, current, follow, compact, onSelect, on
         setup={setup}
       />
     )
-    : <PlainMap pins={pins} segments={segments} currentPlace={currentPlace} compact={compact} onSelect={onSelect} preview={preview} empty={empty} />;
+    : <PlainMap pins={pins} cardSize={cardSize} segments={segments} currentPlace={currentPlace} compact={compact} onSelect={onSelect} preview={preview} empty={empty} />;
 }
 
 /** The closest the map fits places on opening, a few streets around a place. */
@@ -158,7 +163,9 @@ function coveredBy(pin: Element, cover: Element | null): number {
 /** Fits every place in view inside `padding`, a few streets around at the closest. */
 function fitPlaces(map: MapLibre, spots: Iterable<Spot>, padding: Insets) {
   const all = [...spots];
-  if (all.length === 0) return;
+  const { clientWidth: width, clientHeight: height } = map.getContainer();
+  // With exactly no room MapLibre works out a camera that is not a number, and throws.
+  if (all.length === 0 || !hasRoom({ width, height, inset: padding })) return;
   const lngs = all.map(([lng]) => lng), lats = all.map(([, lat]) => lat);
   map.fitBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]], { padding, maxZoom: FIT_MAX_ZOOM, animate: false });
 }
@@ -205,7 +212,7 @@ function arrowImage(): ImageData | undefined {
  * The map drawn with MapLibre from the base map (spec/features/map.md). Pins are the same buttons
  * as the plain drawing, placed as MapLibre markers; the lines are a layer of the map's own.
  */
-function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSelect, onChooseVisit, preview, onView, onAddHere, picking, onDrawn, empty, onHandMove, rename, frame, card, onCard, setup }: MapProps & {
+function LibreMap({ pins, cardSize, segments, current, follow, currentPlace, compact, onSelect, onChooseVisit, preview, onView, onAddHere, picking, onDrawn, empty, onHandMove, rename, frame, card, onCard, setup }: MapProps & {
   currentPlace: PlaceId | undefined;
   setup: MapEnv;
 }) {
@@ -234,6 +241,8 @@ function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSe
   // flown to the current place or moved by hand since.
   const framing = useRef<"all" | "moved" | readonly PlaceId[]>("all");
   const measuring = useRef(false);
+  // What a change of the map's space does, set up with the map.
+  const spaceChanged = useRef<() => void>(undefined);
 
   useEffect(() => {
     const el = area.current;
@@ -313,11 +322,14 @@ function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSe
     // A flight under way ends on the current place anyway; whether it is still in view is checked
     // once it lands.
     let resizedInFlight = false;
-    m.on("resize", () => {
-      // A move about to start measures the map itself first; it takes care of what is in view.
-      if (measuring.current) return;
+    const fitToSpace = () => {
       if (m.isMoving()) resizedInFlight = true;
       else keepInView();
+    };
+    spaceChanged.current = fitToSpace;
+    m.on("resize", () => {
+      // A move about to start measures the map itself first; it takes care of what is in view.
+      if (!measuring.current) fitToSpace();
     });
     // Where the map is, for a search's bias: once loaded, so a trip with no places has a view from
     // the start, and each time it stops moving.
@@ -362,6 +374,15 @@ function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSe
     setMap(m);
     return () => { m.remove(); };
   }, [setup]);
+
+  // A new card size changes the map's space without changing the size of its area, which runs
+  // under the cards, so no resize tells of it (spec/features/map.md, "Map and timeline together").
+  const paddedFor = useRef(cardSize);
+  useEffect(() => {
+    if (paddedFor.current === cardSize) return;
+    paddedFor.current = cardSize;
+    spaceChanged.current?.();
+  }, [cardSize]);
 
   // Each place's pin, rendered by React into an element MapLibre moves with the map.
   const [anchors, setAnchors] = useState<[PlaceId, HTMLElement][]>([]);

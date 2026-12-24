@@ -784,3 +784,63 @@ textarea.find-box[readonly] { font-family: ui-monospace, monospace; background: 
 .todo-box .link-button:disabled { opacity: 0.55; cursor: default; }
 /* Under the box, as quiet as its "See all to do": moving the log is not the to-do item. */
 .link-button.place-move-quiet { align-self: flex-start; margin-top: 6px; font-size: 13px; font-weight: 400; color: var(--muted); }
+
+/* A menu's segmented control, "Card size  S · M · L": its label, then its buttons side by side. */
+.trip-menu-items:has(.menu-choices) { width: 232px; }
+.menu-choices { display: flex; align-items: center; padding-left: 12px; font-size: 14px; font-weight: 500; }
+.add-menu .menu-choices span { flex: 1; font-size: 14px; color: var(--ink); white-space: nowrap; }
+.add-menu .menu-choices button { width: 44px; padding: 0; border: 1px solid var(--line); border-radius: 0; text-align: center; }
+.add-menu .menu-choices button + button { border-left: 0; }
+.add-menu .menu-choices button:first-of-type { border-radius: 8px 0 0 8px; }
+.add-menu .menu-choices button:last-of-type { border-radius: 0 8px 8px 0; }
+.add-menu .menu-choices button[aria-pressed="true"] { border-color: var(--current); background: var(--current); color: #fff; font-weight: 600; }
+
+/* The phone's card sizes (spec/features/timeline.md, "Layout", "On a phone", "Card size"). Only the
+   row has them: a desktop's list is left as it is. */
+@media (max-width: 899px) {
+  .trip { --card-w: 220px; --card-h: 210px; }
+  .trip.cards-medium { --card-w: 147px; --card-h: 140px; }
+  .trip.cards-small { --card-w: 110px; --card-h: 105px; }
+  .card { flex-basis: var(--card-w); height: var(--card-h); }
+  /* A smaller card at an end of the row would stop well short of its middle, with its neighbour
+     nearer to it, and could never be the current one by scrolling; so the ends are padded until the
+     first and last cards reach the middle (spec/features/timeline.md, "Following the map" and
+     "Card size"). The 11px is a day's line and space before its cards. Large is as it was. */
+  .trip:is(.cards-medium, .cards-small) { --row-pad: calc(50vw - var(--card-w) / 2 - 11px); }
+  .trip:is(.cards-medium, .cards-small) .strip { padding: 0 var(--row-pad); }
+  /* A sticky heading rests inside the row's padding, so it is told to go back out to where it
+     rests in a row of Large cards: the row's left edge. */
+  .trip:is(.cards-medium, .cards-small) .strip .day-head { left: calc(16px - var(--row-pad)); }
+  /* A group's card measures as a log's, border included. The space under it is the line under an
+     open group's stops, so the row, held at the bottom, does not lift its headings when one opens. */
+  .group-card { box-sizing: border-box; flex-basis: var(--card-w); height: var(--card-h); margin-bottom: 6px; }
+  /* What the map keeps clear of follows the cards' top. */
+  .trip.cards-medium .map:not(.compact) { --fit-bottom: 260px; }
+  .trip.cards-small .map:not(.compact) { --fit-bottom: 225px; }
+
+  /* A smaller card keeps all it shows, in smaller text. */
+  .trip:is(.cards-medium, .cards-small) .card-text { gap: 2px; padding: 5px 7px; }
+  .trip:is(.cards-medium, .cards-small) .card .card-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; font-size: 13px; }
+  .trip.cards-small .card .card-title { -webkit-line-clamp: 1; line-clamp: 1; font-size: 12px; }
+  .trip:is(.cards-medium, .cards-small) .card-meta { gap: 2px 6px; font-size: 11px; line-height: 1.25; }
+  .trip:is(.cards-medium, .cards-small) :is(.card, .group-card) :is(.no-point, .shift) { font-size: 11px; }
+  .trip:is(.cards-medium, .cards-small) .card .marks { flex-wrap: wrap; top: 4px; left: 4px; right: 4px; gap: 2px; }
+  .trip.cards-small .card .mark { padding: 1px 5px; font-size: 10px; }
+  .trip:is(.cards-medium, .cards-small) .card.choosing .merge-check { top: 4px; left: 4px; }
+  .trip:is(.cards-medium, .cards-small) .card.choosing .marks { left: 32px; }
+
+  /* A group's name is on its own line above its "⋯" and chevron, its time under the name, since
+     beside them a narrow card would leave the words no room. */
+  .trip:is(.cards-medium, .cards-small) .group-text { flex-wrap: wrap; justify-content: space-between; gap: 0 4px; padding: 3px 4px 2px; }
+  .trip:is(.cards-medium, .cards-small) .group-words { flex-basis: 100%; gap: 0; padding: 0 3px; line-height: 1.2; }
+  .trip:is(.cards-medium, .cards-small) .group-words .card-title { align-self: stretch; min-width: 0; font-size: 13px; }
+  .trip.cards-small .group-words .card-title { font-size: 12px; }
+  .trip:is(.cards-medium, .cards-small) .group-words .card-title > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .trip:is(.cards-medium, .cards-small) .group-words .card-title > .group-dot { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+  .trip:is(.cards-medium, .cards-small) .group-words .card-meta { font-size: 10px; }
+  .trip:is(.cards-medium, .cards-small) :is(.group-chevron, .group-menu .trip-menu-button) { width: 44px; height: 44px; border-radius: 22px; }
+  .trip:is(.cards-medium, .cards-small) .group-chevron { margin-left: auto; }
+  /* A narrow card would clip the group's menu, so it floats just above the row instead, over the
+     notes that float there too. */
+  .trip:is(.cards-medium, .cards-small) .group-card .add-menu.group-menu-items { position: fixed; z-index: 7; left: 50%; right: auto; bottom: calc(var(--strip-height, 240px) + 28px); transform: translateX(-50%); }
+}

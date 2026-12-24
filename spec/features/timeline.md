@@ -37,6 +37,28 @@ On a phone:
 - Each log is a card: its cover photo fills the card, with the title, time (from the log's time to
   its last photo, or a time the user set alone, as "Logs in the timeline" says; an end on a later date is marked
   "+1", "+2", and the log stays in the day of its own time), date shift and photo count over it. A log without photos is a plain card with the same text.
+- **Card size** (the user's decision, December 2026: the cards covered too much of the map). The
+  trip menu holds one row, "Card size  S · M · L", after the location history items and before
+  "Rename trip": a segmented control of three buttons, named Small, Medium and Large for assistive
+  technology, the size in use shown selected and told as pressed. A tap changes the cards at once;
+  the menu stays open, so another size can be tried, and closes as any menu does. There is no
+  settings page yet; the choice may move to one once the account and sync page exists. Large is the size cards had before, 220 × 210 px;
+  Medium, the default, is a third smaller, about 147 × 140 px; Small is half, about 110 × 105 px.
+  The size applies at once to every card in the row: a log's card, a group's card and an expanded
+  group's stops. A card keeps all it shows at every size: its title (on one line at Small, up to two
+  at Medium), time, date shift, photo count, marks and, while logs are chosen, its checkbox; a
+  group's card keeps its chevron and its "⋯", each with a 44 px touch target, its name on its own
+  line above them at Small. The row becomes lower and the map gets the space the cards give up:
+  what floats just above the cards (the "+", the map's attribution, the bar while choosing, notes)
+  follows them, and the map's space changes as when the window is resized
+  ([map.md](map.md), "Map and timeline together"). The current log stays current and its card stays
+  in the middle of the row. The choice is kept on this device, for every trip, and is never
+  synced or exported ([sync.md](sync.md), "What is stored in Drive": settings are per device);
+  where the device keeps nothing it is Medium each time the app opens, and a choice that could not
+  be kept still applies until the trip is closed, with the error "Couldn't keep the card size on
+  this device" and its details. It changes nothing in the trip, so it never waits: not while logs
+  are chosen, a form is open or work runs. It is offered only while the timeline is a row, in the
+  demo and the read-only view too; a desktop's list of cards has no size to choose.
 - Each day starts with a divider in the row: a thin line and a heading with the day number and
   date ("Days"). The divider does the job a day heading does in a list. The heading stays at the
   row's left edge while its day's cards scroll by, and the next day's heading takes its place when
@@ -666,7 +688,7 @@ which logs are its stops, is in [concepts.md](../concepts.md), "Group".
   the timeline"), "故宫博物院 · 11:18–13:27", how many stops and photos it has ("12 stops · 20
   photos"; "2 stops" without photos), a chevron, and a "⋯" button whose menu holds Rename and
   Ungroup (not offered in the read-only view and the demo, where the card has no "⋯"). On a phone
-  the card is the size of a log's card, its picture a mosaic of up to four photos, the covers of
+  the card is the size of a log's card, at the card size chosen ("Layout"), its picture a mosaic of up to four photos, the covers of
   stops spread from its first to its last; on a desktop it is a card in the list shown like a
   log's, with every photo of the group (see "Opening a group"). A group without photos has no
   picture. There is no row of buttons on the card (the user's decision, December 2026, from a

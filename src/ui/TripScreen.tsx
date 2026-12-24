@@ -1,6 +1,7 @@
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
 import { canMerge, countsForNaming, groupCheck, groupsWithStops, localDate, makeGroup, removeFromGroup, renameGroup, ungroup, mergeCheck, mergeDefaultTime, mergeLogs, mergeOffered, mergePlaces, mergeSpread, mergeTimes, placeAtPoint, placesOwedLookup, placesToName, routeSegments, timeline, type Group, type GroupCheck, type GroupId, type GroupStops, type ImportFrame, type Log, type LogEdit, type LogId, type MapView, type Place, type PlaceId, type TripContents, type PoiCandidate } from "../domain";
 import type { ReadPhoto } from "../providers";
+import type { CardSize } from "../storage";
 import { DesktopCard, LargePhoto } from "./DesktopCard";
 import type { DroppedItem } from "./dropped-files";
 import { draftPlaceholder, hasChanges as draftHasChanges, pickedChoice, pixelsToWrite, startDraft, logEditOf, withPlace, type Draft } from "./edit-draft";
@@ -252,8 +253,10 @@ function useArrangement(screen: RefObject<HTMLElement | null>): Arrangement {
  * `tools` are the trip's actions, shown over the map. `back`, the way to the trip list, and `menu` sit beside the trip's title. `panel`, such as the to-do list, takes the
  * timeline's place while it is open: beside the map on a desktop, over everything on a phone.
  */
-export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onAddAt, add, edit, merge, groups, rename, frame, layers: pageLayers }: {
+export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, notes, onAddAt, add, edit, merge, groups, rename, frame, layers: pageLayers }: {
   trip: TripView;
+  /** The size of the phone's cards, which a desktop's list does not use. */
+  cardSize: CardSize;
   layers?: PageLayers | undefined;
   add?: AddActions | undefined;
   edit?: EditActions | undefined;
@@ -263,7 +266,8 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
   /** What an import just left: the map frames its places and its first log becomes current. */
   frame?: ImportFrame | undefined;
   tools?: ReactNode;
-  menu?: ReactNode;
+  /** Given what it may ask of the screen, as the trip menu's card sizes depend on the arrangement. */
+  menu?: ReactNode | ((controls: ScreenControls) => ReactNode);
   panel?: ReactNode | ((controls: ScreenControls) => ReactNode);
   back?: ReactNode;
   /**
@@ -811,7 +815,12 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
     watch.observe(row);
     measured.current = { row, watch };
   });
-  useEffect(() => () => { measured.current?.watch.disconnect(); }, []);
+  // Forgotten as well as stopped: React's strict mode runs this and the effects again on the same
+  // elements, and a row still remembered would not be watched again.
+  useEffect(() => () => {
+    measured.current?.watch.disconnect();
+    measured.current = undefined;
+  }, []);
 
   // The cards coming back after the panel took their place: the current one is brought into view
   // at once, in the middle of the row on a phone.
@@ -824,6 +833,18 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
     holding.current = true;
     if (currentId !== undefined) elementFor(currentId)?.scrollIntoView(isList ? { behavior: "instant", block: "center" } : { behavior: "instant", inline: "center", block: "nearest" });
   }, [stripShown, currentId, isList, elementFor]);
+
+  // A new size moves every card: the current one is put back in the middle of the row, held as a
+  // pin's selection is so that no other card passing becomes current (spec/features/timeline.md,
+  // "Layout", "On a phone", "Card size"). Before the browser paints, so no scroll comes first.
+  const sizeWas = useRef(cardSize);
+  useLayoutEffect(() => {
+    if (sizeWas.current === cardSize) return;
+    sizeWas.current = cardSize;
+    if (isList || currentId === undefined) return;
+    holding.current = true;
+    elementFor(currentId)?.scrollIntoView({ behavior: "instant", inline: "center", block: "nearest" });
+  }, [cardSize, currentId, isList, elementFor]);
 
   // A drop is ignored while a dialog of the screen's own is open, as well as when the caller says so.
   const dragging = useFileDrop(viewing === undefined && runViewing === undefined && !grouping && renaming === undefined ? add?.onDrop : undefined);
@@ -1213,7 +1234,7 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
   })();
 
   return (
-    <div ref={screen} className={prompt ? "trip pick-away" : "trip"}>
+    <div ref={screen} className={`trip cards-${cardSize}${prompt ? " pick-away" : ""}`}>
       <header className="trip-bar">
         {back}
         <div className="trip-title">
@@ -1235,12 +1256,13 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
               items={addItems(add)}
             />
           )}
-          {menu}
+          {typeof menu === "function" ? menu(controls) : menu}
         </div>
       </header>
 
       <TripMap
         pins={pins}
+        cardSize={cardSize}
         frame={groupFrame && groupFrame.over === frame ? groupFrame : importFramed}
         segments={segments}
         current={(open ?? current)?.entry.log}
