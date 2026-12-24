@@ -4,7 +4,7 @@ import { confirmDelete, deleteButton, openDelete, startChoosingAt } from "./dele
 import { descriptionField, onPhone, openEdit, openTodo, saveButton, savedLog, backToTrip } from "./edit-helpers";
 import {
   at, beijingTrip, confirmGroup, dec5, dec6, dec7, forbiddenCity, fromGroupMenu, groupButton, groupCard, groupCards, groupDialog, groupNote, groupsShape, hideStops, holdsFocus,
-  moreButton, nameChoice, nameField, openGroup, openGroupTrip, palaceGroup, pinAt, ptA, removeFromGroup, renameDialog, renameGroup, savedGroupTrip, savedGroups, showStops, titles, undoIn,
+  moreButton, nameChoice, nameField, openGroup, openGroupTrip, palaceGroup, pinAt, ptA, removeFromGroup, renameDialog, renameGroup, savedGroupTrip, savedGroups, showStops, titles, undoIn, zoomToStops,
   ungroupButton, type GroupPlace, type GroupTrip,
 } from "./group-helpers";
 import { boxesNow } from "./layout-helpers";
@@ -259,6 +259,7 @@ test("a delete leaving a stop of a collapsed group current expands it", async ({
   await confirmDelete(dialog).click();
   // "the first log after it that is left becomes current": a, the palace's first stop.
   await expect(logById(page, "gate")).toHaveCount(0);
+  await zoomToStops(page);
   await expect(pinAt(page, ptA)).toHaveAttribute("aria-current", "location");
   await expect(hideStops(page)).toBeVisible();
   await expect(logById(page, "a")).toBeInViewport();
@@ -372,6 +373,7 @@ test("on a desktop, clicking a stop makes it current", async ({ page }) => {
   await openExpanded(page);
   await makeCurrent(page, "hall");
   await expect(logById(page, "hall")).toHaveAttribute("aria-current", "true");
+  await zoomToStops(page);
   await expect(pinAt(page, ptB)).toHaveAttribute("aria-current", "location");
   await expect(palace(page)).toHaveAttribute("aria-current", "true");
 });
@@ -473,6 +475,7 @@ test("on a desktop, a stop that was current stays current when its logs are grou
   await nameField(dialog).fill("Palace");
   await confirmGroup(dialog).click();
   await expect(groupCard(page, "Palace")).toBeFocused();
+  await zoomToStops(page, "Palace");
   await expect(pinAt(page, ptC)).toHaveAttribute("aria-current", "location");
   await expect(groupCard(page, "Palace")).toHaveAttribute("aria-current", "true");
 });
@@ -483,6 +486,7 @@ test("on a phone, the collapsed card reaching the middle with a stop current kee
   test.skip(!onPhone(), "the row of cards is a phone's");
   await openExpanded(page);
   await makeCurrent(page, "hall");
+  await zoomToStops(page);
   await expect(pinAt(page, ptB)).toHaveAttribute("aria-current", "location");
   await hideStops(page).click();
   await expect(showStops(palace(page))).toBeVisible();

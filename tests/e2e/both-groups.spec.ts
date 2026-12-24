@@ -5,7 +5,7 @@ import { gestureHere, press, startChoosingAt } from "./delete-helpers";
 import { onPhone } from "./edit-helpers";
 import {
   beijingTrip, confirmGroup, dec5, dec6, dec7, forbiddenCity, groupButton, groupCard, groupCards, groupDialog, groupNote, groupsShape, hideStops, holdsFocus, moreButton, fromGroupMenu,
-  nameChoice, nameChoices, nameField, openGroupTrip, palaceGroup, pinAt, ptA, removeFromGroup, renameDialog, renameGroup, savedGroupTrip, savedGroups, showStops, titles, undoIn, ungroupButton,
+  nameChoice, nameChoices, nameField, openGroupTrip, palaceGroup, pinAt, ptA, removeFromGroup, renameDialog, renameGroup, savedGroupTrip, savedGroups, showStops, titles, undoIn, ungroupButton, zoomToStops,
   at, type GroupPlace, type GroupTrip,
 } from "./group-helpers";
 import { mapArea, pin } from "./map-helpers";
@@ -102,10 +102,11 @@ test("groups a run of logs: Group waits for two, the dialog lists the log betwee
   // "its first stop is current unless a stop of it already was": on a desktop the trip's first log
   // was, so a becomes current; on a phone the long press may have brought a stop to the middle.
   if (!onPhone()) expect(currentBefore).toBe("Tiananmen");
-  await expect(currentPin).toHaveAttribute("aria-label", expectedCurrent);
   await expect(card).toHaveAttribute("aria-current", "true");
   expect(await holdsFocus(card), "focus is on the group's card").toBe(true);
   await shot(page, "group-card.png");
+  await zoomToStops(page);
+  await expect(currentPin).toHaveAttribute("aria-label", expectedCurrent);
 
   // "'Group' saves the group in one save": the chosen logs and the one between, recorded.
   await expect.poll(() => groupsShape(page)).toEqual([{ name: "Forbidden City", logs: ["a", "c", "hall"] }]);
@@ -329,6 +330,7 @@ test("on a phone, the group's card in the middle of the row makes its first stop
   await openGroupTrip(page, beijingTrip([palaceGroup]));
   await expect(pin(page, "Tiananmen")).toHaveAttribute("aria-current", "location");
   await palace(page).evaluate((el) => { el.scrollIntoView({ inline: "center", block: "nearest" }); });
+  await zoomToStops(page);
   await expect(pinAt(page, ptA)).toHaveAttribute("aria-current", "location");
   await expect(palace(page)).toHaveAttribute("aria-current", "true");
   // Still collapsed: the strip does nothing more than the row's scrolling does.

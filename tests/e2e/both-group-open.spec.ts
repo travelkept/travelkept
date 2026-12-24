@@ -2,9 +2,9 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { logById } from "./card-helpers";
 import { onPhone } from "./edit-helpers";
 import {
-  anyViewer, beijingTrip, closeViewer, groupCard, groupThumbnails, hideStops, holdsFocus, largePhoto, openGroup, openGroupTrip, palaceGroup, pinAt, ptA, showStops, titles, viewerCount, viewerHead,
+  anyViewer, beijingTrip, closeViewer, groupCard, groupThumbnails, hideStops, holdsFocus, largePhoto, openGroup, openGroupTrip, palaceGroup, pinAt, ptA, showStops, titles, viewerCount, viewerHead, zoomToStops,
 } from "./group-helpers";
-import { makeCurrent, pin, settledCentre } from "./map-helpers";
+import { apart, makeCurrent, pin, settledCentre } from "./map-helpers";
 import { shot } from "./merge-helpers";
 import { swipe } from "./touch-helpers";
 
@@ -72,19 +72,13 @@ async function expectViewerShowing(page: Page, i: number): Promise<void> {
   }
 }
 
-/** Screen distance between the pins of the group's first and last stops' places. */
-async function stopsApart(page: Page): Promise<number> {
-  const a = await settledCentre(pinAt(page, ptA));
-  const d = await settledCentre(pinAt(page, { lat: 39.919, lng: 116.397 }));
-  return Math.hypot(a.x - d.x, a.y - d.y);
-}
-
 // ---- Opening a group
 
 test("a tap on the group's card opens it like a log, titled with its name and time, with all its photos", async ({ page }) => {
   await openGroupTrip(page, beijingTrip([palaceGroup]));
   await expect(pin(page, "Tiananmen")).toHaveAttribute("aria-current", "location");
-  const before = await stopsApart(page);
+  // The stops are inside the group's marker on opening, so the zoom is measured between two other places.
+  const before = await apart(page, "Tiananmen", "Jingshan Park");
 
   const where = await open(page);
   // "titled with its name and its time".
@@ -99,7 +93,8 @@ test("a tap on the group's card opens it like a log, titled with its name and ti
   await expect(pinAt(page, ptA)).toHaveAttribute("aria-current", "location");
   await expect(palace(page)).toHaveAttribute("aria-current", "true");
   // "the map frames the places of its stops": zoomed in on them from the whole trip.
-  expect(await stopsApart(page), "the map zoomed in on the stops").toBeGreaterThan(before * 1.5);
+  await settledCentre(pinAt(page, ptA));
+  expect(await apart(page, "Tiananmen", "Jingshan Park"), "the map zoomed in on the stops").toBeGreaterThan(before * 1.5);
   await shot(page, "group-open.png");
 });
 
@@ -123,6 +118,7 @@ test("opening the group keeps a stop that is already current", async ({ page }) 
   await openGroupTrip(page, beijingTrip([palaceGroup]));
   await showStops(palace(page)).click();
   await makeCurrent(page, "hall");
+  await zoomToStops(page);
   await expect(pinAt(page, { lat: 39.915, lng: 116.397 })).toHaveAttribute("aria-current", "location");
   await open(page);
   await expect(pinAt(page, { lat: 39.915, lng: 116.397 })).toHaveAttribute("aria-current", "location");

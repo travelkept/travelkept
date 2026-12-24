@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import type { LogId, PlaceId, RouteSegment } from "../domain";
+import type { GroupId, LogId, PlaceId, RouteSegment } from "../domain";
 import type { BaseMap } from "../providers";
 import type { ErrorReport } from "./ErrorNotice";
 import { dayColor } from "./format";
-import { loadBaseMap, ROUTE_ARROW, routeData, routeLayers, type BaseMapHost, type Spot } from "./map-drawing";
+import { loadBaseMap, outlineData, ROUTE_ARROW, routeData, routeLayers, type BaseMapHost, type Spot } from "./map-drawing";
 
 // spec/features/map.md, "Lines between places" and "Map and timeline together": dotted lines in
 // each day's color with their direction shown, the segment leading to the current log
@@ -34,6 +34,14 @@ describe("routeData", () => {
 
   it("leaves out a segment to a place it cannot draw", () => {
     expect(routeData([segment("A", "gone", "g", 1)], spots, undefined).features).toEqual([]);
+  });
+
+  // "Groups on the map": "lines between those places are not drawn".
+  it("draws no line between two places hidden in a group's marker, only the line into it", () => {
+    const group = "g" as GroupId;
+    const closed = { hidden: new Map([["B" as PlaceId, group], ["H" as PlaceId, group]]), middles: new Map<GroupId, Spot>([[group, [150, 30]]]), current: undefined };
+    const data = routeData([segment("A", "B", "b", 1), segment("B", "H", "h", 1)], spots, undefined, closed);
+    expect(data.features.map((f) => f.geometry.coordinates)).toEqual([[[135, 35], [150, 30]]]);
   });
 });
 
@@ -107,6 +115,16 @@ describe("loadBaseMap", () => {
     expect(state.sources).toEqual(["route"]);
     expect(state.layers).toEqual(routeLayers.map((l) => l.id));
     expect(reports).toEqual([]);
+  });
+
+  // "Groups on the map": "outlines lie under the route and every marker". Markers are elements over
+  // the map's drawing, so within it the outlines' layers need only come before the route's.
+  it("draws the groups' outlines under the route", async () => {
+    const map = fakeMap();
+    await loadBaseMap(map.host, { base, plain, names: "local", isOnline: () => true, onError: () => undefined, route: () => routeData([], spots, undefined), outlines: () => outlineData([]), arrow: undefined });
+    map.emit("style.load");
+    expect(map.state.sources).toEqual(["groups", "route"]);
+    expect(map.state.layers).toEqual(["groups", "groups-edge", ...routeLayers.map((l) => l.id)]);
   });
 
   it("falls back to the plain map when the style fails online, says so once, and draws the lines on it", async () => {

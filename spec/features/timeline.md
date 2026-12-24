@@ -754,8 +754,8 @@ which logs are its stops, is in [concepts.md](../concepts.md), "Group".
   meanwhile: its few seconds count from when the work ends.
 - Group, Rename, Ungroup and "Remove from group" wait while the trip has work running. Rename and
   Ungroup also wait while logs are being chosen, a log is being edited or a place added. While a
-  stop's edit form is open, its group's chevron does not collapse the group and a tap on the card
-  does not open it; on a phone, an open group's sheet steps aside while logs are being chosen.
+  stop's edit form is open, its group's chevron does not collapse the group, and while any log's
+  edit form is open a tap on a group's card does not open it; on a phone, an open group's sheet steps aside while logs are being chosen.
 
 ### When stops change
 

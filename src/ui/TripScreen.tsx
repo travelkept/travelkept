@@ -1,5 +1,5 @@
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
-import { canMerge, countsForNaming, groupCheck, groupsWithStops, localDate, makeGroup, removeFromGroup, renameGroup, ungroup, mergeCheck, mergeDefaultTime, mergeLogs, mergeOffered, mergePlaces, mergeSpread, mergeTimes, placeAtPoint, placesOwedLookup, placesToName, routeSegments, timeline, type Group, type GroupCheck, type GroupId, type GroupStops, type ImportFrame, type Log, type LogEdit, type LogId, type MapView, type Place, type PlaceId, type TripContents, type PoiCandidate } from "../domain";
+import { canMerge, countsForNaming, groupCheck, groupMarks, groupsWithStops, localDate, makeGroup, removeFromGroup, renameGroup, ungroup, mergeCheck, mergeDefaultTime, mergeLogs, mergeOffered, mergePlaces, mergeSpread, mergeTimes, placeAtPoint, placesOwedLookup, placesToName, routeSegments, timeline, type Group, type GroupCheck, type GroupId, type GroupStops, type ImportFrame, type Log, type LogEdit, type LogId, type MapView, type Place, type PlaceId, type TripContents, type PoiCandidate } from "../domain";
 import type { ReadPhoto } from "../providers";
 import { DesktopCard, LargePhoto } from "./DesktopCard";
 import type { DroppedItem } from "./dropped-files";
@@ -27,6 +27,7 @@ import type { MoveTarget } from "./PlaceDialogs";
 import { coverIndex, type ShownPhoto } from "./shown-photos";
 import { Dialog } from "./TripDialogs";
 import { TripMap, type MapFrame } from "./TripMap";
+import type { MapGroup } from "./group-layer";
 import { useSheetDrag } from "./use-sheet-drag";
 import { useFileDrop } from "./use-file-drop";
 
@@ -307,6 +308,13 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
   const segments = useMemo(() => routeSegments(days), [days]);
   const shownGroups = useMemo(() => groupsWithStops(trip.groups ?? [], trip.logs), [trip.groups, trip.logs]);
   const sections = useMemo(() => daysWithGroups(days, cards, shownGroups), [days, cards, shownGroups]);
+  // The groups as the map draws them, each with its card's first photo for its marker.
+  const mapGroups = useMemo((): MapGroup[] => {
+    // As the cards count photos (group-views.ts), so the marker's cover is the card's first.
+    const photos = cards.flatMap((c) => c.photos.map((p) => ({ ...p, logId: c.entry.log.id, contentHash: p.id })));
+    return groupMarks({ places: trip.places, logs: trip.logs, photos }, shownGroups)
+      .map((mark) => ({ ...mark, logs: shownGroups.find((g) => g.group.id === mark.group.id)?.stops ?? [] }));
+  }, [cards, trip.places, trip.logs, shownGroups]);
   // Which groups are open: collapsed when the trip opens, and never saved.
   const [expanded, setExpanded] = useState<ReadonlySet<GroupId>>(new Set());
   const expand = useCallback((id: GroupId) => { setExpanded((was) => new Set(was).add(id)); }, []);
@@ -495,6 +503,8 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
   // A group just made, or collapsed from its day's heading, whose card gets the view and focus
   // once it is there.
   const [cardToShow, setCardToShow] = useState<GroupId>();
+  // The group whose card the row is to scroll to, after its marker was selected on the map.
+  const [groupToScroll, setGroupToScroll] = useState<GroupId>();
   // Choosing logs to merge: only the ones that can still be merged count, so a trip that changed
   // under the choice never leaves a log chosen that cannot be.
   const mergeContents = merge?.contents;
@@ -1122,17 +1132,37 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
     button.focus();
   });
   /** Opens a group as a log opens, and frames the places of its stops. */
-  const openGroupView = (view: GroupView) => {
+  const openGroupView = (view: GroupView, fromMarker?: boolean) => {
     if (editingNow.current) return;
     const stops = view.cards.map((c) => c.entry.log.id);
     const [first] = stops;
     if (first !== undefined && (currentId === undefined || !stops.includes(currentId))) select(first);
-    setGroupFrame({ places: view.cards.flatMap((c) => c.place?.id ?? []), held: true, over: frame });
+    setGroupFrame({ places: view.cards.flatMap((c) => c.place?.id ?? []), held: true, group: true, ...(fromMarker && { opens: view.group.id }), over: frame });
     if (!isList) {
       setOpenId(undefined);
       setOpenGroupId(view.group.id);
     }
   };
+  /**
+   * A group's marker opens it as its card does, and brings the card into view. It does nothing
+   * where the card cannot be tapped to open: while editing or choosing, or behind a panel.
+   */
+  const openGroupFromMap = (id: GroupId) => {
+    const view = sections.flatMap((s) => s.items).flatMap((i) => (i.kind === "group" && i.view.group.id === id ? [i.view] : []))[0];
+    if (!view || editingNow.current || merging || panelNode) return;
+    openGroupView(view, true);
+    // The row's scrolling past other cards leaves the current log alone, as after a pin.
+    holding.current = true;
+    setGroupToScroll(id);
+  };
+  // After the render, since the card that becomes current can grow.
+  useEffect(() => {
+    if (groupToScroll === undefined) return;
+    setGroupToScroll(undefined);
+    strip.current
+      ?.querySelector(`[data-group-id="${groupToScroll}"]`)
+      ?.scrollIntoView(isList ? { behavior: "smooth", block: "center" } : { behavior: "smooth", inline: "center", block: "nearest" });
+  }, [groupToScroll, isList]);
   const viewGroup = (view: GroupView, index: number) => {
     const { id } = view.group;
     // Back to the open group's large photo, in the sheet or on its card.
@@ -1243,6 +1273,8 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
         pins={pins}
         frame={groupFrame && groupFrame.over === frame ? groupFrame : importFramed}
         segments={segments}
+        groups={mapGroups}
+        onOpenGroup={openGroupFromMap}
         current={(open ?? current)?.entry.log}
         follow={!chosenOnMap}
         compact={(open !== undefined || openedGroup !== undefined) && !prompt}

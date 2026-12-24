@@ -77,6 +77,41 @@ export function PinButton({ pin, current, pulse = false, style, onSelect }: {
 }
 
 /**
+ * A group shown as one marker (spec/features/map.md, "Groups on the map"): a rounded square, told
+ * apart from a place's round pin, with the group's cover and ringed in its first stop's day color.
+ */
+export function GroupPin({ name, stops, day, cover, current, pulse, onSelect }: {
+  name: string;
+  stops: number;
+  day: number;
+  cover: string | undefined;
+  current: boolean;
+  pulse: boolean;
+  onSelect: () => void;
+}) {
+  const color = dayColor(day);
+  return (
+    <button
+      type="button"
+      className={`group-pin${current ? " current" : ""}${pulse ? " arrived" : ""}`}
+      style={{ backgroundImage: cover ? `url("${cover}")` : undefined, borderColor: color, boxShadow: current ? `0 0 0 7px ${withAlpha(color, 0.5)}, 0 2px 6px rgba(0, 0, 0, 0.3)` : undefined }}
+      aria-label={`${name}, ${String(stops)} stops`}
+      aria-current={current ? "location" : undefined}
+      onClick={onSelect}
+    />
+  );
+}
+
+/**
+ * The tag under a group's marker. It is apart from the marker so it can be drawn above place pins
+ * (spec/features/map.md, "Groups on the map"). It only repeats the marker's name, so a screen
+ * reader is not told it twice.
+ */
+export function GroupTag({ name, stops }: { name: string; stops: number }) {
+  return <span className="group-tag" aria-hidden="true">{`${name} · ${String(stops)}`}</span>;
+}
+
+/**
  * A place being added, shown on the map while its confirm step is open (spec/features/map.md,
  * "Adding a place"): the one thing on the map the timeline does not show. `clearOf` is the panel
  * over the map, which the point is kept clear of.
