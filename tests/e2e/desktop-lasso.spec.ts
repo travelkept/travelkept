@@ -1,17 +1,17 @@
 import { expect, test } from "@playwright/test";
 import { logById, mainPhoto } from "./card-helpers";
 import { anyViewer, dayHeading, groupButton, groupDialog } from "./group-helpers";
-import { mergeButton } from "./merge-helpers";
+import { mergeButton, tripMenu } from "./merge-helpers";
 import {
-  drawAround, expectDrawing, expectTicked, hint, loopOnDay, openLassoTrip, places, scrollListTo, scrollTimelineBy, site, siteRun, startChoosing, startDrawing, tapCard, timelineRegion,
+  drawAround, expectDrawing, expectTicked, hint, loopOnDay, openLassoTrip, places, scrollListTo, scrollTimelineBy, site, siteRun, startChoosing, startDrawing, tapCard, timelineRegion, tripHeading,
 } from "./lasso-helpers";
 
 // What only a desktop does while drawing around places (spec/features/timeline.md, "Drawing around
-// places", "While drawing": "On a desktop, anything pressed in the list or its bar (a card, its
-// photo, a bar's button) stops drawing first and then does what it does, so drawing is never under
-// another layer; scrolling the list does not stop it"; "What the loop catches": on a desktop the
-// day of the heading at the top of the list, "which scrolling the list while drawing changes").
-// The trip and what the screens offer are in lasso-helpers.ts.
+// places", "While drawing": "On a desktop, anything pressed outside the map (a card, its photo, a
+// bar's button, the title bar's buttons) stops drawing first and then does what it does, so drawing
+// is never under another layer; scrolling the list does not stop it"; "What the loop catches": on a
+// desktop the day of the heading at the top of the list, "which scrolling the list while drawing
+// changes"). The trip and what the screens offer are in lasso-helpers.ts.
 test.use({ timezoneId: "Asia/Shanghai" });
 
 test("a card pressed while drawing stops drawing, then ticks", async ({ page }) => {
@@ -70,4 +70,22 @@ test("scrolling the list while drawing does not stop it, and the loop takes the 
   await expect(timelineRegion(page)).toBeVisible();
   await drawAround(page, [places.hotel, ...site]);
   await expectTicked(page, ["h2", ...siteRun]);
+});
+
+test("the trip menu pressed while drawing stops drawing and opens", async ({ page }) => {
+  await openLassoTrip(page);
+  await startChoosing(page);
+  await startDrawing(page);
+  await tripMenu(page).click();
+  await expectDrawing(page, false);
+  await expect(tripMenu(page)).toHaveAttribute("aria-expanded", "true");
+});
+
+test("the trip's back button pressed while drawing leaves the trip in one press", async ({ page }) => {
+  await openLassoTrip(page);
+  await startChoosing(page);
+  await startDrawing(page);
+  await page.getByRole("button", { name: "Back to trips" }).click();
+  await expect(tripHeading(page)).toHaveCount(0);
+  await expect(mergeButton(page)).toHaveCount(0);
 });

@@ -168,7 +168,7 @@ export const DesktopCard = memo(function DesktopCard({ card, current, viewedInde
     >
       <Marks card={card} />
       <div className="card-head">
-        {choice !== undefined && <ChoiceBox card={card} checked={choice === "on"} onToggle={onToggle} />}
+        {choice !== undefined && <ChoiceBox card={card} choice={choice} onToggle={onToggle} />}
         <button type="button" className="card-title" onClick={choose}>{heading ?? logTitle(card)}</button>
         {!form && edit !== "none" && <button type="button" className="edit-button" disabled={edit === "wait"} onClick={() => { onEdit(id); }}>Edit</button>}
       </div>

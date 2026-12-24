@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  addLogToFind, addPlaceLog, applyFoundPoints, applyNames, cameraTodos, cameras, clearNoNameNeeded, confirmEstimates, correctClock, deleteLogs, importFrame, confirmTime, editLog, logsAtPlace, markGroupNoNameNeeded, markNoNameNeeded, markPickedPoints, markToLookUpAgain, mergeLogs, mergeOffered, nameFromCandidate, placeLog, placeRow, placesToFind, placesToName, regroupUnplaced, renamePlace, renameTrip, restoreGroups, timeline,
+  addLogToFind, addPlaceLog, applyFoundPoints, applyNames, cameraTodos, cameras, clearNoNameNeeded, confirmEstimates, correctClock, deleteLogs, importFrame, confirmTime, editLog, logsAtPlace, markGroupNoNameNeeded, markNoNameNeeded, markPickedPoints, markToLookUpAgain, mergeLogs, mergeOffered, nameFromCandidate, placeLog, placeRow, placesToFind, placesToName, regroupUnplaced, renamePlace, renameTrip, restoreGroups, runTap, timeline,
   type Group, type GroupId, type ImportFrame, type LogEdit, type LogId, type Photo, type PhotoId, type PlaceChoice, type PlaceId, type TripContents, type Zone,
 } from "../domain";
 import { promptInstall, type PhotoLocations } from "../platform";
@@ -32,6 +32,7 @@ import { TodoList, addsTodo, todoCount } from "./TodoList";
 import { DeleteTripDialog, RenameTripDialog } from "./TripDialogs";
 import { TripScreen, type ScreenControls, type TodoInEdit } from "./TripScreen";
 import type { Track } from "./UpdateNotice";
+import type { DrawnLoop, Refused } from "./use-lasso";
 import { useNameLookup } from "./use-name-lookup";
 import { closesDialogFirst, escape, useTodoAway } from "./use-todo-away";
 
@@ -110,8 +111,9 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
   const finding = sheet !== undefined;
   // A form for editing a log is open on the screen: adding and the to-do list wait for it.
   const [editing, setEditing] = useState(false);
-  // The logs ticked while choosing logs to merge; undefined when not choosing.
-  const [merging, setMerging] = useState<ReadonlySet<LogId> | undefined>();
+  // The logs ticked while choosing logs to merge, with the loop drawn to tick them; undefined when
+  // not choosing.
+  const [merging, setMerging] = useState<{ chosen: ReadonlySet<LogId>; drawn?: DrawnLoop | undefined } | undefined>();
   const choosing = merging !== undefined;
   // How many logs a delete just removed, said for a few seconds.
   const [deleted, setDeleted] = useState<{ logs: number } | undefined>();
@@ -453,7 +455,25 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
   };
   const startChoosing = (first?: LogId) => {
     setGrouped(undefined);
-    setMerging(new Set(first === undefined ? [] : [first]));
+    setMerging({ chosen: new Set(first === undefined ? [] : [first]) });
+  };
+  const toggleChosen = (id: LogId): Refused | undefined => {
+    if (!merging) return undefined;
+    const { chosen, drawn } = merging;
+    if (!drawn) {
+      const next = new Set(chosen);
+      if (!next.delete(id)) next.add(id);
+      setMerging({ chosen: next });
+      return undefined;
+    }
+    const order = timeline(contents.logs).flatMap((day) => day.entries.map((e) => e.log.id));
+    const tap = runTap(order, order.filter((x) => chosen.has(x)), id);
+    if ("refused" in tap) return tap.refused;
+    // A log ticked by hand has no tag, also one that carried it before.
+    const between = new Set(drawn.between);
+    if (!chosen.has(id)) between.delete(id);
+    setMerging({ chosen: new Set(tap.ticked), drawn: tap.ticked.length > 0 ? { ...drawn, between } : undefined });
+    return undefined;
   };
 
   // The list closed to show a row's log. Its step goes when nothing is left on it, when an import
@@ -670,9 +690,12 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
         rename={{ onRename: setRenaming, waiting: working || finding }}
         merge={{
           contents,
-          chosen: merging,
+          chosen: merging?.chosen,
+          drawn: merging?.drawn,
           start: startChoosing,
-          toggle: (id) => { setMerging((m) => { if (!m) return m; const next = new Set(m); if (!next.delete(id)) next.add(id); return next; }); },
+          toggle: toggleChosen,
+          take: (ticked, drawn) => { setMerging({ chosen: new Set(ticked), drawn }); },
+          clear: () => { setMerging({ chosen: new Set() }); },
           end: () => { setMerging(undefined); },
           // One plain save: photo files keep their names, which follow each photo's own time.
           save: (ids, keep, time) => {

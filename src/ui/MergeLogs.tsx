@@ -4,8 +4,12 @@ import { placeName, titleOf } from "./log-parts";
 import { Dialog } from "./TripDialogs";
 
 /** The bar over the timeline while logs are chosen (spec/features/timeline.md, "Choosing logs"). */
-export function MergeBar({ count, reason, ready, canDelete, group, onMerge, onDelete, onCancel }: {
+export function MergeBar({ count, line, reason, ready, canDelete, group, onClear, onMerge, onDelete, onCancel }: {
   count: number;
+  /** What a drawn loop ticked, or why a tap after it did nothing; it comes first. */
+  line: string | undefined;
+  /** Unticks every log; offered once one is ticked. */
+  onClear: (() => void) | undefined;
   /** "Group", or "Remove from group" when every ticked log is a stop of one group. */
   group: { label: "Group" | "Remove from group"; ready: boolean; /** Why it waits, when that needs saying. */ reason?: string | undefined; onClick: () => void };
   /** Why "Merge N logs" waits; none when it does not. */
@@ -19,14 +23,32 @@ export function MergeBar({ count, reason, ready, canDelete, group, onMerge, onDe
 }) {
   return (
     <div className="merge-bar">
+      {(line !== undefined || onClear) && (
+        <div className="merge-line">
+          <p className="merge-reason" role="status">{line}</p>
+          {onClear && <button type="button" className="link-button" onClick={onClear}>Clear</button>}
+        </div>
+      )}
       {reason !== undefined && <p className="merge-reason">{reason}</p>}
       {group.reason !== undefined && <p className="merge-reason">{group.reason}</p>}
-      <div className="merge-actions">
-        <button type="button" className="secondary" onClick={onCancel}>Cancel</button>
-        <button type="button" className="secondary danger-outline" disabled={!canDelete} onClick={onDelete}>Delete</button>
-        <button type="button" className="secondary" disabled={!group.ready} onClick={group.onClick}>{group.label}</button>
-        <button type="button" className="primary" disabled={!ready} onClick={onMerge}>{`Merge ${String(count)} ${plural(count, "log", "logs")}`}</button>
-      </div>
+      {/* The buttons sit in the bar itself, so what holds Cancel and Merge holds the lines too. */}
+      <button type="button" className="secondary" onClick={onCancel}>Cancel</button>
+      <button type="button" className="secondary danger-outline" disabled={!canDelete} onClick={onDelete}>Delete</button>
+      <button type="button" className="secondary" disabled={!group.ready} onClick={group.onClick}>{group.label}</button>
+      <button type="button" className="primary" disabled={!ready} onClick={onMerge}>{`Merge ${String(count)} ${plural(count, "log", "logs")}`}</button>
+    </div>
+  );
+}
+
+/**
+ * The line and Done shown while drawing around places: in the bar's place on a phone, at the top of
+ * the map on a desktop (spec/features/timeline.md, "Drawing around places", "While drawing").
+ */
+export function DrawBar({ className, hint, onDone }: { className: string; hint: string; onDone: () => void }) {
+  return (
+    <div className={className}>
+      <p className="merge-reason" role="status">{hint}</p>
+      <button type="button" className="secondary" onClick={onDone}>Done</button>
     </div>
   );
 }

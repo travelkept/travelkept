@@ -80,6 +80,16 @@ test("pressing Draw shows it pressed and gives the map the room", async ({ page 
     await expectGone(mergeButton(page), "the bar's Merge");
     await expectGone(page.getByRole("button", { name: "Cancel", exact: true }), "the bar's Cancel");
     await expectGone(todoButton(page), "To do");
+    // The attribution comes down to just above the bar (map.md, "Map provider").
+    const attribution = mapArea(page).locator(".maplibregl-ctrl-attrib");
+    await expect
+      .poll(async () => {
+        const [credit, bar] = [await attribution.boundingBox(), await hint(page).locator("..").boundingBox()];
+        if (!credit || !bar) return false;
+        const gap = bar.y - (credit.y + credit.height);
+        return gap >= 0 && gap <= 24;
+      }, { message: "the attribution sits just above the bar" })
+      .toBe(true);
   } else {
     await expect(tripHeading(page)).toBeVisible();
     await expect(tripMenu(page)).toBeVisible();

@@ -77,3 +77,15 @@ export function timeChoiceWords(choice: Pick<MergeTime, "time" | "setByUser" | "
   const day = acrossDays ? `${formatDate(localDate(choice.time))} · ` : "";
   return `${day}${formatTime({ time: choice.time })} · ${source}`;
 }
+
+/** The bar's line after a drawn loop: how many logs are ticked, and how many of them lie between those it caught. */
+export function loopWords(ticked: number, between: number): string {
+  if (ticked === 1) return "1 log · Choose two or more";
+  return `${String(ticked)} logs${between > 0 ? ` · +${String(between)} in between` : ""}`;
+}
+
+/** Why a tap after a loop did nothing. */
+export const refusalWords = {
+  inner: "Only the first or last log can be unticked",
+  far: "Only the log just before or after can be added",
+} as const;

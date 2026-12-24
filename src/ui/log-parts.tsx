@@ -160,19 +160,22 @@ export function EstimateTag({ kind }: { kind: EstimateKind }) {
   );
 }
 
-/** How a card stands while logs are chosen: ticked or not. */
-export type Choice = "off" | "on";
+/** How a card stands while logs are chosen: not ticked, ticked, or ticked as a log between those a drawn loop caught. */
+export type Choice = "off" | "on" | "between";
 
 /** The checkbox of a card while choosing, named by its title and time. */
-export function ChoiceBox({ card, checked, onToggle }: { card: Card; checked: boolean; onToggle: ((id: LogId) => void) | undefined }) {
+export function ChoiceBox({ card, choice, onToggle }: { card: Card; choice: Choice; onToggle: ((id: LogId) => void) | undefined }) {
   const id = card.entry.log.id;
   return (
-    <input
-      type="checkbox"
-      className="merge-check"
-      checked={checked}
-      aria-label={`${logTitle(card)}, ${formatTime({ time: card.entry.log.time })}`}
-      onChange={() => { onToggle?.(id); }}
-    />
+    <span className="card-tick">
+      <input
+        type="checkbox"
+        className="merge-check"
+        checked={choice !== "off"}
+        aria-label={`${logTitle(card)}, ${formatTime({ time: card.entry.log.time })}`}
+        onChange={() => { onToggle?.(id); }}
+      />
+      {choice === "between" && <span className="between-tag">in between</span>}
+    </span>
   );
 }

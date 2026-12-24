@@ -132,6 +132,14 @@ describe("loopIsTooSmall", () => {
     expect(loopIsTooSmall([P(100, 100), P(100, 100), P(100, 100)], finger)).toBe(true);
   });
 
+  // A line with nothing across it encloses nothing, however long.
+  it("ignores a long line that is straight or nearly so, at any angle", () => {
+    expect(loopIsTooSmall([P(0, 0), P(100, 0), P(200, 0)], finger)).toBe(true);
+    expect(loopIsTooSmall([P(0, 0), P(50, 50), P(200, 200), P(20, 20)], finger)).toBe(true);
+    expect(loopIsTooSmall([P(0, 0), P(60, 1), P(120, -1), P(200, 0)], finger)).toBe(true);
+    expect(loopIsTooSmall([P(0, 0), P(61, 59), P(119, 121), P(200, 200)], finger)).toBe(true);
+  });
+
   it("keeps a loop wider than a finger", () => {
     expect(loopIsTooSmall([P(0, 0), P(40, 0), P(40, 40), P(0, 40)], finger)).toBe(false);
   });

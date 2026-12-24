@@ -129,6 +129,22 @@ test("after a loop a tap on the collapsed group's card next to the run expands i
   await expectTicked(page, [...siteRun, "jingshan"]);
 });
 
+// "A tap on a collapsed group's card expands the group and ticks nothing", wherever it is.
+test("after a loop a tap on a collapsed group's card far from the run expands it, ticks nothing and ends a refusal's line", async ({ page }) => {
+  const firstEvening: LassoGroup = { id: "grp-first", name: "First evening", logs: ["square", "h1"] };
+  await loopTheSite(page, [firstEvening]);
+  await tapCard(page, "dinner");
+  await expect(barLine(page, addRefused)).toBeVisible();
+  const card = groupCard(page, firstEvening.name);
+  await card.scrollIntoViewIfNeeded();
+  await card.getByText(firstEvening.name).first().click();
+  await expect(hideStops(card)).toBeVisible();
+  await expect(logById(page, "h1")).toBeVisible();
+  await expect(barLine(page, addRefused)).toHaveCount(0);
+  await expect(barLine(page, "6 logs · +2 in between")).toBeVisible();
+  await expectTicked(page, siteRun);
+});
+
 // ---- The bar's lines
 
 // "The line about the loop ... comes first; why Merge waits and why Group waits follow, each on its own line."

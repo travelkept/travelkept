@@ -14,7 +14,7 @@ import { daysWithGroups, groupRun, type GroupView } from "./group-views";
 import { useBackLayers, type Layer, type PageLayer } from "./history-layers";
 import { LogEditForm } from "./LogEditForm";
 import type { LookupStatus } from "./lookup-schedule";
-import { DeleteConfirm, MergeBar, MergeConfirm } from "./MergeLogs";
+import { DeleteConfirm, DrawBar, MergeBar, MergeConfirm } from "./MergeLogs";
 import { deleteQuestion } from "./delete-words";
 import { longPress } from "./long-press";
 import { apartWords, mergeReason, namesGoWords, timeChoiceWords } from "./merge-words";
@@ -29,6 +29,7 @@ import { Dialog } from "./TripDialogs";
 import { TripMap, type MapFrame } from "./TripMap";
 import { useSheetDrag } from "./use-sheet-drag";
 import { useFileDrop } from "./use-file-drop";
+import { useLasso, type LoopChoice } from "./use-lasso";
 
 /** How long the map stays still before the phone's "+" comes back. */
 const HAND_MOVE_SETTLE_MS = 600;
@@ -169,13 +170,12 @@ export interface PinRename {
  * Choosing logs to merge or delete (spec/features/timeline.md, "Choosing logs"); absent where
  * nothing can be saved. The page holds the choice, so it outlives the screen's rearrangement.
  */
-export interface MergeActions {
+export interface MergeActions extends LoopChoice {
   contents: TripContents;
   /** The logs ticked while choosing; undefined when not choosing. */
   chosen: ReadonlySet<LogId> | undefined;
   /** Starts choosing, with a log ticked when given. */
   start: (first?: LogId) => void;
-  toggle: (id: LogId) => void;
   /** Ends choosing, merged or not. */
   end: () => void;
   /** Merges the logs in one save, at the place `keep` and the time `time`; false when it failed, which the page has reported. */
@@ -339,6 +339,16 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
   // when that scroll ends or the user scrolls by hand.
   const holding = useRef(false);
   const release = () => { holding.current = false; };
+  // After a loop the first ticked card stands first in the row, and its log stays current, not in
+  // the middle, until the row is scrolled by hand (spec/features/timeline.md, "Drawing around
+  // places"). A tap is no scroll, so only a moving finger, the wheel and a key end it.
+  const [pinned, setPinned] = useState(false);
+  const unpin = () => {
+    release();
+    setPinned(false);
+  };
+  // The first log a loop ticked, to be scrolled to the start of the timeline once rendered.
+  const [loopStart, setLoopStart] = useState<LogId | undefined>();
 
   const [preview, setPreview] = useState<Preview | undefined>();
   const mapView = useRef<MapView | undefined>(undefined);
@@ -537,6 +547,7 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
     // when an import has just added cards, would otherwise make the card it reaches current
     // instead.
     holding.current = true;
+    setPinned(false);
     setCurrentId(id);
     setChosenOnMap(false);
     setOpenId(undefined);
@@ -629,7 +640,7 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
     updateNamed(middle);
     // Read afresh: a window widening past a phone's width scrolls the row as it turns into the
     // list, before the rendered arrangement has caught up, and that is no choice of the user's.
-    if (!row || heldAtScroll.current || holding.current || editingNow.current || list) return;
+    if (!row || heldAtScroll.current || holding.current || pinned || editingNow.current || list) return;
     if (!middle) return;
     // A group's card stands for its stops, open or not: the first becomes current, unless one is.
     const stops = shownGroups.find((g) => g.group.id === middle.dataset.groupId)?.stops;
@@ -649,6 +660,7 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
     // The log being edited stays current (spec/features/timeline.md, "Editing a log").
     if (editingNow.current) return;
     holding.current = true;
+    setPinned(false);
     setScrollTo(id);
     setCurrentId(id);
     setChosenOnMap(true);
@@ -676,7 +688,33 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
     setOpenId(id);
     select(id);
   }, [select]);
-  const toggleChoice = merge?.toggle;
+  const lasso = useLasso({
+    choice: merge,
+    chosen: chosenIds,
+    cards,
+    timeline: strip,
+    isList,
+    onStart: () => { setCardOpen(undefined); },
+    onCaught: (ticked) => {
+      for (const id of ticked) {
+        const group = hiddenIn(id);
+        if (group) expand(group.group.id);
+      }
+      setCurrentId(ticked[0]);
+      setChosenOnMap(false);
+      setPinned(true);
+      setLoopStart(ticked[0]);
+    },
+  });
+  useEffect(() => {
+    if (loopStart === undefined) return;
+    setLoopStart(undefined);
+    holding.current = true;
+    strip.current
+      ?.querySelector(`[data-log-id="${loopStart}"]`)
+      ?.scrollIntoView(isList ? { behavior: "smooth", block: "start" } : { behavior: "smooth", inline: "start", block: "nearest" });
+  }, [loopStart, isList]);
+  const toggleChoice = lasso.toggle;
   // Starting to choose, or ticking while choosing, from a long press or a right click on a card
   // (spec/features/timeline.md, "Choosing logs", "Starting"). Starting waits as "Merge logs…" does,
   // bar that one log is enough.
@@ -684,10 +722,13 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
   const canPress = merge !== undefined && (merging ? !confirming && !grouping && deleteAsk === undefined : canStartChoosing);
   const pressCard = ({ log, group }: Pressed) => {
     if (!merge || !canPress) return;
+    // On a desktop anything pressed in the list stops drawing first.
+    lasso.stop();
     // A group's card starts choosing with none ticked, and opens so its stops can be chosen.
     if (group !== undefined) expand(group);
     if (merging) {
-      if (log !== undefined) merge.toggle(log);
+      if (log !== undefined) lasso.toggle(log);
+      else lasso.forgetRefusal();
     } else merge.start(log);
   };
   const pressNow = useRef(pressCard);
@@ -812,6 +853,12 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
     measured.current = { row, watch };
   });
   useEffect(() => () => { measured.current?.watch.disconnect(); }, []);
+  // The phone's "Draw" button sits just above the choosing bar, whose lines change its height.
+  useLayoutEffect(() => {
+    const root = screen.current;
+    const bar = root?.querySelector<HTMLElement>(":scope > .merge-bar");
+    if (root && bar) root.style.setProperty("--bar-height", `${String(bar.offsetHeight)}px`);
+  });
 
   // The cards coming back after the panel took their place: the current one is brought into view
   // at once, in the middle of the row on a phone.
@@ -937,6 +984,7 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
   if (confirming || deleteAsk !== undefined || grouping || renaming !== undefined) layers.push("confirm");
   if ((viewed && viewedIndex !== undefined && viewedIndex >= 0) || runViewing) layers.push("viewer");
   layers.push(...pageLayers?.above ?? []);
+  if (lasso.drawing) layers.push("draw");
   // A point picked for a form is the form's to stop, as Escape does.
   if (prompt && !editing) layers.push("pick");
   // A pin's card is the top layer while it is open, and closes as anything else opens over the trip
@@ -960,6 +1008,9 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
       case "clock":
       case "assistant":
         return pageLayers?.close(layer) ?? true;
+      case "draw":
+        lasso.stop();
+        return true;
       case "pick":
         prompt?.onCancel();
         return true;
@@ -999,7 +1050,11 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
   const viewerOpen = viewed !== undefined || runViewing !== undefined;
   useEffect(() => {
     if (!merging || confirming || grouping || deleteAsk !== undefined || viewerOpen) return;
-    const stop = (e: KeyboardEvent) => { if (e.key === "Escape" && !menuIsOpen()) stopMerging(); };
+    const stop = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || menuIsOpen()) return;
+      if (lasso.drawing) lasso.stop();
+      else stopMerging();
+    };
     window.addEventListener("keydown", stop, true);
     return () => { window.removeEventListener("keydown", stop, true); };
   });
@@ -1172,7 +1227,10 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
         current={currentId !== undefined && stops.includes(currentId)}
         expanded={expanded.has(group.id)}
         choosing={merging}
-        onExpand={() => { expand(group.id); }}
+        onExpand={() => {
+          lasso.forgetRefusal();
+          expand(group.id);
+        }}
         onCollapse={canCollapse(view) ? () => { collapse(group.id); } : undefined}
         onOpen={() => { openGroupView(view); }}
         changes={changesOf(view)}
@@ -1183,7 +1241,7 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
   };
   const logItem = (card: Card) => {
     const id = card.entry.log.id;
-    const choice: Choice | undefined = !merging ? undefined : chosenIds.includes(id) ? "on" : "off";
+    const choice: Choice | undefined = !merging ? undefined : lasso.choiceOf(id);
     return isList
       ? <DesktopCard key={id} card={card} current={id === currentId} viewedIndex={id === viewing?.id ? viewedIndex : undefined} onSelect={select} onView={view} edit={editState} onEdit={startEdit} form={id === editing?.id ? form : undefined} heading={id === editing?.id ? heading : undefined} choice={choice} onToggle={toggleChoice} />
       : <LogCard key={id} card={card} current={id === currentId} choice={choice} onToggle={toggleChoice} onOpen={openCard} />;
@@ -1209,11 +1267,12 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
         reason: taken && takenCard ? `${logTitle(takenCard)} at ${formatTime({ time: taken.log.time })} is in ${taken.group.name} already` : undefined,
         onClick: () => { setGroupRequested(true); },
       };
-    return <MergeBar group={groupAction} count={chosenIds.length} reason={mergeReason(check, way, days)} ready={check.kind === "ok" && !merge.working} canDelete={chosenIds.length > 0 && !merge.working} onMerge={openConfirm} onDelete={() => { setDeleteAsk(chosenIds); }} onCancel={stopMerging} />;
+    const reason = lasso.saysChooseMore && check.kind === "too-few" ? undefined : mergeReason(check, way, days);
+    return <MergeBar group={groupAction} count={chosenIds.length} line={lasso.line} onClear={chosenIds.length > 0 ? lasso.clear : undefined} reason={reason} ready={check.kind === "ok" && !merge.working} canDelete={chosenIds.length > 0 && !merge.working} onMerge={openConfirm} onDelete={() => { setDeleteAsk(chosenIds); }} onCancel={stopMerging} />;
   })();
 
   return (
-    <div ref={screen} className={prompt ? "trip pick-away" : "trip"}>
+    <div ref={screen} className={`trip${prompt ? " pick-away" : ""}${lasso.drawing ? " drawing" : ""}`}>
       <header className="trip-bar">
         {back}
         <div className="trip-title">
@@ -1223,7 +1282,9 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
             {` · ${String(trip.logs.length)} ${plural(trip.logs.length, "log", "logs")}`}
           </span>
         </div>
-        <div className="trip-bar-actions">
+        {/* On a desktop these stop drawing too. Not the back button: it leaves the trip, and its own
+            stepping back over the history must not meet drawing's. */}
+        <div className="trip-bar-actions" onClick={isList ? lasso.stop : undefined}>
           {isList && add && cards.length > 0 && (
             <Menu
               label="Add to this trip"
@@ -1258,17 +1319,22 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
         onHandMove={handMove}
         card={card}
         onCard={(id) => { setCardOpen(id === undefined ? undefined : { id, under }); }}
+        lasso={lasso.onMap}
       />
 
       {tools && <div className="trip-tools">{tools}</div>}
 
-      {panelNode ?? (cards.length === 0 ? <EmptyPanel add={add} /> : <div ref={strip} className="strip" role="region" aria-label="Logs by day" onScroll={onScroll} onScrollEnd={release} onWheel={release} onTouchStart={release} onKeyDown={release} {...stripGestures}>
+      {panelNode ?? (cards.length === 0 ? <EmptyPanel add={add} /> : <div ref={strip} className={pinned ? "strip loop-pinned" : "strip"} role="region" aria-label="Logs by day" onScroll={onScroll} onScrollEnd={release} onWheel={unpin} onTouchStart={release} onTouchMove={() => { setPinned(false); }} onKeyDown={unpin} {...stripGestures}
+        // Heard after the card or button pressed has answered, so that what it opens takes
+        // drawing's step of history in the same render.
+        onClick={isList ? lasso.stop : undefined}
+      >
         {sections.map(({ day, items }) => {
           const open = items.flatMap((i) => (i.kind === "group" && expanded.has(i.view.group.id) ? [i.view] : []));
           const shown = open.find((v) => named.has(v.group.id));
           const inHead = !isList && shown;
           return (
-            <section key={day.number} className="day" aria-labelledby={`day-${String(day.number)}`}>
+            <section key={day.number} className="day" data-day-number={day.number} aria-labelledby={`day-${String(day.number)}`}>
               <div className="day-head">
                 <span className="day-dot" style={{ background: dayColor(day.number) }} aria-hidden="true" />
                 <h2 id={`day-${String(day.number)}`} data-day>{`Day ${String(day.number)}`}</h2>
@@ -1306,7 +1372,8 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
         })}
         {isList && mergeBar}
       </div>)}
-      {!isList && !panelNode && mergeBar}
+      {!isList && !panelNode && (lasso.drawing ? <DrawBar className="merge-bar" hint={lasso.hint} onDone={lasso.stop} /> : mergeBar)}
+      {isList && lasso.drawing && <DrawBar className="lasso-float" hint={lasso.hint} onDone={lasso.stop} />}
 
       {!isList && add && cards.length > 0 && !add.waiting && !merging && open === undefined && openedGroup === undefined && !panelNode && (
         <Menu
@@ -1527,7 +1594,7 @@ const LogCard = memo(function LogCard({ card, current, choice, onToggle, onOpen 
         else if (!(e.target instanceof HTMLInputElement)) onToggle?.(card.entry.log.id);
       }}
     >
-      {choice !== undefined && <ChoiceBox card={card} checked={choice === "on"} onToggle={onToggle} />}
+      {choice !== undefined && <ChoiceBox card={card} choice={choice} onToggle={onToggle} />}
       <Marks card={card} />
       <span className="card-text">
         <span className="card-title">{logTitle(card)}</span>

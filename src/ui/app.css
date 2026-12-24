@@ -732,13 +732,13 @@ textarea.find-box[readonly] { font-family: ui-monospace, monospace; background: 
 .card.choosing .merge-check { position: absolute; z-index: 1; top: 8px; left: 8px; }
 .card.choosing .marks { left: 44px; }
 .card.choosing { display: block; }
-.merge-bar { position: absolute; z-index: 2; left: 12px; right: 12px; bottom: calc(var(--strip-height, 240px) + 28px); display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 16px; background: rgba(255, 255, 255, 0.96); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2); }
+.merge-bar { position: absolute; z-index: 2; left: 12px; right: 12px; bottom: calc(var(--strip-height, 240px) + 28px); display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px 6px; padding: 10px 12px; border-radius: 16px; background: rgba(255, 255, 255, 0.96); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2); }
 .merge-reason { margin: 0; font-size: 14px; color: #45453f; }
-.merge-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+/* Each line above the buttons has a row of its own. */
+.merge-bar > .merge-reason, .merge-line { flex: 0 0 100%; }
 /* The bar floats over the map on a phone: only its buttons take taps, so a marker under it still can. */
 .merge-bar { pointer-events: none; }
-.merge-actions button { pointer-events: auto; }
-.merge-actions button { min-height: 40px; padding: 0 10px; white-space: nowrap; }
+.merge-bar > button, .lasso-float > button { pointer-events: auto; min-height: 40px; padding: 0 10px; white-space: nowrap; }
 .merge-places { border: 0; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 15px; }
 .merge-places legend { font-weight: 600; padding: 0; margin-bottom: 6px; }
 .merge-place { display: flex; gap: 8px; align-items: center; }
@@ -784,3 +784,43 @@ textarea.find-box[readonly] { font-family: ui-monospace, monospace; background: 
 .todo-box .link-button:disabled { opacity: 0.55; cursor: default; }
 /* Under the box, as quiet as its "See all to do": moving the log is not the to-do item. */
 .link-button.place-move-quiet { align-self: flex-start; margin-top: 6px; font-size: 13px; font-weight: 400; color: var(--muted); }
+
+/* Drawing around places (spec/features/timeline.md, "Drawing around places"). */
+.merge-line { display: flex; align-items: center; gap: 8px; }
+.merge-line p { flex: 1; min-width: 0; font-weight: 600; }
+.merge-line button { flex: none; pointer-events: auto; min-height: 32px; }
+/* A desktop's card keeps the tag beside its checkbox; a phone's places each over the photo. */
+.card-tick { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.card.choosing .card-tick { display: contents; }
+.between-tag { padding: 2px 8px; border-radius: 10px; background: #ccfbf1; color: #115e59; font-size: 11px; font-weight: 600; white-space: nowrap; }
+.card.choosing .between-tag { position: absolute; z-index: 1; top: 10px; left: 40px; }
+.card.choosing:has(.between-tag) .marks { top: 40px; left: 8px; }
+.lasso-button { position: absolute; z-index: 3; right: 12px; bottom: calc(var(--strip-height, 240px) + var(--bar-height, 100px) + 36px); display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 24px; background: var(--surface); color: var(--ink); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25); cursor: pointer; }
+.lasso-button svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.lasso-button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+.lasso-surface { position: absolute; inset: 0; touch-action: none; user-select: none; -webkit-touch-callout: none; cursor: crosshair; }
+.lasso-surface svg, .lasso-kept svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.lasso-kept { position: absolute; inset: 0; pointer-events: none; }
+.lasso-line, .lasso-loop { stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; fill-opacity: 0.14; fill-rule: evenodd; }
+.marker.lasso-caught .pin { outline: 3px solid var(--current); outline-offset: 3px; }
+/* After a loop the first ticked card stands first: the row does not snap it to the middle. */
+.strip.loop-pinned { scroll-snap-type: none; }
+.strip.loop-pinned .card { scroll-margin-left: 16px; }
+.lasso-float { display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 16px; border-radius: 16px; background: rgba(255, 255, 255, 0.96); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2); }
+@media (max-width: 899px) {
+  .trip-bar, .strip { transition: opacity 0.2s, visibility 0.2s, transform 0.2s; }
+  .trip.drawing .trip-bar, .trip.drawing .strip { opacity: 0; visibility: hidden; }
+  .trip.drawing .strip { transform: translateY(24px); }
+  .trip.drawing .merge-bar { bottom: 16px; flex-wrap: nowrap; align-items: center; justify-content: space-between; }
+  .trip.drawing .merge-bar > .merge-reason { flex: 1 1 auto; }
+  .trip.drawing .lasso-button { bottom: calc(var(--bar-height, 60px) + 24px); }
+  /* The attribution comes down with the cards gone, to sit just above the bar. */
+  .trip.drawing .map:not(.compact) .maplibregl-ctrl-bottom-right { bottom: calc(var(--bar-height, 60px) + 16px); }
+}
+@media (min-width: 900px) {
+  .lasso-float { grid-area: map; z-index: 3; justify-self: center; align-self: start; margin-top: 16px; }
+  .lasso-button { bottom: 40px; }
+  /* Under the day's heading, which stays in view, and under a group's line where there is one. */
+  .strip.loop-pinned .log-card { scroll-margin-top: 48px; }
+  .strip.loop-pinned .group-stops .log-card { scroll-margin-top: 80px; }
+}

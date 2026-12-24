@@ -511,8 +511,8 @@ prototype, after the Forbidden City on Day 5 of a trip to Beijing became fifteen
   while choosing), the row of cards folds away and the bar shows only "Draw around the places to
   group" and Done, so the map has the room. On a desktop the title bar, the list and its bar stay;
   what floats over the map goes, except "Draw", the map's attribution and any notice, and the same line and Done float at the top of
-  the map. All of it is back when drawing stops. On a desktop, anything pressed in the list or its
-  bar (a card, its photo, a bar's button) stops drawing first and then does what it does, so
+  the map. All of it is back when drawing stops. On a desktop, anything pressed outside the map (a card,
+  its photo, a bar's button, the title bar's Add and menu) stops drawing first and then does what it does, so
   drawing is never under another layer; scrolling the list does not stop it. When the window's
   width crosses between the arrangements, drawing stops. Drawing is a layer for the back button
   ("Layout"): when it stops any other way, its step goes, so after a loop that caught logs one
@@ -551,8 +551,8 @@ prototype, after the Forbidden City on Day 5 of a trip to Beijing became fifteen
 - **Ticking by hand after a loop.** The ticked logs are one run, so only its ends can change: a
   tap on the first or last ticked card unticks it, and a tap on the card just before the first or
   just after the last ticks it, the bar's line counting again. A log added this way has no tag,
-  and a tagged log keeps its tag. When the card just before or after is a collapsed group's card,
-  a tap on it expands the group and ticks nothing. A tap on any other card ticks or unticks
+  and a tagged log keeps its tag. A tap on a collapsed group's card expands the group and ticks
+  nothing, as while choosing ("A group in the timeline", "What a tap does"). A tap on any other card ticks or unticks
   nothing and the bar's line says why until the next tap, loop or Clear: "Only the first or last
   log can be unticked" for a ticked card, "Only the log just before or after can be added" for
   another. A long press and a right click do as a tap. When the last ticked log is unticked, the
