@@ -8,6 +8,7 @@ import type { BaseMap } from "../providers";
 import type { CardSize } from "../storage";
 import type { ErrorReport } from "./ErrorNotice";
 import { layoutGroups, MARKER_WIDTH, type GroupLayout, type MapGroup } from "./group-layer";
+import { LassoLayer, type LassoOnMap } from "./LassoLayer";
 import { loadBaseMap, outlineData, routeData, type Spot } from "./map-drawing";
 import { hasRoom } from "./map-fit";
 import { moveDuration } from "./map-motion";
@@ -102,10 +103,12 @@ interface MapProps {
   card?: PlaceId | undefined;
   /** Told when the map opens a card (a place) or closes it (undefined). */
   onCard?: ((id: PlaceId | undefined) => void) | undefined;
+  /** Drawing around places, while logs are chosen; the plain drawing does not offer it. */
+  lasso?: LassoOnMap | undefined;
 }
 
 /** The trip's map: drawn with MapLibre, or the plain drawing where the browser cannot. */
-export function TripMap({ pins, cardSize, segments, groups, onOpenGroup, current, follow, wait, compact, onSelect, onChooseVisit, preview, onView, onAddHere, picking, onDrawn, empty, onHandMove, rename, frame, card, onCard }: MapProps) {
+export function TripMap({ pins, cardSize, segments, groups, onOpenGroup, current, follow, wait, compact, onSelect, onChooseVisit, preview, onView, onAddHere, picking, onDrawn, empty, onHandMove, rename, frame, card, onCard, lasso }: MapProps) {
   const setup = useContext(MapContext);
   if (!setup) throw new Error("TripMap is used outside a MapContext");
   // A log whose place is not among the pins, such as one pointing at a deleted place, has none.
@@ -136,6 +139,7 @@ export function TripMap({ pins, cardSize, segments, groups, onOpenGroup, current
         frame={frame}
         card={card}
         onCard={onCard}
+        lasso={lasso}
         setup={setup}
       />
     )
@@ -246,7 +250,7 @@ function arrowImage(): ImageData | undefined {
  * The map drawn with MapLibre from the base map (spec/features/map.md). Pins are the same buttons
  * as the plain drawing, placed as MapLibre markers; the lines are a layer of the map's own.
  */
-function LibreMap({ pins, cardSize, segments, groups, onOpenGroup, current, follow, wait, currentPlace, compact, onSelect, onChooseVisit, preview, onView, onAddHere, picking, onDrawn, empty, onHandMove, rename, frame, card, onCard, setup }: MapProps & {
+function LibreMap({ pins, cardSize, segments, groups, onOpenGroup, current, follow, wait, currentPlace, compact, onSelect, onChooseVisit, preview, onView, onAddHere, picking, onDrawn, empty, onHandMove, rename, frame, card, onCard, lasso, setup }: MapProps & {
   currentPlace: PlaceId | undefined;
   setup: MapEnv;
 }) {
@@ -481,6 +485,10 @@ function LibreMap({ pins, cardSize, segments, groups, onOpenGroup, current, foll
   useEffect(() => {
     for (const [id, el] of anchors) el.classList.toggle("current", id === currentPlace);
   }, [anchors, currentPlace]);
+  const ringed = lasso?.ringed;
+  useEffect(() => {
+    for (const [id, el] of anchors) el.classList.toggle("lasso-caught", ringed?.has(id) === true);
+  }, [anchors, ringed]);
 
   // Opening a trip fits every place in view, clear of what overlaps the map. Places added later
   // refit it only while it still shows every place: a map moved since, by hand or to a preview,
@@ -619,6 +627,8 @@ function LibreMap({ pins, cardSize, segments, groups, onOpenGroup, current, foll
   const [shape, setShape] = useState<{ lean: "start" | "middle" | "end"; room: number; below: boolean }>();
   // Selecting a pin shows its card, and selecting it again closes it.
   const select = (id: PlaceId) => {
+    // While drawing the markers do not respond, to a key either (spec/features/timeline.md, "Drawing around places").
+    if (lasso?.drawing) return;
     // While picking, a marker picks its place (spec/features/map.md, "Adding a place on the map", "From the panel").
     if (picking) {
       picking({ kind: "place", id });
@@ -763,6 +773,7 @@ function LibreMap({ pins, cardSize, segments, groups, onOpenGroup, current, foll
         cardAnchor,
       )}
       {previewMarker && createPortal(<PreviewMark />, previewMarker.getElement())}
+      {map && lasso && <LassoLayer map={map} spots={spots} lasso={lasso} />}
       <MapMenu map={map} onAddHere={drawn === "base" ? onAddHere : undefined} />
       {empty && <MapEmpty />}
     </div>

@@ -504,6 +504,9 @@ prototype).
 
 ## Map and timeline together
 
+While logs are being chosen, a loop drawn on the map ticks the logs of the day being viewed whose
+places are inside it ([timeline.md](timeline.md), "Drawing around places").
+
 The map and the timeline are two views of the same ordered logs:
 
 - Selecting a marker highlights that place, scrolls the timeline to the first log at it (or to
@@ -525,7 +528,7 @@ The map and the timeline are two views of the same ordered logs:
   more (it was removed, or its last log moved away), the card goes with it.
 - The card is a layer for the back button ([timeline.md](timeline.md), "Layout"): back closes it
   and the trip stays. It is the top layer while it is open: anything else that opens over the
-  trip (choosing logs, a form, the photo viewer, the to-do list, a camera clock's
+  trip (choosing logs, drawing around places, a form, the photo viewer, the to-do list, a camera clock's
   dialog, an assistant's sheet, a point being picked) closes it as it opens, and so does opening
   "Add a place", which takes the map over. A log's sheet on a phone is the exception: it only
   shrinks the map to a strip, and the card stays above its marker there, with its place's name

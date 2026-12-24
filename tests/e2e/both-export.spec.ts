@@ -315,8 +315,9 @@ test("shows the error when an export fails, keeping the trip on screen", async (
   await page.getByRole("button", { name: "Trip menu" }).click();
   await page.getByText("Export trip", { exact: true }).click();
 
-  const notice = page.getByRole("alert");
-  await expect(notice).toContainText("Couldn't export the trip");
+  // Reads after the break fail too, so a late re-read of the trip list may add its own notice.
+  const notice = page.getByRole("alert").filter({ hasText: "Couldn't export the trip" });
+  await expect(notice).toBeVisible();
   await notice.getByRole("button", { name: "View details" }).click();
   await expect(notice).toContainText("The file could not be read (test)");
   await expect(page.getByRole("heading", { name: "Kyoto weekend" })).toBeVisible();
