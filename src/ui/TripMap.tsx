@@ -9,7 +9,7 @@ import type { ErrorReport } from "./ErrorNotice";
 import { layoutGroups, MARKER_WIDTH, type GroupLayout, type MapGroup } from "./group-layer";
 import { loadBaseMap, outlineData, routeData, type Spot } from "./map-drawing";
 import { moveDuration } from "./map-motion";
-import { GroupPin, insetsClearOf, PinButton, PreviewMark, readInsets, visitText, type Insets, type LatLng, type MapPin, type Picked, type Preview } from "./map-parts";
+import { GroupPin, GroupTag, insetsClearOf, PinButton, PreviewMark, readInsets, visitText, type Insets, type LatLng, type MapPin, type Picked, type Preview } from "./map-parts";
 import { MapMenu } from "./MapMenu";
 import { OpenInMaps } from "./OpenInMaps";
 import { PlainMap } from "./PlainMap";
@@ -578,6 +578,8 @@ function LibreMap({ pins, segments, groups, onOpenGroup, current, follow, curren
   }, [map, outlines]);
 
   const groupAnchors = useGroupMarkers(map, closed.markers, "marker", "center");
+  // A tag has its marker's point and comes and goes with it.
+  const tagAnchors = useGroupMarkers(map, closed.markers, "group-tag-marker", "top");
   const nameAnchors = useGroupMarkers(map, layout.outlines.map((o) => ({ id: o.id, at: o.top })), "outline-name", "bottom");
   useEffect(() => {
     for (const [id, el] of groupAnchors) el.classList.toggle("current", id === currentGroup);
@@ -724,6 +726,10 @@ function LibreMap({ pins, segments, groups, onOpenGroup, current, follow, curren
           id,
         );
       })}
+      {tagAnchors.map(([id, el]) => {
+        const g = closed.markers.find((m) => m.id === id)?.group;
+        return g && createPortal(<GroupTag name={g.group.name} stops={g.stops} />, el, id);
+      })}
       {nameAnchors.map(([id, el]) => {
         const outline = layout.outlines.find((o) => o.id === id);
         return outline && createPortal(<span style={{ color: outline.color }}>{outline.name}</span>, el, id);
@@ -740,12 +746,18 @@ function LibreMap({ pins, segments, groups, onOpenGroup, current, follow, curren
 }
 
 /**
+ * How far from its point each of a group's markers sits, by its anchor: the marker on it; a name a
+ * little below, so it lies along the outline's edge; a tag under the 44px marker, 8px clear of it.
+ */
+const GROUP_OFFSETS: Record<"center" | "bottom" | "top", [number, number]> = { center: [0, 0], bottom: [0, 9], top: [0, 30] };
+
+/**
  * A MapLibre marker's element for each group given, made as the groups change and moved as their
  * points do. It is kept right after the map's drawing, so every place's pin lies over it: a place
  * with its own marker stays in reach beside a group's larger one. Names, anchored at their bottom,
  * go back there after every render, under any group's marker made since.
  */
-function useGroupMarkers(map: MapLibre | undefined, items: readonly { id: GroupId; at: Spot }[], className: string, anchor: "center" | "bottom"): [GroupId, HTMLElement][] {
+function useGroupMarkers(map: MapLibre | undefined, items: readonly { id: GroupId; at: Spot }[], className: string, anchor: keyof typeof GROUP_OFFSETS): [GroupId, HTMLElement][] {
   const markers = useRef(new Map<GroupId, Marker>());
   const [anchors, setAnchors] = useState<[GroupId, HTMLElement][]>([]);
   const key = items.map((i) => i.id).join("|");
@@ -754,8 +766,7 @@ function useGroupMarkers(map: MapLibre | undefined, items: readonly { id: GroupI
     const made = items.map(({ id, at }): [GroupId, Marker] => {
       const el = document.createElement("div");
       el.className = className;
-      // A name hangs a little below its point, so it lies along the outline's edge.
-      const marker = new Marker({ element: el, anchor, offset: anchor === "bottom" ? [0, 9] : [0, 0] }).setLngLat(at).addTo(map);
+      const marker = new Marker({ element: el, anchor, offset: GROUP_OFFSETS[anchor] }).setLngLat(at).addTo(map);
       map.getCanvas().after(el);
       return [id, marker];
     });

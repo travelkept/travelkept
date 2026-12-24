@@ -71,11 +71,14 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 @keyframes pin-pulse { 50% { transform: scale(1.35); } }
 .marker .pin.arrived { animation: pin-pulse 0.6s ease-out 1; }
 @media (prefers-reduced-motion: reduce) { .marker .pin.arrived { animation: none; } }
-/* A group shown as one: a rounded square, unlike a place's round pin, its name and count under it. */
+/* A group shown as one: a rounded square, unlike a place's round pin. */
 .group-pin { display: block; width: 44px; height: 44px; padding: 0; border: 3px solid #fff; border-radius: 12px; background: #fff center / cover; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3); cursor: pointer; pointer-events: auto; transition: box-shadow 0.2s; }
 .group-pin.current { border-width: 5px; }
 .group-pin.arrived { animation: pin-pulse 0.6s ease-out 1; }
-.group-tag { position: absolute; left: 50%; top: calc(100% + 8px); transform: translateX(-50%); padding: 2px 8px; border-radius: 10px; background: var(--surface); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25); color: var(--ink); font-size: 12px; font-weight: 600; white-space: nowrap; }
+/* Its name and count, a marker of its own under it: above every pin, so a pin beside the group never
+   covers it, and below the preview and the card. A tap goes through it, so that pin stays tappable. */
+.maplibregl-marker.group-tag-marker { z-index: 2; pointer-events: none; }
+.group-tag { display: block; padding: 2px 8px; border-radius: 10px; background: var(--surface); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25); color: var(--ink); font-size: 12px; font-weight: 600; white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) { .group-pin { transition: none; } .group-pin.arrived { animation: none; } }
 /* A group's name along the top of its outline. TripMap keeps it under every marker in the page. */
 .maplibregl-marker.outline-name { pointer-events: none; font-size: 13px; font-weight: 700; white-space: nowrap; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff; }

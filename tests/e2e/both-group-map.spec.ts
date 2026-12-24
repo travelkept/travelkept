@@ -192,6 +192,44 @@ test("zoomed out, a group shows as one rounded marker with its cover and a tag, 
   await shot(page, "group-map-zoomed-out.png");
 });
 
+// "The tag is drawn above place pins, so a pin beside the group never covers it, and a tap on the
+// tag goes to whatever is under it, so those pins stay tappable".
+test("the tag is drawn over a pin beside the group, and a tap on it there still reaches the pin", async ({ page }) => {
+  await openGroupTrip(page, beijingTrip([palaceGroup]));
+  const marker = palaceMarker(page);
+  await expect(marker).toBeVisible();
+  await settledCentre(marker);
+  const label = tag(page, "Forbidden City", 6);
+  const beside = pin(page, "Tiananmen");
+  // The point of the tag nearest the pin's centre, once it is well inside the round pin.
+  const overlap = async () => {
+    const [box, at] = [await label.boundingBox(), await centre(beside)];
+    if (!box) return undefined;
+    const p = { x: Math.min(Math.max(at.x, box.x + 2), box.x + box.width - 2), y: Math.min(Math.max(at.y, box.y + 2), box.y + box.height - 2) };
+    return Math.hypot(p.x - at.x, p.y - at.y) < 14 ? p : undefined;
+  };
+  // Zooming out draws Tiananmen in under the tag.
+  await zoomNearGroup(page, marker, "out", async () => (await overlap()) !== undefined);
+  const point = await overlap();
+  if (!point) throw new Error("the pin and the tag never overlapped");
+
+  // A tap goes through the tag, so hit testing skips it: let it be hit for this one look, which
+  // then tells what is painted on top.
+  const onTop = await label.evaluate((el: HTMLElement, { x, y }) => {
+    const before = el.style.pointerEvents;
+    el.style.pointerEvents = "auto";
+    const hit = document.elementFromPoint(x, y);
+    el.style.pointerEvents = before;
+    return el.contains(hit);
+  }, point);
+  expect(onTop, "the tag is drawn over the pin").toBe(true);
+  await shot(page, "group-map-tag-over-pin.png");
+
+  await expect(pinCard(page, "Tiananmen")).toHaveCount(0);
+  await page.mouse.click(point.x, point.y);
+  await expect(pinCard(page, "Tiananmen")).toBeVisible();
+});
+
 // "A place with any log that is not a stop of the group ... keeps its own marker when the group
 // shows as one, and its visit count counts all its logs, as before. The group's marker stands only
 // for places whose logs are all its stops ... A stop at a place that keeps its own marker is shown
