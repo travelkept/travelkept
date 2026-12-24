@@ -441,13 +441,19 @@ reads as one thing and from close up as its stops (the user's decision, December
 prototype).
 
 - **Zoomed out**, while the places of its stops would fit within about three markers' width on
-  screen, the group shows as one marker at the middle of those places, in place of their markers:
-  a rounded square, not a round pin, showing the group's cover (its card's first photo) and ringed
-  in its first stop's day's color, with a tag under it giving its name and its stops, "故宫博物院 ·
-  12". It is told apart from a place's visit count, a small round badge on a round pin, by its
+  screen and the map is zoomed out further than street level (the zoom opening the group reaches
+  at most, below), the group shows as one marker at the middle of those places, in place of their
+  markers: a rounded square, not a round pin, showing the group's cover (its card's first photo)
+  and ringed in its first stop's day's color, with a tag under it giving its name and its stops,
+  "故宫博物院 · 12", counted as its card counts them, stops without a place included. Its middle is
+  the middle of the box around the places it stands for, taken across the date line as the map
+  fits places ("Map and timeline together"). It is told apart from a place's visit count, a small round badge on a round pin, by its
   shape and by the name beside the number. Its name and count are the marker's name for a screen
-  reader. The route is simplified with it: the stops' places count as one point at the marker, so
-  the line comes in to it and goes out once.
+  reader. The route is simplified with it: the places it stands for count as one point at the
+  marker, so the line comes in to it and goes out once, and lines between those places are not
+  drawn; a line to a place that keeps its own marker (below) is drawn to that marker as usual.
+  Only lines that meet the group's point are merged where they repeat; other repeated lines stay,
+  each in its day's color.
 - **Zoomed in**, past that, the stops' own markers show with the route between them, as any
   places do, and around them a soft shaded outline, the smallest shape that wraps the places of
   its stops with room for their markers inside, in its first stop's day's color, its name written along
@@ -455,22 +461,32 @@ prototype).
 - **Selecting a group's marker** opens the group, as tapping its card does
   ([timeline.md](timeline.md), "Opening a group"): its first stop becomes current, unless one
   already is, the timeline scrolls to the group's card, and the map frames its stops' places,
-  clear of what overlaps the map, so its stops and its outline show. It opens no pin card. This
-  is the one time the map zooms in for a tap: the user asked to see inside. Selecting a stop's
+  clear of what overlaps the map, so its stops and its outline show: the frame goes no closer
+  than street level, where a group always shows its stops. The group's card is scrolled to and
+  stays collapsed; its first stop is current without the group being expanded. It opens no pin
+  card. This is the one time the map zooms in for a tap: the user asked to see inside. While a
+  stop's edit form is open or logs are being chosen, selecting the marker does nothing, as a tap on
+  the card does then ([timeline.md](timeline.md), "A group in the timeline"). Selecting a stop's
   marker while the group is open goes to that stop ([timeline.md](timeline.md), "A stop's marker
   while a group is open").
 - **A place visited inside and outside a group.** A place with any log that is not a stop of the
   group, a stop of another group included, keeps its own marker when the group shows as one, and
   its visit count counts all its logs, as before. The group's marker stands only for places whose
-  logs are all its stops.
+  logs are all its stops; a group with no such place has no marker of its own, and shows its
+  outline when zoomed in. A stop at a place that keeps its own marker is shown by that marker: it
+  carries the halo when that stop is current, and the line runs to it.
 - **Stops without places or photos.** Only stops with a place count: a group none of whose stops
   has a place has no marker and no outline, and one whose stops are all at one place shows as one
   marker in that place's, with a round outline when zoomed in; selecting it frames that place as
   closely as the stops show. A group without photos has a blank marker, as a place without photos
   does.
 - **The current log.** When the current log is a stop of a group shown as one marker, that marker
-  carries the current log's halo and thicker ring, and the line leading to it is highlighted. When
-  the map pans to a stop, it pans to its place, as for any log, at the zoom it already has.
+  carries the current log's halo and thicker ring, and pulses where a place's marker would, and
+  the line leading to it is highlighted, whichever of its stops is current. When the map pans to a
+  stop, it pans to its place, as for any log, at the zoom it already has.
+- **A pin card** open on a place whose marker becomes part of a group's marker goes, as when its
+  place has no marker any more ("Map and timeline together"). The card stays above group markers,
+  outlines and their names; outlines lie under the route and every marker.
 - Groups with the same name, as removing a middle stop leaves ([timeline.md](timeline.md),
   "Removing stops"), are separate groups on the map too.
 - The plain drawing shown without WebGL ("Map provider") draws every place, as before, and no
