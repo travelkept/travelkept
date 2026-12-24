@@ -6,7 +6,7 @@
  */
 import { distanceMeters } from "./distance";
 import { byShotTime, estimateFromNeighbours, Plan, VISIT_STEP_METERS, visits, type Shot, type TripContents } from "./import";
-import type { PlaceId } from "./model";
+import type { PhotoId, PlaceId } from "./model";
 import { instantFromWallClock, type LocalDate, type LocalTime, type Zone } from "./time";
 import { timeline } from "./timeline";
 
@@ -71,15 +71,19 @@ const KEPT_MARGIN_MS = 24 * 60 * 60_000;
 const DAY_MS = 24 * 60 * 60_000;
 
 type Spot = { lat: number; lng: number };
+/** Where a photo was taken, and whether between recorded positions rather than inside a stay. */
+type Whereabouts = Spot & { moving: boolean };
 
 /**
  * Places the photos an import may place again that are still without a place
  * (spec/features/location-history.md, "What the app does"): first from the photos around them, as
  * an import does, then from where the history says the user was at each photo's time. Photos placed
- * close together form a visit, which goes to a place of the trip nearby or to a new inferred one,
- * and joins the log already there by the import's rule. For these photos a stay of the history
+ * close together form a visit, which goes to a place of the trip nearby or to a new inferred one
+ * (always a new one when every photo of it was taken while moving, so a walk stays a line of
+ * points), and joins the log already there by the import's rule. For these photos a stay of the history
  * elsewhere also counts as the user going somewhere else: it ends a visit, as a voucher at another
- * place does here, and keeps a visit out of a log across it. Photos with no position on both sides of
+ * place does here, and keeps a visit out of a log across it, unless that stay lasted over both
+ * moments. Photos with no position on both sides of
  * their time, or too far apart, stay on the to-do list. Photo times already carry each camera's
  * clock correction, and the history's are instants, so they are compared as they are.
  *
@@ -103,6 +107,7 @@ export function placeFromHistory(contents: TripContents, history: LocationHistor
   // Photos with a position become stand-ins with coordinates, so the import's visit rules apply to them as they are.
   const located: Shot[] = [];
   const unlocated: Shot[] = [];
+  const moving = new Set<PhotoId>();
   for (const p of left) {
     const spot = where.at(p.time.instant);
     if (!spot) {
@@ -110,18 +115,23 @@ export function placeFromHistory(contents: TripContents, history: LocationHistor
       continue;
     }
     located.push({ ...p, coords: { kind: "present", lat: spot.lat, lng: spot.lng } });
+    if (spot.moving) moving.add(p.id);
   }
 
-  const placeOfVisit = (visit: Shot[]) => ({ visit, placeId: plan.placeNear(visit).id });
+  // A visit wholly taken while moving keeps its own point; one with a photo from a stay is a stay's.
+  const placeOfVisit = (visit: Shot[]) => ({ visit, placeId: (visit.every((p) => moving.has(p.id)) ? plan.placeAt(visit) : plan.placeNear(visit)).id });
 
   /**
    * Whether a stay the user was at between two photos is somewhere other than `placeId`: a photo at
    * its point would not go there, and it is more than a visit's step from both photos, so that a
-   * stay that placed one of them, or one along a large site they walk through, does not count.
+   * stay that placed one of them, or one along a large site they walk through, does not count. Nor
+   * does a stay lasting over both photos: the user was inside it all along, as in a large site whose
+   * visits the history nests within its own.
    */
   const stayElsewhere = (from: Shot, to: Shot, placeId: PlaceId) =>
     where
       .staysBetween(from.time.instant, to.time.instant)
+      .filter((s) => s.start > from.time.instant || s.end < to.time.instant)
       .some((s) => plan.nearby([s])?.id !== placeId && [from, to].every((p) => p.coords.kind === "present" && distanceMeters(p.coords.lat, p.coords.lng, s.lat, s.lng) > VISIT_STEP_METERS));
 
   // Every visit's place first: whether a stay is elsewhere depends on all the places there are.
@@ -301,10 +311,10 @@ class Where {
     return stay;
   }
 
-  at(instant: number): Spot | undefined {
+  at(instant: number): Whereabouts | undefined {
     // A stay wins over a recorded position at the same moment.
     const stay = this.stayAt(instant);
-    if (stay) return { lat: stay.lat, lng: stay.lng };
+    if (stay) return { lat: stay.lat, lng: stay.lng, moving: false };
 
     // The recorded positions just before and just after: the last at or before, the first at or after.
     let lo = 0;
@@ -317,14 +327,14 @@ class Where {
     const after = this.points[lo];
     const atOrBefore = after?.instant === instant ? lastAt(this.points, lo, instant) : this.points[lo - 1];
     if (!after || !atOrBefore || after.instant - atOrBefore.instant > MAX_GAP_MS) return undefined;
-    if (atOrBefore.instant === after.instant) return { lat: atOrBefore.lat, lng: atOrBefore.lng };
+    if (atOrBefore.instant === after.instant) return { lat: atOrBefore.lat, lng: atOrBefore.lng, moving: true };
     const share = (instant - atOrBefore.instant) / (after.instant - atOrBefore.instant);
     // Across the antimeridian the short way round, not through zero.
     let dLng = after.lng - atOrBefore.lng;
     if (dLng > 180) dLng -= 360;
     if (dLng < -180) dLng += 360;
     const lng = atOrBefore.lng + dLng * share;
-    return { lat: atOrBefore.lat + (after.lat - atOrBefore.lat) * share, lng: lng > 180 ? lng - 360 : lng < -180 ? lng + 360 : lng };
+    return { lat: atOrBefore.lat + (after.lat - atOrBefore.lat) * share, lng: lng > 180 ? lng - 360 : lng < -180 ? lng + 360 : lng, moving: true };
   }
 }
 

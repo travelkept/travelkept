@@ -218,6 +218,8 @@ const vouches = (p: Shot) => p.coords.kind === "present" && p.timeSource === "me
 /** The decisions of one import, applied to the trip only at the end. */
 export class Plan {
   private readonly places: Place[];
+  /** The place this pass made at each photo's point, by the photo's content. */
+  private readonly madeAt = new Map<string, Place>();
   private readonly logById: Map<LogId, Log>;
   private readonly created: Log[] = [];
   /** The log each photo this import put somewhere goes to, and how its place was estimated, if it was. */
@@ -252,14 +254,26 @@ export class Plan {
 
   /** The existing place nearest to any of `photos`, if within a short walk, else a new inferred one. */
   placeNear(photos: Shot[]): Place {
-    const located = photos.flatMap((p) => (p.coords.kind === "present" ? [p.coords] : []));
-    const near = this.nearby(located);
-    if (near) return near;
-    const [first] = located;
+    return this.nearby(photos.flatMap((p) => (p.coords.kind === "present" ? [p.coords] : []))) ?? this.placeAt(photos);
+  }
+
+  /**
+   * An inferred place at the first of `photos` that has coordinates, whatever places are nearby.
+   * Asked again for the same first photo, as for the first part of a visit cut in two, it is the
+   * same place.
+   */
+  placeAt(photos: Shot[]): Place {
+    const [first] = photos.flatMap((p) => (p.coords.kind === "present" ? [p.coords] : []));
     const [head] = photos;
     if (!first || !head) throw new Error("a new place needs a photo with coordinates");
-    const place: Place = { id: `place-${head.contentHash}` as PlaceId, tripId: this.before.trip.id, lat: first.lat, lng: first.lng, source: "inferred" };
+    const made = this.madeAt.get(head.contentHash);
+    if (made) return made;
+    // The trip may hold a place this photo started in an earlier pass, before it was placed again.
+    let id = `place-${head.contentHash}`;
+    for (let n = 2; this.places.some((p) => p.id === id); n++) id = `place-${head.contentHash}-${String(n)}`;
+    const place: Place = { id: id as PlaceId, tripId: this.before.trip.id, lat: first.lat, lng: first.lng, source: "inferred" };
     this.places.push(place);
+    this.madeAt.set(head.contentHash, place);
     return place;
   }
 
