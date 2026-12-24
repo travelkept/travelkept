@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { logById } from "./card-helpers";
 import { openTodo, todoHeading } from "./edit-helpers";
 import {
-  beijingTrip, groupCard, groupNote, hideStops, holdsFocus, openGroupTrip, palaceGroup, pinAt, ptA, savedGroupTrip, showStops, titles, undoIn, fromGroupMenu, anyViewer, viewerCount,
+  beijingTrip, groupCard, groupNote, hideStops, holdsFocus, openGroupTrip, palaceGroup, pinAt, ptA, savedGroupTrip, showStops, titles, undoIn, fromGroupMenu, anyViewer, viewerCount, zoomToStops,
 } from "./group-helpers";
 import { shot } from "./merge-helpers";
 import { namePlaces, placeRows, typeAName } from "./poi-helpers";
@@ -97,6 +97,7 @@ test("the group's row's words show its first stop, expanding the group", async (
   await expect(todoHeading(page)).toHaveCount(0);
   await expect(hideStops(page)).toBeVisible();
   await expect(logById(page, "a")).toBeInViewport();
+  await zoomToStops(page);
   await expect(pinAt(page, ptA)).toHaveAttribute("aria-current", "location");
   expect(await holdsFocus(logById(page, "a"))).toBe(true);
 });

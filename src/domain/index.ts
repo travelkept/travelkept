@@ -25,3 +25,4 @@ export { canMerge, mergeCheck, mergeDefaultTime, mergeLogs, mergeOffered, mergeP
 export { deleteLogs } from "./delete";
 export { groupCheck, groupNameChoices, groupOf, groupsWithStops, groupSummary, keepGroups, makeGroup, removeFromGroup, renameGroup, restoreGroups, ungroup, type GroupCheck, type GroupStops } from "./groups";
 export type { NameLanguage } from "./name-language";
+export { groupMarks, hull, routeThroughGroups, showsAsOne, STREET_ZOOM, type GroupMark, type GroupRouteSegment, type RouteEnd, type ScreenPoint } from "./group-map";

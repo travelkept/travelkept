@@ -3,14 +3,15 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { awaitsName, unwrapLongitudes, type Log, type LogId, type MapView, type NameLanguage, type PlaceId, type RouteSegment } from "../domain";
+import { awaitsName, STREET_ZOOM, unwrapLongitudes, type GroupId, type Log, type LogId, type MapView, type NameLanguage, type PlaceId, type RouteSegment } from "../domain";
 import type { BaseMap } from "../providers";
 import type { CardSize } from "../storage";
 import type { ErrorReport } from "./ErrorNotice";
-import { loadBaseMap, routeData, type Spot } from "./map-drawing";
+import { layoutGroups, MARKER_WIDTH, type GroupLayout, type MapGroup } from "./group-layer";
+import { loadBaseMap, outlineData, routeData, type Spot } from "./map-drawing";
 import { hasRoom } from "./map-fit";
 import { moveDuration } from "./map-motion";
-import { insetsClearOf, PinButton, PreviewMark, readInsets, visitText, type Insets, type LatLng, type MapPin, type Picked, type Preview } from "./map-parts";
+import { GroupPin, GroupTag, insetsClearOf, PinButton, PreviewMark, readInsets, visitText, type Insets, type LatLng, type MapPin, type Picked, type Preview } from "./map-parts";
 import { MapMenu } from "./MapMenu";
 import { OpenInMaps } from "./OpenInMaps";
 import { PlainMap } from "./PlainMap";
@@ -43,11 +44,19 @@ export interface MapFrame {
   places: readonly PlaceId[];
   /** Fitted again as the map changes size, until it is moved or shows a log outside the frame. */
   held?: boolean;
+  /** A group's frame: it may go as close as street level, and leaves room for the outline's name. */
+  group?: boolean;
+  /** The group whose marker asked for this frame: it shows its stops while it is open. */
+  opens?: GroupId;
 }
 
 interface MapProps {
   pins: MapPin[];
   segments: RouteSegment[];
+  /** The trip's groups with a place, which only the drawn map shows. */
+  groups: MapGroup[];
+  /** A group's marker was selected. */
+  onOpenGroup: (id: GroupId) => void;
   /** The current log, whose place the map shows (spec/features/timeline.md, "Following the map"). */
   current: Log | undefined;
   /** The current log was made current from the timeline, so the map flies to it; from a pin, it stays. */
@@ -96,7 +105,7 @@ interface MapProps {
 }
 
 /** The trip's map: drawn with MapLibre, or the plain drawing where the browser cannot. */
-export function TripMap({ pins, cardSize, segments, current, follow, wait, compact, onSelect, onChooseVisit, preview, onView, onAddHere, picking, onDrawn, empty, onHandMove, rename, frame, card, onCard }: MapProps) {
+export function TripMap({ pins, cardSize, segments, groups, onOpenGroup, current, follow, wait, compact, onSelect, onChooseVisit, preview, onView, onAddHere, picking, onDrawn, empty, onHandMove, rename, frame, card, onCard }: MapProps) {
   const setup = useContext(MapContext);
   if (!setup) throw new Error("TripMap is used outside a MapContext");
   // A log whose place is not among the pins, such as one pointing at a deleted place, has none.
@@ -107,6 +116,8 @@ export function TripMap({ pins, cardSize, segments, current, follow, wait, compa
         pins={pins}
         cardSize={cardSize}
         segments={segments}
+        groups={groups}
+        onOpenGroup={onOpenGroup}
         current={current}
         follow={follow}
         wait={wait}
@@ -163,14 +174,34 @@ function coveredBy(pin: Element, cover: Element | null): number {
   return overlaps ? c.bottom - p.top + 8 : 0;
 }
 
-/** Fits every place in view inside `padding`, a few streets around at the closest. */
-function fitPlaces(map: MapLibre, spots: Iterable<Spot>, padding: Insets) {
+/**
+ * How much further down than other frames a group's starts, so its outline's name clears what
+ * floats over the map's top.
+ *
+ * NOTE: given only where more than three markers' height is left to fit the stops in, since a
+ * phone's map above the open group's sheet is short and with less they would still show as one.
+ */
+const NAME_ROOM = 20;
+
+/** Fits a frame's places, those the map has. */
+function fitFrame(map: MapLibre, spots: ReadonlyMap<PlaceId, Spot>, frame: MapFrame, insets: Insets) {
+  const inFrame = frame.places.map((id) => spots.get(id)).filter((spot) => spot !== undefined);
+  if (!frame.group) {
+    fitPlaces(map, inFrame, insets);
+    return;
+  }
+  const spare = map.getContainer().clientHeight - insets.top - insets.bottom - NAME_ROOM > 3 * MARKER_WIDTH;
+  fitPlaces(map, inFrame, spare ? { ...insets, top: insets.top + NAME_ROOM } : insets, STREET_ZOOM);
+}
+
+/** Fits every place in view inside `padding`, by default a few streets around at the closest. */
+function fitPlaces(map: MapLibre, spots: Iterable<Spot>, padding: Insets, maxZoom = FIT_MAX_ZOOM) {
   const all = [...spots];
   const { clientWidth: width, clientHeight: height } = map.getContainer();
   // With exactly no room MapLibre works out a camera that is not a number, and throws.
   if (all.length === 0 || !hasRoom({ width, height, inset: padding })) return;
   const lngs = all.map(([lng]) => lng), lats = all.map(([, lat]) => lat);
-  map.fitBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]], { padding, maxZoom: FIT_MAX_ZOOM, animate: false });
+  map.fitBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]], { padding, maxZoom, animate: false });
 }
 
 /** The space between a pin's centre and the bottom of its card, in pixels: half the pin, and the gap (app.css). */
@@ -215,7 +246,7 @@ function arrowImage(): ImageData | undefined {
  * The map drawn with MapLibre from the base map (spec/features/map.md). Pins are the same buttons
  * as the plain drawing, placed as MapLibre markers; the lines are a layer of the map's own.
  */
-function LibreMap({ pins, cardSize, segments, current, follow, wait, currentPlace, compact, onSelect, onChooseVisit, preview, onView, onAddHere, picking, onDrawn, empty, onHandMove, rename, frame, card, onCard, setup }: MapProps & {
+function LibreMap({ pins, cardSize, segments, groups, onOpenGroup, current, follow, wait, currentPlace, compact, onSelect, onChooseVisit, preview, onView, onAddHere, picking, onDrawn, empty, onHandMove, rename, frame, card, onCard, setup }: MapProps & {
   currentPlace: PlaceId | undefined;
   setup: MapEnv;
 }) {
@@ -230,11 +261,44 @@ function LibreMap({ pins, cardSize, segments, current, follow, wait, currentPlac
     const lngs = unwrapLongitudes(pins.map((p) => p.place));
     return new Map(pins.map((p, i): [PlaceId, Spot] => [p.place.id, [lngs[i] ?? p.place.lng, p.place.lat]]));
   }, [placesKey]);
-  const route = useMemo(() => routeData(segments, spots, current?.id), [segments, spots, current?.id]);
+  // Which groups show as one at the map's zoom, and the outlines of the others.
+  const [layout, setLayout] = useState<GroupLayout>({ closed: [], outlines: [] });
+  const closedKey = layout.closed.join("|");
+  // The group opened from its marker, and the zoom it was framed at: zooming out further by hand
+  // shows it as one again (spec/features/map.md, "Selecting a group's marker").
+  const opened = useRef<{ id: GroupId; zoom: number }>(undefined);
+  // A hand is moving the map, which tells the user's zoom from the map's own framing and flights.
+  const byHand = useRef(false);
+  const relayout = (m: MapLibre) => {
+    const { groups: all, spots: at, picking: pick } = latest.current;
+    setLayout(layoutGroups(m, all, at, { opened: opened.current?.id, picking: pick !== undefined }));
+  };
+  const closed = useMemo(() => {
+    const shown = new Set(layout.closed);
+    const hidden = new Map<PlaceId, GroupId>();
+    const markers: { id: GroupId; at: Spot; group: MapGroup }[] = [];
+    for (const g of groups) {
+      if (!shown.has(g.group.id)) continue;
+      for (const id of g.placeIds) hidden.set(id, g.group.id);
+      const near = g.placeIds[0] && spots.get(g.placeIds[0]);
+      if (!g.middle || !near) continue;
+      // Unwrapped as the places it stands for are.
+      markers.push({ id: g.group.id, at: [g.middle.lng + 360 * Math.round((near[0] - g.middle.lng) / 360), g.middle.lat], group: g });
+    }
+    return { hidden, markers, middles: new Map(markers.map((m) => [m.id, m.at])) };
+  }, [closedKey, groups, spots]);
+  // A group's marker stands for the current log when that log is one of its stops and has no
+  // marker of its own: at a hidden place, or at no place.
+  const currentGroup = closed.markers.find(({ group: g }) => g.logs.some((l) => l.id === current?.id && (l.placeId === undefined || g.placeIds.includes(l.placeId))))?.id;
+  const route = useMemo(
+    () => routeData(segments, spots, current?.id, { hidden: closed.hidden, middles: closed.middles, current: currentGroup }),
+    [segments, spots, current?.id, closed, currentGroup],
+  );
+  const outlines = useMemo(() => outlineData(layout.outlines), [layout.outlines]);
 
   // What the map's own event handlers read, kept current on every render.
-  const latest = useRef({ spots, route, currentPlace, onView, picking, onDrawn, preview, onHandMove, card, onCard });
-  useLayoutEffect(() => { latest.current = { spots, route, currentPlace, onView, picking, onDrawn, preview, onHandMove, card, onCard }; });
+  const latest = useRef({ spots, route, groups, outlines, currentPlace, onView, picking, onDrawn, preview, onHandMove, card, onCard });
+  useLayoutEffect(() => { latest.current = { spots, route, groups, outlines, currentPlace, onView, picking, onDrawn, preview, onHandMove, card, onCard }; });
   // Where the preview was last dropped or tapped to, so the point it reports coming back is not flown to.
   const dropped = useRef<LatLng>(undefined);
   // Which style is drawn: a point is picked only on the base map, never on the plain background
@@ -242,7 +306,7 @@ function LibreMap({ pins, cardSize, segments, current, follow, wait, currentPlac
   const [drawn, setDrawn] = useState<"base" | "plain">();
   // Whether the map still shows every place, as on opening, or a held frame's places, or has been
   // flown to the current place or moved by hand since.
-  const framing = useRef<"all" | "moved" | readonly PlaceId[]>("all");
+  const framing = useRef<"all" | "moved" | MapFrame>("all");
   const measuring = useRef(false);
   // What a change of the map's space does, set up with the map.
   const spaceChanged = useRef<() => void>(undefined);
@@ -282,7 +346,12 @@ function LibreMap({ pins, cardSize, segments, current, follow, wait, currentPlac
       const i = insets();
       const framed = framing.current;
       if (framed !== "moved") {
-        fitPlaces(m, framed === "all" ? all.values() : framed.flatMap((placeId) => { const spot = all.get(placeId); return spot ? [spot] : []; }), i);
+        if (framed === "all") fitPlaces(m, all.values(), i);
+        else {
+          fitFrame(m, all, framed, i);
+          // The map's size sets the zoom a frame is fitted at.
+          if (opened.current && framed.opens === opened.current.id) opened.current.zoom = m.getZoom();
+        }
         return;
       }
       const spot = id && all.get(id);
@@ -296,12 +365,14 @@ function LibreMap({ pins, cardSize, segments, current, follow, wait, currentPlac
     let handMoving = false;
     m.on("movestart", (e) => {
       if (!e.originalEvent) return;
+      byHand.current = true;
       latest.current.onCard?.(undefined);
       framing.current = "moved";
       handMoving = true;
       latest.current.onHandMove?.(true);
     });
     m.on("wheel", () => {
+      byHand.current = true;
       latest.current.onCard?.(undefined);
       framing.current = "moved";
     });
@@ -342,6 +413,7 @@ function LibreMap({ pins, cardSize, segments, current, follow, wait, currentPlac
     };
     m.once("load", tellView);
     m.on("moveend", () => {
+      byHand.current = false;
       tellView();
       if (handMoving) {
         handMoving = false;
@@ -364,10 +436,16 @@ function LibreMap({ pins, cardSize, segments, current, follow, wait, currentPlac
     };
     m.on("resize", remeasureCard);
     m.on("move", remeasureCard);
+    m.on("zoom", () => {
+      // A little slack, so a pinch that only jitters does not count as zooming out.
+      if (byHand.current && opened.current && m.getZoom() < opened.current.zoom - 0.05) opened.current = undefined;
+      relayout(m);
+    });
 
     void loadBaseMap(m, {
       ...setup,
       route: () => latest.current.route,
+      outlines: () => latest.current.outlines,
       arrow: arrowImage(),
       onDrawn: (style) => {
         setDrawn(style);
@@ -412,15 +490,21 @@ function LibreMap({ pins, cardSize, segments, current, follow, wait, currentPlac
     fitPlaces(map, spots.values(), readInsets(area.current));
   }, [map, spots]);
 
-  // An import's frame: fitted after the refit above, which an import's new places also trigger, so
+  // Laid out again when the groups or places change, or picking starts or stops; a change of zoom
+  // does it above.
+  const isPicking = picking !== undefined;
+  useEffect(() => {
+    if (map) relayout(map);
+  }, [map, groups, spots, isPicking]);
+
+  // An import's or a group's frame: fitted after the refit above, which an import's new places also trigger, so
   // the frame is what stays. The map then counts as moved, and the pan to the current log, the
   // frame's first, finds it in view (spec/features/photo-import.md, "After import"). It reads the
   // places as last rendered, and runs only for a new frame, not when places change later.
   useEffect(() => {
     const el = area.current;
     if (!map || !el || !frame) return;
-    const inFrame = frame.places.map((id) => latest.current.spots.get(id)).filter((spot) => spot !== undefined);
-    if (inFrame.length === 0) return;
+    if (!frame.places.some((id) => latest.current.spots.has(id))) return;
     // A flight still under way, as to a card the row passed while the import added its cards,
     // would otherwise carry on past the frame and end where it was going.
     map.stop();
@@ -428,8 +512,12 @@ function LibreMap({ pins, cardSize, segments, current, follow, wait, currentPlac
     measuring.current = true;
     map.resize();
     measuring.current = false;
-    fitPlaces(map, inFrame, readInsets(el));
-    framing.current = frame.held ? frame.places : "moved";
+    fitFrame(map, latest.current.spots, frame, readInsets(el));
+    framing.current = frame.held ? frame : "moved";
+    if (frame.opens) {
+      opened.current = { id: frame.opens, zoom: map.getZoom() };
+      relayout(map);
+    }
     latest.current.onCard?.(undefined);
   }, [map, frame]);
 
@@ -509,6 +597,21 @@ function LibreMap({ pins, cardSize, segments, current, follow, wait, currentPlac
   useEffect(() => {
     void map?.getSource<GeoJSONSource>("route")?.setData(route);
   }, [map, route]);
+  useEffect(() => {
+    void map?.getSource<GeoJSONSource>("groups")?.setData(outlines);
+  }, [map, outlines]);
+
+  const groupAnchors = useGroupMarkers(map, closed.markers, "marker", "center");
+  // A tag has its marker's point and comes and goes with it.
+  const tagAnchors = useGroupMarkers(map, closed.markers, "group-tag-marker", "top");
+  const nameAnchors = useGroupMarkers(map, layout.outlines.map((o) => ({ id: o.id, at: o.top })), "outline-name", "bottom");
+  useEffect(() => {
+    for (const [id, el] of groupAnchors) el.classList.toggle("current", id === currentGroup);
+  }, [groupAnchors, currentGroup]);
+  // A pin's card goes with its pin when the place becomes part of a group's marker.
+  useEffect(() => {
+    if (card && closed.hidden.has(card)) latest.current.onCard?.(undefined);
+  }, [card, closed]);
 
   // How the open card sits: which way it leans so a pin near a side of the map keeps its card
   // inside it, set when it opens; and how tall it may grow (cardRoom), measured when it opens and
@@ -571,7 +674,7 @@ function LibreMap({ pins, cardSize, segments, current, follow, wait, currentPlac
     shownLog.current = current?.id;
     setArrived(undefined);
     // A log outside a held frame is what the map is for now, not the frame.
-    if (typeof framing.current !== "string" && currentPlace && !framing.current.includes(currentPlace)) framing.current = "moved";
+    if (typeof framing.current !== "string" && currentPlace && !framing.current.places.includes(currentPlace)) framing.current = "moved";
     const spot = follow && currentPlace ? spots.get(currentPlace) : undefined;
     if (!spot) return;
     const move = ++moves.current;
@@ -610,6 +713,14 @@ function LibreMap({ pins, cardSize, segments, current, follow, wait, currentPlac
     });
   }, [map, current, currentPlace, spots, follow, wait]);
 
+  // Gone to a log outside the group opened from its marker, it may show as one again.
+  useEffect(() => {
+    const id = opened.current?.id;
+    if (!map || !id || groups.find((g) => g.group.id === id)?.logs.some((l) => l.id === current?.id)) return;
+    opened.current = undefined;
+    relayout(map);
+  }, [map, current?.id, groups]);
+
   const pinById = new Map(pins.map((p) => [p.place.id, p]));
   const cardPin = card ? pinById.get(card) : undefined;
   const cardRename = rename && { waiting: rename.waiting, onRename: (id: PlaceId) => { onCard?.(undefined); rename.onRename(id); } };
@@ -618,7 +729,34 @@ function LibreMap({ pins, cardSize, segments, current, follow, wait, currentPlac
       <div ref={area} className="map-canvas" />
       {anchors.map(([id, el]) => {
         const pin = pinById.get(id);
-        return pin && createPortal(<PinButton pin={pin} current={id === currentPlace} pulse={id === arrived} onSelect={select} />, el, id);
+        return pin && !closed.hidden.has(id) && createPortal(<PinButton pin={pin} current={id === currentPlace} pulse={id === arrived} onSelect={select} />, el, id);
+      })}
+      {groupAnchors.map(([id, el]) => {
+        const g = closed.markers.find((m) => m.id === id)?.group;
+        return g && createPortal(
+          <GroupPin
+            name={g.group.name}
+            stops={g.stops}
+            day={g.day}
+            cover={g.cover?.url}
+            current={id === currentGroup}
+            pulse={arrived !== undefined && g.placeIds.includes(arrived)}
+            onSelect={() => {
+              onCard?.(undefined);
+              onOpenGroup(id);
+            }}
+          />,
+          el,
+          id,
+        );
+      })}
+      {tagAnchors.map(([id, el]) => {
+        const g = closed.markers.find((m) => m.id === id)?.group;
+        return g && createPortal(<GroupTag name={g.group.name} stops={g.stops} />, el, id);
+      })}
+      {nameAnchors.map(([id, el]) => {
+        const outline = layout.outlines.find((o) => o.id === id);
+        return outline && createPortal(<span style={{ color: outline.color }}>{outline.name}</span>, el, id);
       })}
       {cardAnchor && cardPin && shape && createPortal(
         <PinCard pin={cardPin} lean={shape.lean} room={shape.room} below={shape.below} current={current?.id} onChoose={onChooseVisit} rename={cardRename} />,
@@ -629,6 +767,48 @@ function LibreMap({ pins, cardSize, segments, current, follow, wait, currentPlac
       {empty && <MapEmpty />}
     </div>
   );
+}
+
+/**
+ * How far from its point each of a group's markers sits, by its anchor: the marker on it; a name a
+ * little below, so it lies along the outline's edge; a tag under the 44px marker, 8px clear of it.
+ */
+const GROUP_OFFSETS: Record<"center" | "bottom" | "top", [number, number]> = { center: [0, 0], bottom: [0, 9], top: [0, 30] };
+
+/**
+ * A MapLibre marker's element for each group given, made as the groups change and moved as their
+ * points do. It is kept right after the map's drawing, so every place's pin lies over it: a place
+ * with its own marker stays in reach beside a group's larger one. Names, anchored at their bottom,
+ * go back there after every render, under any group's marker made since.
+ */
+function useGroupMarkers(map: MapLibre | undefined, items: readonly { id: GroupId; at: Spot }[], className: string, anchor: keyof typeof GROUP_OFFSETS): [GroupId, HTMLElement][] {
+  const markers = useRef(new Map<GroupId, Marker>());
+  const [anchors, setAnchors] = useState<[GroupId, HTMLElement][]>([]);
+  const key = items.map((i) => i.id).join("|");
+  useEffect(() => {
+    if (!map) return;
+    const made = items.map(({ id, at }): [GroupId, Marker] => {
+      const el = document.createElement("div");
+      el.className = className;
+      const marker = new Marker({ element: el, anchor, offset: GROUP_OFFSETS[anchor] }).setLngLat(at).addTo(map);
+      map.getCanvas().after(el);
+      return [id, marker];
+    });
+    markers.current = new Map(made);
+    setAnchors(made.map(([id, marker]) => [id, marker.getElement()]));
+    return () => {
+      for (const [, marker] of made) marker.remove();
+      setAnchors([]);
+    };
+  }, [map, key]);
+  useEffect(() => {
+    for (const { id, at } of items) {
+      const marker = markers.current.get(id);
+      marker?.setLngLat(at);
+      if (marker && anchor === "bottom") map?.getCanvas().after(marker.getElement());
+    }
+  });
+  return anchors;
 }
 
 /** Pointer and wheel input the map would take as a pan or zoom. */
