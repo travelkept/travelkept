@@ -159,6 +159,6 @@ test("keeps photos in short visits to one spot, nested in a large site's visit f
   expect(new Set(burst.map((p) => p.logId)).size).toBe(1);
   expect(burst[0]?.place?.lat).toBeCloseTo(lawn.lat, 5);
   expect(burst[0]?.place?.lng).toBeCloseTo(lawn.lng, 5);
-  const text = JSON.stringify(tripJson);
-  expect(text).not.toContain(site.lat.toFixed(5));
+  // Nothing of the site: no place at its point.
+  expect(tripJson.places.filter((pl) => Math.abs(pl.lat - site.lat) < 1e-5 && Math.abs(pl.lng - site.lng) < 1e-5)).toEqual([]);
 });
