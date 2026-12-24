@@ -52,7 +52,9 @@ On a phone:
   what floats just above the cards (the "+", the map's attribution, the bar while choosing, notes)
   follows them, and the map's space changes as when the window is resized
   ([map.md](map.md), "Map and timeline together"). The current log stays current and its card stays
-  in the middle of the row. The choice is kept on this device, for every trip, and is never
+  in the middle of the row; at Small and Medium the row leaves blank space before its first card and
+  after its last, so either end card can reach the middle and become current by scrolling. The
+  choice is kept on this device, for every trip, and is never
   synced or exported ([sync.md](sync.md), "What is stored in Drive": settings are per device);
   where the device keeps nothing it is Medium each time the app opens, and a choice that could not
   be kept still applies until the trip is closed, with the error "Couldn't keep the card size on
