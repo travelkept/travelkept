@@ -1109,12 +1109,12 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
     button.focus();
   });
   /** Opens a group as a log opens, and frames the places of its stops. */
-  const openGroupView = (view: GroupView) => {
+  const openGroupView = (view: GroupView, fromMarker?: boolean) => {
     if (editingNow.current) return;
     const stops = view.cards.map((c) => c.entry.log.id);
     const [first] = stops;
     if (first !== undefined && (currentId === undefined || !stops.includes(currentId))) select(first);
-    setGroupFrame({ places: view.cards.flatMap((c) => c.place?.id ?? []), held: true, group: true, over: frame });
+    setGroupFrame({ places: view.cards.flatMap((c) => c.place?.id ?? []), held: true, group: true, ...(fromMarker && { opens: view.group.id }), over: frame });
     if (!isList) {
       setOpenId(undefined);
       setOpenGroupId(view.group.id);
@@ -1127,7 +1127,7 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
   const openGroupFromMap = (id: GroupId) => {
     const view = sections.flatMap((s) => s.items).flatMap((i) => (i.kind === "group" && i.view.group.id === id ? [i.view] : []))[0];
     if (!view || editingNow.current || merging || panelNode) return;
-    openGroupView(view);
+    openGroupView(view, true);
     // The row's scrolling past other cards leaves the current log alone, as after a pin.
     holding.current = true;
     setGroupToScroll(id);

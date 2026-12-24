@@ -273,6 +273,51 @@ test("selecting the group's marker opens the group, scrolls to its card and fram
   await shot(page, "group-map-opened.png");
 });
 
+// "A group opened from its marker shows its stops while it is open, however close together they are
+// on screen, and shows as one marker again once the user goes to a log outside it or zooms out (the
+// user's decision, December 2026): on a phone the map strip above the sheet is about a third of the
+// screen, too short on a short phone to frame the outline at a zoom where the stops spread apart."
+test.describe("on a short phone, where the frame cannot spread the stops apart", () => {
+  test.use({ viewport: { width: 390, height: 667 } });
+  test.beforeEach(() => { test.skip(!isPhone(), "a desktop's map is tall enough to spread the stops"); });
+
+  async function openFromMarker(page: Page): Promise<void> {
+    await openGroupTrip(page, beijingTrip([palaceGroup]));
+    await palaceMarker(page).click();
+    await expect(openedGroup(page)).toBeVisible();
+    // Once the map has stopped resizing under the sheet.
+    await page.waitForTimeout(800);
+    await expect(palaceMarker(page)).toHaveCount(0);
+    for (const p of stopPoints) await expect.poll(() => clearInMap(page, pinAt(page, p)), { message: "each stop is in view", timeout: 10_000 }).toBe(true);
+    await expect(outlineName(page, "Forbidden City")).toBeVisible();
+  }
+
+  test("a group opened from its marker shows its stops, however close they are on screen", async ({ page }) => {
+    await openFromMarker(page);
+    // Close enough that they would show as one marker, were the group not open.
+    const [a, d] = [await centre(pinAt(page, ptA)), await centre(pinAt(page, ptD))];
+    expect(Math.abs(a.y - d.y)).toBeLessThanOrEqual(3 * 44);
+    await shot(page, "group-map-opened-short-phone.png");
+  });
+
+  test("it shows as one marker again once the user goes to a log outside it", async ({ page }) => {
+    await openFromMarker(page);
+    await pin(page, "Tiananmen").click();
+    await expect(pin(page, "Tiananmen")).toHaveAttribute("aria-current", "location");
+    await expect(palaceMarker(page)).toBeVisible();
+    for (const p of stopPoints) await expect(pinAt(page, p)).toHaveCount(0);
+  });
+
+  test("it shows as one marker again once the user zooms out", async ({ page }) => {
+    await openFromMarker(page);
+    const aim = await bareNear(page, await centre(pinAt(page, ptC)));
+    await page.mouse.move(aim.x, aim.y);
+    await page.mouse.wheel(0, 100);
+    await expect(palaceMarker(page)).toBeVisible();
+    await expect(outlineName(page, "Forbidden City")).toHaveCount(0);
+  });
+});
+
 // "its first stop becomes current, unless one already is".
 test("selecting the group's marker keeps a stop that is already current", async ({ page }) => {
   await openGroupTrip(page, beijingTrip([palaceGroup]));

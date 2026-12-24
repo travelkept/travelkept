@@ -44,6 +44,8 @@ export interface MapFrame {
   held?: boolean;
   /** A group's frame: it may go as close as street level, and leaves room for the outline's name. */
   group?: boolean;
+  /** The group whose marker asked for this frame: it shows its stops while it is open. */
+  opens?: GroupId;
 }
 
 interface MapProps {
@@ -246,6 +248,12 @@ function LibreMap({ pins, segments, groups, onOpenGroup, current, follow, curren
   // Which groups show as one at the map's zoom, and the outlines of the others.
   const [layout, setLayout] = useState<GroupLayout>({ closed: [], outlines: [] });
   const closedKey = layout.closed.join("|");
+  // The group opened from its marker, and the zoom it was framed at: zooming out further by hand
+  // shows it as one again (spec/features/map.md, "Selecting a group's marker").
+  const opened = useRef<{ id: GroupId; zoom: number }>(undefined);
+  // A hand is moving the map, which tells the user's zoom from the map's own framing and flights.
+  const byHand = useRef(false);
+  const relayout = (m: MapLibre) => { setLayout(layoutGroups(m, latest.current.groups, latest.current.spots, opened.current?.id)); };
   const closed = useMemo(() => {
     const shown = new Set(layout.closed);
     const hidden = new Map<PlaceId, GroupId>();
@@ -318,7 +326,11 @@ function LibreMap({ pins, segments, groups, onOpenGroup, current, follow, curren
       const framed = framing.current;
       if (framed !== "moved") {
         if (framed === "all") fitPlaces(m, all.values(), i);
-        else fitFrame(m, all, framed, i);
+        else {
+          fitFrame(m, all, framed, i);
+          // The map's size sets the zoom a frame is fitted at.
+          if (opened.current && framed.opens === opened.current.id) opened.current.zoom = m.getZoom();
+        }
         return;
       }
       const spot = id && all.get(id);
@@ -332,12 +344,14 @@ function LibreMap({ pins, segments, groups, onOpenGroup, current, follow, curren
     let handMoving = false;
     m.on("movestart", (e) => {
       if (!e.originalEvent) return;
+      byHand.current = true;
       latest.current.onCard?.(undefined);
       framing.current = "moved";
       handMoving = true;
       latest.current.onHandMove?.(true);
     });
     m.on("wheel", () => {
+      byHand.current = true;
       latest.current.onCard?.(undefined);
       framing.current = "moved";
     });
@@ -375,6 +389,7 @@ function LibreMap({ pins, segments, groups, onOpenGroup, current, follow, curren
     };
     m.once("load", tellView);
     m.on("moveend", () => {
+      byHand.current = false;
       tellView();
       if (handMoving) {
         handMoving = false;
@@ -397,7 +412,11 @@ function LibreMap({ pins, segments, groups, onOpenGroup, current, follow, curren
     };
     m.on("resize", remeasureCard);
     m.on("move", remeasureCard);
-    m.on("zoom", () => { setLayout(layoutGroups(m, latest.current.groups, latest.current.spots)); });
+    m.on("zoom", () => {
+      // A little slack, so a pinch that only jitters does not count as zooming out.
+      if (byHand.current && opened.current && m.getZoom() < opened.current.zoom - 0.05) opened.current = undefined;
+      relayout(m);
+    });
 
     void loadBaseMap(m, {
       ...setup,
@@ -440,7 +459,7 @@ function LibreMap({ pins, segments, groups, onOpenGroup, current, follow, curren
 
   // Laid out again when the groups or places change; a change of zoom does it above.
   useEffect(() => {
-    if (map) setLayout(layoutGroups(map, groups, spots));
+    if (map) relayout(map);
   }, [map, groups, spots]);
 
   // An import's or a group's frame: fitted after the refit above, which an import's new places also trigger, so
@@ -460,6 +479,10 @@ function LibreMap({ pins, segments, groups, onOpenGroup, current, follow, curren
     measuring.current = false;
     fitFrame(map, latest.current.spots, frame, readInsets(el));
     framing.current = frame.held ? frame : "moved";
+    if (frame.opens) {
+      opened.current = { id: frame.opens, zoom: map.getZoom() };
+      relayout(map);
+    }
     latest.current.onCard?.(undefined);
   }, [map, frame]);
 
@@ -648,6 +671,14 @@ function LibreMap({ pins, segments, groups, onOpenGroup, current, follow, curren
       arrive();
     });
   }, [map, current, currentPlace, spots, follow]);
+
+  // Gone to a log outside the group opened from its marker, it may show as one again.
+  useEffect(() => {
+    const id = opened.current?.id;
+    if (!map || !id || groups.find((g) => g.group.id === id)?.logs.some((l) => l.id === current?.id)) return;
+    opened.current = undefined;
+    relayout(map);
+  }, [map, current?.id, groups]);
 
   const pinById = new Map(pins.map((p) => [p.place.id, p]));
   const cardPin = card ? pinById.get(card) : undefined;
