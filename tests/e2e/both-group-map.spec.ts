@@ -42,6 +42,12 @@ const groupTitle = "Forbidden City · 11:18–13:27";
 /** The open group: on a phone its sheet, on a desktop its card showing its photos. */
 const openedGroup = (page: Page) =>
   isPhone() ? page.getByRole("dialog", { name: groupTitle, exact: true }).and(page.locator(".sheet")) : largePhoto(palaceCard(page));
+/** That selecting the marker did not open the group: on a phone no sheet shows it; on a desktop,
+ *  whose card always shows its photos, the card stays as current as it was. */
+async function expectNotOpened(page: Page, cardWasCurrent: string | null): Promise<void> {
+  if (isPhone()) await expect(openedGroup(page)).toHaveCount(0);
+  else expect(await palaceCard(page).getAttribute("aria-current")).toBe(cardWasCurrent);
+}
 
 const stamp = "2026-12-06T01:00:00Z";
 const extraLog = (id: string, date: string, hhmm: string, placeId?: string): GroupLog => ({ id, time: at(date, hhmm), createdAt: stamp, ...(placeId ? { placeId } : {}) });
@@ -283,10 +289,11 @@ test("selecting the group's marker does nothing while logs are being chosen", as
   await openGroupTrip(page, beijingTrip([palaceGroup]));
   const before = await settledCentre(palaceMarker(page));
   await startChoosingAt(page, "gate");
+  const wasCurrent = await palaceCard(page).getAttribute("aria-current");
   await palaceMarker(page).click();
   await page.waitForTimeout(800);
   await expect(checkbox(page, "gate")).toBeChecked();
-  await expect(openedGroup(page)).toHaveCount(0);
+  await expectNotOpened(page, wasCurrent);
   await expect(palaceMarker(page)).toBeVisible();
   const after = await centre(palaceMarker(page));
   expect(Math.hypot(after.x - before.x, after.y - before.y), "the map did not move").toBeLessThan(2);
@@ -298,10 +305,11 @@ test("selecting the group's marker does nothing while a stop's edit form is open
   await showStops(palaceCard(page)).click();
   const where = await openEdit(page, "hall", titles.hall);
   const before = await settledCentre(palaceMarker(page));
+  const wasCurrent = await palaceCard(page).getAttribute("aria-current");
   await palaceMarker(page).click();
   await page.waitForTimeout(800);
   await expect(saveButton(where)).toBeVisible();
-  await expect(openedGroup(page)).toHaveCount(0);
+  await expectNotOpened(page, wasCurrent);
   const after = await centre(palaceMarker(page));
   expect(Math.hypot(after.x - before.x, after.y - before.y), "the map did not move").toBeLessThan(2);
 });

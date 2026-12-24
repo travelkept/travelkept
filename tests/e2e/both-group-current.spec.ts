@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { logById } from "./card-helpers";
 import { startChoosingAt } from "./delete-helpers";
 import { onPhone } from "./edit-helpers";
-import { beijingTrip, confirmGroup, groupButton, groupCard, groupDialog, nameField, openGroupTrip } from "./group-helpers";
+import { beijingTrip, confirmGroup, groupButton, groupCard, groupDialog, nameField, openGroupTrip, zoomToStops } from "./group-helpers";
 import { tick } from "./merge-helpers";
 
 // spec/features/timeline.md, "Making a group", "After": "its first stop is current unless a stop of
@@ -27,5 +27,6 @@ test("a stop that was current stays current when its logs are grouped", async ({
   await expect(groupCard(page, "Palace")).toBeFocused();
   // Long enough for the row's own scrolling to have been heard.
   await page.waitForTimeout(500);
+  await zoomToStops(page, "Palace");
   await expect(pin).toHaveAttribute("aria-label", onPhone() ? current : "39.913, 116.397");
 });
