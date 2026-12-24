@@ -54,6 +54,25 @@ without a place, its summary offers importing the history again.
   coordinates do. A visit joins the log already at its place when the user went nowhere else in
   between, by the same rule as an import's visits, and never a log the user wrote; otherwise it
   starts a log of its own.
+- A photo placed from a point while moving (between recorded positions, not inside a stay) keeps
+  its own point: it never goes to an existing place within a short walk, so a walk shows as a line
+  of points along the way instead of jumping between places (the user's decision, December 2026,
+  after a walk through Jingshan park whose photos zigzagged between the places around it).
+  - Such photos close together in place and time still form one visit, by the visit rules above,
+    and one log, at a new place at the visit's first point, marked as inferred and named only by
+    offer, as any new place is.
+  - A visit is placed this way only when every one of its photos was placed from a point while
+    moving. A visit holding a photo placed from a stay is placed as a stay's: it goes to a place
+    within a short walk, among the trip's places and the ones this import made from stays.
+  - A place made from a point while moving is that visit's own: no other visit of the import goes
+    to it, whether placed from a stay or while moving, so a stay never lands on a passing point
+    either.
+  - Stays are unchanged: photos inside one stay share its point and its log, as on an afternoon in
+    Beihai park placed from one stay. Photos with their own coordinates and photos placed from
+    their neighbours are unchanged too.
+  - It applies to history imports from this change on, and to photo imports that place from the
+    history kept for the trip ("What is kept"); photos and logs already in a trip are never moved
+    by it.
 - For photos placed this way, the history's stays also say where the user went: a stay elsewhere
   counts as going somewhere else (the user's decision, December 2026). Between two of these photos,
   a stay elsewhere ends their visit, as the gap or the step does, and keeps a visit out of a log at
@@ -63,10 +82,16 @@ without a place, its summary offers importing the history again.
   ([photo-import.md](photo-import.md), "No coordinates") does the same, though it does not end a
   visit of photos with coordinates.
   - A stay is between two photos when it is where the user was, as placing reads it, at some
-    moment strictly between their times: where stays overlap, the one that started last. So the
-    gap between two visits inside a larger stay, such as a park or a mall whose point is more than
-    a short walk from the shop, counts as the larger stay, and the shop visits on either side are
-    two logs, though the user never left the park.
+    moment strictly between their times: where stays overlap, the one that started last.
+  - A stay that encloses both photos, lasting from at or before the earlier one's time to at or
+    after the later one's, is never elsewhere between them: the user was inside it all along. So
+    visits inside a larger stay, such as a park, a mall or the Forbidden City whose point is more
+    than a short walk from the visits, stay one log at their place when nothing else came between
+    them, and "a stay elsewhere starts a new log" still holds for real trips away (the user's
+    decision, December 2026, replacing an earlier one that counted the larger stay: Android's
+    Timeline export nests short visits inside a large site's visit, and the gaps between them had
+    left three logs of one photo each at one place in the Forbidden City). A photo placed from a
+    point while moving is never inside a stay, so no stay encloses it.
   - A stay is elsewhere when a photo at its point would go to another place or to a new one, by
     "Near an existing place" and among the places the trip has and this import made, and it is
     more than a visit's step from both photos. So a stay along a large site the photos walk
