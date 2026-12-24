@@ -62,11 +62,12 @@ without a place, its summary offers importing the history again.
     and one log, at a new place at the visit's first point, marked as inferred and named only by
     offer, as any new place is.
   - A visit is placed this way only when every one of its photos was placed from a point while
-    moving. A visit holding a photo placed from a stay is placed as a stay's: it goes to a place
-    within a short walk, among the trip's places and the ones this import made from stays.
-  - A place made from a point while moving is that visit's own: no other visit of the import goes
-    to it, whether placed from a stay or while moving, so a stay never lands on a passing point
-    either.
+    moving; the parts of an ended visit are judged each on its own. A visit holding a photo placed
+    from a stay is placed as a stay's.
+  - A place made from a point while moving is never one another visit placed while moving goes
+    to. A visit placed from a stay still goes to a place within a short walk, among the trip's
+    places and all the ones this import made, that one included, so a stay right where a walk
+    stopped shares its place rather than making a second one at the same point.
   - Stays are unchanged: photos inside one stay share its point and its log, as on an afternoon in
     Beihai park placed from one stay. Photos with their own coordinates and photos placed from
     their neighbours are unchanged too.
