@@ -827,7 +827,8 @@ textarea.find-box[readonly] { font-family: ui-monospace, monospace; background: 
   .trip:is(.cards-medium, .cards-small) .card-meta { gap: 2px 6px; font-size: 11px; line-height: 1.25; }
   .trip:is(.cards-medium, .cards-small) :is(.card, .group-card) :is(.no-point, .shift) { font-size: 11px; }
   .trip:is(.cards-medium, .cards-small) .card .marks { flex-wrap: wrap; top: 4px; left: 4px; right: 4px; gap: 2px; }
-  .trip.cards-small .card .mark { padding: 1px 5px; font-size: 10px; }
+  /* At Small a long mark may take two lines rather than leave the card. */
+  .trip.cards-small .card .mark { padding: 1px 5px; font-size: 10px; white-space: normal; }
   .trip:is(.cards-medium, .cards-small) .card.choosing .merge-check { top: 4px; left: 4px; }
   .trip:is(.cards-medium, .cards-small) .card.choosing .marks { left: 32px; }
 

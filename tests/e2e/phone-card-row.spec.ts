@@ -184,11 +184,18 @@ test("the map stays still while the row is swept across many cards, then shows t
 
   await row(page).hover();
   const stopRecording = await recordPath(pin(page, "Stop 0"));
-  // Short of the row's end, so the row is still scrolling at every turn of the wheel.
-  for (let i = 0; i < 20; i++) {
-    await page.mouse.wheel(250, 0);
-    await page.waitForTimeout(30);
-  }
+  // A step every 50 ms, well inside the time the row must be still, and short of the row's end.
+  // Driven from the page, so a slow test machine's round trips do not leave the row still between
+  // steps; spaced, so a map that followed at every step would be seen moving.
+  await row(page).evaluate((r) => new Promise<void>((done) => {
+    let steps = 0;
+    const step = () => {
+      r.scrollLeft += 250;
+      if (++steps < 20) setTimeout(step, 50);
+      else done();
+    };
+    step();
+  }));
   const seen = await stopRecording();
 
   expect(seen.length, "the map moved while the row was still scrolling").toBe(1);
