@@ -99,7 +99,7 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 .card-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12px; }
 /* Marks an import left on a log (spec/features/timeline.md, "Reviewing imported logs"). */
 .marks { position: absolute; top: 8px; left: 8px; display: flex; gap: 4px; }
-.mark { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 10px; font-size: 11px; font-weight: 600; }
+.mark { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; padding: 3px 8px; border-radius: 10px; font-size: 11px; font-weight: 600; }
 .mark-estimated { background: rgba(255, 255, 255, 0.92); color: #0f766e; }
 /* A photo placed by estimate, on a card's count, a thumbnail and the shown photo's tag. */
 .estimate-ring { flex-shrink: 0; fill: none; stroke: #0f766e; stroke-width: 2.5; stroke-dasharray: 3 3; }
@@ -817,6 +817,8 @@ textarea.find-box[readonly] { font-family: ui-monospace, monospace; background: 
   /* What the map keeps clear of follows the cards' top. */
   .trip.cards-medium .map:not(.compact) { --fit-bottom: 260px; }
   .trip.cards-small .map:not(.compact) { --fit-bottom: 225px; }
+  /* While logs are chosen their bar floats over the map just above the cards: places stay clear of it. */
+  .trip:is(.cards-medium, .cards-small):has(> .merge-bar) .map:not(.compact) { --fit-bottom: 330px; }
 
   /* A smaller card keeps all it shows, in smaller text. */
   .trip:is(.cards-medium, .cards-small) .card-text { gap: 2px; padding: 5px 7px; }

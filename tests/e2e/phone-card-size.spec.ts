@@ -7,7 +7,7 @@ import { beijingTrip, groupCard, hideStops, moreButton, openGroupTrip, palaceGro
 import { addControl } from "./import-helpers";
 import { openLongTrip } from "./long-trip-helpers";
 import { centre, dragMap, expectInView, mapArea, pin, settledCentre } from "./map-helpers";
-import { allCheckboxes, bar, beijingTrip as beijingMerges, checkbox, mergeButton, mergeTrip, menuItem, openMergeTrip, shot, startMerging, tick, tripMenu } from "./merge-helpers";
+import { allCheckboxes, bar, beijingTrip as beijingMerges, checkbox, choose, mergeButton, mergeTrip, menuItem, openMergeTrip, shot, startMerging, tick, tripMenu } from "./merge-helpers";
 
 // The size of the phone's cards (spec/features/timeline.md, "Layout", "On a phone", "Card size";
 // "A group in the timeline", "Its card"; spec/features/map.md, "Map and timeline together").
@@ -588,4 +588,24 @@ test("at Small a group's card keeps its time range and counts inside it", async 
     await expectInside(text, group, words);
     expect(await text.evaluate((el) => el.scrollWidth - el.clientWidth), `${words}: not cut short`).toBeLessThanOrEqual(0);
   }
+});
+
+// The bar while choosing floats over the map just above the smaller cards; the places the map
+// shows stay clear of it, so each pin can still be tapped (the CI report, December 2026).
+test("while choosing at Medium, no pin is under the choosing bar", async ({ page }) => {
+  await openMergeTrip(page);
+  await choose(page, "y10");
+  await expect(bar(page)).toBeVisible();
+
+  await expect.poll(async () => {
+    const b = await bar(page).boundingBox();
+    if (!b) return "no bar";
+    const under: string[] = [];
+    for (const p of await mapArea(page).locator(".pin").all()) {
+      const q = await p.boundingBox();
+      if (q && q.y + q.height > b.y && q.y < b.y + b.height && q.x + q.width > b.x && q.x < b.x + b.width) under.push((await p.getAttribute("aria-label")) ?? "?");
+    }
+    return under.join(", ");
+  }).toBe("");
+  await pin(page, "Yu Garden, 6 visits").click({ trial: true, timeout: 2000 });
 });
