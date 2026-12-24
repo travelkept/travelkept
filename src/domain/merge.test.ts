@@ -2,6 +2,7 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
   canMerge,
+  groupsWithStops,
   instantFromWallClock,
   mergeCheck,
   mergeDefaultTime,
@@ -12,6 +13,8 @@ import {
   mergeTimes,
   placesToName,
   timeline,
+  type Group,
+  type GroupId,
   type Log,
   type LogId,
   type MergeCheck,
@@ -1231,6 +1234,78 @@ describe("for every choice of logs one after another, and every place kept", () 
         expect(mergeSpread(contents, [...ids].reverse())).toBe(spread);
       }),
     );
+  });
+});
+
+// ---- Groups: spec/features/timeline.md, "When stops change", "Merging": "The merged log is a stop
+// of the group whose span its time falls in, else of the first group, in time order, that a chosen
+// log was a stop of, and is recorded in that group only"; merged-away logs leave the record, an
+// end replaced by the stop next to it. What groups are is in groups.test.ts.
+
+describe("merging stops of a group", () => {
+  const group = (id: string, ...logIds: string[]): Group => ({ id: id as GroupId, tripId, name: `Group ${id}`, logIds: L(...logIds) });
+  const grouped = (base: TripContents, ...groups: Group[]): TripContents => ({ ...base, groups });
+  const recorded = (c: TripContents) => (c.groups ?? []).map((g) => [g.id, g.logIds]);
+  const shown = (c: TripContents) => groupsWithStops(c.groups ?? [], c.logs).map((g) => [g.group.id, g.stops.map((s) => s.id)]);
+
+  it("grows the group to the merged log when merging across its start", () => {
+    const { contents } = mergeLogs(grouped(trip, group("g", "y11", "y12", "tea")), L("y10", "y11"));
+    expect(recorded(contents)).toEqual([["g", L("y10", "y12", "tea")]]);
+    expect(shown(contents)).toEqual([["g", L("y10", "y12", "tea")]]);
+  });
+
+  it("keeps the merged log in the group when merging across its end", () => {
+    const { contents } = mergeLogs(grouped(trip, group("g", "y10", "y11")), L("y11", "y12"));
+    expect(recorded(contents)).toEqual([["g", L("y10", "y11")]]);
+    expect(shown(contents)).toEqual([["g", L("y10", "y11")]]);
+    expect(photosOf(contents, "y11")).toEqual(["b1", "b2", "c1"]);
+  });
+
+  // The merged log takes the later log's time the user set, after the group's end.
+  it("keeps the merged log in the group when merging across its end takes a later time the user set", () => {
+    const { contents, log: merged } = mergeLogs(grouped(trip, group("g", "y12", "tea", "y14")), L("y14", "y15"));
+    expect(merged.time).toEqual(at(15));
+    expect(recorded(contents)).toEqual([["g", L("y12", "tea", "y14")]]);
+    expect(shown(contents)).toEqual([["g", L("y12", "tea", "y14")]]);
+  });
+
+  // "chosen logs from two groups, the end of one and the start of the next, make a stop of the
+  // earlier group, and the later one loses its first stop".
+  it("makes the end of one group and the start of the next a stop of the earlier, recorded there only", () => {
+    const { contents } = mergeLogs(grouped(trip, group("a", "y10", "y11"), group("b", "y12", "tea", "y14")), L("y11", "y12"));
+    expect(recorded(contents)).toEqual([
+      ["a", L("y10", "y11")],
+      ["b", L("tea", "y14")],
+    ]);
+    expect(shown(contents)).toEqual([
+      ["a", L("y10", "y11")],
+      ["b", L("tea", "y14")],
+    ]);
+  });
+
+  it("drops the merged-away stop from the record when merging within a group", () => {
+    const { contents } = mergeLogs(grouped(trip, group("g", "y10", "y11", "y12", "tea")), L("y11", "y12"));
+    expect(recorded(contents)).toEqual([["g", L("y10", "y11", "tea")]]);
+    expect(shown(contents)).toEqual([["g", L("y10", "y11", "tea")]]);
+  });
+
+  // "when it was the first or last recorded stop, the stop next to it inside the span is recorded
+  // in its place, so the logs that had joined stay": y11 lay in the span, never recorded.
+  it("records the merged log when a recorded last stop merges into a log that had joined", () => {
+    const { contents } = mergeLogs(grouped(trip, group("g", "y10", "y12")), L("y11", "y12"));
+    expect(recorded(contents)).toEqual([["g", L("y10", "y11")]]);
+    expect(shown(contents)).toEqual([["g", L("y10", "y11")]]);
+  });
+
+  it("keeps the logs that had joined when a recorded first stop merges with a log before the group", () => {
+    const { contents } = mergeLogs(grouped(trip, group("g", "y11", "tea")), L("y10", "y11"));
+    expect(recorded(contents)).toEqual([["g", L("y10", "tea")]]);
+    expect(shown(contents)).toEqual([["g", L("y10", "y12", "tea")]]);
+  });
+
+  it("drops a group left with fewer than two recorded stops", () => {
+    const { contents } = mergeLogs(grouped(trip, group("g", "y10", "y11")), L("y10", "y11"));
+    expect(contents.groups ?? []).toEqual([]);
   });
 });
 

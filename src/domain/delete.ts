@@ -1,3 +1,4 @@
+import { keepGroups, withGroups } from "./groups";
 import type { TripContents } from "./import";
 import type { LogId, Photo } from "./model";
 
@@ -16,5 +17,6 @@ export function deleteLogs(contents: TripContents, ids: readonly LogId[]): { con
   const was = new Set(contents.logs.filter((l) => gone.has(l.id)).map((l) => l.placeId));
   const used = new Set(logs.map((l) => l.placeId));
   const places = contents.places.filter((p) => !was.has(p.id) || used.has(p.id));
-  return { contents: { ...contents, logs, photos, places }, photos: contents.photos.filter((p) => gone.has(p.logId)) };
+  const after: TripContents = { ...contents, logs, photos, places };
+  return { contents: withGroups(after, keepGroups(contents, after)), photos: contents.photos.filter((p) => gone.has(p.logId)) };
 }

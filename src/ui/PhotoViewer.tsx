@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { LargePhoto, PhotoSteps } from "./DesktopCard";
 import { useViewerTouch } from "./use-viewer-touch";
-import { EstimateTag, photoPosition } from "./log-parts";
+import { EstimateTag, photoPosition, type PhotoCaption } from "./log-parts";
 import type { ShownPhoto } from "./shown-photos";
 
 /**
@@ -13,6 +13,8 @@ export interface PhotoRun {
   title: string;
   subtitle?: ReactNode;
   photos: readonly ShownPhoto[];
+  /** For a group's photos, which stop each one is of. */
+  caption?: (index: number) => PhotoCaption | undefined;
 }
 
 /**
@@ -31,6 +33,10 @@ export function PhotoViewer({ run, index, phone, onShow, onClose }: { run: Photo
   const titleId = useId();
   const { photos } = run;
   const last = photos.length - 1;
+  // A phone's head names the stop beside the time; a desktop's has a line under the title for it.
+  const caption = run.caption?.(index);
+  const position = photoPosition(photos, index);
+  const subtitle = caption && !phone ? `${caption.stop} · ${caption.day}` : run.subtitle;
   const touch = useViewerTouch({ enabled: phone, index, last, onShow, onClose });
 
   // Listened for on the document, so the keys work wherever focus is inside, and only while open.
@@ -73,9 +79,9 @@ export function PhotoViewer({ run, index, phone, onShow, onClose }: { run: Photo
       <header className="viewer-head">
         <div>
           <h2 id={titleId}>{run.title}</h2>
-          {run.subtitle !== undefined && <p>{run.subtitle}</p>}
+          {subtitle !== undefined && <p>{subtitle}</p>}
         </div>
-        <span className="viewer-count">{photoPosition(photos, index)}</span>
+        <span className="viewer-count">{caption && phone ? `${caption.stop} · ${position}` : position}</span>
         <button ref={close} type="button" className="close" onClick={onClose}>Close</button>
       </header>
       {/* The dark area around the photo closes the viewer; the photo and the controls on it do not. */}

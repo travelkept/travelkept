@@ -15,7 +15,7 @@ export interface Day {
 }
 
 /** Orders logs by instant, then by creation, then by id, so equal inputs always sort the same. */
-function byTime(a: Log, b: Log): number {
+export function byTime(a: Log, b: Log): number {
   return a.time.instant - b.time.instant || a.createdAt - b.createdAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 }
 

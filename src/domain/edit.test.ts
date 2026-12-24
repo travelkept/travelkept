@@ -6,6 +6,7 @@ import {
   confirmTime,
   correctClock,
   editLog,
+  groupsWithStops,
   importPhotos,
   instantFromWallClock,
   logsAtPlace,
@@ -13,6 +14,8 @@ import {
   placeLog,
   regroupUnplaced,
   renamePlace,
+  type Group,
+  type GroupId,
   type Log,
   type LogEdit,
   type LogId,
@@ -1784,5 +1787,66 @@ describe("a time the user sets on a log with no place", () => {
         expect(after.logs).toHaveLength(day.logs.length);
       }),
     );
+  });
+});
+
+// ---- Groups: spec/features/timeline.md, "When stops change": a stop leaves when the user gives it
+// a time, in its edit form, "with a log that is not a stop of the group between it and the group's
+// other stops"; "A stop corrected by a few minutes past the group's end, with nothing in the way,
+// stays and the span follows it"; a log edited into the span joins, and a log split off a stop
+// that lands between the stops joins. What groups are is in groups.test.ts.
+
+describe("editing a stop of a group", () => {
+  const group = (id: string, ...logIds: string[]): Group => ({ id: id as GroupId, tripId, name: `Group ${id}`, logIds: logIds as LogId[] });
+  const grouped = (...groups: Group[]): TripContents => ({ ...trip, groups });
+  const shown = (c: TripContents) => groupsWithStops(c.groups ?? [], c.logs).map((g) => [g.group.id, g.stops.map((s) => s.id)]);
+  const timed = (logId: string, hour: number, minute: number, contents: TripContents) => edited(logId, { time: { kind: "user", time: typed(hour, minute) } }, contents);
+
+  it("keeps the end of a two-stop group corrected past it with nothing between, the span following", () => {
+    const contents = grouped(group("g", "morning", "lunch"));
+    const later = timed("lunch", 12, 30, contents);
+    expect(later.groups).toEqual(contents.groups);
+    expect(shown(later)).toEqual([["g", ["morning", "lunch"]]]);
+    const earlier = timed("morning", 8, 30, contents);
+    expect(earlier.groups).toEqual(contents.groups);
+    expect(shown(earlier)).toEqual([["g", ["morning", "lunch"]]]);
+  });
+
+  it("lets a stop given a time past another log leave the group, which keeps the rest", () => {
+    const after = timed("burst", 18, 30, grouped(group("g", "morning", "lunch", "burst")));
+    expect(after.groups?.map((g) => g.logIds)).toEqual([["morning", "lunch"]]);
+    expect(shown(after)).toEqual([["g", ["morning", "lunch"]]]);
+  });
+
+  it("removes a two-stop group whose end leaves past another log", () => {
+    const after = timed("lunch", 15, 10, grouped(group("g", "morning", "lunch")));
+    expect(after.groups ?? []).toEqual([]);
+  });
+
+  it("keeps a stop given a time inside the span, among the other stops", () => {
+    const after = timed("morning", 13, 0, grouped(group("g", "morning", "lunch", "burst")));
+    expect(shown(after)).toEqual([["g", ["lunch", "morning", "burst"]]]);
+    expect([...(after.groups?.[0]?.logIds ?? [])].sort()).toEqual(["burst", "lunch", "morning"]);
+  });
+
+  it("lets a log given a time inside the span join, recording nothing, and leave when its time moves out", () => {
+    const contents = grouped(group("g", "morning", "lunch", "burst"));
+    const inside = timed("copied", 10, 0, contents);
+    expect(inside.groups).toEqual(contents.groups);
+    expect(shown(inside)).toEqual([["g", ["morning", "copied", "lunch", "burst"]]]);
+    const out = timed("copied", 17, 0, inside);
+    expect(out.groups).toEqual(contents.groups);
+    expect(shown(out)).toEqual([["g", ["morning", "lunch", "burst"]]]);
+  });
+
+  // "a log split off a stop ("Move to… A new log") that lands between the stops"; "A log split off
+  // the last stop that lands after it is not a stop".
+  it("lets a log split off a stop join when it lands between the stops, and not when it lands after the last", () => {
+    const contents = grouped(group("g", "morning", "lunch"));
+    const between = edited("morning", { moves: [{ photoIds: pids("m3"), to: { kind: "new" } }] }, contents);
+    expect(shown(between)).toEqual([["g", ["morning", "new-log-1", "lunch"]]]);
+    expect(between.groups).toEqual(contents.groups);
+    const after = edited("lunch", { moves: [{ photoIds: pids("l2"), to: { kind: "new" } }] }, contents);
+    expect(shown(after)).toEqual([["g", ["morning", "lunch"]]]);
   });
 });

@@ -31,7 +31,7 @@ export function LargePhoto({ photos, index, near = true, onOpen }: { photos: rea
  * all the same, and decoding dozens of large photos at once would stall it, so a card only hands
  * its photos to the browser as it comes within a few screens of being seen.
  */
-function useNear(el: RefObject<HTMLElement | null>): boolean {
+export function useNear(el: RefObject<HTMLElement | null>): boolean {
   const [near, setNear] = useState(false);
   useEffect(() => {
     const target = el.current;
@@ -63,6 +63,53 @@ export function PhotoSteps({ photos, index, onShow }: { photos: readonly ShownPh
         </button>
       )}
     </>
+  );
+}
+
+/**
+ * A desktop card's photos, a log's or a group's: the one shown large with previous and next, and
+ * the thumbnails under it.
+ */
+export function CardPhotos({ photos, index, near, position, onShow, onOpen }: {
+  photos: readonly ShownPhoto[];
+  index: number;
+  near: boolean;
+  /** What is said over the large photo of where it stands. */
+  position: string;
+  onShow: (i: number) => void;
+  onOpen: () => void;
+}) {
+  const photo = photos[index];
+  return (
+    <div className="log-photos">
+      <div className="log-photo">
+        <LargePhoto photos={photos} index={index} near={near} onOpen={onOpen} />
+        {photo?.estimated !== undefined && <EstimateTag key={index} kind={photo.estimated} />}
+        <PhotoSteps photos={photos} index={index} onShow={onShow} />
+        <span className="count">{position}</span>
+      </div>
+      {photos.length > 1 && (
+        <div className="log-thumbs">
+          {photos.map((p, i) => (
+            <button
+              key={`${p.url ?? "missing"}-${String(i)}`}
+              type="button"
+              className={i === index ? "thumb on" : "thumb"}
+              aria-label={thumbLabel(p, i)}
+              aria-pressed={i === index}
+              onClick={() => { onShow(i); }}
+            >
+              {p.url && <img src={near ? p.url : undefined} alt="" loading="lazy" decoding="async" />}
+              {p.estimated !== undefined && (
+                <span className="thumb-mark">
+                  <EstimateRing />
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -136,37 +183,7 @@ export const DesktopCard = memo(function DesktopCard({ card, current, viewedInde
       )}
       {form}
       {!form && card.entry.log.description && <p className="log-note">{card.entry.log.description}</p>}
-      {!form && photo && (
-        <div className="log-photos">
-          <div className="log-photo">
-            <LargePhoto photos={photos} index={shown} near={near} onOpen={() => { onView(id, shown); }} />
-            {photo.estimated !== undefined && <EstimateTag key={shown} kind={photo.estimated} />}
-            <PhotoSteps photos={photos} index={shown} onShow={setChosen} />
-            <span className="count">{photoPosition(photos, shown)}</span>
-          </div>
-          {photos.length > 1 && (
-            <div className="log-thumbs">
-              {photos.map((p, i) => (
-                <button
-                  key={`${p.url ?? "missing"}-${String(i)}`}
-                  type="button"
-                  className={i === shown ? "thumb on" : "thumb"}
-                  aria-label={thumbLabel(p, i)}
-                  aria-pressed={i === shown}
-                  onClick={() => { setChosen(i); }}
-                >
-                  {p.url && <img src={near ? p.url : undefined} alt="" loading="lazy" decoding="async" />}
-                  {p.estimated !== undefined && (
-                    <span className="thumb-mark">
-                      <EstimateRing />
-                    </span>
-                  )}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
+      {!form && photo && <CardPhotos photos={photos} index={shown} near={near} position={photoPosition(photos, shown)} onShow={setChosen} onOpen={() => { onView(id, shown); }} />}
     </article>
   );
 });

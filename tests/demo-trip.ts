@@ -1,7 +1,7 @@
 // A made-up trip for developing and testing the screens: Nara, Kyoto, Tokyo, then a flight east
 // across the date line to Honolulu, a day with no logs, and the North Shore. It exercises day
 // numbering, the "-1" date shift, a log without photos, and a gap in days (spec/features/timeline.md).
-import type { Log, LogId, PhotoId, Place, PlaceId, TripId, Zone } from "../src/domain";
+import type { GroupId, Log, LogId, PhotoId, Place, PlaceId, TripId, Zone } from "../src/domain";
 import type { ShownPhoto, TripView } from "../src/ui";
 
 const trip = "demo-trip" as TripId;
@@ -14,6 +14,8 @@ function place(id: string, name: string, lat: number, lng: number): Place {
 
 const places: Place[] = [
   place("nara-park", "Nara Park", 34.685, 135.843),
+  place("nandaimon", "Tōdai-ji Nandaimon", 34.686, 135.84),
+  place("daibutsuden", "Tōdai-ji Great Buddha Hall", 34.689, 135.84),
   place("kasuga", "Kasuga-taisha", 34.681, 135.848),
   place("uji", "Uji", 34.889, 135.807),
   place("tsukiji", "Tsukiji Outer Market", 35.665, 139.77),
@@ -40,6 +42,8 @@ function log(id: string, utc: number, zone: Zone, placeId: string, description =
 
 const logs = [
   log("nara", Date.UTC(2026, 9, 20, 0, 40), tokyo, "nara-park", "Deer everywhere. Bought shika senbei."), // Tue 20 Oct 09:40
+  log("nandaimon", Date.UTC(2026, 9, 20, 2, 0), tokyo, "nandaimon", "Two guardians, taller than the trees."), // 11:00
+  log("daibutsuden", Date.UTC(2026, 9, 20, 2, 25), tokyo, "daibutsuden"), // 11:25
   log("back-street", Date.UTC(2026, 9, 20, 6, 50), tokyo, "back-street"), // 15:50
   log("kasuga", Date.UTC(2026, 9, 20, 4, 21), tokyo, "kasuga", "Stone lanterns all along the path."), // 13:21
   log("uji", Date.UTC(2026, 9, 21, 2, 24), tokyo, "uji", "Old wooden house above the river."), // Wed 21 Oct 11:24
@@ -76,8 +80,11 @@ export const demoTrip: TripView = {
   name: "Japan & Hawaii",
   places,
   logs,
+  groups: [{ id: "todaiji" as GroupId, tripId: trip, name: "Tōdai-ji", logIds: ["nandaimon" as LogId, "daibutsuden" as LogId] }],
   photos: {
     ["nara" as LogId]: shots("nara", 2),
+    ["nandaimon" as LogId]: shots("nandaimon", 2, 3),
+    ["daibutsuden" as LogId]: shots("daibutsuden", 3),
     ["kasuga" as LogId]: shots("kasuga", 3, 1),
     // One photo placed from the photos around it, so its "Estimated place" row shows the place to
     // name for reading (spec/features/photo-import.md, "Estimated place", "Naming from the row").

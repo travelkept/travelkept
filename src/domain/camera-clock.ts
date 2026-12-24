@@ -3,6 +3,7 @@
  * "Correcting a camera's clock"): which camera took a photo, which camera is the clock the others
  * are compared to, when a camera's clock looks wrong and by how much, and what a correction does.
  */
+import { keepGroups, withGroups } from "./groups";
 import { distanceMeters } from "./distance";
 import { placeAgain, type TripContents } from "./import";
 import type { CameraClock, Log, Photo, PlaceId, Trip } from "./model";
@@ -270,5 +271,8 @@ export function correctClock(contents: TripContents, camera: string, offsetMinut
     const first = earliest.get(l.id);
     return movedLogs.has(l.id) && !l.timeSetByUser && first ? { ...l, time: first.time } : l;
   };
-  return placeAgain({ ...recorded, photos, logs: recorded.logs.map(retimed) }, moves, now);
+  const after = placeAgain({ ...recorded, photos, logs: recorded.logs.map(retimed) }, moves, now);
+  // A group's span is the one it had before the clock moved, so its record is worked out from
+  // there and not from the retimed logs `placeAgain` saw.
+  return withGroups(after, keepGroups(contents, withGroups(after, contents.groups)));
 }

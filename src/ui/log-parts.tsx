@@ -59,6 +59,12 @@ export const dayAndDate = (card: Card) => `Day ${String(card.day.number)} · ${f
 /** "12:15 · 2 / 4": the shown photo's own time beside its position among the log's photos. */
 export const photoPosition = (photos: readonly ShownPhoto[], i: number) => `${photos[i] ? formatTime(photos[i]) : ""} · ${String(i + 1)} / ${String(photos.length)}`;
 
+/** What a group's viewer says of each photo beside its time: the stop it is of, and that stop's day. */
+export interface PhotoCaption {
+  stop: string;
+  day: string;
+}
+
 /** "Photo 2 of 4, 12:15": the text alternative of a photo shown large. */
 export const photoLabel = (photos: readonly ShownPhoto[], i: number) => `Photo ${String(i + 1)} of ${String(photos.length)}, ${photos[i] ? formatTime(photos[i]) : ""}`;
 

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  addLogToFind, addPlaceLog, applyFoundPoints, applyNames, cameraTodos, cameras, clearNoNameNeeded, confirmEstimates, correctClock, deleteLogs, importFrame, confirmTime, editLog, logsAtPlace, markNoNameNeeded, markPickedPoints, markToLookUpAgain, mergeLogs, mergeOffered, nameFromCandidate, placeLog, placeRow, placesToFind, placesToName, regroupUnplaced, renamePlace, renameTrip, timeline,
-  type ImportFrame, type LogEdit, type LogId, type Photo, type PhotoId, type PlaceChoice, type PlaceId, type TripContents, type Zone,
+  addLogToFind, addPlaceLog, applyFoundPoints, applyNames, cameraTodos, cameras, clearNoNameNeeded, confirmEstimates, correctClock, deleteLogs, importFrame, confirmTime, editLog, logsAtPlace, markGroupNoNameNeeded, markNoNameNeeded, markPickedPoints, markToLookUpAgain, mergeLogs, mergeOffered, nameFromCandidate, placeLog, placeRow, placesToFind, placesToName, regroupUnplaced, renamePlace, renameTrip, restoreGroups, timeline,
+  type Group, type GroupId, type ImportFrame, type LogEdit, type LogId, type Photo, type PhotoId, type PlaceChoice, type PlaceId, type TripContents, type Zone,
 } from "../domain";
 import { promptInstall, type PhotoLocations } from "../platform";
 import type { PointsOfInterest, ReadPhoto } from "../providers";
@@ -42,8 +42,8 @@ const REMOVED_NOTE_MS = 6000;
 
 /** What working on a stored trip needs from the rest of the app; the composition root supplies it. */
 export interface TripServices extends PlaceServices {
-  /** New identifiers for a place and a log added by hand. */
-  newIds: () => { place: PlaceId; log: LogId };
+  /** New identifiers for a place and a log added by hand, and for a group. */
+  newIds: () => { place: PlaceId; log: LogId; group: GroupId };
   store: TripStore;
   readPhoto: (file: File) => Promise<ReadPhoto>;
   writeCopy: (pixels: Blob, photo: Photo) => Promise<Blob>;
@@ -169,7 +169,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
   // Built from the trip's photo records each time, since an import can move photos between logs.
   // Every record is in it, loaded or not, so counts are of the trip's photos.
   const shown = useMemo(() => photosByLog(contents.photos, trip.photos), [contents.photos, trip.photos]);
-  const view = useMemo(() => ({ name: contents.trip.name, places: contents.places, logs: contents.logs, photos: shown }), [contents, shown]);
+  const view = useMemo(() => ({ name: contents.trip.name, places: contents.places, logs: contents.logs, groups: contents.groups, photos: shown }), [contents, shown]);
   const toName = useMemo(() => placesToName(contents), [contents]);
   const toFind = useMemo(() => placesToFind(contents), [contents]);
   const toNameIds = useMemo(() => new Set(toName.map((p) => p.id)), [toName]);
@@ -395,31 +395,65 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
   // Looks up names for the places owed a lookup while this trip is open (photo-import.md, "Looking up names").
   const lookup = useNameLookup({ latest, setTrip, services, working, track, onError }, contents);
 
-  // The note "Removed from to do", with its Undo, for the place last dismissed from the list. Its
-  // seconds count from when work ends, so it is not gone before Undo, which waits for the work, can
-  // be used. A later dismissal replaces it.
-  const [removed, setRemoved] = useState<{ placeId: PlaceId; lookUp: boolean }>();
+  // The note "Removed from to do", with its Undo, for the places last dismissed from the list: one,
+  // or those of a group's row. Its seconds count from when work ends, so it is not gone before
+  // Undo, which waits for the work, can be used. A later dismissal replaces it.
+  const [removed, setRemoved] = useState<{ placeId: PlaceId; lookUp: boolean }[]>();
   useEffect(() => {
     if (removed === undefined || working) return;
     const timer = setTimeout(() => { setRemoved(undefined); }, REMOVED_NOTE_MS);
     return () => { clearTimeout(timer); };
   }, [removed, working]);
-  const dismiss = async (placeId: PlaceId) => {
-    const lookUp = contents.places.find((p) => p.id === placeId)?.lookUp === true;
-    if (await persist((c) => markNoNameNeeded(c, placeId), "Couldn't save the change")) setRemoved({ placeId, lookUp });
+  const dismiss = async (placeIds: PlaceId[]) => {
+    const places = placeIds.map((placeId) => ({ placeId, lookUp: contents.places.find((p) => p.id === placeId)?.lookUp === true }));
+    if (!(await persist((c) => markGroupNoNameNeeded(c, placeIds), "Couldn't save the change"))) return;
+    setGrouped(undefined);
+    setRemoved(places);
   };
-  // Puts the place back as it was. One that was owed a lookup is asked about at once; the lookup
+  // Puts the places back as they were. One that was owed a lookup is asked about at once; the lookup
   // reads `latest`, which `persist` leaves stale until the next render, so it is set here.
   const undoRemoved = async () => {
     if (removed === undefined) return;
-    const { placeId, lookUp } = removed;
-    const restored = clearNoNameNeeded(contents, placeId, lookUp ? { lookUp: true } : undefined);
+    const restored = removed.reduce((c, { placeId, lookUp }) => clearNoNameNeeded(c, placeId, lookUp ? { lookUp: true } : undefined), contents);
     if (!(await persist(() => restored, "Couldn't save the change"))) return;
     setRemoved(undefined);
-    if (!lookUp) return;
+    if (!removed.some((r) => r.lookUp)) return;
     latest.current = { ...trip, file: { ...trip.file, contents: restored } };
     setTrip(latest.current);
     lookup.lookAgain();
+  };
+
+  // The note after Ungroup or "Remove from group", with the groups its Undo puts back. It is the
+  // trip page's note, so it and the others replace each other, and it goes when choosing starts, so
+  // a stop cannot be grouped again before Undo.
+  const [grouped, setGrouped] = useState<{ words: string; previous: Group[] | undefined; restoreView: () => void }>();
+  useEffect(() => {
+    if (grouped === undefined || working) return;
+    const timer = setTimeout(() => { setGrouped(undefined); }, REMOVED_NOTE_MS);
+    return () => { clearTimeout(timer); };
+  }, [grouped, working]);
+  const found = lookup.foundNote !== undefined;
+  useEffect(() => {
+    if (found) setGrouped(undefined);
+  }, [found]);
+  const saveGroups = async (next: TripContents, undo?: { words: string; restoreView: () => void }) => {
+    if (!(await persist(() => next, "Couldn't save the group"))) return false;
+    if (undo) {
+      setDeleted(undefined);
+      setRemoved(undefined);
+      setGrouped({ ...undo, previous: contents.groups });
+    }
+    return true;
+  };
+  const undoGroups = async () => {
+    if (grouped === undefined) return;
+    if (!(await persist((c) => restoreGroups(c, grouped.previous), "Couldn't save the group"))) return;
+    grouped.restoreView();
+    setGrouped(undefined);
+  };
+  const startChoosing = (first?: LogId) => {
+    setGrouped(undefined);
+    setMerging(new Set(first === undefined ? [] : [first]));
   };
 
   // The list closed to show a row's log. Its step goes when nothing is left on it, when an import
@@ -443,7 +477,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
       buttonClassName="trip-menu-button"
       itemsClassName="add-menu trip-menu-items"
       items={[
-        { label: "Merge logs…", disabled: waiting || showTodo || !mergeOffered(contents), onChoose: () => { setMerging(new Set()); } },
+        { label: "Merge logs…", disabled: waiting || showTodo || !mergeOffered(contents), onChoose: () => { startChoosing(); } },
         { label: "Camera clocks…", disabled: choosing, onChoose: () => { setClocks({ kind: "list" }); } },
         { label: "Import location history…", disabled: waiting, onChoose: () => { historyPicker.current?.click(); } },
         ...(kept ? [{ label: keptLabel(kept), onChoose: () => { setShowKept(true); } }] : []),
@@ -600,7 +634,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
         onConfirmTime: (logId) => { void persist((c) => confirmTime(c, logId), "Couldn't save the change"); },
         onConfirmEstimates: (logId) => { void persist((c) => confirmEstimates(c, logId), "Couldn't save the change"); },
         onNameFromCandidate: (placeId, providerId) => { void persist((c) => nameFromCandidate(c, placeId, providerId), "Couldn't save the name"); },
-        onNoNameNeeded: (placeId) => { void dismiss(placeId); },
+        onNoNameNeeded: (placeIds) => { void dismiss(placeIds); },
         onCorrectClock: (camera) => { setClocks({ kind: "correct", camera }); },
         onClockIsRight: (camera) => { void persist((c) => correctClock(c, camera, 0, Date.now()), "Couldn't save the change"); },
         onImportHistory: () => { historyPicker.current?.click(); },
@@ -637,7 +671,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
         merge={{
           contents,
           chosen: merging,
-          start: (first) => { setMerging(new Set(first === undefined ? [] : [first])); },
+          start: startChoosing,
           toggle: (id) => { setMerging((m) => { if (!m) return m; const next = new Set(m); if (!next.delete(id)) next.add(id); return next; }); },
           end: () => { setMerging(undefined); },
           // One plain save: photo files keep their names, which follow each photo's own time.
@@ -651,6 +685,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
               const result = deleteLogs(contents, ids);
               await track(services.store.saveRemovingPhotos({ contents: result.contents, unknown: trip.file.unknown }, result.photos));
               setTrip({ ...trip, file: { ...trip.file, contents: result.contents } });
+              setGrouped(undefined);
               setDeleted({ logs: ids.length });
               return true;
             } catch (e) {
@@ -662,6 +697,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
           canStart: !waiting && !showTodo && !todoBehind,
           working,
         }}
+        groups={{ newId: () => services.newIds().group, nearby, save: saveGroups }}
         frame={frame}
         overlay={addingPlace ? (controls) => (
           <AddPlace
@@ -685,6 +721,12 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
           {deleted !== undefined && <p className="found-note" role="status">{deletedNote(deleted.logs)}</p>}
           {lookup.foundNote !== undefined && (
             <p className="found-note" role="status">{`Found names for ${String(lookup.foundNote)} ${plural(lookup.foundNote, "place", "places")}`}</p>
+          )}
+          {grouped !== undefined && (
+            <p className={lookup.foundNote === undefined ? "found-note undo-note" : "found-note undo-note above-found"} role="status">
+              <span>{grouped.words}</span>
+              <button type="button" className="link-button" disabled={working} onClick={() => { void undoGroups(); }}>Undo</button>
+            </p>
           )}
           {removed !== undefined && (
             <p className={lookup.foundNote === undefined ? "found-note undo-note" : "found-note undo-note above-found"} role="status">

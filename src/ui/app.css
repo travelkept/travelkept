@@ -115,7 +115,7 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 .cover { position: relative; flex-shrink: 0; height: 220px; border-radius: 14px; overflow: hidden; background: #e8e8e4; }
 .day-tag, .count { position: absolute; bottom: 10px; font-size: 12px; font-weight: 600; color: #fff; padding: 4px 10px; border-radius: 12px; }
 .day-tag { left: 10px; }
-.count { right: 10px; background: rgba(0, 0, 0, 0.55); }
+.count { right: 10px; max-width: calc(100% - 20px); box-sizing: border-box; background: rgba(0, 0, 0, 0.55); }
 .sheet-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
 .sheet-head h2 { font-size: 22px; }
 .when { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 0; font-size: 14px; color: #45453f; }
@@ -129,6 +129,49 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 .estimate-tag .info { fill: none; stroke: currentColor; stroke-width: 2; }
 .estimate-why { position: absolute; z-index: 1; left: 10px; top: 50px; width: min(280px, calc(100% - 20px)); box-sizing: border-box; margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--surface); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2); font-size: 13px; line-height: 1.45; color: var(--ink); }
 .thumb.on { border-color: var(--current); }
+
+/* A group of logs (spec/features/timeline.md, "Groups"): on a phone a card of a log card's size,
+   its mosaic above a strip of words with the menu and the chevron. */
+.group-card { position: relative; flex: 0 0 220px; height: 210px; box-sizing: content-box; display: flex; flex-direction: column; justify-content: flex-end; scroll-snap-align: center; border: 3px solid #fff; border-radius: 14px; overflow: hidden; background: var(--surface); cursor: pointer; }
+.group-mosaic { flex: 1; min-height: 0; display: grid; gap: 2px; grid-template: 1fr / 1fr; }
+.group-mosaic.tiles-2 { grid-template: 1fr / 1fr 1fr; }
+.group-mosaic.tiles-3 { grid-template: 1fr 1fr / 1fr 1fr; }
+.group-mosaic.tiles-3 > :first-child { grid-row: span 2; }
+.group-mosaic.tiles-4 { grid-template: 1fr 1fr / 1fr 1fr; }
+.group-text { display: flex; align-items: flex-end; gap: 2px; padding: 8px 4px 8px 10px; }
+.group-words { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
+.group-words .card-title { padding: 0; border: 0; background: transparent; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.group-chevron { flex: none; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); cursor: pointer; }
+.group-chevron svg { fill: none; stroke: var(--ink); stroke-width: 2; }
+/* On a phone the open chevron points back to the card the stops go into. */
+.group-chevron.open svg { transform: rotate(180deg); }
+.group-chevron:disabled { opacity: 0.55; cursor: default; }
+/* A control's name for assistive technology where only its drawing shows. */
+.name-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* The menu opens upward, inside the card, which would clip it below. */
+.group-menu { flex: none; }
+/* The title breaks between the name and the time, never inside the time. */
+.group-time { white-space: nowrap; }
+.add-menu.group-menu-items { position: absolute; z-index: 2; right: 8px; bottom: 50px; width: 150px; }
+/* The stops of an open group: a thin line under their row. With the line, no taller than the
+   group's card, so the row, held at the bottom, does not lift its headings when a group opens. */
+.group-stops { display: flex; align-items: flex-start; gap: 8px; padding-bottom: 4px; border-bottom: 2px solid var(--route); }
+/* The expanded group's name by its day's heading, with its chevron and menu as small icons. */
+.head-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: "Space Grotesk", Inter, system-ui, sans-serif; font-size: 14px; font-weight: 600; color: var(--ink); }
+.head-controls { flex: none; display: flex; align-items: center; }
+.head-button { position: relative; display: grid; place-items: center; width: 18px; height: 16px; padding: 0; border: 0; background: transparent; cursor: pointer; }
+/* A finger's target around the small icon, which leaves the heading its height; the two buttons
+   stand far enough apart that their targets do not overlap. */
+.head-button::after { content: ""; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; transform: translate(-50%, -50%); }
+.head-button svg { width: 16px; height: 16px; fill: none; stroke: var(--ink); stroke-width: 2; }
+.head-menu .head-button svg { fill: var(--ink); stroke: none; }
+.head-button:disabled { opacity: 0.55; cursor: default; }
+.head-menu { position: relative; margin-left: 26px; }
+.add-menu.head-menu-items { position: absolute; z-index: 5; top: calc(100% + 14px); right: -8px; width: 150px; }
+.group-between ul { margin: 4px 0 0; padding-left: 18px; max-height: 20vh; overflow-y: auto; font-size: 14px; }
+.group-between p { margin: 0; }
+.group-name { box-sizing: border-box; width: 100%; }
+.secondary.group-choice { min-height: 36px; padding: 0 14px; }
 
 /* Layout D on a desktop: a list of cards on the left, about two fifths of the window within a
    readable width, the map on the right (spec/features/timeline.md, "Layout"). Each log is a card
@@ -150,6 +193,21 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
   .day-head { position: sticky; top: 0; z-index: 1; height: 40px; box-sizing: border-box; padding: 0 6px; background: var(--surface); white-space: normal; }
   .cards { flex-direction: column; gap: 10px; padding-bottom: 12px; }
   .marks { position: static; }
+  /* In the list, a card like a log's, with every photo of the group; its stops indented under it. */
+  .group-card { flex: none; height: auto; box-sizing: border-box; justify-content: flex-start; gap: 6px; padding: 12px; overflow: visible; border: 1px solid #e4e4e0; border-radius: 12px; }
+  .group-card.current { outline: 3px solid; outline-offset: -1px; }
+  .group-head { display: flex; align-items: flex-start; gap: 8px; }
+  .group-chevron { width: 28px; height: 28px; }
+  /* On a desktop the chevron points down to where the stops open, and up to close them. */
+  .group-chevron svg { transform: rotate(90deg); }
+  .group-chevron.open svg { transform: rotate(-90deg); }
+  .group-menu { position: relative; }
+  .add-menu.group-menu-items { right: 0; bottom: auto; top: 100%; z-index: 5; }
+  .group-photos { display: flex; flex-direction: column; }
+  .group-stops { flex-direction: column; align-items: stretch; gap: 10px; margin-left: 6px; padding: 0 0 0 12px; border-bottom: 0; border-left: 3px solid var(--route); }
+  /* The second line under the day's heading, which stays in view as the heading does. */
+  .group-line { position: sticky; top: 40px; z-index: 2; display: flex; align-items: center; gap: 12px; height: 32px; flex: none; box-sizing: border-box; padding: 0 6px; }
+  .group-line:not(:empty) { background: var(--surface); }
 }
 
 /* A log on a desktop, in full: marks, title, time, description, then its photos. The current card
@@ -300,7 +358,7 @@ button.todo-photos { padding: 0; border: 0; background: none; cursor: pointer; }
 /* Over the map: above the row of cards on a phone, at the foot of the map on a desktop. */
 .found-note { position: absolute; z-index: 6; left: 50%; bottom: calc(var(--strip-height, 240px) + 88px); transform: translateX(-50%); max-width: calc(100% - 32px); box-sizing: border-box; margin: 0; padding: 10px 16px; border-radius: 20px; background: var(--ink); color: #fff; font-size: 14px; font-weight: 500; text-align: center; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25); }
 /* The note that a place left the to-do list, with its Undo; above the found note when both show. */
-.undo-note { display: flex; align-items: center; gap: 14px; }
+.undo-note { display: flex; align-items: center; gap: 14px; width: max-content; }
 .undo-note .link-button { color: #fff; font-size: 14px; }
 .undo-note-text { white-space: nowrap; }
 .undo-note.above-found { bottom: calc(var(--strip-height, 240px) + 140px); }
@@ -520,6 +578,15 @@ button.todo-photos { padding: 0; border: 0; background: none; cursor: pointer; }
   /* The map runs under the cards, so its attribution sits just above them. */
   .map:not(.compact) .maplibregl-ctrl-bottom-right { bottom: calc(var(--strip-height, 240px) + 16px); }
   .trip:has(.empty-panel) .map .maplibregl-ctrl-bottom-right { bottom: var(--strip-height, 240px); }
+  /* The heading of the day in view stays at the row's left edge, and its day's end pushes it off
+     as the next day starts. Always, not only while it names a group, so it never jumps. */
+  .strip .day-head { position: sticky; left: 0; z-index: 2; max-width: calc(100vw - 32px); box-sizing: border-box; }
+  /* The row clips what reaches above the heading, and room up there would cover a map pin, so the
+     heading's 44 px buttons reach down instead, with their icons and the heading's height as
+     they were. */
+  .strip .head-button { height: 44px; margin-bottom: -28px; place-items: start center; align-content: start; }
+  .strip .head-button::after { display: none; }
+  .strip .head-button::before { content: ""; position: absolute; left: 50%; top: 0; width: 44px; height: 44px; transform: translateX(-50%); }
   /* Each day's heading has the same pill, hugging its text. */
   .strip .day-head { align-self: flex-start; padding: 3px 10px; border-radius: 12px; background: rgba(255, 255, 255, 0.86); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12); }
   .map .maplibregl-ctrl-attrib.maplibregl-compact:not(.maplibregl-compact-show) { background: transparent; opacity: 0.45; }
@@ -665,11 +732,11 @@ textarea.find-box[readonly] { font-family: ui-monospace, monospace; background: 
 .card.choosing { display: block; }
 .merge-bar { position: absolute; z-index: 2; left: 12px; right: 12px; bottom: calc(var(--strip-height, 240px) + 28px); display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 16px; background: rgba(255, 255, 255, 0.96); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2); }
 .merge-reason { margin: 0; font-size: 14px; color: #45453f; }
-.merge-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.merge-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 /* The bar floats over the map on a phone: only its buttons take taps, so a marker under it still can. */
 .merge-bar { pointer-events: none; }
 .merge-actions button { pointer-events: auto; }
-.merge-actions button { min-height: 40px; }
+.merge-actions button { min-height: 40px; padding: 0 10px; white-space: nowrap; }
 .merge-places { border: 0; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 15px; }
 .merge-places legend { font-weight: 600; padding: 0; margin-bottom: 6px; }
 .merge-place { display: flex; gap: 8px; align-items: center; }

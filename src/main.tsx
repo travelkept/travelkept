@@ -2,7 +2,7 @@
 // (real or fake providers, storage) and hands them to the UI.
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import type { LogId, NameLanguage, PlaceId, TripId } from "./domain";
+import type { GroupId, LogId, NameLanguage, PlaceId, TripId } from "./domain";
 import {
   browserUpdates, canDrawMap, canWorkInBackground, deviceStorageTop, deviceZone, isOnline, keepStorage, noUpdates, onOnline, photoLocations, readyUpdates, saveDownload, watchInstallOffers,
 } from "./platform";
@@ -89,7 +89,7 @@ async function load(): Promise<Start> {
       photoLocations,
       deviceZone: deviceZone(),
       newTripId: () => crypto.randomUUID() as TripId,
-      newIds: () => ({ place: crypto.randomUUID() as PlaceId, log: crypto.randomUUID() as LogId }),
+      newIds: () => ({ place: crypto.randomUUID() as PlaceId, log: crypto.randomUUID() as LogId, group: crypto.randomUUID() as GroupId }),
       placeSearch,
       reverseGeocoder,
       pointsOfInterest,

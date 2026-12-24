@@ -1,8 +1,9 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { editLog } from "./edit";
+import { groupsWithStops } from "./index";
 import { importPhotos, type PhotoReading, type TripContents } from "./import";
-import type { Log, LogId, Photo, PhotoId, Place, PlaceId, TripId } from "./model";
+import type { Group, GroupId, Log, LogId, Photo, PhotoId, Place, PlaceId, TripId } from "./model";
 import { instantFromWallClock, type Zone } from "./time";
 
 // The rules of spec/features/photo-import.md, "Placing photos", "Duplicates" and "After import".
@@ -1535,5 +1536,58 @@ describe("importPhotos with a place to find", () => {
     const after = imported(trip, [photo("existing-finding", { capturedAt: at(15, 2), coords: absent })]);
     expect(after.logs).toEqual(trip.logs);
     expect(after.photos).toEqual(trip.photos);
+  });
+});
+
+// ---- Groups: spec/features/timeline.md, "When stops change": "A log that comes to lie inside the
+// span joins: one an import adds"; "When an import puts an earlier photo in the first stop ... the
+// stops keep together and the span follows them"; a recorded end an import removes is replaced by
+// the stop next to it inside the span. What groups are is in groups.test.ts.
+
+describe("importPhotos and groups", () => {
+  const grouped = (contents: TripContents, ...logIds: LogId[]): TripContents => ({ ...contents, groups: [{ id: "g" as GroupId, tripId, name: "Nara", logIds } satisfies Group] });
+  const shown = (c: TripContents) => groupsWithStops(c.groups ?? [], c.logs).map((g) => [g.group.id, g.stops.map((s) => s.id)]);
+  // Nara Park at 10:00, Todai-ji at 12:00 and the shop's spot at 14:00: three logs.
+  const first = imported(empty, [photo("a", { capturedAt: at(10) }), photo("b", { capturedAt: at(12), coords: todaiji }), photo("c", { capturedAt: at(14), coords: shopSpot })]);
+  const [A, B, C] = ["a", "b", "c"].map((h) => logOf(first, h).id) as [LogId, LogId, LogId];
+
+  it("lets a log the import adds inside the span join, changing no group", () => {
+    const before = grouped(first, A, B, C);
+    const after = imported(before, [photo("n", { capturedAt: at(11), coords: north(2000) })], NOW + 1);
+    const added = logOf(after, "n").id;
+    expect(after.groups).toEqual(before.groups);
+    expect(shown(after)).toEqual([["g", [A, added, B, C]]]);
+  });
+
+  it("leaves a log the import adds outside the span out of the group", () => {
+    const before = grouped(first, A, B);
+    const after = imported(before, [photo("n", { capturedAt: at(13), coords: north(2000) })], NOW + 1);
+    expect(shown(after)).toEqual([["g", [A, B]]]);
+  });
+
+  it("moves the span with an earlier photo the import puts in the first stop", () => {
+    const before = grouped(first, A, B, C);
+    const after = imported(before, [photo("z", { capturedAt: at(9, 55), coords: naraNearby })], NOW + 1);
+    expect(logOf(after, "z").id).toBe(A);
+    expect(after.groups).toEqual(before.groups);
+    expect(shown(after)).toEqual([["g", [A, B, C]]]);
+    expect(groupsWithStops(after.groups ?? [], after.logs)[0]?.stops[0]?.time.instant).toBe(instantAt(9, 55));
+  });
+
+  // "when it was the first or last recorded stop, the stop next to it inside the span is recorded
+  // in its place, so the logs that had joined stay".
+  it("records the stop next to a recorded first stop whose log the import removes", () => {
+    const loose = imported(empty, [
+      photo("u", { capturedAt: at(10, 20), coords: absent }),
+      photo("c", { capturedAt: at(10, 40) }),
+      photo("x", { capturedAt: at(11, 30), coords: todaiji }),
+      photo("y", { capturedAt: at(12), coords: shopSpot }),
+    ]);
+    const [U, Cn, X, Y] = ["u", "c", "x", "y"].map((h) => logOf(loose, h).id) as [LogId, LogId, LogId, LogId];
+    const before = grouped(loose, U, Y);
+    const after = imported(before, [photo("a", { capturedAt: at(10) })], NOW + 1);
+    expect(after.logs.map((l) => l.id)).not.toContain(U);
+    expect(after.groups?.map((g) => g.logIds)).toEqual([[Cn, Y]]);
+    expect(shown(after)).toEqual([["g", [Cn, X, Y]]]);
   });
 });

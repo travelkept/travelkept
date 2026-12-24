@@ -2,7 +2,11 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
   deleteLogs,
+  groupsWithStops,
   instantFromWallClock,
+  timeline,
+  type Group,
+  type GroupId,
   type Log,
   type LogId,
   type Photo,
@@ -237,6 +241,75 @@ describe("for every choice of logs to delete", () => {
         expect(b.contents).toEqual(a.contents);
         expect(photoIds(b.photos)).toEqual(photoIds(a.photos));
       }),
+    );
+  });
+});
+
+// ---- Groups: spec/features/timeline.md, "When stops change": "Deleting stops leaves the group
+// with the rest; it does not split it"; a recorded first or last stop that goes is replaced by the
+// stop next to it inside the span, so the logs that had joined stay; a group with fewer than two
+// recorded stops left goes. What groups are is in groups.test.ts.
+
+describe("deleting stops of a group", () => {
+  const group = (id: string, ...logIds: string[]): Group => ({ id: id as GroupId, tripId, name: `Group ${id}`, logIds: L(...logIds) });
+  const grouped = (...groups: Group[]): TripContents => ({ ...trip, groups });
+  const recorded = (c: TripContents) => (c.groups ?? []).map((g) => [g.id, g.logIds]);
+  const shown = (c: TripContents) => groupsWithStops(c.groups ?? [], c.logs).map((g) => [g.group.id, g.stops.map((s) => s.id)]);
+
+  it("leaves one group with the rest when a stop in its middle goes", () => {
+    const { contents } = deleteLogs(grouped(group("g", "y10", "y11", "tea", "loose")), L("y11"));
+    expect(recorded(contents)).toEqual([["g", L("y10", "tea", "loose")]]);
+    expect(shown(contents)).toEqual([["g", L("y10", "tea", "loose")]]);
+  });
+
+  it("leaves one group when several stops go, whichever they are", () => {
+    const { contents } = deleteLogs(grouped(group("g", "find", "y10", "y11", "tea", "loose")), L("y10", "tea"));
+    expect(shown(contents)).toEqual([["g", L("find", "y11", "loose")]]);
+  });
+
+  // y11 and tea had joined by lying in the span; only the ends were recorded.
+  it("records the stop next to a recorded first stop deleted, so the logs that had joined stay", () => {
+    const { contents } = deleteLogs(grouped(group("g", "y10", "loose")), L("y10"));
+    expect(recorded(contents)).toEqual([["g", L("y11", "loose")]]);
+    expect(shown(contents)).toEqual([["g", L("y11", "tea", "loose")]]);
+  });
+
+  it("records the stop next to a recorded last stop deleted, a log that had joined", () => {
+    const { contents } = deleteLogs(grouped(group("g", "y10", "loose")), L("loose"));
+    expect(recorded(contents)).toEqual([["g", L("y10", "tea")]]);
+    expect(shown(contents)).toEqual([["g", L("y10", "y11", "tea")]]);
+  });
+
+  it("removes a group left with fewer than two recorded stops, leaving its other log as it was", () => {
+    const { contents } = deleteLogs(grouped(group("g", "y10", "y11"), group("h", "tea", "loose")), L("y11"));
+    expect(recorded(contents)).toEqual([["h", L("tea", "loose")]]);
+    expect(contents.logs.find((l) => l.id === "y10")).toEqual(trip.logs.find((l) => l.id === "y10"));
+  });
+
+  it("leaves a group none of whose stops is deleted as it was", () => {
+    const groups = [group("g", "y10", "y11")];
+    expect(deleteLogs(grouped(...groups), L("note", "loose")).contents.groups).toEqual(groups);
+  });
+
+  // For every lone group and every choice: the stops left are the stops before less those deleted,
+  // in one group, as long as two are left.
+  it("for every choice, leaves a lone group's stops less those deleted, in one group, or none when fewer than two are left", () => {
+    fc.assert(
+      fc.property(
+        withChoice.chain(({ contents, ids }) =>
+          fc.record({ contents: fc.constant(contents), ids: fc.constant(ids), recorded: contents.logs.length < 2 ? fc.constant<LogId[]>([]) : fc.subarray(contents.logs.map((l) => l.id), { minLength: 2 }) }),
+        ),
+        ({ contents, ids, recorded: rec }) => {
+          if (rec.length < 2) return;
+          const before = { ...contents, groups: [group("g", ...rec)] };
+          const order = timeline(contents.logs).flatMap((d) => d.entries.map((e) => e.log.id));
+          const idx = rec.map((id) => order.indexOf(id));
+          const left = order.slice(Math.min(...idx), Math.max(...idx) + 1).filter((id) => !ids.includes(id));
+          const after = deleteLogs(before, ids).contents;
+          expect(shown(after)).toEqual(left.length >= 2 ? [["g", left]] : []);
+          expect((after.groups ?? []).length).toBe(left.length >= 2 ? 1 : 0);
+        },
+      ),
     );
   });
 });

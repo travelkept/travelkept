@@ -10,6 +10,7 @@ export type TripId = Id<"Trip">;
 export type PlaceId = Id<"Place">;
 export type LogId = Id<"Log">;
 export type PhotoId = Id<"Photo">;
+export type GroupId = Id<"Group">;
 
 /** One journey and the workspace that holds it. */
 export interface Trip {
@@ -143,4 +144,26 @@ export interface Photo {
   estimated?: EstimateKind;
   /** The camera that took it, its make and model as one text, when its metadata named one. */
   camera?: string;
+}
+
+/** What a trip holds. */
+export interface TripContents {
+  trip: Trip;
+  places: Place[];
+  logs: Log[];
+  photos: Photo[];
+  /** The groups of logs; absent, or undefined, when there are none. */
+  groups?: Group[] | undefined;
+}
+
+/**
+ * A run of logs that are parts of one big site, under one name (spec/concepts.md, "Group"). It has
+ * no point: its logs keep their own places.
+ */
+export interface Group {
+  id: GroupId;
+  tripId: TripId;
+  name: string;
+  /** Its recorded stops (spec/features/timeline.md, "When stops change"), in time order when written. */
+  logIds: LogId[];
 }

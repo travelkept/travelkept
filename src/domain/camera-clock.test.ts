@@ -2,7 +2,8 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { cameraName, cameraTodos, cameras, correctClock, placeChange, referenceCamera, suggestCorrection } from "./camera-clock";
 import type { TripContents } from "./import";
-import type { Log, LogId, Photo, PhotoId, Place, PlaceId, TripId } from "./model";
+import { groupsWithStops } from "./index";
+import type { Group, GroupId, Log, LogId, Photo, PhotoId, Place, PlaceId, TripId } from "./model";
 import type { PhotoCoords } from "./photo-coords";
 import type { LocalTime, Zone, ZoneSource } from "./time";
 
@@ -649,4 +650,67 @@ it("takes no photo from a log whose only mark from the user is a time they set",
   expect(photosIn(after, "k")).toEqual([...sonyIds].sort());
   for (const id of sonyIds) expect(photo(after, id).time.instant - photo(before, id).time.instant).toBe(60 * MINUTE);
   expect(logById(after, "k")?.time).toEqual(set);
+});
+
+// ---- Groups: spec/features/timeline.md, "When stops change": "when ... a camera's clock is
+// corrected for photos of the group, the stops keep together and the span follows them, taking in
+// whatever log now lies inside it. When the clock of only some stops' camera is corrected by
+// hours, the span stretches over everything between, and shrinks back when the correction is
+// undone; nothing is recorded meanwhile"; a recorded first stop a correction removes is replaced
+// by the stop next to it inside the span. What groups are is in groups.test.ts.
+
+describe("correctClock and groups", () => {
+  const grouped = (contents: TripContents, ...logIds: string[]): TripContents => ({ ...contents, groups: [{ id: "g" as GroupId, tripId, name: "Taipei walk", logIds: logIds as LogId[] } satisfies Group] });
+  const shown = (c: TripContents) => groupsWithStops(c.groups ?? [], c.logs).map((g) => [g.group.id, g.stops.map((s) => s.id)]);
+
+  it("keeps the stops together when every stop's camera is corrected, taking in a log that now lies inside the span", () => {
+    const before = grouped(
+      tripOf(
+        [{ id: "a", place: C }, { id: "b", place: D }, { id: "c", place: C }, { id: "m", place: D }],
+        [
+          { id: "a1", at: hm("10:00"), log: "a", camera: SONY, coords: atC },
+          { id: "b1", at: hm("10:20"), log: "b", camera: SONY, coords: atD },
+          { id: "c1", at: hm("10:40"), log: "c", camera: SONY, coords: atC },
+          { id: "m1", at: hm("11:30"), log: "m", camera: PHONE, coords: atD },
+        ],
+      ),
+      "a", "b", "c",
+    );
+    const after = correctClock(before, SONY, 60, NOW);
+    expect(after.groups).toEqual(before.groups);
+    expect(shown(after)).toEqual([["g", ["a", "b", "m", "c"]]]);
+  });
+
+  it("stretches the span over everything between when only the middle stop's camera is corrected by hours, and shrinks it back when undone", () => {
+    const before = grouped(
+      tripOf(
+        [{ id: "a", place: C }, { id: "b", place: D }, { id: "c", place: C }, { id: "m", place: D }, { id: "n", place: C }],
+        [
+          { id: "a1", at: hm("10:00"), log: "a", camera: PHONE, coords: atC },
+          { id: "b1", at: hm("10:20"), log: "b", camera: SONY, coords: atD },
+          { id: "c1", at: hm("10:40"), log: "c", camera: PHONE, coords: atC },
+          { id: "m1", at: hm("12:00"), log: "m", camera: PHONE, coords: atD },
+          { id: "n1", at: hm("15:00"), log: "n", camera: PHONE, coords: atC },
+        ],
+      ),
+      "a", "b", "c",
+    );
+    const stretched = correctClock(before, SONY, 8 * 60, NOW);
+    expect(stretched.groups).toEqual(before.groups);
+    expect(shown(stretched)).toEqual([["g", ["a", "c", "m", "n", "b"]]]);
+    const undone = correctClock(stretched, SONY, 0, NOW);
+    expect(undone.groups).toEqual(before.groups);
+    expect(shown(undone)).toEqual([["g", ["a", "b", "c"]]]);
+  });
+
+  it("records the stop next to a recorded first stop the correction empties and removes", () => {
+    const before = grouped(
+      clockDay({ logs: [{ id: "e", place: C }, { id: "x", place: D }], sony: sonyShots({ log: "e" }), shots: [{ id: "x1", at: hm("11:50"), log: "x", camera: PHONE, coords: atD }] }),
+      "e", "x",
+    );
+    const after = correctClock(before, SONY, 60, NOW);
+    expect(logById(after, "e")).toBeUndefined();
+    expect(after.groups?.map((g) => g.logIds)).toEqual([["d", "x"]]);
+    expect(shown(after)).toEqual([["g", ["d", "x"]]]);
+  });
 });
