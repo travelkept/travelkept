@@ -590,22 +590,30 @@ test("at Small a group's card keeps its time range and counts inside it", async 
   }
 });
 
-// The bar while choosing floats over the map just above the smaller cards; the places the map
-// shows stay clear of it, so each pin can still be tapped (the CI report, December 2026).
-test("while choosing at Medium, no pin is under the choosing bar", async ({ page }) => {
-  await openMergeTrip(page);
-  await choose(page, "y10");
-  await expect(bar(page)).toBeVisible();
+// The bar while choosing floats over the map just above the cards; at every size the places the
+// map shows stay clear of it, by the bar's own height, so each pin can still be tapped. A size
+// changed just before choosing starts counts too (the CI report and the lasso report, December 2026).
+async function pinsUnderBar(page: Page): Promise<string> {
+  const b = await bar(page).boundingBox();
+  if (!b) return "no bar";
+  const under: string[] = [];
+  for (const p of await mapArea(page).locator(".pin").all()) {
+    const q = await p.boundingBox();
+    if (q && q.y + q.height > b.y && q.y < b.y + b.height && q.x + q.width > b.x && q.x < b.x + b.width) under.push((await p.getAttribute("aria-label")) ?? "?");
+  }
+  return under.join(", ");
+}
 
-  await expect.poll(async () => {
-    const b = await bar(page).boundingBox();
-    if (!b) return "no bar";
-    const under: string[] = [];
-    for (const p of await mapArea(page).locator(".pin").all()) {
-      const q = await p.boundingBox();
-      if (q && q.y + q.height > b.y && q.y < b.y + b.height && q.x + q.width > b.x && q.x < b.x + b.width) under.push((await p.getAttribute("aria-label")) ?? "?");
-    }
-    return under.join(", ");
-  }).toBe("");
-  await pin(page, "Yu Garden, 6 visits").click({ trial: true, timeout: 2000 });
-});
+for (const size of SIZES) {
+  test(`after choosing ${size}, starting to choose keeps every pin clear of the choosing bar`, async ({ page }) => {
+    await openMergeTrip(page);
+    await chooseSize(page, size === "Medium" ? "Large" : "Medium");
+    await chooseSize(page, size);
+    await choose(page, "y10");
+    await expect(bar(page)).toBeVisible();
+
+    await expect.poll(() => pinsUnderBar(page)).toBe("");
+    await pin(page, "Yu Garden, 6 visits").click({ trial: true, timeout: 2000 });
+    await pin(page, "Teahouse").click({ trial: true, timeout: 2000 });
+  });
+}

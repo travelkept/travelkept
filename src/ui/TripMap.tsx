@@ -84,6 +84,9 @@ interface MapProps {
   empty?: boolean | undefined;
   /** The phone's card size, on which the space the cards leave the map depends (`--fit-bottom`, app.css). */
   cardSize: CardSize;
+  /** What the map keeps clear at the bottom, as measured (`--fit-bottom`, app.css); a change fits
+   * the map's places again, since the size of its area stays the same and no resize tells of it. */
+  space: string;
   /** Told each time a style has loaded: the base map, on which a point can be picked, or the plain background standing in for it. */
   onDrawn?: ((style: "base" | "plain") => void) | undefined;
   /**
@@ -108,7 +111,7 @@ interface MapProps {
 }
 
 /** The trip's map: drawn with MapLibre, or the plain drawing where the browser cannot. */
-export function TripMap({ pins, cardSize, segments, groups, onOpenGroup, current, follow, wait, compact, onSelect, onChooseVisit, preview, onView, onAddHere, picking, onDrawn, empty, onHandMove, rename, frame, card, onCard, lasso }: MapProps) {
+export function TripMap({ pins, cardSize, space, segments, groups, onOpenGroup, current, follow, wait, compact, onSelect, onChooseVisit, preview, onView, onAddHere, picking, onDrawn, empty, onHandMove, rename, frame, card, onCard, lasso }: MapProps) {
   const setup = useContext(MapContext);
   if (!setup) throw new Error("TripMap is used outside a MapContext");
   // A log whose place is not among the pins, such as one pointing at a deleted place, has none.
@@ -118,6 +121,7 @@ export function TripMap({ pins, cardSize, segments, groups, onOpenGroup, current
       <LibreMap
         pins={pins}
         cardSize={cardSize}
+        space={space}
         segments={segments}
         groups={groups}
         onOpenGroup={onOpenGroup}
@@ -250,7 +254,7 @@ function arrowImage(): ImageData | undefined {
  * The map drawn with MapLibre from the base map (spec/features/map.md). Pins are the same buttons
  * as the plain drawing, placed as MapLibre markers; the lines are a layer of the map's own.
  */
-function LibreMap({ pins, cardSize, segments, groups, onOpenGroup, current, follow, wait, currentPlace, compact, onSelect, onChooseVisit, preview, onView, onAddHere, picking, onDrawn, empty, onHandMove, rename, frame, card, onCard, lasso, setup }: MapProps & {
+function LibreMap({ pins, space, segments, groups, onOpenGroup, current, follow, wait, currentPlace, compact, onSelect, onChooseVisit, preview, onView, onAddHere, picking, onDrawn, empty, onHandMove, rename, frame, card, onCard, lasso, setup }: MapProps & {
   currentPlace: PlaceId | undefined;
   setup: MapEnv;
 }) {
@@ -460,14 +464,15 @@ function LibreMap({ pins, cardSize, segments, groups, onOpenGroup, current, foll
     return () => { m.remove(); };
   }, [setup]);
 
-  // A new card size changes the map's space without changing the size of its area, which runs
-  // under the cards, so no resize tells of it (spec/features/map.md, "Map and timeline together").
-  const paddedFor = useRef(cardSize);
+  // A new card size, or the choosing bar coming or going, changes the map's space without changing
+  // the size of its area, which runs under them, so no resize tells of it (spec/features/map.md,
+  // "Map and timeline together").
+  const paddedFor = useRef(space);
   useEffect(() => {
-    if (paddedFor.current === cardSize) return;
-    paddedFor.current = cardSize;
+    if (paddedFor.current === space) return;
+    paddedFor.current = space;
     spaceChanged.current?.();
-  }, [cardSize]);
+  }, [space]);
 
   // Each place's pin, rendered by React into an element MapLibre moves with the map.
   const [anchors, setAnchors] = useState<[PlaceId, HTMLElement][]>([]);
