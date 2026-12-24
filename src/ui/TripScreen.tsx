@@ -1,6 +1,7 @@
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
 import { canMerge, countsForNaming, groupCheck, groupMarks, groupsWithStops, localDate, makeGroup, removeFromGroup, renameGroup, ungroup, mergeCheck, mergeDefaultTime, mergeLogs, mergeOffered, mergePlaces, mergeSpread, mergeTimes, placeAtPoint, placesOwedLookup, placesToName, routeSegments, timeline, type Group, type GroupCheck, type GroupId, type GroupStops, type ImportFrame, type Log, type LogEdit, type LogId, type MapView, type Place, type PlaceId, type TripContents, type PoiCandidate } from "../domain";
 import type { ReadPhoto } from "../providers";
+import type { CardSize } from "../storage";
 import { DesktopCard, LargePhoto } from "./DesktopCard";
 import type { DroppedItem } from "./dropped-files";
 import { draftPlaceholder, hasChanges as draftHasChanges, pickedChoice, pixelsToWrite, startDraft, logEditOf, withPlace, type Draft } from "./edit-draft";
@@ -33,6 +34,12 @@ import { useFileDrop } from "./use-file-drop";
 
 /** How long the map stays still before the phone's "+" comes back. */
 const HAND_MOVE_SETTLE_MS = 600;
+
+/**
+ * How long without a scroll event before the phone's row counts as stopped. Timed rather than
+ * `scrollend`, which not every phone's browser has, and which also comes between a wheel's turns.
+ */
+const ROW_STILL_MS = 150;
 
 /** What can be open under a card: a layer, or "Add a place", which is no layer yet. */
 type Held = Layer | "add";
@@ -253,8 +260,10 @@ function useArrangement(screen: RefObject<HTMLElement | null>): Arrangement {
  * `tools` are the trip's actions, shown over the map. `back`, the way to the trip list, and `menu` sit beside the trip's title. `panel`, such as the to-do list, takes the
  * timeline's place while it is open: beside the map on a desktop, over everything on a phone.
  */
-export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onAddAt, add, edit, merge, groups, rename, frame, layers: pageLayers }: {
+export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, notes, onAddAt, add, edit, merge, groups, rename, frame, layers: pageLayers }: {
   trip: TripView;
+  /** The size of the phone's cards, which a desktop's list does not use. */
+  cardSize: CardSize;
   layers?: PageLayers | undefined;
   add?: AddActions | undefined;
   edit?: EditActions | undefined;
@@ -264,7 +273,8 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
   /** What an import just left: the map frames its places and its first log becomes current. */
   frame?: ImportFrame | undefined;
   tools?: ReactNode;
-  menu?: ReactNode;
+  /** Given what it may ask of the screen, as the trip menu's card sizes depend on the arrangement. */
+  menu?: ReactNode | ((controls: ScreenControls) => ReactNode);
   panel?: ReactNode | ((controls: ScreenControls) => ReactNode);
   back?: ReactNode;
   /**
@@ -347,6 +357,24 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
   // when that scroll ends or the user scrolls by hand.
   const holding = useRef(false);
   const release = () => { holding.current = false; };
+  // Whether the user's own scroll of the row is still going: the map follows the current log only
+  // once the row stops, not at every card that passes (spec/features/timeline.md, "Following the map").
+  const [rowMoving, setRowMoving] = useState(false);
+  const rowStill = useRef<number | undefined>(undefined);
+  // Anything the app chooses itself is followed at once, also while the row still glides.
+  const settle = useCallback(() => {
+    window.clearTimeout(rowStill.current);
+    setRowMoving(false);
+  }, []);
+  const hold = useCallback(() => {
+    holding.current = true;
+    settle();
+  }, [settle]);
+  useEffect(() => () => { window.clearTimeout(rowStill.current); }, []);
+  // Where the row was when a card was last tapped. A scroll's event can arrive after a tap that
+  // followed the scroll, and the row, not snapped to the tapped card, may have another in its
+  // middle: nothing that happened before the tap chooses over it.
+  const tappedAt = useRef<number | undefined>(undefined);
 
   const [preview, setPreview] = useState<Preview | undefined>();
   const mapView = useRef<MapView | undefined>(undefined);
@@ -546,13 +574,13 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
     // Held at once, not only once the scroll starts: a scroll of the row already on its way, as
     // when an import has just added cards, would otherwise make the card it reaches current
     // instead.
-    holding.current = true;
+    hold();
     setCurrentId(id);
     setChosenOnMap(false);
     setOpenId(undefined);
     setOpenGroupId(undefined);
     setScrollTo(id);
-  }, []);
+  }, [hold]);
 
   /** A log's card, or the card of the collapsed group standing for it. */
   const elementFor = useCallback((id: LogId): HTMLElement | null | undefined => {
@@ -626,6 +654,13 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
   const heldAtScroll = useRef(false);
   const onScroll = () => {
     heldAtScroll.current = holding.current;
+    const tapped = strip.current?.scrollLeft === tappedAt.current;
+    if (!tapped) tappedAt.current = undefined;
+    if (!tapped && !holding.current && !isList) {
+      window.clearTimeout(rowStill.current);
+      setRowMoving(true);
+      rowStill.current = window.setTimeout(settle, ROW_STILL_MS);
+    }
     if (scrollFrame.current !== undefined) return;
     scrollFrame.current = requestAnimationFrame(() => {
       scrollFrame.current = undefined;
@@ -639,7 +674,7 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
     updateNamed(middle);
     // Read afresh: a window widening past a phone's width scrolls the row as it turns into the
     // list, before the rendered arrangement has caught up, and that is no choice of the user's.
-    if (!row || heldAtScroll.current || holding.current || editingNow.current || list) return;
+    if (!row || row.scrollLeft === tappedAt.current || heldAtScroll.current || holding.current || editingNow.current || list) return;
     if (!middle) return;
     // A group's card stands for its stops, open or not: the first becomes current, unless one is.
     const stops = shownGroups.find((g) => g.group.id === middle.dataset.groupId)?.stops;
@@ -658,7 +693,7 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
   const showFromMap = (id: LogId) => {
     // The log being edited stays current (spec/features/timeline.md, "Editing a log").
     if (editingNow.current) return;
-    holding.current = true;
+    hold();
     setScrollTo(id);
     setCurrentId(id);
     setChosenOnMap(true);
@@ -679,9 +714,11 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
   // Stable, so a desktop card re-renders only when its own log or its being current changes.
   const select = useCallback((id: LogId) => {
     if (editingNow.current) return;
+    tappedAt.current = strip.current?.scrollLeft;
+    settle();
     setCurrentId(id);
     setChosenOnMap(false);
-  }, []);
+  }, [settle]);
   const openCard = useCallback((id: LogId) => {
     setOpenId(id);
     select(id);
@@ -782,11 +819,11 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
       return;
     }
     setScrollTo(undefined);
-    holding.current = true;
+    hold();
     strip.current
       ?.querySelector(`[data-log-id="${scrollTo}"]`)
       ?.scrollIntoView(isList ? { behavior: "smooth", block: "center" } : { behavior: "smooth", inline: "center", block: "nearest" });
-  }, [scrollTo, isList, hiddenIn, expand]);
+  }, [scrollTo, isList, hiddenIn, expand, hold]);
 
   // The first log is current when the trip gains its first, as when a trip is opened with logs.
   const firstId = cards[0]?.entry.log.id;
@@ -821,7 +858,12 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
     watch.observe(row);
     measured.current = { row, watch };
   });
-  useEffect(() => () => { measured.current?.watch.disconnect(); }, []);
+  // Forgotten as well as stopped: React's strict mode runs this and the effects again on the same
+  // elements, and a row still remembered would not be watched again.
+  useEffect(() => () => {
+    measured.current?.watch.disconnect();
+    measured.current = undefined;
+  }, []);
 
   // The cards coming back after the panel took their place: the current one is brought into view
   // at once, in the middle of the row on a phone.
@@ -831,9 +873,21 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
     const returned = stripShown && !stripWas.current;
     stripWas.current = stripShown;
     if (!returned) return;
-    holding.current = true;
+    hold();
     if (currentId !== undefined) elementFor(currentId)?.scrollIntoView(isList ? { behavior: "instant", block: "center" } : { behavior: "instant", inline: "center", block: "nearest" });
-  }, [stripShown, currentId, isList, elementFor]);
+  }, [stripShown, currentId, isList, elementFor, hold]);
+
+  // A new size moves every card: the current one is put back in the middle of the row, held as a
+  // pin's selection is so that no other card passing becomes current (spec/features/timeline.md,
+  // "Layout", "On a phone", "Card size"). Before the browser paints, so no scroll comes first.
+  const sizeWas = useRef(cardSize);
+  useLayoutEffect(() => {
+    if (sizeWas.current === cardSize) return;
+    sizeWas.current = cardSize;
+    if (isList || currentId === undefined) return;
+    hold();
+    elementFor(currentId)?.scrollIntoView({ behavior: "instant", inline: "center", block: "nearest" });
+  }, [cardSize, currentId, isList, elementFor, hold]);
 
   // A drop is ignored while a dialog of the screen's own is open, as well as when the caller says so.
   const dragging = useFileDrop(viewing === undefined && runViewing === undefined && !grouping && renaming === undefined ? add?.onDrop : undefined);
@@ -1086,7 +1140,7 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
     setGroupRequested(false);
     // The row shrinks as the stops give way to the card: the scroll that makes is no choice of the
     // user's, so it does not change the current log.
-    holding.current = true;
+    hold();
     merge.end();
     const stops = toGroup.stops.map((s) => s.id);
     if (currentId === undefined || !stops.includes(currentId)) setCurrentId(stops[0]);
@@ -1098,10 +1152,10 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
     const card = strip.current?.querySelector<HTMLElement>(`[data-group-id="${cardToShow}"]`);
     if (!card) return;
     setCardToShow(undefined);
-    holding.current = true;
+    hold();
     card.scrollIntoView(isList ? { behavior: "instant", block: "center" } : { behavior: "instant", inline: "center", block: "nearest" });
     card.focus({ preventScroll: true });
-  }, [cardToShow, sections, isList]);
+  }, [cardToShow, sections, isList, hold]);
   const removeStops = async (from: GroupStops) => {
     if (!merge || !groups || !chosenIds) return;
     const removed = from.stops.filter((s) => chosenIds.includes(s.id));
@@ -1185,7 +1239,7 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
   };
   /** The heading's chevron goes with the name, so the card takes the view and the focus. */
   const collapseFromHeading = (id: GroupId) => {
-    holding.current = true;
+    hold();
     collapse(id);
     setCardToShow(id);
   };
@@ -1243,7 +1297,7 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
   })();
 
   return (
-    <div ref={screen} className={prompt ? "trip pick-away" : "trip"}>
+    <div ref={screen} className={`trip cards-${cardSize}${prompt ? " pick-away" : ""}`}>
       <header className="trip-bar">
         {back}
         <div className="trip-title">
@@ -1265,18 +1319,20 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
               items={addItems(add)}
             />
           )}
-          {menu}
+          {typeof menu === "function" ? menu(controls) : menu}
         </div>
       </header>
 
       <TripMap
         pins={pins}
+        cardSize={cardSize}
         frame={groupFrame && groupFrame.over === frame ? groupFrame : importFramed}
         segments={segments}
         groups={mapGroups}
         onOpenGroup={openGroupFromMap}
         current={(open ?? current)?.entry.log}
         follow={!chosenOnMap}
+        wait={rowMoving}
         compact={(open !== undefined || openedGroup !== undefined) && !prompt}
         onSelect={showPlace}
         onChooseVisit={showFromMap}

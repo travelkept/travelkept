@@ -561,7 +561,7 @@ The map and the timeline are two views of the same ordered logs:
   every place; once the user, or a preview, has moved it, it stays where it is. An import frames
   what it placed instead ([photo-import.md](photo-import.md), "After import").
 - Opening a trip fits every place in view, clear of what overlaps the map. When the map's space
-  changes (the window is resized, the phone sheet opens), the current log's place stays in
+  changes (the window is resized, the phone sheet opens, the phone's card size changes), the current log's place stays in
   view. While the map still shows every place (nothing flown to, nothing moved by hand), it
   refits every place; otherwise it stays where it is.
 - A trip that crosses the date line, or the 0° meridian, fits as one piece and its lines take the

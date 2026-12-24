@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { PlaceId, RouteSegment } from "../domain";
+import type { CardSize } from "../storage";
 import { fitToBox, type Box } from "./map-fit";
 import { insetsClearOf, PinButton, PreviewMark, readInsets, type MapPin, type Preview } from "./map-parts";
 import { MapEmpty } from "./MapEmpty";
@@ -10,8 +11,10 @@ import { MapEmpty } from "./MapEmpty";
  * joined in log order, refitted whenever the area changes size. It says why there is no map, as a
  * limit rather than an error.
  */
-export function PlainMap({ pins, segments, currentPlace, compact, onSelect, preview, empty }: {
+export function PlainMap({ pins, cardSize, segments, currentPlace, compact, onSelect, preview, empty }: {
   pins: MapPin[];
+  /** The phone's card size: the space the cards leave changes with it. */
+  cardSize: CardSize;
   segments: RouteSegment[];
   currentPlace: PlaceId | undefined;
   compact: boolean;
@@ -31,7 +34,7 @@ export function PlainMap({ pins, segments, currentPlace, compact, onSelect, prev
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => { observer.disconnect(); };
-  }, []);
+  }, [cardSize]);
   const el = area.current;
   const fitBox = box && preview && el ? { ...box, inset: insetsClearOf(el, box.inset, preview.clearOf) } : box;
   const points = [...pins.map((p) => p.place), ...(preview ? [preview] : [])];

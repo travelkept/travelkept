@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { fitToBox, type Box, type Point } from "./map-fit";
+import { fitToBox, hasRoom, type Box, type Point } from "./map-fit";
 
 const box = (width: number, height: number, pad = 20): Box => ({ width, height, inset: { top: pad, right: pad, bottom: pad, left: pad } });
 const angle = (a: Point, b: Point) => Math.atan2(b.y - a.y, b.x - a.x);
@@ -73,5 +73,15 @@ describe("fitToBox", () => {
 
   it("centers a single place", () => {
     expect(fitToBox([tokyo], box(400, 300))).toEqual([{ x: 200, y: 150 }]);
+  });
+});
+
+// The drawn map is not asked to fit where nothing is left: MapLibre throws "Invalid LngLat" then.
+describe("hasRoom", () => {
+  it("is false once the insets take all the width or height, exactly or more", () => {
+    expect(hasRoom(box(400, 300))).toBe(true);
+    for (const [width, height] of [[400, 40], [400, 39], [40, 300], [39, 300]] as const) {
+      expect(hasRoom(box(width, height)), `${String(width)} by ${String(height)}`).toBe(false);
+    }
   });
 });

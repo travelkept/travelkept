@@ -7,11 +7,28 @@ export interface MenuItem {
   onChoose: () => void;
 }
 
+/**
+ * A row of a menu that sets one of a few values, as a segmented control. Unlike an item, choosing
+ * leaves the menu open, so another value can be tried.
+ */
+export interface MenuChoices {
+  /** The row's visible label, and the control's accessible name. */
+  label: string;
+  choices: {
+    /** What the button shows. */
+    short: string;
+    /** Its accessible name. */
+    name: string;
+    pressed: boolean;
+    onChoose: () => void;
+  }[];
+}
+
 // The one open menu on the screen (spec/features/trips.md, "Menus"), shared by every menu, the
 // map's included, so that opening one closes whichever was open, however it was opened. `root` is
 // what a tap may land in without closing it, read when the tap comes, since the map's menu is only
 // rendered once it is open.
-let open: { id: string; root: () => Element | null } | undefined;
+let open: { id: string; root: () => Element | null; escape?: (() => void) | undefined } | undefined;
 const listeners = new Set<() => void>();
 
 /** Whether a menu is open, whose Escape closes it and nothing else. */
@@ -57,6 +74,19 @@ function listenForOutsideTaps() {
   const forget = () => { swallowClick = false; };
   window.addEventListener("pointercancel", forget, true);
   window.addEventListener("keydown", forget, true);
+  // An open menu's Escape closes it and nothing else (spec/features/trips.md, "Menus"). Stopped
+  // here, ahead of the listeners of whatever is under the menu, such as a form or a sheet, since a
+  // menu can stay open over them. Added when the first menu mounts and never again, so it comes
+  // before any listener of theirs on the window too.
+  window.addEventListener(
+    "keydown",
+    (e) => {
+      if (e.key !== "Escape" || !open?.escape) return;
+      e.stopImmediatePropagation();
+      open.escape();
+    },
+    true,
+  );
   window.addEventListener(
     "click",
     (e) => {
@@ -74,13 +104,13 @@ function listenForOutsideTaps() {
  * and opening or closing it. Opening it closes any other, and a tap outside `root` closes it and
  * does nothing else.
  */
-export function useMenuSlot(id: string): { isOpen: boolean; open: (root: () => Element | null) => void; close: () => void } {
+export function useMenuSlot(id: string): { isOpen: boolean; open: (root: () => Element | null, escape?: () => void) => void; close: () => void } {
   const isOpen = useSyncExternalStore(subscribe, () => open?.id === id);
   useEffect(listenForOutsideTaps, []);
   // A menu that goes while open does not stay the open one.
   useEffect(() => () => { if (open?.id === id) setOpen(undefined); }, [id]);
   const actions = useMemo(() => ({
-    open: (root: () => Element | null) => { setOpen({ id, root }); },
+    open: (root: () => Element | null, escape?: () => void) => { setOpen({ id, root, escape }); },
     close: () => { if (open?.id === id) setOpen(undefined); },
   }), [id]);
   return { isOpen, ...actions };
@@ -97,7 +127,7 @@ export function Menu({ label, icon, items, disabled = false, className, buttonCl
   label: string;
   /** What the button shows; given whether the menu is open, for a button that changes then. */
   icon: ReactNode | ((open: boolean) => ReactNode);
-  items: MenuItem[];
+  items: (MenuItem | MenuChoices)[];
   disabled?: boolean;
   className: string;
   buttonClassName: string;
@@ -114,17 +144,6 @@ export function Menu({ label, icon, items, disabled = false, className, buttonCl
     if (disabled) close();
   }, [disabled, close]);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      close();
-      button.current?.focus();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => { document.removeEventListener("keydown", onKey); };
-  }, [isOpen]);
-
   return (
     <div ref={root} className={className}>
       <button
@@ -136,14 +155,17 @@ export function Menu({ label, icon, items, disabled = false, className, buttonCl
         disabled={disabled}
         onClick={() => {
           if (isOpen) close();
-          else slot.open(() => root.current);
+          else slot.open(() => root.current, () => {
+            close();
+            button.current?.focus();
+          });
         }}
       >
         {typeof icon === "function" ? icon(isOpen) : icon}
       </button>
       {isOpen && (
         <div className={itemsClassName}>
-          {items.map((item) => (
+          {items.map((item) => ("choices" in item ? <Choices key={item.label} row={item} /> : (
             <button
               key={item.label}
               type="button"
@@ -156,9 +178,21 @@ export function Menu({ label, icon, items, disabled = false, className, buttonCl
             >
               {item.label}
             </button>
-          ))}
+          )))}
         </div>
       )}
+    </div>
+  );
+}
+
+function Choices({ row }: { row: MenuChoices }) {
+  const id = useId();
+  return (
+    <div className="menu-choices" role="group" aria-labelledby={id}>
+      <span id={id}>{row.label}</span>
+      {row.choices.map((c) => (
+        <button key={c.name} type="button" aria-label={c.name} aria-pressed={c.pressed} onClick={c.onChoose}>{c.short}</button>
+      ))}
     </div>
   );
 }

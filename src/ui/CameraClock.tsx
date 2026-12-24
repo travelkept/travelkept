@@ -3,7 +3,7 @@ import { cameras, correctClock, localDate, placeChange, suggestCorrection, type 
 import { amountText, beforeAfterLine, clockMoveLine, clockStatus, formatCorrection } from "./camera-clock-words";
 import { changeWords } from "./camera-rows";
 import { formatDate, formatTime, plural } from "./format";
-import { Menu, MoreIcon } from "./Menu";
+import { Menu, MoreIcon, type MenuChoices } from "./Menu";
 import { Dialog } from "./TripDialogs";
 import { inputsAt, instantOf } from "./wall-clock-inputs";
 
@@ -41,12 +41,15 @@ export function CameraClocksDialog({ cameras: listed, onChoose, onClose }: { cam
   );
 }
 
-/** The trip menu where nothing can be saved (the demo): only the list of cameras, for reading. */
-export function ReadOnlyCameraClocks({ cameras: listed }: { cameras: readonly CameraSummary[] }) {
+/**
+ * The trip menu where nothing can be saved (the demo): the list of cameras, for reading, and `more`,
+ * what changes nothing in the trip.
+ */
+export function ReadOnlyCameraClocks({ cameras: listed, more }: { cameras: readonly CameraSummary[]; more: MenuChoices[] }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Menu label="Trip menu" icon={<MoreIcon />} className="trip-menu" buttonClassName="trip-menu-button" itemsClassName="add-menu trip-menu-items" items={[{ label: "Camera clocks…", onChoose: () => { setOpen(true); } }]} />
+      <Menu label="Trip menu" icon={<MoreIcon />} className="trip-menu" buttonClassName="trip-menu-button" itemsClassName="add-menu trip-menu-items" items={[{ label: "Camera clocks…", onChoose: () => { setOpen(true); } }, ...more]} />
       {open && <CameraClocksDialog cameras={listed} onClose={() => { setOpen(false); }} />}
     </>
   );

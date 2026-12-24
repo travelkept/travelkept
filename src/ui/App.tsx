@@ -78,7 +78,7 @@ export function App({ start, updates, map }: { start: Start; updates: UpdateSour
     case "demo":
       return (
         <MapContext value={mapEnv}>
-          <DemoTrip trip={start.trip} />
+          <DemoTrip trip={start.trip} onError={add} />
           {notices}
         </MapContext>
       );
