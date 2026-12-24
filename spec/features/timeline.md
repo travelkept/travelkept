@@ -100,7 +100,7 @@ On a desktop:
 
 What is open over the trip page closes one layer at a time with the back button, the phone's and
 the browser's alike ([platform.md](../platform.md), "The Android app"): a pin's card on the map
-first ([map.md](map.md), "Map and timeline together"), then a point being picked (as Escape stops it), then an assistant's sheet ([map.md](map.md), "Finding points with an
+first ([map.md](map.md), "Map and timeline together"), then a point being picked (as Escape stops it), then drawing around places ("Drawing around places"), then an assistant's sheet ([map.md](map.md), "Finding points with an
 assistant"; [photo-import.md](photo-import.md), "Naming places with an assistant") or a camera
 clock's dialog ([photo-import.md](photo-import.md), "Correcting a camera's clock"), then the photo
 viewer, then a delete's confirmation, then an open edit form (asking first when it has changes, "Editing a log"), a merge's
@@ -475,7 +475,8 @@ decision, December 2026, from a prototype), with choosing started from the logs 
   that moves is a scroll and starts nothing, as on the map ([map.md](map.md), "Adding a place on
   the map"), and lifting the finger after one that started choosing does not untick the log.
 - **Choosing.** The timeline stays where it is, on a phone the row of cards and on a desktop the
-  list: starting to choose and ticking or unticking a log never scroll it or move a card, so the
+  list: starting to choose and ticking or unticking a log never scroll it or move a card (a loop
+  drawn on the map is the one exception, "Drawing around places"), so the
   card tapped stays under the finger (the user's report, December 2026: on a phone a ticked card
   jumped to the far right of the row). Every log gets a checkbox; tapping its card ticks or unticks it, instead of opening
   it on a phone or making it current on a desktop. A long press or a right click on a card while
@@ -484,12 +485,87 @@ decision, December 2026, from a prototype), with choosing started from the logs 
   Cancel, "Delete" (outlined in red), "Group" or "Remove from group" ("Groups"), and "Merge N logs", on a phone just above the cards and on a
   desktop at the foot of the list, with one line above the buttons saying why Merge waits, when
   it does. The map works as usual: a marker scrolls to its log and makes it current, and ticks
-  nothing. While logs are chosen, a log's sheet does not open; Edit, adding to the trip (dropping
+  nothing. While drawing around places it does not ("Drawing around places"). While logs are chosen, a log's sheet does not open; Edit, adding to the trip (dropping
   photos included) and the trip menu's items that change the trip ("Import location history…",
   "Camera clocks…", "Rename trip", "Delete trip") wait; and the to-do list and the pin card's
   Rename are not offered. When the window's width crosses between the arrangements, the choice is
   kept and the bar moves with the timeline. Cancel, Escape and back end choosing with nothing
   changed.
+
+### Drawing around places
+
+A big site can be many logs at many points, so the user can tick them by drawing a loop around
+their places on the map instead of tapping each card (the user's decision, December 2026, from a
+prototype, after the Forbidden City on Day 5 of a trip to Beijing became fifteen logs).
+
+- **Draw.** While choosing logs, the map shows a round "Draw" button with a lasso icon, at its
+  bottom right, on a phone just above the bar. It is not offered on the plain drawing shown
+  without WebGL ([map.md](map.md), "Map provider"). Pressing it starts drawing and closes an open
+  pin's card; it shows pressed while drawing, and pressing it again, Escape, back or Done stops
+  drawing with what is ticked kept. There is no way to draw with the keyboard; ticking cards
+  stays the way to choose without a pointer.
+- **While drawing**, the map does not pan or zoom and its markers do not respond: one finger or
+  the mouse held down draws a freehand line that follows it, in the color of the day being viewed
+  (below), with a light fill of that color inside; a second finger does nothing. On a phone the
+  trip's name with its back and menu buttons fades out (the "+" and "To do" are already hidden
+  while choosing), the row of cards folds away and the bar shows only "Draw around the places to
+  group" and Done, so the map has the room. On a desktop the title bar, the list and its bar stay;
+  what floats over the map goes, except "Draw", the map's attribution and any notice, and the same line and Done float at the top of
+  the map. All of it is back when drawing stops. On a desktop, anything pressed in the list or its
+  bar (a card, its photo, a bar's button) stops drawing first and then does what it does, so
+  drawing is never under another layer; scrolling the list does not stop it. When the window's
+  width crosses between the arrangements, drawing stops. Drawing is a layer for the back button
+  ("Layout"): when it stops any other way, its step goes, so after a loop that caught logs one
+  back ends choosing.
+- **Letting go** closes the loop, joining its end to its start. A tap, or a line too short to
+  enclose anything (a scribble smaller than about a finger's width across), is ignored and
+  drawing goes on. A line not yet let go when drawing stops (Escape, back, the width crossing) is
+  dropped.
+- **What the loop catches.** Every log of the day being viewed whose place's point is inside the
+  loop is caught, whether its place shows as its own marker or inside a group's marker
+  ([map.md](map.md), "Groups on the map"). The day being viewed is taken when the finger or the
+  mouse goes down: on a phone the day of the card that was in the middle of the row when drawing
+  started, and on a desktop the day of the heading at the top of the list, which scrolling the
+  list while drawing changes (the user's decision: near the end of a day, the middle of a
+  desktop's list is already the next day). Logs of other days at the same places, such as the
+  hotel, are not caught, and logs without a point never are.
+- **The logs between.** A group is one run of logs ("Groups"), so the logs of that day between
+  the first and the last caught, whose places are outside the loop or who have none, are ticked
+  too. Their cards carry a small "in between" tag beside the checkbox.
+- **After a loop catches logs**, what was ticked before is replaced by them and the logs between,
+  and drawing stops by itself, so the map pans again. The bar's line reads "15 logs · +2 in
+  between", counting every ticked log and then how many of them carry the tag, or "15 logs" when
+  none does. The timeline scrolls so the first ticked card is the first in view, on a phone at the
+  row's left beside the day's heading, and that log becomes current: it stays current, though
+  not in the middle, until the row is scrolled by hand ("Following the map"), and the map follows it as for any current log, which moves nothing while its place
+  is in view. A collapsed group any of whose stops a loop ticks expands, as a tap on its card does
+  while choosing ("A group in the timeline", "What a tap does").
+  Each place the loop caught is ringed in teal on the map while a log of it caught by the loop
+  stays ticked. The loop stays drawn on the map until the choice is cleared, the next loop that
+  catches something, or choosing ends.
+- **A loop that catches one log** ticks only it, replacing what was ticked, stops drawing, and the
+  bar's line reads "1 log · Choose two or more".
+- **A loop that catches nothing** disappears when let go, leaving what was ticked and an earlier
+  loop as they were, and drawing goes on; the line "Draw around the places to group" reads "No
+  places of Day 5 inside" until the next loop.
+- **Ticking by hand after a loop.** The ticked logs are one run, so only its ends can change: a
+  tap on the first or last ticked card unticks it, and a tap on the card just before the first or
+  just after the last ticks it, the bar's line counting again. A log added this way has no tag,
+  and a tagged log keeps its tag. When the card just before or after is a collapsed group's card,
+  a tap on it expands the group and ticks nothing. A tap on any other card ticks or unticks
+  nothing and the bar's line says why until the next tap, loop or Clear: "Only the first or last
+  log can be unticked" for a ticked card, "Only the log just before or after can be added" for
+  another. A long press and a right click do as a tap. When the last ticked log is unticked, the
+  loop and its rings go and ticking is as before a loop.
+- **The bar's lines.** The line about the loop (its count, "1 log · Choose two or more", or why a
+  tap did nothing) comes first; why Merge waits and why Group waits follow, each on its own line,
+  as without a loop, except that Merge's line for fewer than two logs is not shown while the
+  loop's line says "Choose two or more".
+- **Clear.** Once any log is ticked, the bar offers "Clear", which unticks every log, removes the
+  loop and its rings, and keeps choosing; ticking is then as before a loop. Choosing without a
+  loop is as described above ("Choosing logs"), with Clear added.
+- Group, Merge and Delete act on the ticked logs as they always do: Group opens its dialog
+  ("Making a group") and makes the usual group.
 
 ### Merging logs
 
@@ -823,6 +899,9 @@ The map shows where the current log happened:
   it current. It stays current while the timeline
   scrolls there, even when it cannot reach the middle. The map does not move or zoom for it
   ([map.md](map.md), "Map and timeline together").
+- After a loop drawn on the map ticks logs, the first ticked log becomes current and the timeline
+  scrolls so its card is the first in view; on a phone it stays current, though not in the middle,
+  until the row is scrolled by hand ("Drawing around places").
 - The timeline has no separate control for jumping across a long trip; the open question is in
   [open-questions.md](../open-questions.md), "Jumping through a long trip".
 
