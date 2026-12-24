@@ -203,6 +203,24 @@ describe("runImport placing from the kept location history", () => {
     expect(logOf("n")).not.toBe(logOf("q"));
   });
 
+  // location-history.md, "What the app does": a photo placed from a point while moving keeps its own
+  // point, "and to photo imports that place from the history kept for the trip".
+  it("puts a new photo placed from the kept history while moving past the hotel, within a short walk of it, at its own point", async () => {
+    const sixtyNorth = { lat: hotel.lat + 60 / 111_195, lng: hotel.lng };
+    const passingHotel: KeptHistory = { days: oneDay, history: { stays: [], points: [{ instant: T(11, 50), ...sixtyNorth }, { instant: T(12, 10), ...sixtyNorth }] } };
+    const { store } = await storeWith(hotelDay, passingHotel);
+
+    const outcome = await importPhotos(store, hotelDay, { "noon.jpg": noCoords("n", 12) }, await store.keptHistory(tripId));
+
+    const placed = where(outcome.contents, "n");
+    expect(placed.estimated).toBe("history");
+    expect(placed.place?.id).not.toBe(hotel.id);
+    expect(placed.place).toMatchObject({ source: "inferred" });
+    expect(placed.place?.lat).toBeCloseTo(sixtyNorth.lat, 6);
+    expect(placed.place?.lng).toBeCloseTo(sixtyNorth.lng, 6);
+    expect(outcome.summary).toMatchObject({ fromHistory: 1 });
+  });
+
   it("places from the kept history only after the photos' neighbours", async () => {
     // A photo at 09:30 between the hotel at 09:00 and a new photo at the hotel at 10:00: its
     // neighbours agree, though the kept history has it at the lake.
@@ -271,7 +289,7 @@ describe("runImport placing from the kept location history", () => {
     expect(await keptText()).toBe("{ half a file");
   });
 
-  // "... places and naming (a place from a stay looked up, a point while moving not)".
+  // "... places and naming": a new place is looked up as a history import looks up its own.
   it("looks up a new place made from a stay, as a history import does", async () => {
     const { store } = await storeWith(hotelDay, stayingAtShrine);
     const { poi, asked } = asking();

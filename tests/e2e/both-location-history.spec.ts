@@ -331,14 +331,15 @@ test("imports a GPX track from the trip menu, placing the photos without a place
   await shot(page, "location-history-todo-estimated.png");
 });
 
-// "Photos placed close together in place and time form a visit ... A visit joins the log already at
-// its place when the user went nowhere else in between": a walk recorded as positions puts the
-// burst's photos 80 m apart, more than a visit's step, yet within a short walk of one place, so the
-// later photo joins the log the earlier one starts rather than a second log beside it.
+// "Photos placed close together in place and time form a visit"; placed from points while moving,
+// "Such photos close together in place and time still form one visit ... and one log, at a new
+// place at the visit's first point": a walk recorded as positions puts the burst's photos 40 m
+// apart, within a visit's step. (Once 80 m apart, joining one place's log; since photos placed
+// while moving keep their own point, those are two places, in both-moving-own-point.spec.ts.)
 test("puts the photos of a burst taken while walking into one log at one place", async ({ page }) => {
   await fixtureTrip(page);
-  // 400 m north of spot E over 20 minutes: 15:00 is 200 m along, 15:04 is 280 m.
-  const walkEnd = { lat: spotE.lat + 400 / 111_195, lng: spotE.lng };
+  // 200 m north of spot E over 20 minutes: 15:00 is 100 m along, 15:04 is 140 m.
+  const walkEnd = { lat: spotE.lat + 200 / 111_195, lng: spotE.lng };
   await importFromMenu(page, gpxFile(gpx([{ at: "14:50", spot: spotE }, { at: "15:10", spot: walkEnd }])));
 
   const dialog = result(page);
@@ -354,11 +355,14 @@ test("puts the photos of a burst taken while walking into one log at one place",
   await burst.scrollIntoViewIfNeeded();
   await shot(page, "location-history-walk-cards.png");
 
-  // One place, one log: both photos in it.
+  // One place, one log: both photos in it, at the 15:00 photo's point.
   const { tripJson } = await savedTrip(page);
   const burstPhotos = tripJson.photos.filter((p) => p.time.instant === iso("15:00") || p.time.instant === iso("15:04"));
   expect(burstPhotos.map((p) => p.estimated)).toEqual(["history", "history"]);
   expect(new Set(burstPhotos.map((p) => p.logId)).size).toBe(1);
+  const walkPlace = tripJson.places.find((p) => p.id === tripJson.logs.find((l) => l.id === burstPhotos[0]?.logId)?.placeId);
+  expect(walkPlace?.lat).toBeCloseTo(spotE.lat + 100 / 111_195, 5);
+  expect(walkPlace?.lng).toBeCloseTo(spotE.lng, 5);
 
   await openTodo(page);
   const row = estimatedPlace(page).getByRole("listitem").filter({ hasText: "from your location history" });
