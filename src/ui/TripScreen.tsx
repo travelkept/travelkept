@@ -363,6 +363,10 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
     settle();
   }, [settle]);
   useEffect(() => () => { window.clearTimeout(rowStill.current); }, []);
+  // Where the row was when a card was last tapped. A scroll's event can arrive after a tap that
+  // followed the scroll, and the row, not snapped to the tapped card, may have another in its
+  // middle: nothing that happened before the tap chooses over it.
+  const tappedAt = useRef<number | undefined>(undefined);
 
   const [preview, setPreview] = useState<Preview | undefined>();
   const mapView = useRef<MapView | undefined>(undefined);
@@ -640,7 +644,9 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
   const heldAtScroll = useRef(false);
   const onScroll = () => {
     heldAtScroll.current = holding.current;
-    if (!holding.current && !isList) {
+    const tapped = strip.current?.scrollLeft === tappedAt.current;
+    if (!tapped) tappedAt.current = undefined;
+    if (!tapped && !holding.current && !isList) {
       window.clearTimeout(rowStill.current);
       setRowMoving(true);
       rowStill.current = window.setTimeout(settle, ROW_STILL_MS);
@@ -658,7 +664,7 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
     updateNamed(middle);
     // Read afresh: a window widening past a phone's width scrolls the row as it turns into the
     // list, before the rendered arrangement has caught up, and that is no choice of the user's.
-    if (!row || heldAtScroll.current || holding.current || editingNow.current || list) return;
+    if (!row || row.scrollLeft === tappedAt.current || heldAtScroll.current || holding.current || editingNow.current || list) return;
     if (!middle) return;
     // A group's card stands for its stops, open or not: the first becomes current, unless one is.
     const stops = shownGroups.find((g) => g.group.id === middle.dataset.groupId)?.stops;
@@ -698,6 +704,7 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
   // Stable, so a desktop card re-renders only when its own log or its being current changes.
   const select = useCallback((id: LogId) => {
     if (editingNow.current) return;
+    tappedAt.current = strip.current?.scrollLeft;
     settle();
     setCurrentId(id);
     setChosenOnMap(false);

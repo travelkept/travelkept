@@ -197,3 +197,19 @@ test("the map stays still while the row is swept across many cards, then shows t
   await expect(logById(page, id)).toHaveClass(/\bcurrent\b/);
   await expectInView(page, `Stop ${id.slice(1)}`);
 });
+
+// The row does not snap to a tapped card, so the card in its middle may be another.
+test("a card tapped before a scroll's event has arrived stays current", async ({ page }) => {
+  await openLongTrip(page);
+  await toMiddle(page, "l20");
+
+  // In one step, so the tap is handled before the scroll is heard of.
+  await row(page).evaluate((r) => {
+    r.scrollLeft += 13;
+    r.querySelector<HTMLElement>('[data-log-id="l21"]')?.click();
+  });
+  await page.waitForTimeout(500);
+
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(logById(page, "l21")).toHaveClass(/\bcurrent\b/);
+});
