@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
+import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
 import { canMerge, countsForNaming, groupCheck, groupsWithStops, localDate, makeGroup, removeFromGroup, renameGroup, ungroup, mergeCheck, mergeDefaultTime, mergeLogs, mergeOffered, mergePlaces, mergeSpread, mergeTimes, placeAtPoint, placesOwedLookup, placesToName, routeSegments, timeline, type Group, type GroupCheck, type GroupId, type GroupStops, type ImportFrame, type Log, type LogEdit, type LogId, type MapView, type Place, type PlaceId, type TripContents, type PoiCandidate } from "../domain";
 import type { ReadPhoto } from "../providers";
 import { DesktopCard, LargePhoto } from "./DesktopCard";
@@ -607,13 +607,29 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
   // On a phone the current log is the card nearest the middle of the row. On a desktop the list
   // sits beside the map, so scrolling it leaves the current log alone; clicking a card or
   // selecting a pin changes it (spec/features/timeline.md, "Following the map").
+  // The row's scroll events come faster than frames on some phones: the work is done once a frame,
+  // reading where the cards are once.
+  const scrollFrame = useRef<number | undefined>(undefined);
+  useEffect(() => () => { if (scrollFrame.current !== undefined) cancelAnimationFrame(scrollFrame.current); }, []);
+  // Whether the hold was on at the frame's last scroll event: one that ends the scroll can release
+  // it before the frame's work runs.
+  const heldAtScroll = useRef(false);
   const onScroll = () => {
-    updateNamed();
+    heldAtScroll.current = holding.current;
+    if (scrollFrame.current !== undefined) return;
+    scrollFrame.current = requestAnimationFrame(() => {
+      scrollFrame.current = undefined;
+      scrolledNow.current();
+    });
+  };
+  const scrolled = () => {
     const row = strip.current;
+    const list = arrangementOf(screen.current) === "list";
+    const middle = row && !list ? cardInMiddle(row) : undefined;
+    updateNamed(middle);
     // Read afresh: a window widening past a phone's width scrolls the row as it turns into the
     // list, before the rendered arrangement has caught up, and that is no choice of the user's.
-    if (!row || holding.current || editingNow.current || arrangementOf(screen.current) === "list") return;
-    const middle = cardInMiddle(row);
+    if (!row || heldAtScroll.current || holding.current || editingNow.current || list) return;
     if (!middle) return;
     // A group's card stands for its stops, open or not: the first becomes current, unless one is.
     const stops = shownGroups.find((g) => g.group.id === middle.dataset.groupId)?.stops;
@@ -623,6 +639,9 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
       setChosenOnMap(false);
     }
   };
+
+  const scrolledNow = useRef(scrolled);
+  useLayoutEffect(() => { scrolledNow.current = scrolled; });
 
   // A log chosen on the map, from its pin or from the pin's list of visits, becomes current and
   // the timeline scrolls to it; the map stays where it is.
@@ -653,6 +672,10 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
     setCurrentId(id);
     setChosenOnMap(false);
   }, []);
+  const openCard = useCallback((id: LogId) => {
+    setOpenId(id);
+    select(id);
+  }, [select]);
   const toggleChoice = merge?.toggle;
   // Starting to choose, or ticking while choosing, from a long press or a right click on a card
   // (spec/features/timeline.md, "Choosing logs", "Starting"). Starting waits as "Merge logs…" does,
@@ -1163,7 +1186,7 @@ export function TripScreen({ trip, tools, menu, panel, back, overlay, notes, onA
     const choice: Choice | undefined = !merging ? undefined : chosenIds.includes(id) ? "on" : "off";
     return isList
       ? <DesktopCard key={id} card={card} current={id === currentId} viewedIndex={id === viewing?.id ? viewedIndex : undefined} onSelect={select} onView={view} edit={editState} onEdit={startEdit} form={id === editing?.id ? form : undefined} heading={id === editing?.id ? heading : undefined} choice={choice} onToggle={toggleChoice} />
-      : <LogCard key={id} card={card} current={id === currentId} choice={choice} onToggle={toggleChoice} onOpen={() => { setOpenId(id); select(id); }} />;
+      : <LogCard key={id} card={card} current={id === currentId} choice={choice} onToggle={toggleChoice} onOpen={openCard} />;
   };
   const mergeBar = merge && chosenIds && check && (() => {
     const cardOf = (id: LogId) => cards.find((c) => c.entry.log.id === id);
@@ -1485,7 +1508,11 @@ function EmptyPanel({ add }: { add: AddActions | undefined }) {
   );
 }
 
-function LogCard({ card, current, choice, onToggle, onOpen }: { card: Card; current: boolean; choice: Choice | undefined; onToggle: ((id: LogId) => void) | undefined; onOpen: () => void }) {
+/**
+ * A log's card in a phone's row. Kept from rendering again unless its own props change, since the
+ * current log changes at every card the row scrolls past.
+ */
+const LogCard = memo(function LogCard({ card, current, choice, onToggle, onOpen }: { card: Card; current: boolean; choice: Choice | undefined; onToggle: ((id: LogId) => void) | undefined; onOpen: (id: LogId) => void }) {
   const cover = coverOf(card);
   const Tag = choice === undefined ? "button" : "div";
   return (
@@ -1496,7 +1523,7 @@ function LogCard({ card, current, choice, onToggle, onOpen }: { card: Card; curr
       style={{ backgroundImage: cover?.url ? `url("${cover.url}")` : undefined, borderColor: current ? dayColor(card.day.number) : undefined }}
       // A tap on the card ticks it; the checkbox itself does its own toggling.
       onClick={(e: MouseEvent) => {
-        if (choice === undefined) onOpen();
+        if (choice === undefined) onOpen(card.entry.log.id);
         else if (!(e.target instanceof HTMLInputElement)) onToggle?.(card.entry.log.id);
       }}
     >
@@ -1514,7 +1541,7 @@ function LogCard({ card, current, choice, onToggle, onOpen }: { card: Card; curr
       </span>
     </Tag>
   );
-}
+});
 
 /** Whether a log can be edited now: not at all, wait, or yes. */
 export type EditState = "none" | "wait" | "ready";
