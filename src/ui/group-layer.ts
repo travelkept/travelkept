@@ -35,8 +35,11 @@ export interface GroupLayout {
   outlines: Outline[];
 }
 
-/** `opened` is the group opened from its marker, which shows its stops however close they are. */
-export function layoutGroups(map: MapLibre, groups: readonly MapGroup[], spots: ReadonlyMap<PlaceId, Spot>, opened?: GroupId): GroupLayout {
+/**
+ * `opened` is the group opened from its marker, which shows its stops however close they are. While
+ * a point is being picked every group does, so each of its places can be tapped.
+ */
+export function layoutGroups(map: MapLibre, groups: readonly MapGroup[], spots: ReadonlyMap<PlaceId, Spot>, { opened, picking }: { opened: GroupId | undefined; picking: boolean }): GroupLayout {
   const layout: GroupLayout = { closed: [], outlines: [] };
   for (const g of groups) {
     const places = g.stopPlaceIds.map((id) => spots.get(id)).filter((spot) => spot !== undefined);
@@ -46,7 +49,7 @@ export function layoutGroups(map: MapLibre, groups: readonly MapGroup[], spots: 
     // stays in one piece.
     const shift = 360 * Math.round((map.getCenter().lng - first[0]) / 360);
     const points = places.map(([lng, lat]) => map.project([lng + shift, lat]));
-    if (g.group.id !== opened && showsAsOne(points, MARKER_WIDTH, map.getZoom())) {
+    if (!picking && g.group.id !== opened && showsAsOne(points, MARKER_WIDTH, map.getZoom())) {
       layout.closed.push(g.group.id);
       continue;
     }

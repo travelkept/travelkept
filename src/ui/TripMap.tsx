@@ -253,7 +253,10 @@ function LibreMap({ pins, segments, groups, onOpenGroup, current, follow, curren
   const opened = useRef<{ id: GroupId; zoom: number }>(undefined);
   // A hand is moving the map, which tells the user's zoom from the map's own framing and flights.
   const byHand = useRef(false);
-  const relayout = (m: MapLibre) => { setLayout(layoutGroups(m, latest.current.groups, latest.current.spots, opened.current?.id)); };
+  const relayout = (m: MapLibre) => {
+    const { groups: all, spots: at, picking: pick } = latest.current;
+    setLayout(layoutGroups(m, all, at, { opened: opened.current?.id, picking: pick !== undefined }));
+  };
   const closed = useMemo(() => {
     const shown = new Set(layout.closed);
     const hidden = new Map<PlaceId, GroupId>();
@@ -457,10 +460,12 @@ function LibreMap({ pins, segments, groups, onOpenGroup, current, follow, curren
     fitPlaces(map, spots.values(), readInsets(area.current));
   }, [map, spots]);
 
-  // Laid out again when the groups or places change; a change of zoom does it above.
+  // Laid out again when the groups or places change, or picking starts or stops; a change of zoom
+  // does it above.
+  const isPicking = picking !== undefined;
   useEffect(() => {
     if (map) relayout(map);
-  }, [map, groups, spots]);
+  }, [map, groups, spots, isPicking]);
 
   // An import's or a group's frame: fitted after the refit above, which an import's new places also trigger, so
   // the frame is what stays. The map then counts as moved, and the pan to the current log, the
@@ -701,8 +706,6 @@ function LibreMap({ pins, segments, groups, onOpenGroup, current, follow, curren
             current={id === currentGroup}
             pulse={arrived !== undefined && g.placeIds.includes(arrived)}
             onSelect={() => {
-              // Only a place or a point is picked, so a group's marker is nothing to pick.
-              if (picking) return;
               onCard?.(undefined);
               onOpenGroup(id);
             }}
@@ -729,7 +732,8 @@ function LibreMap({ pins, segments, groups, onOpenGroup, current, follow, curren
 /**
  * A MapLibre marker's element for each group given, made as the groups change and moved as their
  * points do. It is kept right after the map's drawing, so every place's pin lies over it: a place
- * with its own marker stays in reach beside a group's larger one.
+ * with its own marker stays in reach beside a group's larger one. Names, anchored at their bottom,
+ * go back there after every render, under any group's marker made since.
  */
 function useGroupMarkers(map: MapLibre | undefined, items: readonly { id: GroupId; at: Spot }[], className: string, anchor: "center" | "bottom"): [GroupId, HTMLElement][] {
   const markers = useRef(new Map<GroupId, Marker>());
@@ -753,7 +757,11 @@ function useGroupMarkers(map: MapLibre | undefined, items: readonly { id: GroupI
     };
   }, [map, key]);
   useEffect(() => {
-    for (const { id, at } of items) markers.current.get(id)?.setLngLat(at);
+    for (const { id, at } of items) {
+      const marker = markers.current.get(id);
+      marker?.setLngLat(at);
+      if (marker && anchor === "bottom") map?.getCanvas().after(marker.getElement());
+    }
   });
   return anchors;
 }

@@ -1,14 +1,16 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import jpeg from "jpeg-js";
+import { addButton, openAddPlace, panel } from "./add-place-helpers";
 import { logById, storeTrip } from "./card-helpers";
 import { startChoosingAt } from "./delete-helpers";
-import { openEdit, saveButton } from "./edit-helpers";
+import { openEdit, openTodo, saveButton, todoHeading } from "./edit-helpers";
 import {
-  at, beijingTrip, dec5, dec6, fromGroupMenu, groupCard, groupNote, hideStops, largePhoto, openGroupTrip, palaceGroup, pinAt, ptA, showStops, titles, undoIn,
+  at, beijingTrip, dec5, dec6, fromGroupMenu, groupCard, groupNote, hideStops, largePhoto, openGroupTrip, palaceGroup, pinAt, ptA, savedGroupTrip, showStops, titles, undoIn,
   type GroupLog, type GroupTrip, type SavedGroup,
 } from "./group-helpers";
 import { centre, dragMap, isPhone, makeCurrent, mapArea, pin, pinCard, settledCentre } from "./map-helpers";
 import { checkbox, shot } from "./merge-helpers";
+import { startPicking, tapAt } from "./pick-helpers";
 
 // Groups on the map (spec/features/map.md, "Groups on the map"; "Lines between places"; "Map and
 // timeline together"; "Map provider", the plain drawing; spec/features/timeline.md, "Opening a
@@ -31,6 +33,7 @@ const ptC = { lat: 39.917, lng: 116.397 };
 const ptD = { lat: 39.919, lng: 116.397 };
 const stopPoints = [ptA, ptB, ptC, ptD];
 const day1 = "rgb(37, 99, 235)";
+const day2 = "rgb(234, 88, 12)";
 
 const groupMarker = (page: Page, name: string, stops: number) => mapArea(page).getByRole("button", { name: `${name}, ${String(stops)} stops`, exact: true });
 const anyGroupMarker = (page: Page, name: string) => mapArea(page).getByRole("button", { name: new RegExp(`^${name}, \\d+ stops$`) });
@@ -132,6 +135,16 @@ async function clearInMap(page: Page, el: Locator): Promise<boolean> {
     if (c && (await d.isVisible()) && b.x < c.x + c.width && c.x < b.x + b.width && b.y < c.y + c.height && c.y < b.y + b.height) return false;
   }
   return true;
+}
+
+/**
+ * The map's zoom, read off two markers whose coordinates are known: MapLibre draws the world 512
+ * pixels wide at zoom 0, doubling each step. Markers out of view are placed all the same.
+ */
+async function mapZoom(a: Locator, pa: { lat: number }, b: Locator, pb: { lat: number }): Promise<number> {
+  const mercatorY = (lat: number) => (1 - Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360)) / Math.PI) / 2;
+  const [p, q] = [await settledCentre(a), await settledCentre(b)];
+  return Math.log2(Math.abs(p.y - q.y) / (512 * Math.abs(mercatorY(pa.lat) - mercatorY(pb.lat))));
 }
 
 const style = (l: Locator, property: string) => l.evaluate((el, p) => getComputedStyle(el).getPropertyValue(p), property);
@@ -269,6 +282,8 @@ test("selecting the group's marker opens the group, scrolls to its card and fram
   await expect(logById(page, "a")).toBeHidden();
   // No pin card.
   await expect(mapArea(page).getByText(/^Day \d+ · /)).toHaveCount(0);
+  // "the frame goes no closer than street level".
+  expect(await mapZoom(pinAt(page, ptA), ptA, pinAt(page, ptD), ptD)).toBeLessThanOrEqual(17.05);
 
   await shot(page, "group-map-opened.png");
 });
@@ -298,6 +313,16 @@ test.describe("on a short phone, where the frame cannot spread the stops apart",
     const [a, d] = [await centre(pinAt(page, ptA)), await centre(pinAt(page, ptD))];
     expect(Math.abs(a.y - d.y)).toBeLessThanOrEqual(3 * 44);
     await shot(page, "group-map-opened-short-phone.png");
+  });
+
+  test("it keeps showing its stops when another of them becomes current", async ({ page }) => {
+    await openFromMarker(page);
+    await pinAt(page, ptC).click();
+    await expect(pinAt(page, ptC)).toHaveAttribute("aria-current", "location");
+    await page.waitForTimeout(800);
+    await expect(palaceMarker(page)).toHaveCount(0);
+    for (const p of stopPoints) await expect(pinAt(page, p)).toBeVisible();
+    await expect(outlineName(page, "Forbidden City")).toBeVisible();
   });
 
   test("it shows as one marker again once the user goes to a log outside it", async ({ page }) => {
@@ -357,6 +382,69 @@ test("selecting the group's marker does nothing while a stop's edit form is open
   await expectNotOpened(page, wasCurrent);
   const after = await centre(palaceMarker(page));
   expect(Math.hypot(after.x - before.x, after.y - before.y), "the map did not move").toBeLessThan(2);
+});
+
+// "While a log's edit form is open ... selecting the marker does nothing", a log outside the group
+// too.
+test("selecting the group's marker does nothing while a log outside the group is being edited", async ({ page }) => {
+  test.skip(isPhone(), "on a phone the edit form's sheet covers the map");
+  await openGroupTrip(page, beijingTrip([palaceGroup]));
+  const where = await openEdit(page, "gate", titles.gate);
+  const before = await settledCentre(palaceMarker(page));
+  const wasCurrent = await palaceCard(page).getAttribute("aria-current");
+  await palaceMarker(page).click();
+  await page.waitForTimeout(800);
+  await expect(saveButton(where)).toBeVisible();
+  await expectNotOpened(page, wasCurrent);
+  const after = await centre(palaceMarker(page));
+  expect(Math.hypot(after.x - before.x, after.y - before.y), "the map did not move").toBeLessThan(2);
+});
+
+// "and it does nothing while a panel (adding a place, the to-do list) stands in for the timeline".
+test("selecting the group's marker does nothing while the to-do list stands in for the timeline", async ({ page }) => {
+  test.skip(isPhone(), "on a phone the to-do list covers the map");
+  await openGroupTrip(page, beijingTrip([palaceGroup]));
+  await openTodo(page);
+  const before = await settledCentre(palaceMarker(page));
+  await palaceMarker(page).click();
+  await page.waitForTimeout(800);
+  await expect(todoHeading(page)).toBeVisible();
+  await expect(pin(page, "Tiananmen")).toHaveAttribute("aria-current", "location");
+  await expect(palaceMarker(page)).toBeVisible();
+  const after = await centre(palaceMarker(page));
+  expect(Math.hypot(after.x - before.x, after.y - before.y), "the map did not move").toBeLessThan(2);
+});
+
+// ---- Picking a point
+
+// "While a point is being picked ("Adding a place on the map"), every group shows its stops at any
+// zoom, so each of its places can be tapped and picked."
+test("while a point is being picked a group shows its stops, and a tap on one picks that place", async ({ page }) => {
+  await openGroupTrip(page, beijingTrip([palaceGroup]));
+  await expect(palaceMarker(page)).toBeVisible();
+  await openAddPlace(page);
+  await startPicking(page);
+
+  await expect(palaceMarker(page)).toHaveCount(0);
+  for (const p of stopPoints) await expect(pinAt(page, p)).toBeVisible();
+  await expect(outlineName(page, "Forbidden City")).toBeVisible();
+  await shot(page, "group-map-picking.png");
+
+  // The last stop's pin lies over its neighbours', which are close at this zoom.
+  await tapAt(page, await settledCentre(pinAt(page, ptD)));
+  await expect(panel(page).getByRole("button", { name: "Add as a new place" })).toHaveCount(0);
+  await addButton(page).click();
+  await expect.poll(async () => (await savedGroupTrip(page)).logs.filter((l) => l.placeId === "pt-d").length).toBe(2);
+});
+
+test("a group shows as one again once picking is cancelled", async ({ page }) => {
+  await openGroupTrip(page, beijingTrip([palaceGroup]));
+  await openAddPlace(page);
+  await startPicking(page);
+  await expect(palaceMarker(page)).toHaveCount(0);
+  await panel(page).getByRole("button", { name: "Cancel" }).click();
+  await expect(palaceMarker(page)).toBeVisible();
+  for (const p of stopPoints) await expect(pinAt(page, p)).toHaveCount(0);
 });
 
 // timeline.md, "A stop's marker while a group is open": "Selecting on the map the marker of a place
@@ -430,6 +518,44 @@ test("the line into the group's marker is highlighted when a later stop is curre
   await expect.poll(() => linePixels(page, pin(page, "Tiananmen"), marker, day1), { message: "the line is highlighted" }).toBeGreaterThan(plain * 1.3);
 });
 
+// "and pulses where a place's marker would", which does not where the device reduces motion.
+test("the group's marker does not pulse where the device reduces motion", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openGroupTrip(page, beijingTrip([palaceGroup]));
+  await showStops(palaceCard(page)).click();
+  await dragMap(page, isPhone() ? 260 : 600, 0);
+  await makeCurrent(page, "c");
+  await expect(palaceMarker(page)).toHaveClass(/\barrived\b/);
+  expect(await style(palaceMarker(page), "animation-name")).toBe("none");
+});
+
+// "ringed in its first stop's day's color".
+test("a group starting on the second day is ringed in that day's color", async ({ page }) => {
+  const altar = { id: "altar", lat: 39.884, lng: 116.4066, name: "Circular Mound", source: "search" };
+  const south: SavedGroup = { id: "grp-south", name: "Temple grounds", logs: ["heaven", "mound"] };
+  await openGroupTrip(page, beijingTrip([south], { places: [altar], logs: [extraLog("mound", dec6, "10:00", "altar")] }));
+  await expect(groupMarker(page, "Temple grounds", 2)).toBeVisible();
+  expect(await style(groupMarker(page, "Temple grounds", 2), "border-top-color")).toBe(day2);
+});
+
+// "outlines and their names; outlines lie under the route and every marker": a name is under the
+// markers too, also a group's marker made after the name was.
+test("an outline's name lies under a group's marker made after it", async ({ page }) => {
+  const evening: SavedGroup = { id: "grp-evening", name: "Evening walk", logs: ["jingshan", "dusk"] };
+  await openGroupTrip(page, beijingTrip([palaceGroup, evening], { logs: [extraLog("lunch", dec5, "14:00", "jingshan"), extraLog("dusk", dec5, "17:00", "heaven")] }));
+  await expect(palaceMarker(page)).toBeVisible();
+  await fromGroupMenu(palaceCard(page), "Ungroup");
+  await expect(palaceMarker(page)).toHaveCount(0);
+  await undoIn(groupNote(page, "Ungrouped Forbidden City")).click();
+  await expect(palaceMarker(page)).toBeVisible();
+  // Later in the page is drawn over, among markers without a z-index of their own.
+  const nameFirst = () => mapArea(page).evaluate((map) => {
+    const name = map.querySelector(".outline-name"), marker = map.querySelector(".group-pin")?.closest(".marker");
+    return name && marker ? Boolean(name.compareDocumentPosition(marker) & Node.DOCUMENT_POSITION_FOLLOWING) : undefined;
+  });
+  await expect.poll(nameFirst).toBe(true);
+});
+
 // ---- Stops without places or photos
 
 // "a group none of whose stops has a place has no marker and no outline".
@@ -459,6 +585,8 @@ test("a group at one place shows as one marker there, and selecting it shows the
   await expect(marker).toHaveCount(0);
   await expect(outlineName(page, "Jingshan Park walk")).toBeVisible();
   await expect.poll(() => clearInMap(page, pin(page, "Jingshan Park, 2 visits")), { timeout: 10_000 }).toBe(true);
+  // "as closely as the stops show": street level, no closer.
+  expect(await mapZoom(pin(page, "Jingshan Park, 2 visits"), { lat: 39.925 }, pin(page, "Tiananmen"), { lat: 39.9087 })).toBeCloseTo(17, 1);
   await shot(page, "group-map-one-place.png");
 });
 
@@ -506,7 +634,7 @@ test("a pin card goes when its place becomes part of a group's marker", async ({
   const trip = beijingTrip([palaceGroup]);
   const twoEnds: GroupTrip = { ...trip, logs: trip.logs.map((l) => (l.id === "hall" ? { ...l, placeId: "pt-a" } : l.id === "c" ? { ...l, placeId: "pt-d" } : l)) };
   await openGroupTrip(page, twoEnds);
-  await expect(palaceMarker(page)).toBeVisible();
+  const before = await settledCentre(palaceMarker(page));
 
   await fromGroupMenu(palaceCard(page), "Ungroup");
   const note = groupNote(page, "Ungrouped Forbidden City");
@@ -519,6 +647,9 @@ test("a pin card goes when its place becomes part of a group's marker", async ({
   await undoIn(note).click();
   await expect(palaceMarker(page)).toBeVisible();
   await expect(card).toHaveCount(0);
+  // It went because its place is in the marker, not because the map moved.
+  const after = await settledCentre(palaceMarker(page));
+  expect(Math.hypot(after.x - before.x, after.y - before.y), "the map did not move").toBeLessThan(2);
 });
 
 // ---- The plain drawing
