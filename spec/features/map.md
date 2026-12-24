@@ -445,7 +445,10 @@ prototype).
   opening the group reaches at most, below), the group shows as one marker at the middle of those places, in place of their
   markers: a rounded square, not a round pin, showing the group's cover (its card's first photo)
   and ringed in its first stop's day's color, with a tag under it giving its name and its stops,
-  "故宫博物院 · 12", counted as its card counts them, stops without a place included. Its middle is
+  "故宫博物院 · 12", counted as its card counts them, stops without a place included. The tag is drawn above place pins, so a pin
+  beside the group never covers it, and a tap on the tag goes to whatever is under it, so those
+  pins stay tappable; the marker itself is tapped as before (the user's decision, December 2026).
+  Its middle is
   the middle of the box around the places it stands for, taken across the date line as the map
   fits places ("Map and timeline together"). It is told apart from a place's visit count, a small round badge on a round pin, by its
   shape and by the name beside the number. Its name and count are the marker's name for a screen
