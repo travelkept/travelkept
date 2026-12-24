@@ -49,8 +49,9 @@ async function expectCurrentInView(page: Page, logId: string, placeName: string)
   if (!isPhone()) await expect(card).toHaveAttribute("aria-current", "true");
   await expect(card).toBeInViewport();
   if (isPhone()) {
-    const [shown, width] = [await box(card), page.viewportSize()?.width ?? 0];
-    expect(Math.abs(shown.x + shown.width / 2 - width / 2), "in the middle of the row").toBeLessThan(shown.width / 2);
+    // The row scrolls there smoothly, so its place is read until the scroll has ended.
+    const width = page.viewportSize()?.width ?? 0;
+    await expect.poll(async () => { const shown = await box(card); return Math.abs(shown.x + shown.width / 2 - width / 2) / shown.width; }, { message: "in the middle of the row" }).toBeLessThan(0.5);
   }
 }
 

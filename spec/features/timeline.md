@@ -475,7 +475,9 @@ decision, December 2026, from a prototype), with choosing started from the logs 
   that moves is a scroll and starts nothing, as on the map ([map.md](map.md), "Adding a place on
   the map"), and lifting the finger after one that started choosing does not untick the log.
 - **Choosing.** The timeline stays where it is, on a phone the row of cards and on a desktop the
-  list, and every log gets a checkbox; tapping its card ticks or unticks it, instead of opening
+  list: starting to choose and ticking or unticking a log never scroll it or move a card, so the
+  card tapped stays under the finger (the user's report, December 2026: on a phone a ticked card
+  jumped to the far right of the row). Every log gets a checkbox; tapping its card ticks or unticks it, instead of opening
   it on a phone or making it current on a desktop. A long press or a right click on a card while
   choosing ticks or unticks it as a tap does. A desktop card's photo controls (the main photo,
   previous and next, the thumbnails) work as usual, and the photo viewer opens. A bar shows

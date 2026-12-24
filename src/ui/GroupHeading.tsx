@@ -20,8 +20,8 @@ export function cardInMiddle(row: HTMLElement): HTMLElement | undefined {
 }
 
 /** On a phone, the group whose card or stop is in the middle of the row, if it is expanded. */
-function namedInRow(row: HTMLElement): GroupId[] {
-  const card = cardInMiddle(row);
+function namedInRow(row: HTMLElement, middle?: HTMLElement): GroupId[] {
+  const card = middle ?? cardInMiddle(row);
   const id = card?.closest<HTMLElement>("[data-stops]")?.dataset.stops ?? card?.dataset.groupId;
   return id !== undefined && row.querySelector(`[data-stops="${id}"]`) ? [id as GroupId] : [];
 }
@@ -44,17 +44,19 @@ function namedInList(list: HTMLElement): GroupId[] {
  * The groups to name now. Read from where the cards are: after each render, since expanding and
  * editing move them, and by `update`, which the timeline calls as it scrolls.
  */
-export function useNamedGroups(timeline: RefObject<HTMLElement | null>, list: boolean): { named: ReadonlySet<GroupId>; update: () => void } {
+export function useNamedGroups(timeline: RefObject<HTMLElement | null>, list: boolean): { named: ReadonlySet<GroupId>; update: (middle?: HTMLElement) => void } {
   const [named, setNamed] = useState<ReadonlySet<GroupId>>(new Set());
-  const update = useCallback(() => {
+  // `middle` is the card in the middle of a phone's row, when the caller has just found it.
+  const update = useCallback((middle?: HTMLElement) => {
     const el = timeline.current;
-    const next = !el ? [] : list ? namedInList(el) : namedInRow(el);
+    const next = !el ? [] : list ? namedInList(el) : namedInRow(el, middle);
     setNamed((was) => (was.size === next.length && next.every((id) => was.has(id)) ? was : new Set(next)));
   }, [timeline, list]);
-  useLayoutEffect(update);
+  useLayoutEffect(() => { update(); });
   useEffect(() => {
-    window.addEventListener("resize", update);
-    return () => { window.removeEventListener("resize", update); };
+    const onResize = () => { update(); };
+    window.addEventListener("resize", onResize);
+    return () => { window.removeEventListener("resize", onResize); };
   }, [update]);
   return { named, update };
 }

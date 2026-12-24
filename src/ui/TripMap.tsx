@@ -136,6 +136,12 @@ const nearCentre = (map: MapLibre, lng: number) => lng + 360 * Math.round((map.g
  * Whether `spot` is on screen, clear of the insets, which already leave room for its pin. A pixel
  * of slack, since fitting places puts the outermost right on the insets' edge.
  */
+/** Whether the map's area has a size other than the one the map last drew at. */
+function sizeChanged(map: MapLibre, el: HTMLElement): boolean {
+  const canvas = map.getCanvas();
+  return canvas.clientWidth !== el.clientWidth || canvas.clientHeight !== el.clientHeight;
+}
+
 function inView(map: MapLibre, el: HTMLElement, spot: Spot, i: Insets): boolean {
   const p = map.project([nearCentre(map, spot[0]), spot[1]]);
   return p.x >= i.left - 1 && p.x <= el.clientWidth - i.right + 1 && p.y >= i.top - 1 && p.y <= el.clientHeight - i.bottom + 1;
@@ -549,9 +555,13 @@ function LibreMap({ pins, segments, current, follow, currentPlace, compact, onSe
     // Opening a log can have just resized the map, before MapLibre noticed. A map still showing
     // every place is refitted to its new size first, as any resize would; one moved since stays
     // put, so a far place is reached by the pan below rather than a jump.
-    measuring.current = true;
-    map.resize();
-    measuring.current = false;
+    // Only when its size did change: a resize redraws the whole map, which while the row of
+    // cards scrolls would happen at every card it passes.
+    if (sizeChanged(map, el)) {
+      measuring.current = true;
+      map.resize();
+      measuring.current = false;
+    }
     const padding = readInsets(el);
     if (framing.current === "all") fitPlaces(map, spots.values(), padding);
     if (inView(map, el, spot, padding)) {
