@@ -462,7 +462,11 @@ prototype).
   ([timeline.md](timeline.md), "Opening a group"): its first stop becomes current, unless one
   already is, the timeline scrolls to the group's card, and the map frames its stops' places,
   clear of what overlaps the map, so its stops and its outline show: the frame goes no closer
-  than street level, where a group always shows its stops. The group's card is scrolled to and
+  than street level, where a group always shows its stops. A group opened from its marker shows
+  its stops while it is open, however close together they are on screen, and shows as one marker
+  again once the user goes to a log outside it or zooms out (the user's decision, December 2026):
+  on a phone the map strip above the sheet is about a third of the screen, too short on a short
+  phone to frame the outline at a zoom where the stops spread apart. The group's card is scrolled to and
   stays collapsed; its first stop is current without the group being expanded. It opens no pin
   card. This is the one time the map zooms in for a tap: the user asked to see inside. While a
   stop's edit form is open or logs are being chosen, selecting the marker does nothing, as a tap on
