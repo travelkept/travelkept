@@ -291,6 +291,9 @@ test("a loop around the site ticks its logs and those between, and stops drawing
   await openLassoTrip(page);
   await startChoosing(page);
   await viewDay(page, 2);
+  // The site well up the map, so the gate stays in view, clear of the bar, however many lines the
+  // bar has after the loop.
+  await dragMap(page, 0, -100);
   const gateBefore = await settledCentre(placePin(page, places.gate));
   await startDrawing(page);
   await drawAround(page, site);
