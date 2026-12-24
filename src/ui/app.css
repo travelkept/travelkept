@@ -859,6 +859,7 @@ textarea.find-box[readonly] { font-family: ui-monospace, monospace; background: 
   /* A narrow card would clip the group's menu, so it floats just above the row instead, over the
      notes that float there too. */
   .trip:is(.cards-medium, .cards-small) .group-card .add-menu.group-menu-items { position: fixed; z-index: 7; left: 50%; right: auto; bottom: calc(var(--strip-height, 240px) + 28px); transform: translateX(-50%); }
+}
 
 /* Drawing around places (spec/features/timeline.md, "Drawing around places"). */
 .merge-line { display: flex; align-items: center; gap: 8px; }
