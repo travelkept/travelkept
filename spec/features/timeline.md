@@ -826,7 +826,14 @@ joined stay.
 The map shows where the current log happened:
 
 - On a phone the timeline is a row under the map with one card in full view, so scrolling
-  chooses: the current log is the card nearest the middle of the row.
+  chooses: the current log is the card nearest the middle of the row. The row glides freely
+  under the finger (the user's report, December 2026: on Android the row felt stuck, stopping
+  each time with a card in the middle, where other apps' rows glide). It never snaps to a card:
+  a fling keeps its momentum and stops wherever it stops, and nothing scrolls the row after the
+  user's own scroll ends. The current log changes as cards pass the middle, without moving the
+  row; the map follows the current log once the row stops, not on every card that passes.
+  Scrolls the app makes itself (a marker tapped, a row of the to-do list, an import's frame, the
+  cards returning or changing size) still bring the log's card to the middle.
 - On a desktop the list sits beside the map with many entries in view, so scrolling the list does
   not change the current log. Clicking a card makes it current. The first log is current when
   the trip opens.
