@@ -34,6 +34,12 @@ import { useFileDrop } from "./use-file-drop";
 /** How long the map stays still before the phone's "+" comes back. */
 const HAND_MOVE_SETTLE_MS = 600;
 
+/**
+ * How long without a scroll event before the phone's row counts as stopped. Timed rather than
+ * `scrollend`, which not every phone's browser has, and which also comes between a wheel's turns.
+ */
+const ROW_STILL_MS = 150;
+
 /** What can be open under a card: a layer, or "Add a place", which is no layer yet. */
 type Held = Layer | "add";
 
@@ -343,6 +349,20 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
   // when that scroll ends or the user scrolls by hand.
   const holding = useRef(false);
   const release = () => { holding.current = false; };
+  // Whether the user's own scroll of the row is still going: the map follows the current log only
+  // once the row stops, not at every card that passes (spec/features/timeline.md, "Following the map").
+  const [rowMoving, setRowMoving] = useState(false);
+  const rowStill = useRef<number | undefined>(undefined);
+  // Anything the app chooses itself is followed at once, also while the row still glides.
+  const settle = useCallback(() => {
+    window.clearTimeout(rowStill.current);
+    setRowMoving(false);
+  }, []);
+  const hold = useCallback(() => {
+    holding.current = true;
+    settle();
+  }, [settle]);
+  useEffect(() => () => { window.clearTimeout(rowStill.current); }, []);
 
   const [preview, setPreview] = useState<Preview | undefined>();
   const mapView = useRef<MapView | undefined>(undefined);
@@ -540,13 +560,13 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
     // Held at once, not only once the scroll starts: a scroll of the row already on its way, as
     // when an import has just added cards, would otherwise make the card it reaches current
     // instead.
-    holding.current = true;
+    hold();
     setCurrentId(id);
     setChosenOnMap(false);
     setOpenId(undefined);
     setOpenGroupId(undefined);
     setScrollTo(id);
-  }, []);
+  }, [hold]);
 
   /** A log's card, or the card of the collapsed group standing for it. */
   const elementFor = useCallback((id: LogId): HTMLElement | null | undefined => {
@@ -620,6 +640,11 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
   const heldAtScroll = useRef(false);
   const onScroll = () => {
     heldAtScroll.current = holding.current;
+    if (!holding.current && !isList) {
+      window.clearTimeout(rowStill.current);
+      setRowMoving(true);
+      rowStill.current = window.setTimeout(settle, ROW_STILL_MS);
+    }
     if (scrollFrame.current !== undefined) return;
     scrollFrame.current = requestAnimationFrame(() => {
       scrollFrame.current = undefined;
@@ -652,7 +677,7 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
   const showFromMap = (id: LogId) => {
     // The log being edited stays current (spec/features/timeline.md, "Editing a log").
     if (editingNow.current) return;
-    holding.current = true;
+    hold();
     setScrollTo(id);
     setCurrentId(id);
     setChosenOnMap(true);
@@ -673,9 +698,10 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
   // Stable, so a desktop card re-renders only when its own log or its being current changes.
   const select = useCallback((id: LogId) => {
     if (editingNow.current) return;
+    settle();
     setCurrentId(id);
     setChosenOnMap(false);
-  }, []);
+  }, [settle]);
   const openCard = useCallback((id: LogId) => {
     setOpenId(id);
     select(id);
@@ -776,11 +802,11 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
       return;
     }
     setScrollTo(undefined);
-    holding.current = true;
+    hold();
     strip.current
       ?.querySelector(`[data-log-id="${scrollTo}"]`)
       ?.scrollIntoView(isList ? { behavior: "smooth", block: "center" } : { behavior: "smooth", inline: "center", block: "nearest" });
-  }, [scrollTo, isList, hiddenIn, expand]);
+  }, [scrollTo, isList, hiddenIn, expand, hold]);
 
   // The first log is current when the trip gains its first, as when a trip is opened with logs.
   const firstId = cards[0]?.entry.log.id;
@@ -830,9 +856,9 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
     const returned = stripShown && !stripWas.current;
     stripWas.current = stripShown;
     if (!returned) return;
-    holding.current = true;
+    hold();
     if (currentId !== undefined) elementFor(currentId)?.scrollIntoView(isList ? { behavior: "instant", block: "center" } : { behavior: "instant", inline: "center", block: "nearest" });
-  }, [stripShown, currentId, isList, elementFor]);
+  }, [stripShown, currentId, isList, elementFor, hold]);
 
   // A new size moves every card: the current one is put back in the middle of the row, held as a
   // pin's selection is so that no other card passing becomes current (spec/features/timeline.md,
@@ -842,9 +868,9 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
     if (sizeWas.current === cardSize) return;
     sizeWas.current = cardSize;
     if (isList || currentId === undefined) return;
-    holding.current = true;
+    hold();
     elementFor(currentId)?.scrollIntoView({ behavior: "instant", inline: "center", block: "nearest" });
-  }, [cardSize, currentId, isList, elementFor]);
+  }, [cardSize, currentId, isList, elementFor, hold]);
 
   // A drop is ignored while a dialog of the screen's own is open, as well as when the caller says so.
   const dragging = useFileDrop(viewing === undefined && runViewing === undefined && !grouping && renaming === undefined ? add?.onDrop : undefined);
@@ -1097,7 +1123,7 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
     setGroupRequested(false);
     // The row shrinks as the stops give way to the card: the scroll that makes is no choice of the
     // user's, so it does not change the current log.
-    holding.current = true;
+    hold();
     merge.end();
     const stops = toGroup.stops.map((s) => s.id);
     if (currentId === undefined || !stops.includes(currentId)) setCurrentId(stops[0]);
@@ -1109,10 +1135,10 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
     const card = strip.current?.querySelector<HTMLElement>(`[data-group-id="${cardToShow}"]`);
     if (!card) return;
     setCardToShow(undefined);
-    holding.current = true;
+    hold();
     card.scrollIntoView(isList ? { behavior: "instant", block: "center" } : { behavior: "instant", inline: "center", block: "nearest" });
     card.focus({ preventScroll: true });
-  }, [cardToShow, sections, isList]);
+  }, [cardToShow, sections, isList, hold]);
   const removeStops = async (from: GroupStops) => {
     if (!merge || !groups || !chosenIds) return;
     const removed = from.stops.filter((s) => chosenIds.includes(s.id));
@@ -1176,7 +1202,7 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
   };
   /** The heading's chevron goes with the name, so the card takes the view and the focus. */
   const collapseFromHeading = (id: GroupId) => {
-    holding.current = true;
+    hold();
     collapse(id);
     setCardToShow(id);
   };
@@ -1267,6 +1293,7 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
         segments={segments}
         current={(open ?? current)?.entry.log}
         follow={!chosenOnMap}
+        wait={rowMoving}
         compact={(open !== undefined || openedGroup !== undefined) && !prompt}
         onSelect={showPlace}
         onChooseVisit={showFromMap}

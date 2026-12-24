@@ -52,6 +52,8 @@ interface MapProps {
   current: Log | undefined;
   /** The current log was made current from the timeline, so the map flies to it; from a pin, it stays. */
   follow: boolean;
+  /** The phone's row is still scrolling: the map follows once it stops. Pins mark the current log meanwhile. */
+  wait: boolean;
   /** A log is open, so the map is smaller. */
   compact: boolean;
   onSelect: (id: PlaceId) => void;
@@ -94,7 +96,7 @@ interface MapProps {
 }
 
 /** The trip's map: drawn with MapLibre, or the plain drawing where the browser cannot. */
-export function TripMap({ pins, cardSize, segments, current, follow, compact, onSelect, onChooseVisit, preview, onView, onAddHere, picking, onDrawn, empty, onHandMove, rename, frame, card, onCard }: MapProps) {
+export function TripMap({ pins, cardSize, segments, current, follow, wait, compact, onSelect, onChooseVisit, preview, onView, onAddHere, picking, onDrawn, empty, onHandMove, rename, frame, card, onCard }: MapProps) {
   const setup = useContext(MapContext);
   if (!setup) throw new Error("TripMap is used outside a MapContext");
   // A log whose place is not among the pins, such as one pointing at a deleted place, has none.
@@ -107,6 +109,7 @@ export function TripMap({ pins, cardSize, segments, current, follow, compact, on
         segments={segments}
         current={current}
         follow={follow}
+        wait={wait}
         currentPlace={currentPlace}
         compact={compact}
         onSelect={onSelect}
@@ -212,7 +215,7 @@ function arrowImage(): ImageData | undefined {
  * The map drawn with MapLibre from the base map (spec/features/map.md). Pins are the same buttons
  * as the plain drawing, placed as MapLibre markers; the lines are a layer of the map's own.
  */
-function LibreMap({ pins, cardSize, segments, current, follow, currentPlace, compact, onSelect, onChooseVisit, preview, onView, onAddHere, picking, onDrawn, empty, onHandMove, rename, frame, card, onCard, setup }: MapProps & {
+function LibreMap({ pins, cardSize, segments, current, follow, wait, currentPlace, compact, onSelect, onChooseVisit, preview, onView, onAddHere, picking, onDrawn, empty, onHandMove, rename, frame, card, onCard, setup }: MapProps & {
   currentPlace: PlaceId | undefined;
   setup: MapEnv;
 }) {
@@ -564,7 +567,7 @@ function LibreMap({ pins, cardSize, segments, current, follow, currentPlace, com
   const shownLog = useRef(current?.id);
   useEffect(() => {
     const el = area.current;
-    if (!map || !el || current?.id === shownLog.current) return;
+    if (!map || !el || wait || current?.id === shownLog.current) return;
     shownLog.current = current?.id;
     setArrived(undefined);
     // A log outside a held frame is what the map is for now, not the frame.
@@ -605,7 +608,7 @@ function LibreMap({ pins, cardSize, segments, current, follow, currentPlace, com
       flying.current = false;
       arrive();
     });
-  }, [map, current, currentPlace, spots, follow]);
+  }, [map, current, currentPlace, spots, follow, wait]);
 
   const pinById = new Map(pins.map((p) => [p.place.id, p]));
   const cardPin = card ? pinById.get(card) : undefined;
