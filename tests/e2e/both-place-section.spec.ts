@@ -39,12 +39,18 @@ test("a named place shows its name with Rename and Move beside it", async ({ pag
   await expect(renameButton(field)).toBeVisible();
   await expect(placeButton(field)).toHaveText("Move");
 
-  // Beside the name, Rename then Move, on its line.
-  const [n, r, m] = [await rectOf(name), await rectOf(renameButton(field)), await rectOf(placeButton(field))];
-  expect(r.y < n.y + n.height && n.y < r.y + r.height, "Rename beside the name").toBe(true);
-  expect(m.y < n.y + n.height && n.y < m.y + m.height, "Move beside the name").toBe(true);
-  expect(r.x, "Rename after the name").toBeGreaterThanOrEqual(n.x + n.width - 0.5);
-  expect(m.x, "Move after Rename").toBeGreaterThanOrEqual(r.x + r.width - 0.5);
+  // Beside the name, Rename then Move, on its line, once the form has settled: read once, the
+  // boxes can be taken mid-layout while the form opens.
+  const layout = async () => {
+    const [n, r, m] = [await rectOf(name), await rectOf(renameButton(field)), await rectOf(placeButton(field))];
+    return {
+      renameBeside: r.y < n.y + n.height && n.y < r.y + r.height,
+      moveBeside: m.y < n.y + n.height && n.y < m.y + m.height,
+      renameAfterName: r.x >= n.x + n.width - 0.5,
+      moveAfterRename: m.x >= r.x + r.width - 0.5,
+    };
+  };
+  await expect.poll(layout, { message: "Rename then Move beside the name" }).toEqual({ renameBeside: true, moveBeside: true, renameAfterName: true, moveAfterRename: true });
 
   await field.scrollIntoViewIfNeeded();
   await shot(page, "place-section-named.png");
