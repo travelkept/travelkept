@@ -6,8 +6,8 @@ import { descriptionField, openEdit } from "./edit-helpers";
 import { beijingTrip, groupCard, hideStops, moreButton, openGroupTrip, palaceGroup, renameGroup, showStops } from "./group-helpers";
 import { addControl } from "./import-helpers";
 import { openLongTrip } from "./long-trip-helpers";
-import { dragMap, mapArea, pin, settledCentre } from "./map-helpers";
-import { allCheckboxes, beijingTrip as beijingMerges, checkbox, mergeButton, mergeTrip, menuItem, openMergeTrip, shot, startMerging, tick, tripMenu } from "./merge-helpers";
+import { centre, dragMap, expectInView, mapArea, pin, settledCentre } from "./map-helpers";
+import { allCheckboxes, bar, beijingTrip as beijingMerges, checkbox, mergeButton, mergeTrip, menuItem, openMergeTrip, shot, startMerging, tick, tripMenu } from "./merge-helpers";
 
 // The size of the phone's cards (spec/features/timeline.md, "Layout", "On a phone", "Card size";
 // "A group in the timeline", "Its card"; spec/features/map.md, "Map and timeline together").
@@ -275,6 +275,28 @@ test("the current log stays current and its card stays in the middle of the row 
   expect(seen.filter((name) => name !== "Stop 20"), "no other place was made current").toEqual([]);
 });
 
+// map.md: "When the map's space changes (...) the current log's place stays in view."
+test("a current place low on the map stays in view above the cards when they grow", async ({ page }) => {
+  await openLongTrip(page);
+  // Flown to the log first: after a size change only a finger, a wheel or a key moves the current log.
+  await toMiddle(page, "l20");
+  const marker = pin(page, "Stop 20");
+  await expect(marker).toHaveAttribute("aria-current", "location");
+  await chooseSize(page, "Small");
+  await expectSize(logById(page, "l20"), "Small");
+  // Pulled down to just above the small cards, where large ones would cover it.
+  const flown = await settledCentre(marker);
+  await dragMap(page, 0, (await box(row(page))).y - 30 - flown.y);
+  const low = await settledCentre(marker);
+
+  await chooseSize(page, "Large");
+  await expectSize(logById(page, "l20"), "Large");
+  expect(low.y, "the place was where the large cards now are").toBeGreaterThan((await box(row(page))).y);
+  await settledCentre(marker);
+  await expectInView(page, "Stop 20");
+  expect((await centre(marker)).y, "above the cards").toBeLessThan((await box(row(page))).y);
+});
+
 // ---- It changes nothing in the trip
 
 /** Every file in the browser's file storage, by path, as base64, read straight from it. */
@@ -360,6 +382,40 @@ test("a size can be chosen while a log's edit form is open, and the form keeps w
   await expect(descriptionField(form)).toHaveValue("Worth keeping");
 });
 
+test("the bar while choosing stays just above the cards at every size", async ({ page }) => {
+  await openMergeTrip(page, beijingMerges);
+  await startMerging(page);
+  await tripMenu(page).click();
+  for (const size of ["Large", "Medium", "Small"] as const) {
+    await sizeItem(page, size).click();
+    await expectSize(logById(page, "palace"), size);
+    await page.waitForTimeout(300);
+    const [strip, b] = [await box(row(page)), await box(bar(page))];
+    const gap = strip.y - (b.y + b.height);
+    expect(gap, `the bar just above the cards at ${size}`).toBeLessThan(40);
+    expect(gap, `the bar not under the cards at ${size}`).toBeGreaterThanOrEqual(0);
+  }
+});
+
+// "at Small and Medium the row leaves blank space before its first card and after its last, so
+// either end card can reach the middle and become current by scrolling."
+test("at Small scrolling the row to either end makes the first or last log current", async ({ page }) => {
+  await openLongTrip(page);
+  await toMiddle(page, "l20");
+  await expect(logById(page, "l20")).toHaveClass(/\bcurrent\b/);
+  await chooseSize(page, "Small");
+  await expectSize(logById(page, "l20"), "Small");
+  await row(page).hover();
+
+  await page.mouse.wheel(-100_000, 0);
+  await expect(logById(page, "l0")).toHaveClass(/\bcurrent\b/);
+  await expect(pin(page, "Stop 0")).toHaveAttribute("aria-current", "location");
+
+  await page.mouse.wheel(100_000, 0);
+  await expect(logById(page, "l39")).toHaveClass(/\bcurrent\b/);
+  await expect(pin(page, "Stop 39")).toHaveAttribute("aria-current", "location");
+});
+
 // ---- When it cannot be kept
 
 // "a choice that could not be kept still applies until the trip is closed, with the error
@@ -389,6 +445,25 @@ test("a size that could not be kept is reported, still applies, and is Medium ag
   await page.reload();
   await expect(page.getByRole("heading", { name: "Long trip" })).toBeVisible();
   await expectSize(logById(page, "l0"), "Medium");
+});
+
+// "until the trip is closed": closed by its back button, with no reload.
+test("a size that could not be kept is Medium again when the trip is closed and reopened", async ({ page }) => {
+  await openLongTrip(page);
+  await page.goto("/");
+  const openTrip = () => page.getByRole("listitem").filter({ hasText: "Long trip" }).getByText("Long trip", { exact: true }).click();
+  await openTrip();
+  await expect(logById(page, "l0")).toBeVisible();
+  await page.evaluate(() => {
+    Storage.prototype.setItem = () => { throw new DOMException("The quota has been exceeded (test)", "QuotaExceededError"); };
+  });
+  await chooseSize(page, "Small");
+  await expectSize(logById(page, "l0"), "Small");
+
+  await page.getByRole("button", { name: "Back to trips" }).click();
+  await openTrip();
+  await expectSize(logById(page, "l0"), "Medium");
+  await expectMarked(page, "Medium");
 });
 
 // ---- The demo, and what a small card keeps
@@ -470,5 +545,47 @@ test("at Small a log's card keeps its marks and counts inside it", async ({ page
     const mark = card.getByText(words).first();
     await expect(mark, `${id}: ${String(words)}`).toBeVisible();
     await expectInside(mark, card, `${id}: ${String(words)}`);
+  }
+});
+
+/** How many lines of text the element is tall, roughly: a line is about 1.2 times its font. */
+const lines = (text: Locator) => text.evaluate((el) => Math.round(el.getBoundingClientRect().height / (parseFloat(getComputedStyle(el).fontSize) * 1.2)));
+
+// "its title (on one line at Small, up to two at Medium)", a group's name as a log's title.
+test("a long title or group name takes one line at Small and two at Medium", async ({ page }) => {
+  const title = "Breakfast of soy milk and fried dough sticks in a quiet old hutong courtyard";
+  const name = "The Forbidden City and the whole of the Palace Museum grounds";
+  const trip = beijingTrip([{ ...palaceGroup, name }]);
+  await openGroupTrip(page, { ...trip, logs: trip.logs.map((l) => (l.id === "gate" ? { ...l, title } : l)) });
+  const texts = [logById(page, "gate").getByText(title), groupCard(page, name).getByText(name, { exact: true })];
+  for (const text of texts) await expect.poll(() => lines(text), { message: "at Medium" }).toBe(2);
+  await shot(page, "card-size-long-medium.png");
+
+  await chooseSize(page, "Small");
+  for (const text of texts) await expect.poll(() => lines(text), { message: "at Small" }).toBe(1);
+});
+
+test("at Small a log's card keeps its date shift inside it", async ({ page }) => {
+  await page.goto("/?demo");
+  await chooseSize(page, "Small");
+  const card = logById(page, "arrive");
+  await expectSize(card, "Small");
+  await card.scrollIntoViewIfNeeded();
+  const shift = card.getByText("Wed 21 Oct · -1");
+  await expect(shift).toBeVisible();
+  await expectInside(shift, card, "the date shift");
+});
+
+test("at Small a group's card keeps its time range and counts inside it", async ({ page }) => {
+  await openGroupTrip(page, beijingTrip([palaceGroup]));
+  await chooseSize(page, "Small");
+  const group = groupCard(page, "Forbidden City");
+  await expectSize(group, "Small", "the group's card");
+  await group.scrollIntoViewIfNeeded();
+  for (const words of ["11:18–13:27", "6 stops · 9 photos"]) {
+    const text = group.getByText(words, { exact: true });
+    await expect(text, words).toBeVisible();
+    await expectInside(text, group, words);
+    expect(await text.evaluate((el) => el.scrollWidth - el.clientWidth), `${words}: not cut short`).toBeLessThanOrEqual(0);
   }
 });

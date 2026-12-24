@@ -26,9 +26,24 @@ test("the demo's menu on a desktop offers no card size either", async ({ page })
 
 // "Desktop is unchanged": a card in the list still fills the list's width, whatever a phone chose.
 test("a desktop's cards fill the list as before", async ({ page }) => {
+  // Small is chosen at a phone's width first, so there is a choice kept that could leak.
+  const desktop = page.viewportSize() ?? { width: 1280, height: 800 };
+  await page.setViewportSize({ width: 390, height: 844 });
   await openMergeTrip(page, beijingTrip);
-  const list = await page.getByRole("region", { name: "Logs by day" }).boundingBox();
-  const card = await logById(page, "palace").boundingBox();
-  if (!list || !card) throw new Error("not on screen");
-  expect(card.width, "the card spans most of the list").toBeGreaterThan(list.width * 0.8);
+  await tripMenu(page).click();
+  await page.getByRole("button", { name: "Small", exact: true }).click();
+  await expect.poll(async () => (await logById(page, "palace").boundingBox())?.width).toBeLessThan(120);
+  await page.keyboard.press("Escape");
+
+  await page.setViewportSize(desktop);
+  const expectFullWidth = async () => {
+    await expect.poll(async () => {
+      const list = await page.getByRole("region", { name: "Logs by day" }).boundingBox();
+      const card = await logById(page, "palace").boundingBox();
+      return list && card ? card.width / list.width : 0;
+    }, { message: "the card spans most of the list" }).toBeGreaterThan(0.8);
+  };
+  await expectFullWidth();
+  await page.reload();
+  await expectFullWidth();
 });

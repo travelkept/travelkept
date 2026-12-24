@@ -836,6 +836,8 @@ textarea.find-box[readonly] { font-family: ui-monospace, monospace; background: 
   .trip:is(.cards-medium, .cards-small) .group-words .card-title { align-self: stretch; min-width: 0; font-size: 13px; }
   .trip.cards-small .group-words .card-title { font-size: 12px; }
   .trip:is(.cards-medium, .cards-small) .group-words .card-title > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* At Medium a name has two lines, as a log's title does. */
+  .trip.cards-medium .group-words .card-title > span:first-child { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
   .trip:is(.cards-medium, .cards-small) .group-words .card-title > .group-dot { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
   .trip:is(.cards-medium, .cards-small) .group-words .card-meta { font-size: 10px; }
   .trip:is(.cards-medium, .cards-small) :is(.group-chevron, .group-menu .trip-menu-button) { width: 44px; height: 44px; border-radius: 22px; }
