@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { logById, mainPhoto } from "./card-helpers";
 import { anyViewer, dayHeading, groupButton, groupDialog } from "./group-helpers";
-import { mergeButton, tripMenu } from "./merge-helpers";
+import { expectNotChoosing, mergeButton, tripMenu } from "./merge-helpers";
 import {
   drawAround, expectDrawing, expectTicked, hint, loopOnDay, openLassoTrip, places, scrollListTo, scrollTimelineBy, site, siteRun, startChoosing, startDrawing, tapCard, timelineRegion, tripHeading,
 } from "./lasso-helpers";
@@ -22,6 +22,9 @@ test("a card pressed while drawing stops drawing, then ticks", async ({ page }) 
   await expectDrawing(page, false);
   await expect(hint(page)).toHaveCount(0);
   await expectTicked(page, ["h1"]);
+  // Drawing's step of history went with it: one back ends choosing.
+  await page.goBack();
+  await expectNotChoosing(page);
 });
 
 test("a card's photo pressed while drawing stops drawing and opens the viewer, which back closes", async ({ page }) => {
@@ -37,6 +40,8 @@ test("a card's photo pressed while drawing stops drawing and opens the viewer, w
   await expectDrawing(page, false);
   await expect(mergeButton(page)).toBeVisible();
   await expectTicked(page, ["h1"]);
+  await page.goBack();
+  await expectNotChoosing(page);
 });
 
 test("Group pressed while drawing stops drawing and opens its dialog, which back closes", async ({ page }) => {
@@ -88,4 +93,16 @@ test("the trip's back button pressed while drawing leaves the trip in one press"
   await page.getByRole("button", { name: "Back to trips" }).click();
   await expect(tripHeading(page)).toHaveCount(0);
   await expect(mergeButton(page)).toHaveCount(0);
+});
+
+// "Add" waits while logs are chosen, but a press on it is still a press outside the map.
+test("Add pressed while drawing stops drawing", async ({ page }) => {
+  await openLassoTrip(page);
+  await startChoosing(page);
+  await startDrawing(page);
+  const add = await page.getByRole("button", { name: "Add to this trip" }).boundingBox();
+  if (!add) throw new Error("no Add button");
+  await page.mouse.click(add.x + add.width / 2, add.y + add.height / 2);
+  await expectDrawing(page, false);
+  await expect(mergeButton(page)).toBeVisible();
 });

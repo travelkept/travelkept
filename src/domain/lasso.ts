@@ -44,15 +44,17 @@ export function loopIsTooSmall(loop: readonly ScreenPoint[], minSpan: number): b
 }
 
 /**
- * The run a loop ticks: from the first to the last log it caught in `order`, the logs of the day
- * being viewed in the timeline's order, with those between that it did not catch.
+ * The run a loop ticks: of the logs of the day being viewed, from the first it caught to the last,
+ * with those between that it did not catch. `logs` is the timeline's, in order; `inside` are those
+ * whose place's point is inside the loop, of any day.
  */
-export function lassoRun(order: readonly LogId[], caught: ReadonlySet<LogId>): { ticked: LogId[]; between: LogId[] } {
-  const first = order.findIndex((id) => caught.has(id));
+export function lassoRun(logs: readonly { id: LogId; day: number }[], day: number, inside: ReadonlySet<LogId>): { ticked: LogId[]; between: LogId[] } {
+  const order = logs.filter((l) => l.day === day).map((l) => l.id);
+  const first = order.findIndex((id) => inside.has(id));
   if (first < 0) return { ticked: [], between: [] };
-  const last = order.findLastIndex((id) => caught.has(id));
+  const last = order.findLastIndex((id) => inside.has(id));
   const ticked = order.slice(first, last + 1);
-  return { ticked, between: ticked.filter((id) => !caught.has(id)) };
+  return { ticked, between: ticked.filter((id) => !inside.has(id)) };
 }
 
 /**

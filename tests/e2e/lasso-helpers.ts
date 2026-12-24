@@ -206,8 +206,13 @@ export const tripHeading = (page: Page) => page.getByRole("heading", { name: "Be
 
 /** Whether the pin is ringed in teal: it, or the marker around it, carries `lasso-caught`. */
 const isRinged = (pin: Locator) => pin.evaluate((el) => el.classList.contains("lasso-caught") || el.closest(".lasso-caught") !== null);
+/** The ring drawn around a pin, outside its day's color. */
+const ringOf = (pin: Locator) => pin.evaluate((el) => `${getComputedStyle(el).outlineStyle} ${getComputedStyle(el).outlineColor}`);
 export async function expectRinged(page: Page, names: string[], notRinged: string[] = []): Promise<void> {
-  for (const n of names) await expect.poll(() => isRinged(placePin(page, n)), { message: `${n} is ringed in teal` }).toBe(true);
+  for (const n of names) {
+    await expect.poll(() => isRinged(placePin(page, n)), { message: `${n} is marked as ringed` }).toBe(true);
+    await expect.poll(() => ringOf(placePin(page, n)), { message: `${n} is drawn ringed in teal` }).toBe("solid rgb(13, 148, 136)");
+  }
   for (const n of notRinged) await expect.poll(() => isRinged(placePin(page, n)), { message: `${n} is not ringed` }).toBe(false);
 }
 
@@ -235,6 +240,8 @@ export const strokeOf = (el: Locator) =>
     }
     return "none";
   });
+/** The fill of a drawn line or loop, and how opaque it is. */
+export const fillOf = (el: Locator) => el.first().evaluate((e) => ({ color: getComputedStyle(e).fill, opacity: Number(getComputedStyle(e).fillOpacity) }));
 /** The color a pin is ringed in: its day's (the day of the first log at it). */
 export const ringColor = (pin: Locator) => pin.evaluate((e) => getComputedStyle(e).borderTopColor);
 

@@ -86,14 +86,15 @@ export function useLasso({ choice, chosen, cards, timeline, isList, onStart, onC
     return {
       color: dayColor(day),
       finish: (inside, loop) => {
-        const ofDay = cards.filter((c) => c.day.number === day);
-        const caught = new Set(ofDay.filter((c) => c.place && inside.has(c.place.id)).map((c) => c.entry.log.id));
-        if (caught.size === 0) {
+        const here = new Set(cards.filter((c) => c.place && inside.has(c.place.id)).map((c) => c.entry.log.id));
+        const run = lassoRun(cards.map((c) => ({ id: c.entry.log.id, day: c.day.number })), day, here);
+        if (run.ticked.length === 0) {
           setOn((was) => was && { ...was, nothing: day });
           return;
         }
-        const run = lassoRun(ofDay.map((c) => c.entry.log.id), caught);
-        choice?.take(run.ticked, { loop, day, caught, between: new Set(run.between) });
+        const between = new Set(run.between);
+        const caught = new Set(run.ticked.filter((id) => !between.has(id)));
+        choice?.take(run.ticked, { loop, day, caught, between });
         setRefused(undefined);
         stop();
         onCaught(run.ticked);

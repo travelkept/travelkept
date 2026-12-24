@@ -73,6 +73,21 @@ test("after a loop only the run's ends change, and a tap elsewhere says why it d
   await expect(inBetweenTag(page, "jingshan")).toHaveCount(0);
 });
 
+// "A log added this way has no tag, and a tagged log keeps its tag": one unticked and ticked again
+// by hand is a log added this way.
+test("a tagged log unticked and ticked again by hand has no tag", async ({ page }) => {
+  await loopTheSite(page);
+  for (const id of ["north", "gate", "hall"]) await tapCard(page, id);
+  await expectTicked(page, ["tea", "lunch", "garden"]);
+  await tapCard(page, "tea");
+  await expectTicked(page, ["lunch", "garden"]);
+  await tapCard(page, "tea");
+  await expectTicked(page, ["tea", "lunch", "garden"]);
+  await expect(inBetweenTag(page, "tea")).toHaveCount(0);
+  await expect(inBetweenTag(page, "lunch")).toBeVisible();
+  await expect(barLine(page, "3 logs · +1 in between")).toBeVisible();
+});
+
 // "A long press and a right click do as a tap."
 test("after a loop a long press or a right click does as a tap", async ({ page }) => {
   await loopTheSite(page);
@@ -113,7 +128,7 @@ test("a loop that ticks a collapsed group's stops expands the group", async ({ p
   await expectTicked(page, siteRun);
 });
 
-// "When the card just before or after is a collapsed group's card, a tap on it expands the group and ticks nothing."
+// "A tap on a collapsed group's card expands the group and ticks nothing".
 test("after a loop a tap on the collapsed group's card next to the run expands it and ticks nothing", async ({ page }) => {
   await loopTheSite(page, [evening]);
   const card = groupCard(page, evening.name);

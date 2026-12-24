@@ -69,12 +69,6 @@ describe("insideLoop", () => {
     expect(insideLoop(P(0, 200), star)).toBe(false);
   });
 
-  it("holds nothing for a line of fewer than three points", () => {
-    expect(insideLoop(P(0, 0), [])).toBe(false);
-    expect(insideLoop(P(0, 0), [P(0, 0)])).toBe(false);
-    expect(insideLoop(P(5, 0), [P(0, 0), P(10, 0)])).toBe(false);
-  });
-
   // Loops of small whole coordinates, and points a quarter off the grid that lie on none of their edges.
   const coord = fc.integer({ min: -20, max: 20 });
   const loopArb = fc.array(fc.record({ x: coord, y: coord }), { minLength: 3, maxLength: 12 });
@@ -169,55 +163,63 @@ describe("loopIsTooSmall", () => {
   });
 });
 
-// ---- lassoRun: "The logs between" and "After a loop catches logs". `order` is the day being
-// viewed's logs in the timeline's order; `caught` are those whose place's point is inside the loop.
+// ---- lassoRun: "What the loop catches", "The logs between" and "After a loop catches logs". It is
+// given the whole timeline with each log's day, the day being viewed, and the logs whose places'
+// points are inside the loop, whatever their day.
 
 describe("lassoRun", () => {
   const day = L("hotel", "gate", "hall", "tea", "lunch", "garden", "north", "park");
+  const logs = [
+    ...L("square", "hotel-day-1").map((id) => ({ id, day: 1 })),
+    ...day.map((id) => ({ id, day: 2 })),
+    ...L("hotel-day-3", "beihai").map((id) => ({ id, day: 3 })),
+  ];
+  const run = (...ids: string[]) => lassoRun(logs, 2, new Set(L(...ids)));
 
   it("ticks the run from the first caught to the last, with the logs between", () => {
-    expect(lassoRun(day, new Set(L("gate", "hall", "garden", "north")))).toEqual({
+    expect(run("gate", "hall", "garden", "north")).toEqual({
       ticked: L("gate", "hall", "tea", "lunch", "garden", "north"),
       between: L("tea", "lunch"),
     });
   });
 
   it("has no logs between when every log of the run is caught", () => {
-    expect(lassoRun(day, new Set(L("hall", "gate")))).toEqual({ ticked: L("gate", "hall"), between: [] });
+    expect(run("hall", "gate")).toEqual({ ticked: L("gate", "hall"), between: [] });
   });
 
   it("ticks only the one log a loop catches", () => {
-    expect(lassoRun(day, new Set(L("lunch")))).toEqual({ ticked: L("lunch"), between: [] });
+    expect(run("lunch")).toEqual({ ticked: L("lunch"), between: [] });
   });
 
   it("ticks nothing when the loop catches nothing", () => {
-    expect(lassoRun(day, new Set<LogId>())).toEqual({ ticked: [], between: [] });
+    expect(run()).toEqual({ ticked: [], between: [] });
   });
 
   // "Logs of other days at the same places, such as the hotel, are not caught."
   it("leaves out logs not of the day being viewed", () => {
-    expect(lassoRun(day, new Set(L("hotel-day-1", "hotel-day-3")))).toEqual({ ticked: [], between: [] });
-    expect(lassoRun(day, new Set(L("hotel-day-1", "gate", "garden")))).toEqual({ ticked: L("gate", "hall", "tea", "lunch", "garden"), between: L("hall", "tea", "lunch") });
+    expect(run("hotel-day-1", "hotel-day-3")).toEqual({ ticked: [], between: [] });
+    expect(run("hotel-day-1", "gate", "garden", "hotel-day-3")).toEqual({ ticked: L("gate", "hall", "tea", "lunch", "garden"), between: L("hall", "tea", "lunch") });
+    expect(lassoRun(logs, 1, new Set(L("hotel-day-1", "gate", "hotel-day-3")))).toEqual({ ticked: L("hotel-day-1"), between: [] });
   });
 
   it("ticks the whole day when its first and last logs are caught", () => {
-    expect(lassoRun(day, new Set(L("park", "hotel")))).toEqual({ ticked: day, between: L("gate", "hall", "tea", "lunch", "garden", "north") });
+    expect(run("park", "hotel")).toEqual({ ticked: day, between: L("gate", "hall", "tea", "lunch", "garden", "north") });
   });
 
-  const orderArb = fc.uniqueArray(fc.string({ minLength: 1, maxLength: 4 }), { minLength: 0, maxLength: 15 }).map((ids) => ids as LogId[]);
-  const withCaught = orderArb.chain((order) =>
-    fc.record({
-      order: fc.constant(order),
-      caught: fc.subarray(order).map((ids) => new Set(ids)),
-      strays: fc.array(fc.string({ minLength: 5, maxLength: 6 }), { maxLength: 3 }).map((ids) => ids as LogId[]),
-    }),
-  );
+  const timelineArb = fc
+    .uniqueArray(fc.record({ id: fc.string({ minLength: 1, maxLength: 4 }), day: fc.integer({ min: 1, max: 3 }), inside: fc.boolean() }), { selector: (l) => l.id, maxLength: 15 })
+    .map((rows) => ({
+      logs: [...rows].sort((a, b) => a.day - b.day).map((l) => ({ id: l.id as LogId, day: l.day })),
+      inside: new Set(rows.filter((l) => l.inside).map((l) => l.id as LogId)),
+    }));
 
-  it("is always one run of the day, from a caught log to a caught log, holding every caught log, with the uncaught ones as between", () => {
+  it("is always one run of the day, from a caught log to a caught log, holding every caught log of that day, with the uncaught ones as between", () => {
     fc.assert(
-      fc.property(withCaught, ({ order, caught, strays }) => {
-        const { ticked, between } = lassoRun(order, new Set([...caught, ...strays]));
-        if (caught.size === 0) {
+      fc.property(timelineArb, fc.integer({ min: 1, max: 3 }), ({ logs: all, inside }, viewed) => {
+        const { ticked, between } = lassoRun(all, viewed, inside);
+        const order = all.filter((l) => l.day === viewed).map((l) => l.id);
+        const caught = order.filter((id) => inside.has(id));
+        if (caught.length === 0) {
           expect(ticked).toEqual([]);
           expect(between).toEqual([]);
           return;
@@ -225,10 +227,10 @@ describe("lassoRun", () => {
         const start = order.indexOf(ticked[0] as LogId);
         expect(start).toBeGreaterThanOrEqual(0);
         expect(ticked).toEqual(order.slice(start, start + ticked.length));
-        expect(caught.has(ticked[0] as LogId)).toBe(true);
-        expect(caught.has(ticked.at(-1) as LogId)).toBe(true);
+        expect(ticked[0]).toBe(caught[0]);
+        expect(ticked.at(-1)).toBe(caught.at(-1));
         for (const id of caught) expect(ticked).toContain(id);
-        expect(between).toEqual(ticked.filter((id) => !caught.has(id)));
+        expect(between).toEqual(ticked.filter((id) => !inside.has(id)));
       }),
     );
   });

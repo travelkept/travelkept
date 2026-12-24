@@ -1,10 +1,10 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
 import { logById, storeTrip } from "./card-helpers";
 import { todoButton } from "./edit-helpers";
 import { apart, centre, dragMap, mapArea, pinCard, settledCentre } from "./map-helpers";
-import { barCancel, chooseTwoOrMore, mergeButton, reason, shot, tripMenu } from "./merge-helpers";
+import { bar, barCancel, chooseTwoOrMore, expectNotChoosing, mergeButton, reason, shot, tripMenu } from "./merge-helpers";
 import {
-  barLine, circleAt, currentPin, doneButton, drawAround, drawButton, drawHint, drawnLine, expectDrawing, expectFirstInView, expectGone, expectRinged, expectTicked, hint,
+  barLine, circleAt, currentPin, doneButton, drawAround, drawButton, drawHint, drawnLine, expectDrawing, fillOf, expectFirstInView, expectGone, expectRinged, expectTicked, hint,
   inBetweenTag, keptLoop, lassoTrip, loopAround, loopOnDay, onPhone, openLassoTrip, placePin, places, quietSpot, ringColor, site, siteBetween, siteRun, startChoosing,
   startDrawing, stroke, strokeOf, tapAt, tapCard, timelineRegion, tripHeading, viewDay,
 } from "./lasso-helpers";
@@ -25,6 +25,14 @@ test.use({ timezoneId: "Asia/Shanghai" });
 /** Two screen points within a pixel and a half of each other. */
 function expectNear(got: { x: number; y: number }, want: { x: number; y: number }, message: string): void {
   expect(Math.hypot(got.x - want.x, got.y - want.y), message).toBeLessThan(1.5);
+}
+
+/** "with a light fill of that color inside". */
+async function expectLightFill(el: Locator, color: string): Promise<void> {
+  const fill = await fillOf(el);
+  expect(fill.color).toBe(color);
+  expect(fill.opacity).toBeGreaterThan(0);
+  expect(fill.opacity).toBeLessThan(0.5);
 }
 
 // ---- "Draw"
@@ -91,6 +99,20 @@ test("pressing Draw shows it pressed and gives the map the room", async ({ page 
       }, { message: "the attribution sits just above the bar" })
       .toBe(true);
   } else {
+    // "what floats over the map goes, except 'Draw', the map's attribution and any notice", and
+    // Done; the pins are the map's own.
+    const floating = await mapArea(page).evaluate((map) => {
+      const m = map.getBoundingClientRect();
+      return [...document.querySelectorAll<HTMLElement>("button, a[href], input, select")]
+        .filter((el) => {
+          const r = el.getBoundingClientRect();
+          const x = r.left + r.width / 2, y = r.top + r.height / 2;
+          return r.width > 0 && getComputedStyle(el).visibility !== "hidden" && x > m.left && x < m.right && y > m.top && y < m.bottom
+            && !el.closest(".marker, .maplibregl-ctrl-attrib");
+        })
+        .map((el) => el.getAttribute("aria-label") ?? el.textContent);
+    });
+    expect(floating.sort()).toEqual(["Done", "Draw"]);
     await expect(tripHeading(page)).toBeVisible();
     await expect(tripMenu(page)).toBeVisible();
     await expect(timelineRegion(page)).toBeVisible();
@@ -130,8 +152,66 @@ for (const way of ["Done", "Draw", "Escape", "back"] as const) {
     await expect(mergeButton(page)).toBeVisible();
     await expect(logById(page, "h1").getByRole("checkbox")).toBeChecked();
     await expect(keptLoop(page)).toHaveCount(0);
+    // Drawing's step of history went with it: one back ends choosing.
+    if (way === "Done" || way === "Draw") {
+      await page.goBack();
+      await expectNotChoosing(page);
+    }
   });
 }
+
+// "While choosing logs, the map shows a round 'Draw' button with a lasso icon, at its bottom
+// right, on a phone just above the bar."
+test("Draw sits at the map's bottom right, on a phone just above the bar", async ({ page }) => {
+  await openLassoTrip(page);
+  await startChoosing(page);
+  const expectPlaced = async (above: () => Locator) => {
+    await expect
+      .poll(async () => {
+        const [map, draw] = [await mapArea(page).boundingBox(), await drawButton(page).boundingBox()];
+        if (!map || !draw) return "not rendered";
+        const right = map.x + map.width - (draw.x + draw.width);
+        if (right < 0 || right > 24) return `${String(right)}px from the right`;
+        // On a desktop the attribution lies under it.
+        const floor = onPhone() ? (await above().boundingBox())?.y : map.y + map.height;
+        const gap = (floor ?? 0) - (draw.y + draw.height);
+        return gap >= 0 && gap <= (onPhone() ? 24 : 56) ? "in place" : `${String(gap)}px above`;
+      })
+      .toBe("in place");
+  };
+  await expectPlaced(() => bar(page));
+  await startDrawing(page);
+  await expectPlaced(() => hint(page).locator(".."));
+});
+
+// "While drawing, the map does not pan or zoom and its markers do not respond": to keys either.
+test("while drawing the map's keys do nothing, and Enter on a pin opens no card", async ({ page }) => {
+  await openLassoTrip(page);
+  await startChoosing(page);
+  await viewDay(page, 2);
+  await startDrawing(page);
+  const gateAt = await settledCentre(placePin(page, places.gate));
+  const spread = await apart(page, places.gate, places.north);
+  const canvas = mapArea(page).locator(".maplibregl-canvas");
+  await canvas.focus();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("+");
+  await page.waitForTimeout(800);
+  expectNear(await centre(placePin(page, places.gate)), gateAt, "a key does not pan the map");
+  expect(await apart(page, places.gate, places.north), "nor zoom it").toBeCloseTo(spread, 0);
+
+  await placePin(page, places.snacks).focus();
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(400);
+  await expect(pinCard(page, places.snacks)).toHaveCount(0);
+  await expectDrawing(page, true);
+
+  // Once drawing stops the keys work again.
+  await doneButton(page).click();
+  await canvas.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(async () => (await centre(placePin(page, places.gate))).x).toBeLessThan(gateAt.x - 20);
+});
 
 // "Pressing it starts drawing and closes an open pin's card" (map.md: "anything else that opens
 // over the trip (choosing logs, drawing around places, ...) closes it as it opens").
@@ -194,12 +274,14 @@ test("the line is drawn in the color of the day being viewed, and so is the loop
   await expect(drawnLine(page)).toHaveCount(1);
   await expect(drawnLine(page)).toBeVisible();
   expect(await strokeOf(drawnLine(page))).toBe(day2Color);
+  await expectLightFill(drawnLine(page), day2Color);
   await shot(page, "lasso-line.png");
   await letGo();
 
   await expect(drawnLine(page)).toHaveCount(0);
   await expect(keptLoop(page)).toHaveCount(1);
   expect(await strokeOf(keptLoop(page))).toBe(day2Color);
+  await expectLightFill(keptLoop(page), day2Color);
 });
 
 // ---- What a loop catches

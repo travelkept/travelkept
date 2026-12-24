@@ -820,6 +820,10 @@ textarea.find-box[readonly] { font-family: ui-monospace, monospace; background: 
 @media (min-width: 900px) {
   .lasso-float { grid-area: map; z-index: 3; justify-self: center; align-self: start; margin-top: 16px; }
   .lasso-button { bottom: 40px; }
+  /* A press on a button that waits, such as "Add" while choosing, is still a press outside the map,
+     which stops drawing. A disabled button gives no click, so it lets the press through to the bar
+     it is in. */
+  .trip.drawing .trip-bar button:disabled, .trip.drawing .merge-bar button:disabled { pointer-events: none; }
   /* Under the day's heading, which stays in view, and under a group's line where there is one. */
   .strip.loop-pinned .log-card { scroll-margin-top: 48px; }
   .strip.loop-pinned .group-stops .log-card { scroll-margin-top: 80px; }

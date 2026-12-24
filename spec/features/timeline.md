@@ -518,7 +518,7 @@ prototype, after the Forbidden City on Day 5 of a trip to Beijing became fifteen
   ("Layout"): when it stops any other way, its step goes, so after a loop that caught logs one
   back ends choosing.
 - **Letting go** closes the loop, joining its end to its start. A tap, or a line too short to
-  enclose anything (a scribble smaller than about a finger's width across), is ignored and
+  enclose anything (a scribble smaller than about a finger's width across, or a swipe with almost nothing across it), is ignored and
   drawing goes on. A line not yet let go when drawing stops (Escape, back, the width crossing) is
   dropped.
 - **What the loop catches.** Every log of the day being viewed whose place's point is inside the
