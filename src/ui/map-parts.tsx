@@ -38,7 +38,17 @@ export interface Insets {
 /** The map's insets, from the stylesheet, which knows what overlaps the map at each size. */
 export function readInsets(el: Element): Insets {
   const style = getComputedStyle(el);
-  const px = (name: string) => parseFloat(style.getPropertyValue(name)) || 0;
+  const px = (name: string) => {
+    const value = style.getPropertyValue(name).trim();
+    if (value === "" || /^-?[\d.]+(px)?$/.test(value)) return parseFloat(value) || 0;
+    // A calculation, such as one that adds the bar's measured height, is measured as a height.
+    const probe = document.createElement("div");
+    Object.assign(probe.style, { position: "absolute", visibility: "hidden", height: value });
+    el.appendChild(probe);
+    const height = probe.offsetHeight;
+    probe.remove();
+    return height;
+  };
   return { top: px("--fit-top"), right: px("--fit-side"), bottom: px("--fit-bottom"), left: px("--fit-side") };
 }
 

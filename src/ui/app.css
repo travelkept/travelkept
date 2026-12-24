@@ -828,8 +828,9 @@ textarea.find-box[readonly] { font-family: ui-monospace, monospace; background: 
   /* What the map keeps clear of follows the cards' top. */
   .trip.cards-medium .map:not(.compact) { --fit-bottom: 260px; }
   .trip.cards-small .map:not(.compact) { --fit-bottom: 225px; }
-  /* While logs are chosen their bar floats over the map just above the cards: places stay clear of it. */
-  .trip:is(.cards-medium, .cards-small):has(> .merge-bar) .map:not(.compact) { --fit-bottom: 330px; }
+  /* While logs are chosen their bar floats over the map just above the cards: places stay clear of
+     it, however many lines it has (330px for a bar of one line of buttons). */
+  .trip:is(.cards-medium, .cards-small):has(> .merge-bar) .map:not(.compact) { --fit-bottom: calc(var(--strip-height, 171px) + var(--bar-height, 40px) + 119px); }
 
   /* A smaller card keeps all it shows, in smaller text. */
   .trip:is(.cards-medium, .cards-small) .card-text { gap: 2px; padding: 5px 7px; }
