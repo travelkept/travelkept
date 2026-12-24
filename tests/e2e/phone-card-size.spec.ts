@@ -617,3 +617,17 @@ for (const size of SIZES) {
     await pin(page, "Teahouse").click({ trial: true, timeout: 2000 });
   });
 }
+
+for (const size of SIZES) {
+  test(`a size changed to ${size} while choosing keeps every pin clear of the choosing bar`, async ({ page }) => {
+    await openMergeTrip(page);
+    await choose(page, "y10");
+    await expect(bar(page)).toBeVisible();
+    await chooseSize(page, size === "Medium" ? "Large" : "Medium");
+    await chooseSize(page, size);
+
+    await expect.poll(() => pinsUnderBar(page)).toBe("");
+    await pin(page, "Yu Garden, 6 visits").click({ trial: true, timeout: 2000 });
+    await pin(page, "Teahouse").click({ trial: true, timeout: 2000 });
+  });
+}

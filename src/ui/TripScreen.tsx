@@ -882,6 +882,18 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
     goTo(frame.log);
   }, [frame, goTo]);
 
+  // What the map keeps its places clear of at the bottom: the cards, and while choosing the bar
+  // over them, by their measured heights (spec/features/map.md, "Map and timeline together"). The
+  // map fits its places again when it changes: a new card size, choosing starting or ending, the
+  // bar gaining a line. Not while a loop is drawn, which needs the map to stay where it is.
+  // The row's own height is read by its observer, without a render, so that reads this again too.
+  const [mapSpace, setMapSpace] = useState("");
+  const readSpace = useCallback(() => {
+    const root = screen.current;
+    const area = root?.querySelector(":scope > .map");
+    if (!area || root?.classList.contains("drawing")) return;
+    setMapSpace(getComputedStyle(area).getPropertyValue("--fit-bottom"));
+  }, []);
   // The phone's add control and the map's attribution float just above the row of cards, or the
   // empty trip's panel or an import's progress, whatever height it has. Looked for after each
   // render, since the panel in view changes without this component knowing which it is.
@@ -893,7 +905,10 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
     measured.current?.watch.disconnect();
     measured.current = undefined;
     if (!row) return;
-    const measure = () => { root.style.setProperty("--strip-height", `${String(row.offsetHeight)}px`); };
+    const measure = () => {
+      root.style.setProperty("--strip-height", `${String(row.offsetHeight)}px`);
+      readSpace();
+    };
     measure();
     const watch = new ResizeObserver(measure);
     watch.observe(row);
@@ -911,17 +926,7 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
     const bar = root?.querySelector<HTMLElement>(":scope > .merge-bar");
     if (root && bar) root.style.setProperty("--bar-height", `${String(bar.offsetHeight)}px`);
   });
-  // What the map keeps its places clear of at the bottom: the cards, and while choosing the bar
-  // over them, by their measured heights (spec/features/map.md, "Map and timeline together"). The
-  // map fits its places again when it changes: a new card size, choosing starting or ending, the
-  // bar gaining a line. Not while a loop is drawn, which needs the map to stay where it is.
-  const [mapSpace, setMapSpace] = useState("");
-  const drawing = lasso.drawing;
-  useLayoutEffect(() => {
-    const area = screen.current?.querySelector(":scope > .map");
-    if (!area || drawing) return;
-    setMapSpace(getComputedStyle(area).getPropertyValue("--fit-bottom"));
-  });
+  useLayoutEffect(readSpace);
 
   // The cards coming back after the panel took their place: the current one is brought into view
   // at once, in the middle of the row on a phone.
