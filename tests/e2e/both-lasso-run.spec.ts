@@ -1,11 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
 import { logById } from "./card-helpers";
 import { gestureHere, press } from "./delete-helpers";
+import { mapArea } from "./map-helpers";
 import { confirmGroup, groupButton, groupCard, groupDialog, groupsShape, hideStops, nameField, showStops } from "./group-helpers";
 import { bar, barCancel, expectNotChoosing, mergeButton, shot } from "./merge-helpers";
 import {
   addRefused, barLine, clearButton, drawButton, drawnLine, evening, expectDrawing, expectRinged, expectTicked, hint, inBetweenTag, innerCourt, keptLoop, loopAround,
-  loopOnDay, onPhone, openLassoTrip, places, scrollTimelineBy, site, siteRun, startChoosing, startDrawing, stroke, tapCard, tripHeading, unTickRefused, drawAround,
+  loopOnDay, onPhone, openLassoTrip, placePin, places, scrollTimelineBy, site, siteRun, startChoosing, startDrawing, stroke, tapCard, tripHeading, unTickRefused, drawAround,
   type LassoGroup,
 } from "./lasso-helpers";
 
@@ -122,6 +123,9 @@ test("a loop that ticks a collapsed group's stops expands the group", async ({ p
   await startChoosing(page);
   await expect(showStops(groupCard(page, innerCourt.name))).toBeVisible();
   await expect(logById(page, "garden")).toBeHidden();
+  // Its places show inside one marker, which a loop catches as it does places with their own pins.
+  await expect(mapArea(page).getByRole("button", { name: `${innerCourt.name}, 2 stops`, exact: true })).toBeVisible();
+  await expect(placePin(page, places.garden)).toHaveCount(0);
   await loopOnDay(page, 2, site);
   await expect(hideStops(groupCard(page, innerCourt.name))).toBeVisible();
   await expect(logById(page, "garden")).toBeVisible();

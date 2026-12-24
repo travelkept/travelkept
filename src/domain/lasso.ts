@@ -1,12 +1,7 @@
 // The rules of drawing around places while choosing logs (spec/features/timeline.md, "Drawing
 // around places").
+import type { ScreenPoint } from "./group-map";
 import type { LogId } from "./model";
-
-/** A point of the screen, in pixels. */
-export interface ScreenPoint {
-  x: number;
-  y: number;
-}
 
 /**
  * Whether `point` is inside the loop, closed from its last point back to its first, by the

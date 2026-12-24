@@ -335,14 +335,40 @@ function densify(loop: Point[]): Point[] {
   return out;
 }
 
-/** The centre of each named place's pin, where it is on screen now. */
+const mercatorY = (lat: number) => Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360));
+
+/** The line through the pairs by least squares: `v ≈ a + b · u`. */
+function fitLine(pairs: { u: number; v: number }[]): (u: number) => number {
+  const n = pairs.length;
+  const mu = pairs.reduce((t, p) => t + p.u, 0) / n;
+  const mv = pairs.reduce((t, p) => t + p.v, 0) / n;
+  const b = pairs.reduce((t, p) => t + (p.u - mu) * (p.v - mv), 0) / pairs.reduce((t, p) => t + (p.u - mu) ** 2, 0);
+  return (u) => mv + b * (u - mu);
+}
+
+/**
+ * Where each named place is on screen now: the centre of its pin, or, for a place shown inside a
+ * group's marker (spec/features/map.md, "Groups on the map"), which has no pin of its own, its
+ * point worked out from the pins in view, as the map is flat over a few streets.
+ */
 async function pinCentres(page: Page, names: string[]): Promise<{ name: string; at: Point | null }[]> {
-  const out: { name: string; at: Point | null }[] = [];
-  for (const name of names) {
-    const box = await placePin(page, name).boundingBox();
-    out.push({ name, at: box ? { x: box.x + box.width / 2, y: box.y + box.height / 2 } : null });
+  const seen = new Map<string, Point | null>();
+  for (const p of allPlaces) {
+    const pin = placePin(page, p.name);
+    const box = (await pin.count()) > 0 ? await pin.boundingBox() : null;
+    seen.set(p.name, box ? { x: box.x + box.width / 2, y: box.y + box.height / 2 } : null);
   }
-  return out;
+  const shown = allPlaces.flatMap((p) => {
+    const at = seen.get(p.name);
+    return at ? [{ p, at }] : [];
+  });
+  const x = fitLine(shown.map(({ p, at }) => ({ u: p.lng, v: at.x })));
+  const y = fitLine(shown.map(({ p, at }) => ({ u: mercatorY(p.lat), v: at.y })));
+  return names.map((name) => {
+    const at = seen.get(name);
+    const p = allPlaces.find((q) => q.name === name);
+    return { name, at: at ?? (p && shown.length >= 2 ? { x: x(p.lng), y: y(mercatorY(p.lat)) } : null) };
+  });
 }
 
 /**

@@ -265,6 +265,21 @@ export const holdsFocus = (where: Locator) => where.evaluate((el) => el === docu
 /** The pin of an unnamed place, by its coordinates. */
 export const pinAt = (page: Page, p: { lat: number; lng: number }) => mapArea(page).getByRole("button", { name: new RegExp(`^${coordsOf(p).replace(/\./g, "\\.")}`) });
 
+/**
+ * Zooms into a group shown as one marker with the mouse wheel over it, until its stops' pins show
+ * (spec/features/map.md, "Groups on the map"): at the trip's opening zoom they are inside it.
+ */
+export async function zoomToStops(page: Page, name = "Forbidden City"): Promise<void> {
+  const marker = mapArea(page).getByRole("button", { name: new RegExp(`^${name}, \\d+ stops$`) });
+  await expect(marker).toBeVisible();
+  for (let i = 0; i < 20 && (await marker.count()) > 0; i++) {
+    await marker.hover();
+    await page.mouse.wheel(0, -300);
+    await page.waitForTimeout(400);
+  }
+  await expect(marker).toHaveCount(0);
+}
+
 /** The photo viewer, whatever opened it. */
 export const anyViewer = (page: Page) => page.getByRole("dialog").and(page.locator(".viewer"));
 export const viewerCount = (page: Page) => anyViewer(page).locator(".viewer-count");
