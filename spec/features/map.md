@@ -441,8 +441,8 @@ reads as one thing and from close up as its stops (the user's decision, December
 prototype).
 
 - **Zoomed out**, while the places of its stops would fit within about three markers' width on
-  screen and the map is zoomed out further than street level (the zoom opening the group reaches
-  at most, below), the group shows as one marker at the middle of those places, in place of their
+  screen, across and down, and the map is zoomed out further than street level (zoom 17, the zoom
+  opening the group reaches at most, below), the group shows as one marker at the middle of those places, in place of their
   markers: a rounded square, not a round pin, showing the group's cover (its card's first photo)
   and ringed in its first stop's day's color, with a tag under it giving its name and its stops,
   "故宫博物院 · 12", counted as its card counts them, stops without a place included. Its middle is
@@ -469,8 +469,11 @@ prototype).
   phone to frame the outline at a zoom where the stops spread apart. The group's card is scrolled to and
   stays collapsed; its first stop is current without the group being expanded. It opens no pin
   card. This is the one time the map zooms in for a tap: the user asked to see inside. While a
-  stop's edit form is open or logs are being chosen, selecting the marker does nothing, as a tap on
-  the card does then ([timeline.md](timeline.md), "A group in the timeline"). Selecting a stop's
+  log's edit form is open or logs are being chosen, selecting the marker does nothing, as a tap on
+  the card does then ([timeline.md](timeline.md), "A group in the timeline"), and it does nothing
+  while a panel (adding a place, the to-do list) stands in for the timeline, where the group's card
+  is not shown. While a point is being picked ("Adding a place on the map"), every group shows its
+  stops at any zoom, so each of its places can be tapped and picked. Selecting a stop's
   marker while the group is open goes to that stop ([timeline.md](timeline.md), "A stop's marker
   while a group is open").
 - **A place visited inside and outside a group.** A place with any log that is not a stop of the
