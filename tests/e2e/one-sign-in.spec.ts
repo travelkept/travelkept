@@ -6,8 +6,9 @@ import {
 
 // Google sign-in on the web, what is the same at either size: spec/features/sync.md, "Signing in",
 // "Renewing in a browser" and "Sync status". Until sync is built nothing waits to sync, so neither
-// "Tap to sync" nor "Sign-in expired" can show; the renewal and refusal paths behind them are
-// covered in src/providers/sign-in.test.ts and src/domain/account.test.ts.
+// "Tap to sync" nor "Sign-in expired" can show. How Google is asked for a renewal is in
+// src/providers/sign-in.test.ts and the status rules in src/domain/account.test.ts. What the screen
+// does with a renewal is tested once sync makes it reachable.
 test.use({ timezoneId: "Asia/Taipei" });
 
 guardGoogle();
