@@ -1,45 +1,16 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { openAddPlace } from "./add-place-helpers";
 import { logById, mainPhoto, titleButton } from "./card-helpers";
 import {
   backToTrip, cancelButton, choice, editButton, editTrip, openEdit, openEditTrip, openTodo, pickBar, pickPoint, placeButton, renameStep, save, saveButton, shot, todoHeading, withLogs,
   type EditTrip,
 } from "./edit-helpers";
-import { fixturePaths, importFiles } from "./import-helpers";
 import {
   apart, bareMapPoint, centre, dragMap, inView, isPhone, kyotoDay, makeCurrent, mapArea, openStoredTrip, pierTwice, pin, pinCard, settledCentre, tapMap, zoomInAt,
   marketSixTimes, type StoredTrip,
 } from "./map-helpers";
 import { pinch, swipe } from "./touch-helpers";
-
-// The card a selected pin shows on the map (spec/features/map.md, "Map and timeline together",
-// the bullets after the first: the card is above every other marker; what closes it and what does
-// not; the card as a layer for the back button) and spec/features/timeline.md, "Layout", the
-// paragraph on the back button (the card is the first layer back closes; its ways of closing take
-// its step away).
-
-const renameOnCard = (page: Page) => mapArea(page).getByRole("button", { name: "Rename", exact: true });
-const tripHeading = (page: Page, name: string) => page.getByRole("heading", { name, exact: true });
-const listHeading = (page: Page) => page.getByRole("heading", { name: "Trips", exact: true });
+import { renameOnCard, tripHeading, openFromList, expectList, openCard, log, kyotoThenTokyo } from "./pin-card-shared";
 const sheet = (page: Page) => page.locator(".sheet");
-
-/** Opens a stored trip from the trip list, so one back from the bare trip returns to the list. */
-async function openFromList(page: Page, name: string): Promise<void> {
-  await page.goto("/");
-  await expect(listHeading(page)).toBeVisible();
-  await page.getByRole("listitem").filter({ hasText: name }).getByText(name, { exact: true }).click();
-  await expect(tripHeading(page, name)).toBeVisible();
-}
-
-async function expectList(page: Page): Promise<void> {
-  await expect(listHeading(page)).toBeVisible();
-}
-
-/** Selects a pin and waits for its card. */
-async function openCard(page: Page, pinName: string, place = pinName): Promise<void> {
-  await pin(page, pinName).click();
-  await expect(pinCard(page, place)).toBeVisible();
-}
 
 /**
  * Whether the card stands at its pin, above it (or below it, where there is no room above), across
@@ -69,10 +40,6 @@ async function expectCardAtPin(page: Page, place: string, pinName = place): Prom
 
 /** Long enough for a move of the map, a scroll of the timeline or a resize to have shown. */
 const settle = (page: Page) => page.waitForTimeout(1500);
-
-// ---- Trips
-
-const log = (id: string, instant: string, placeId: string) => ({ id, time: { instant, zone: "+09:00", zoneSource: "metadata" }, createdAt: instant, placeId });
 const iso = (ms: number) => new Date(ms).toISOString().replace(".000Z", "Z");
 
 /** The place of the reported card: no name, so its card shows its coordinates and "Open in maps". */
@@ -99,23 +66,6 @@ const closeSpots = (() => {
   // A place with no name is written without one, as spec/trip-format.md allows.
   return { trip: { id: "nara-week", name: "Nara week", homeZone: "Asia/Tokyo" }, places, logs } as StoredTrip;
 })();
-
-/** Kyoto, a temple and a garden 45 km apart, then Tokyo the next day: far enough to fly to once zoomed in. */
-const kyotoThenTokyo: StoredTrip = {
-  trip: { id: "kyoto-tokyo", name: "Kyoto then Tokyo", homeZone: "Asia/Tokyo" },
-  places: [
-    { id: "temple", lat: 35.0, lng: 135.7, name: "Temple", source: "manual" },
-    { id: "garden", lat: 35.0, lng: 136.2, name: "Garden", source: "manual" },
-    { id: "tower", lat: 35.6586, lng: 139.7454, name: "Tokyo Tower", source: "manual" },
-    { id: "station", lat: 35.6812, lng: 139.7671, name: "Tokyo Station", source: "manual" },
-  ],
-  logs: [
-    log("temple", "2026-10-22T00:00:00Z", "temple"),
-    log("garden", "2026-10-22T03:00:00Z", "garden"),
-    log("tower", "2026-10-23T01:00:00Z", "tower"),
-    log("station", "2026-10-23T03:00:00Z", "station"),
-  ],
-};
 
 /** Twelve stops along a coast, one a hour, far enough apart that every pin is clear of the others. */
 const twelveStops: StoredTrip = {
@@ -265,39 +215,6 @@ test("stays when the window is resized, at its pin", async ({ page }) => {
   await expectCardAtPin(page, "Temple");
 });
 
-// "a preview while adding a place" moves the map too, but no card can be open then: opening Add a
-// place closes it, and pins take no tap while a place is being added. So only its opening is tested.
-test("closes when Add a place opens", async ({ page }) => {
-  await openStoredTrip(page, kyotoThenTokyo);
-  await openCard(page, "Temple");
-  await openAddPlace(page);
-  await expect(pinCard(page, "Temple")).toHaveCount(0);
-});
-
-test("closes when the map moves to an import's frame", async ({ page }) => {
-  await openStoredTrip(page, kyotoThenTokyo);
-  await openCard(page, "Temple");
-  // The fixture is in Taipei, far from every place of the trip.
-  await importFiles(page, fixturePaths(["gps-and-zone.jpg"]));
-  await expect(pin(page, "25.033, 121.500")).toBeVisible();
-  await expect(pinCard(page, "Temple")).toHaveCount(0);
-});
-
-// ---- The back button (map.md, "Map and timeline together"; timeline.md, "Layout")
-
-test("back closes the card and the trip stays; the next back leaves the trip", async ({ page }) => {
-  await openStoredTrip(page, kyotoDay);
-  await openFromList(page, kyotoDay.trip.name);
-  await openCard(page, "Temple");
-
-  await page.goBack();
-  await expect(pinCard(page, "Temple")).toHaveCount(0);
-  await expect(tripHeading(page, kyotoDay.trip.name)).toBeVisible();
-
-  await page.goBack();
-  await expectList(page);
-});
-
 const otherWays = [
   ["a tap on the map outside it", (page: Page) => tapMap(page)],
   ["its pin selected again", (page: Page) => pin(page, "Temple").click()],
@@ -317,19 +234,6 @@ for (const [way, close] of otherWays) {
     await expectList(page);
   });
 }
-
-test("back after choosing a visit closes the card, then leaves the trip", async ({ page }) => {
-  await openStoredTrip(page, marketSixTimes);
-  await openFromList(page, marketSixTimes.trip.name);
-  await openCard(page, "Night Market, 6 visits", "Night Market");
-  await mapArea(page).getByRole("list", { name: "Night Market", exact: true }).getByRole("button").nth(2).click();
-
-  await page.goBack();
-  await expect(pinCard(page, "Night Market")).toHaveCount(0);
-  await expect(tripHeading(page, marketSixTimes.trip.name)).toBeVisible();
-  await page.goBack();
-  await expectList(page);
-});
 
 // "anything else that opens over the trip ... closes it as it opens".
 test.describe("closes as another layer opens, and back then closes that layer", () => {
@@ -357,17 +261,6 @@ test.describe("closes as another layer opens, and back then closes that layer", 
     await expectList(page);
   });
 
-  test("the to-do list", async ({ page }) => {
-    await openTodo(page);
-    await expect(pinCard(page, "Temple")).toHaveCount(0);
-
-    await page.goBack();
-    await expect(todoHeading(page)).toHaveCount(0);
-    await expect(tripHeading(page, editTrip.trip.name)).toBeVisible();
-    await page.goBack();
-    await expectList(page);
-  });
-
   test("the photo viewer", async ({ page }) => {
     test.skip(isPhone(), "A phone opens the viewer from a sheet, itself a layer");
     await mainPhoto(logById(page, "morning")).click();
@@ -380,24 +273,6 @@ test.describe("closes as another layer opens, and back then closes that layer", 
     await page.goBack();
     await expectList(page);
   });
-});
-
-// "Choosing "Rename" on the card closes it as the rename dialog opens, so back never closes a card
-// hidden under that dialog."
-test("Rename on the card closes the card as its dialog opens, leaving no step behind", async ({ page }) => {
-  await openStoredTrip(page, kyotoDay);
-  await openFromList(page, kyotoDay.trip.name);
-  await openCard(page, "Temple");
-
-  await renameOnCard(page).click();
-  await expect(renameStep(page)).toBeVisible();
-  await expect(pinCard(page, "Temple")).toHaveCount(0);
-  await renameStep(page).getByRole("button", { name: "Cancel", exact: true }).click();
-  await expect(renameStep(page)).toHaveCount(0);
-  await expect(pinCard(page, "Temple")).toHaveCount(0);
-
-  await page.goBack();
-  await expectList(page);
 });
 
 // "A card opened over a layer that is already open (a desktop edit form, a log's sheet) closes
