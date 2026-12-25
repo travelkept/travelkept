@@ -237,6 +237,11 @@ test("signs in through Google's account chooser and shows the account's initial 
   expect(await page.evaluate(() => localStorage.getItem("travelkept.account"))).toBe(ana);
   await expect(page.getByRole("alert")).toHaveCount(0);
   await shot(page, "sign-in-signed-in.png");
+  // The list itself, with the button beside the heading and the panel closed.
+  await page.keyboard.press("Escape");
+  await expect(panel(page)).toHaveCount(0);
+  await page.mouse.move(0, 0);
+  await shot(page, "sign-in-list.png");
 });
 
 test("changes nothing when the user closes Google's window", async ({ page }) => {
