@@ -1,12 +1,10 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { holdWrites, installWriteGate, kyotoAndTokyo, releaseWrites, type Stored } from "./add-place-helpers";
 import { dropFiles } from "./drop-helpers";
-import {
-  addControl, allowDecodes, chooseImport, createTrip, emptyImport, emptyPanel, expectAddingWaits, fixturePaths, holdDecodes, importFiles, importProgress,
-  installDecodeGate, oldProgressSeen, progressBar, progressCount, progressSeen, progressStates, releaseDecodes, tripName, watchProgress,
-} from "./import-helpers";
+import { addControl, allowDecodes, chooseImport, createTrip, expectAddingWaits, fixturePaths, holdDecodes, importFiles, importProgress, installDecodeGate, oldProgressSeen, progressBar, progressCount, progressSeen, progressStates, releaseDecodes, tripName, watchProgress } from "./import-helpers";
 import { isPhone, mapArea, makeCurrent, openStoredTrip, pin } from "./map-helpers";
 import { shot } from "./pick-helpers";
+import { summary, twoVisits, countsOf, installSaveFailure, failSaving } from "./import-progress-shared";
 
 // An import's progress: spec/features/timeline.md, "Layout" and "Adding to a trip" ("While photos
 // import"); spec/features/photo-import.md, "Choosing photos" (the count) and "After import" (the
@@ -25,16 +23,12 @@ async function openTrip(page: Page, stored: Stored = kyotoAndTokyo): Promise<voi
   await openStoredTrip(page, stored);
   await expect(mapArea(page).locator(".maplibregl-canvas")).toBeVisible();
 }
-
-const summary = (page: Page) => page.getByRole("dialog", { name: /photos? imported$/ });
 const importingHeading = (page: Page) => page.getByRole("heading", { name: "Importing photos", exact: true });
 const placingHeading = (page: Page) => page.getByRole("heading", { name: "Placing photos…", exact: true });
 const mapHint = (page: Page) => mapArea(page).getByText("Your places will appear here", { exact: true });
 const cardsShown = (page: Page) => page.locator("[data-log-id]").filter({ visible: true });
 const todoButton = (page: Page) => page.getByRole("button", { name: /^To do · / });
 const todoHeading = (page: Page) => page.getByRole("heading", { name: "To do", exact: true });
-/** Fixtures placed from their own coordinates: log A at 10:00 and 10:10, log B at 16:00 and 16:10. */
-const twoVisits = ["gps-and-zone.jpg", "visit-a-second.jpg", "large.jpg", "rotated.jpg"];
 
 async function box(l: Locator) {
   const b = await l.boundingBox();
@@ -102,18 +96,6 @@ async function expectWhereTheTimelineWouldBe(page: Page, title: string): Promise
   }
 }
 
-/** The counts among `states` ("3 of 12"), as numbers, checking each is out of `total`. */
-function countsOf(states: string[], total: number): number[] {
-  return states
-    .filter((s) => s !== "Placing photos…")
-    .map((s) => {
-      const match = /^(\d+) of (\d+)$/.exec(s);
-      expect(match, `"${s}" reads N of M`).not.toBeNull();
-      expect(Number(match?.[2]), `"${s}" counts every file`).toBe(total);
-      return Number(match?.[1]);
-    });
-}
-
 // ---- An empty trip.
 
 test("shows the import's progress in place of the empty trip's panel, then Placing photos…, until the summary opens", async ({ page }) => {
@@ -173,31 +155,6 @@ test("shows the import's progress in place of the empty trip's panel, then Placi
   expect(await oldProgressSeen(page)).toEqual([]);
 });
 
-// photo-import.md, "Choosing photos": "The count counts every file chosen or dropped, skipped ones
-// too", "how many files are done".
-test("counts every file chosen, skipped ones too, and only files that are done", async ({ page }) => {
-  await installDecodeGate(page);
-  await createTrip(page);
-  const paths = [...fixturePaths(), ...fixturePaths(["notes.txt", "clip.mp4"])];
-  const total = paths.length;
-  await watchProgress(page);
-
-  await holdDecodes(page);
-  await chooseImport(page, paths);
-  // No picture is decoded yet, so no file is done.
-  await expect(progressCount(page)).toHaveText(`0 of ${String(total)}`);
-  await allowDecodes(page, 1);
-  await expect(progressCount(page)).toHaveText(`1 of ${String(total)}`);
-  await releaseDecodes(page);
-  await expect(summary(page)).toBeVisible({ timeout: 30_000 });
-  await expect(summary(page)).toContainText("2 files skipped: not photos");
-
-  const counts = countsOf(await progressStates(page), total);
-  expect(counts.length, "the import showed its progress").toBeGreaterThan(1);
-  for (let i = 1; i < counts.length; i++) expect(counts[i], `count ${String(i)} never goes back`).toBeGreaterThanOrEqual(counts[i - 1] ?? 0);
-  expect(Math.max(...counts)).toBeLessThanOrEqual(total);
-});
-
 // ---- A trip with logs.
 
 test("shows the import's progress in place of the cards, keeps adding waiting, and brings the cards back with the import's first log current and in view", async ({ page }) => {
@@ -251,41 +208,6 @@ test("shows the import's progress in place of the cards, keeps adding waiting, a
   if (isPhone()) await expect(addControl(page)).toBeVisible();
   else await expect(addControl(page)).toBeEnabled();
   expect(await oldProgressSeen(page)).toEqual([]);
-});
-
-// ---- Saving fails while photos are placed: photo-import.md, "When something fails".
-
-/** Makes writing trip.json fail once the page sets `failSaving`, as a full disk would. */
-async function installSaveFailure(page: Page) {
-  await page.addInitScript(() => {
-    type Create = (this: FileSystemFileHandle, options?: FileSystemCreateWritableOptions) => Promise<FileSystemWritableFileStream>;
-    const create = Object.getOwnPropertyDescriptor(FileSystemFileHandle.prototype, "createWritable")?.value as Create;
-    FileSystemFileHandle.prototype.createWritable = function (this: FileSystemFileHandle, options?: FileSystemCreateWritableOptions) {
-      if (this.name === "trip.json" && (window as unknown as { failSaving?: boolean }).failSaving === true) {
-        return Promise.reject(new DOMException("The disk is full (test)", "QuotaExceededError"));
-      }
-      return create.call(this, options);
-    };
-  });
-}
-
-const failSaving = (page: Page) => page.evaluate(() => Object.assign(window, { failSaving: true }));
-
-test("shows the error and the empty trip again when saving fails while photos are placed", async ({ page }) => {
-  await installSaveFailure(page);
-  await createTrip(page);
-  await failSaving(page);
-  await watchProgress(page);
-
-  await chooseImport(page, fixturePaths(twoVisits));
-
-  await expect(page.getByRole("alert")).toContainText("Couldn't save the imported photos", { timeout: 30_000 });
-  expect(await progressStates(page)).toContain("Placing photos…");
-  await expect(importProgress(page)).toHaveCount(0);
-  await expect(emptyPanel(page)).toBeVisible();
-  await expect(emptyImport(page)).toBeEnabled();
-  await expect(summary(page)).toHaveCount(0);
-  await expect(page.locator("[data-log-id]")).toHaveCount(0);
 });
 
 test("shows the error and the cards as they were when saving fails while photos are placed", async ({ page }) => {

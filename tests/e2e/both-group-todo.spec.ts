@@ -1,11 +1,10 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { logById } from "./card-helpers";
 import { openTodo, todoHeading } from "./edit-helpers";
-import {
-  beijingTrip, groupCard, groupNote, hideStops, holdsFocus, openGroupTrip, palaceGroup, pinAt, ptA, savedGroupTrip, showStops, titles, undoIn, fromGroupMenu, anyViewer, viewerCount, zoomToStops,
-} from "./group-helpers";
+import { beijingTrip, hideStops, holdsFocus, openGroupTrip, palaceGroup, pinAt, ptA, showStops, titles, anyViewer, viewerCount, zoomToStops } from "./group-helpers";
 import { shot } from "./merge-helpers";
-import { namePlaces, placeRows, typeAName } from "./poi-helpers";
+import { placeRows } from "./poi-helpers";
+import { palace, groupRow, fineAsIs, nameThem, namePlacesHeading } from "./group-todo-shared";
 
 // The to-do list with groups (spec/features/photo-import.md, "Name places", "Stops of a group"):
 // rows whose place's counting logs are all stops of one group, when there are two or more such
@@ -20,14 +19,6 @@ import { namePlaces, placeRows, typeAName } from "./poi-helpers";
 // has no row.
 test.use({ timezoneId: "Asia/Shanghai" });
 
-const palace = (page: Page) => groupCard(page, "Forbidden City");
-const groupRow = (page: Page) => namePlaces(page).getByRole("listitem").filter({ hasText: "Forbidden City: 3 unnamed stops" });
-const fineAsIs = (row: Locator) => row.getByRole("button", { name: "Fine as is", exact: true });
-const nameThem = (row: Locator) => row.getByRole("button", { name: "Name them", exact: true });
-const rowAt = (page: Page, hhmm: string) => placeRows(page).filter({ hasText: hhmm });
-const namePlacesHeading = (page: Page, n: number) => page.getByRole("heading", { name: `Name places · ${String(n)}`, exact: true });
-const removedNote = (page: Page) => groupNote(page, "Removed from to do");
-
 test("the stops' unnamed places show as one row naming the group, counting its stops", async ({ page }) => {
   await openGroupTrip(page, beijingTrip([palaceGroup]));
   await openTodo(page);
@@ -41,51 +32,6 @@ test("the stops' unnamed places show as one row naming the group, counting its s
   // "The list's other reasons ... are not collapsed": the place to find keeps its row.
   await expect(page.getByRole("heading", { name: /^Places to find · \d+$/ })).toBeVisible();
   await shot(page, "group-todo-row.png");
-});
-
-
-test("'Fine as is' says no name is needed for every place of the row at once, and Undo puts them all back", async ({ page }) => {
-  await openGroupTrip(page, beijingTrip([palaceGroup]));
-  await openTodo(page);
-  await fineAsIs(groupRow(page)).click();
-  await expect(removedNote(page)).toHaveCount(1);
-  await expect(groupRow(page)).toHaveCount(0);
-  await expect.poll(async () => (await savedGroupTrip(page)).places.filter((p) => p.noNameNeeded === true).map((p) => p.id).sort()).toEqual(["pt-a", "pt-c", "pt-d"]);
-
-  await undoIn(removedNote(page)).click();
-  await expect.poll(async () => (await savedGroupTrip(page)).places.filter((p) => p.noNameNeeded === true).length).toBe(0);
-  if ((await todoHeading(page).count()) === 0) await openTodo(page);
-  await expect(groupRow(page)).toHaveCount(1);
-});
-
-test("'Name them' shows the usual rows in its place, each with its own buttons", async ({ page }) => {
-  await openGroupTrip(page, beijingTrip([palaceGroup]));
-  await openTodo(page);
-  await nameThem(groupRow(page)).click();
-  await expect(groupRow(page)).toHaveCount(0);
-  await expect(placeRows(page)).toHaveCount(3);
-  for (const hhmm of ["11:18", "12:10", "12:40"]) {
-    await expect(rowAt(page, hhmm)).toHaveCount(1);
-    await expect(typeAName(rowAt(page, hhmm))).toBeVisible();
-  }
-  await expect(namePlacesHeading(page, 3)).toBeVisible();
-});
-
-test("a single row of a group's stops stays as it is", async ({ page }) => {
-  await openGroupTrip(page, beijingTrip([{ id: "grp-front", name: "Front gate", logs: ["gate", "a"] }]));
-  await openTodo(page);
-  await expect(placeRows(page)).toHaveCount(3);
-  await expect(namePlaces(page)).not.toContainText("unnamed stop");
-  await expect(rowAt(page, "11:18")).toHaveCount(1);
-});
-
-test("ungrouping brings the usual rows back", async ({ page }) => {
-  await openGroupTrip(page, beijingTrip([palaceGroup]));
-  await fromGroupMenu(palace(page), "Ungroup");
-  await expect(palace(page)).toHaveCount(0);
-  await openTodo(page);
-  await expect(placeRows(page)).toHaveCount(3);
-  await expect(namePlaces(page)).not.toContainText("unnamed stops");
 });
 
 // timeline.md, "The current log": "Anything that shows a stop of a collapsed group in the timeline

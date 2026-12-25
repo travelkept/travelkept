@@ -1,9 +1,9 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { logById, storeTrip } from "./card-helpers";
-import { backToTrip, choice, chooser, openTodo, formTodoBox, nameInBox, namesHint, placeButton, renameTo, saved, timeMayBeWrong, todoButton, todoHeading, utc, type EditTrip } from "./edit-helpers";
-import { chooseImport, createTrip, fixturePaths, holdReads, importFiles, installReadGate, releaseReads, savedTrip, spots } from "./import-helpers";
-import { goOffline, mapArea, pin } from "./map-helpers";
+import { backToTrip, openTodo, todoButton, todoHeading } from "./edit-helpers";
+import { chooseImport, createTrip, fixturePaths, importFiles, savedTrip, spots } from "./import-helpers";
+import { goOffline, pin } from "./map-helpers";
 import { unnamedPin } from "./pick-helpers";
+import { type FakeWindow, missing, answerPoi, poiCalls, ximen, several, buttonNames, summary, closeSummary, placeRows, candidateButtons, typeAName, cardAt, nearPoint, savedPlaces, savedPlaceAt, openNamesTrip } from "./place-names-shared";
 
 // Naming imported places from nearby points of interest:
 // - spec/features/photo-import.md, "Choosing photos" ("Naming places…" while names are looked
@@ -44,32 +44,6 @@ import { unnamedPin } from "./pick-helpers";
 // The device is set to English, so names asked for in the device's language would be told apart.
 test.use({ timezoneId: "Asia/Taipei", locale: "en-US" });
 
-interface Candidate {
-  name: string;
-  tag: string;
-  distanceMeters: number;
-  providerId: string;
-}
-interface PoiCall {
-  points: { lat: number; lng: number }[];
-  options: { names: string };
-}
-interface FakePointsOfInterest {
-  calls: PoiCall[];
-  answer(candidates: Candidate[], afterMs?: number): void;
-  fail(error: Error | undefined): void;
-}
-type FakeWindow = Window & { pointsOfInterest?: FakePointsOfInterest };
-const missing = "No fake points of interest on window.pointsOfInterest: src/main.tsx puts fakePointsOfInterest() there in e2e mode";
-
-/** Tells the fake what every later ask finds, answered `afterMs` later. */
-const answerPoi = (page: Page, candidates: Candidate[], afterMs = 0) =>
-  page.evaluate(({ candidates, afterMs, missing }) => {
-    const fake = (window as FakeWindow).pointsOfInterest;
-    if (!fake) throw new Error(missing);
-    fake.answer(candidates, afterMs);
-  }, { candidates, afterMs, missing });
-
 /** Makes every later ask fail with an error saying `message`. */
 /** Makes every later lookup fail, by default as a busy Overpass does once it has been asked again. */
 const failPoi = (page: Page, message: string, name = "BusyError") =>
@@ -78,31 +52,6 @@ const failPoi = (page: Page, message: string, name = "BusyError") =>
     if (!fake) throw new Error(missing);
     fake.fail(Object.assign(new Error(message), { name }));
   }, { message, name, missing });
-
-/** Every ask the fake was given, in order. */
-const poiCalls = (page: Page): Promise<PoiCall[]> =>
-  page.evaluate((missing) => {
-    const fake = (window as FakeWindow).pointsOfInterest;
-    if (!fake) throw new Error(missing);
-    return JSON.parse(JSON.stringify(fake.calls)) as PoiCall[];
-  }, missing);
-
-const ximen: Candidate = { name: "Ximen Station", tag: "railway=station", distanceMeters: 18.4, providerId: "osm:N1001" };
-const fongDa: Candidate = { name: "Fong Da Coffee", tag: "amenity=cafe", distanceMeters: 22, providerId: "osm:N1002" };
-// A kind the app has no word of its own for: the tag's value, put into words.
-// Its name is long on purpose: a button for it must wrap inside its row at a phone's width.
-const fitness: Candidate = { name: "Riverside Fitness and Wellness Centre of Taipei", tag: "leisure=fitness_station", distanceMeters: 41, providerId: "osm:N1003" };
-const several = [ximen, fongDa, fitness];
-const buttonNames = ["Ximen Station · Station · 18 m", "Fong Da Coffee · Café · 22 m", "Riverside Fitness and Wellness Centre of Taipei · Fitness station · 41 m"];
-
-const summary = (page: Page) => page.getByRole("dialog", { name: /photos? imported$/ });
-const closeSummary = (page: Page) => summary(page).getByRole("button", { name: "Close" }).click();
-const namePlaces = (page: Page) => page.getByRole("heading", { name: /^Name places · \d+$/ }).locator("xpath=ancestor::*[.//li][1]");
-const placeRows = (page: Page) => namePlaces(page).getByRole("listitem");
-const candidateButtons = (where: Locator) => where.getByRole("button", { name: / · \d+ m$/ });
-const typeAName = (where: Locator) => where.getByRole("button", { name: "Type a name", exact: true });
-/** A log card in the timeline, by the time it shows. */
-const cardAt = (page: Page, hhmm: string) => page.locator("[data-log-id]").filter({ hasText: hhmm });
 /** Every candidate button, and "Type a name", lies within its row's box: none runs past the card. */
 async function expectButtonsInside(row: Locator): Promise<void> {
   const rowBox = await row.boundingBox();
@@ -116,36 +65,7 @@ async function expectButtonsInside(row: Locator): Promise<void> {
     expect(box.x + box.width).toBeLessThanOrEqual(rowBox.x + rowBox.width + 0.5);
   }
 }
-/** Makes writing trip.json wait while the page has `holdSaving`, or fail while it has `failSaving`. */
-async function installSaveControl(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    type Create = (this: FileSystemFileHandle, options?: FileSystemCreateWritableOptions) => Promise<FileSystemWritableFileStream>;
-    type Control = { holdSaving?: boolean; failSaving?: boolean; releaseSaving?: () => void };
-    const control = window as unknown as Control;
-    const create = Object.getOwnPropertyDescriptor(FileSystemFileHandle.prototype, "createWritable")?.value as Create;
-    FileSystemFileHandle.prototype.createWritable = async function (this: FileSystemFileHandle, options?: FileSystemCreateWritableOptions) {
-      if (this.name === "trip.json" && control.failSaving === true) throw new DOMException("The disk is full (test)", "QuotaExceededError");
-      if (this.name === "trip.json" && control.holdSaving === true) {
-        await new Promise<void>((resolve) => { control.releaseSaving = resolve; });
-      }
-      return create.call(this, options);
-    };
-  });
-}
 const shot = (page: Page, name: string) => page.screenshot({ path: test.info().outputPath(name), animations: "disabled" });
-const nearPoint = (a: { lat: number; lng: number }, b: { lat: number; lng: number }) => Math.abs(a.lat - b.lat) < 1e-4 && Math.abs(a.lng - b.lng) < 1e-4;
-
-interface SavedPlace {
-  id: string;
-  lat: number;
-  lng: number;
-  name?: string;
-  source: string;
-  providerId?: string;
-  candidates?: Candidate[];
-}
-const savedPlaces = async (page: Page) => (await savedTrip(page)).tripJson.places as SavedPlace[];
-const savedPlaceAt = async (page: Page, spot: { lat: number; lng: number }) => (await savedPlaces(page)).find((p) => nearPoint(p, spot));
 
 // ---- Importing: asking, naming, and what the summary says.
 
@@ -259,27 +179,6 @@ test("choosing a candidate names the place at once, takes the row off the list, 
   await expect(pin(page, "Fong Da Coffee")).toBeVisible();
 });
 
-// "With no candidates, the place stays unnamed and shows its coordinates, and it is on the to-do
-// list to be named"; "After import": every new place left without a name counts.
-test("with no point of interest near, the new place stays unnamed, is marked to do, and is on the list", async ({ page }) => {
-  await createTrip(page);
-  await importFiles(page, fixturePaths(["gps-and-zone.jpg"]));
-
-  await expect(summary(page)).not.toContainText("Named");
-  await expect(summary(page)).toContainText("1 place to name · 1 photo");
-  await expect(summary(page).getByRole("button", { name: "Open to-do list (1)", exact: true })).toBeVisible();
-  expect(await poiCalls(page)).toHaveLength(1);
-  await closeSummary(page);
-
-  await expect(cardAt(page, "10:00")).toContainText("25.033, 121.500");
-  await expect(cardAt(page, "10:00")).toContainText("To do");
-  await expect(unnamedPin(page)).toHaveCount(1);
-  await expect(todoButton(page)).toHaveText("To do · 1");
-  await openTodo(page);
-  await expect(page.getByRole("heading", { name: "Name places · 1", exact: true })).toBeVisible();
-  await expect(placeRows(page).first()).toContainText("No nearby place found");
-});
-
 // "Offline, nothing is asked and the new places stay unnamed; the summary says so."
 test("offline, nothing is asked, the new places stay unnamed, and the summary says so", async ({ page, context }) => {
   await createTrip(page);
@@ -328,20 +227,6 @@ test("a busy lookup asks once about every new place, leaves them unnamed and on 
   await expect(row).toContainText("Waiting");
 });
 
-// map.md, "Map provider": a service that does not answer is given up on; "After import": a line, not an error.
-test("a service that does not answer is given up on, the place left unnamed, and the summary says it didn't answer", async ({ page }) => {
-  await createTrip(page);
-  await answerPoi(page, [ximen], 60_000);
-  await importFiles(page, fixturePaths(["gps-and-zone.jpg"]));
-
-  await expect(summary(page)).toContainText("The place-lookup service didn't answer, so the app will look again for the places left to name");
-  await expect(summary(page)).not.toContainText("Couldn't look up");
-  await expect(summary(page).getByRole("button", { name: "View details" })).toHaveCount(0);
-  await closeSummary(page);
-  await expect(cardAt(page, "10:00")).toContainText("25.033, 121.500");
-  expect((await savedPlaceAt(page, spots.A))?.name).toBeUndefined();
-});
-
 // "Choosing photos": "then "Naming places…" while names are looked up"; "an import cut short while
 // names are looked up is kept, its places unnamed".
 test("says it is naming places while names are looked up, and an import cut short then is kept, unnamed", async ({ page }) => {
@@ -361,105 +246,6 @@ test("says it is naming places while names are looked up, and an import cut shor
   expect(trip.tripJson.places.map((p) => p.name)).toEqual([undefined]);
 });
 
-// "Only places the import made are named. A place the import reuses is never renamed, so a name
-// the user gave is never overwritten."
-test("a later import at a place the user named asks nothing and keeps the name", async ({ page }) => {
-  await createTrip(page);
-  await importFiles(page, fixturePaths(["gps-and-zone.jpg"]));
-  await closeSummary(page);
-  expect(await poiCalls(page)).toHaveLength(1);
-  await unnamedPin(page).click();
-  await mapArea(page).getByRole("button", { name: "Rename", exact: true }).click();
-  await renameTo(page, "Our hotel");
-  await expect(cardAt(page, "10:00")).toContainText("Our hotel");
-
-  await answerPoi(page, [{ ...ximen, distanceMeters: 5 }]);
-  await importFiles(page, fixturePaths(["visit-a-second.jpg"]));
-
-  await expect(summary(page)).not.toContainText("Named");
-  expect(await poiCalls(page)).toHaveLength(1);
-  await closeSummary(page);
-  await expect(cardAt(page, "10:00")).toContainText("Our hotel");
-  await expect(cardAt(page, "10:00").locator(".photo-count")).toHaveText("2 photos");
-  expect((await savedPlaceAt(page, spots.A))?.name).toBe("Our hotel");
-});
-
-// ---- A trip with places to name, written straight into the browser's storage.
-
-const temple = { lat: 25.0333, lng: 121.5 };
-const at = (hhmm: string) => ({ instant: utc(hhmm), zone: "+08:00", zoneSource: "metadata" });
-let hashes = 0;
-const photo = (id: string, logId: string, hhmm: string, fields: Record<string, unknown> = {}) => {
-  hashes += 1;
-  return { id, logId, contentHash: String(hashes).padStart(12, "0").padEnd(64, "b"), time: at(hhmm), timeSource: "metadata", coords: { kind: "present", ...temple }, ...fields };
-};
-
-/**
- * A day in Taipei on Thursday 1 October 2026:
- * - morning, at the unnamed place by the temple, 10:00 – 10:10: two photos;
- * - lunch, Garden, 12:00: one photo;
- * - evening, back at the unnamed place, 19:00: one photo;
- * - note, at the unnamed place, 20:00: written by hand, "Tea", no photos;
- * - walk, at another unnamed place with candidates, 21:00: written by hand, no photos.
- * The place by the temple offers Ximen Station, Fong Da Coffee and Riverside Fitness and Wellness Centre of Taipei. Its three
- * photos are the trip's whole to-do count.
- */
-interface NamesTrip extends Omit<EditTrip, "places" | "photos"> {
-  places: SavedPlace[];
-  photos: ReturnType<typeof photo>[];
-}
-const namesTrip: NamesTrip = {
-  schemaVersion: 1,
-  trip: { id: "taipei-names", name: "Taipei names", homeZone: "Asia/Taipei" },
-  places: [
-    { id: "spot", ...temple, source: "inferred", candidates: several },
-    { id: "garden", lat: 25.0667, lng: 121.5, name: "Garden", source: "search" },
-    { id: "quiet", lat: 25.1, lng: 121.6, source: "inferred", candidates: [fongDa, fitness] },
-  ],
-  logs: [
-    { id: "morning", time: at("10:00"), createdAt: utc("09:00"), placeId: "spot" },
-    { id: "lunch", time: at("12:00"), createdAt: utc("09:00"), placeId: "garden" },
-    { id: "evening", time: at("19:00"), createdAt: utc("09:00"), placeId: "spot" },
-    { id: "note", time: at("20:00"), createdAt: utc("09:00"), placeId: "spot", description: "Tea" },
-    { id: "walk", time: at("21:00"), createdAt: utc("09:00"), placeId: "quiet", description: "Walk" },
-  ],
-  photos: [
-    photo("m1", "morning", "10:00"),
-    photo("m2", "morning", "10:10"),
-    photo("l1", "lunch", "12:00", { coords: { kind: "present", lat: 25.0667, lng: 121.5 } }),
-    photo("e1", "evening", "19:00"),
-  ],
-};
-
-/** `namesTrip` with some logs and photos changed. */
-function withChanges(logs: Record<string, Record<string, unknown>>, photos: Record<string, Record<string, unknown>> = {}, extraPhotos: ReturnType<typeof photo>[] = []): NamesTrip {
-  return {
-    ...namesTrip,
-    logs: namesTrip.logs.map((l) => ({ ...l, ...logs[l.id] })),
-    photos: [...namesTrip.photos.map((p) => ({ ...p, ...photos[p.id] })), ...extraPhotos],
-  };
-}
-
-async function openNamesTrip(page: Page, trip: NamesTrip = namesTrip): Promise<void> {
-  await storeTrip(page, trip, Object.fromEntries(trip.photos.map((p) => [p.id, "gps-and-zone.jpg"])));
-  await expect(mapArea(page).locator(".maplibregl-canvas")).toBeVisible();
-}
-const card = logById;
-const savedSpot = async (page: Page) => (await saved(page)).places.find((p) => p.id === "spot") as SavedPlace | undefined;
-
-// "Marks in the timeline"; timeline.md, "Reviewing imported logs": a log at a place to name
-// carries the "to do" mark; "A log written by hand at such a place is never marked", "and a place
-// to name with no photos at it is not on the list".
-test("logs holding photos at a place to name are marked to do; notes written by hand there are not", async ({ page }) => {
-  await openNamesTrip(page);
-  await expect(card(page, "morning")).toContainText("To do");
-  await expect(card(page, "evening")).toContainText("To do");
-  await expect(card(page, "note")).not.toContainText("To do");
-  await expect(card(page, "walk")).not.toContainText("To do");
-  await expect(card(page, "lunch")).not.toContainText("To do");
-  await expect(todoButton(page)).toHaveText("To do · 3");
-});
-
 // "each row is a place, asked about once however many visits it has, with the photos of all its
 // logs and its first visit's day and time".
 test("a place visited twice is one row, with the photos of both visits and the first visit's time", async ({ page }) => {
@@ -477,186 +263,3 @@ test("a place visited twice is one row, with the photos of both visits and the f
   await expect(candidateButtons(row)).toHaveText(buttonNames);
   await shot(page, "place-names-two-visits.png");
 });
-
-// ""Type a name" opens ... the edit form of the row's first visit, where the "To do" box's own
-// "Type a name" ... names it."
-test("'Type a name' opens the first visit's edit form, where the box's 'Type a name' takes the place off the list", async ({ page }) => {
-  await openNamesTrip(page);
-  await openTodo(page);
-  await typeAName(placeRows(page).first()).click();
-
-  await expect(todoHeading(page)).toHaveCount(0);
-  const form = onPhoneSurface(page, "morning");
-  await expect(form.getByRole("button", { name: "Save", exact: true })).toBeVisible();
-  await expect(form.getByLabel("Time", { exact: true })).toHaveValue("10:00");
-  await expect(formTodoBox(form)).toContainText(namesHint(3));
-  await nameInBox(form, "Grandma's house");
-  await form.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(form.getByRole("button", { name: "Save", exact: true })).toHaveCount(0);
-
-  await expect.poll(async () => (await savedSpot(page))?.name).toBe("Grandma's house");
-  const place = await savedSpot(page);
-  expect(place?.candidates).toBeUndefined();
-  expect(place?.source).toBe("inferred");
-  await closeSheet(page);
-  await expect(card(page, "evening")).toContainText("Grandma's house");
-  await expect(card(page, "evening")).not.toContainText("To do");
-  await expect(card(page, "morning")).not.toContainText("To do");
-  await expect(todoButton(page)).toHaveCount(0);
-});
-
-// "moving logs to or from it changes only which photos the row shows".
-test("moving a log off a place to name changes the row's photos, and the row goes once no photos are left there", async ({ page }) => {
-  await openNamesTrip(page);
-  await moveLogTo(page, "evening", "Garden");
-  await openTodo(page);
-  await expect(page.getByRole("heading", { name: "Name places · 1", exact: true })).toBeVisible();
-  await expect(placeRows(page).first().locator("img")).toHaveCount(2);
-  await backToTrip(page);
-  await expect(card(page, "evening")).not.toContainText("To do");
-
-  await moveLogTo(page, "morning", "Garden");
-  // Only the note written by hand is left at the place: it is not on the list.
-  await expect(todoButton(page)).toHaveCount(0);
-  // The place keeps its candidates: it is still unnamed.
-  expect((await savedSpot(page))?.candidates).toEqual(several);
-});
-
-// "A log on the list for two reasons still shows in both groups, and dealing with one leaves the other."
-test("a log with a file time at a place to name is in both groups, and dealing with one leaves the other", async ({ page }) => {
-  await openNamesTrip(page, withChanges({ evening: { todo: ["time-from-file"] } }, { e1: { timeSource: "file" } }));
-  await openTodo(page);
-  await expect(timeMayBeWrong(page).getByRole("listitem")).toHaveCount(1);
-  await expect(placeRows(page)).toHaveCount(1);
-
-  await timeMayBeWrong(page).getByRole("button", { name: "Time is right", exact: true }).click();
-  await expect(page.getByRole("heading", { name: /^Time may be wrong/ })).toHaveCount(0);
-  await expect(placeRows(page)).toHaveCount(1);
-  await backToTrip(page);
-  await expect(card(page, "evening")).toContainText("To do");
-});
-
-test("choosing a candidate for a place whose log also has a file time leaves the time to check", async ({ page }) => {
-  await openNamesTrip(page, withChanges({ evening: { todo: ["time-from-file"] } }, { e1: { timeSource: "file" } }));
-  await openTodo(page);
-  await placeRows(page).first().getByRole("button", { name: "Ximen Station · Station · 18 m", exact: true }).click();
-
-  await expect(page.getByRole("heading", { name: /^Name places/ })).toHaveCount(0);
-  await expect(timeMayBeWrong(page).getByRole("listitem")).toHaveCount(1);
-  await backToTrip(page);
-  await expect(card(page, "evening")).toContainText("To do");
-  await expect(card(page, "morning")).not.toContainText("To do");
-  await expect(todoButton(page)).toHaveText("To do · 1");
-});
-
-// "each of their photos counts once in the to-do count, on the trip page and in the summary
-// alike, whatever other reasons the log is on the list for".
-test("each photo of a log at a place to name counts once, however many other reasons the log is listed for", async ({ page }) => {
-  const e2 = photo("e2", "evening", "19:05", { coords: { kind: "absent" }, estimated: "neighbours" });
-  // A file time, a reason a newer app wrote, and an estimated photo, all at the place to name.
-  await openNamesTrip(page, withChanges({ evening: { todo: ["time-from-file", "check-the-zone"] } }, { e1: { timeSource: "file" } }, [e2]));
-  // m1, m2, e1 and e2: four photos, each once.
-  await expect(todoButton(page)).toHaveText("To do · 4");
-  await openTodo(page);
-  await expect(page.getByRole("heading", { name: "Name places · 1", exact: true })).toBeVisible();
-});
-
-// "None of it is offered in the read-only view or the demo ... and all of it waits while the
-// trip has work running": while photos import, the list is not reachable at all.
-test("the to-do list is not reachable, and so offers no candidates, while an import runs on the trip", async ({ page }) => {
-  await installReadGate(page);
-  await openNamesTrip(page);
-  // Offered before the import starts.
-  await openTodo(page);
-  await expect(page.getByRole("button", { name: "Ximen Station · Station · 18 m", exact: true })).toBeVisible();
-  await backToTrip(page);
-  await holdReads(page);
-  await chooseImport(page, fixturePaths(["large.jpg"]));
-
-  await expect(page.getByRole("heading", { name: "Importing photos" })).toBeVisible();
-  await expect(page.getByRole("button", { name: /^To do · / })).toHaveCount(0);
-  for (const name of [...buttonNames, "Type a name"]) await expect(page.getByRole("button", { name, exact: true })).toHaveCount(0);
-  await releaseReads(page);
-  await expect(summary(page)).toBeVisible({ timeout: 30_000 });
-});
-
-// "all of it waits while the trip has work running": with the list open, a save in flight
-// disables the candidates and "Type a name" until it is done.
-test("with the list open, the candidates and 'Type a name' wait while a save is in flight", async ({ page }) => {
-  await installSaveControl(page);
-  await openNamesTrip(page);
-  await openTodo(page);
-  const row = placeRows(page).first();
-  await expect(candidateButtons(row).first()).toBeEnabled();
-
-  await page.evaluate(() => Object.assign(window, { holdSaving: true }));
-  await row.getByRole("button", { name: "Fong Da Coffee · Café · 22 m", exact: true }).click();
-
-  await expect(candidateButtons(row)).toHaveCount(3);
-  for (const button of await candidateButtons(row).all()) await expect(button).toBeDisabled();
-  await expect(typeAName(row)).toBeDisabled();
-
-  // The buttons wait as soon as the save starts, which can be before it reaches trip.json and is held.
-  await page.waitForFunction(() => typeof (window as unknown as { releaseSaving?: unknown }).releaseSaving === "function");
-  await page.evaluate(() => { (window as unknown as { releaseSaving: () => void }).releaseSaving(); });
-  await expect(page.getByRole("heading", { name: /^Name places/ })).toHaveCount(0);
-  await expect.poll(async () => (await savedSpot(page))?.name).toBe("Fong Da Coffee");
-});
-
-// "A failed save leaves the row in place and shows the error".
-test("a failed save of a chosen candidate leaves the row in place and shows the error", async ({ page }) => {
-  await installSaveControl(page);
-  await openNamesTrip(page);
-  await openTodo(page);
-  await page.evaluate(() => Object.assign(window, { failSaving: true }));
-
-  await placeRows(page).first().getByRole("button", { name: "Fong Da Coffee · Café · 22 m", exact: true }).click();
-
-  await expect(page.getByRole("alert")).toContainText("Couldn't save the name");
-  await expect(placeRows(page)).toHaveCount(1);
-  await expect(candidateButtons(placeRows(page).first())).toHaveText(buttonNames);
-  await page.evaluate(() => Object.assign(window, { failSaving: false }));
-  const place = await savedSpot(page);
-  expect(place?.name).toBeUndefined();
-  expect(place?.candidates).toHaveLength(3);
-});
-
-// "Name places": a row whose only candidate is farther than 30 m is not several places.
-test("a row whose only candidate is farther than 30 m says so, and still offers it", async ({ page }) => {
-  const far = { ...ximen, distanceMeters: 55 };
-  await openNamesTrip(page, { ...namesTrip, places: namesTrip.places.map((p) => (p.id === "spot" ? { ...p, candidates: [far] } : p)) });
-  await openTodo(page);
-  const row = placeRows(page).first();
-  await expect(row).toContainText("A place nearby, not close enough to be sure");
-  await expect(row).not.toContainText("Several places nearby");
-  await expect(candidateButtons(row)).toHaveText(["Ximen Station · Station · 55 m"]);
-});
-
-// ---- Steps.
-
-/** Where a log's edit form is: on a phone the open sheet, on a desktop the log's card. */
-function onPhoneSurface(page: Page, logId: string): Locator {
-  return test.info().project.name === "phone" ? page.getByRole("dialog").filter({ has: page.getByRole("button", { name: "Save", exact: true }) }) : card(page, logId);
-}
-
-/** Closes the phone's sheet, if one is open. */
-async function closeSheet(page: Page): Promise<void> {
-  if (test.info().project.name !== "phone") return;
-  const close = page.getByRole("button", { name: "Close", exact: true });
-  if ((await close.count()) > 0) await close.first().click();
-}
-
-/** Opens a log's edit form, moves it to a place the trip has, and saves. */
-async function moveLogTo(page: Page, logId: string, place: string): Promise<void> {
-  if (test.info().project.name === "phone") await card(page, logId).click();
-  const where = test.info().project.name === "phone" ? page.getByRole("dialog").filter({ has: page.getByRole("button", { name: "Edit", exact: true }) }) : card(page, logId);
-  await where.getByRole("button", { name: "Edit", exact: true }).click();
-  const form = onPhoneSurface(page, logId);
-  await placeButton(form).click();
-  await expect(chooser(page)).toBeVisible();
-  await choice(page, place).click();
-  await form.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(form.getByRole("button", { name: "Save", exact: true })).toHaveCount(0);
-  await closeSheet(page);
-  await expect(card(page, logId)).toContainText(place);
-}

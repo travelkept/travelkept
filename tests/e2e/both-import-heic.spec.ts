@@ -1,8 +1,8 @@
-import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { mainPhoto, shownImage } from "./card-helpers";
-import { copyName, createTrip, fixture, fixturePaths, importFiles, savedTrip, sha256, spots } from "./import-helpers";
+import { createTrip, fixturePaths, importFiles, savedTrip, sha256, spots } from "./import-helpers";
 import { shot } from "./pick-helpers";
-import { failPhotoWorkerLoad } from "./worker-helpers";
+import { summary, decoderWasm } from "./import-heic-shared";
 
 // Importing a HEIC, the format iPhones save photos in: spec/features/photo-import.md, "Choosing
 // photos", "Reading metadata" (HEIC bullet), "When something fails", "Duplicates"; spec/platform.md,
@@ -18,23 +18,9 @@ import { failPhotoWorkerLoad } from "./worker-helpers";
 // The decoder's files (its code and its WebAssembly) have "libheif" in their address.
 test.use({ timezoneId: "Asia/Taipei" });
 test.setTimeout(90_000);
-
-const summary = (page: Page) => page.getByRole("dialog", { name: /photos? imported$/ });
 const cards = (page: Page) => page.locator("[data-log-id]");
 const onPhone = () => test.info().project.name === "phone";
 const unnamedA = `${spots.A.lat.toFixed(3)}, ${spots.A.lng.toFixed(3)}`;
-const decoderFile = /libheif/;
-const decoderWasm = /libheif[^/]*\.wasm/;
-const startLine = /^Couldn't start the background photo reader, so this import ran more slowly: /;
-
-/** Every address the page, its workers or anything else in the context asks for that is one of the decoder's files. */
-function watchDecoderRequests(context: BrowserContext): string[] {
-  const seen: string[] = [];
-  context.on("request", (request) => {
-    if (decoderFile.test(request.url())) seen.push(request.url());
-  });
-  return seen;
-}
 
 /** The photo viewer, at either size: a dialog drawn as `.viewer`. */
 const photoViewer = (page: Page) => page.getByRole("dialog").and(page.locator(".viewer"));
@@ -157,25 +143,6 @@ test("names a damaged HEIC as could not be read, with its error a click away, an
   expect(tripJson.photos.map((p) => p.contentHash).sort()).toEqual([sha256("iphone.heic"), sha256("gps-and-zone.jpg")].sort());
 });
 
-// "Reading metadata": the decoder is "loaded only when an import ... meets a HEIC the browser
-// could not open, so an import of JPEGs never loads it".
-test("loads the HEIC decoder only for an import that meets a HEIC", async ({ page, context }) => {
-  const requested = watchDecoderRequests(context);
-  await createTrip(page);
-
-  await importFiles(page, fixturePaths(["gps-and-zone.jpg", "large.jpg"]));
-  await expect(summary(page)).toHaveAccessibleName("2 photos imported");
-  expect(requested, "no decoder file asked for while importing JPEGs").toEqual([]);
-  await summary(page).getByRole("button", { name: "Close" }).click();
-
-  await importFiles(page, fixturePaths(["iphone.heic"]));
-  await expect(summary(page)).toHaveAccessibleName("1 photo imported");
-  expect(requested.some((u) => decoderWasm.test(u)), `the decoder's WebAssembly was loaded: ${requested.join(", ")}`).toBe(true);
-  // From the app's own address, never from anywhere else.
-  const app = new URL(page.url()).origin;
-  for (const u of requested) expect(new URL(u).origin, u).toBe(app);
-});
-
 // "When something fails": a HEIC whose decoder did not load "could not be read", with the error; the
 // rest still import.
 test("names a HEIC as could not be read when the decoder fails to load, and imports the JPEG beside it", async ({ page, context }) => {
@@ -198,46 +165,4 @@ test("names a HEIC as could not be read when the decoder fails to load, and impo
 
   const { tripJson } = await savedTrip(page);
   expect(tripJson.photos.map((p) => p.contentHash)).toEqual([sha256("gps-and-zone.jpg")]);
-});
-
-// platform.md, "Work in the background": where the background reader fails to start, the import
-// completes on the page with the same result, a HEIC included.
-test("imports a HEIC on the page when the background photo reader fails to start", async ({ page }) => {
-  await failPhotoWorkerLoad(page);
-  await createTrip(page);
-
-  await importFiles(page, fixturePaths(["iphone.heic"]));
-
-  const dialog = summary(page);
-  await expect(dialog).toHaveAccessibleName("1 photo imported");
-  await expect(dialog).toContainText("1 on the map");
-  await expect(dialog).not.toContainText("Not imported");
-  await expect(dialog.getByText(startLine)).toHaveCount(1);
-  const { tripJson, photos } = await savedTrip(page);
-  expect(tripJson.photos.map((p) => p.contentHash)).toEqual([sha256("iphone.heic")]);
-  expect(Object.keys(photos)).toEqual([copyName(fixture("iphone.heic"))]);
-});
-
-// "Duplicates", and "Reading metadata": a HEIC's hash is that of the HEIC file, so importing it
-// again is a duplicate; trip-format.md, "Layout": its stored copy is a JPEG named by its local time
-// and that hash.
-test("stores a HEIC's copy as a JPEG named by its time and the HEIC's hash, and says it is already in the trip when imported again", async ({ page }) => {
-  await createTrip(page);
-  await importFiles(page, fixturePaths(["iphone.heic"]));
-  await expect(summary(page)).toHaveAccessibleName("1 photo imported");
-
-  const first = await savedTrip(page);
-  const name = `2026-10-01_12-00-00_${sha256("iphone.heic").slice(0, 12)}.jpg`;
-  expect(copyName(fixture("iphone.heic"))).toBe(name);
-  expect(Object.keys(first.photos)).toEqual([name]);
-  expect([...Buffer.from(first.photos[name] ?? "", "base64").subarray(0, 3)], "the copy is a JPEG").toEqual([0xff, 0xd8, 0xff]);
-  await summary(page).getByRole("button", { name: "Close" }).click();
-
-  await importFiles(page, fixturePaths(["iphone.heic"]));
-  await expect(summary(page)).toContainText("1 was already in this trip");
-  await expect(summary(page)).not.toContainText("Not imported");
-  const again = await savedTrip(page);
-  expect(again.tripJson.photos).toHaveLength(1);
-  expect(again.tripJson.logs).toHaveLength(1);
-  expect(Object.keys(again.photos)).toEqual([name]);
 });

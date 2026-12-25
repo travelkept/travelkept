@@ -1,19 +1,9 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { logById, titleButton } from "./card-helpers";
 import { apart, isPhone, makeCurrent, mapArea, marketSixTimes, marketFortyTimes, openStoredTrip, pierTwice, pin, settledCentre, tapMap } from "./map-helpers";
-
-// A place visited more than once (spec/features/map.md, "Overview"; "Map and timeline together";
-// spec/features/timeline.md, "Following the map"). The pier of pierTwice is visited on Day 1 and
-// again on Day 2, the second time on the date before ("-1"); the market and the station once.
-
-const pier = "Ferry Pier";
-const pierPin = (page: Page) => pin(page, "Ferry Pier, 2 visits");
-/** The visits listed on a pin's card, one button each, in time order. */
-const visits = (page: Page, place: string) => mapArea(page).getByRole("list", { name: place, exact: true }).getByRole("button");
-const firstPierVisit = "Day 1 · Thu 22 Oct · 10:00";
+import { pier, pierPin, visits, firstPierVisit, markedCurrent, expectCurrent } from "./pin-visits-shared";
 // The date shifted and marked as the timeline marks it ("Thu 22 Oct · -1"), then the time.
 const secondPierVisit = /^Day 2 · Thu 22 Oct\s*·\s*-1\s*·\s*19:00$/;
-const markedCurrent = /^(true|step|location|page|date|time)$/;
 
 /**
  * The part of a pin's card that scrolls its list of visits: the list itself or the nearest box
@@ -47,45 +37,6 @@ async function touchDrag(page: Page, from: { x: number; y: number }, dy: number)
   await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   await cdp.detach();
 }
-
-/** The log whose card is nearest the middle of the phone's row: the current one there. */
-const middleOfRow = (page: Page) =>
-  page.getByRole("region", { name: "Logs by day" }).evaluate((row) => {
-    const box = row.getBoundingClientRect();
-    const middle = box.left + box.width / 2;
-    let nearest = "";
-    let best = Infinity;
-    for (const card of row.querySelectorAll("[data-log-id]")) {
-      const b = card.getBoundingClientRect();
-      const d = Math.abs(b.left + b.width / 2 - middle);
-      if (d < best) [best, nearest] = [d, card.getAttribute("data-log-id") ?? ""];
-    }
-    return nearest;
-  });
-
-/** The log is current: on a desktop its card is marked so; on a phone its card is the row's middle one. */
-async function expectCurrent(page: Page, logId: string): Promise<void> {
-  if (isPhone()) await expect.poll(() => middleOfRow(page), { message: `${logId} is current`, timeout: 10_000 }).toBe(logId);
-  else await expect(logById(page, logId)).toHaveAttribute("aria-current", "true");
-}
-
-test.describe("the count on a pin", () => {
-  test("shows the number of visits on a place visited twice, and says it in the pin's name", async ({ page }) => {
-    await openStoredTrip(page, pierTwice);
-    await expect(pierPin(page)).toBeVisible();
-    await expect(pierPin(page).getByText("2", { exact: true })).toBeVisible();
-    await expect(pin(page, pier)).toHaveCount(0);
-  });
-
-  test("shows no count on a place visited once and keeps its plain name", async ({ page }) => {
-    await openStoredTrip(page, pierTwice);
-    for (const name of ["Fish Market", "Station"]) {
-      await expect(pin(page, name)).toBeVisible();
-      await expect(pin(page, name)).toHaveText("");
-      expect(await pin(page, name).evaluate((el) => el.children.length), name).toBe(0);
-    }
-  });
-});
 
 test.describe("the card of a place visited more than once", () => {
   test("lists every visit with its day, date and time, the current one marked", async ({ page }) => {
@@ -157,53 +108,6 @@ test.describe("the card of a place visited more than once", () => {
 
     await tapMap(page);
     await expect(visits(page, pier)).toHaveCount(0);
-  });
-
-  // "The card closes when ... another is selected": the other pin's own card shows instead.
-  test("closes when another pin is selected, and that pin's card shows", async ({ page }) => {
-    await openStoredTrip(page, pierTwice);
-    await pierPin(page).click();
-    await expect(visits(page, pier)).toHaveCount(2);
-
-    await pin(page, "Station").click();
-
-    await expect(visits(page, pier)).toHaveCount(0);
-    await expect(mapArea(page).getByText(pier, { exact: true })).toHaveCount(0);
-    await expect(mapArea(page).getByText("Station", { exact: true })).toBeVisible();
-    await expect(mapArea(page).getByText(/^Day 2 · Thu 22 Oct/)).toBeVisible();
-    await expect(pin(page, "Station")).toHaveAttribute("aria-current", "location");
-  });
-
-  test("closes when another pin is selected, and that pin's own list of visits shows", async ({ page }) => {
-    await openStoredTrip(page, marketSixTimes);
-    await pin(page, "Night Market, 6 visits").click();
-    await expect(visits(page, "Night Market")).toHaveCount(6);
-
-    await pin(page, "Hotel, 6 visits").click();
-
-    await expect(visits(page, "Night Market")).toHaveCount(0);
-    await expect(visits(page, "Hotel")).toHaveCount(6);
-    await expect(visits(page, "Hotel").first()).toHaveText("Day 1 · Thu 22 Oct · 09:00");
-  });
-
-  // "Selecting the marker while one of its visits is already current keeps that visit current
-  // rather than going back to the first."
-  test("closes when the pin is selected again, keeping the chosen visit current", async ({ page }) => {
-    await openStoredTrip(page, pierTwice);
-    await pierPin(page).click();
-    await expect(visits(page, pier)).toHaveCount(2);
-    await visits(page, pier).nth(1).click();
-    await expectCurrent(page, "pier-2");
-
-    await pierPin(page).click();
-    await expect(visits(page, pier)).toHaveCount(0);
-    await page.waitForTimeout(1000);
-    await expectCurrent(page, "pier-2");
-
-    // Opened once more, it still marks the chosen visit.
-    await pierPin(page).click();
-    await expect(visits(page, pier).nth(1)).toHaveAttribute("aria-current", markedCurrent);
-    await expectCurrent(page, "pier-2");
   });
 
   test("is reached from the pin with the keyboard, and a visit chosen with Enter keeps focus in the card", async ({ page }) => {
@@ -387,31 +291,3 @@ async function nameShown(page: Page, name: Locator): Promise<boolean> {
     return !!top && (el === top || el.contains(top));
   });
 }
-
-// spec/features/map.md, "Map provider": the plain drawing has no marker's card, but the count is
-// still on the marker.
-test.describe("in a browser that cannot draw the map", () => {
-  test.beforeEach(async ({ page }) => {
-    await page.addInitScript(() => {
-      // No WebGL of any version, as on a browser or device without it.
-      const original = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, "getContext")?.value as (this: HTMLCanvasElement, id: string, ...rest: unknown[]) => RenderingContext | null;
-      Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
-        value(this: HTMLCanvasElement, id: string, ...rest: unknown[]) {
-          return /webgl/i.test(id) ? null : original.call(this, id, ...rest);
-        },
-      });
-    });
-  });
-
-  test("shows the count on the pin and no card when it is selected", async ({ page }) => {
-    await openStoredTrip(page, pierTwice);
-    await expect(page.getByText(/can.t draw the map/i)).toBeVisible();
-    await expect(pierPin(page).getByText("2", { exact: true })).toBeVisible();
-
-    await pierPin(page).click();
-    await expect(pierPin(page)).toHaveAttribute("aria-current", "location");
-    await expect(visits(page, pier)).toHaveCount(0);
-    await expect(mapArea(page).getByText(firstPierVisit, { exact: true })).toHaveCount(0);
-    await expect(mapArea(page).getByText("Day 1 · Thu 22 Oct", { exact: true })).toHaveCount(0);
-  });
-});

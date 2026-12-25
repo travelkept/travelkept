@@ -1,14 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
-import {
-  addButton, answerSearches, holdWrites, installWriteGate, kiyomizu, kyotoAndTokyo, openAddPlace, panel, pasteIntoField, placeField, preview, releaseWrites, searchAndPick,
-  suggestion, withPlace, type FakeResult, type Stored,
-} from "./add-place-helpers";
-import { chooseImport, expectAddingWaits, fixturePaths, holdReads, installReadGate, releaseReads, savedTrip } from "./import-helpers";
+import { addButton, answerSearches, holdWrites, installWriteGate, kiyomizu, kyotoAndTokyo, openAddPlace, panel, pasteIntoField, placeField, preview, releaseWrites, searchAndPick, withPlace, type FakeResult } from "./add-place-helpers";
+import { chooseImport, expectAddingWaits, fixturePaths, holdReads, installReadGate, releaseReads } from "./import-helpers";
 import { apart, bareMapPoint, centre, goOffline, mapArea, openStoredTrip, pin, settledCentre, tapMap, zoomInAt } from "./map-helpers";
 import {
   answerWhatIsAt, arashiyamaUdon, coordinates, dragBy, failWhatIsAt, focusOnMap, gestures, longPressAt, mapMenuItem, nameInput, openMapMenuAt, pickButton, relativeTo,
   rightClickAt, shot, startPicking, tapAt, twoFingerPressAt, unnamedPin, useThisName, whatIsAtCalls, type Gesture, type Point,
 } from "./pick-helpers";
+import { duringTrip, openTrip, saved, addedPlace, expectUncovered, nearUdon } from "./pick-place-shared";
 
 // Picking a place on the map: spec/features/map.md, "Adding a place on the map" (the map's menu,
 // "Pick on the map", "What is there", where picking is offered) and "Moving the preview";
@@ -23,18 +21,6 @@ import {
 // As in both-add-place.spec.ts, the device's clock is in Los Angeles and the trip in Japan; the
 // clock stands still at 14:30 on 22 October 2026 in Japan (Day 1), and timers still run.
 test.use({ timezoneId: "America/Los_Angeles" });
-
-const duringTrip = new Date("2026-10-22T05:30:00Z");
-
-async function openTrip(page: Page, stored: Stored = kyotoAndTokyo): Promise<void> {
-  await page.clock.setFixedTime(duringTrip);
-  await openStoredTrip(page, stored);
-  await expect(mapArea(page).locator(".maplibregl-canvas")).toBeVisible();
-  await expect(pin(page, "Temple")).toBeVisible();
-}
-
-/** The saved trip's places and logs, read straight from the browser's file storage. */
-const saved = async (page: Page) => (await savedTrip(page)).tripJson;
 
 /**
  * Opens the map's menu at `at`. The base map may still be loading when the trip shows, and picking
@@ -72,24 +58,6 @@ async function shownCoordinates(page: Page): Promise<{ lat: number; lng: number 
   if (!match) throw new Error("the panel shows no coordinates");
   return { lat: Number(match[1]), lng: Number(match[2]) };
 }
-
-/** The place added since the trip was opened, read from storage. */
-async function addedPlace(page: Page, stored: Stored = kyotoAndTokyo) {
-  await expect.poll(async () => (await saved(page)).places.length, { message: "the place is saved" }).toBe(stored.places.length + 1);
-  return (await saved(page)).places.find((p) => !stored.places.some((s) => s.id === p.id));
-}
-
-/** Checks that the pin is what a tap at its centre reaches, with no other pin over it. */
-async function expectUncovered(page: Page, name: string): Promise<void> {
-  const at = await centre(pin(page, name));
-  expect(await pin(page, name).evaluate((el, p) => {
-    const top = document.elementFromPoint(p.x, p.y);
-    return top !== null && (top === el || el.contains(top));
-  }, at), `${name}'s pin is not covered`).toBe(true);
-}
-
-// map.md's example, the line in full as a search suggestion's.
-const nearUdon = "Near 嵐山烏冬, 宇多野嵐山山田線, 京都市, 日本";
 
 // ---- The map's menu: "a right-click, or a long press on a touch screen, on the map (not on a
 // marker) opens a small menu at that spot with 'Add a place here' ... Choosing it opens the confirm
@@ -335,24 +303,6 @@ test.describe("in a browser that cannot draw the map", () => {
   });
 });
 
-// ---- "Pick on the map", in the field step "whatever the search found".
-
-test("offers Pick on the map in the field step, whatever the search found", async ({ page }) => {
-  await openTrip(page);
-  await openAddPlace(page);
-  await expect(pickButton(page)).toBeVisible();
-
-  await answerSearches(page, [kiyomizu]);
-  await placeField(page).fill("清水寺");
-  await expect(suggestion(page, "京都市")).toBeVisible();
-  await expect(pickButton(page)).toBeVisible();
-
-  await answerSearches(page, []);
-  await placeField(page).fill("Ozuru udon");
-  await expect(panel(page)).toContainText(/nothing found/i);
-  await expect(pickButton(page)).toBeVisible();
-});
-
 // "... the next tap on the map picks the point ... when the place is new, a name read from it
 // becomes the place's name."
 test("after a search finds nothing, picks the point on the map, keeping the typed name", async ({ page }) => {
@@ -415,24 +365,6 @@ for (const [what, link] of [
   });
 }
 
-// spec/platform.md, "Working offline": "a place added from ... a point picked on the map needs none
-// beyond the base map it was picked on."
-test("offline, picks the point on the map with the typed name", async ({ page, context }) => {
-  await openTrip(page);
-  await goOffline(page, context);
-  await openAddPlace(page);
-  await placeField(page).fill("Ozuru udon");
-  await expect(panel(page)).toContainText(/network/i);
-
-  await startPicking(page);
-  await tapAt(page, await bareMapPoint(page));
-
-  await expect(nameInput(page)).toHaveValue("Ozuru udon");
-  await addButton(page).click();
-  await expect(pin(page, "Ozuru udon")).toBeVisible();
-  expect(await addedPlace(page)).toMatchObject({ name: "Ozuru udon", source: "manual" });
-});
-
 // "Cancel or Escape stops picking and returns to the field as it was."
 for (const how of ["Escape", "Cancel"] as const) {
   test(`${how} while picking returns to the field as it was, with the panel open`, async ({ page }) => {
@@ -457,32 +389,6 @@ for (const how of ["Escape", "Cancel"] as const) {
     await expect(nameInput(page)).toHaveCount(0);
   });
 }
-
-// "A tap on a marker picks that place, adding another visit to it, with no offer of a new place";
-// "When the point uses a place the trip already has, what is there is not asked: that place's name is shown."
-test("a tap on a marker while picking uses that place, with no offer of a new one", async ({ page }) => {
-  await openTrip(page);
-  await answerWhatIsAt(page, arashiyamaUdon);
-  await openAddPlace(page);
-  await startPicking(page);
-
-  // Tokyo Tower stands alone at both sizes; the Kyoto pins overlap on a phone.
-  await expectUncovered(page, "Tokyo Tower");
-  await tapAt(page, await centre(pin(page, "Tokyo Tower")));
-
-  await expect(panel(page)).toContainText("Tokyo Tower");
-  await expect(nameInput(page)).toHaveCount(0);
-  await expect(panel(page).getByRole("button", { name: "Add as a new place" })).toHaveCount(0);
-  await page.waitForTimeout(500);
-  expect(await whatIsAtCalls(page)).toEqual([]);
-  await expect(panel(page)).not.toContainText("Near");
-  await addButton(page).click();
-
-  await expect.poll(async () => (await saved(page)).logs.length).toBe(5);
-  const trip = await saved(page);
-  expect(trip.places).toHaveLength(4);
-  expect(trip.logs.filter((l) => l.placeId === "tower")).toHaveLength(2);
-});
 
 // ---- What is there: "the confirm step asks the reverse-geocoding service ... and shows the
 // nearest thing with a name ... with 'Use this name' to take its name. The name field stays as it
@@ -528,21 +434,6 @@ test.describe("on a device set to English", () => {
     expect(calls.length).toBeGreaterThan(0);
     for (const call of calls) expect(call.options.names).toBe("local");
   });
-});
-
-test("leaves a name read from the field as it is when what is near answers", async ({ page }) => {
-  await openTrip(page);
-  await answerWhatIsAt(page, arashiyamaUdon, 500);
-  await openAddPlace(page);
-  await answerSearches(page, []);
-  await placeField(page).fill("Ozuru udon");
-  await expect(panel(page)).toContainText(/nothing found/i);
-  await startPicking(page);
-
-  await tapAt(page, await bareMapPoint(page));
-
-  await expect(panel(page)).toContainText(nearUdon);
-  await expect(nameInput(page)).toHaveValue("Ozuru udon");
 });
 
 // "Nothing within 50 m, or offline, shows only the coordinates."
@@ -916,23 +807,6 @@ test("choosing Add a place here returns the focus to the map", async ({ page }) 
 
   await expect(nameInput(page)).toBeVisible();
   await expect.poll(() => focusOnMap(page), { message: "the focus is on the map" }).toBe(true);
-});
-
-// "Cancel or Escape stops picking and returns to the field as it was. Whatever was typed or pasted is kept."
-test("Back after a point picked from the panel returns to the field with what was typed", async ({ page }) => {
-  await openTrip(page);
-  await openAddPlace(page);
-  await answerSearches(page, []);
-  await placeField(page).fill("Ozuru udon");
-  await expect(panel(page)).toContainText(/nothing found/i);
-  await startPicking(page);
-  await tapAt(page, await bareMapPoint(page));
-  await expect(nameInput(page)).toHaveValue("Ozuru udon");
-
-  await panel(page).getByRole("button", { name: "Back" }).click();
-
-  await expect(placeField(page)).toHaveValue("Ozuru udon");
-  await expect(preview(page)).toHaveCount(0);
 });
 
 // An unnamed point is shown by its coordinates, once: the step names it unnamed and places it by them.

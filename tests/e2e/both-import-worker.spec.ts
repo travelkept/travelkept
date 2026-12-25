@@ -1,7 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
-import { createTrip, fixturePaths, imported, importFiles, savedTrip, type Saved, type TripJson } from "./import-helpers";
+import { fixturePaths, importFiles, type TripJson } from "./import-helpers";
 import { shot } from "./pick-helpers";
-import { decodeCounts, failPhotoWorkerLoad, photoWork, watchPhotoWork } from "./worker-helpers";
+import { decodeCounts, failPhotoWorkerLoad, watchPhotoWork } from "./worker-helpers";
+import { summary, importedNames, once, startLine, type Run, importWholeSet } from "./import-worker-shared";
 
 // spec/features/photo-import.md, "Choosing photos": photos are read, and their stored copies
 // written, a few at once in the background, away from the screen, so the map, panel and progress
@@ -18,12 +19,6 @@ import { decodeCounts, failPhotoWorkerLoad, photoWork, watchPhotoWork } from "./
 // The fixtures' zone, so their times read as the spec says.
 test.use({ timezoneId: "Asia/Taipei" });
 test.setTimeout(120_000);
-
-const summary = (page: Page) => page.getByRole("dialog", { name: /photos? imported$/ });
-const importedNames = imported.map((f) => f.file);
-const once = Object.fromEntries(importedNames.map((n) => [n, 1]));
-const never = Object.fromEntries(importedNames.map((n) => [n, 0]));
-const startLine = /^Couldn't start the background photo reader, so this import ran more slowly: /;
 
 /**
  * trip.json with what differs between two imports of the same photos taken out: the ids made at
@@ -61,38 +56,6 @@ function comparable(t: TripJson) {
   };
 }
 
-/**
- * What the import's summary says, the line about the background photo reader left out: its
- * heading, lines and the photos it names, and the error the damaged photo could not be read with.
- */
-async function summaryOf(page: Page) {
-  const dialog = summary(page);
-  await expect(dialog).toBeVisible();
-  const lines = (await dialog.locator("h1, h2, h3, p, li").allInnerTexts()).filter((t) => !startLine.test(t));
-  const damaged = dialog.getByRole("listitem").filter({ hasText: "damaged.jpg" });
-  await damaged.getByRole("button", { name: "View details" }).click();
-  const details = await dialog.locator("pre").innerText();
-  await damaged.getByRole("button", { name: "Hide details" }).click();
-  // Leaving out when it happened, which differs between any two imports.
-  const damagedError = details.split("\n").filter((l) => !l.startsWith("Time:"));
-  return { lines, damagedError };
-}
-
-interface Run {
-  saved: Saved;
-  shown: Awaited<ReturnType<typeof summaryOf>>;
-  work: Awaited<ReturnType<typeof photoWork>>;
-}
-
-/** Creates a trip, imports the whole fixture set, and gives what was saved, shown and where it ran. */
-async function importWholeSet(page: Page): Promise<Run> {
-  await createTrip(page);
-  await importFiles(page, fixturePaths());
-  const saved = await savedTrip(page);
-  const shown = await summaryOf(page);
-  return { saved, shown, work: await photoWork(page) };
-}
-
 /** Empties the browser's file storage, so the next trip made is the only one. */
 async function forgetTrips(page: Page) {
   await page.evaluate(async () => {
@@ -119,25 +82,6 @@ function expectSameImport(actual: Run, reference: Run) {
   for (const [name, bytes] of Object.entries(reference.saved.photos)) expect(actual.saved.photos[name], `the copy ${name}`).toBe(bytes);
   expect(actual.shown).toEqual(reference.shown);
 }
-
-test("imports the whole fixture set with each photo read in the background, not on the page", async ({ page }) => {
-  await watchPhotoWork(page);
-  const run = await importWholeSet(page);
-
-  // Each photo the trip keeps was decoded once, in the worker; none on the page.
-  expect(decodeCounts(run.work.worker, importedNames)).toEqual(once);
-  expect(decodeCounts(run.work.page, importedNames)).toEqual(never);
-  expect(run.work.page.filter((d) => d.name !== undefined), "no chosen file decoded on the page").toEqual([]);
-  // The stored copies were not encoded on the page either.
-  expect(run.work.pageEncodes).toEqual([]);
-
-  // The trip as saved is the fixture set's.
-  expect(run.saved.tripIds).toHaveLength(1);
-  expect(run.saved.tripJson.photos).toHaveLength(imported.length);
-  expect(new Set(run.saved.tripJson.photos.map((p) => p.contentHash)).size).toBe(imported.length);
-  expect(Object.keys(run.saved.photos)).toHaveLength(imported.length);
-  await expect(summary(page)).not.toContainText("background photo reader");
-});
 
 test("imports the same trip and copies on the page when the background worker fails to load, and says so in the summary", async ({ page }) => {
   const reference = await referenceImport(page);

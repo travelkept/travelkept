@@ -1,10 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
-import {
-  addButton, answerSearchFor, answerSearches, failSearches, holdWrites, installWriteGate, kiyomizu, kyotoAndTokyo, openAddPlace, osakaKiyomizu, panel, pasteIntoField, placeField, preview,
-  releaseWrites, searchAndPick, searchCalls, suggestion, withPlace, type Stored,
-} from "./add-place-helpers";
-import { fixturePaths, importFiles, savedTrip } from "./import-helpers";
-import { apart, dragMap, expectInView, goOffline, inView, isPhone, makeCurrent, mapArea, openStoredTrip, pin, settledCentre } from "./map-helpers";
+import { addButton, answerSearches, holdWrites, installWriteGate, kiyomizu, kyotoAndTokyo, openAddPlace, osakaKiyomizu, panel, pasteIntoField, placeField, preview, releaseWrites, searchAndPick, searchCalls, suggestion } from "./add-place-helpers";
+import { fixturePaths, importFiles } from "./import-helpers";
+import { apart, dragMap, expectInView, goOffline, inView, isPhone, mapArea, pin, settledCentre } from "./map-helpers";
+import { openTrip, cardOf, saved, warning } from "./add-place-shared";
 
 // Adding a place by name, from what a map app shares, or from coordinates: spec/features/map.md,
 // "Adding a place" (the confirm step, the same place not added twice, nothing created until the
@@ -18,18 +16,6 @@ import { apart, dragMap, expectInView, goOffline, inView, isPhone, makeCurrent, 
 // instead of the place's shows a different day. The clock stands still at 14:30 on 22 October 2026
 // in Japan (Day 1), and timers still run.
 test.use({ timezoneId: "America/Los_Angeles" });
-
-const duringTrip = new Date("2026-10-22T05:30:00Z");
-
-async function openTrip(page: Page, stored: Stored = kyotoAndTokyo, now: Date = duringTrip): Promise<void> {
-  await page.clock.setFixedTime(now);
-  await openStoredTrip(page, stored);
-}
-
-const cardOf = (page: Page, name: string) => page.locator("[data-log-id]").filter({ hasText: name });
-
-/** The saved trip's places and logs, read straight from the browser's file storage. */
-const saved = async (page: Page) => (await savedTrip(page)).tripJson;
 
 /**
  * The new log is current the way each layout shows it (spec/features/timeline.md, "Following the
@@ -115,62 +101,6 @@ test("adds a place found by name: its log becomes current, on the map, and is sa
   await expect(cardOf(page, "清水寺")).toHaveCount(1);
 });
 
-// "Suggestions come ... after a short pause, so a search is not sent for every letter."
-test("searches after a pause in typing, not for every letter", async ({ page }) => {
-  await openTrip(page);
-  await openAddPlace(page);
-  await answerSearches(page, [kiyomizu]);
-
-  await placeField(page).pressSequentially("Kiyomizu", { delay: 40 });
-  await expect(suggestion(page, "京都市")).toBeVisible();
-  await page.waitForTimeout(1000);
-
-  const calls = await searchCalls(page);
-  expect(calls.length).toBeLessThan(3);
-  expect(calls.at(-1)?.text).toBe("Kiyomizu");
-});
-
-// "Only the latest search's answer is shown."
-test("shows only the latest search's answer, not an older one that answers later", async ({ page }) => {
-  await openTrip(page);
-  await openAddPlace(page);
-  await answerSearches(page, [kiyomizu]);
-  await answerSearchFor(page, "清水", [osakaKiyomizu], 1500);
-
-  await placeField(page).fill("清水");
-  await expect.poll(async () => (await searchCalls(page)).map((c) => c.text)).toContain("清水");
-  await placeField(page).fill("清水寺");
-
-  await expect(suggestion(page, "京都市")).toBeVisible();
-  await page.waitForTimeout(2000);
-  await expect(suggestion(page, "大阪市")).toHaveCount(0);
-  await expect(suggestion(page, "京都市")).toBeVisible();
-});
-
-// "Back on the confirm step returns to the field with what was typed or pasted still in it and its
-// suggestions shown again, so another result can be picked."
-test("goes back from the confirm step to the suggestions, to pick another", async ({ page }) => {
-  await openTrip(page);
-  await openAddPlace(page);
-  await answerSearches(page, [kiyomizu, osakaKiyomizu]);
-  await searchAndPick(page, "清水寺", "京都市");
-  await expect(preview(page)).toBeVisible();
-
-  await panel(page).getByRole("button", { name: "Back" }).click();
-
-  await expect(placeField(page)).toHaveValue("清水寺");
-  await expect(placeField(page)).toBeFocused();
-  await expect(suggestion(page, "京都市")).toBeVisible();
-  await expect(suggestion(page, "大阪市")).toBeVisible();
-  await expect(preview(page)).toHaveCount(0);
-
-  await suggestion(page, "大阪市").click();
-  await addButton(page).click();
-
-  await expect.poll(async () => (await saved(page)).places.some((p) => p.name === "清水寺")).toBe(true);
-  expect((await saved(page)).places.find((p) => p.name === "清水寺")).toMatchObject({ lat: osakaKiyomizu.lat, lng: osakaKiyomizu.lng, providerId: osakaKiyomizu.id });
-});
-
 // "... a pasted point is then offered as a suggestion rather than going straight back to the confirm step."
 test("goes back from a pasted link's confirm step to the link, offered as a suggestion", async ({ page }) => {
   const link = "https://www.google.com/maps/place/Kiyomizu-dera/@34.9948561,135.7826289,17z/data=!3m1!4b1!8m2!3d34.9948561!4d135.7850392";
@@ -191,118 +121,6 @@ test("goes back from a pasted link's confirm step to the link, offered as a sugg
   await expect(panel(page).getByLabel("Name", { exact: true })).toHaveValue("Kiyomizu-dera");
 });
 
-// "... read in the place's own zone (from its coordinates ...), with the zone shown beside them.
-// They start at now when now falls within the trip."
-test("starts the date and time at now, read in the place's zone, with the zone shown", async ({ page }) => {
-  await openTrip(page);
-  await openAddPlace(page);
-  await answerSearches(page, [kiyomizu]);
-  await searchAndPick(page, "清水寺", "京都市");
-
-  await expect(panel(page).getByLabel("Date", { exact: true })).toHaveValue("2026-10-22");
-  await expect(panel(page).getByLabel("Time", { exact: true })).toHaveValue("14:30");
-  await expect(panel(page)).toContainText(/Tokyo|GMT\+9|UTC\+9|JST/);
-  await expect(panel(page)).not.toContainText(/Los.Angeles|PDT|GMT-7/);
-  // Within the trip, nothing to warn of.
-  await expect(addButton(page)).toBeVisible();
-});
-
-test("adds the log at the date and time chosen, on its day", async ({ page }) => {
-  await openTrip(page);
-  await openAddPlace(page);
-  await answerSearches(page, [kiyomizu]);
-  await searchAndPick(page, "清水寺", "京都市");
-
-  await panel(page).getByLabel("Date", { exact: true }).fill("2026-10-23");
-  await panel(page).getByLabel("Time", { exact: true }).fill("16:45");
-  await addButton(page).click();
-
-  await expect(cardOf(page, "清水寺")).toContainText("16:45");
-  await expect(page.locator("[data-day]")).toHaveText(["Day 1", "Day 2"]);
-  await expect.poll(async () => (await saved(page)).logs.find((l) => l.placeId !== undefined && !kyotoAndTokyo.logs.some((k) => k.id === l.id))?.time.instant)
-    .toBe("2026-10-23T07:45:00Z");
-});
-
-// "... otherwise, as when adding a place after coming home, one minute after the current log ends."
-test("starts just after the current log when now is after the trip", async ({ page }) => {
-  await openTrip(page, kyotoAndTokyo, new Date("2026-10-30T03:00:00Z"));
-  await makeCurrent(page, "shrine");
-  await expect(pin(page, "Shrine")).toHaveAttribute("aria-current", "location");
-  await openAddPlace(page);
-  await answerSearches(page, [kiyomizu]);
-  await searchAndPick(page, "清水寺", "京都市");
-
-  await expect(panel(page).getByLabel("Date", { exact: true })).toHaveValue("2026-10-22");
-  await expect(panel(page).getByLabel("Time", { exact: true })).toHaveValue("12:01");
-  await addButton(page).click();
-
-  await expect(cardOf(page, "清水寺")).toContainText("12:01");
-  await expect(page.locator("[data-day]")).toHaveText(["Day 1", "Day 2"]);
-});
-
-// "When the chosen time falls outside the trip, the step says how (so many days after its last
-// day, so a new day is added at the end ...) and Add becomes Add anyway."
-test("warns of a time after the trip's last day, and adds it anyway as a new day", async ({ page }) => {
-  await openTrip(page);
-  await openAddPlace(page);
-  await answerSearches(page, [kiyomizu]);
-  await searchAndPick(page, "清水寺", "京都市");
-
-  await panel(page).getByLabel("Date", { exact: true }).fill("2026-10-25");
-  await expect(panel(page)).toContainText(/2 days after/i);
-  await expect(addButton(page)).toHaveCount(0);
-  await panel(page).getByRole("button", { name: "Add anyway" }).click();
-
-  await expect(page.locator("[data-day]")).toHaveText(["Day 1", "Day 2", "Day 4"]);
-});
-
-// "... or before Day 1, so the days are numbered again from it."
-test("warns of a time before Day 1, and numbers the days again from it", async ({ page }) => {
-  await openTrip(page);
-  await openAddPlace(page);
-  await answerSearches(page, [kiyomizu]);
-  await searchAndPick(page, "清水寺", "京都市");
-
-  await panel(page).getByLabel("Date", { exact: true }).fill("2026-10-20");
-  await expect(panel(page)).toContainText(/before Day 1/i);
-  await panel(page).getByRole("button", { name: "Add anyway" }).click();
-
-  await expect(page.locator("[data-day]")).toHaveText(["Day 1", "Day 3", "Day 4"]);
-});
-
-// "A search that finds nothing says so, and that a full map link or coordinates can place what
-// search does not know."
-test("says when a search finds nothing, pointing to a map link or coordinates", async ({ page }) => {
-  await openTrip(page);
-  await openAddPlace(page);
-  await answerSearches(page, []);
-
-  await placeField(page).fill("Nowhere at all");
-
-  await expect(panel(page)).toContainText(/nothing found/i);
-  // An ordinary note, not a warning: the search worked and found nothing.
-  await expect(warning(page)).toHaveCount(0);
-  await expect(panel(page)).toContainText(/link/i);
-  await expect(panel(page)).toContainText(/coordinates/i);
-  await expect(panel(page).getByRole("option")).toHaveCount(0);
-});
-
-// "A search that fails is an error, shown as one, with its details one tap away."
-test("shows a failed search as an error, with its details", async ({ page }) => {
-  await openTrip(page);
-  await openAddPlace(page);
-  await failSearches(page, "Photon answered 503 (test)");
-
-  await placeField(page).fill("清水寺");
-
-  const notice = page.getByRole("alert");
-  await expect(notice).toContainText("Couldn't search");
-  await notice.getByRole("button", { name: "View details" }).click();
-  await expect(notice).toContainText("Photon answered 503 (test)");
-  await expect(panel(page).getByRole("option")).toHaveCount(0);
-  await expect(panel(page)).not.toContainText(/nothing found/i);
-});
-
 // "Searching needs the network. Offline, the field says so and still reads what a map app shares
 // and coordinates." spec/platform.md, "Working offline".
 test("offline, says searching needs the network and still adds a place from a link", async ({ page, context }) => {
@@ -321,52 +139,6 @@ test("offline, says searching needs the network and still adds a place from a li
 
   await expect(pin(page, "Kiyomizu-dera")).toBeVisible();
   await expect.poll(async () => (await saved(page)).places.some((p) => p.name === "Kiyomizu-dera")).toBe(true);
-});
-
-// "By name": "Names come in the place's own language ... whatever the device's language ... The
-// search service is always asked for the place's own names explicitly". On a device set to English,
-// so a search asked in the device's language would be told apart.
-test.describe("on a device set to English", () => {
-  test.use({ locale: "en-US" });
-
-  test("asks search for the places' own names, and shows them as found", async ({ page }) => {
-    await openTrip(page);
-    expect(await page.evaluate(() => navigator.language)).toBe("en-US");
-    await openAddPlace(page);
-    await answerSearches(page, [kiyomizu]);
-    await placeField(page).fill("Kiyomizu");
-    await expect(suggestion(page, "京都市")).toContainText("清水寺");
-    await expect(suggestion(page, "京都市")).toContainText("音羽道, 京都市, 日本");
-    const calls = await searchCalls(page);
-    expect(calls.length).toBeGreaterThan(0);
-    for (const call of calls) expect(call.options.names).toBe("local");
-  });
-});
-
-// "... around the places of the current log's day"; "What is sent": that point.
-test("biases the search around the current day's places", async ({ page }) => {
-  await openTrip(page);
-
-  await makeCurrent(page, "tower");
-  await expect(pin(page, "Tokyo Tower")).toHaveAttribute("aria-current", "location");
-  await openAddPlace(page);
-  await answerSearches(page, [kiyomizu]);
-  await placeField(page).fill("清水寺");
-  await expect(suggestion(page, "京都市")).toBeVisible();
-  let call = (await searchCalls(page)).at(-1);
-  expect(call?.options.bias?.lat).toBeCloseTo(35.6586, 2);
-  expect(call?.options.bias?.lng).toBeCloseTo(139.7454, 2);
-  await panel(page).getByRole("button", { name: "Cancel" }).click();
-
-  await makeCurrent(page, "temple");
-  await expect(pin(page, "Temple")).toHaveAttribute("aria-current", "location");
-  await openAddPlace(page);
-  await placeField(page).fill("清水");
-  await expect(suggestion(page, "京都市")).toBeVisible();
-  call = (await searchCalls(page)).at(-1);
-  // The middle of Day 1's Temple, Garden and Shrine, not of the whole trip.
-  expect(Math.abs((call?.options.bias?.lat ?? 0) - 35.05)).toBeLessThan(0.06);
-  expect(Math.abs((call?.options.bias?.lng ?? 0) - 135.8)).toBeLessThan(0.11);
 });
 
 // ---- What a map app shares, and coordinates: read on the device, never sent to search.
@@ -445,9 +217,6 @@ test("adds an unnamed place from coordinates, shown by its coordinates", async (
   await expect.poll(async () => (await saved(page)).places.find((p) => p.lat === 34.9671)).toEqual({ id: expect.any(String), lat: 34.9671, lng: 135.7727, source: "manual" });
   expect(await searchCalls(page)).toEqual([]);
 });
-
-/** What the panel warns of: something pasted that cannot be read, set apart from its ordinary notes. */
-const warning = (page: Page) => panel(page).getByRole("alert");
 
 // "A short link ... Otherwise the field warns that the link cannot be read here. On a desktop it
 // offers to open the link in a new tab and says to copy the full link from the address bar once
@@ -582,42 +351,6 @@ test("adds a new place beside one within 25 m when asked, named, leaving two mar
   await expect(pin(page, "Shop next door")).toBeVisible();
 });
 
-// "A result with the provider identifier of a place the trip has uses that place", with no offer.
-test("uses the trip's place with the same provider identifier, with no offer of a new one", async ({ page }) => {
-  await openTrip(page, withPlace({ id: "kiyomizu", lat: 34.9952, lng: 135.7856, name: "Kiyomizu-dera", source: "search", providerId: "osm:W336641107" }));
-  await openAddPlace(page);
-  await answerSearches(page, [kiyomizu]);
-  await searchAndPick(page, "清水寺", "京都市");
-
-  await expect(panel(page)).toContainText("Kiyomizu-dera");
-  await expect(panel(page).getByLabel("Name", { exact: true })).toHaveCount(0);
-  await expect(panel(page).getByRole("button", { name: "Add as a new place" })).toHaveCount(0);
-  await addButton(page).click();
-
-  await expect.poll(async () => (await saved(page)).logs.length).toBe(6);
-  const trip = await saved(page);
-  expect(trip.places).toHaveLength(5);
-  expect(trip.logs.filter((l) => l.placeId === "kiyomizu")).toHaveLength(2);
-  await expect(pin(page, "清水寺")).toHaveCount(0);
-});
-
-// "... unless both have provider identifiers and they differ, which makes them two places."
-test("adds a shop within 25 m of a hotel as its own place, without asking", async ({ page }) => {
-  await openTrip(page, withPlace({ id: "hotel", lat: 35.0037, lng: 135.7788, name: "Hotel Gion", source: "search", providerId: "osm:N100" }));
-  await openAddPlace(page);
-  await answerSearches(page, [{ id: "osm:N200", name: "Coffee Gion", line: "四条通, 京都市, 日本", lat: 35.00375, lng: 135.7788 }]);
-  await searchAndPick(page, "Coffee", "四条通");
-
-  await expect(panel(page).getByLabel("Name", { exact: true })).toHaveValue("Coffee Gion");
-  await expect(panel(page)).not.toContainText("Hotel Gion");
-  await expect(panel(page).getByRole("button", { name: "Add as a new place" })).toHaveCount(0);
-  await addButton(page).click();
-
-  await expect(pin(page, "Coffee Gion")).toBeVisible();
-  await expect(pin(page, "Hotel Gion")).toBeVisible();
-  await expect.poll(async () => (await saved(page)).places.length).toBe(6);
-});
-
 // ---- The preview: "a marker on the map behind, which pans to it clear of the panel ... and goes
 // with the step; the map stays where the preview left it."
 
@@ -641,19 +374,6 @@ test("pans to a place outside the view, clear of the panel, and leaves the map t
   await expect(preview(page)).toHaveCount(0);
   const after = await settledCentre(pin(page, "Temple"));
   expect(Math.hypot(after.x - before.x, after.y - before.y)).toBeLessThan(2);
-});
-
-test("removes the preview once the place is added", async ({ page }) => {
-  await openTrip(page);
-  await openAddPlace(page);
-  await answerSearches(page, [kiyomizu]);
-  await searchAndPick(page, "清水寺", "京都市");
-  await expect(preview(page)).toBeVisible();
-
-  await addButton(page).click();
-
-  await expect(pin(page, "清水寺")).toBeVisible();
-  await expect(preview(page)).toHaveCount(0);
 });
 
 // "The plain drawing shown without WebGL shows the preview too."
@@ -735,27 +455,6 @@ test("frames an import's own place even when the map was moved by hand", async (
   expect(await inView(page, "Temple"), "the map no longer shows where it was moved to").toBe(false);
 });
 
-// ---- Saving: "Nothing is created until the user confirms ... Adding is work the update notice
-// waits for; a save that fails says so and leaves the trip as it was saved."
-
-test("adds nothing on Cancel", async ({ page }) => {
-  await openTrip(page);
-  await openAddPlace(page);
-  await answerSearches(page, [kiyomizu]);
-  await searchAndPick(page, "清水寺", "京都市");
-
-  await panel(page).getByRole("button", { name: "Cancel" }).click();
-
-  await expect(panel(page)).toHaveCount(0);
-  await expect(pin(page, "清水寺")).toHaveCount(0);
-  await page.reload();
-  await expect(pin(page, "Temple")).toBeVisible();
-  await expect(pin(page, "清水寺")).toHaveCount(0);
-  const trip = await saved(page);
-  expect(trip.places).toHaveLength(4);
-  expect(trip.logs).toHaveLength(4);
-});
-
 // spec/platform.md, "Never cutting off work": Reload waits for "a place being added ... (the
 // saving, not the open Add a place panel)".
 test("holds Reload while the place is being saved, not while the panel is open", async ({ page }) => {
@@ -783,44 +482,6 @@ test("holds Reload while the place is being saved, not while the panel is open",
   await releaseWrites(page);
   await expect(reload).toBeEnabled();
   await expect.poll(async () => (await saved(page)).logs.length).toBe(5);
-});
-
-test("says so when saving the place fails, and keeps the trip as it was saved", async ({ page }) => {
-  // Writing trip.json fails once the test says so, as a full disk would.
-  await page.addInitScript(() => {
-    type Create = (this: FileSystemFileHandle, options?: FileSystemCreateWritableOptions) => Promise<FileSystemWritableFileStream>;
-    const create = Object.getOwnPropertyDescriptor(FileSystemFileHandle.prototype, "createWritable")?.value as Create;
-    FileSystemFileHandle.prototype.createWritable = function (this: FileSystemFileHandle, options?: FileSystemCreateWritableOptions) {
-      if (this.name === "trip.json" && (window as unknown as { failSaving?: boolean }).failSaving === true) {
-        return Promise.reject(new DOMException("The disk is full (test)", "QuotaExceededError"));
-      }
-      return create.call(this, options);
-    };
-  });
-  await openTrip(page);
-  await page.evaluate(() => Object.assign(window, { failSaving: true }));
-  await openAddPlace(page);
-  await answerSearches(page, [kiyomizu]);
-  await searchAndPick(page, "清水寺", "京都市");
-
-  await addButton(page).click();
-
-  const notice = page.getByRole("alert");
-  await expect(notice).toContainText(/couldn.t/i);
-  await notice.getByRole("button", { name: "View details" }).click();
-  await expect(notice).toContainText("The disk is full (test)");
-  await page.reload();
-  await expect(pin(page, "Temple")).toBeVisible();
-  await expect(pin(page, "清水寺")).toHaveCount(0);
-  expect((await saved(page)).logs).toHaveLength(4);
-});
-
-// "It is not offered in the read-only view or the demo, which have nowhere to save."
-test("is not offered in the demo", async ({ page }) => {
-  await page.goto("/?demo");
-  await expect(page.locator("[data-day]").first()).toBeVisible();
-  await expect(page.getByRole("button", { name: "Add to this trip" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Add a place" })).toHaveCount(0);
 });
 
 // spec/concepts.md, "Time": "A wall-clock time the clock showed twice ... is the earlier of the two;

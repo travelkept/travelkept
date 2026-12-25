@@ -1,11 +1,8 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { storeTrip, type StoredTripJson } from "./card-helpers";
-import { dropFiles, dropOverlay } from "./drop-helpers";
-import { estimatedPlace, onPhone, openEditTrip, openTodo, shot, timeMayBeWrong, todoButton, todoHeading, type EditTrip } from "./edit-helpers";
+import { onPhone, openEditTrip, openTodo, shot, type EditTrip } from "./edit-helpers";
 import { fixturePaths, importFiles, spots } from "./import-helpers";
-import { mapArea } from "./map-helpers";
-import { busyFailure, expectAsks, namePlaces, placeRows, poiFromStart, setPoi, type Candidate } from "./poi-helpers";
-import { swipe } from "./touch-helpers";
+import { namePlaces, placeRows } from "./poi-helpers";
+import { openShanghai, photosButton, rowAt, laneRow, alleyRow, timeRow, estimatedRow, findRow, anyViewer, count, closeButton, nextButton, swipeStage, nextPhoto, openFrom, expectListAlone } from "./todo-viewer-shared";
 
 // A to-do row's photos open the photo viewer, and what a "Name places" row says of its visits:
 // - spec/features/photo-import.md, "After import" ("Tapping a row's photos opens the photo viewer
@@ -26,148 +23,8 @@ import { swipe } from "./touch-helpers";
 // named "Show the N photos" ("Show the photo" for one). The viewer is the app's photo viewer (a
 // dialog, `.viewer`, named by its title, its head's `.viewer-count` reading "14:20 · 1 / 3").
 test.use({ timezoneId: "Asia/Shanghai" });
-
-// ---- The trip: two days in Shanghai, December 2026
-
-const at = (date: string, hhmm: string) => ({ instant: new Date(`${date}T${hhmm}:00+08:00`).toISOString().replace(".000Z", "Z"), zone: "+08:00", zoneSource: "metadata" });
-const dec3 = "2026-12-03";
-const dec4 = "2026-12-04";
-const stamp = new Date("2026-12-05T01:00:00Z").toISOString();
-
-interface SavedPlace {
-  id: string;
-  lat: number;
-  lng: number;
-  name?: string;
-  source: string;
-  candidates?: Candidate[];
-  lookUp?: boolean;
-}
-const jingan: Candidate = { name: "Jing'an Corner Café", tag: "amenity=cafe", distanceMeters: 14, providerId: "osm:N2001" };
-const changle: Candidate = { name: "Changle Road Station", tag: "railway=station", distanceMeters: 26, providerId: "osm:N2002" };
-const tianzifang: Candidate = { name: "Tianzifang", tag: "tourism=attraction", distanceMeters: 12, providerId: "osm:W3001" };
-
-const lane: SavedPlace = { id: "lane", lat: 31.20803, lng: 121.46417, source: "inferred" };
-const corner: SavedPlace = { id: "corner", lat: 31.21554, lng: 121.45596, source: "inferred", candidates: [jingan, changle] };
-const alley: SavedPlace = { id: "alley", lat: 31.22362, lng: 121.44581, source: "manual" };
-const bund: SavedPlace = { id: "bund", lat: 31.24, lng: 121.49, name: "The Bund", source: "search" };
-const yu: SavedPlace = { id: "yu", lat: 31.2272, lng: 121.4921, name: "Yu Garden", source: "search" };
-
-let hashes = 0;
-const photo = (id: string, logId: string, date: string, hhmm: string, fields: Record<string, unknown> = {}) => {
-  hashes += 1;
-  return { id, logId, contentHash: String(hashes).padStart(12, "8").padEnd(64, "f"), time: at(date, hhmm), timeSource: "metadata", coords: { kind: "absent" }, ...fields };
-};
-const present = (p: SavedPlace) => ({ coords: { kind: "present", lat: p.lat, lng: p.lng } });
-
-/**
- * Shanghai walk, home zone Asia/Shanghai:
- * - the lane, unnamed, no candidates, owed no lookup: Thu 3 Dec 14:20 (photos 14:20, 14:25), Fri 4
- *   Dec 15:00 (one photo), and "Noodles on the lane", titled, Fri 12:00 (one photo), which does
- *   not count for its row. Its row: 2 visits, 3 photos;
- * - the corner, unnamed, with candidates: Thu 16:43 (one photo), Thu 18:10 (one photo), Fri 10:02
- *   (two photos). Its row: 3 visits, 4 photos;
- * - the alley, a point picked by hand and never named: Fri 11:10, one photo. One visit;
- * - The Bund: Thu 18:30, two photos whose times came from the file ("Time may be wrong");
- * - Yu Garden: Fri 13:00, three photos, the 13:05 and 13:10 ones estimated ("Estimated place");
- * - "Dumpling shop", a place to find, Fri 17:00, one photo; "Tea house", a place to find written
- *   by hand, Fri 19:00, no photos.
- */
-function shanghaiTrip(overrides: { lane?: SavedPlace } = {}): StoredTripJson {
-  const theLane = overrides.lane ?? lane;
-  return {
-    schemaVersion: 1,
-    trip: { id: "shanghai-viewer", name: "Shanghai walk", homeZone: "Asia/Shanghai" },
-    places: [theLane, corner, alley, bund, yu],
-    logs: [
-      { id: "lane-1", time: at(dec3, "14:20"), createdAt: stamp, placeId: "lane" },
-      { id: "corner-1", time: at(dec3, "16:43"), createdAt: stamp, placeId: "corner" },
-      { id: "corner-2", time: at(dec3, "18:10"), createdAt: stamp, placeId: "corner" },
-      { id: "bund-1", time: at(dec3, "18:30"), createdAt: stamp, placeId: "bund", todo: ["time-from-file"] },
-      { id: "corner-3", time: at(dec4, "10:02"), createdAt: stamp, placeId: "corner" },
-      { id: "alley-1", time: at(dec4, "11:10"), createdAt: stamp, placeId: "alley" },
-      { id: "lane-titled", time: at(dec4, "12:00"), createdAt: stamp, placeId: "lane", title: "Noodles on the lane" },
-      { id: "yu-1", time: at(dec4, "13:00"), createdAt: stamp, placeId: "yu" },
-      { id: "lane-2", time: at(dec4, "15:00"), createdAt: stamp, placeId: "lane" },
-      { id: "dumplings", time: at(dec4, "17:00"), createdAt: stamp, toFind: { name: "Dumpling shop", area: "Huangpu" } },
-      { id: "tea", time: at(dec4, "19:00"), createdAt: stamp, toFind: { name: "Tea house" } },
-    ],
-    photos: [
-      photo("l1", "lane-1", dec3, "14:20", present(lane)),
-      photo("l2", "lane-1", dec3, "14:25", present(lane)),
-      photo("c1", "corner-1", dec3, "16:43", present(corner)),
-      photo("c2", "corner-2", dec3, "18:10", present(corner)),
-      photo("b1", "bund-1", dec3, "18:30", { ...present(bund), timeSource: "file" }),
-      photo("b2", "bund-1", dec3, "18:34", { ...present(bund), timeSource: "file" }),
-      photo("c3", "corner-3", dec4, "10:02", present(corner)),
-      photo("c4", "corner-3", dec4, "10:06", present(corner)),
-      photo("a1", "alley-1", dec4, "11:10", present(alley)),
-      photo("t1", "lane-titled", dec4, "12:00", present(lane)),
-      photo("y1", "yu-1", dec4, "13:00", present(yu)),
-      photo("y2", "yu-1", dec4, "13:05", { estimated: "neighbours" }),
-      photo("y3", "yu-1", dec4, "13:10", { estimated: "neighbours" }),
-      photo("l3", "lane-2", dec4, "15:00", present(lane)),
-      photo("d1", "dumplings", dec4, "17:00"),
-    ],
-  };
-}
-
-async function openShanghai(page: Page, trip: StoredTripJson = shanghaiTrip()): Promise<void> {
-  await storeTrip(page, trip, Object.fromEntries(trip.photos.map((p) => [p.id, "gps-and-zone.jpg"])));
-  await expect(mapArea(page).locator(".maplibregl-canvas")).toBeVisible();
-}
-
-// ---- What the screens offer
-
-const photosButton = (row: Locator) => row.getByRole("button", { name: /^Show the (\d+ photos|photo)$/ });
-const rowAt = (page: Page, hhmm: string) => placeRows(page).filter({ hasText: hhmm });
-const laneRow = (page: Page) => rowAt(page, "14:20");
 const cornerRow = (page: Page) => rowAt(page, "16:43");
-const alleyRow = (page: Page) => rowAt(page, "11:10");
-const timeRow = (page: Page) => timeMayBeWrong(page).getByRole("listitem").filter({ hasText: "18:30" });
-const estimatedRow = (page: Page) => estimatedPlace(page).getByRole("listitem").filter({ hasText: "13:00" });
-const findGroup = (page: Page) => page.getByRole("heading", { name: /^Places to find · \d+$/ }).locator("xpath=ancestor::*[.//li][1]");
-const findRow = (page: Page, name: string) => findGroup(page).getByRole("listitem").filter({ hasText: name });
-
-const anyViewer = (page: Page) => page.getByRole("dialog").and(page.locator(".viewer"));
-const count = (page: Page) => anyViewer(page).locator(".viewer-count");
-const closeButton = (page: Page) => anyViewer(page).getByRole("button", { name: "Close", exact: true });
 const previousButton = (page: Page) => anyViewer(page).getByRole("button", { name: /^Previous( photo)?$/ });
-const nextButton = (page: Page) => anyViewer(page).getByRole("button", { name: /^Next( photo)?$/ });
-
-async function box(target: Locator) {
-  const b = await target.boundingBox();
-  if (!b) throw new Error("not on screen");
-  return b;
-}
-
-/** A swipe across the middle of the viewer's stage by `dx`, `dy`. */
-async function swipeStage(page: Page, dx: number, dy: number): Promise<void> {
-  const b = await box(anyViewer(page).locator(".viewer-stage"));
-  const c = { x: b.x + b.width / 2, y: b.y + b.height / 2 };
-  await swipe(page, { x: c.x - dx / 2, y: c.y - dy / 2 }, { x: c.x + dx / 2, y: c.y + dy / 2 }, { steps: 12, ms: 200 });
-}
-
-/** Moves to the next photo as each size does: a swipe left on a phone, Next on a desktop. */
-async function nextPhoto(page: Page): Promise<void> {
-  if (onPhone()) await swipeStage(page, -240, 0);
-  else await nextButton(page).click();
-}
-
-/** Opens the viewer from a row's photos, and waits for its photo. */
-async function openFrom(row: Locator): Promise<void> {
-  const page = row.page();
-  await expect(row).toBeVisible();
-  await photosButton(row).click();
-  await expect(anyViewer(page)).toBeVisible();
-  await expect(anyViewer(page).locator(".viewer-stage .large-photo")).toBeVisible();
-}
-
-/** The list is showing, with no viewer over it. */
-async function expectListAlone(page: Page): Promise<void> {
-  await expect(anyViewer(page)).toHaveCount(0);
-  await expect(todoHeading(page)).toBeVisible();
-}
 
 // ---- A "Name places" row's photos
 
@@ -189,17 +46,6 @@ test("a 'Name places' row's photos open the viewer on every counting visit's pho
   await expect(count(page)).toHaveText("15:00 · 3 / 3");
 });
 
-// timeline.md, "Layout": "closing it returns to the list, with focus on the row's photos".
-test("closing the viewer returns to the list with focus on the row's photos", async ({ page }) => {
-  await openShanghai(page);
-  await openTodo(page);
-  await openFrom(laneRow(page));
-
-  await closeButton(page).click();
-  await expectListAlone(page);
-  await expect(photosButton(laneRow(page))).toBeFocused();
-});
-
 // "Escape ... work as on a desktop": it closes the viewer, and only the viewer.
 test("Escape closes only the viewer, leaving the list open with focus on the row's photos", async ({ page }) => {
   await openShanghai(page);
@@ -209,34 +55,6 @@ test("Escape closes only the viewer, leaving the list open with focus on the row
   await page.keyboard.press("Escape");
   await expectListAlone(page);
   await expect(photosButton(cornerRow(page))).toBeFocused();
-});
-
-// timeline.md, "Layout", the back layers: "the photo viewer opened from a row's photos ... closes
-// back to the list"; then back on the list shows the map.
-test("back closes the viewer and leaves the list open; a second back closes the list", async ({ page }) => {
-  await openShanghai(page);
-  await openTodo(page);
-  await openFrom(laneRow(page));
-
-  await page.goBack();
-  await expectListAlone(page);
-
-  await page.goBack();
-  await expect(todoHeading(page)).toHaveCount(0);
-  await expect(todoButton(page)).toBeVisible();
-  await expect(anyViewer(page)).toHaveCount(0);
-});
-
-test("closing the viewer with Close leaves no step behind: one back then closes the list", async ({ page }) => {
-  await openShanghai(page);
-  await openTodo(page);
-  await openFrom(laneRow(page));
-  await closeButton(page).click();
-  await expectListAlone(page);
-
-  await page.goBack();
-  await expect(todoHeading(page)).toHaveCount(0);
-  await expect(todoButton(page)).toBeVisible();
 });
 
 // timeline.md, "Layout", "On a phone": "its gestures are as here": swipes move, past the ends do
@@ -276,38 +94,6 @@ test("on a desktop, previous, next and the arrow keys move through the row's pho
   await expect(count(page)).toHaveText("14:20 · 1 / 3");
 });
 
-// "in time order, from the first": the photos' time order, not the order of the logs they are in.
-// The square's first visit was set by hand to 09:00, earlier than its photos (16:00, 16:05); its
-// second visit, at 12:00, has a photo at 12:10, so the run starts in the second log.
-test("a row's run of photos is in the photos' time order, whatever order its logs are in", async ({ page }) => {
-  const square: SavedPlace = { id: "square", lat: 31.2001, lng: 121.5001, source: "inferred" };
-  await openShanghai(page, {
-    schemaVersion: 1,
-    trip: { id: "shanghai-run-order", name: "Shanghai square", homeZone: "Asia/Shanghai" },
-    places: [square],
-    logs: [
-      { id: "square-1", time: at(dec3, "09:00"), createdAt: stamp, placeId: "square" },
-      { id: "square-2", time: at(dec3, "12:00"), createdAt: stamp, placeId: "square" },
-    ],
-    photos: [
-      photo("s1", "square-1", dec3, "16:00", present(square)),
-      photo("s2", "square-1", dec3, "16:05", present(square)),
-      photo("s3", "square-2", dec3, "12:10", present(square)),
-    ],
-  });
-  await openTodo(page);
-  await expect(placeRows(page)).toHaveCount(1);
-  const row = placeRows(page).first();
-  await expect(photosButton(row)).toHaveAccessibleName("Show the 3 photos");
-
-  await openFrom(row);
-  await expect(count(page)).toHaveText("12:10 · 1 / 3");
-  await nextPhoto(page);
-  await expect(count(page)).toHaveText("16:00 · 2 / 3");
-  await nextPhoto(page);
-  await expect(count(page)).toHaveText("16:05 · 3 / 3");
-});
-
 // timeline.md, "Layout": closing the viewer opened from the to-do list returns to the list with
 // focus on the row's photos at either size, so a width change while it is open changes neither its
 // place in the run nor where closing it goes.
@@ -331,51 +117,6 @@ test("the row's viewer keeps its photo across a width change, and closing it foc
   await expect(photosButton(laneRow(page))).toBeFocused();
 });
 
-// ---- Other rows
-
-// "Estimated place": "its tiles showing those photos": the viewer opens on those, not the log's others.
-test("an estimated row opens on its estimated photos only", async ({ page }) => {
-  await openShanghai(page);
-  await openTodo(page);
-  await expect(estimatedRow(page)).toBeVisible();
-  await expect(photosButton(estimatedRow(page))).toHaveAccessibleName("Show the 2 photos");
-
-  await openFrom(estimatedRow(page));
-  await expect(count(page)).toHaveText("13:05 · 1 / 2");
-  await nextPhoto(page);
-  await expect(count(page)).toHaveText("13:10 · 2 / 2");
-  await closeButton(page).click();
-  await expectListAlone(page);
-  await expect(photosButton(estimatedRow(page))).toBeFocused();
-});
-
-test("a 'Time may be wrong' row opens on its log's photos", async ({ page }) => {
-  await openShanghai(page);
-  await openTodo(page);
-  await expect(timeRow(page)).toBeVisible();
-  await expect(photosButton(timeRow(page))).toHaveAccessibleName("Show the 2 photos");
-
-  await openFrom(timeRow(page));
-  await expect(count(page)).toHaveText("18:30 · 1 / 2");
-  await nextPhoto(page);
-  await expect(count(page)).toHaveText("18:34 · 2 / 2");
-});
-
-// "A row without photos has nothing to open."
-test("a row with one photo offers 'Show the photo', and a row without photos has nothing to open", async ({ page }) => {
-  await openShanghai(page);
-  await openTodo(page);
-  await expect(findRow(page, "Dumpling shop")).toBeVisible();
-  await expect(photosButton(findRow(page, "Dumpling shop"))).toHaveAccessibleName("Show the photo");
-  await expect(alleyRow(page)).toBeVisible();
-  await expect(photosButton(alleyRow(page))).toHaveAccessibleName("Show the photo");
-  await expect(findRow(page, "Tea house")).toBeVisible();
-  await expect(photosButton(findRow(page, "Tea house"))).toHaveCount(0);
-
-  await openFrom(findRow(page, "Dumpling shop"));
-  await expect(count(page)).toHaveText("17:00 · 1 / 1");
-});
-
 // timeline.md, "Layout", "On a desktop": "titled as the row is: its place's name or coordinates for
 // a place to name, the log's title for a log, the place to find's name for a place to find ...;
 // under it the row's day and date". On a phone the title names the viewer for assistive technology.
@@ -395,46 +136,6 @@ test("the viewer is titled as its row is, with the row's day and date on a deskt
     await closeButton(page).click();
     await expectListAlone(page);
   }
-});
-
-// photo-import.md, "Choosing photos": a drop does nothing while the photo viewer is open.
-test("a file dragged over the row's viewer shows no drop overlay and imports nothing", async ({ page }) => {
-  await openShanghai(page);
-  await openTodo(page);
-  await openFrom(laneRow(page));
-
-  const cancelled = await dropFiles(page, anyViewer(page), ["gps-and-zone.jpg"]);
-  expect(cancelled).toEqual({ over: true, drop: true });
-  await expect(dropOverlay(page)).toBeHidden();
-  await page.waitForTimeout(1000);
-  await expect(page.getByRole("dialog", { name: /photos? imported$/ })).toHaveCount(0);
-  await expect(count(page)).toHaveText("14:20 · 1 / 3");
-});
-
-// A lookup only offers what it finds (photo-import.md, "Placing photos"), so a row answered while
-// its viewer is open stays on the list, and closing returns to its photos as at any other time.
-test("when a lookup answers the row's place while the viewer is open, the viewer keeps its photos and closing it focuses the row's photos", async ({ page }) => {
-  await page.clock.install();
-  await poiFromStart(page, { fail: busyFailure });
-  await openShanghai(page, shanghaiTrip({ lane: { ...lane, lookUp: true } }));
-  await expectAsks(page, 1);
-  await openTodo(page);
-  await expect(laneRow(page)).toContainText("Waiting");
-
-  await openFrom(laneRow(page));
-  await nextPhoto(page);
-  await expect(count(page)).toHaveText("14:25 · 2 / 3");
-
-  await setPoi(page, { otherwise: [tianzifang] });
-  await page.clock.fastForward(61_000);
-  await expectAsks(page, 2);
-  await expect(laneRow(page)).toContainText("A place nearby");
-
-  await expect(anyViewer(page)).toBeVisible();
-  await expect(count(page)).toHaveText("14:25 · 2 / 3");
-  await closeButton(page).click();
-  await expectListAlone(page);
-  await expect(photosButton(laneRow(page))).toBeFocused();
 });
 
 // ---- What a "Name places" row says of its visits (photo-import.md, "Name places", first paragraph)
