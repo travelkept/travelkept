@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { TripId, Zone } from "../domain";
+import type { TripContents, TripId, Zone } from "../domain";
 import type { SignIn } from "../providers";
 import type { ListedTrip, ReadArchive } from "../storage";
 import { useAccount } from "./account-session";
@@ -300,14 +300,15 @@ export function Device({ services, initialTrips, checkForUpdate, onError, track 
       onCreate={async (name, homeZone) => {
         const created = { id: services.newTripId(), name, homeZone };
         const fromList = tripsRef.current.length > 0;
+        let contents: TripContents;
         try {
-          await store.create(created);
+          contents = await store.create(created);
         } catch (e) {
           onError(errorReport("Couldn't create the trip", e));
           return;
         }
         enter(created.id, fromList);
-        show({ kind: "trip", trip: { file: { contents: { trip: created, places: [], logs: [], photos: [] }, unknown: new Map() }, photos: {} }, urls: new TripUrls(), stale: false });
+        show({ kind: "trip", trip: { file: { contents, unknown: new Map() }, photos: {} }, urls: new TripUrls(), stale: false });
         keepData();
         await refresh();
       }}

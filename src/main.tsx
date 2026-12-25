@@ -96,7 +96,7 @@ async function load(): Promise<Start> {
   }
   // Without file storage nothing would survive a reload, so the app does not pretend to work.
   if (!top) return { kind: "no-storage" };
-  const store = new TripStore(deviceFolder(top));
+  const store = new TripStore(deviceFolder(top), { now: Date.now });
   return {
     kind: "device",
     services: {

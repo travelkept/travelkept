@@ -5,6 +5,7 @@ import { backToTrip, expectButtonsOnOwnLine, onPhone, openTodo, saveButton, shot
 import { poiFromStart, typeAName } from "./poi-helpers";
 import { boxesNow } from "./layout-helpers";
 import { type SavedPlace, noNameNeeded, lane, openTrip, savedPlace, undo, removedNote, namePlacesHeading, leftLine, rowAt, laneRow, cornerRow, alleyRow, openInMaps, card, openForm, todoBox, expectMarkedBox } from "./no-name-needed-shared";
+import { unstamped } from "../unstamped";
 
 // "No name needed" on the to-do list's "Name places" rows and in a log's edit form:
 // - spec/features/photo-import.md, "Dealing with the to-do list", "Name places", "No name needed":
@@ -167,7 +168,7 @@ function exportedTripJson(zipPath: string): { places: SavedPlace[] } {
   const entries = unzipSync(new Uint8Array(readFileSync(zipPath)));
   const entry = Object.entries(entries).find(([name]) => name.endsWith("/trip.json"));
   if (!entry) throw new Error("no trip.json in the export");
-  return JSON.parse(strFromU8(entry[1])) as { places: SavedPlace[] };
+  return unstamped(JSON.parse(strFromU8(entry[1])) as { places: SavedPlace[] });
 }
 
 /** A page in a context of its own, at this project's size: another device, with no trip. */

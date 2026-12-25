@@ -195,7 +195,7 @@ export async function runImport(files: File[], deps: ImportDeps): Promise<Import
   // The places it will ask about are saved owed a lookup, so they stay owed if their names are
   // never saved; the naming save clears the marks of the places answered.
   const marked = markOwed(contents, placement.contents);
-  await store.save({ contents: marked, unknown });
+  const first = await store.save({ contents: marked, unknown }, contents);
 
   const outcome = (namingOutcome: NamingOutcome, saved: TripContents): ImportOutcome => {
     return {
@@ -215,7 +215,7 @@ export async function runImport(files: File[], deps: ImportDeps): Promise<Import
 
   // Names are what the app learns afterwards and saves as a second change, so an import cut short
   // while they are looked up is kept, its places unnamed.
-  const { contents: named, naming } = await nameAndSave(contents, marked, deps, unknown);
+  const { contents: named, naming } = await nameAndSave(contents, first, deps, unknown);
   return outcome(naming, named);
 }
 
@@ -264,12 +264,11 @@ export async function nameAndSave(
   const { contents: named, naming } = await nameNewPlaces(before, saved, deps);
   if (named === saved) return { contents: saved, naming };
   try {
-    await deps.store.save({ contents: named, unknown });
+    return { contents: await deps.store.save({ contents: named, unknown }, saved), naming };
   } catch (error) {
     const made = placesMadeBy(before, saved);
     return { contents: saved, naming: { named: 0, ...leftToName(saved, made), saveError: error } };
   }
-  return { contents: named, naming };
 }
 
 /** How many places one ask of the service carries (spec/features/map.md, "Asking for many places at once"). */

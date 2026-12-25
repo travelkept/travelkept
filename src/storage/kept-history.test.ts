@@ -2,6 +2,7 @@ import { unzipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 import type { KeptHistory, LogId, Photo, PhotoId, TripContents, TripId } from "../domain";
 import { TripStore, fakeFolder, type Folder } from "./trip-store";
+import { unstamped } from "../../tests/unstamped";
 
 // Keeping the part of a location history covering a trip on the device: spec/trip-format.md,
 // "Where the folders live" ("Kept location history") and "Deleting"; spec/features/location-history.md,
@@ -48,7 +49,7 @@ const otherKept: KeptHistory = { days: [{ first: "2026-10-01", last: "2026-10-01
 async function storeWith(...trips: TripContents[]): Promise<{ folder: Folder; store: TripStore }> {
   const folder = fakeFolder();
   const store = new TripStore(folder);
-  for (const c of trips) await store.save({ contents: c, unknown: new Map() });
+  for (const c of trips) await store.save({ contents: c, unknown: new Map() }, undefined);
   await store.savePhoto(photo, new Blob(["jpeg"]));
   return { folder, store };
 }
@@ -183,7 +184,7 @@ describe("TripStore.forgetHistory", () => {
   it("fails with the error when the file cannot be removed, leaving it kept", async () => {
     const { folder } = recorded(".history/trip-1.json");
     const store = new TripStore(folder);
-    await store.save({ contents, unknown: new Map() });
+    await store.save({ contents, unknown: new Map() }, undefined);
     await store.keepHistory(tripId, kept);
     await expect(store.forgetHistory(tripId)).rejects.toThrow("could not be removed");
     expect(await store.keptHistory(tripId)).toEqual({ ok: true, kept });
@@ -228,7 +229,7 @@ describe("TripStore.delete and the kept history", () => {
   it("removes the kept history first, then trip.json, then the folder", async () => {
     const { folder, ops } = recorded();
     const store = new TripStore(folder);
-    await store.save({ contents, unknown: new Map() });
+    await store.save({ contents, unknown: new Map() }, undefined);
     await store.savePhoto(photo, new Blob(["jpeg"]));
     await store.keepHistory(tripId, kept);
     ops.length = 0;
@@ -254,12 +255,12 @@ describe("TripStore.delete and the kept history", () => {
   it("leaves the trip as it was when the kept history cannot be removed", async () => {
     const { folder } = recorded(".history/trip-1.json");
     const store = new TripStore(folder);
-    await store.save({ contents, unknown: new Map() });
+    await store.save({ contents, unknown: new Map() }, undefined);
     await store.keepHistory(tripId, kept);
 
     await expect(store.delete(tripId)).rejects.toThrow("could not be removed");
 
-    expect(await store.load(tripId)).toEqual({ ok: true, file: { contents, unknown: new Map() } });
+    expect(unstamped(await store.load(tripId))).toEqual({ ok: true, file: { contents, unknown: new Map() } });
     expect(await store.keptHistory(tripId)).toEqual({ ok: true, kept });
   });
 

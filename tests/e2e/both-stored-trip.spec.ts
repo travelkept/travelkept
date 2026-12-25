@@ -15,7 +15,7 @@ test("shows a trip the app wrote to the device's file storage", async ({ page })
         logs: [{ id: "lunch", tripId: "osaka", time, createdAt: 0, placeId: "dotonbori" }],
         photos: [{ id: "p1", tripId: "osaka", logId: "lunch", contentHash: hash, time, timeSource: "metadata", coords: { kind: "absent" } }],
       } as unknown as Parameters<typeof store.save>[0]["contents"];
-      await store.save({ contents, unknown: new Map() });
+      await store.save({ contents, unknown: new Map() }, undefined);
       const bytes = Uint8Array.from(atob(jpeg), (c) => c.charCodeAt(0));
       await store.savePhoto(contents.photos[0] as Parameters<typeof store.savePhoto>[0], new Blob([bytes]));
     },

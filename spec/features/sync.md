@@ -120,9 +120,10 @@ exception: it moves to a visible folder, because Drive cannot share the hidden s
 
 Two devices can edit the same trip while apart. The rule is **last edit wins, per item**:
 
-- Each place, log, photo and group carries the time it was last changed. On sync, for each item, the
+- The trip, and each place, log, photo and group, carries the time it was last changed. On sync, for each item, the
   copy with the later change replaces the other.
-- Deletions win over edits made before the deletion and lose to edits made after it.
+- Deletions win over edits made before the deletion and lose to edits made after it; at the same
+  time, the delete wins.
 - A group ([concepts.md](../concepts.md), "Group") is an item like a log, with its own change
   time: its name and its recorded stops change when the user changes the group or a recorded stop
   leaves ([timeline.md](timeline.md), "When stops change"), and ungrouping deletes it.
@@ -134,9 +135,19 @@ Two devices can edit the same trip while apart. The rule is **last edit wins, pe
   trip both keep their logs.
 
 Edits change only the items they are about: renaming a place changes the place, not the logs at
-it; moving photos changes those photos and the logs they leave and join; the to-do list's gap
-changes the trip. A log's time that follows its photos needs care in a merge
-([open-questions.md](../open-questions.md), "A log's derived time under sync").
+it; moving photos changes those photos and the logs they leave and join, and an import that adds
+photos to a log changes that log, so photos just imported are never lost to a delete made before
+the import; the to-do list's gap changes the trip. What the app fills in by itself, a place's offered names and the lookup it
+owes, is not an edit.
+
+A merge then keeps the trip whole, which is not an edit either:
+
+- A place a remaining log is at is kept, even if another device deleted it.
+- A photo whose log was deleted goes with it, even if the photo was edited later. So a log merged
+  into another and edited later on another device comes back without its photos.
+- A log whose time the user did not set takes the time its photos give it, and is on the to-do
+  list for "time may be wrong" exactly when that time comes from a file
+  ([timeline.md](timeline.md), "Editing a log").
 
 This can lose an edit when the same field of the same log is changed on both devices within one
 sync gap. For one person with two devices that is rare, and the rule is one the user can predict
