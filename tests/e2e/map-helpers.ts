@@ -93,12 +93,14 @@ export async function apart(page: Page, a: string, b: string): Promise<number> {
 }
 
 /**
- * The pin's centre once the map has stopped moving: once it has stayed within half a pixel for a
- * fifth of a second, watched on every frame the page draws. Falls back to reading it from here
- * when the page swaps the pin's element while it is watched.
+ * The pin's centre once the map has stopped moving: once it has stayed within half a pixel for
+ * `quietMs`, watched on every frame the page draws. Falls back to reading it from here when the
+ * page swaps the pin's element while it is watched. The default is no shorter than the two reads a
+ * quarter second apart it replaces, since a move can begin a moment after what starts it (on a
+ * phone, a pan waits for the card row's scroll to end); only between a zoom's notches is it shorter.
  */
-export async function settledCentre(locator: Locator): Promise<{ x: number; y: number }> {
-  const watched = await locator.evaluate(async (el) => {
+export async function settledCentre(locator: Locator, quietMs = 400): Promise<{ x: number; y: number }> {
+  const watched = await locator.evaluate(async (el, quiet) => {
     const at = () => {
       const b = el.getBoundingClientRect();
       return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
@@ -110,11 +112,11 @@ export async function settledCentre(locator: Locator): Promise<{ x: number; y: n
       const now = await frame();
       const here = at();
       if (Math.hypot(here.x - anchor.x, here.y - anchor.y) >= 0.5) [anchor, since] = [here, now];
-      else if (now - since >= 200) return here;
+      else if (now - since >= quiet) return here;
       if (now > end) return "moving";
     }
     return "swapped";
-  });
+  }, quietMs);
   if (watched === "moving") throw new Error("the map is still moving");
   if (watched !== "swapped") return watched;
   let last = await centre(locator);
@@ -259,7 +261,7 @@ export async function zoomInAt(page: Page, name: string, until: number | (() => 
     await page.mouse.move(at.x - 30, at.y);
     await page.mouse.wheel(0, step);
     // A wheel zoom eases for a moment; aimed again only once it has stopped.
-    await settledCentre(pin(page, name));
+    await settledCentre(pin(page, name), 200);
   }
   await settledCentre(pin(page, name));
 }

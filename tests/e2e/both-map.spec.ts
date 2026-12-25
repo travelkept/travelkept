@@ -186,6 +186,8 @@ test("still animates the pan when the device reduces motion, without the pulse",
   const path = await recordPath(pin(page, "Uji"));
   await makeCurrent(page, "uji");
   await expect(pin(page, "Uji")).toHaveAttribute("aria-current", "location");
+  // On a phone the pan waits for the card row's scroll to end; recorded until it has arrived.
+  await expectInView(page, "Uji");
   await settledCentre(pin(page, "Uji"));
   const seen = await path();
   const [start, end] = [seen[0] ?? { x: 0, y: 0 }, seen.at(-1) ?? { x: 0, y: 0 }];
