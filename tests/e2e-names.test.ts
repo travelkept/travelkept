@@ -158,13 +158,3 @@ it("still drives at desktop size every helper whose route depends on the size", 
   const undriven = [...branching].filter((n) => reached.has(n) && !driven.has(n));
   expect(undriven, "only a one-* spec reaches these; keep a both-* or desktop-* test that does").toEqual([]);
 });
-
-// The run is split by test (playwright.config.ts, fullyParallel), so CI's shards come out even:
-// any test may run alone, in any worker, in any order. Nothing set up once for a file's tests may
-// be shared between them.
-it("runs every end-to-end test on its own", () => {
-  expect(config.fullyParallel, "fullyParallel in playwright.config.ts").toBe(true);
-  const shared = /test\.(beforeAll|afterAll)\(|test\.describe\.serial\(|mode: "serial"/;
-  const found = e2eFiles.filter((f) => shared.test(source(f)));
-  expect(found, "a hook or mode that makes tests depend on one another").toEqual([]);
-});

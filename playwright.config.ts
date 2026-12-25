@@ -12,10 +12,6 @@ export default defineConfig({
   testDir: "tests/e2e",
   outputDir: "test-results",
   forbidOnly: !!process.env.CI,
-  // Every test runs on its own, in any worker and in any order, so CI's shards split the run by
-  // test rather than by whole file and come out even. Each test opens its own browser context, with
-  // storage empty, and no spec shares state between its tests.
-  fullyParallel: true,
   reporter: process.env.CI ? "github" : "list",
   projects: [
     // both-*.spec.ts runs at either size: screens that are the same idea on a phone and a desktop.
