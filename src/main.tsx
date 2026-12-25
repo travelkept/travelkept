@@ -59,13 +59,16 @@ const pointsOfInterest = e2e ? fakePointsOfInterest(E2E_TIMEOUT_MS, E2E_TIMEOUT_
 if (e2e) Object.assign(window, { placeSearch: searchService, reverseGeocoder, pointsOfInterest });
 
 // Google sign-in (spec/features/sync.md, "Signing in"), where the platform and this copy's client
-// allow it. In e2e mode it is the fake, on the window for the end-to-end tests, whatever the client.
+// allow it. The development server is always the fake, whatever the client, since Google accepts
+// the project's client only from the hosted copy's address (spec/platform.md, "Hosting and keys").
+// The fake is on the window, where the end-to-end tests, or a developer in the console
+// (signIn.next({ kind: "granted", email: "you@example.com" })), say what Google answers.
 // In development, "/?no-sign-in" behaves as a copy that names no client.
 const clientId = __SIGN_IN_CLIENT_ID__;
 function chooseSignIn(): SignIn | undefined {
   if (howToSignIn() === "none") return undefined;
   if (import.meta.env.DEV && new URLSearchParams(location.search).has("no-sign-in")) return undefined;
-  if (e2e) {
+  if (import.meta.env.DEV) {
     const fake = fakeSignIn();
     Object.assign(window, { signIn: fake });
     return fake;

@@ -2,7 +2,7 @@
 // named"). vite.config.ts defines what this answers as a constant in the bundle.
 
 /** The main project's own client ID. This one line is the change that turns its sign-in on. */
-export const PROJECT_CLIENT_ID: string = "";
+export const PROJECT_CLIENT_ID: string = "183241211143-eehd1nbknm8au2ianom0p3bbq4vi2bp3.apps.googleusercontent.com";
 
 const PROJECT_REPOSITORY = "travelkept/travelkept";
 

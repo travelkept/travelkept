@@ -291,9 +291,13 @@ way, at its own address; it is a first-class way to run the app.
     reaches the hosted copy with the next change to `main`: a push of code a pull request already
     verified refuses to deploy a build that differs from the tested one.
   - **The project's client** is a web application client in the project's Google Cloud project,
-    with these authorized JavaScript origins: `https://travelkept.github.io` for the hosted copy
-    and `http://localhost:5173` for the development server. No redirect address, since the token
-    comes back in a popup. A fork's client lists the fork's own origin.
+    whose one authorized JavaScript origin is the hosted copy's, `https://travelkept.github.io`.
+    No redirect address, since the token comes back in a popup. Google refuses the client from
+    any other address, so real sign-in works only on the hosted copy: the development server,
+    `npm run dev`, and the end-to-end tests use a stand-in for Google instead, whatever the client.
+    A fork's client lists the fork's own origin. Its consent screen asks for `drive.appdata`,
+    `drive.file` and `userinfo.email`, and until it is published only the test users added in the
+    Cloud console can sign in ([drive-spike.md](drive-spike.md), "Consent screen").
   The Drive key for opening shared trips, when it is built, is bundled the same way
   ([sync.md](features/sync.md), "Read-only sharing").
 - **The demo trip is not in the build.** It is for development only.
