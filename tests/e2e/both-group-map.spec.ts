@@ -39,6 +39,21 @@ async function bareNear(page: Page, p: { x: number; y: number }): Promise<{ x: n
 }
 
 /**
+ * Where the group is on screen now: its marker while it shows as one, else its third stop's pin.
+ * A wheel's zoom still easing can swap one for the other at any moment, so neither is waited for:
+ * a pin waited for as the group folds into its marker never comes back.
+ */
+async function groupNow(page: Page, marker: Locator): Promise<{ x: number; y: number }> {
+  for (let tries = 0; tries < 20; tries++) {
+    for (const shown of [marker, pinAt(page, ptC)]) {
+      const b = await shown.boundingBox({ timeout: 100 }).catch(() => null);
+      if (b) return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+    }
+  }
+  throw new Error("neither the group's marker nor its stops show");
+}
+
+/**
  * Zooms the map by hand with the mouse wheel next to the group, as a user would, until `enough`:
  * aimed beside the group's marker while it shows, else beside its third stop's pin.
  */
@@ -46,8 +61,7 @@ async function zoomNearGroup(page: Page, marker: Locator, direction: "in" | "out
   const notch = await wheelNotch(page);
   for (let done = 0; !(await enough()); done++) {
     if (done >= 40) throw new Error(`zooming ${direction} never got there`);
-    const target = (await marker.isVisible()) ? marker : pinAt(page, ptC);
-    const aim = await bareNear(page, await centre(target));
+    const aim = await bareNear(page, await groupNow(page, marker));
     await page.mouse.move(aim.x, aim.y);
     await page.mouse.wheel(0, direction === "in" ? -notch : notch);
     await page.waitForTimeout(400);

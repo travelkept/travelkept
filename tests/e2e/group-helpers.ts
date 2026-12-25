@@ -274,7 +274,10 @@ export async function zoomToStops(page: Page, name = "Forbidden City"): Promise<
   await expect(marker).toBeVisible();
   const notch = await wheelNotch(page);
   for (let i = 0; i < 20 && (await marker.count()) > 0; i++) {
-    await marker.hover();
+    // Not waited for long: a zoom still easing can open the group just now, and its marker never
+    // comes back. Hovered, so the wheel lands on it once the map is still.
+    const over = await marker.hover({ timeout: 2000 }).then(() => true, () => false);
+    if (!over) continue;
     await page.mouse.wheel(0, -notch);
     await page.waitForTimeout(400);
   }
