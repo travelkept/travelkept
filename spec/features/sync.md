@@ -65,6 +65,13 @@ else waits for it.
   device's trips into it silently. The app asks whether to upload them to the new account; if
   not, they stay on the device and do not sync, and the new account's trips are pulled beside
   them.
+- **A device's first sign-in** to an account, when it has never synced with any account, uploads
+  the trips already on the device, with no question. The question above is only for a device that
+  last synced with a different account.
+- **Trips made apart are never merged.** Trips made separately on two devices stay two trips in
+  the list once both sync with the same account, even with the same name and overlapping dates
+  (decided December 2026). The app cannot tell a duplicate from two trips that look alike, and
+  keeping both loses nothing; the user can delete the one they do not want.
 
 ## Sync status
 
