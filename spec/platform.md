@@ -280,6 +280,20 @@ way, at its own address; it is a first-class way to run the app.
   ([principles.md](principles.md), "Keys belong to the user"). The project's copy names its own.
   A fork registers a client for its own address and names it the way it names its address; a
   copy that names none has no sign-in, and works fully on each device without sync.
+  - **Where it is named.** The project's own client ID is one line in
+    [`scripts/sign-in-client.ts`](../scripts/sign-in-client.ts), used by a build on a developer's
+    machine and by the project's continuous integration. A fork names its own in the repository
+    variable `GOOGLE_CLIENT_ID` (a variable, not a secret), as it names its address in
+    `ANDROID_SITE_URL`; a fork's build without it has no sign-in, never the project's client.
+    The build refuses a value that is not shaped like a client ID
+    (`<digits>-<letters and digits>.apps.googleusercontent.com`), so the variable cannot carry a
+    secret, and the built files are checked for a client secret as for keys. A changed variable
+    reaches the hosted copy with the next change to `main`: a push of code a pull request already
+    verified refuses to deploy a build that differs from the tested one.
+  - **The project's client** is a web application client in the project's Google Cloud project,
+    with these authorized JavaScript origins: `https://travelkept.github.io` for the hosted copy
+    and `http://localhost:5173` for the development server. No redirect address, since the token
+    comes back in a popup. A fork's client lists the fork's own origin.
   The Drive key for opening shared trips, when it is built, is bundled the same way
   ([sync.md](features/sync.md), "Read-only sharing").
 - **The demo trip is not in the build.** It is for development only.
