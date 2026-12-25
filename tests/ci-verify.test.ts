@@ -58,4 +58,15 @@ describe("the verify workflow", () => {
   it("lets every shard finish when one fails", () => {
     expect(workflow).toMatch(/^\s*fail-fast: false$/m);
   });
+
+  it("deploys code it did not test only after checking it is the build a pull request's tests served", () => {
+    // The pull request's run records the hash of the build its built-app tests served...
+    expect(workflow).toContain("node scripts/ci-reuse.ts dist-hash dist > tested/dist-sha256");
+    // ...and main, skipping the tests, builds again and compares before uploading for the deploy.
+    const build = workflow.slice(workflow.indexOf("\n  build:"), workflow.indexOf("\n  verify:"));
+    const check = build.indexOf("node scripts/ci-reuse.ts check-dist dist");
+    expect(build.indexOf("run: npm run build")).toBeGreaterThan(-1);
+    expect(check).toBeGreaterThan(build.indexOf("run: npm run build"));
+    expect(build.indexOf("upload-pages-artifact")).toBeGreaterThan(check);
+  });
 });
