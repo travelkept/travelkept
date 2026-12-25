@@ -136,7 +136,7 @@ jobs:
         with:
           path: dist/
 
-  # One check under the name the single job had: it passes only when the checks and all four
+  # One check under the name the single job had: it passes only when the checks and all the
   # end-to-end jobs did, or, on main, when the build of already verified code did.
   verify:
     needs: [reuse, checks, e2e, build]
