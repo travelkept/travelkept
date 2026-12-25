@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { orderTrips, type TripId } from "../domain";
 import type { ListedTrip, TripStore } from "../storage";
+import { AccountButton } from "./Account";
+import type { AccountSession } from "./account-session";
 import { ErrorDetails, ErrorNotice, errorReport, type ErrorReport } from "./ErrorNotice";
 import { exportFileName, formatTripSpan, plural } from "./format";
 import { InstallNote, useInstallHint } from "./Install";
@@ -16,7 +18,7 @@ import { DeleteTripDialog, RenameTripDialog } from "./TripDialogs";
  * trip without opening it. Above the list: an import's error, a notice for an address naming no trip here,
  * and until the app is installed, how to install it (spec/platform.md, "Installing").
  */
-export function TripList({ trips, store, importError, missing, busy, busyTrip, trackTrip, saveDownload, onOpen, onNew, onImport, onDelete, onRename, onError }: {
+export function TripList({ trips, store, importError, missing, busy, busyTrip, trackTrip, saveDownload, onOpen, onNew, onImport, onDelete, onRename, onError, account }: {
   trips: ListedTrip[];
   store: TripStore;
   importError: ErrorReport | undefined;
@@ -37,6 +39,8 @@ export function TripList({ trips, store, importError, missing, busy, busyTrip, t
   /** Saves a trip's new name; false when it failed, and has been reported. */
   onRename: (id: TripId, name: string) => Promise<boolean>;
   onError: (report: ErrorReport) => void;
+  /** Absent where sign-in is not offered. */
+  account: AccountSession | undefined;
 }) {
   const installHint = useInstallHint();
   const picker = useRef<HTMLInputElement>(null);
@@ -77,6 +81,7 @@ export function TripList({ trips, store, importError, missing, busy, busyTrip, t
           <button type="button" className="secondary" disabled={busy} onClick={() => picker.current?.click()}>Import a trip</button>
           <button type="button" className="primary" disabled={busy} onClick={onNew}>New trip</button>
         </div>
+        {account && <AccountButton account={account} />}
         <input
           ref={picker}
           type="file"

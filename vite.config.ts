@@ -1,11 +1,15 @@
 import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
 import { defineConfig } from "vitest/config";
+import { signInClientId } from "./scripts/sign-in-client.ts";
 
 export default defineConfig({
   // Relative paths, so the build runs at an origin's root or in a folder of it
   // (spec/platform.md, "Hosting and keys", "Any path works").
   base: "./",
+  // The Google sign-in client, the one value the build bakes in (spec/platform.md, "Hosting and
+  // keys"). Vite inlines every entry here, so nothing else is added.
+  define: { __SIGN_IN_CLIENT_ID__: JSON.stringify(signInClientId(process.env)) },
   build: {
     // The licence of every bundled package, MapLibre GL JS's BSD notice among them, goes with
     // every copy of the build.

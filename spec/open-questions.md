@@ -116,6 +116,11 @@ When an item is settled, remove it from here and record the outcome in that spec
   to an installed app, and that blocking third-party cookies changes nothing. Also check the
   Drive scopes' classification and the steps to publish the consent screen
   ([drive-spike.md](drive-spike.md), "Consent screen").
+- [ ] **Which account a device last synced with, after signing out.** Signing out forgets the
+  account ([sync.md](features/sync.md), "Signing in"), yet signing in with another account than
+  the one the device last synced with must ask before uploading its trips. The sync change needs
+  to keep which account the device's trips belong to apart from who is signed in, or say that
+  every sign-in after a sign-out asks.
 - [ ] **The app's space in Drive.** Whether files in `appDataFolder` can be trashed, how fast a
   trip of several thousand photos lists, and whether Drive's changes list covers the space so a
   sync need not list everything ([drive-spike.md](drive-spike.md), "The app's space in Drive").

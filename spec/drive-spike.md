@@ -133,7 +133,7 @@ as the most likely failure.
 
 ## Consent screen
 
-The scopes asked for are `drive.appdata`, later `drive.file`, and `email`. Google lists both Drive
+The scopes asked for are `drive.appdata`, `drive.file` (asked from the first sign-in, so sharing needs no second consent) and `email`. Google lists both Drive
 scopes as recommended, non-sensitive scopes, which need the app's brand verified (name, logo,
 home page, privacy policy) but no security assessment. Until the consent screen is published, only
 test users added in the Cloud console can sign in. **To verify** before alpha: the scopes'

@@ -479,6 +479,27 @@ button.todo-photos { padding: 0; border: 0; background: none; cursor: pointer; }
 .primary.danger { background: #b91c1c; }
 .primary:disabled, .secondary:disabled { cursor: default; opacity: 0.55; }
 
+/* The account button at the list's top right (spec/features/sync.md, "Signing in"). On a narrow
+   screen it stays beside the heading, with Import and New trip on a row of their own. */
+.trip-list-head:has(.account) { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "title account" "actions actions"; }
+.trip-list-head:has(.account) h1 { grid-area: title; }
+.trip-list-head:has(.account) .trip-list-actions { grid-area: actions; }
+.account { grid-area: account; position: relative; justify-self: end; }
+.account-button { position: relative; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: var(--surface); font-size: 17px; font-weight: 600; cursor: pointer; }
+.account-button svg { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; }
+.account-dot { position: absolute; right: -1px; bottom: -1px; width: 12px; height: 12px; box-sizing: border-box; border: 2px solid var(--surface); border-radius: 50%; }
+.account-dot[data-status="signed-in"] { background: #9ca3af; }
+.account-dot[data-status="tap-to-sync"] { background: #f59e0b; }
+.account-dot[data-status="sign-in-expired"] { background: #dc2626; }
+.account-panel { position: absolute; z-index: 5; top: calc(100% + 8px); right: 0; width: min(280px, calc(100vw - 32px)); box-sizing: border-box; display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2); }
+.account-panel p { margin: 0; font-size: 14px; overflow-wrap: anywhere; }
+.account-panel .account-email { font-weight: 600; }
+.account-panel .account-words { color: var(--muted); }
+.account-panel .primary { flex: none; }
+@media (min-width: 900px) {
+  .trip-list-head:has(.account) { grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "title actions account"; }
+}
+
 @media (min-width: 900px) {
   .trip-list { padding: 32px 16px; }
 }

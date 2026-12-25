@@ -18,8 +18,9 @@ path ([principles.md](../principles.md), "Own your data").
 Sign-in is quiet and never nags. The app never asks the user to sign in on its own, and nothing
 else waits for it.
 
-- **The account button** sits at the top right of the trip list: the account's picture once
-  signed in, a plain person icon before. Tapping it opens a small panel:
+- **The account button** sits at the top right of the trip list: the first letter of the account's
+  email in a circle once signed in, a plain person icon before. The app does not ask for the
+  account's picture, which would need one more permission ("What the app asks for"). Tapping it opens a small panel:
   - signed out: "Sign in with Google", with one line on what it is for (keep trips on every
     device, in the user's own Drive);
   - signed in: the account's email, the sync status in words ("Sync status"), and "Sign out".
@@ -38,21 +39,42 @@ else waits for it.
   ([principles.md](../principles.md), "Keys belong to the user").
 - **What the app asks for**, and nothing more:
   - the app's own hidden space in Drive, where synced trips live ("What is stored in Drive");
-  - later, when sharing is built, the files the app itself makes in visible Drive
-    ("Read-only sharing");
+  - the files the app itself makes in visible Drive, for sharing ("Read-only sharing"). Asked for
+    from the first sign-in, before sharing is built, so sharing never needs a second consent;
   - the account's email address, to show which account is signed in.
+  Google's consent screen may let the user untick some of these. Without the app's own space the
+  sign-in does not go through, and a notice says Google did not give access to Drive; without the
+  visible files, it does, and sharing asks again when it is built.
   There is no server in between: the page receives a short-lived token from Google and talks to
   Drive directly. The token lasts an hour and is kept in memory only, never stored.
 - **Renewing in a browser.** A browser cannot renew the token without a tap
   ([drive-spike.md](../drive-spike.md), "Sign-in on the web"). When it has run out and there is
   something to sync, the status is "Tap to sync" ("Sync status"): a tap renews it in a window
   that opens and closes by itself, with no choice to make. It is routine, not a fault, and is
-  never shown as one.
+  never shown as one. When it has run out and there is nothing to sync, nothing changes: no
+  dot, no prompt, the status reads as while the token lasts (decided December 2026). The account is
+  remembered on the device, its token never, so a reload is the same as a token run out, whatever
+  the status was before. Until sync is built nothing waits to sync, so "Tap to sync" never shows, nor "Sign-in
+  expired", which only a refused renewal leads to,
+  and the signed-in status is "Signed in. Trips don't sync yet.", with a dot that is none of the
+  table's colours.
+- **A renewal that comes back for another account** than the one shown (the browser had signed
+  out of it, and the user picked another in Google's chooser) is not taken: the status becomes
+  "Sign-in expired", and "Sign in again" lets the user choose.
+- **Fresh sign-ins** ("Sign in with Google", "Sign in again") open Google's account chooser;
+  Google shows the consent screen only when consent is still needed.
 - **Signing out** stops sync, forgets the token and the account, and keeps the device's trips.
 - **Signing in with another account** than the one the device last synced with never moves the
   device's trips into it silently. The app asks whether to upload them to the new account; if
   not, they stay on the device and do not sync, and the new account's trips are pulled beside
   them.
+- **A device's first sign-in** to an account, when it has never synced with any account, uploads
+  the trips already on the device, with no question. The question above is only for a device that
+  last synced with a different account.
+- **Trips made apart are never merged.** Trips made separately on two devices stay two trips in
+  the list once both sync with the same account, even with the same name and overlapping dates
+  (decided December 2026). The app cannot tell a duplicate from two trips that look alike, and
+  keeping both loses nothing; the user can delete the one they do not want.
 
 ## Sync status
 
