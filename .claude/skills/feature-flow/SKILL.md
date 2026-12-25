@@ -79,7 +79,7 @@ again on the new description; edits made from a review often overstate in new wa
 
 Done when: a pr-reviewer run finds nothing you agree with, and CI's verify is green on the pull
 request's last commit, which runs the full end-to-end suite. A failure there goes back through
-step 3. After three rounds, stop and show the user what remains.
+step 3. After three review rounds, stop and show the user what remains.
 
 ## 8. Report
 
