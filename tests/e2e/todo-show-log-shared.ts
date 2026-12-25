@@ -164,7 +164,7 @@ export async function expectShown(page: Page, logId: string, pinName: string | R
     if (onPhone()) await expect.poll(() => offMiddle(page, card), { message: `${logId}'s card is the middle one` }).toBeLessThan(0.5);
     else await expect(card).toHaveAttribute("aria-current", "true");
     // Once the row's smooth scroll has ended, and long enough after for any late scroll event.
-    if (pass === 0) await untilStill(page);
+    if (pass === 0) await untilStill(page, 1000);
   }
   await expect(sheet(page)).toHaveCount(0);
   await expect.poll(() => card.evaluate((el) => el.contains(document.activeElement)), { message: "focus is on the log's card" }).toBe(true);

@@ -1,11 +1,37 @@
 import { expect, test } from "@playwright/test";
+import { shownImage } from "./card-helpers";
+import { strToU8 } from "fflate";
 import { createTrip, storedTripIds } from "./import-helpers";
-import { importTrip, writeZip, kyotoEntries } from "./export-shared";
+import { deviceFiles, importTrip, writeZip, kyotoEntries } from "./export-shared";
 
 // Exporting a trip as one zip, and importing it on a device with none: spec/features/trips.md,
 // "Exporting a trip", and spec/trip-format.md, "Where the folders live". The many ways an
 // archive can be wrong are in src/storage/trip-archive.test.ts; here is what a user meets.
 test.use({ timezoneId: "Asia/Taipei" });
+
+// spec/trip-format.md: "a user may unzip one, look, and zip the folder again with any tool".
+test("imports an export zipped again by another tool, compressed and with the files it adds", async ({ page }) => {
+  const path = writeZip(
+    "rezipped.zip",
+    {
+      "kyoto/": new Uint8Array(),
+      "kyoto/photos/": new Uint8Array(),
+      ...kyotoEntries(),
+      "kyoto/.DS_Store": strToU8("finder"),
+      "__MACOSX/kyoto/._trip.json": strToU8("resource fork"),
+      "__MACOSX/kyoto/photos/._2026-10-22_13-21-19_3f9a1c2e04d7.jpg": strToU8("resource fork"),
+    },
+    6,
+  );
+  await page.goto("/");
+
+  await importTrip(page, path);
+
+  await expect(page.getByRole("heading", { name: "Kyoto weekend" })).toBeVisible();
+  await expect(page.locator('[data-log-id="gold"]')).toContainText("Kinkaku-ji");
+  await expect.poll(() => shownImage(page.locator('[data-log-id="gold"]'))).toMatch(/^blob:/);
+  expect(Object.keys(await deviceFiles(page)).sort()).toEqual(["kyoto/photos/2026-10-22_13-21-19_3f9a1c2e04d7.jpg", "kyoto/photos/2026-10-22_15-00-00_bbbbbbbbbbbb.jpg", "kyoto/trip.json"]);
+});
 
 // spec/trip-format.md: importing "removes what it wrote if anything fails, so a trip is never partly imported".
 test("shows the error when saving an imported trip fails, and keeps no part of the trip", async ({ page }) => {
