@@ -63,6 +63,13 @@ const envSyntax = [
     "The build reads only Vite's DEV, PROD, MODE, BASE_URL and SSR. Keys are entered by each user and never built in (spec/platform.md, \"Hosting and keys\").",
 }));
 
+// The build's one defined value is read by the composition root, which hands it to the provider
+// (spec/platform.md, "Hosting and keys", "Where it is named").
+const clientIdSyntax = {
+  selector: "Identifier[name='__SIGN_IN_CLIENT_ID__']",
+  message: "Only src/main.tsx reads the sign-in client ID. Take the SignIn it builds, or pass the value in as an argument.",
+};
+
 const uiTextSyntax = ["JSXText[value=/;/]", "Literal[value=/; /]", "TemplateElement[value.raw=/; /]"].map((selector) => ({
   selector,
   message: "Text shown to people does not use semicolons. Split it into two sentences, or join with a comma or \"so\".",
@@ -102,20 +109,23 @@ export default tseslint.config(
   // A later entry for no-restricted-syntax replaces an earlier one for the files both match, so each
   // entry below lists every selector its files need, the environment ones included. The domain and
   // the text files do not overlap.
-  { files: ["src/**"], rules: { "no-restricted-syntax": ["error", ...envSyntax] } },
-  { files: ["src/domain/**"], rules: { "no-restricted-syntax": ["error", ...envSyntax, ...impureSyntax] } },
+  { files: ["src/**"], rules: { "no-restricted-syntax": ["error", ...envSyntax, clientIdSyntax] } },
+  { files: ["src/domain/**"], rules: { "no-restricted-syntax": ["error", ...envSyntax, clientIdSyntax, ...impureSyntax] } },
   // Text people read uses short sentences, not semicolons. Beyond the screens and the ui helpers that
   // word it, that text is built in
   // the composition root and in the storage details an error shows.
   {
-    files: ["src/ui/**/*.tsx", "src/ui/**/*.ts", "src/main.tsx", "src/storage/trip-file.ts", "src/storage/trip-archive.ts"],
-    rules: { "no-restricted-syntax": ["error", ...envSyntax, ...uiTextSyntax] },
+    files: ["src/ui/**/*.tsx", "src/ui/**/*.ts", "src/storage/trip-file.ts", "src/storage/trip-archive.ts"],
+    rules: { "no-restricted-syntax": ["error", ...envSyntax, clientIdSyntax, ...uiTextSyntax] },
   },
+  // Where the client ID is declared and read.
+  { files: ["src/build-constants.d.ts"], rules: { "no-restricted-syntax": ["error", ...envSyntax] } },
+  { files: ["src/main.tsx"], rules: { "no-restricted-syntax": ["error", ...envSyntax, ...uiTextSyntax] } },
   // The development server's specs go offline through goOffline (tests/e2e/map-helpers.ts), which
   // first lets the map fetch its worker: cut off before that, the map shows an error over the
   // screen. The built app's specs have it from the offline copy and may go offline at once.
   {
-    files: ["tests/e2e/both-*.ts", "tests/e2e/phone-*.ts", "tests/e2e/desktop-*.ts"],
+    files: ["tests/e2e/both-*.ts", "tests/e2e/one-*.ts", "tests/e2e/phone-*.ts", "tests/e2e/desktop-*.ts", "tests/e2e/*-shared.ts"],
     rules: {
       "no-restricted-syntax": [
         "error",

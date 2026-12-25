@@ -280,6 +280,24 @@ way, at its own address; it is a first-class way to run the app.
   ([principles.md](principles.md), "Keys belong to the user"). The project's copy names its own.
   A fork registers a client for its own address and names it the way it names its address; a
   copy that names none has no sign-in, and works fully on each device without sync.
+  - **Where it is named.** The project's own client ID is one line in
+    [`scripts/sign-in-client.ts`](../scripts/sign-in-client.ts), used by a build on a developer's
+    machine and by the project's continuous integration. A fork names its own in the repository
+    variable `GOOGLE_CLIENT_ID` (a variable, not a secret), as it names its address in
+    `ANDROID_SITE_URL`; a fork's build without it has no sign-in, never the project's client.
+    The build refuses a value that is not shaped like a client ID
+    (`<digits>-<letters and digits>.apps.googleusercontent.com`), so the variable cannot carry a
+    secret, and the built files are checked for a client secret as for keys. A changed variable
+    reaches the hosted copy with the next change to `main`: a push of code a pull request already
+    verified refuses to deploy a build that differs from the tested one.
+  - **The project's client** is a web application client in the project's Google Cloud project,
+    whose one authorized JavaScript origin is the hosted copy's, `https://travelkept.github.io`.
+    No redirect address, since the token comes back in a popup. Google refuses the client from
+    any other address, so real sign-in works only on the hosted copy: the development server,
+    `npm run dev`, and the end-to-end tests use a stand-in for Google instead, whatever the client.
+    A fork's client lists the fork's own origin. Its consent screen asks for `drive.appdata`,
+    `drive.file` and `userinfo.email`, and until it is published only the test users added in the
+    Cloud console can sign in ([drive-spike.md](drive-spike.md), "Consent screen").
   The Drive key for opening shared trips, when it is built, is bundled the same way
   ([sync.md](features/sync.md), "Read-only sharing").
 - **The demo trip is not in the build.** It is for development only.

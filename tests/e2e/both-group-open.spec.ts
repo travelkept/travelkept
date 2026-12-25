@@ -1,12 +1,11 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { logById } from "./card-helpers";
 import { onPhone } from "./edit-helpers";
-import {
-  anyViewer, beijingTrip, closeViewer, groupCard, groupThumbnails, hideStops, holdsFocus, largePhoto, openGroup, openGroupTrip, palaceGroup, pinAt, ptA, showStops, titles, viewerCount, viewerHead, zoomToStops,
-} from "./group-helpers";
+import { anyViewer, beijingTrip, closeViewer, groupThumbnails, hideStops, holdsFocus, largePhoto, openGroupTrip, palaceGroup, pinAt, ptA, showStops, titles, viewerCount, viewerHead, zoomToStops } from "./group-helpers";
 import { apart, makeCurrent, pin, settledCentre } from "./map-helpers";
 import { shot } from "./merge-helpers";
 import { swipe } from "./touch-helpers";
+import { palace, title, open } from "./group-open-shared";
 
 // Opening a group and its photos (spec/features/timeline.md, "A group in the timeline": "What a tap
 // does" (a tap anywhere but the chevron opens the group), "Opening a group" (as a log opens: on a
@@ -21,10 +20,6 @@ import { swipe } from "./touch-helpers";
 // e2e mode draws every place and no group (map.md, "Map provider"), so each stop's place has its
 // own pin.
 test.use({ timezoneId: "Asia/Shanghai" });
-
-const palace = (page: Page) => groupCard(page, "Forbidden City");
-const title = "Forbidden City · 11:18–13:27";
-const open = (page: Page) => openGroup(page, palace(page), "Forbidden City", title);
 
 /** The group's nine photos in order: each stop's title and the photo's time. */
 const run: [string, string][] = [
@@ -177,17 +172,6 @@ test("moving through the group's photos in the viewer leaves the current log as 
   await expect(anyViewer(page)).toHaveCount(0);
   await expectOpenShowing(where, 4);
   await expect(pinAt(page, ptA)).toHaveAttribute("aria-current", "location");
-});
-
-// "Layout": back closes the photo viewer first.
-test("back closes the group's viewer, leaving the group open", async ({ page }) => {
-  await openGroupTrip(page, beijingTrip([palaceGroup]));
-  const where = await open(page);
-  await largePhoto(where).click();
-  await expect(anyViewer(page)).toBeVisible();
-  await page.goBack();
-  await expect(anyViewer(page)).toHaveCount(0);
-  await expect(where).toBeVisible();
 });
 
 // ---- A stop's marker while the group is open

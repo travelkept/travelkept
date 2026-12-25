@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { signInClientId } from "../../scripts/sign-in-client";
 import { expectCardMeta, expectedLogs, fixturePaths, importFiles, logCard } from "./import-helpers";
 
 // The production build, served from a folder as a hosted copy is: spec/platform.md, "Hosting and
@@ -87,6 +88,19 @@ test("links an Apple touch icon that loads, 180 by 180", async ({ page, request 
   expect(href, "an apple-touch-icon link").toBeTruthy();
 
   expect(await fetchPng(request, new URL(href ?? "", page.url()).toString())).toEqual({ width: 180, height: 180 });
+});
+
+// "The Google sign-in client is built in": a copy that names a client offers sign-in, one that
+// names none does not. The build here ran with this test's environment.
+test("offers sign-in exactly when the build names a client", async ({ page }) => {
+  await page.goto("./");
+  await page.getByLabel("Name", { exact: true }).fill("Taipei day");
+  await page.getByRole("button", { name: "Create trip" }).click();
+  await expect(page.getByRole("heading", { name: "Taipei day" })).toBeVisible();
+  await page.goto("./");
+  await expect(page.getByRole("heading", { name: "Trips" })).toBeVisible();
+
+  await expect(page.getByRole("button", { name: "Account" })).toHaveCount(signInClientId(process.env) === "" ? 0 : 1);
 });
 
 // "The demo trip is not in the build. It is for development only."
@@ -300,6 +314,22 @@ test.describe("the files of the build", () => {
   test("hold nothing of the development update switch", () => {
     const withSwitch = distFiles().filter((f) => f.text.includes("update-ready")).map((f) => f.path);
     expect(withSwitch).toEqual([]);
+  });
+
+  // "The built files are checked for a client secret as for keys."
+  test("hold no Google OAuth client secret", () => {
+    const files = distFiles();
+    expect(files.length).toBeGreaterThan(0);
+    const withSecret = files.filter((f) => /GOCSPX-[0-9A-Za-z_-]{20,}/.test(f.text)).map((f) => f.path);
+    expect(withSecret).toEqual([]);
+  });
+
+  // The fake sign-in and the switch that turns sign-in off are for development only, like the
+  // demo trip.
+  test("hold nothing of the development sign-in switch or the fake sign-in", () => {
+    const devOnly = ["no-sign-in", "fakeSignIn", "setPrepare"];
+    const found = distFiles().flatMap((f) => devOnly.filter((t) => f.text.includes(t)).map((t) => `${f.path}: ${t}`));
+    expect(found).toEqual([]);
   });
 
   test("name the start, scope and icons in the manifest by relative paths only", () => {
