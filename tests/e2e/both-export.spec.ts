@@ -2,15 +2,14 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { expect, test, type Browser, type BrowserContextOptions, type Page } from "@playwright/test";
 import { shownImage } from "./card-helpers";
 import { isPhone } from "./map-helpers";
-import { strToU8, unzipSync, zipSync } from "fflate";
-import { count, createTrip, createTripAndImport, expectCardMeta, expectedLogs, fixtureBytes, imported, logCard, logOf, storedTripIds, tripName } from "./import-helpers";
+import { strToU8, unzipSync } from "fflate";
+import { count, createTrip, createTripAndImport, expectCardMeta, imported, logCard, logOf, storedTripIds, tripName } from "./import-helpers";
+import { deviceFiles, importTrip, writeZip, time, kyoto, logs, kyotoPhotos, kyotoEntries } from "./export-shared";
 
 // Exporting a trip as one zip, and importing it on a device with none: spec/features/trips.md,
 // "Exporting a trip", and spec/trip-format.md, "Where the folders live". The many ways an
 // archive can be wrong are in src/storage/trip-archive.test.ts; here is what a user meets.
 test.use({ timezoneId: "Asia/Taipei" });
-
-const logs = expectedLogs();
 const onList = imported.filter((f) => (f.todo ?? []).length > 0);
 // The trip page's count also holds estimated photos still marked.
 // Photos at a place with no name are on the list too, and the fake points of interest name none.
@@ -41,26 +40,6 @@ function zipFiles(path: string): Record<string, string> {
   );
 }
 
-/** Every file in the browser's file storage, by path, as base64, read straight from it. */
-function deviceFiles(page: Page): Promise<Record<string, string>> {
-  return page.evaluate(async () => {
-    type Dir = FileSystemDirectoryHandle & { entries(): AsyncIterable<[string, FileSystemHandle]> };
-    const files: Record<string, string> = {};
-    const walk = async (dir: FileSystemDirectoryHandle, prefix: string) => {
-      for await (const [name, handle] of (dir as Dir).entries()) {
-        if (handle instanceof FileSystemDirectoryHandle) await walk(handle, `${prefix}${name}/`);
-        else {
-          let binary = "";
-          for (const b of new Uint8Array(await (await handle.getFile()).arrayBuffer())) binary += String.fromCharCode(b);
-          files[`${prefix}${name}`] = btoa(binary);
-        }
-      }
-    };
-    await walk(await navigator.storage.getDirectory(), "");
-    return files;
-  });
-}
-
 /** A page in a context of its own, at this project's size: another device, with no trip. */
 async function freshPage(browser: Browser): Promise<Page> {
   const { viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, baseURL } = test.info().project.use;
@@ -69,42 +48,6 @@ async function freshPage(browser: Browser): Promise<Page> {
   ) as BrowserContextOptions;
   return (await browser.newContext(options)).newPage();
 }
-
-/** Picks `path` through "Import a trip" on the new-trip form. */
-async function importTrip(page: Page, path: string) {
-  await expect(page.getByRole("heading", { name: "New trip" })).toBeVisible();
-  const chooser = page.waitForEvent("filechooser");
-  await page.getByRole("button", { name: "Import a trip" }).click();
-  await (await chooser).setFiles(path);
-}
-
-/** Writes a zip of `entries` (stored, or deflated as other tools do) and gives its path. */
-function writeZip(file: string, entries: Record<string, Uint8Array>, level: 0 | 6 = 0): string {
-  const path = test.info().outputPath(file);
-  writeFileSync(path, zipSync(entries, { level }));
-  return path;
-}
-
-// A trip in the documented layout, as in both-stored-trip.spec.ts, to build archives from by hand.
-const time = (instant: string) => ({ instant, zone: "+09:00", zoneSource: "metadata" });
-const kyoto = {
-  schemaVersion: 1,
-  trip: { id: "kyoto", name: "Kyoto weekend", homeZone: "Asia/Tokyo" },
-  places: [{ id: "kinkakuji", lat: 35.0394, lng: 135.7292, name: "Kinkaku-ji", source: "search" }],
-  logs: [
-    { id: "gold", time: time("2026-10-22T04:21:19Z"), createdAt: "2026-10-22T04:21:19Z", placeId: "kinkakuji" },
-    { id: "tea", time: time("2026-10-22T06:00:00Z"), createdAt: "2026-10-22T06:00:00Z", placeId: "kinkakuji" },
-  ],
-  photos: [
-    { id: "p1", logId: "gold", contentHash: "3f9a1c2e04d7".padEnd(64, "0"), time: time("2026-10-22T04:21:19Z"), timeSource: "metadata", coords: { kind: "present", lat: 35.0394, lng: 135.7292 } },
-    { id: "p2", logId: "tea", contentHash: "b".repeat(64), time: time("2026-10-22T06:00:00Z"), timeSource: "metadata", coords: { kind: "present", lat: 35.0394, lng: 135.7292 } },
-  ],
-};
-const kyotoPhotos = {
-  "kyoto/photos/2026-10-22_13-21-19_3f9a1c2e04d7.jpg": new Uint8Array(fixtureBytes("gps-and-zone.jpg")),
-  "kyoto/photos/2026-10-22_15-00-00_bbbbbbbbbbbb.jpg": new Uint8Array(fixtureBytes("visit-a-second.jpg")),
-};
-const kyotoEntries = (json: unknown = kyoto) => ({ "kyoto/trip.json": strToU8(JSON.stringify(json, null, 2)), ...kyotoPhotos });
 
 test("exports a trip as one zip, named by the trip and its first day, holding its folder as it is", async ({ page }) => {
   await createTripAndImport(page);
@@ -197,30 +140,6 @@ test.describe("on a device in another zone than the trip", () => {
   });
 });
 
-// spec/trip-format.md: "a user may unzip one, look, and zip the folder again with any tool".
-test("imports an export zipped again by another tool, compressed and with the files it adds", async ({ page }) => {
-  const path = writeZip(
-    "rezipped.zip",
-    {
-      "kyoto/": new Uint8Array(),
-      "kyoto/photos/": new Uint8Array(),
-      ...kyotoEntries(),
-      "kyoto/.DS_Store": strToU8("finder"),
-      "__MACOSX/kyoto/._trip.json": strToU8("resource fork"),
-      "__MACOSX/kyoto/photos/._2026-10-22_13-21-19_3f9a1c2e04d7.jpg": strToU8("resource fork"),
-    },
-    6,
-  );
-  await page.goto("/");
-
-  await importTrip(page, path);
-
-  await expect(page.getByRole("heading", { name: "Kyoto weekend" })).toBeVisible();
-  await expect(page.locator('[data-log-id="gold"]')).toContainText("Kinkaku-ji");
-  await expect.poll(() => shownImage(page.locator('[data-log-id="gold"]'))).toMatch(/^blob:/);
-  expect(Object.keys(await deviceFiles(page)).sort()).toEqual(["kyoto/photos/2026-10-22_13-21-19_3f9a1c2e04d7.jpg", "kyoto/photos/2026-10-22_15-00-00_bbbbbbbbbbbb.jpg", "kyoto/trip.json"]);
-});
-
 // "A photo with no file in the archive opens without its copy, as one whose copy is missing on the device."
 test("imports an export missing a photo's file, with that photo not loaded", async ({ page }) => {
   const path = writeZip("missing-photo.zip", {
@@ -277,49 +196,3 @@ for (const [what, make, says] of broken) {
     if (what.startsWith("a trip file with a field")) await page.screenshot({ path: test.info().outputPath("import-error.png"), animations: "disabled" });
   });
 }
-
-// spec/trip-format.md: importing "removes what it wrote if anything fails, so a trip is never partly imported".
-test("shows the error when saving an imported trip fails, and keeps no part of the trip", async ({ page }) => {
-  await page.addInitScript(() => {
-    type Create = (this: FileSystemFileHandle, options?: FileSystemCreateWritableOptions) => Promise<FileSystemWritableFileStream>;
-    const create = Object.getOwnPropertyDescriptor(FileSystemFileHandle.prototype, "createWritable")?.value as Create;
-    FileSystemFileHandle.prototype.createWritable = function (this: FileSystemFileHandle, options?: FileSystemCreateWritableOptions) {
-      if (this.name === "trip.json") return Promise.reject(new DOMException("The disk is full (test)", "QuotaExceededError"));
-      return create.call(this, options);
-    };
-  });
-  const path = writeZip("full-disk.zip", kyotoEntries());
-  await page.goto("/");
-  await page.getByLabel("Name", { exact: true }).fill("Half typed");
-
-  await importTrip(page, path);
-
-  const notice = page.getByRole("alert");
-  await notice.getByRole("button", { name: "View details" }).click();
-  await expect(notice).toContainText("The disk is full (test)");
-  await expect(page.getByRole("heading", { name: "New trip" })).toBeVisible();
-  // "... above the form, which stays as it was".
-  await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Half typed");
-  expect(await storedTripIds(page)).toEqual([]);
-});
-
-// spec/implementation-guidelines.md, "Errors": an export that fails says so, and the trip stays.
-test("shows the error when an export fails, keeping the trip on screen", async ({ page }) => {
-  await createTrip(page, "Kyoto weekend");
-  await expect(page.getByRole("heading", { name: "Kyoto weekend" })).toBeVisible();
-  // The trip is loaded; from now on reading a stored file fails, as a broken disk would.
-  await page.evaluate(() => {
-    FileSystemFileHandle.prototype.getFile = () => Promise.reject(new DOMException("The file could not be read (test)", "NotReadableError"));
-  });
-
-  await page.getByRole("button", { name: "Trip menu" }).click();
-  await page.getByText("Export trip", { exact: true }).click();
-
-  // Reads after the break fail too, so a late re-read of the trip list may add its own notice.
-  const notice = page.getByRole("alert").filter({ hasText: "Couldn't export the trip" });
-  await expect(notice).toBeVisible();
-  await notice.getByRole("button", { name: "View details" }).click();
-  await expect(notice).toContainText("The file could not be read (test)");
-  await expect(page.getByRole("heading", { name: "Kyoto weekend" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "New trip" })).toHaveCount(0);
-});

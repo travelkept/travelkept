@@ -1,13 +1,8 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { logById, storeTrip, type StoredTripJson } from "./card-helpers";
-import {
-  boxNameInput, cancelButton, choice, chooser, descriptionField, formPlace, nameInBox, namesHint, okButton, onPhone, openTodo, placeButton, renameButton, renameHint, renameInput,
-  saveButton, shot, todoButton, todoHeading,
-} from "./edit-helpers";
-import { savedTrip } from "./import-helpers";
-import { goOffline, mapArea } from "./map-helpers";
-import { busyFailure, carried, expectAsks, placeRows, poiAsks, poiFromStart, setPoi, shownBackground, typeAName, type Candidate } from "./poi-helpers";
+import { boxNameInput, cancelButton, descriptionField, formPlace, nameInBox, namesHint, okButton, onPhone, openTodo, placeButton, renameButton, saveButton, shot, todoButton } from "./edit-helpers";
+import { busyFailure, expectAsks, placeRows, poiFromStart, shownBackground } from "./poi-helpers";
 import { boxesNow } from "./layout-helpers";
+import { at, dec4, stamp, tianzifang, lane, corner, alley, shanghaiTrip, openShanghai, savedPlace, formOf, openForm, todoBox, chips, chip, lookUpAgainIn, openInMaps, seeAll, titleField, discardDialog, laneRow, expectListShowing, expectBareTrip, header, nameInput } from "./todo-in-edit-shared";
 
 // The "To do" box in a log's edit form:
 // - spec/features/timeline.md, "Editing a log", "To do": a box in the orange of the to-do list's
@@ -39,176 +34,7 @@ import { boxesNow } from "./layout-helpers";
 // "See all to do (N)"; under it, a button or link "Move to another place". The field and the
 // Rename input are as edit-helpers.ts says.
 test.use({ timezoneId: "Asia/Shanghai" });
-
-// ---- The trip: two days in Shanghai, December 2026
-
-const at = (date: string, hhmm: string) => ({ instant: new Date(`${date}T${hhmm}:00+08:00`).toISOString().replace(".000Z", "Z"), zone: "+08:00", zoneSource: "metadata" });
-const dec3 = "2026-12-03";
-const dec4 = "2026-12-04";
-const stamp = new Date("2026-12-05T01:00:00Z").toISOString();
-
-interface SavedPlace {
-  id: string;
-  lat: number;
-  lng: number;
-  name?: string;
-  source: string;
-  providerId?: string;
-  candidates?: Candidate[];
-  lookUp?: boolean;
-}
-const jingan: Candidate = { name: "Jing'an Corner Café", tag: "amenity=cafe", distanceMeters: 14, providerId: "osm:N2001" };
-const changle: Candidate = { name: "Changle Road Station", tag: "railway=station", distanceMeters: 26, providerId: "osm:N2002" };
-const nightMarket: Candidate = { name: "Night Market", tag: "amenity=marketplace", distanceMeters: 60, providerId: "osm:W2003" };
-const tianzifang: Candidate = { name: "Tianzifang", tag: "tourism=attraction", distanceMeters: 12, providerId: "osm:W3001" };
-const dapuqiao: Candidate = { name: "Dapuqiao Station", tag: "railway=station", distanceMeters: 64, providerId: "osm:N3002" };
-const xintiandi: Candidate = { name: "Xintiandi", tag: "tourism=attraction", distanceMeters: 45, providerId: "osm:W3004" };
-
-const lane: SavedPlace = { id: "lane", lat: 31.20803, lng: 121.46417, source: "inferred" };
-const corner: SavedPlace = { id: "corner", lat: 31.21554, lng: 121.45596, source: "inferred", candidates: [jingan, changle] };
-const far: SavedPlace = { id: "far", lat: 31.2301, lng: 121.4702, source: "inferred", candidates: [nightMarket] };
-const alley: SavedPlace = { id: "alley", lat: 31.22362, lng: 121.44581, source: "manual" };
-const bund: SavedPlace = { id: "bund", lat: 31.24, lng: 121.49, name: "The Bund", source: "search" };
-const quiet: SavedPlace = { id: "quiet", lat: 31.195, lng: 121.437, source: "inferred" };
-
-let hashes = 0;
-const photo = (id: string, logId: string, date: string, hhmm: string, where: SavedPlace) => {
-  hashes += 1;
-  return { id, logId, contentHash: String(hashes).padStart(12, "9").padEnd(64, "b"), time: at(date, hhmm), timeSource: "metadata", coords: { kind: "present", lat: where.lat, lng: where.lng } };
-};
-
-/**
- * Shanghai walk, home zone Asia/Shanghai:
- * - Day 1, Thu 3 Dec: the lane, unnamed, no candidates, 14:20, two photos; the corner, unnamed,
- *   two candidates within 30 m, 16:05, one photo; a far spot, unnamed, one candidate 60 m off,
- *   17:00, one photo; The Bund, 18:30, one photo;
- * - Day 2, Fri 4 Dec: the alley, a point picked by hand and never named, 11:10, one photo;
- *   "Noodles", a titled log at the lane, 12:00, one photo; back at the lane at 15:00, one photo;
- *   "Tea" at a quiet unnamed place at 17:00, written by hand, no photos.
- * Places to name: the lane, the corner, the far spot and the alley; the to-do count is their six
- * photos (the titled log's not counted).
- */
-function shanghaiTrip(changes: { alley?: SavedPlace; logs?: StoredTripJson["logs"] } = {}): StoredTripJson {
-  return {
-    schemaVersion: 1,
-    trip: { id: "shanghai-todo-edit", name: "Shanghai walk", homeZone: "Asia/Shanghai" },
-    places: [lane, corner, far, bund, changes.alley ?? alley, quiet],
-    logs: [
-      { id: "lane-1", time: at(dec3, "14:20"), createdAt: stamp, placeId: "lane" },
-      { id: "corner-1", time: at(dec3, "16:05"), createdAt: stamp, placeId: "corner" },
-      { id: "far-1", time: at(dec3, "17:00"), createdAt: stamp, placeId: "far" },
-      { id: "bund-1", time: at(dec3, "18:30"), createdAt: stamp, placeId: "bund" },
-      { id: "alley-1", time: at(dec4, "11:10"), createdAt: stamp, placeId: "alley" },
-      { id: "noodles", time: at(dec4, "12:00"), createdAt: stamp, placeId: "lane", title: "Noodles" },
-      { id: "lane-2", time: at(dec4, "15:00"), createdAt: stamp, placeId: "lane" },
-      { id: "tea", time: at(dec4, "17:00"), createdAt: stamp, placeId: "quiet", description: "Tea" },
-      ...(changes.logs ?? []),
-    ],
-    photos: [
-      photo("l1", "lane-1", dec3, "14:20", lane),
-      photo("l2", "lane-1", dec3, "14:25", lane),
-      photo("c1", "corner-1", dec3, "16:05", corner),
-      photo("f1", "far-1", dec3, "17:00", far),
-      photo("b1", "bund-1", dec3, "18:30", bund),
-      photo("a1", "alley-1", dec4, "11:10", alley),
-      photo("n1", "noodles", dec4, "12:00", lane),
-      photo("l3", "lane-2", dec4, "15:00", lane),
-    ],
-  };
-}
-
-async function openShanghai(page: Page, trip: StoredTripJson = shanghaiTrip()): Promise<void> {
-  await storeTrip(page, trip, Object.fromEntries(trip.photos.map((p) => [p.id, "gps-and-zone.jpg"])));
-  await expect(mapArea(page).locator(".maplibregl-canvas")).toBeVisible();
-  // Says at once if the fake could not be set up as asked.
-  await poiAsks(page);
-}
-
-const savedPlace = async (page: Page, id: string) => ((await savedTrip(page)).tripJson.places as SavedPlace[]).find((p) => p.id === id);
-const savedLog = async (page: Page, id: string) => ((await savedTrip(page)).tripJson.logs as { id: string; placeId?: string; description?: string }[]).find((l) => l.id === id);
-
-// ---- What the screens offer
-
-/** The titles of the logs, as the phone's sheet is named. */
-const titles: Record<string, string> = {
-  "lane-1": "31.208, 121.464",
-  "lane-2": "31.208, 121.464",
-  "corner-1": "31.216, 121.456",
-  "far-1": "31.230, 121.470",
-  "alley-1": "31.224, 121.446",
-  "bund-1": "The Bund",
-  noodles: "Noodles",
-  tea: "31.195, 121.437",
-  "lane-note": "31.208, 121.464",
-};
-
-/** Where a log's edit form is: on a phone the open sheet holding Save, on a desktop the log's card. */
-const formOf = (page: Page, logId: string): Locator =>
-  onPhone() ? page.getByRole("dialog").filter({ has: page.getByRole("button", { name: "Save", exact: true }) }) : logById(page, logId);
-
-/** Opens the log (on a phone, its sheet) and its edit form, and gives where the form is. */
-async function openForm(page: Page, logId: string): Promise<Locator> {
-  if (onPhone()) {
-    await logById(page, logId).click();
-    await page.getByRole("dialog", { name: titles[logId] ?? logId, exact: true }).getByRole("button", { name: "Edit", exact: true }).click();
-  } else {
-    await logById(page, logId).getByRole("button", { name: "Edit", exact: true }).click();
-  }
-  const form = formOf(page, logId);
-  await expect(saveButton(form)).toBeVisible();
-  return form;
-}
-
-const todoBox = (form: Locator) => form.getByRole("region", { name: "To do", exact: true }).or(form.getByRole("group", { name: "To do", exact: true }));
-const chips = (where: Locator) => where.getByRole("button", { name: / · \d+ m$/ });
-const chip = (where: Locator, name: string) => where.getByRole("button", { name: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} · `) });
-const lookUpAgainIn = (where: Locator) => where.getByRole("button", { name: "Look up again", exact: true });
-const openInMaps = (where: Locator) => where.getByRole("link", { name: "Open in maps", exact: true });
-const seeAll = (where: Locator) => where.getByRole("button", { name: /^See all to do \(\d+\)$/ }).or(where.getByRole("link", { name: /^See all to do \(\d+\)$/ }));
-const titleField = (form: Locator) => form.getByLabel("Title", { exact: true });
-const discardDialog = (page: Page) =>
-  page.getByRole("alertdialog", { name: "Discard your changes?", exact: true }).or(page.getByRole("dialog", { name: "Discard your changes?", exact: true }));
-const laneRow = (page: Page) => placeRows(page).filter({ hasText: "14:20" });
 const cornerRow = (page: Page) => placeRows(page).filter({ hasText: "16:05" });
-
-/** The form is gone and the list is showing. */
-async function expectListShowing(page: Page): Promise<void> {
-  await expect(page.getByRole("button", { name: "Save", exact: true })).toHaveCount(0);
-  await expect(todoHeading(page)).toBeVisible();
-}
-
-/** The trip's map and cards, with no list and no form. */
-async function expectBareTrip(page: Page): Promise<void> {
-  await expect(todoHeading(page)).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Save", exact: true })).toHaveCount(0);
-  await expect(todoButton(page)).toBeVisible();
-}
-
-/** Makes writing trip.json wait while the page has `holdSaving`, or fail while it has `failSaving`. */
-async function installSaveControl(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    type Create = (this: FileSystemFileHandle, options?: FileSystemCreateWritableOptions) => Promise<FileSystemWritableFileStream>;
-    type Control = { holdSaving?: boolean; failSaving?: boolean; releaseSaving?: () => void };
-    const control = window as unknown as Control;
-    const create = Object.getOwnPropertyDescriptor(FileSystemFileHandle.prototype, "createWritable")?.value as Create;
-    FileSystemFileHandle.prototype.createWritable = async function (this: FileSystemFileHandle, options?: FileSystemCreateWritableOptions) {
-      if (this.name === "trip.json" && control.failSaving === true) throw new DOMException("The disk is full (test)", "QuotaExceededError");
-      if (this.name === "trip.json" && control.holdSaving === true) {
-        await new Promise<void>((resolve) => { control.releaseSaving = resolve; });
-      }
-      return create.call(this, options);
-    };
-  });
-}
-
-async function releaseSaving(page: Page): Promise<void> {
-  await page.waitForFunction(() => typeof (window as unknown as { releaseSaving?: unknown }).releaseSaving === "function");
-  await page.evaluate(() => {
-    const w = window as unknown as { holdSaving: boolean; releaseSaving: () => void };
-    w.holdSaving = false;
-    w.releaseSaving();
-  });
-}
 
 /** The colours a block is drawn in: what shows behind it and its borders. */
 const colours = async (where: Locator) => [
@@ -265,17 +91,6 @@ test("a log at a place with candidates shows the To do box in the place field's 
   await shot(page, "todo-in-edit-box.png");
 });
 
-test("a place with a single candidate farther than 30 m says so, with the candidate", async ({ page }) => {
-  await poiFromStart(page, { otherwise: [] });
-  await openShanghai(page);
-  const box = todoBox(await openForm(page, "far-1"));
-
-  await expect(box).toContainText("A place nearby, not close enough to be sure");
-  await expect(chips(box)).toHaveCount(1);
-  await expect(chip(box, "Night Market")).toHaveAccessibleName(/ · 60\u00a0m$/);
-  await expect(lookUpAgainIn(box)).toHaveCount(0);
-});
-
 test("a place without candidates says no nearby place found, with 'Look up again' and 'Open in maps'", async ({ page }) => {
   await poiFromStart(page, { otherwise: [] });
   await openShanghai(page);
@@ -311,22 +126,6 @@ test("while a place on the list is owed a lookup, the box says what looking up s
   await expect(lookUpAgainIn(laneBox)).toHaveCount(0);
 });
 
-// "One status line": offline, the rows say "Waiting for network"; the box says what its row says.
-test("offline, a place owed a lookup says it waits for the network", async ({ page, context }) => {
-  await page.clock.install();
-  await poiFromStart(page, { fail: busyFailure });
-  await openShanghai(page, shanghaiTrip({ alley: { ...alley, lookUp: true } }));
-  await expectAsks(page, 1);
-  // Offline when it looks again, a minute later.
-  await goOffline(page, context);
-  await page.clock.fastForward(61_000);
-
-  const box = todoBox(await openForm(page, "alley-1"));
-  await expect(box).toContainText("Waiting for network");
-  await expect(lookUpAgainIn(box)).toHaveCount(0);
-  await context.setOffline(false);
-});
-
 // ---- When it is not shown
 
 // "holds photos at a place on "Name places"": "lane-note" is written by hand at the lane, which is on
@@ -347,50 +146,6 @@ test("the box is not shown for a titled log, a log at a named place, or a log wi
     await expect(saveButton(form)).toHaveCount(0);
     if (onPhone()) await page.getByRole("button", { name: "Close", exact: true }).first().click();
   }
-});
-
-// "shown while the log, as saved, has no title of its own": a title typed but not saved leaves it.
-test("a title typed but not saved leaves the box shown", async ({ page }) => {
-  await poiFromStart(page, { otherwise: [] });
-  await openShanghai(page);
-  const form = await openForm(page, "corner-1");
-  await titleField(form).fill("Coffee stop");
-  await expect(todoBox(form)).toBeVisible();
-  await expect(todoBox(form)).toContainText("Several places nearby");
-});
-
-// "and the form has neither changed the log's place nor renamed it".
-test("choosing a place with 'Move to another place' hides the box", async ({ page }) => {
-  await poiFromStart(page, { otherwise: [] });
-  await openShanghai(page);
-  const form = await openForm(page, "corner-1");
-  await expect(todoBox(form)).toBeVisible();
-
-  await placeButton(form).click();
-  await expect(chooser(page)).toBeVisible();
-  await choice(page, "The Bund").click();
-  await expect(chooser(page)).toHaveCount(0);
-  await expect(formPlace(form)).toContainText("The Bund");
-  await expect(todoBox(form)).toHaveCount(0);
-  await expect(placeButton(form)).toHaveText("Move");
-});
-
-// "OK, or Enter, names the place as Rename does: in the form ... The box then goes ...; the field
-// shows the typed name with Rename and Move."
-test("naming the place with the box's 'Type a name' and OK hides the box before Save; the field shows the name with Rename and Move", async ({ page }) => {
-  await poiFromStart(page, { otherwise: [] });
-  await openShanghai(page);
-  const form = await openForm(page, "lane-1");
-  await expect(todoBox(form)).toBeVisible();
-
-  await boxNameInput(form).fill("Grandma's lane");
-  await okButton(todoBox(form)).click();
-  await expect(saveButton(form), "the form stays open").toBeVisible();
-  await expect(todoBox(form)).toHaveCount(0);
-  await expect(formPlace(form)).toContainText("Grandma's lane");
-  await expect(renameButton(form)).toBeVisible();
-  await expect(placeButton(form)).toHaveText("Move");
-  expect((await savedPlace(page, "lane"))?.name, "nothing saved before Save").toBeUndefined();
 });
 
 // ---- Choosing a candidate
@@ -422,88 +177,6 @@ test("choosing a candidate names the place at once; the box goes, the field and 
   await expect(cornerRow(page)).toHaveCount(0);
 });
 
-test("a candidate chosen, then the description changed and saved, keeps the name and saves the description", async ({ page }) => {
-  await poiFromStart(page, { otherwise: [] });
-  await openShanghai(page);
-  const form = await openForm(page, "corner-1");
-
-  await chip(todoBox(form), "Changle Road Station").click();
-  await expect(todoBox(form)).toHaveCount(0);
-  await descriptionField(form).fill("Coffee before the metro");
-  await saveButton(form).click();
-  await expect(saveButton(form)).toHaveCount(0);
-
-  await expect.poll(async () => (await savedLog(page, "corner-1"))?.description).toBe("Coffee before the metro");
-  expect(await savedPlace(page, "corner")).toEqual({ id: "corner", lat: corner.lat, lng: corner.lng, name: "Changle Road Station", providerId: "osm:N2002", source: "inferred" });
-  expect((await savedLog(page, "corner-1"))?.placeId).toBe("corner");
-});
-
-// "A candidate's name is not one of the form's changes: ... back does not ask about it."
-test("after choosing a candidate, back closes the form without asking", async ({ page }) => {
-  await poiFromStart(page, { otherwise: [] });
-  await openShanghai(page);
-  const form = await openForm(page, "corner-1");
-  await chip(todoBox(form), "Jing'an Corner Café").click();
-  await expect(todoBox(form)).toHaveCount(0);
-
-  await page.goBack();
-  await expect(discardDialog(page)).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Save", exact: true })).toHaveCount(0);
-  expect((await savedPlace(page, "corner"))?.name).toBe("Jing'an Corner Café");
-});
-
-// "its candidates and "Look up again" wait while the trip has work running"; "Open in maps" never
-// waits (photo-import.md, "Dealing with the to-do list"). The work here is a lookup's answer for
-// another place being saved. That answer comes only once the form is open: the first ask is busy,
-// and the one a minute later is answered. Timed to come on its own while the form opened, it could
-// come first, and its held save would keep the form from opening.
-test("while the trip saves other work, the candidates wait and 'Open in maps' does not", async ({ page }) => {
-  await page.clock.install();
-  await installSaveControl(page);
-  await poiFromStart(page, { fail: busyFailure });
-  await openShanghai(page, shanghaiTrip({ alley: { ...alley, lookUp: true } }));
-  await expectAsks(page, 1);
-  const box = todoBox(await openForm(page, "corner-1"));
-  await expect(chips(box)).toHaveCount(2);
-  await setPoi(page, { byPoint: [{ at: alley, found: [dapuqiao, xintiandi] }] });
-  await page.evaluate(() => Object.assign(window, { holdSaving: true }));
-  await page.clock.fastForward(61_000);
-
-  // The lookup's answer is being saved, and held.
-  await page.waitForFunction(() => typeof (window as unknown as { releaseSaving?: unknown }).releaseSaving === "function");
-  await expect(chip(box, "Jing'an Corner Café")).toBeDisabled();
-  await expect(chip(box, "Changle Road Station")).toBeDisabled();
-  await expect(openInMaps(box)).toBeVisible();
-  await expect(openInMaps(box)).not.toHaveAttribute("aria-disabled", "true");
-  // "It waits only while the form saves, as the trip page's "To do" waits for no other work."
-  await expect(seeAll(box)).toBeEnabled();
-
-  await releaseSaving(page);
-  await expect(chip(box, "Jing'an Corner Café")).toBeEnabled();
-  await expect(chip(box, "Changle Road Station")).toBeEnabled();
-});
-
-// ---- Look up again
-
-// "Look up again", which asks about this one place as the list's "Look up again" asks about all of
-// them; what looking up says shows in the box.
-test("'Look up again' asks about this place only, says it is looking, then offers what was found", async ({ page }) => {
-  await poiFromStart(page, { byPoint: [{ at: lane, found: [dapuqiao, xintiandi] }], afterMs: 1500 });
-  await openShanghai(page);
-  const box = todoBox(await openForm(page, "lane-1"));
-
-  await lookUpAgainIn(box).click();
-  await expect(box).toContainText("Looking up");
-  const [ask] = await expectAsks(page, 1);
-  expect(carried(ask, [lane]), "one ask, about the lane alone").toBe(true);
-
-  await expect(box).toContainText("Several places nearby");
-  await expect(chips(box)).toHaveText(["Xintiandi · Attraction · 45 m", "Dapuqiao Station · Station · 64 m"]);
-  await expect(lookUpAgainIn(box)).toHaveCount(0);
-  expect((await savedPlace(page, "alley"))?.lookUp, "the alley was not marked").toBeUndefined();
-  expect((await savedPlace(page, "alley"))?.candidates).toBeUndefined();
-});
-
 test("'Look up again' that finds one place within 30 m offers it, and choosing it names the place", async ({ page }) => {
   await poiFromStart(page, { byPoint: [{ at: lane, found: [tianzifang] }] });
   await openShanghai(page);
@@ -521,64 +194,6 @@ test("'Look up again' that finds one place within 30 m offers it, and choosing i
   await expect(todoBox(form)).toHaveCount(0);
   await expect(formPlace(form)).toContainText("Tianzifang");
   await expect.poll(async () => (await savedPlace(page, "lane"))?.name).toBe("Tianzifang");
-});
-
-// photo-import.md, "Look up again": "When the marks cannot be saved, the error says so, nothing is
-// asked and the button stays."
-test("when the mark cannot be saved, the error shows, nothing is asked and 'Look up again' stays", async ({ page }) => {
-  await installSaveControl(page);
-  await poiFromStart(page, { otherwise: [tianzifang] });
-  await openShanghai(page);
-  const box = todoBox(await openForm(page, "lane-1"));
-
-  await page.evaluate(() => Object.assign(window, { failSaving: true }));
-  await lookUpAgainIn(box).click();
-  await expect(page.getByRole("alert")).toContainText("Couldn't save the change");
-  await page.waitForTimeout(500);
-  expect(await poiAsks(page)).toHaveLength(0);
-  await expect(lookUpAgainIn(box)).toBeVisible();
-  await expect(box).toContainText("No nearby place found");
-  await page.evaluate(() => Object.assign(window, { failSaving: false }));
-  expect((await savedPlace(page, "lane"))?.lookUp).toBeUndefined();
-});
-
-// "its candidates and "Look up again" wait while the trip has work running".
-test("while the mark saves, 'Look up again' waits and 'Open in maps' does not", async ({ page }) => {
-  await installSaveControl(page);
-  await poiFromStart(page, { otherwise: [] });
-  await openShanghai(page);
-  const box = todoBox(await openForm(page, "lane-1"));
-
-  await page.evaluate(() => Object.assign(window, { holdSaving: true }));
-  await lookUpAgainIn(box).click();
-  // Pressed once, it waits while the save runs.
-  await expect(lookUpAgainIn(box)).toBeVisible();
-  await expect(lookUpAgainIn(box)).toBeDisabled();
-  await expect(openInMaps(box)).toBeVisible();
-  await expect(openInMaps(box)).not.toHaveAttribute("aria-disabled", "true");
-  await page.waitForTimeout(300);
-  expect(await poiAsks(page), "nothing asked before the mark is saved").toHaveLength(0);
-  await releaseSaving(page);
-  await expectAsks(page, 1);
-});
-
-// ---- Open in maps
-
-// "and "Open in maps", as on the row".
-test("'Open in maps' opens the same link as the list's row", async ({ page }) => {
-  await poiFromStart(page, { otherwise: [] });
-  await openShanghai(page);
-  await openTodo(page);
-  const rowLink = openInMaps(laneRow(page));
-  const href = await rowLink.getAttribute("href");
-  const target = await rowLink.getAttribute("target");
-  expect(href).toBeTruthy();
-  await page.getByRole("button", { name: "Back to the trip" }).click();
-  await expectBareTrip(page);
-
-  const link = openInMaps(todoBox(await openForm(page, "lane-1")));
-  await expect(link).toHaveAttribute("href", href ?? "");
-  if (target !== null) await expect(link).toHaveAttribute("target", target);
 });
 
 // ---- See all to do
@@ -601,93 +216,6 @@ test("'See all to do' on an unchanged form closes it and opens the list; one bac
   await expectBareTrip(page);
 });
 
-// "A form with changes first asks "Discard your changes?", as back does: Discard closes it and opens
-// the list, Keep editing stays."
-test("'See all to do' on a changed form asks first: Keep editing stays, Discard opens the list without the changes", async ({ page }) => {
-  await poiFromStart(page, { otherwise: [] });
-  await openShanghai(page);
-  const form = await openForm(page, "lane-1");
-  await descriptionField(form).fill("Dumplings in the lane");
-
-  await seeAll(todoBox(form)).click();
-  await expect(discardDialog(page)).toBeVisible();
-  await discardDialog(page).getByRole("button", { name: "Keep editing", exact: true }).click();
-  await expect(discardDialog(page)).toHaveCount(0);
-  await expect(descriptionField(form)).toHaveValue("Dumplings in the lane");
-  await expect(todoHeading(page)).toHaveCount(0);
-
-  await seeAll(todoBox(form)).click();
-  await discardDialog(page).getByRole("button", { name: "Discard", exact: true }).click();
-  await expectListShowing(page);
-  expect((await savedLog(page, "lane-1"))?.description).toBeUndefined();
-
-  await page.goBack();
-  await expectBareTrip(page);
-});
-
-// "Closing the form this way, like any way other than back, takes the list's step with it when the
-// form was opened from the list, and the list it opens has a step of its own, so one back from it
-// shows the map."
-test("'See all to do' from a form 'Type a name' opened leaves one step: one back from the list shows the map", async ({ page }) => {
-  await poiFromStart(page, { otherwise: [] });
-  await openShanghai(page);
-  await openTodo(page);
-  await typeAName(laneRow(page)).click();
-  await expect(todoHeading(page)).toHaveCount(0);
-  const form = formOf(page, "lane-1");
-  await expect(saveButton(form)).toBeVisible();
-
-  await seeAll(todoBox(form)).click();
-  await expectListShowing(page);
-
-  await page.goBack();
-  await expectBareTrip(page);
-});
-
-// "It waits only while the form saves."
-test("while the form saves, 'See all to do' waits", async ({ page }) => {
-  await installSaveControl(page);
-  await poiFromStart(page, { otherwise: [] });
-  await openShanghai(page);
-  const form = await openForm(page, "lane-1");
-  const box = todoBox(form);
-  await expect(seeAll(box)).toBeEnabled();
-
-  await descriptionField(form).fill("Dumplings in the lane");
-  await page.evaluate(() => Object.assign(window, { holdSaving: true }));
-  await saveButton(form).click();
-  await page.waitForFunction(() => typeof (window as unknown as { releaseSaving?: unknown }).releaseSaving === "function");
-  await expect(seeAll(box)).toBeVisible();
-  await expect(seeAll(box)).toBeDisabled();
-  await page.waitForTimeout(300);
-  await expect(seeAll(box)).toBeDisabled();
-
-  await releaseSaving(page);
-  await expect(saveButton(form)).toHaveCount(0);
-  await expect.poll(async () => (await savedLog(page, "lane-1"))?.description).toBe("Dumplings in the lane");
-});
-
-// "Discard closes it and opens the list"; "Closing the form this way ... takes the list's step with
-// it when the form was opened from the list ... so one back from it shows the map."
-test("Discard after 'See all to do' on a changed form 'Type a name' opened shows the list; one back shows the map", async ({ page }) => {
-  await poiFromStart(page, { otherwise: [] });
-  await openShanghai(page);
-  await openTodo(page);
-  await typeAName(laneRow(page)).click();
-  await expect(todoHeading(page)).toHaveCount(0);
-  const form = formOf(page, "lane-1");
-  await expect(saveButton(form)).toBeVisible();
-  await descriptionField(form).fill("Dumplings in the lane");
-
-  await seeAll(todoBox(form)).click();
-  await discardDialog(page).getByRole("button", { name: "Discard", exact: true }).click();
-  await expectListShowing(page);
-  expect((await savedLog(page, "lane-1"))?.description).toBeUndefined();
-
-  await page.goBack();
-  await expectBareTrip(page);
-});
-
 // ---- The box in the field's place: its header, "Type a name", and its order
 
 /** Whether `a` comes before `b` in the page. */
@@ -705,17 +233,6 @@ async function expectSameRow(a: Locator, b: Locator, what: string): Promise<void
   if (!ra || !rb) throw new Error("not on screen");
   expect(ra.y < rb.y + rb.height && rb.y < ra.y + ra.height, what).toBe(true);
 }
-const header = (box: Locator) => box.getByText(/^Name this place · /i);
-/** The box's "Type a name", given the box. */
-const nameInput = (box: Locator) => box.getByRole("textbox", { name: "Type a name", exact: true });
-
-// "the header "Name this place · 40.009, 116.463", with the place's coordinates".
-test("the box's header names the place's coordinates", async ({ page }) => {
-  await poiFromStart(page, { otherwise: [] });
-  await openShanghai(page);
-  const box = todoBox(await openForm(page, "corner-1"));
-  await expect(header(box)).toHaveText(/^Name this place · 31\.216, 121\.456$/i);
-});
 
 // "It holds, in order": the header; the state and the candidates; "Type a name" with OK, and under
 // it the hint; a row of "Open in maps" and "Look up again"; at its foot "See all to do (N)".
@@ -791,19 +308,6 @@ test("the box's hint counts the logs at the place: '3 logs' for the lane, '1 log
   await expect(box).not.toContainText("1 logs");
 });
 
-// "OK waits while nothing but spaces is typed."
-test("the box's OK waits while nothing or only spaces are typed", async ({ page }) => {
-  await poiFromStart(page, { otherwise: [] });
-  await openShanghai(page);
-  const box = todoBox(await openForm(page, "lane-1"));
-  await expect(nameInput(box)).toHaveValue("");
-  await expect(okButton(box)).toBeDisabled();
-  await nameInput(box).fill("   ");
-  await expect(okButton(box)).toBeDisabled();
-  await nameInput(box).fill("  Lane  ");
-  await expect(okButton(box)).toBeEnabled();
-});
-
 // "OK, or Enter, names the place as Rename does: in the form, applied on Save, undone by Cancel."
 test("Enter in the box names the place in the form, like OK, without saving it", async ({ page }) => {
   await poiFromStart(page, { otherwise: [] });
@@ -819,23 +323,6 @@ test("Enter in the box names the place in the form, like OK, without saving it",
   await expect(placeButton(form)).toHaveText("Move");
   await page.waitForTimeout(300);
   expect((await savedPlace(page, "lane"))?.name, "nothing saved before Save").toBeUndefined();
-});
-
-test("a name given in the box applies on Save, in every log at the place, and takes it off the list", async ({ page }) => {
-  await poiFromStart(page, { otherwise: [] });
-  await openShanghai(page);
-  await expect(todoButton(page)).toHaveText("To do · 6");
-  const form = await openForm(page, "lane-1");
-  await nameInBox(form, "Grandma's lane");
-  await saveButton(form).click();
-  await expect(saveButton(form)).toHaveCount(0);
-
-  await expect.poll(async () => (await savedPlace(page, "lane"))?.name).toBe("Grandma's lane");
-  for (const id of ["lane-1", "noodles", "lane-2"]) expect((await savedLog(page, id))?.placeId, id).toBe("lane");
-  await expect(logById(page, "lane-1")).toContainText("Grandma's lane");
-  await expect(logById(page, "lane-2")).toContainText("Grandma's lane");
-  // The lane's three photos are no longer to do.
-  await expect(todoButton(page)).toHaveText("To do · 3");
 });
 
 test("Cancel undoes a name given in the box: nothing is saved and the box shows again", async ({ page }) => {
@@ -855,47 +342,6 @@ test("Cancel undoes a name given in the box: nothing is saved and the box shows 
   await expect(boxNameInput(again)).toHaveValue("");
 });
 
-// "A name typed and not confirmed is one of the form's changes: Save applies it as OK would".
-test("a name typed in the box but not confirmed is applied by Save", async ({ page }) => {
-  await poiFromStart(page, { otherwise: [] });
-  await openShanghai(page);
-  const form = await openForm(page, "lane-1");
-  await boxNameInput(form).fill("Grandma's lane");
-  await saveButton(form).click();
-  await expect(saveButton(form)).toHaveCount(0);
-  await expect.poll(async () => (await savedPlace(page, "lane"))?.name).toBe("Grandma's lane");
-});
-
-// "Typed text goes with the box: once a candidate chosen, or a lookup, names the place, Save keeps that name."
-test("text typed in the box, then a candidate chosen: Save keeps the candidate's name", async ({ page }) => {
-  await poiFromStart(page, { otherwise: [] });
-  await openShanghai(page);
-  const form = await openForm(page, "corner-1");
-  await boxNameInput(form).fill("Typed corner");
-  await chip(todoBox(form), "Jing'an Corner Café").click();
-  await expect(todoBox(form)).toHaveCount(0);
-  await expect.poll(async () => (await savedPlace(page, "corner"))?.name).toBe("Jing'an Corner Café");
-  await saveButton(form).click();
-  await expect(saveButton(form)).toHaveCount(0);
-  await page.waitForTimeout(300);
-  expect((await savedPlace(page, "corner"))?.name, "the typed text is not applied").toBe("Jing'an Corner Café");
-});
-
-// "... and back asks about it."
-test("back with a name typed in the box but not confirmed asks 'Discard your changes?'; Keep editing keeps it", async ({ page }) => {
-  await poiFromStart(page, { otherwise: [] });
-  await openShanghai(page);
-  const form = await openForm(page, "lane-1");
-  await boxNameInput(form).fill("Grandma's lane");
-
-  await page.goBack();
-  await expect(discardDialog(page)).toBeVisible();
-  await discardDialog(page).getByRole("button", { name: "Keep editing", exact: true }).click();
-  await expect(discardDialog(page)).toHaveCount(0);
-  await expect(boxNameInput(form)).toHaveValue("Grandma's lane");
-  await expect(saveButton(form)).toBeVisible();
-});
-
 // "Escape there cancels the form, as it does from any of the form's fields."
 test("Escape in the box's 'Type a name' cancels the form, saving nothing", async ({ page }) => {
   await poiFromStart(page, { otherwise: [] });
@@ -908,50 +354,4 @@ test("Escape in the box's 'Type a name' cancels the form, saving nothing", async
   await expect(discardDialog(page)).toHaveCount(0);
   await page.waitForTimeout(300);
   expect((await savedPlace(page, "lane"))?.name).toBeUndefined();
-});
-
-// "The box then goes ... and stays gone even if Rename then empties the name"; Rename's input holds
-// "a name given earlier in the form"; "An empty name leaves the place unnamed, shown by its coordinates."
-test("after naming in the box, Rename holds that name, and emptying it shows the coordinates without bringing the box back", async ({ page }) => {
-  await poiFromStart(page, { otherwise: [] });
-  await openShanghai(page);
-  const form = await openForm(page, "lane-1");
-  await nameInBox(form, "Grandma's lane");
-
-  await renameButton(form).click();
-  await expect(renameInput(form)).toHaveValue("Grandma's lane");
-  await expect(form).toContainText(renameHint(3));
-  await renameInput(form).fill("");
-  await okButton(form).click();
-  await expect(renameInput(form)).toHaveCount(0);
-
-  await expect(todoBox(form)).toHaveCount(0);
-  await expect(formPlace(form)).toContainText("31.208, 121.464");
-  await expect(formPlace(form)).not.toContainText("Grandma's lane");
-  await expect(renameButton(form)).toBeVisible();
-  await expect(placeButton(form)).toHaveText("Move");
-});
-
-// "shown while the log, as saved, has no title of its own": a titled log at an unnamed place shows
-// the field, by its coordinates, with Rename and Move; Rename holds the place's own name, none.
-test("a titled log at an unnamed place shows the field by its coordinates with Rename and Move, not the box", async ({ page }) => {
-  await poiFromStart(page, { otherwise: [] });
-  await openShanghai(page);
-  const form = await openForm(page, "noodles");
-  await expect(todoBox(form)).toHaveCount(0);
-  await expect(boxNameInput(form)).toHaveCount(0);
-  await expect(formPlace(form)).toContainText("31.208, 121.464");
-  await expect(renameButton(form)).toBeVisible();
-  await expect(placeButton(form)).toHaveText("Move");
-
-  await renameButton(form).click();
-  await expect(renameInput(form)).toHaveValue("");
-  await expect(form).toContainText(renameHint(3));
-  await renameInput(form).fill("Noodle lane");
-  await okButton(form).click();
-  await expect(renameInput(form)).toHaveCount(0);
-  await expect(formPlace(form)).toContainText("Noodle lane");
-  await saveButton(form).click();
-  await expect(saveButton(form)).toHaveCount(0);
-  await expect.poll(async () => (await savedPlace(page, "lane"))?.name).toBe("Noodle lane");
 });

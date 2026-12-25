@@ -2,9 +2,10 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { logById, mainPhoto, viewer } from "./card-helpers";
 import { kyotoAndTokyo } from "./add-place-helpers";
 import { dropFiles } from "./drop-helpers";
-import { cancelButton, chooser, descriptionField, editButton, editTrip, openEdit, openEditTrip, pickBar, pickPoint, formPlace, placeButton, save, saveButton, savedLog } from "./edit-helpers";
+import { descriptionField, editButton, openEdit, openEditTrip, pickBar, pickPoint, formPlace, placeButton, save, saveButton, savedLog } from "./edit-helpers";
 import { holdDecodes, installDecodeGate, releaseDecodes } from "./import-helpers";
 import { mapArea, openStoredTrip } from "./map-helpers";
+import { tripHeading, listHeading, discardDialog, openFromList } from "./back-layers-shared";
 
 // The back button closes what is open over the trip page, one layer at a time
 // (spec/features/timeline.md, "Layout", the paragraph on the back button; "Editing a log" for
@@ -16,24 +17,10 @@ import { mapArea, openStoredTrip } from "./map-helpers";
 // The trip is `editTrip` (edit-helpers.ts): "morning" at the Temple has three photos.
 
 const onPhone = () => test.info().project.name === "phone";
-const tripName = editTrip.trip.name;
-const tripHeading = (page: Page) => page.getByRole("heading", { name: tripName, exact: true });
-const listHeading = (page: Page) => page.getByRole("heading", { name: "Trips", exact: true });
 const backToTrips = (page: Page) => page.getByRole("button", { name: "Back to trips" });
 const sheet = (page: Page) => page.locator(".sheet");
 const photoViewer = (page: Page) => viewer(page, "Temple").and(page.locator(".viewer"));
 const anyViewer = (page: Page) => page.locator(".viewer");
-const discardDialog = (page: Page) =>
-  page.getByRole("alertdialog", { name: "Discard your changes?", exact: true }).or(page.getByRole("dialog", { name: "Discard your changes?", exact: true }));
-
-/** Writes the trip and opens it from the trip list, so back from the trip returns to the list. */
-async function openFromList(page: Page): Promise<void> {
-  await openEditTrip(page);
-  await page.goto("/");
-  await expect(listHeading(page)).toBeVisible();
-  await page.getByRole("listitem").filter({ hasText: tripName }).getByText(tripName, { exact: true }).click();
-  await expect(tripHeading(page)).toBeVisible();
-}
 
 async function openSheet(page: Page): Promise<Locator> {
   await logById(page, "morning").click();
@@ -227,25 +214,6 @@ test("asks before discarding a changed form on back, and keeps editing unless to
   }
   await page.goBack();
   await expectList(page);
-});
-
-test("closes the form's own dialog first on back, keeping the form", async ({ page }) => {
-  await openFromList(page);
-  const form = await openEdit(page, "morning", "Temple");
-  await placeButton(form).click();
-  await expect(chooser(page)).toBeVisible();
-
-  await page.goBack();
-
-  await expect(chooser(page)).toHaveCount(0);
-  await expect(saveButton(form)).toBeVisible();
-  await expect(cancelButton(form)).toBeVisible();
-  await expect(discardDialog(page)).toHaveCount(0);
-
-  // Unchanged, the next back closes the form.
-  await page.goBack();
-  await expect(saveButton(form)).toHaveCount(0);
-  await expect(tripHeading(page)).toBeVisible();
 });
 
 // "The address does not change, so a link to the trip still opens it with nothing open."

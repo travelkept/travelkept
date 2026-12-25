@@ -1,12 +1,10 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { addButton, answerSearches, kiyomizu, kyotoAndTokyo, openAddPlace, panel, pasteIntoField, placeField, preview, searchAndPick } from "./add-place-helpers";
-import {
-  descriptionField, editTrip, formPlace, noPlace, onPhone, openEdit, openEditTrip, openTodo, pickBar, pickCancel, pickPoint, pickingBar, placeButton, save, saved, savedLog,
-  surface, todoHeading, useThisPlace, useThisPoint, type EditTrip,
-} from "./edit-helpers";
+import { descriptionField, editTrip, formPlace, noPlace, onPhone, openEdit, openEditTrip, pickCancel, pickPoint, pickingBar, placeButton, save, saved, savedLog, surface, todoHeading, useThisPlace, useThisPoint } from "./edit-helpers";
 import { savedTrip } from "./import-helpers";
 import { apart, bareMapPoint, centre, mapArea, openStoredTrip, pin, settledCentre, zoomInAt } from "./map-helpers";
 import { answerWhatIsAt, arashiyamaUdon, coordinates, dragBy, mapMenuItem, nameInput, openMapMenuAt, shot, startPicking, tapAt, whatIsAtCalls, type Point } from "./pick-helpers";
+import { garden, temple, distance, expectPinAt, pickForForm, pickForRow, expectNothingSaved, openFromList } from "./pick-point-shared";
 
 // Picking a point: spec/features/map.md, "Picking a point" (the tapped point shows as the red pin
 // before it is used), with "Adding a place on the map" ("From the panel", "From the map") and
@@ -18,11 +16,6 @@ import { answerWhatIsAt, arashiyamaUdon, coordinates, dragBy, mapMenuItem, nameI
 // The form and the to-do list use edit-helpers.ts's editTrip, a day in Taipei; "Add a place" uses
 // add-place-helpers.ts's Kyoto and Tokyo trip, as both-pick-place.spec.ts does.
 test.use({ timezoneId: "Asia/Taipei" });
-
-const garden = "Garden, 2 visits";
-const temple = "Temple, 2 visits";
-
-const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 
 /** The point the bar shows, as numbers; undefined while it shows none. */
 async function barPoint(page: Page): Promise<{ lat: number; lng: number } | undefined> {
@@ -37,17 +30,6 @@ async function shownPoint(page: Page): Promise<{ lat: number; lng: number }> {
   const point = await barPoint(page);
   if (!point) throw new Error("the bar shows no coordinates");
   return point;
-}
-
-/**
- * Whether the red pin marks `at`: its tip is on the point, so the pin sits just above it. Within
- * 40 pixels of its middle, well under the 100 pixels between the points the tests tap.
- */
-const pinNear = async (page: Page, at: Point) => distance(await centre(preview(page)), at) < 40;
-
-async function expectPinAt(page: Page, at: Point, message = "the red pin is at the tapped point"): Promise<void> {
-  await expect(preview(page)).toBeVisible();
-  await expect.poll(() => pinNear(page, at), { message }).toBe(true);
 }
 
 /** A bare point of the map, no pin, button or card on it, at least `min` pixels from each of `others`. */
@@ -72,39 +54,6 @@ const pinUncovered = (page: Page) =>
     const top = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2);
     return top !== null && (top === el || el.contains(top));
   });
-
-/** Opens the log's form and starts picking from its Move, once the drawn map offers it. */
-async function pickForForm(page: Page, logId = "burst", title = "Note"): Promise<Locator> {
-  const form = await openEdit(page, logId, title);
-  await placeButton(form).click();
-  await expect(pickPoint(page)).toBeVisible({ timeout: 15_000 });
-  await pickPoint(page).click();
-  await expect(pickBar(page)).toBeVisible();
-  // On a phone the sheet has just stepped aside and the map is still growing to fill the screen.
-  await settledCentre(pin(page, temple));
-  return form;
-}
-
-const giveItAPlace = (page: Page, hhmm: string) =>
-  noPlace(page).getByRole("listitem").filter({ hasText: hhmm }).getByRole("button", { name: "Give it a place", exact: true });
-
-/** Opens the to-do list and starts picking a point for the 15:20 row with no place. */
-async function pickForRow(page: Page): Promise<void> {
-  await openTodo(page);
-  await giveItAPlace(page, "15:20").click();
-  await expect(pickPoint(page)).toBeVisible({ timeout: 15_000 });
-  await pickPoint(page).click();
-  await expect(pickBar(page)).toBeVisible();
-  // On a phone the list has just stepped aside and the map is still growing to fill the screen.
-  await settledCentre(pin(page, temple));
-}
-
-/** Nothing was saved: the trip in storage is still the one the test wrote. */
-async function expectNothingSaved(page: Page, trip: EditTrip = editTrip): Promise<void> {
-  // Long enough for a save that was going to happen to have been written.
-  await page.waitForTimeout(500);
-  expect(await saved(page)).toEqual(trip);
-}
 
 /** The place made since the trip was written, read from storage. */
 async function madePlace(page: Page) {
@@ -142,16 +91,6 @@ test("a tap shows the red pin at the tapped point and the bar its coordinates; t
   expect(made?.lat).toBeCloseTo(shown.lat, 4);
   expect(made?.lng).toBeCloseTo(shown.lng, 4);
   expect((await savedLog(page, "burst"))?.placeId).toBe(made?.id);
-});
-
-// "The bar's words are read out as they change."
-test("the bar's point is in a polite live region, so it is read out", async ({ page }) => {
-  await openEditTrip(page);
-  await pickForForm(page);
-  await tapAt(page, await bareMapPoint(page));
-
-  const live = pickingBar(page).locator('[aria-live="polite"], [role="status"]').or(pickingBar(page).and(page.locator('[aria-live="polite"], [role="status"]')));
-  await expect(live.filter({ hasText: coordinates }).first()).toBeVisible();
 });
 
 test("another tap moves the pin and the coordinates, and the map stays where it is", async ({ page }) => {
@@ -333,24 +272,6 @@ test("after a marker, a tap on the map or a drag of the pin makes it a point aga
   await expect(useThisPoint(page)).toBeVisible();
 });
 
-// "... or 'At the place at <coordinates>' for one with no name, with 'Use this place'."
-test("a marker of a place with no name says At the place at its coordinates", async ({ page }) => {
-  const unnamedGarden: EditTrip = {
-    ...editTrip,
-    places: editTrip.places.map((p) => (p.id === "garden" ? { id: p.id, lat: p.lat, lng: p.lng, source: p.source } : p)),
-  };
-  await openEditTrip(page, unnamedGarden);
-  const form = await pickForForm(page);
-  const gardenPin = mapArea(page).getByRole("button", { name: /^25\.06\d*, 121\.5/ });
-
-  await tapAt(page, await settledCentre(gardenPin));
-
-  await expect(pickingBar(page)).toContainText(new RegExp(`At the place at ${coordinates.source}`));
-  await useThisPlace(page).click();
-  await save(form);
-  await expect.poll(async () => (await savedLog(page, "burst"))?.placeId).toBe("garden");
-});
-
 // "Cancel, Escape and back stop picking and leave no pin and no change: the form ... comes back as it was."
 for (const how of ["Cancel", "Escape"] as const) {
   test(`${how} after a tap leaves no pin and the form as it was`, async ({ page }) => {
@@ -373,38 +294,6 @@ for (const how of ["Cancel", "Escape"] as const) {
     await expectNothingSaved(page);
   });
 }
-
-const tripName = editTrip.trip.name;
-
-/** Writes the trip and opens it from the trip list, so the page has a back step to take. */
-async function openFromList(page: Page): Promise<void> {
-  await openEditTrip(page);
-  await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Trips", exact: true })).toBeVisible();
-  await page.getByRole("listitem").filter({ hasText: tripName }).getByText(tripName, { exact: true }).click();
-  await expect(page.getByRole("heading", { name: tripName, exact: true })).toBeVisible();
-  await expect(mapArea(page).locator(".maplibregl-canvas")).toBeVisible();
-}
-
-test("back after a tap stops picking, leaving no pin and the form as it was", async ({ page }) => {
-  await openFromList(page);
-  const form = await openEdit(page, "morning", "Temple");
-  await descriptionField(form).fill("Kept through back");
-  await placeButton(form).click();
-  await expect(pickPoint(page)).toBeVisible({ timeout: 15_000 });
-  await pickPoint(page).click();
-  await tapAt(page, await bareMapPoint(page));
-  await expect(useThisPoint(page)).toBeVisible();
-
-  await page.goBack();
-
-  await expect(pickingBar(page)).toHaveCount(0);
-  await expect(preview(page)).toHaveCount(0);
-  await expect(formPlace(form)).toContainText("Temple");
-  await expect(descriptionField(form)).toHaveValue("Kept through back");
-  await expect(page.getByRole("heading", { name: tripName, exact: true })).toBeVisible();
-  await expectNothingSaved(page);
-});
 
 // The bar, with the point, Use this point and Cancel, fits the screen, and the pin is not under it.
 test("the bar with a point and its two buttons fits the screen, and the pin is not under it", async ({ page }) => {
@@ -457,23 +346,6 @@ test("on the to-do list a tap shows the pin and saves nothing; Use this point sa
   expect(made?.lat).toBeCloseTo(shown.lat, 4);
   expect(made?.lng).toBeCloseTo(shown.lng, 4);
   await expect.poll(async () => (await savedLog(page, "late"))?.placeId).toBe(made?.id);
-});
-
-test("on the to-do list a marker tapped saves nothing until Use this place", async ({ page }) => {
-  await openEditTrip(page);
-  await pickForRow(page);
-  const at = await settledCentre(pin(page, garden));
-
-  await tapAt(page, at);
-
-  await expectPinAt(page, at, "the red pin is on the garden");
-  await expect(pickingBar(page)).toContainText("At Garden");
-  await expectNothingSaved(page);
-  await useThisPlace(page).click();
-
-  await expect(todoHeading(page)).toBeVisible();
-  await expect.poll(async () => (await savedLog(page, "late"))?.placeId).toBe("garden");
-  expect((await saved(page)).places).toHaveLength(editTrip.places.length);
 });
 
 // photo-import.md: "A picked point within a few meters of one of the trip's places that has a log
