@@ -447,7 +447,8 @@ test("the group's marker takes the halo and thicker ring when one of its stops i
   await expect(marker).toHaveAttribute("aria-current", "location");
   await expect(pin(page, "Tiananmen")).not.toHaveAttribute("aria-current", "location");
   expect(parseFloat(await style(marker, "border-top-width")), "a thicker ring").toBeGreaterThan(ring);
-  expect(await style(marker, "box-shadow"), "a halo").toContain("rgba(37, 99, 235");
+  // The halo eases in over 0.2 s; read mid-way its colour is still on its way.
+  await expect.poll(() => style(marker, "box-shadow"), { message: "a halo" }).toContain("rgba(37, 99, 235");
 
   await shot(page, "group-map-current.png");
 });
