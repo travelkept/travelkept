@@ -135,7 +135,7 @@ export async function expectAmapLink(link: Locator, place: { lat: number; lng: n
   await expectWebLink(link, amapHref(place));
 }
 
-export async function expectWebLink(link: Locator, href: string): Promise<void> {
+async function expectWebLink(link: Locator, href: string): Promise<void> {
   await expect(link).toBeVisible();
   await expect(link).toHaveAttribute("href", href);
   await expect(link).toHaveAttribute("target", "_blank");

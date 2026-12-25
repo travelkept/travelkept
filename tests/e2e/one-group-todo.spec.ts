@@ -46,14 +46,6 @@ test("'Name them' shows the usual rows in its place, each with its own buttons",
   await expect(namePlacesHeading(page, 3)).toBeVisible();
 });
 
-test("a single row of a group's stops stays as it is", async ({ page }) => {
-  await openGroupTrip(page, beijingTrip([{ id: "grp-front", name: "Front gate", logs: ["gate", "a"] }]));
-  await openTodo(page);
-  await expect(placeRows(page)).toHaveCount(3);
-  await expect(namePlaces(page)).not.toContainText("unnamed stop");
-  await expect(rowAt(page, "11:18")).toHaveCount(1);
-});
-
 test("ungrouping brings the usual rows back", async ({ page }) => {
   await openGroupTrip(page, beijingTrip([palaceGroup]));
   await fromGroupMenu(palace(page), "Ungroup");

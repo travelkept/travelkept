@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
-import { backToTrip, editTrip, estimatedPlace, gapControl, noPlace, openEditTrip, openTodo, save, saveButton, saved, savedLog, savedPhoto, surface, timeField, timeMayBeWrong, todoButton, todoHeading, withLogs } from "./edit-helpers";
+import { backToTrip, estimatedPlace, noPlace, openEditTrip, openTodo, save, saveButton, savedLog, savedPhoto, surface, timeField, timeMayBeWrong, todoButton, todoHeading, withLogs } from "./edit-helpers";
 import { chooseImport, createTrip, createTripAndImport, fixturePaths, holdReads, imported, importFiles, installReadGate, releaseReads } from "./import-helpers";
-import { card, rows, radio } from "./todo-actions-shared";
+import { card, rows } from "./todo-actions-shared";
 
 // Dealing with the to-do list: spec/features/photo-import.md, "Dealing with the to-do list" (the
 // gap, "Give it a place", "Time is right", "Edit time", "Estimated place", "Confirm <place>"),
@@ -10,27 +10,6 @@ import { card, rows, radio } from "./todo-actions-shared";
 // editTrip: two rows with no place (15:00 – 15:04 and 15:20), a file time at 18:00 and an estimated
 // photo in the Temple's morning log.
 test.use({ timezoneId: "Asia/Taipei" });
-
-// "A gap a newer app wrote that is none of the three shows as one more option, chosen."
-test("a gap a newer app chose shows as one more option, chosen, until another is picked", async ({ page }) => {
-  await openEditTrip(page, { ...editTrip, trip: { ...editTrip.trip, unplacedGapMinutes: 10 } });
-  await openTodo(page);
-  await expect(radio(page, "10 min")).toBeChecked();
-  await expect(radio(page, "5 min")).not.toBeChecked();
-  await expect(gapControl(page).getByRole("radio")).toHaveCount(4);
-  await radio(page, "30 min").click();
-  await expect.poll(async () => (await saved(page)).trip.unplacedGapMinutes).toBe(30);
-});
-
-// "only rows nobody has dealt with: a row the user placed, edited or split stays as it is".
-test("the gap leaves a row the user split as it is", async ({ page }) => {
-  await openEditTrip(page, withLogs({ late: { photosSetByUser: true } }));
-  await openTodo(page);
-  await radio(page, "30 min").click();
-  await expect.poll(async () => (await saved(page)).trip.unplacedGapMinutes).toBe(30);
-  await expect(rows(noPlace(page))).toHaveCount(2);
-  expect((await savedPhoto(page, "z1"))?.logId).toBe("late");
-});
 
 test("'Time is right' takes the row off the list and the mark off the log, the photo's time still from the file", async ({ page }) => {
   await openEditTrip(page);

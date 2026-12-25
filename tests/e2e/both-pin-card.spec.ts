@@ -6,7 +6,7 @@ import {
 } from "./edit-helpers";
 import {
   apart, bareMapPoint, centre, dragMap, inView, isPhone, kyotoDay, makeCurrent, mapArea, openStoredTrip, pierTwice, pin, pinCard, settledCentre, tapMap, zoomInAt,
-  marketSixTimes, type StoredTrip,
+  marketSixTimes, type StoredTrip, untilStill,
 } from "./map-helpers";
 import { pinch, swipe } from "./touch-helpers";
 import { renameOnCard, tripHeading, openFromList, expectList, openCard, log, kyotoThenTokyo } from "./pin-card-shared";
@@ -38,8 +38,11 @@ async function expectCardAtPin(page: Page, place: string, pinName = place): Prom
   await expect.poll(() => cardAtPin(page, place, pinName), { message: `${place}'s card stands at its pin`, timeout: 10_000 }).toBe(true);
 }
 
-/** Long enough for a move of the map, a scroll of the timeline or a resize to have shown. */
-const settle = (page: Page) => page.waitForTimeout(1500);
+/**
+ * Long enough for a move of the map, a scroll of the timeline or a resize to have shown: once they
+ * have stopped, and 1.5 s of stillness after, so a check that nothing moved waits no less than it did.
+ */
+const settle = (page: Page) => untilStill(page, 1500);
 const iso = (ms: number) => new Date(ms).toISOString().replace(".000Z", "Z");
 
 /** The place of the reported card: no name, so its card shows its coordinates and "Open in maps". */

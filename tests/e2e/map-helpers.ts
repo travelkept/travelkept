@@ -92,8 +92,33 @@ export async function apart(page: Page, a: string, b: string): Promise<number> {
   return distance(await centre(pin(page, a)), await centre(pin(page, b)));
 }
 
-/** The pin's centre once the map has stopped moving. */
-export async function settledCentre(locator: Locator): Promise<{ x: number; y: number }> {
+/**
+ * The pin's centre once the map has stopped moving: once it has stayed within half a pixel for
+ * `quietMs`, watched on every frame the page draws. Falls back to reading it from here when the
+ * page swaps the pin's element while it is watched. The default is no shorter than the two reads a
+ * quarter second apart it replaces, since a move can begin a moment after what starts it (on a
+ * phone, a pan waits for the card row's scroll to end); only between a zoom's notches is it shorter.
+ */
+export async function settledCentre(locator: Locator, quietMs = 400): Promise<{ x: number; y: number }> {
+  const watched = await locator.evaluate(async (el, quiet) => {
+    const at = () => {
+      const b = el.getBoundingClientRect();
+      return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+    };
+    const frame = () => new Promise<number>((resolve) => requestAnimationFrame(resolve));
+    let anchor = at();
+    let since = await frame();
+    for (const end = since + 10_000; el.isConnected; ) {
+      const now = await frame();
+      const here = at();
+      if (Math.hypot(here.x - anchor.x, here.y - anchor.y) >= 0.5) [anchor, since] = [here, now];
+      else if (now - since >= quiet) return here;
+      if (now > end) return "moving";
+    }
+    return "swapped";
+  }, quietMs);
+  if (watched === "moving") throw new Error("the map is still moving");
+  if (watched !== "swapped") return watched;
   let last = await centre(locator);
   for (let i = 0; i < 40; i++) {
     await locator.page().waitForTimeout(250);
@@ -102,6 +127,35 @@ export async function settledCentre(locator: Locator): Promise<{ x: number; y: n
     last = now;
   }
   throw new Error("the map is still moving");
+}
+
+/**
+ * Waits until the map and every scrolled part of the page have held still for `quietMs`, watched on
+ * every frame: no marker moves and nothing scrolls. In place of a fixed wait for a pan, a fly or a
+ * smooth scroll to end, it waits as long as they take and then `quietMs` for anything late.
+ */
+export async function untilStill(page: Page, quietMs = 500): Promise<void> {
+  const still = await page.evaluate(async (quiet) => {
+    const looks = () => {
+      const marks = [...document.querySelectorAll(".maplibregl-marker")].map((el) => {
+        const b = el.getBoundingClientRect();
+        return `${String(Math.round(b.x))},${String(Math.round(b.y))}`;
+      });
+      const scrolled = [...document.querySelectorAll("*")].filter((el) => el.scrollLeft !== 0 || el.scrollTop !== 0).map((el) => `${String(el.scrollLeft)},${String(el.scrollTop)}`);
+      return `${marks.join(" ")}|${scrolled.join(" ")}|${String(window.scrollY)}`;
+    };
+    const frame = () => new Promise<number>((resolve) => requestAnimationFrame(resolve));
+    let last = looks();
+    let since = await frame();
+    for (const end = since + 10_000; ; ) {
+      const now = await frame();
+      const seen = looks();
+      if (seen !== last) [last, since] = [seen, now];
+      else if (now - since >= quiet) return true;
+      if (now > end) return false;
+    }
+  }, quietMs);
+  if (!still) throw new Error("the page is still moving");
 }
 
 /**
@@ -185,6 +239,13 @@ export async function tapMap(page: Page): Promise<void> {
 }
 
 /**
+ * One wheel notch, as large at either size, for zooming until something holds: the phone's
+ * emulated pixel ratio otherwise shrinks a notch to about a third, and a zoom takes three times as
+ * many.
+ */
+export const wheelNotch = async (page: Page): Promise<number> => 300 * (await page.evaluate(() => window.devicePixelRatio));
+
+/**
  * Zooms the map in by hand on a place with the mouse wheel, so the place stays near where it is
  * and the rest of the trip spreads away from it: `notches` times, or until `enough` holds. Each
  * notch is aimed just west of the pin, on the map itself, since a wheel over the pin's button does
@@ -192,13 +253,15 @@ export async function tapMap(page: Page): Promise<void> {
  */
 export async function zoomInAt(page: Page, name: string, until: number | (() => Promise<boolean>)): Promise<void> {
   const enough = typeof until === "number" ? (done: number) => Promise.resolve(done >= until) : () => until();
+  // A given number of notches keeps the plain step, as the caller counted it.
+  const step = typeof until === "number" ? -300 : -(await wheelNotch(page));
   for (let done = 0; !(await enough(done)); done++) {
     if (done >= 60) throw new Error(`zooming in on ${name} never got close enough`);
     const at = await centre(pin(page, name));
     await page.mouse.move(at.x - 30, at.y);
-    await page.mouse.wheel(0, -300);
+    await page.mouse.wheel(0, step);
     // A wheel zoom eases for a moment; aimed again only once it has stopped.
-    await settledCentre(pin(page, name));
+    await settledCentre(pin(page, name), 200);
   }
   await settledCentre(pin(page, name));
 }

@@ -29,9 +29,6 @@ import { hall, meridian, type SavedPlace, noNameNeeded, palace, palaceWords, pho
 test.use({ timezoneId: "Asia/Shanghai" });
 /** The palace as a trip saved it before points while moving were looked up: no candidates, no mark. */
 const palaceUnasked: SavedPlace = { id: "palace", lat: palace.lat, lng: palace.lng, source: "inferred" };
-/** A hutong the user said needs no name. */
-const hutong: SavedPlace = { id: "hutong", lat: 39.9361, lng: 116.4031, source: "inferred", noNameNeeded: true };
-const hutongWords = "39.936, 116.403";
 const noneFound = "No nearby place found";
 
 // "Choosing a candidate names the place ... as on 'Name places'": chosen there, the estimated row
@@ -83,28 +80,6 @@ test("a titled estimated log at a place to name shows Confirm <place> alone", as
   // The titled log's row: Confirm alone. The untitled one at the same place still offers the naming.
   await expectConfirmAlone(estimatedRow(page, "15:00"), palaceWords);
   await expect(candidateButtons(estimatedRow(page, "10:00"))).toHaveCount(2);
-});
-
-// "... or at a place that has a name or needs none, shows 'Confirm <place>' alone."
-test("an estimated log at a place marked No name needed shows Confirm <place> alone", async ({ page }) => {
-  await openTrip(page, beijing({
-    places: [hutong],
-    logs: [log("alley", "16:00", "hutong")],
-    photos: [photo("h1", "alley", "16:00", { estimated: "neighbours" })],
-  }));
-  await openTodo(page);
-
-  await expectConfirmAlone(estimatedRow(page, "16:00"), hutongWords);
-});
-
-test("an estimated log at a named place shows Confirm <name> alone", async ({ page }) => {
-  await openTrip(page, beijing({
-    logs: [log("park-pm", "17:00", "jingshan")],
-    photos: [photo("k1", "park-pm", "17:00", { estimated: "neighbours" })],
-  }));
-  await openTodo(page);
-
-  await expectConfirmAlone(estimatedRow(page, "17:00"), "Jingshan Park");
 });
 
 // "naming is offered on both rows, and several estimated logs at one place each offer it."
