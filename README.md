@@ -34,7 +34,8 @@ A fork can publish its own copy with GitHub Pages:
 ## Develop
 
 What the app should do is in [`spec/`](spec/README.md); how to work on it is in
-[`AGENTS.md`](AGENTS.md). `npm run dev` starts it locally, and `npm run verify` runs every check.
+[`AGENTS.md`](AGENTS.md). `npm run dev` starts it locally, `npm run verify:local` runs the checks a change needs before it
+is pushed, and `npm run verify` runs every check, as CI does.
 
 ## License
 

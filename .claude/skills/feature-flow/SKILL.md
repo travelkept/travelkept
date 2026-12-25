@@ -43,7 +43,9 @@ typo or import error. Check a few failures yourself.
 
 Hand the plan and the list of new tests to **implementer**.
 
-Done when: `npm run verify` passes on your own run. If implementer reports a test it thinks is
+Done when: `npm run verify:local` passes on your own run, with the end-to-end specs that exercise
+the changed app code run too (`AGENTS.md`). The full end-to-end suite is left to CI. If
+implementer reports a test it thinks is
 wrong, decide against the spec; change a test only when the spec says the test is wrong.
 
 ## 4. Coverage
@@ -58,7 +60,7 @@ cannot happen. Gaps go back through step 2 and 3.
 
 Look at the end-to-end screenshots of every changed screen at phone and desktop sizes, beside
 the prototype if there was one. Fix what looks wrong, with a check that would have caught it. Run
-`npm run verify` again.
+`npm run verify:local` again.
 
 Then commit and open the pull request. When the change comes from `/pm`, the PM decides this
 without asking; otherwise **stop and ask the user** first.
@@ -75,8 +77,9 @@ detail collapsed under "Details for reviewers").
 Hand the pull request to **pr-reviewer**. Fix every finding that holds, then run pr-reviewer
 again on the new description; edits made from a review often overstate in new ways.
 
-Done when: a pr-reviewer run finds nothing you agree with. After three rounds, stop and show the
-user what remains.
+Done when: a pr-reviewer run finds nothing you agree with, and CI's verify is green on the pull
+request's last commit, which runs the full end-to-end suite. A failure there goes back through
+step 3. After three rounds, stop and show the user what remains.
 
 ## 8. Report
 
