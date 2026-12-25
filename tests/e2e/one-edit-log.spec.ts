@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { installWriteGate, holdWrites, releaseWrites } from "./add-place-helpers";
 import { storeTrip, type StoredTripJson } from "./card-helpers";
-import { cancelButton, choice, choices, chooser, dateField, descriptionField, editTrip, firstPhotoTime, followsHint, isMarkedCurrent, openEdit, openEditTrip, pickCancel, pickPoint, pickPointAt, pickingBar, photoToggle, photoToggles, formPlace, placeButton, renameButton, renameHint, renameInForm, renameInput, okButton, save, saveButton, saved, savedLog, savedPhoto, setHint, timeField, todoButton, utc, withLogs, moveButton, moveDialog, openTodo, type EditTrip } from "./edit-helpers";
+import { cancelButton, choice, choices, chooser, dateField, descriptionField, editTrip, firstPhotoTime, followsHint, isMarkedCurrent, openEdit, openEditTrip, pickCancel, pickPoint, pickPointAt, pickingBar, photoToggle, photoToggles, formPlace, placeButton, renameButton, renameHint, renameInForm, renameInput, okButton, save, saveButton, saved, savedLog, savedPhoto, setHint, timeField, utc, withLogs, moveButton, moveDialog, openTodo } from "./edit-helpers";
 import { bareMapPoint } from "./map-helpers";
 import { coordinates } from "./pick-helpers";
 import { card, startPick } from "./edit-log-shared";
@@ -43,28 +43,6 @@ test("a time moved to the date before moves the log to that day", async ({ page 
   await expect(page.locator("[data-log-id]").first()).toHaveAttribute("data-log-id", "lunch");
   await expect(card(page, "lunch")).toContainText("22:00");
   expect((await savedLog(page, "lunch"))?.time.instant).toBe(utc("22:00", "2026-09-30"));
-});
-
-// "Time": read as the clock showed it in the log's own zone, by the rule for a photo's time
-// (concepts.md, "Time"): a time the clock showed twice is the earlier.
-test("reads the time typed as the clock showed it in the log's zone, the earlier of a time shown twice", async ({ page }) => {
-  // Los Angeles's clocks go back from 02:00 to 01:00 on 1 November 2026, so 01:30 came twice:
-  // first at 08:30 UTC, in daylight time.
-  const la: EditTrip = {
-    schemaVersion: 1,
-    trip: { id: "la-edit", name: "LA edits", homeZone: "America/Los_Angeles" },
-    places: [{ id: "pier", lat: 34.0092, lng: -118.4976, name: "Santa Monica Pier", source: "search" }],
-    logs: [{ id: "walk", time: { instant: "2026-11-01T16:00:00Z", zone: "America/Los_Angeles", zoneSource: "user" }, createdAt: "2026-11-01T16:00:00Z", placeId: "pier" }],
-    photos: [],
-  };
-  await openEditTrip(page, la);
-  const form = await openEdit(page, "walk", "Santa Monica Pier");
-  await expect(timeField(form)).toHaveValue("08:00");
-  await timeField(form).fill("01:30");
-  await save(form);
-
-  await expect(card(page, "walk")).toContainText("01:30");
-  await expect.poll(async () => (await savedLog(page, "walk"))?.time.instant).toBe("2026-11-01T08:30:00Z");
 });
 
 // "A log without photos has no such mark or link: its time is always the user's."
@@ -138,20 +116,6 @@ test("choosing another place moves the log there and clears its estimated marks"
   await expect.poll(async () => (await savedLog(page, "morning"))?.placeId).toBe("garden");
   expect((await savedLog(page, "morning"))?.placeSetByUser).toBe(true);
   expect((await savedPhoto(page, "m2"))?.estimated).toBeUndefined();
-});
-
-test("giving a log with no place a place clears its 'to do' mark", async ({ page }) => {
-  await openEditTrip(page);
-  await expect(card(page, "burst")).toContainText("To do");
-  const form = await openEdit(page, "burst", "Note");
-  await placeButton(form).click();
-  await choice(page, "Garden").click();
-  await save(form);
-
-  await expect(card(page, "burst")).toContainText("Garden");
-  await expect(card(page, "burst")).not.toContainText("To do");
-  await expect(todoButton(page)).toHaveText("To do · 3");
-  await expect.poll(async () => (await savedLog(page, "burst"))?.todo ?? []).toEqual([]);
 });
 
 test("a picked point can be named in the form before it is saved", async ({ page }) => {

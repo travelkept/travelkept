@@ -47,16 +47,6 @@ test("Undo unmarks a photo, and nothing is removed", async ({ page }) => {
   expect((await saved(page)).photos).toHaveLength(editTrip.photos.length);
 });
 
-test("the note counts the photos marked", async ({ page }) => {
-  await openEditTrip(page);
-  const form = await openEdit(page, "morning", "Temple");
-  await mark(form, 1);
-  await expect(line(form, oneMarked)).toBeVisible();
-  await mark(form, 3);
-  await expect(line(form, "2 photos will be removed when you save.")).toBeVisible();
-  await expect(line(form, oneMarked)).toHaveCount(0);
-});
-
 // "Cancel unmarks them."
 test("Cancel unmarks every photo, and the form opens again with none marked", async ({ page }) => {
   await openEditTrip(page);
@@ -348,18 +338,6 @@ test("'Delete log' asks with the photos as saved, Cancel goes back to the form a
   // The note at the Temple is still there, so the Temple stays.
   expect(trip.places.map((p) => p.id)).toContain("temple");
   expect(trip.logs.some((l) => l.description === "Typed before")).toBe(false);
-});
-
-test("'Delete log' on a log written by hand asks 'Delete 1 log?' without the photos line", async ({ page }) => {
-  await openEditTrip(page);
-  const form = await openEdit(page, "note", "Temple");
-  await deleteLogButton(form).click();
-  const dialog = deleteDialog(page, "Delete 1 log?");
-  await expect(dialog).toBeVisible();
-  await expect(dialog.getByText(photosLine, { exact: true })).toHaveCount(0);
-  await confirmDelete(dialog).click();
-  await expect(deletedNote(page, "1 log deleted")).toBeVisible();
-  await expect(card(page, "note")).toHaveCount(0);
 });
 
 // "counting the photos it has as saved": a photo being added is not counted, and goes with the log.

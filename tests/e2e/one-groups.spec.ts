@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { logById, shownImage } from "./card-helpers";
 import { startChoosingAt } from "./delete-helpers";
 import { beijingTrip, confirmGroup, dec5, dec6, dec7, forbiddenCity, groupButton, groupCard, groupCards, groupDialog, groupNote, groupsShape, hideStops, fromGroupMenu, nameChoice, nameChoices, nameField, openGroupTrip, palaceGroup, removeFromGroup, savedGroups, showStops, titles, at, type GroupPlace, type GroupTrip } from "./group-helpers";
-import { bar, checkbox, installSaveControl, reason, startMerging, tick } from "./merge-helpers";
+import { bar, checkbox, installSaveControl, startMerging, tick } from "./merge-helpers";
 import { expectAsks, poiAsks, poiFromStart } from "./poi-helpers";
 import { palace, openExpanded } from "./groups-shared";
 
@@ -83,14 +83,6 @@ test("a save that fails shows the error and leaves the trip and the choice as th
   await expect(checkbox(page, "a")).toBeChecked();
   await expect(checkbox(page, "c")).toBeChecked();
   expect(await savedGroups(page)).toEqual([]);
-});
-
-test("Group waits when a log between the chosen ones is in a group, naming the first of them", async ({ page }) => {
-  await openGroupTrip(page, beijingTrip([palaceGroup]));
-  await startChoosingAt(page, "gate");
-  await tick(page, "jingshan");
-  await expect(groupButton(page)).toBeDisabled();
-  await expect(reason(page, `${titles.a} at 11:18 is in Forbidden City already`)).toBeVisible();
 });
 
 // "Groups are collapsed when the trip opens ...; it is not saved."

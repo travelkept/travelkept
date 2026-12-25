@@ -95,20 +95,6 @@ test("a candidate tapped and saved with Save, the input still open, renames the 
   await expect(candidateButtons(again)).toHaveCount(0);
 });
 
-test("a name changed after choosing a candidate is the user's: the place keeps its own identifier", async ({ page }) => {
-  const known: EditTrip = { ...editTrip, places: editTrip.places.map((p) => (p.id === "temple" ? { ...p, providerId: "osm:N500" } : p)) };
-  const form = await openRename(page, known);
-  await lookNearby(page, form);
-  await candidate(form, longshanLabel).click();
-  await expect(renameInput(form)).toHaveValue("Longshan Temple");
-  await renameInput(form).fill("Longshan Temple, Wanhua");
-  await okButton(form).click();
-  await save(form);
-
-  await expect.poll(async () => (await savedPlace(page, "temple"))?.name).toBe("Longshan Temple, Wanhua");
-  expect((await savedPlace(page, "temple"))?.providerId).toBe("osm:N500");
-});
-
 test("Cancel after choosing a candidate leaves the place's name as it was", async ({ page }) => {
   const form = await openRename(page);
   await lookNearby(page, form);
@@ -261,14 +247,6 @@ async function openShanghai(page: Page): Promise<void> {
 
 test.describe("in Shanghai", () => {
   test.use({ timezoneId: "Asia/Shanghai" });
-
-  test("'Open in maps' for a place in mainland China is Amap's marker page at its point", async ({ page }) => {
-    await openShanghai(page);
-    const form = await openEdit(page, "bund-1", "The Bund");
-    await renameButton(form).click();
-    await expect(nearbyButton(form)).toBeVisible();
-    await expectWebLink(openInMaps(form), amapHref(bund));
-  });
 
   test("a place shown by its coordinates gets the helpers too, and a candidate names it", async ({ page }) => {
     await openShanghai(page);

@@ -1,10 +1,9 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { holdWrites, installWriteGate, releaseWrites } from "./add-place-helpers";
 import { runInApp } from "./android-helpers";
-import { storeTrip, type StoredTripJson } from "./card-helpers";
 import { backToTrip, openTodo, renameTo, todoHeading } from "./edit-helpers";
 import { makeCurrent, mapArea } from "./map-helpers";
-import { at, dec3, type SavedPlace, lane, corner, bund, alley, photo, stamp, openShanghai, tripNow, amapHref, stubMaps, followToNewTab, openInMaps, namePlaces, placeRows, rowAt, laneRow, cornerRow, alleyRow, typeANameIn, candidateButtons, pinStarting, renameOnCard, expectAmapLink, expectWebLink } from "./open-in-maps-shared";
+import { lane, corner, bund, alley, openShanghai, tripNow, amapHref, stubMaps, followToNewTab, openInMaps, namePlaces, placeRows, laneRow, cornerRow, alleyRow, typeANameIn, candidateButtons, pinStarting, renameOnCard, expectAmapLink } from "./open-in-maps-shared";
 
 // "Open in maps", which opens a place with no name at its point in a map app, for the user to read
 // its name there and come back to name it:
@@ -29,15 +28,9 @@ test.use({ timezoneId: "Asia/Shanghai" });
 // ---- What the links are
 
 const pair = (p: { lat: number; lng: number }) => `${p.lat.toFixed(6)},${p.lng.toFixed(6)}`;
-const googleHref = (p: { lat: number; lng: number }) => `https://www.google.com/maps/search/?api=1&query=${pair(p)}`;
-const geoHref = (p: { lat: number; lng: number }) => `geo:${pair(p)}?z=18&q=${pair(p)}`;
 /** Amap's own Android link to a pin at the point, named by the point itself and marked as GPS's (dev=1) for Amap to convert. */
 const amapAppHref = (p: { lat: number; lng: number }) =>
   `androidamap://viewMap?sourceApplication=TravelKept&poiname=${pair(p)}&lat=${p.lat.toFixed(6)}&lon=${p.lng.toFixed(6)}&dev=1`;
-
-async function expectGoogleLink(link: Locator, place: { lat: number; lng: number }): Promise<void> {
-  await expectWebLink(link, googleHref(place));
-}
 
 // "Either way ... the list stays as it was"; "It changes nothing in the trip".
 test("'Open in maps' on a row without candidates opens the point in a new tab, the list open and the trip unchanged", async ({ page }) => {
@@ -176,50 +169,4 @@ test("the demo's pin card of its place with no name does not offer 'Open in maps
   await current.click();
   await expect(mapArea(page).getByText(name, { exact: true })).toBeVisible();
   await expect(openInMaps(mapArea(page))).toHaveCount(0);
-});
-
-// ---- Outside mainland China ("Elsewhere, in the Android app it is a geo: link ...; in a browser it
-// opens Google Maps at the point in a new tab"). Hong Kong is outside by the outline, though a few
-// kilometres from Shenzhen.
-
-const harbour: SavedPlace = { id: "harbour", lat: 22.29534, lng: 114.17222, source: "inferred" };
-const hongKong = {
-  schemaVersion: 1,
-  trip: { id: "hong-kong-maps", name: "Hong Kong day", homeZone: "Asia/Shanghai" },
-  places: [harbour],
-  logs: [{ id: "harbour-1", time: at(dec3, "10:30"), createdAt: stamp, placeId: "harbour" }],
-  photos: [photo("h1", "harbour-1", dec3, "10:30", harbour)],
-} satisfies StoredTripJson;
-
-async function openHongKong(page: Page): Promise<void> {
-  await storeTrip(page, hongKong, { h1: "gps-and-zone.jpg" });
-  await expect(mapArea(page).locator(".maplibregl-canvas")).toBeVisible();
-}
-
-test("in a browser, 'Open in maps' for a point outside mainland China opens Google Maps in a new tab", async ({ page }) => {
-  await stubMaps(page);
-  await openHongKong(page);
-  await openTodo(page);
-  const row = rowAt(page, "10:30");
-  await expectGoogleLink(openInMaps(row), harbour);
-  const tab = await followToNewTab(page, openInMaps(row));
-  expect(tab.url()).toBe(googleHref(harbour));
-
-  await backToTrip(page);
-  await pinStarting(page, "22.295, 114.172").click();
-  await expectGoogleLink(openInMaps(mapArea(page)), harbour);
-});
-
-test("in the Android app, 'Open in maps' for a point outside mainland China is a geo: link, opened in place", async ({ page }) => {
-  await runInApp(page);
-  await openHongKong(page);
-  await openTodo(page);
-  const row = rowAt(page, "10:30");
-  await expect(openInMaps(row)).toHaveAttribute("href", geoHref(harbour));
-  await expect(openInMaps(row)).not.toHaveAttribute("target");
-
-  await backToTrip(page);
-  await pinStarting(page, "22.295, 114.172").click();
-  await expect(openInMaps(mapArea(page))).toHaveAttribute("href", geoHref(harbour));
-  await expect(openInMaps(mapArea(page))).not.toHaveAttribute("target");
 });

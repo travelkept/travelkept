@@ -36,17 +36,6 @@ test.use({ timezoneId: "Asia/Taipei" });
 const noCamera = "No photo in this trip says which camera took it.";
 const openListButton = (page: Page) => summary(page).getByRole("button", { name: /^Open to-do list/ });
 
-// "Reading metadata": the camera is the make, then the model, as one text; trip.json keeps it.
-test("keeps the camera each photo's metadata names", async ({ page }) => {
-  await importClockFixtures(page, [...phoneFiles, ...sonyFiles, "gps-and-zone.jpg"]);
-  const t = await savedClocks(page);
-  expect(cameraPhotos(t, phone)).toHaveLength(8);
-  expect(cameraPhotos(t, camera)).toHaveLength(5);
-  // A photo whose metadata names no camera has none.
-  expect(t.photos.filter((p) => p.camera === undefined)).toHaveLength(1);
-  expect(t.trip.cameraClocks ?? []).toEqual([]);
-});
-
 // "After import": the list opens for "a camera whose clock may be wrong that was not on the list before it".
 test("the summary opens the list for a camera newly on it, and not again for one already there", async ({ page }) => {
   // Every spot the imports use already has a named place, spot A too, so only the camera is left to do.

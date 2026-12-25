@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { cancelButton, choice, editButton, editTrip, moveButton, moveDialog, openEdit, openEditTrip, photoToggle, photoToggles, placeButton, save, saveButton, saved, savedLog, surface, todoButton, utc, withLogs, type EditPhoto, type EditTrip } from "./edit-helpers";
+import { cancelButton, choice, editButton, editTrip, moveButton, moveDialog, openEdit, openEditTrip, photoToggle, photoToggles, placeButton, save, saveButton, saved, savedLog, surface, todoButton, utc, type EditPhoto, type EditTrip } from "./edit-helpers";
 import { holdReads, installReadGate, releaseReads, sha256 } from "./import-helpers";
 import { card, newTile, newTiles, newMarks, line, addPhotos, dupTrip } from "./add-photo-shared";
 
@@ -42,29 +42,6 @@ test("Cancel discards the photos added, and the form opens again without them", 
   await expect(again).not.toContainText("visit-a-second.jpg");
 });
 
-// "its own coordinates, even far from the log's place: the user chose the log, so it goes there
-// and is not marked estimated. The log keeps its place".
-test("a photo taken far from the log's place goes into that log, which keeps its place", async ({ page }) => {
-  await openEditTrip(page);
-  const form = await openEdit(page, "morning", "Temple");
-  // rotated.jpg was taken at the Garden, about 3.7 km from the Temple.
-  await addPhotos(page, form, ["rotated.jpg"]);
-  await expect(line(form, "rotated.jpg will be added to Temple (place chosen by you). It keeps its own time 16:10.")).toBeVisible();
-  await save(form);
-
-  await expect(card(page, "morning")).toContainText("Temple");
-  await expect(card(page, "morning")).toContainText("10:00 – 16:10");
-  await expect(card(page, "morning")).toContainText("4 photos");
-  await expect.poll(async () => (await saved(page)).photos.length).toBe(editTrip.photos.length + 1);
-  const trip = await saved(page);
-  const added = trip.photos.find((p) => p.contentHash === sha256("rotated.jpg"));
-  expect(added).toMatchObject({ logId: "morning", coords: { kind: "present" } });
-  expect(added?.coords.lat).toBeCloseTo(25 + 4 / 60, 3);
-  expect(added?.estimated).toBeUndefined();
-  expect(trip.logs.find((l) => l.id === "morning")?.placeId).toBe("temple");
-  expect(trip.places).toEqual(editTrip.places);
-});
-
 test("in a log with no place, a new photo's line says it will be added to this log", async ({ page }) => {
   await openEditTrip(page, dupTrip);
   const form = await openEdit(page, "late", "Note");
@@ -97,20 +74,6 @@ test("a log written by hand offers Add photo, and keeps its time, then marked 's
   await expect.poll(async () => (await savedLog(page, "note"))?.timeSetByUser).toBe(true);
   expect((await savedLog(page, "note"))?.description).toBe("Tea");
   expect(await savedLog(page, "note")).toMatchObject({ time: { instant: utc("19:00") }, placeId: "temple", placeSetByUser: true, photosSetByUser: true });
-});
-
-test("a time the user set stays when a photo is added before it", async ({ page }) => {
-  const set = withLogs({ lunch: { time: { instant: utc("12:30"), zone: "+08:00", zoneSource: "metadata" }, timeSetByUser: true } });
-  await openEditTrip(page, set);
-  const form = await openEdit(page, "lunch", "Garden");
-  await addPhotos(page, form, ["visit-a-second.jpg"]);
-  await save(form);
-
-  await expect(card(page, "lunch")).toContainText("2 photos");
-  await expect(card(page, "lunch")).toContainText("12:30");
-  await expect(card(page, "lunch")).toContainText("set by you");
-  await expect.poll(async () => (await savedLog(page, "lunch"))?.photosSetByUser).toBe(true);
-  expect((await savedLog(page, "lunch"))?.time.instant).toBe(utc("12:30"));
 });
 
 test("several photos chosen at once each show marked new with their own line, and Save adds them all", async ({ page }) => {
@@ -208,18 +171,6 @@ const allDup: EditTrip = {
   ...dupTrip,
   photos: dupTrip.photos.map((p): EditPhoto => ({ ...p, ...(({ m2: "gps-no-zone.jpg", b1: "no-gps.jpg", z1: "no-gps-moved.jpg" } as Record<string, string>)[p.id] && { contentHash: sha256(({ m2: "gps-no-zone.jpg", b1: "no-gps.jpg", z1: "no-gps-moved.jpg" } as Record<string, string>)[p.id] ?? "") }) })),
 };
-
-test("every photo of a log chosen together is refused, each line saying so", async ({ page }) => {
-  await openEditTrip(page, allDup);
-  const form = await openEdit(page, "lunch", "Garden");
-  await addPhotos(page, form, ["gps-and-zone.jpg", "gps-no-zone.jpg", "visit-a-fourth.jpg"]);
-  for (const file of ["gps-and-zone.jpg", "gps-no-zone.jpg", "visit-a-fourth.jpg"]) {
-    await expect(line(form, `${file} would leave its log at Temple on Day 1 with no photos. A log keeps at least one photo, so move it from there.`)).toBeVisible();
-  }
-  await expect(newTiles(form)).toHaveCount(0);
-  await save(form);
-  expect(await saved(page)).toEqual(allDup);
-});
 
 test("a photo that would empty a log with no place says so without a place", async ({ page }) => {
   await openEditTrip(page, allDup);

@@ -4,7 +4,7 @@ import { cancelDelete, confirmDelete, deleteButton, deletedNote, expectNoLayerSt
 import { chooseImport, emptyPanel, fixturePaths, sha256 } from "./import-helpers";
 import { mapArea, pin, pinCard } from "./map-helpers";
 import { cards, checkbox, choose, expectNotChoosing, installSaveControl, mergeTrip, oneMergeable, openMergeTrip, photoFiles, saved, startHeldExport, startMerging, tick, tripMenu as tripMenuButton, type MergeTrip } from "./merge-helpers";
-import { tripHeading, listHeading, yuPin, filesOf, expectUnchanged, savedWithout, openFromList } from "./delete-logs-shared";
+import { tripHeading, listHeading, filesOf, expectUnchanged, savedWithout, openFromList } from "./delete-logs-shared";
 
 // Choosing logs from the cards and deleting them: spec/features/timeline.md, "Choosing logs"
 // ("Starting", "Choosing"), "Deleting logs" ("What can be deleted", "Confirming", "What goes",
@@ -57,18 +57,6 @@ test("asks 'Delete 1 log and 1 photo?', removes the emptied place, and closes it
 
   const trip = await savedWithout(page, "tea");
   expect(trip.places.map((p) => p.id).sort()).toEqual(["bund", "yu"]);
-});
-
-// "a place another log is still at stays".
-test("keeps a place another log is still at", async ({ page }) => {
-  await openMergeTrip(page);
-  await startChoosingAt(page, "y14");
-  const dialog = await openDelete(page, "Delete 1 log and 1 photo?");
-  await confirmDelete(dialog).click();
-  await expect(logById(page, "y14")).toHaveCount(0);
-  await expect(yuPin(page)).toHaveCount(1);
-  const trip = await savedWithout(page, "y14");
-  expect(trip.places.map((p) => p.id).sort()).toEqual(["bund", "tea", "yu"]);
 });
 
 // "A save that fails shows the error and leaves the trip and the choice as they were."

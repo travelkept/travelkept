@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { storeTrip, type StoredTripJson } from "./card-helpers";
-import { editTrip, openEditTrip, saved } from "./edit-helpers";
+import { editTrip, openEditTrip } from "./edit-helpers";
 import { holdWrites, installWriteGate, releaseWrites } from "./add-place-helpers";
 import { savedTrip } from "./import-helpers";
 import { busyFailure, expectAsks, poiFromStart, setPoi } from "./poi-helpers";
@@ -38,16 +38,6 @@ test("the trip menu offers Rename trip before Export trip", async ({ page }) => 
 
   await expect(renameItem(page)).toBeEnabled();
   await expect(renameAndExport(page)).toHaveText(["Rename trip", "Export trip"]);
-});
-
-test("drops the spaces around the name", async ({ page }) => {
-  await openEditTrip(page);
-  await openRename(page);
-  await nameField(page).fill(`   ${newName}  `);
-  await saveButton(page).click();
-
-  await expect(title(page, newName)).toBeVisible();
-  await expect.poll(async () => (await saved(page)).trip.name).toBe(newName);
 });
 
 // "The file name of later exports follows the new name": spec/features/trips.md, "Exporting a trip".

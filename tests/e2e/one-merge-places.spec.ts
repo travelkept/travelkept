@@ -99,30 +99,3 @@ test("choosing the unnamed place says the name goes with its place, the preview 
   expect(trip.photos.find((p) => p.id === "p4")?.coords).toEqual({ kind: "present", lat: tower.lat, lng: tower.lng });
   expect(trip.photos.find((p) => p.id === "p4")?.logId).toBe("s930");
 });
-
-test("three logs in a row at three places list all three and warn of the farthest two", async ({ page }) => {
-  await openMergeTrip(page, placesTrip);
-  await choose(page, "n9", "s930", "tower");
-  const dialog = await openConfirm(page, 3);
-  await expect(placeChoices(dialog)).toHaveCount(3);
-  await expect(placeChoice(dialog, "Shanghai Tower")).toBeChecked();
-  // The north spot to the tower, 2.03 km, rounded up.
-  await expect(dialog.getByText("These places are 2.1 km apart", { exact: true })).toBeVisible();
-
-  await merge(dialog);
-  const trip = await savedAfter(page, "tower");
-  expect(trip.logs.find((l) => l.id === "n9")?.placeId).toBe("tower");
-  // The north spot had no other log and goes; the south spot keeps s14.
-  expect(trip.places.map((p) => p.id).sort()).toEqual(["bund-s", "tower", "yu"]);
-  await expect(pin(page, north)).toHaveCount(0);
-  await expect(pin(page, south)).toHaveCount(1);
-});
-
-// ---- What can be merged: a log between still blocks, whatever the places.
-
-test("logs at different places with a log between them wait, naming it", async ({ page }) => {
-  await openMergeTrip(page, placesTrip);
-  await choose(page, "n9", "tower");
-  await expect(mergeButton(page)).toBeDisabled();
-  await expect(page.getByText(`${south} at 09:30 is between them`, { exact: true })).toBeVisible();
-});

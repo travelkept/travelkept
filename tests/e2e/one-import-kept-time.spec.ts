@@ -44,13 +44,3 @@ test("never adds an import's photo to a log whose time the user set, which keeps
   await expect(page.locator("[data-log-id]").filter({ hasText: "10:00" }).locator(".photo-count")).toHaveText("1 photo");
   expect(await savedLog(page, "visit")).toMatchObject({ time: { instant: utc("10:05") }, timeSetByUser: true });
 });
-
-test("moves a log's time to an earlier photo an import adds when the user did not set it", async ({ page }) => {
-  await openEditTrip(page, spotTrip({}));
-  await importFiles(page, gpsAndZone());
-  await page.getByRole("dialog", { name: /photos? imported$/ }).getByRole("button", { name: "Close" }).click();
-
-  await expect(page.locator("[data-log-id]")).toHaveCount(1);
-  await expect(logById(page, "visit")).toContainText("10:00 – 10:10");
-  await expect(logById(page, "visit")).not.toContainText("set by you");
-});

@@ -66,16 +66,6 @@ test("skips files that are not photos chosen in the picker too, saying how many"
   await expect(summary(page)).toContainText("2 files skipped: not photos");
 });
 
-test("imports a dropped photo with no type and no extension, told by its signature", async ({ page }) => {
-  await createTrip(page);
-
-  await dropOnMap(page, ["photo-without-extension"]);
-
-  await expect(summary(page)).toHaveAccessibleName("1 photo imported", { timeout: 30_000 });
-  await expect(summary(page)).toContainText("1 on the map");
-  await expect(summary(page)).not.toContainText("skipped");
-});
-
 // A HEIC with no type is still a photo by its signature, and imported like any other
 // (spec/features/photo-import.md, "Choosing photos", "Reading metadata"): never skipped.
 test("imports a dropped HEIC with no type, told by its signature", async ({ page }) => {

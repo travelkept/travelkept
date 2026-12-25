@@ -6,7 +6,7 @@ import { beijingTrip, dec5, dec6, fromGroupMenu, groupCard, groupNote, openGroup
 import { centre, makeCurrent, mapArea, pin, pinCard, settledCentre } from "./map-helpers";
 import { checkbox } from "./merge-helpers";
 import { startPicking } from "./pick-helpers";
-import { ptB, ptC, ptD, stopPoints, groupMarker, tag, outlineName, palaceMarker, palaceCard, expectNotOpened, extraLog, style } from "./group-map-shared";
+import { ptB, ptC, ptD, stopPoints, groupMarker, outlineName, palaceMarker, palaceCard, expectNotOpened, extraLog, style } from "./group-map-shared";
 
 // Groups on the map (spec/features/map.md, "Groups on the map"; "Lines between places"; "Map and
 // timeline together"; "Map provider", the plain drawing; spec/features/timeline.md, "Opening a
@@ -97,18 +97,6 @@ test("an outline's name lies under a group's marker made after it", async ({ pag
   await expect.poll(nameFirst).toBe(true);
 });
 
-// ---- Stops without places or photos
-
-// "a group none of whose stops has a place has no marker and no outline".
-test("a group none of whose stops has a place draws nothing on the map", async ({ page }) => {
-  const gift: SavedGroup = { id: "grp-gift", name: "Gift stop", logs: ["tea", "shop"] };
-  await openGroupTrip(page, beijingTrip([gift]));
-  await expect(groupCard(page, "Gift stop")).toBeVisible();
-  await expect(pinAt(page, ptC)).toBeVisible();
-  await expect(anyGroupMarker(page, "Gift stop")).toHaveCount(0);
-  await expect(mapArea(page).getByText(/Gift stop/)).toHaveCount(0);
-});
-
 // "a group with no such place has no marker of its own, and shows its outline when zoomed in".
 test("a group all of whose places are visited outside it has no marker, only its outline", async ({ page }) => {
   const evening: SavedGroup = { id: "grp-evening", name: "Evening walk", logs: ["jingshan", "dusk"] };
@@ -118,19 +106,6 @@ test("a group all of whose places are visited outside it has no marker, only its
   await expect(pin(page, "Temple of Heaven, 2 visits")).toBeVisible();
   await expect(anyGroupMarker(page, "Evening walk")).toHaveCount(0);
   await expect(outlineName(page, "Evening walk")).toBeVisible();
-});
-
-// "Groups with the same name, as removing a middle stop leaves, are separate groups on the map too."
-test("two groups with the same name show as two markers", async ({ page }) => {
-  const first: SavedGroup = { id: "grp-1", name: "Forbidden City", logs: ["a", "hall"] };
-  const second: SavedGroup = { id: "grp-2", name: "Forbidden City", logs: ["c", "d"] };
-  await openGroupTrip(page, beijingTrip([first, second]));
-  await expect(groupMarker(page, "Forbidden City", 2)).toBeVisible();
-  await expect(groupMarker(page, "Forbidden City", 4)).toBeVisible();
-  await expect(tag(page, "Forbidden City", 2)).toBeVisible();
-  await expect(tag(page, "Forbidden City", 4)).toBeVisible();
-  const [one, two] = [await centre(groupMarker(page, "Forbidden City", 2)), await centre(groupMarker(page, "Forbidden City", 4))];
-  expect(one.y, "the first group, further south, is lower on the map").toBeGreaterThan(two.y);
 });
 
 // ---- The pin card

@@ -18,13 +18,13 @@ const jingan: Candidate = { name: "Jing'an Corner Café", tag: "amenity=cafe", d
 
 const changle: Candidate = { name: "Changle Road Station", tag: "railway=station", distanceMeters: 26, providerId: "osm:N2002" };
 
-export const at = (date: string, hhmm: string) => ({ instant: new Date(`${date}T${hhmm}:00+08:00`).toISOString().replace(".000Z", "Z"), zone: "+08:00", zoneSource: "metadata" });
+const at = (date: string, hhmm: string) => ({ instant: new Date(`${date}T${hhmm}:00+08:00`).toISOString().replace(".000Z", "Z"), zone: "+08:00", zoneSource: "metadata" });
 
-export const dec3 = "2026-12-03";
+const dec3 = "2026-12-03";
 
 const dec4 = "2026-12-04";
 
-export interface SavedPlace {
+interface SavedPlace {
   id: string;
   lat: number;
   lng: number;
@@ -43,12 +43,12 @@ export const alley: SavedPlace = { id: "alley", lat: 31.22362, lng: 121.44581, s
 
 let hashes = 0;
 
-export const photo = (id: string, logId: string, date: string, hhmm: string, where: SavedPlace) => {
+const photo = (id: string, logId: string, date: string, hhmm: string, where: SavedPlace) => {
   hashes += 1;
   return { id, logId, contentHash: String(hashes).padStart(12, "7").padEnd(64, "d"), time: at(date, hhmm), timeSource: "metadata", coords: { kind: "present", lat: where.lat, lng: where.lng } };
 };
 
-export const stamp = new Date("2026-12-05T01:00:00Z").toISOString();
+const stamp = new Date("2026-12-05T01:00:00Z").toISOString();
 
 /**
  * Shanghai walk, home zone Asia/Shanghai:
@@ -114,7 +114,7 @@ export const namePlaces = (page: Page) => page.getByRole("heading", { name: /^Na
 
 export const placeRows = (page: Page) => namePlaces(page).getByRole("listitem");
 
-export const rowAt = (page: Page, hhmm: string) => placeRows(page).filter({ hasText: hhmm });
+const rowAt = (page: Page, hhmm: string) => placeRows(page).filter({ hasText: hhmm });
 
 export const laneRow = (page: Page) => rowAt(page, "14:20");
 
@@ -135,7 +135,7 @@ export async function expectAmapLink(link: Locator, place: { lat: number; lng: n
   await expectWebLink(link, amapHref(place));
 }
 
-export async function expectWebLink(link: Locator, href: string): Promise<void> {
+async function expectWebLink(link: Locator, href: string): Promise<void> {
   await expect(link).toBeVisible();
   await expect(link).toHaveAttribute("href", href);
   await expect(link).toHaveAttribute("target", "_blank");

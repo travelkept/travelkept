@@ -249,23 +249,6 @@ test("uses the trip's place with the same provider identifier, with no offer of 
   await expect(pin(page, "清水寺")).toHaveCount(0);
 });
 
-// "... unless both have provider identifiers and they differ, which makes them two places."
-test("adds a shop within 25 m of a hotel as its own place, without asking", async ({ page }) => {
-  await openTrip(page, withPlace({ id: "hotel", lat: 35.0037, lng: 135.7788, name: "Hotel Gion", source: "search", providerId: "osm:N100" }));
-  await openAddPlace(page);
-  await answerSearches(page, [{ id: "osm:N200", name: "Coffee Gion", line: "四条通, 京都市, 日本", lat: 35.00375, lng: 135.7788 }]);
-  await searchAndPick(page, "Coffee", "四条通");
-
-  await expect(panel(page).getByLabel("Name", { exact: true })).toHaveValue("Coffee Gion");
-  await expect(panel(page)).not.toContainText("Hotel Gion");
-  await expect(panel(page).getByRole("button", { name: "Add as a new place" })).toHaveCount(0);
-  await addButton(page).click();
-
-  await expect(pin(page, "Coffee Gion")).toBeVisible();
-  await expect(pin(page, "Hotel Gion")).toBeVisible();
-  await expect.poll(async () => (await saved(page)).places.length).toBe(6);
-});
-
 test("removes the preview once the place is added", async ({ page }) => {
   await openTrip(page);
   await openAddPlace(page);

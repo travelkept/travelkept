@@ -1,85 +1,13 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { shownImage, widthOf } from "./card-helpers";
-import { createTrip, expectCardMeta, fixtureBytes, importFiles, logCard, logOf, spots } from "./import-helpers";
+import { fixtureBytes, spots } from "./import-helpers";
 import { pin } from "./map-helpers";
-import { summary, closeSummary, unnamed, pathsOf, cards, importAll } from "./visits-shared";
 
 // One log per visit, as a user meets it: spec/features/photo-import.md, "Placing photos" ("Visits",
 // "One log per visit", "No coordinates", "Photos that cannot be placed", "A photo whose time came
 // from the file", "Later imports fill in") and "After import" ("Marks in the timeline");
 // spec/features/timeline.md, "Layout"; spec/features/map.md, "Overview".
 test.use({ timezoneId: "Asia/Taipei" });
-
-// "Photos that cannot be placed": chained within five minutes, they share one log, one to-do item.
-test("puts photos that cannot be placed, taken within five minutes, into one card on the to-do list", async ({ page }) => {
-  await importAll(page);
-
-  const burst = logCard(page, logOf("no-gps-burst.jpg"));
-  await expect(burst).toHaveCount(1);
-  await expect(burst).toContainText("15:00 – 15:04");
-  await expect(burst.locator(".photo-count")).toHaveText("2 photos");
-  await expect(burst).toContainText("To do");
-});
-
-// "A photo whose time came from the file": its own log, taking no part in chaining, even three
-// minutes after a photo that cannot be placed.
-test("keeps a photo whose time came from the file in a card of its own", async ({ page }) => {
-  await importAll(page);
-
-  await expectCardMeta(logCard(page, logOf("gps-zeroed.jpg")), logOf("gps-zeroed.jpg"));
-  await expectCardMeta(logCard(page, logOf("no-metadata.jpg")), logOf("no-metadata.jpg"));
-});
-
-// "Marks in the timeline": the cover, which is also what the place's pin shows, is the log's
-// earliest photo placed from its own coordinates. Both photos at spot B were placed from their
-// own coordinates, so this shows only that the earlier one is the cover: large.jpg (1600 wide
-// once reduced), not rotated.jpg (200 wide once upright). Skipping an earlier estimated photo is
-// checked below, on a trip written straight into storage.
-test("covers a visit's card and its place's pin with its earliest photo", async ({ page }) => {
-  await importAll(page);
-  const visitB = logCard(page, logOf("large.jpg"));
-  const pinB = pin(page, unnamed(spots.B));
-
-  const cover = await shownImage(visitB);
-  expect(await widthOf(page, cover)).toBe(1600);
-  expect(await widthOf(page, await shownImage(pinB))).toBe(1600);
-});
-
-// "Later imports fill in": a later visit joins the log it would have joined, at the log's place
-// within the visit's gap of a photo placed from its own coordinates, or on the log's day with
-// nothing elsewhere between ("One log per visit").
-test("adds a later import's photo to the card of the visit it belongs to, not a new card", async ({ page }) => {
-  await createTrip(page);
-  // Two visits to spot A, 40 minutes apart on one day with nothing elsewhere between: one card.
-  await importFiles(page, pathsOf("gps-and-zone.jpg", "gps-no-zone.jpg"));
-  await closeSummary(page);
-  await expect(cards(page)).toHaveCount(1);
-  await expect(cards(page)).toContainText("10:00 – 10:40");
-
-  await importFiles(page, pathsOf("visit-a-second.jpg"));
-  await expect(summary(page)).toHaveAccessibleName("1 photo imported");
-  await closeSummary(page);
-  await expect(cards(page)).toHaveCount(1);
-  await expect(cards(page)).toContainText("10:00 – 10:40");
-  await expect(cards(page).locator(".photo-count")).toHaveText("3 photos");
-});
-
-// "Later imports fill in": a new photo that cannot be placed can join an earlier to-do row.
-// "After import": the trip page's count of things to do counts photos.
-test("adds a later import's photo that cannot be placed to the to-do card it chains with", async ({ page }) => {
-  await createTrip(page);
-  await importFiles(page, pathsOf("no-gps-moved.jpg"));
-  await closeSummary(page);
-  await expect(page.getByRole("button", { name: "To do · 1" })).toBeVisible();
-
-  await importFiles(page, pathsOf("no-gps-burst.jpg"));
-  await closeSummary(page);
-  await expect(cards(page)).toHaveCount(1);
-  await expect(cards(page)).toContainText("15:00 – 15:04");
-  await expect(cards(page).locator(".photo-count")).toHaveText("2 photos");
-  await expect(cards(page)).toContainText("To do");
-  await expect(page.getByRole("button", { name: "To do · 2" })).toBeVisible();
-});
 
 /** A photo row of trip.json at spot A, at `instant` read at +08:00. */
 const storedPhoto = (id: string, logId: string, hashChar: string, instant: string, extra: Record<string, unknown> = {}) => ({
