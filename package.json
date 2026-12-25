@@ -14,7 +14,8 @@
     "fixtures": "node scripts/make-photo-fixtures.mjs",
     "map-fixtures": "node scripts/make-map-fixtures.mjs",
     "icons": "node scripts/make-icons.mjs",
-    "verify": "npm run typecheck && npm run lint && npm run boundaries && npm run unused && npm run test && npm run build && npm run e2e",
+    "checks": "npm run typecheck && npm run lint && npm run boundaries && npm run unused && npm run test && npm run build",
+    "verify": "npm run checks && npm run e2e",
     "prepare": "git config core.hooksPath .githooks",
     "e2e": "playwright test"
   },

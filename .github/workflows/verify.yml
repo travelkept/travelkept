@@ -9,8 +9,36 @@ on:
 permissions:
   contents: read
 
+# `npm run verify` is split across parallel jobs so a run takes minutes, not most of an hour. Every
+# step of it runs on every pull request; tests/ci-verify.test.ts fails if a step is left out here. A
+# push to main runs them again unless a pull request's run already passed on the very same code.
 jobs:
-  verify:
+  # On a push to main: did a pull request's verify run already pass on exactly this code (the same
+  # git tree)? Then main only builds and deploys. Any doubt means the full run (scripts/ci-reuse.ts).
+  reuse:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      reuse: ${{ steps.decide.outputs.reuse }}
+      artifact_id: ${{ steps.decide.outputs.artifact_id }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - id: decide
+        run: node scripts/ci-reuse.ts decide
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+  # Everything in `npm run verify` but the end-to-end tests at phone and desktop sizes: type check,
+  # lint, boundaries, unused code, unit tests, the build, then the end-to-end tests of the built app.
+  checks:
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.reuse != 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -20,26 +48,113 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - run: npm run verify
+      - run: npm run checks
+      # Its server builds the app again and serves dist/, so dist/ is the very build these tests drove.
+      - run: npm run e2e -- --project=built
       # Screenshots from the end-to-end tests are the evidence a reviewer looks at.
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: screenshots
+          name: screenshots-built
           path: test-results/
           if-no-files-found: ignore
-      # The very build the end-to-end tests served (their built server runs `npm run build`), handed
-      # to the deploy job. Only on main, and only where the repository turns hosting on with the
-      # PAGES variable, so a fork that does not host keeps a green main (spec/platform.md, "Hosting
-      # and keys").
+      # What this pull request's run tested: the merged code's tree names the artifact, which holds
+      # the served build's hash. A push of the same tree to main may then skip straight to the deploy.
+      - id: tested
+        if: github.event_name == 'pull_request'
+        run: |
+          mkdir -p tested
+          node scripts/ci-reuse.ts dist-hash dist > tested/dist-sha256
+          echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
+          echo "Tested tree $(git rev-parse 'HEAD^{tree}'), build $(cat tested/dist-sha256)." | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: github.event_name == 'pull_request'
+        with:
+          name: verified-tree-${{ steps.tested.outputs.tree }}
+          path: tested/
+      # The very build the end-to-end tests served, handed to the deploy job. Only on main, and only
+      # where the repository turns hosting on with the PAGES variable, so a fork that does not host
+      # keeps a green main (spec/platform.md, "Hosting and keys").
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.PAGES == 'true'
         with:
           path: dist/
 
+  # The end-to-end tests at phone and desktop sizes, a quarter in each job. A failing quarter lets
+  # the others finish, so one run shows every failure.
+  e2e:
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.reuse != 'true' }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e -- --project=phone --project=desktop --shard=${{ matrix.shard }}/4
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: screenshots-${{ matrix.shard }}
+          path: test-results/
+          if-no-files-found: ignore
+
+  # A push of code a pull request already verified: build it, and go on only if the build is the very
+  # one that pull request's end-to-end tests served.
+  build:
+    needs: reuse
+    if: needs.reuse.outputs.reuse == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: node scripts/ci-reuse.ts check-dist dist ${{ needs.reuse.outputs.artifact_id }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.PAGES == 'true'
+        with:
+          path: dist/
+
+  # One check under the name the single job had: it passes only when the checks and all four
+  # end-to-end jobs did, or, on main, when the build of already verified code did.
+  verify:
+    needs: [reuse, checks, e2e, build]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          if [ "$REUSE" = true ]; then
+            echo "Already verified code: build $BUILD."
+            test "$BUILD" = success
+          else
+            echo "Full run: checks $CHECKS, end-to-end $E2E."
+            test "$CHECKS" = success && test "$E2E" = success
+          fi
+        env:
+          REUSE: ${{ needs.reuse.outputs.reuse }}
+          BUILD: ${{ needs.build.result }}
+          CHECKS: ${{ needs.checks.result }}
+          E2E: ${{ needs.e2e.result }}
+
   deploy:
     needs: verify
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.PAGES == 'true'
+    if: ${{ !cancelled() && needs.verify.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.PAGES == 'true' }}
     runs-on: ubuntu-latest
     permissions:
       pages: write

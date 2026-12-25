@@ -1,9 +1,9 @@
 import { expect, test, type CDPSession } from "@playwright/test";
 import { logById } from "./card-helpers";
 import { groupCard } from "./group-helpers";
-import { apart } from "./map-helpers";
+import { apart, centre, settledCentre } from "./map-helpers";
 import {
-  drawAround, drawHint, expectDrawing, expectTicked, hint, keptLoop, loopAround, loopOnDay, openLassoTrip, places, quietSpot, site, siteRun, startChoosing, startDrawing, timelineRegion, viewDay,
+  drawAround, drawHint, expectDrawing, expectTicked, hint, keptLoop, loopAround, loopOnDay, openLassoTrip, placePin, places, quietSpot, site, siteRun, startChoosing, startDrawing, timelineRegion, viewDay,
   type LassoGroup, type Point,
 } from "./lasso-helpers";
 import { pinch, swipe } from "./touch-helpers";
@@ -91,4 +91,18 @@ test("with a collapsed group's card in the middle a loop takes that group's day"
   await startDrawing(page);
   await drawAround(page, [places.hotel, places.beihai]);
   await expectTicked(page, ["h3", "beihai"]);
+});
+
+// The map keeps its places clear of the bar while choosing, but pressing "Draw" changes that bar
+// and must not move the map under the loop about to be drawn (spec/features/map.md, "Map and
+// timeline together").
+test("pressing Draw leaves the map where it is", async ({ page }) => {
+  await openLassoTrip(page);
+  await startChoosing(page);
+  const gate = placePin(page, places.gate);
+  const before = await settledCentre(gate);
+  await startDrawing(page);
+  await page.waitForTimeout(800);
+  const after = await centre(gate);
+  expect(Math.hypot(after.x - before.x, after.y - before.y), "the map did not move").toBeLessThan(2);
 });
