@@ -1,5 +1,6 @@
 import { useId, useMemo, useRef, useState } from "react";
 import type { Zone } from "../domain";
+import { unopenedWords, type Unopened } from "./address";
 import { ErrorNotice, type ErrorReport } from "./ErrorNotice";
 import { InstallNote, useInstallHint } from "./Install";
 
@@ -11,14 +12,16 @@ import { InstallNote, useInstallHint } from "./Install";
  * is installed, how to install it shows between that error and the form (spec/platform.md, "Installing").
  * Opened from the trip list, `onBack` is the way back to it.
  */
-export function NewTrip({ deviceZone, error, missing, onCreate, onImport, onBack }: {
+export function NewTrip({ deviceZone, error, unopened, onCreate, onImport, onBack, onRecentlyDeleted }: {
   deviceZone: Zone;
   error: ErrorReport | undefined;
-  /** The address named a trip this device does not hold. */
-  missing: boolean;
+  /** The address named a trip that could not be opened. */
+  unopened: Unopened | undefined;
   onCreate: (name: string, homeZone: Zone) => Promise<void>;
   onImport: (zip: File) => Promise<void>;
   onBack?: (() => void) | undefined;
+  /** Given while Recently deleted holds a trip, so the last one deleted can still be restored. */
+  onRecentlyDeleted?: (() => void) | undefined;
 }) {
   const [name, setName] = useState("");
   const initialZone = deviceZone.kind === "iana" ? deviceZone.name : "UTC";
@@ -45,7 +48,7 @@ export function NewTrip({ deviceZone, error, missing, onCreate, onImport, onBack
     <main className="new-trip">
       {onBack && <button type="button" className="back-to-list" onClick={onBack}>Back to trips</button>}
       {error && <ErrorNotice report={error} />}
-      {missing && <p className="list-notice" role="status">That trip isn't on this device</p>}
+      {unopened && <p className="list-notice" role="status">{unopenedWords[unopened]}</p>}
       {installHint && <InstallNote hint={installHint} />}
       <form
         className="new-trip-form"
@@ -92,6 +95,7 @@ export function NewTrip({ deviceZone, error, missing, onCreate, onImport, onBack
             void onImport(file).finally(() => { setBusy(false); });
           }}
         />
+        {onRecentlyDeleted && <button type="button" className="bin-row" disabled={busy} onClick={onRecentlyDeleted}>Recently deleted</button>}
       </form>
     </main>
   );

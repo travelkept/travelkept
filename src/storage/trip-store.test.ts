@@ -191,9 +191,10 @@ function recorded(failRemove?: string): { folder: Folder; ops: string[] } {
   };
 }
 
-// spec/features/trips.md, "Deleting a trip"; spec/trip-format.md, "Where the folders live":
-// "Deleting a trip removes its trip.json first, then its folder."
-describe("TripStore.delete", () => {
+// spec/features/trips.md, "Deleting a trip" (Delete now, and the removal after 30 days);
+// spec/trip-format.md, "Deleting": removing a trip for good removes its trip.json first, then its
+// folder. Moving a trip to Recently deleted is in src/storage/recently-deleted.test.ts.
+describe("TripStore.removeForGood", () => {
   const otherId = "trip-2" as TripId;
   const otherPhoto: Photo = { ...photo, id: "photo-9" as PhotoId, tripId: otherId };
   const other = { trip: { id: otherId, name: "Japan again", homeZone: { kind: "iana", name: "Asia/Tokyo" } } as const, places: [], logs: [{ ...contents.logs[0], tripId: otherId } as Log], photos: [otherPhoto] };
@@ -204,7 +205,7 @@ describe("TripStore.delete", () => {
     await store.save({ contents, unknown: new Map() }, undefined);
     await store.savePhoto(photo, new Blob(["jpeg"]));
 
-    await store.delete(tripId);
+    await store.removeForGood(tripId);
 
     expect(await folder.list("")).toEqual([]);
     expect(await store.list()).toEqual([]);
@@ -221,7 +222,7 @@ describe("TripStore.delete", () => {
     await store.savePhoto(otherPhoto, new Blob(["jpeg"]));
     const before = Object.fromEntries(Object.entries(await filesOf(folder)).filter(([path]) => path.startsWith("trip-2/")));
 
-    await store.delete(tripId);
+    await store.removeForGood(tripId);
 
     expect(await filesOf(folder)).toEqual(before);
     expect(await (await store.photo(otherPhoto))?.text()).toBe("jpeg");
@@ -234,7 +235,7 @@ describe("TripStore.delete", () => {
     await store.savePhoto(photo, new Blob(["jpeg"]));
     ops.length = 0;
 
-    await store.delete(tripId);
+    await store.removeForGood(tripId);
 
     // The kept location history goes before them (src/storage/kept-history.test.ts).
     const removes = ops.filter((op) => op.startsWith("remove ") && !op.startsWith("remove .history/"));
@@ -251,7 +252,7 @@ describe("TripStore.delete", () => {
     await store.save({ contents, unknown: new Map() }, undefined);
     await store.savePhoto(photo, new Blob(["jpeg"]));
 
-    await expect(store.delete(tripId)).rejects.toThrow("The folder could not be removed (test)");
+    await expect(store.removeForGood(tripId)).rejects.toThrow("The folder could not be removed (test)");
 
     expect(await store.list()).toEqual([]);
     expect(await store.load(tripId)).toBeUndefined();
@@ -263,7 +264,7 @@ describe("TripStore.delete", () => {
     await folder.write("broken/trip.json", new Blob(["{ half a file"]));
     await folder.write("broken/photos/x.jpg", new Blob(["jpeg"]));
 
-    await new TripStore(folder).delete("broken" as TripId);
+    await new TripStore(folder).removeForGood("broken" as TripId);
 
     expect(await folder.list("")).toEqual([]);
   });

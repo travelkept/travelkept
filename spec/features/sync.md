@@ -166,31 +166,36 @@ is built.
 ## Deleting a trip
 
 Deleting a trip deletes it everywhere: on this device, on the user's other devices at their next
-sync, and in Drive, originals included. It is not gone at once.
+sync, and in Drive. It is not gone at once.
 
 - **Recently deleted.** A deleted trip first goes to "Recently deleted", a list reached from the
   trip list. It stays there for 30 days, synced, so it shows in Recently deleted on every device.
-  Restoring it brings it back on every device with its photos and originals, as it was.
+  Restoring it brings it back on every device with its photos, as it was.
 - **After 30 days** the trip is removed from Drive and from every device. With no server, the
   removal is done by the app: the first signed-in device to sync after the 30 days removes it
   from Drive, and a device that was offline throughout removes its copy at its next sync.
 - **"Delete now"** in Recently deleted removes a trip at once, from this device and Drive, after
   a confirm; other devices remove it at their next sync.
-- **The confirm** for Delete trip says the trip is deleted from all the user's devices and their
-  Google Drive, including originals, and can be restored from Recently deleted for 30 days
-  ([trips.md](trips.md), "Deleting a trip").
+- **The confirms** on a device that has synced to an account: Delete trip says the trip is
+  deleted from all the user's devices and their Google Drive and can be restored from Recently
+  deleted for 30 days; Delete now says "It is removed for good from this device and your Google
+  Drive. Your other devices remove it at their next sync. This cannot be undone." What matters
+  is that the device has synced, not only that it is signed in. On a device that never has, they
+  speak of this device alone ([trips.md](trips.md), "Deleting a trip").
+- **Until sync is built**, Delete trip and Delete now say the trip is removed from this device
+  only, on every device.
 - **Never signed in.** Recently deleted works the same on the device alone: 30 days, restore,
   Delete now.
 - **Signed out after syncing.** A trip deleted on a device that synced before and is now signed
   out is deleted from Drive and the other devices when that device next signs in to the same
-  account, as if it had been deleted then. The confirm still says it is deleted from all the
-  user's devices and their Google Drive.
+  account, as if it had been deleted then. The confirms still speak of all the user's devices
+  and their Google Drive.
 - **Originals kept in a local folder** the user chose ([photo-import.md](photo-import.md),
   "Keeping originals"): whether they are deleted too is open
   ([open-questions.md](../open-questions.md), "A deleted trip meeting its own copy").
 - **A deleted trip stays deleted.** Drive keeps a record that the trip was deleted and when, so a
   device that still holds it, or an old export imported later, does not bring it back through
-  sync. Restoring removes the record. What an imported archive of a deleted trip does is open
+  sync. Restoring records when it was restored, so a later sync brings it back everywhere. What an imported archive of a deleted trip does is open
   ([open-questions.md](../open-questions.md), "A deleted trip meeting its own copy").
 - **Edits after a delete.** An edit made on another device to a trip deleted elsewhere does not
   bring it back: the delete wins. The edit is kept in the trip in Recently deleted, so restoring

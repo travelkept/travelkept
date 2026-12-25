@@ -1,0 +1,116 @@
+import { useState } from "react";
+import { daysLeft, type TripId } from "../domain";
+import type { DeletedTrip, TripStore } from "../storage";
+import { ErrorDetails, errorReport, type ErrorReport } from "./ErrorNotice";
+import { formatTripSpan, plural } from "./format";
+import { refusalReport } from "./refusal";
+import { DeleteForGoodDialog } from "./TripDialogs";
+import { useCovers } from "./use-covers";
+
+/** Trips whose time of deletion cannot be read have none to order by, so they come last. */
+const deletedAt = (t: DeletedTrip) => ("error" in t.deleted ? -Infinity : t.deleted.deletedAt);
+
+/**
+ * Recently deleted (spec/features/trips.md, "Deleting a trip"): the deleted trips, most recently
+ * deleted first, each to restore or to remove for good.
+ */
+export function RecentlyDeleted({ trips, store, busyTrip, onRestore, onDeleteNow, onBack, onError }: {
+  trips: DeletedTrip[];
+  store: TripStore;
+  busyTrip: (id: TripId) => boolean;
+  /** Both report their own failures. */
+  onRestore: (id: TripId) => Promise<void>;
+  onDeleteNow: (id: TripId) => Promise<void>;
+  onBack: () => void;
+  onError: (report: ErrorReport) => void;
+}) {
+  // The trip the confirm is for, its name absent for a trip that cannot be read.
+  const [asking, setAsking] = useState<{ id: TripId; name: string | undefined } | undefined>();
+  const covers = useCovers(trips, store, onError);
+  const ordered = [...trips].sort((a, b) => deletedAt(b) - deletedAt(a) || (a.id < b.id ? -1 : 1));
+
+  return (
+    <main className="trip-list">
+      <button type="button" className="back-to-list" onClick={onBack}>Back to trips</button>
+      <h1 className="bin-heading">Recently deleted</h1>
+      <ul className="trip-rows">
+        {ordered.map((t) => (
+          <Entry
+            key={t.id}
+            trip={t}
+            cover={covers[t.id]}
+            busy={busyTrip(t.id)}
+            onRestore={() => { void onRestore(t.id); }}
+            onDeleteNow={() => { setAsking({ id: t.id, name: "summary" in t ? t.summary.name : undefined }); }}
+          />
+        ))}
+      </ul>
+      {asking && (
+        <DeleteForGoodDialog
+          name={asking.name}
+          busy={busyTrip(asking.id)}
+          onCancel={() => { setAsking(undefined); }}
+          onDelete={() => { void onDeleteNow(asking.id).then(() => { setAsking(undefined); }); }}
+        />
+      )}
+    </main>
+  );
+}
+
+function Entry({ trip, cover, busy, onRestore, onDeleteNow }: {
+  trip: DeletedTrip;
+  cover: string | undefined;
+  busy: boolean;
+  onRestore: () => void;
+  onDeleteNow: () => void;
+}) {
+  const unread = "error" in trip ? refusalReport(`Trip "${trip.id}"`, `Trip "${trip.id}"`, trip.error) : undefined;
+  const summary = "summary" in trip ? trip.summary : undefined;
+  const { deleted } = trip;
+  // A file from a newer version is never rewritten, so there is no restoring from it.
+  const newer = "error" in deleted && deleted.error.reason === "newer-version";
+
+  return (
+    <li className={unread ? "trip-row binned unread" : "trip-row binned"}>
+      {cover ? <img className="trip-cover" src={cover} alt="" /> : <span className="trip-cover" aria-hidden="true" />}
+      <div className="trip-row-text">
+        {summary ? (
+          <>
+            <span className="trip-row-name">{summary.name}</span>
+            <span className="trip-row-meta">{summary.firstDay !== undefined && summary.lastDay !== undefined ? formatTripSpan(summary.firstDay, summary.lastDay) : "No logs yet"}</span>
+          </>
+        ) : (
+          <span className="trip-row-name">Couldn't read this trip</span>
+        )}
+        {unread && (
+          <>
+            <span className="trip-row-meta" role="alert">{unread.summary}</span>
+            <ErrorDetails report={unread} />
+          </>
+        )}
+        <When deleted={deleted} id={trip.id} />
+      </div>
+      <div className="bin-actions">
+        {!newer && <button type="button" className="secondary" disabled={busy} onClick={onRestore}>Restore</button>}
+        <button type="button" className="secondary" disabled={busy} onClick={onDeleteNow}>Delete now</button>
+      </div>
+    </li>
+  );
+}
+
+/** How long the trip has left, or why that cannot be said. */
+function When({ deleted, id }: { deleted: DeletedTrip["deleted"]; id: TripId }) {
+  if (!("error" in deleted)) {
+    const left = daysLeft(deleted, Date.now());
+    return <span className="trip-row-meta">{`${String(left)} ${plural(left, "day", "days")} left`}</span>;
+  }
+  const failed = `Couldn't read when trip "${id}" was deleted`;
+  const newer = deleted.error.reason === "newer-version";
+  const report = newer ? refusalReport(`Trip "${id}"`, failed, deleted.error, "restore") : errorReport(failed, deleted.error.detail);
+  return (
+    <>
+      <span className="trip-row-meta">{newer ? report.summary : "Can't tell when it was deleted"}</span>
+      <ErrorDetails report={report} />
+    </>
+  );
+}

@@ -140,7 +140,7 @@ test("the delete confirm of a trip with none kept does not mention it", async ({
   await page.getByRole("button", { name: "Delete trip" }).click();
   const confirm = page.getByRole("dialog");
   await expect(confirm).toBeVisible();
-  await expect(confirm).toContainText(/photos/i);
+  await expect(confirm).toContainText("It moves to Recently deleted on this device, where you can restore it for 30 days.");
   await expect(confirm).not.toContainText("location history");
 });
 
@@ -153,7 +153,7 @@ test("deleting from the row of a trip with none kept does not mention it", async
 
   const confirm = page.getByRole("dialog");
   await expect(confirm).toBeVisible();
-  await expect(confirm).toContainText(/photos/i);
+  await expect(confirm).toContainText("It moves to Recently deleted on this device, where you can restore it for 30 days.");
   await expect(confirm).not.toContainText("location history");
 });
 

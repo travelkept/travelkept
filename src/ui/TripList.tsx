@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { orderTrips, type TripId } from "../domain";
 import type { ListedTrip, TripStore } from "../storage";
 import { AccountButton } from "./Account";
 import type { AccountSession } from "./account-session";
+import { unopenedWords, type Unopened } from "./address";
 import { ErrorDetails, ErrorNotice, errorReport, type ErrorReport } from "./ErrorNotice";
 import { exportFileName, formatTripSpan, plural } from "./format";
 import { InstallNote, useInstallHint } from "./Install";
@@ -10,6 +11,7 @@ import { Menu, MoreIcon } from "./Menu";
 import { downloadTrip, type SaveDownload } from "./open-trip";
 import { refusalReport } from "./refusal";
 import { DeleteTripDialog, RenameTripDialog } from "./TripDialogs";
+import { useCovers } from "./use-covers";
 
 /**
  * The trips on this device (spec/features/trips.md, "Several trips"), in the domain's order, with
@@ -18,12 +20,12 @@ import { DeleteTripDialog, RenameTripDialog } from "./TripDialogs";
  * trip without opening it. Above the list: an import's error, a notice for an address naming no trip here,
  * and until the app is installed, how to install it (spec/platform.md, "Installing").
  */
-export function TripList({ trips, store, importError, missing, busy, busyTrip, trackTrip, saveDownload, onOpen, onNew, onImport, onDelete, onRename, onError, account }: {
+export function TripList({ trips, store, importError, unopened, busy, busyTrip, trackTrip, saveDownload, onOpen, onNew, onImport, onDelete, onRename, onError, account, deletedCount, onRecentlyDeleted }: {
   trips: ListedTrip[];
   store: TripStore;
   importError: ErrorReport | undefined;
-  /** The address named a trip this device does not hold. */
-  missing: boolean;
+  /** The address named a trip that could not be opened. */
+  unopened: Unopened | undefined;
   /** A trip is being imported, so starting another, and the row menus, wait. */
   busy: boolean;
   /** The trip has work running, so it cannot be deleted yet (spec/features/trips.md, "Deleting a trip"). */
@@ -41,6 +43,9 @@ export function TripList({ trips, store, importError, missing, busy, busyTrip, t
   onError: (report: ErrorReport) => void;
   /** Absent where sign-in is not offered. */
   account: AccountSession | undefined;
+  /** How many trips Recently deleted holds. */
+  deletedCount: number;
+  onRecentlyDeleted: () => void;
 }) {
   const installHint = useInstallHint();
   const picker = useRef<HTMLInputElement>(null);
@@ -73,7 +78,7 @@ export function TripList({ trips, store, importError, missing, busy, busyTrip, t
   return (
     <main className="trip-list">
       {importError && <ErrorNotice report={importError} />}
-      {missing && <p className="list-notice" role="status">That trip isn't on this device</p>}
+      {unopened && <p className="list-notice" role="status">{unopenedWords[unopened]}</p>}
       {installHint && <InstallNote hint={installHint} />}
       <header className="trip-list-head">
         <h1>Trips</h1>
@@ -138,6 +143,7 @@ export function TripList({ trips, store, importError, missing, busy, busyTrip, t
           </li>
         ))}
       </ul>
+      {deletedCount > 0 && <button type="button" className="bin-row" onClick={onRecentlyDeleted}>{`Recently deleted · ${String(deletedCount)}`}</button>}
       {renaming !== undefined && (
         <RenameTripDialog
           name={renaming.name}
@@ -162,38 +168,4 @@ export function TripList({ trips, store, importError, missing, busy, busyTrip, t
       )}
     </main>
   );
-}
-
-/** Object URLs of each listed trip's cover, made while the list shows and revoked when it changes or goes. */
-function useCovers(trips: ListedTrip[], store: TripStore, onError: (report: ErrorReport) => void): Partial<Record<TripId, string>> {
-  const [covers, setCovers] = useState<Partial<Record<TripId, string>>>({});
-  // Held in a ref so a caller passing a new function each render does not reload every cover.
-  const report = useRef(onError);
-  report.current = onError;
-  useEffect(() => {
-    // An object, so the check after each await reads its current value.
-    const run = { live: true };
-    const made: string[] = [];
-    setCovers({});
-    void (async () => {
-      for (const t of trips) {
-        if (!("summary" in t) || t.summary.coverPhotoId === undefined) continue;
-        try {
-          const blob = await store.cover(t.id);
-          if (!run.live) return;
-          if (!blob) continue;
-          const url = URL.createObjectURL(blob);
-          made.push(url);
-          setCovers((c) => ({ ...c, [t.id]: url }));
-        } catch (e) {
-          if (run.live) report.current(errorReport(`Couldn't show the cover of "${t.summary.name}"`, e));
-        }
-      }
-    })();
-    return () => {
-      run.live = false;
-      for (const url of made) URL.revokeObjectURL(url);
-    };
-  }, [trips, store]);
-  return covers;
 }

@@ -14,6 +14,7 @@ One folder per trip:
   trip.json                              the trip, its places, logs and photo records
   photos/2026-10-22_13-21-19_3f9a1c2e04d7.jpg     the reduced copy of each photo
   originals/2026-10-22_13-21-19_3f9a1c2e04d7.jxl  the original, only in the exact original mode
+  deleted.json                           only for a trip that has been in Recently deleted
 ```
 
 - **A photo's files share one name**, differing only in extension, so the reduced copy and the
@@ -107,6 +108,30 @@ The fields follow [concepts.md](concepts.md); the code's types are the precise d
 - **Empty text is no text.** An empty name, title or description is not written, and reads as
   absent; so does a title of spaces only.
 
+## deleted.json
+
+When a trip was last deleted and last restored
+([trips.md](features/trips.md), "Deleting a trip"). It is beside `trip.json` rather than in it, so
+a delete is not an edit of the trip: deleting and restoring never touch `trip.json`, and a trip
+that cannot be read can be deleted all the same.
+
+| Field | Holds |
+|---|---|
+| `schemaVersion` | The version of this file, `1` |
+| `deletedAt` | When the trip was last deleted, an instant |
+| `restoredAt` | When it was last restored, an instant; absent if never |
+
+- **The trip is in Recently deleted** when `deletedAt` is not before `restoredAt`: at the same
+  time, the delete wins ([sync.md](features/sync.md), "Conflicts"). Two copies merge by taking
+  the later of each. A delete or restore is stamped after the one it undoes, even by a device
+  whose clock is behind.
+- **The 30 days** count from `deletedAt`; a `deletedAt` in the future shows 30 days left.
+- It is checked when read and follows "Changing the format": unknown fields are kept, and a
+  newer version is never rewritten, so such a trip can be removed but not restored or replaced.
+  One that fails the check, or is empty from a failed write, leaves the trip in Recently deleted
+  with no time to count from; Restore writes it anew.
+- It is left out of exports and ignored on import.
+
 ## Changing the format
 
 - **A field whose values can grow** (how a photo's place was estimated, why a log is on the to-do list)
@@ -175,11 +200,14 @@ The fields follow [concepts.md](concepts.md); the code's types are the precise d
     version ("trip.json", `changedAt`): what differs is changed now and what the archive lacks is
     recorded in `removed`, so the replace still holds after a sync. Where the device's version
     cannot be read, everything is changed now. A new trip and a kept copy keep the archive's times.
+    For a trip in Recently deleted, `restoredAt` is written after `trip.json`; a stop between the
+    two leaves the new trip whole, still in Recently deleted.
   - **Keeping both** writes the archive's trip under a new identifier and folder: only `trip.id`
     and the name change; everything else, unknown fields and photo files included, is kept.
-  - **Deleting** a trip removes its kept location history first, then its `trip.json`, then its
-    folder, so a delete that stops halfway leaves a folder that is not a trip, and never a kept
-    history for a trip that is gone. With Recently deleted
-    ([sync.md](features/sync.md), "Deleting a trip") this is what "Delete now" and the removal
-    after 30 days do; how a trip in Recently deleted and its deletion record are kept is open
+  - **Deleting** a trip first moves it to Recently deleted, which keeps its folder and its kept
+    location history as they are and writes only `deleted.json`. "Delete now" and the removal
+    after 30 days ([sync.md](features/sync.md), "Deleting a trip") remove it for good: its kept
+    location history first, then its `trip.json`, then its folder, so a removal that stops
+    halfway leaves a folder that is not a trip, and never a kept history for a trip that is gone.
+    What is recorded of a trip removed for good is open
     ([open-questions.md](open-questions.md), "A deleted trip meeting its own copy").

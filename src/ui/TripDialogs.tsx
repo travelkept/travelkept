@@ -52,7 +52,34 @@ export function DeleteTripDialog({ name, kept, busy, onExport, onDelete, onCance
         </>
       }
     >
-      <p className="summary-aside">{`Its photos are removed from this device${kept ? ", and the location history kept for it" : ""}. This cannot be undone.`}</p>
+      <p className="summary-aside">{`It moves to Recently deleted on this device, where you can restore it for 30 days.${kept ? " The location history kept for it goes too." : ""}`}</p>
+    </Dialog>
+  );
+}
+
+/**
+ * The confirm before "Delete now" in Recently deleted (spec/features/trips.md, "Deleting a trip").
+ * `name` is absent for a trip that cannot be read.
+ */
+export function DeleteForGoodDialog({ name, busy, onDelete, onCancel }: {
+  name: string | undefined;
+  /** The trip has work running. */
+  busy: boolean;
+  onDelete: () => void;
+  onCancel: () => void;
+}) {
+  return (
+    <Dialog
+      title={name === undefined ? "Delete this trip for good?" : `Delete ${name} for good?`}
+      onClose={onCancel}
+      actions={
+        <>
+          <button type="button" className="secondary" onClick={onCancel}>Cancel</button>
+          <button type="button" className="primary danger" disabled={busy} onClick={onDelete}>Delete now</button>
+        </>
+      }
+    >
+      <p className="summary-aside">It is removed for good from this device. This cannot be undone.</p>
     </Dialog>
   );
 }

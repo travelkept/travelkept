@@ -4,11 +4,11 @@ type Refused = { reason: string; detail: string };
 
 /**
  * Why a trip file was refused. One from a newer app says what to do (spec/trip-format.md,
- * "Changing the format").
+ * "Changing the format"). `toDo` is what updating lets the user do with it.
  */
-export function refusalReport(subject: string, failed: string, result: Refused): ErrorReport {
+export function refusalReport(subject: string, failed: string, result: Refused, toDo: "open" | "restore" = "open"): ErrorReport {
   if (result.reason !== "newer-version") return errorReport(failed, result.detail);
-  return errorReport(`${subject} was saved by a newer version of the app. To open it, update the app`, result.detail);
+  return errorReport(`${subject} was saved by a newer version of the app. To ${toDo} it, update the app`, result.detail);
 }
 
 /**

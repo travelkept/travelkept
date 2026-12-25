@@ -18,8 +18,8 @@ doc covers creating, choosing, renaming, deleting, exporting and importing trips
   a trip ([platform.md](../platform.md), "Installing"). Creating the first trip asks the browser
   to keep the app's storage.
 - Opened from the trip list, the form has a way back to the list. Creating opens the new trip.
-- When Recently deleted holds a trip, the form has a way to it, so the last trip deleted can
-  still be restored ("Deleting a trip").
+- When Recently deleted holds a trip, the form has a "Recently deleted" link, so the last trip
+  deleted can still be restored ("Deleting a trip").
 - On a device with no trip, the form also has a "Sign in with Google" link, so a user who syncs
   on another device restores their trips here instead of starting over
   ([sync.md](sync.md), "Signing in").
@@ -27,7 +27,8 @@ doc covers creating, choosing, renaming, deleting, exporting and importing trips
 ## Several trips
 
 A device holds any number of trips. With none, the app opens to the new-trip form. With one or
-more, it opens to the trip list.
+more, it opens to the trip list. A trip in Recently deleted ("Deleting a trip") does not count,
+so a device whose trips are all there has none.
 
 - **The list** has one row per trip: its cover (the first photo of its first log, or a plain
   tile), its name, the span of its logs ("20 – 24 Oct 2026", or "No logs yet") and its photo
@@ -59,6 +60,8 @@ more, it opens to the trip list.
   own. Deleting a trip replaces its entry with the list, so back never leads to a trip that is
   gone. An address naming a trip the device does not hold opens the list, or the new-trip form
   when there is no trip, with a notice that the trip is not on this device. An address naming a
+  trip in Recently deleted does the same with the notice "That trip is in Recently deleted";
+  the trip is not opened until it is restored. An address naming a
   trip that cannot be read opens the list, where its row says why, and the address loses the
   trip.
 - **A trip that cannot be read** (a broken `trip.json`, or one from a newer version) is a row
@@ -90,26 +93,51 @@ more, it opens to the trip list.
 
 ## Deleting a trip
 
-- **Delete trip** is in the trip menu and in the trip's row menu on the list. A confirm names
-  the trip and says it is deleted from all the user's devices and their Google Drive, including
-  originals, and can be restored for 30 days. It offers "Export first" (which exports and leaves
-  the confirm open), "Delete" and "Cancel". On a device that has never signed in, it says the
-  trip is deleted from this device and can be restored for 30 days. When a location history is
-  kept for the trip on this device, the confirm says it goes too ("the location history kept for
-  it", [location-history.md](location-history.md), "What is kept").
-- **Recently deleted** holds a deleted trip for 30 days, on every device once synced. From there
-  "Restore" brings the trip back as it was, originals included, and "Delete now" removes it at
-  once after a confirm. After 30 days it is removed for good
-  ([sync.md](sync.md), "Deleting a trip").
+- **Delete trip** is in the trip menu and in the trip's row menu on the list. A confirm asks
+  "Delete <name>?" and says "It moves to Recently deleted on this device, where you can restore
+  it for 30 days." When a location history is kept for the trip on this device, it adds "The
+  location history kept for it goes too." ([location-history.md](location-history.md), "What is
+  kept"). It offers "Export first" (which exports and leaves the confirm open), "Delete" and
+  "Cancel". A trip that cannot be read has no name to give, so the confirm asks "Delete this
+  trip?".
+- **Recently deleted** holds a deleted trip for 30 days, on every device once synced. The trip
+  list has a quiet "Recently deleted · N" row under it, only while it holds a trip, and the
+  new-trip form a link ("Creating a trip"). The screen has a way back to the list and one entry
+  per trip, most recently deleted first: the trip's cover in grey, its name, its span, "N days
+  left", "Restore" and "Delete now".
+- **Back** from the screen: opening it adds a history entry, as opening a trip from the list
+  does ("Several trips"), so the browser's back and "Back to trips" both return to the list, or
+  to the new-trip form it was opened from.
+- **Restore** brings the trip back to the list as it was, with no message.
+- **Delete now** removes the trip for good after a confirm, "Delete <name> for good?" ("Delete
+  this trip for good?" for one that cannot be read), "It is removed for good from this device.
+  This cannot be undone.", with "Cancel" and "Delete now". After 30 days a trip is removed for
+  good the next time the app lists trips ([sync.md](sync.md), "Deleting a trip").
+- When the screen empties it goes back to the list, or to the new-trip form when there is no
+  trip, replacing its history entry, so back never returns to an empty screen.
+- **Until sync is built**, Delete trip and Delete now say the trip is removed from this device
+  only, on every device, as above. What they say once a device has synced is in
+  [sync.md](sync.md), "Deleting a trip".
 - Delete is not offered while the trip has photos, an export or an import being processed, even
   when that work was started and the trip left and opened again: work belongs to the trip, not
   to the screen. A second photo import into a trip waits the same way, so two imports never
-  overwrite each other. Delete is itself work the update notice waits for
-  ([platform.md](../platform.md), "Working offline"), as is adding a place
+  overwrite each other. Delete, Restore and Delete now are themselves work the update notice
+  waits for ([platform.md](../platform.md), "Working offline"), as is adding a place
   ([map.md](map.md), "Adding a place").
 - After deleting, the list shows, or the new-trip form if no trip is left. Deleting from the list
   stays on the list, and adds no entry to the browser's history.
-- A trip that cannot be read can be deleted too, from its row.
+- A move, restore or Delete now that fails says so, with the error a click away ("Couldn't
+  delete the trip", "Couldn't restore the trip"), and leaves the trip where it was.
+- **A trip that cannot be read** can be deleted too, from its row, and goes to Recently deleted
+  like any other. Its entry there is the list's unreadable row, with the days left, "Restore" and
+  "Delete now".
+- **When the time of deletion cannot be read** ([trip-format.md](../trip-format.md),
+  "deleted.json"), the trip is in Recently deleted and is never removed by the 30 days. Its
+  entry comes after the others and says "Can't tell when it was deleted", with the error a click
+  away, "Restore" and "Delete now". One written by a newer version of the app shows no days and
+  no "Restore", says "…saved by a newer version of the app. To restore it, update the app", and
+  checks for a new version, as a newer version's row
+  does.
 
 ## Exporting a trip
 
@@ -134,12 +162,16 @@ more, it opens to the trip list.
   - **Replace**: after a confirm that the device's version is removed, the zip's version takes
     its place, keeping the identifier. It counts as an edit of the device's version
     ([trip-format.md](../trip-format.md), "Where the folders live"), so it holds after a sync.
+    Replacing a trip in Recently deleted, which the device holds like any other, restores it.
   - **Keep both**: the zip is imported as a new trip, with a new identifier and its name followed
-    by " (copy)", or " (copy 2)" and so on when that name is taken.
+    by " (copy)", or " (copy 2)" and so on when that name is taken, the names of trips in Recently
+    deleted included.
   - **Cancel**: nothing changes.
   - When the device's version was saved by a newer version of the app, Replace is not offered,
     since the app never rewrites a file it cannot read; the choice says why. When the device's
-    version is broken, Replace is offered and says that version cannot be read.
+    version is broken, Replace is offered and says that version cannot be read. A trip in
+    Recently deleted by a newer version of the app is not offered Replace either, since
+    restoring it would rewrite that file.
 - A folder that is not a trip is replaced without asking
   ([trip-format.md](../trip-format.md), "Where the folders live").
 - Replacing is work the update notice waits for, like importing. Replace is not offered while the
