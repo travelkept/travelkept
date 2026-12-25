@@ -39,7 +39,8 @@ describe("the commands the docs name", () => {
   });
 
   it("says in AGENTS.md that the full end-to-end suite is CI's and a pull request waits for it", () => {
-    const agents = readFileSync("AGENTS.md", "utf8");
+    // Read as one line, so how the paragraph is wrapped does not matter.
+    const agents = readFileSync("AGENTS.md", "utf8").replace(/\s+/g, " ");
     expect(agents).toContain("`npm run verify:local`");
     expect(agents).toMatch(/full end-to-end suite is CI's job/);
     expect(agents).toMatch(/reported ready only once CI's verify is green/);
