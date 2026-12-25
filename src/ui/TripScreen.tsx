@@ -380,6 +380,20 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
     holding.current = true;
     settle();
   }, [settle]);
+  // Waits for the row to be still. The row scrolls apart from the page's own work, so a busy page
+  // can run the timer before the event of a scroll already made: a row that has moved since is
+  // still moving, and is waited for again (the CI report, December 2026).
+  const waitStill = useCallback(() => {
+    const wait = () => {
+      const at = strip.current?.scrollLeft;
+      rowStill.current = window.setTimeout(() => {
+        if (strip.current?.scrollLeft === at) settle();
+        else wait();
+      }, ROW_STILL_MS);
+    };
+    window.clearTimeout(rowStill.current);
+    wait();
+  }, [settle]);
   useEffect(() => () => { window.clearTimeout(rowStill.current); }, []);
   // Where the row was when a card was last tapped. A scroll's event can arrive after a tap that
   // followed the scroll, and the row, not snapped to the tapped card, may have another in its
@@ -668,9 +682,8 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
     const tapped = strip.current?.scrollLeft === tappedAt.current;
     if (!tapped) tappedAt.current = undefined;
     if (!tapped && !holding.current && !isList) {
-      window.clearTimeout(rowStill.current);
       setRowMoving(true);
-      rowStill.current = window.setTimeout(settle, ROW_STILL_MS);
+      waitStill();
     }
     if (scrollFrame.current !== undefined) return;
     scrollFrame.current = requestAnimationFrame(() => {

@@ -205,6 +205,38 @@ test("the map stays still while the row is swept across many cards, then shows t
   await expectInView(page, `Stop ${id.slice(1)}`);
 });
 
+// The row scrolls apart from the page's own work. On a slow phone the page's work can hold up the
+// scroll's event past the time the row must be still, with the row moved on meanwhile: it is still
+// moving (the CI report, December 2026). The same sweep, on a page slowed eightfold.
+test("the map stays still while the row is swept on a slow phone", async ({ page }) => {
+  test.setTimeout(90_000);
+  await openLongTrip(page);
+  await expect(mapArea(page).locator(".maplibregl-canvas")).toBeVisible();
+  await zoomInAt(page, "Stop 0", 5);
+  expect(await inView(page, "Stop 30")).toBe(false);
+
+  await row(page).hover();
+  const stopRecording = await recordPath(pin(page, "Stop 0"));
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 8 });
+  await row(page).evaluate((r) => new Promise<void>((done) => {
+    let steps = 0;
+    const step = () => {
+      r.scrollLeft += 250;
+      if (++steps < 20) setTimeout(step, 50);
+      else done();
+    };
+    step();
+  }));
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+  const seen = await stopRecording();
+
+  expect(seen.length, "the map moved while the row was still scrolling").toBe(1);
+  const { id } = await nearestMiddle(page);
+  await expect(logById(page, id)).toHaveClass(/\bcurrent\b/);
+  await expectInView(page, `Stop ${id.slice(1)}`);
+});
+
 // The row does not snap to a tapped card, so the card in its middle may be another.
 test("a card tapped before a scroll's event has arrived stays current", async ({ page }) => {
   await openLongTrip(page);
