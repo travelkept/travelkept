@@ -40,7 +40,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { storeTrip, type StoredTripJson } from "./card-helpers";
 import { savedTrip } from "./import-helpers";
-import { mapArea } from "./map-helpers";
+import { mapArea, wheelNotch } from "./map-helpers";
 import { bar } from "./merge-helpers";
 import type { Candidate } from "./poi-helpers";
 
@@ -272,9 +272,10 @@ export const pinAt = (page: Page, p: { lat: number; lng: number }) => mapArea(pa
 export async function zoomToStops(page: Page, name = "Forbidden City"): Promise<void> {
   const marker = mapArea(page).getByRole("button", { name: new RegExp(`^${name}, \\d+ stops$`) });
   await expect(marker).toBeVisible();
+  const notch = await wheelNotch(page);
   for (let i = 0; i < 20 && (await marker.count()) > 0; i++) {
     await marker.hover();
-    await page.mouse.wheel(0, -300);
+    await page.mouse.wheel(0, -notch);
     await page.waitForTimeout(400);
   }
   await expect(marker).toHaveCount(0);

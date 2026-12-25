@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { logById, storeTrip, type StoredTripJson } from "./card-helpers";
 import { noPlace, onPhone, openTodo, todoHeading, utc } from "./edit-helpers";
-import { mapArea, pin } from "./map-helpers";
+import { mapArea, pin, untilStill } from "./map-helpers";
 import { placeRows } from "./poi-helpers";
 
 // Steps shared by both-todo-show-log.spec.ts and one-todo-show-log.spec.ts.
@@ -163,8 +163,8 @@ export async function expectShown(page: Page, logId: string, pinName: string | R
     else await expect(pinNamed(page, pinName)).toHaveAttribute("aria-current", "location");
     if (onPhone()) await expect.poll(() => offMiddle(page, card), { message: `${logId}'s card is the middle one` }).toBeLessThan(0.5);
     else await expect(card).toHaveAttribute("aria-current", "true");
-    // Long enough for the row's smooth scroll to end and any late scroll event to arrive.
-    if (pass === 0) await page.waitForTimeout(1500);
+    // Once the row's smooth scroll has ended, and long enough after for any late scroll event.
+    if (pass === 0) await untilStill(page);
   }
   await expect(sheet(page)).toHaveCount(0);
   await expect.poll(() => card.evaluate((el) => el.contains(document.activeElement)), { message: "focus is on the log's card" }).toBe(true);

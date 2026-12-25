@@ -4,7 +4,7 @@ import { addButton, openAddPlace, panel } from "./add-place-helpers";
 import { logById } from "./card-helpers";
 import { openEdit, openTodo, saveButton, todoHeading } from "./edit-helpers";
 import { beijingTrip, dec5, hideStops, openGroupTrip, palaceGroup, pinAt, ptA, savedGroupTrip, showStops, titles, type GroupTrip, type SavedGroup } from "./group-helpers";
-import { centre, dragMap, isPhone, makeCurrent, mapArea, pin, pinCard, settledCentre } from "./map-helpers";
+import { centre, dragMap, isPhone, makeCurrent, mapArea, pin, pinCard, settledCentre, wheelNotch } from "./map-helpers";
 import { shot } from "./merge-helpers";
 import { startPicking, tapAt } from "./pick-helpers";
 import { ptB, ptC, ptD, stopPoints, groupMarker, tag, outlineName, palaceMarker, palaceCard, openedGroup, expectNotOpened, extraLog, style } from "./group-map-shared";
@@ -43,12 +43,13 @@ async function bareNear(page: Page, p: { x: number; y: number }): Promise<{ x: n
  * aimed beside the group's marker while it shows, else beside its third stop's pin.
  */
 async function zoomNearGroup(page: Page, marker: Locator, direction: "in" | "out", enough: () => Promise<boolean>): Promise<void> {
+  const notch = await wheelNotch(page);
   for (let done = 0; !(await enough()); done++) {
     if (done >= 40) throw new Error(`zooming ${direction} never got there`);
     const target = (await marker.isVisible()) ? marker : pinAt(page, ptC);
     const aim = await bareNear(page, await centre(target));
     await page.mouse.move(aim.x, aim.y);
-    await page.mouse.wheel(0, direction === "in" ? -300 : 300);
+    await page.mouse.wheel(0, direction === "in" ? -notch : notch);
     await page.waitForTimeout(400);
   }
   await page.waitForTimeout(600);

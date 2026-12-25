@@ -6,7 +6,7 @@ import {
 } from "./edit-helpers";
 import {
   apart, bareMapPoint, centre, dragMap, inView, isPhone, kyotoDay, makeCurrent, mapArea, openStoredTrip, pierTwice, pin, pinCard, settledCentre, tapMap, zoomInAt,
-  marketSixTimes, type StoredTrip,
+  marketSixTimes, type StoredTrip, untilStill,
 } from "./map-helpers";
 import { pinch, swipe } from "./touch-helpers";
 import { renameOnCard, tripHeading, openFromList, expectList, openCard, log, kyotoThenTokyo } from "./pin-card-shared";
@@ -39,7 +39,8 @@ async function expectCardAtPin(page: Page, place: string, pinName = place): Prom
 }
 
 /** Long enough for a move of the map, a scroll of the timeline or a resize to have shown. */
-const settle = (page: Page) => page.waitForTimeout(1500);
+/** Once the map and the timeline have stopped moving, and a moment more for anything late. */
+const settle = (page: Page) => untilStill(page);
 const iso = (ms: number) => new Date(ms).toISOString().replace(".000Z", "Z");
 
 /** The place of the reported card: no name, so its card shows its coordinates and "Open in maps". */
