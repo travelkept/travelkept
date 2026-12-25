@@ -4,9 +4,9 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import type { GroupId, LogId, NameLanguage, PlaceId, TripId } from "./domain";
 import {
-  browserUpdates, canDrawMap, canWorkInBackground, deviceStorageTop, deviceZone, isOnline, keepStorage, noUpdates, onOnline, photoLocations, readyUpdates, saveDownload, watchInstallOffers,
+  browserUpdates, canDrawMap, canWorkInBackground, deviceStorageTop, deviceZone, howToSignIn, isOnline, keepStorage, noUpdates, onOnline, photoLocations, readyUpdates, saveDownload, watchInstallOffers,
 } from "./platform";
-import { fakePlaceSearch, fakePointsOfInterest, fakeReverseGeocoder, firstThenFallback, openFreeMap, overpass, photon, photonPointsOfInterest, photonReverse, photoWorkers, plainMap, rankedSearch, zoneAt } from "./providers";
+import { fakePlaceSearch, fakePointsOfInterest, fakeReverseGeocoder, fakeSignIn, firstThenFallback, googleSignIn, openFreeMap, overpass, photon, photonPointsOfInterest, photonReverse, photoWorkers, plainMap, rankedSearch, zoneAt, type SignIn } from "./providers";
 import { TripStore, deviceFolder } from "./storage";
 import { App, errorReport, type MapSetup, type Start } from "./ui";
 
@@ -58,6 +58,25 @@ const reverseGeocoder = e2e ? fakeReverseGeocoder(undefined, E2E_TIMEOUT_MS) : p
 const pointsOfInterest = e2e ? fakePointsOfInterest(E2E_TIMEOUT_MS, E2E_TIMEOUT_MS) : firstThenFallback(photonPointsOfInterest(), overpass());
 if (e2e) Object.assign(window, { placeSearch: searchService, reverseGeocoder, pointsOfInterest });
 
+// Google sign-in (spec/features/sync.md, "Signing in"), where the platform and this copy's client
+// allow it. The development server is always the fake, whatever the client, since Google accepts
+// the project's client only from the hosted copy's address (spec/platform.md, "Hosting and keys").
+// The fake is on the window, where the end-to-end tests, or a developer in the console
+// (signIn.next({ kind: "granted", email: "you@example.com" })), say what Google answers.
+// In development, "/?no-sign-in" behaves as a copy that names no client.
+const clientId = __SIGN_IN_CLIENT_ID__;
+function chooseSignIn(): SignIn | undefined {
+  if (howToSignIn() === "none") return undefined;
+  if (import.meta.env.DEV && new URLSearchParams(location.search).has("no-sign-in")) return undefined;
+  if (import.meta.env.DEV) {
+    const fake = fakeSignIn();
+    Object.assign(window, { signIn: fake });
+    return fake;
+  }
+  return clientId ? googleSignIn(clientId) : undefined;
+}
+const signIn = chooseSignIn();
+
 // Photos are read and their copies written in background workers, so a large import keeps the
 // screen responding (spec/platform.md, "Work in the background"). A browser without them has the
 // page do it, saying nothing.
@@ -98,6 +117,7 @@ async function load(): Promise<Start> {
       onOnline,
       zoneAt,
       keepData: keepStorage,
+      signIn,
     },
     // A trip that cannot be read is listed as such, so one broken file never stops the others.
     trips: await store.list(),

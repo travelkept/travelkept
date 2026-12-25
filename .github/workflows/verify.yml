@@ -9,6 +9,11 @@ on:
 permissions:
   contents: read
 
+# The Google sign-in client a fork names (spec/platform.md, "Hosting and keys"), a variable and not a
+# secret. Set for every job, so each build bakes in the same one and a reused build still matches.
+env:
+  GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
+
 # `npm run verify` is split across parallel jobs so a run takes minutes, not most of an hour. Every
 # step of it runs on every pull request; tests/ci-verify.test.ts fails if a step is left out here. A
 # push to main runs them again unless a pull request's run already passed on the very same code.

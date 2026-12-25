@@ -9,3 +9,4 @@ export { photoWorkers, type WorkerLike } from "./photo-workers";
 export { readLocationHistory } from "./location-history";
 export { heicExif } from "./heic";
 export { firstThenFallback, photonPointsOfInterest } from "./photon-poi";
+export { fakeSignIn, googleSignIn, SIGN_IN_SCOPES, type FakeSignIn, type GoogleAccountsLike, type SignIn, type SignInAnswer, type TokenResponseLike } from "./sign-in";

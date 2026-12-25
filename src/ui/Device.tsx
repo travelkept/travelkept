@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { TripId, Zone } from "../domain";
+import type { SignIn } from "../providers";
 import type { ListedTrip, ReadArchive } from "../storage";
+import { useAccount } from "./account-session";
 import { tripInAddress, withTrip } from "./address";
 import { errorReport, type ErrorReport } from "./ErrorNotice";
 import { unwindLayers } from "./history-layers";
@@ -17,6 +19,8 @@ export interface DeviceServices extends TripServices {
   deviceZone: Zone;
   /** Asks the browser to keep the app's storage, unless it already does (spec/platform.md, "Installing"). */
   keepData: () => Promise<void>;
+  /** Google sign-in, absent where this copy or platform offers none. */
+  signIn?: SignIn | undefined;
 }
 
 /**
@@ -60,6 +64,7 @@ export function Device({ services, initialTrips, checkForUpdate, onError, track 
   track: Track;
 }) {
   const { store } = services;
+  const account = useAccount(services.signIn, onError);
   const [trips, setTrips] = useState(initialTrips);
   // The latest list, for the history listener, which outlives the render that added it.
   const tripsRef = useRef(trips);
@@ -376,6 +381,7 @@ export function Device({ services, initialTrips, checkForUpdate, onError, track 
               onDelete={deleteTrip}
               onRename={renameTrip}
               onError={onError}
+              account={account}
             />
           )}
           {choiceDialog}
