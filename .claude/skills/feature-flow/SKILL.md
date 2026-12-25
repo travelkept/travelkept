@@ -60,7 +60,7 @@ cannot happen. Gaps go back through step 2 and 3.
 
 Look at the end-to-end screenshots of every changed screen at phone and desktop sizes, beside
 the prototype if there was one. Fix what looks wrong, with a check that would have caught it. Run
-`npm run verify:local` again.
+`npm run verify:local` and those end-to-end specs again.
 
 Then commit and open the pull request. When the change comes from `/pm`, the PM decides this
 without asking; otherwise **stop and ask the user** first.
