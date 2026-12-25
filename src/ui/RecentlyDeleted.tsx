@@ -25,8 +25,13 @@ export function RecentlyDeleted({ trips, store, busyTrip, onRestore, onDeleteNow
   onError: (report: ErrorReport) => void;
 }) {
   // The trip the confirm is for, its name absent for a trip that cannot be read.
-  const [asking, setAsking] = useState<{ id: TripId; name: string | undefined } | undefined>();
+  const [asking, setAsking] = useState<{ id: TripId; name: string | undefined; kept: boolean } | undefined>();
   const covers = useCovers(trips, store, onError);
+  // The confirm says whether a location history goes with the trip, so that is asked first. A
+  // file that cannot be read is still one that goes.
+  const askDeleteNow = (id: TripId, name: string | undefined) => {
+    void store.keptHistory(id).then((kept) => { setAsking({ id, name, kept: kept !== undefined }); });
+  };
   const ordered = [...trips].sort((a, b) => deletedAt(b) - deletedAt(a) || (a.id < b.id ? -1 : 1));
 
   return (
@@ -41,13 +46,14 @@ export function RecentlyDeleted({ trips, store, busyTrip, onRestore, onDeleteNow
             cover={covers[t.id]}
             busy={busyTrip(t.id)}
             onRestore={() => { void onRestore(t.id); }}
-            onDeleteNow={() => { setAsking({ id: t.id, name: "summary" in t ? t.summary.name : undefined }); }}
+            onDeleteNow={() => { askDeleteNow(t.id, "summary" in t ? t.summary.name : undefined); }}
           />
         ))}
       </ul>
       {asking && (
         <DeleteForGoodDialog
           name={asking.name}
+          kept={asking.kept}
           busy={busyTrip(asking.id)}
           onCancel={() => { setAsking(undefined); }}
           onDelete={() => { void onDeleteNow(asking.id).then(() => { setAsking(undefined); }); }}

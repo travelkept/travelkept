@@ -1,9 +1,10 @@
 import { expect, test } from "@playwright/test";
 import { shownImage } from "./card-helpers";
 import { storedTripIds } from "./import-helpers";
-import { askToBinFromRow, askToDeleteNow, binEntries, binEntry, binHeading, binLink, binnedNotice, binRow, deletedFile, failBinWrites, forGoodWords, hoursAgo, installBinWriteControl, keptFile, moveWords, newTripHeading, now, openBin, pressButton, unnamedAsk, unnamedForGood } from "./recently-deleted-shared";
+import { askToBinFromRow, askToDeleteNow, binEntries, binEntry, binHeading, binLink, binnedNotice, binRow, deletedFile, failBinWrites, forGoodWords, historyWords, hoursAgo, installBinWriteControl, keptFile, moveWords, newTripHeading, now, openBin, pressButton, unnamedAsk, unnamedForGood } from "./recently-deleted-shared";
 import { askToDelete, backToTrips, broken, choice, filesUnder, four, importFromList, installStorageGate, holdStorage, kyoto, kyotoLater, listHeading, lisbon, openFromList, releaseStorage, row, rows, seed, storedJson, taipei, tripHeading, unreadText, writeZip } from "./trip-list-shared";
 import { expectReloadHeld, reloadButton } from "./update-shared";
+import { refuseRemoves } from "./kept-history-shared";
 
 // Recently deleted on the device, what it does: spec/features/trips.md, "Deleting a trip" (moving
 // a trip there, restoring it, Delete now, the removal after 30 days, the screen going back when it
@@ -325,6 +326,44 @@ test("Delete now of the last trip on the device goes back to the new-trip form, 
   await expect(newTripHeading(page)).toBeVisible();
   await expect(binLink(page)).toHaveCount(0);
   expect(await storedTripIds(page)).toEqual([]);
+});
+
+// "A ... Delete now that fails says so ('Couldn't delete the trip') ... so does a Delete now that
+// fails before removing anything" leave the trip where it was.
+test("a Delete now that fails before removing anything says so and leaves the trip in Recently deleted", async ({ page }) => {
+  await refuseRemoves(page);
+  await seed(page, { kyoto, lisbon }, { "kyoto/deleted.json": deletedFile(hoursAgo(2)), ...keptFile("kyoto") });
+  await openBin(page);
+  await page.evaluate(() => Object.assign(window, { failRemoves: true }));
+
+  await pressButton(await askToDeleteNow(binEntry(page, "Kyoto weekend")), "Delete now");
+
+  await expect(page.getByRole("alert")).toContainText("Couldn't delete the trip");
+  await expect(binEntry(page, "Kyoto weekend")).toBeVisible();
+  await page.evaluate(() => Object.assign(window, { failRemoves: false }));
+  await page.reload();
+  await expect(row(page, "Kyoto weekend")).toHaveCount(0);
+  await expect(binRow(page, 1)).toBeVisible();
+  expect((await storedTripIds(page)).sort()).toEqual(["kyoto", "lisbon"]);
+  expect(Object.keys(await keptHistories(page))).toEqual([keptPath]);
+  await openBin(page);
+  await expect(binEntry(page, "Kyoto weekend")).toContainText("30 days left");
+});
+
+// location-history.md, "A kept part that cannot be read" is an error, never taken as nothing kept:
+// Delete now still says it goes, and Delete trip, which keeps it, still does not.
+test("Delete now's confirm says the kept location history goes too when its file cannot be read", async ({ page }) => {
+  await seed(page, { kyoto, lisbon }, { [keptPath]: "{ half a file" });
+  await openFromList(page, "Kyoto weekend");
+  const confirm = await askToDelete(page);
+  await expect(confirm).not.toContainText(historyWords);
+  await pressButton(confirm, "Delete");
+  await openBin(page);
+
+  const forGood = await askToDeleteNow(binEntry(page, "Kyoto weekend"));
+
+  await expect(forGood).toContainText(forGoodWords);
+  await expect(forGood).toContainText(historyWords);
 });
 
 test("disables Reload while a trip is being removed for good", async ({ page }) => {

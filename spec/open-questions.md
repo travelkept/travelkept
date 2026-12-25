@@ -215,7 +215,7 @@ When an item is settled, remove it from here and record the outcome in that spec
   picked arbitrarily, and what was deleted on one comes back.
 - [ ] **Deleting originals with a trip.** Whether deleting a trip also removes its originals from
   Drive is undecided; nothing deletes originals yet, so [sync.md](features/sync.md), "Deleting a
-  trip", says nothing of them.
+  trip", says nothing of originals in Drive.
 - [ ] **A deleted trip meeting its own copy.** Decided December 2026: deleting a trip deletes it
   everywhere after 30 days in Recently deleted, and a deletion record keeps it from coming back
   through sync ([sync.md](features/sync.md), "Deleting a trip"). Settled since: a trip in

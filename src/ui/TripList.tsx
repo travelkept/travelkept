@@ -51,7 +51,7 @@ export function TripList({ trips, store, importError, unopened, busy, busyTrip, 
   const picker = useRef<HTMLInputElement>(null);
   // The trip the delete confirm is for, with its name, absent for a trip that cannot be read, and
   // the file name "Export first" saves it as.
-  const [deleting, setDeleting] = useState<{ id: TripId; name: string | undefined; file: string; kept: boolean } | undefined>();
+  const [deleting, setDeleting] = useState<{ id: TripId; name: string | undefined; file: string } | undefined>();
   // The trip whose rename dialog is open, with the name it has now.
   const [renaming, setRenaming] = useState<{ id: TripId; name: string } | undefined>();
   const covers = useCovers(trips, store, onError);
@@ -64,11 +64,6 @@ export function TripList({ trips, store, importError, unopened, busy, busyTrip, 
         .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
     [trips],
   );
-
-  // The confirm says whether a location history goes with the trip, so that is asked first.
-  const confirmDelete = (id: TripId, name: string | undefined, file: string) => {
-    void store.keptHistory(id).then((kept) => { setDeleting({ id, name, file, kept: kept !== undefined }); });
-  };
 
   // spec/features/trips.md, "Exporting a trip": tracked as the trip's work, as from the trip menu.
   const exportTrip = (id: TripId, file: string) => {
@@ -124,7 +119,7 @@ export function TripList({ trips, store, importError, unopened, busy, busyTrip, 
                 {
                   label: "Delete trip",
                   disabled: busyTrip(t.id),
-                  onChoose: () => { confirmDelete(t.id, t.name, exportFileName(t.name, t.firstDay)); },
+                  onChoose: () => { setDeleting({ id: t.id, name: t.name, file: exportFileName(t.name, t.firstDay) }); },
                 },
               ]}
             />
@@ -139,7 +134,7 @@ export function TripList({ trips, store, importError, unopened, busy, busyTrip, 
               <span className="trip-row-meta" role="alert">{report.summary}</span>
               <ErrorDetails report={report} />
             </div>
-            <button type="button" className="secondary trip-row-delete" disabled={busy} onClick={() => { confirmDelete(id, undefined, exportFileName(id, undefined)); }}>Delete</button>
+            <button type="button" className="secondary trip-row-delete" disabled={busy} onClick={() => { setDeleting({ id, name: undefined, file: exportFileName(id, undefined) }); }}>Delete</button>
           </li>
         ))}
       </ul>
@@ -157,7 +152,6 @@ export function TripList({ trips, store, importError, unopened, busy, busyTrip, 
       {deleting !== undefined && (
         <DeleteTripDialog
           name={deleting.name}
-          kept={deleting.kept}
           busy={busyTrip(deleting.id)}
           onCancel={() => { setDeleting(undefined); }}
           onExport={() => { exportTrip(deleting.id, deleting.file); }}

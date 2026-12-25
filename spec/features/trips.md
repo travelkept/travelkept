@@ -95,10 +95,8 @@ so a device whose trips are all there has none.
 
 - **Delete trip** is in the trip menu and in the trip's row menu on the list. A confirm asks
   "Delete <name>?" and says "It moves to Recently deleted on this device, where you can restore
-  it for 30 days." When a location history is kept for the trip on this device, it adds "The
-  location history kept for it goes too." ([location-history.md](location-history.md), "What is
-  kept"). It offers "Export first" (which exports and leaves the confirm open), "Delete" and
-  "Cancel". A trip that cannot be read has no name to give, so the confirm asks "Delete this
+  it for 30 days." It offers "Export first" (which exports and leaves the confirm open),
+  "Delete" and "Cancel". A trip that cannot be read has no name to give, so the confirm asks "Delete this
   trip?".
 - **Recently deleted** holds a deleted trip for 30 days, on every device once synced. The trip
   list has a quiet "Recently deleted · N" row under it, only while it holds a trip, and the
@@ -107,12 +105,16 @@ so a device whose trips are all there has none.
   left", "Restore" and "Delete now".
 - **Back** from the screen: opening it adds a history entry, as opening a trip from the list
   does ("Several trips"), so the browser's back and "Back to trips" both return to the list, or
-  to the new-trip form it was opened from.
+  to the new-trip form it was opened from. A reload there opens the list, or the new-trip form.
 - **Restore** brings the trip back to the list as it was, with no message.
 - **Delete now** removes the trip for good after a confirm, "Delete <name> for good?" ("Delete
   this trip for good?" for one that cannot be read), "It is removed for good from this device.
-  This cannot be undone.", with "Cancel" and "Delete now". After 30 days a trip is removed for
-  good the next time the app lists trips ([sync.md](sync.md), "Deleting a trip").
+  This cannot be undone.", with "Cancel" and "Delete now". When a location history is kept for
+  the trip on this device, readable or not, it adds "The location history kept for it goes too."
+  ([location-history.md](location-history.md), "What is kept"). After 30 days a trip is removed for
+  good the next time the app lists trips ([sync.md](sync.md), "Deleting a trip"), and from then
+  is not listed, here or among the trips; a removal that fails says "Couldn't remove a trip
+  deleted 30 days ago", with the error a click away, and is tried again at the next listing.
 - When the screen empties it goes back to the list, or to the new-trip form when there is no
   trip, replacing its history entry, so back never returns to an empty screen.
 - **Until sync is built**, Delete trip and Delete now say the trip is removed from this device
@@ -127,7 +129,11 @@ so a device whose trips are all there has none.
 - After deleting, the list shows, or the new-trip form if no trip is left. Deleting from the list
   stays on the list, and adds no entry to the browser's history.
 - A move, restore or Delete now that fails says so, with the error a click away ("Couldn't
-  delete the trip", "Couldn't restore the trip"), and leaves the trip where it was.
+  delete the trip", "Couldn't restore the trip"). A move or restore that fails leaves the trip
+  where it was; so does a Delete now that fails before removing anything, while one that stops
+  partway leaves what the order of removal leaves ([trip-format.md](../trip-format.md),
+  "Deleting"). A replace whose last step fails says "Couldn't import the trip" and leaves the
+  new trip in Recently deleted ("Exporting a trip").
 - **A trip that cannot be read** can be deleted too, from its row, and goes to Recently deleted
   like any other. Its entry there is the list's unreadable row, with the days left, "Restore" and
   "Delete now".

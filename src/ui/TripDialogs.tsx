@@ -30,10 +30,8 @@ export function Dialog({ title, children, actions, onClose }: { title: string; c
  * The confirm before deleting a trip (spec/features/trips.md, "Deleting a trip"). `name` is absent
  * for a trip that cannot be read. "Export first" exports and leaves the confirm open.
  */
-export function DeleteTripDialog({ name, kept, busy, onExport, onDelete, onCancel }: {
+export function DeleteTripDialog({ name, busy, onExport, onDelete, onCancel }: {
   name: string | undefined;
-  /** A location history is kept for the trip, which goes with it. */
-  kept: boolean;
   /** The trip has work running, an export included, so it cannot be deleted yet. */
   busy: boolean;
   onExport: () => void;
@@ -52,7 +50,7 @@ export function DeleteTripDialog({ name, kept, busy, onExport, onDelete, onCance
         </>
       }
     >
-      <p className="summary-aside">{`It moves to Recently deleted on this device, where you can restore it for 30 days.${kept ? " The location history kept for it goes too." : ""}`}</p>
+      <p className="summary-aside">It moves to Recently deleted on this device, where you can restore it for 30 days.</p>
     </Dialog>
   );
 }
@@ -61,8 +59,10 @@ export function DeleteTripDialog({ name, kept, busy, onExport, onDelete, onCance
  * The confirm before "Delete now" in Recently deleted (spec/features/trips.md, "Deleting a trip").
  * `name` is absent for a trip that cannot be read.
  */
-export function DeleteForGoodDialog({ name, busy, onDelete, onCancel }: {
+export function DeleteForGoodDialog({ name, kept, busy, onDelete, onCancel }: {
   name: string | undefined;
+  /** A location history is kept for the trip, which goes with it. */
+  kept: boolean;
   /** The trip has work running. */
   busy: boolean;
   onDelete: () => void;
@@ -79,7 +79,7 @@ export function DeleteForGoodDialog({ name, busy, onDelete, onCancel }: {
         </>
       }
     >
-      <p className="summary-aside">It is removed for good from this device. This cannot be undone.</p>
+      <p className="summary-aside">{`It is removed for good from this device. This cannot be undone.${kept ? " The location history kept for it goes too." : ""}`}</p>
     </Dialog>
   );
 }

@@ -40,15 +40,24 @@ test("Delete trip asks first, saying it moves to Recently deleted, then the list
   await shot(page, "recently-deleted-list-row.png");
 });
 
-// location-history.md, "Deleting the trip"; trips.md: the confirm says the kept part goes too.
-test("Delete trip's confirm says the location history kept for the trip goes too", async ({ page }) => {
+// location-history.md, "Deleting the trip"; trips.md, "Deleting a trip": the kept part goes when
+// the trip is removed for good, so Delete now says so, and Delete trip, which only moves it to
+// Recently deleted, does not.
+test("Delete now's confirm says the location history kept for the trip goes too, and Delete trip's does not", async ({ page }) => {
   await seed(page, { kyoto, lisbon }, keptFile("kyoto"));
   await openFromList(page, "Kyoto weekend");
 
   const confirm = await askToDelete(page);
+  await expect(confirm).toContainText(moveWords);
+  await expect(confirm).not.toContainText(historyWords);
+  await pressButton(confirm, "Delete");
+  await openBin(page);
 
-  await expect(confirm).toContainText(`${moveWords} ${historyWords}`);
-  await shot(page, "recently-deleted-delete-confirm-history.png");
+  const forGood = await askToDeleteNow(binEntry(page, "Kyoto weekend"));
+
+  await expect(forGood).toContainText(forGoodWords);
+  await expect(forGood).toContainText(historyWords);
+  await shot(page, "recently-deleted-delete-now-confirm-history.png");
 });
 
 test("the Delete of a trip that cannot be read asks to move it to Recently deleted", async ({ page }) => {
@@ -120,7 +129,9 @@ test("Recently deleted shows a trip that cannot be read, and trips whose deleted
   await expect(unknown.getByRole("button", { name: "Restore", exact: true })).toBeVisible();
   await expect(unknown.getByRole("button", { name: "Delete now", exact: true })).toBeVisible();
 
+  // refusal.ts words it for the file from a newer app (trip-format.md, "Changing the format").
   const newer = binEntry(page, "Oslo");
+  await expect(newer).toContainText("saved by a newer version of the app. To restore it, update the app");
   await expect(newer).not.toContainText(/days? left/);
   await expect(newer.getByRole("button", { name: "Restore", exact: true })).toHaveCount(0);
   await expect(newer.getByRole("button", { name: "Delete now", exact: true })).toBeVisible();
@@ -132,6 +143,28 @@ test("Recently deleted shows a trip that cannot be read, and trips whose deleted
   await shot(page, "recently-deleted-delete-now-unreadable-confirm.png");
 });
 
+// "Most recently deleted first": a trip whose time of deletion cannot be read, from a broken
+// deleted.json or one from a newer version, has none to order by, so it comes after all the others.
+test("Recently deleted lists trips whose time of deletion cannot be read after all the others", async ({ page }) => {
+  await seed(page, four, {
+    "kyoto/deleted.json": "{ half a file",
+    "lisbon/deleted.json": deletedFile(hoursAgo(20 * 24)),
+    "oslo/deleted.json": JSON.stringify({ schemaVersion: 2, deletedAt: hoursAgo(1) }),
+    "taipei/deleted.json": deletedFile(hoursAgo(2)),
+  });
+
+  await binLink(page).click();
+  await expect(binHeading(page)).toBeVisible();
+
+  await expect(binEntries(page)).toHaveCount(4);
+  await expect(binEntries(page).nth(0)).toContainText("Taipei day");
+  await expect(binEntries(page).nth(1)).toContainText("Lisbon");
+  // The last two in either order: neither has a time to put it before the other.
+  await expect(binEntries(page).nth(2)).toContainText(/Kyoto weekend|Oslo/);
+  await expect(binEntries(page).nth(3)).toContainText(/Kyoto weekend|Oslo/);
+  await expect(binEntry(page, "Kyoto weekend")).toContainText(unknownWhen);
+});
+
 test("Delete now asks first, saying it cannot be undone, and Cancel keeps the trip", async ({ page }) => {
   await seed(page, { kyoto, lisbon }, { "kyoto/deleted.json": deletedFile(hoursAgo(2)) });
   await openBin(page);
@@ -140,6 +173,7 @@ test("Delete now asks first, saying it cannot be undone, and Cancel keeps the tr
 
   await expect(confirm).toContainText("Delete Kyoto weekend for good?");
   await expect(confirm).toContainText(forGoodWords);
+  await expect(confirm).not.toContainText("location history");
   await expect(confirm.getByRole("button", { name: "Cancel" })).toBeVisible();
   await expect(confirm.getByRole("button", { name: "Delete now", exact: true })).toBeVisible();
   await shot(page, "recently-deleted-delete-now-confirm.png");

@@ -17,11 +17,11 @@ import { rowMenu, menuItem } from "./trip-list-shared";
 //   no "Restore";
 // - the Delete trip confirm (a dialog): "Delete <name>?" ("Delete this trip?" for a trip that
 //   cannot be read), "It moves to Recently deleted on this device, where you can restore it for 30
-//   days." and, when a location history is kept, "The location history kept for it goes too.";
-//   buttons "Cancel", "Export first", "Delete";
+//   days."; buttons "Cancel", "Export first", "Delete"; nothing of a kept location history;
 // - the Delete now confirm (a dialog): "Delete <name> for good?" ("Delete this trip for good?"),
-//   "It is removed for good from this device. This cannot be undone."; buttons "Cancel" and
-//   "Delete now";
+//   "It is removed for good from this device. This cannot be undone." and, when a location history
+//   file is kept for the trip, readable or not, "The location history kept for it goes too.";
+//   buttons "Cancel" and "Delete now";
 // - failures in an alert: "Couldn't delete the trip" and "Couldn't restore the trip";
 // - an address naming a trip in Recently deleted: a status "That trip is in Recently deleted".
 
