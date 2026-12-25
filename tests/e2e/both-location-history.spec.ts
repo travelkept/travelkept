@@ -1,9 +1,10 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { logById } from "./card-helpers";
 import { backToTrip, editTrip, estimatedPlace, noPlace, openEditTrip, openTodo, saved, shot, todoButton, todoHeading, utc, type EditTrip } from "./edit-helpers";
-import { createTrip, expectAddingWaits, fixturePaths, holdReads, importFiles, installReadGate, releaseReads, savedTrip, spots } from "./import-helpers";
+import { createTrip, expectAddingWaits, fixturePaths, holdReads, importFiles, installReadGate, releaseReads, savedTrip } from "./import-helpers";
 import { lookAgainNow, placeRows, poiAsks, poiFromStart, setPoi, statusLine, type Candidate } from "./poi-helpers";
 import { dragMap, expectInView, goOffline, inView, isPhone, makeCurrent, openStoredTrip, pin, settledCentre, type StoredTrip } from "./map-helpers";
+import { spotE, spotF, unusedPoint, iso, gpx, importSummary, result, historyButton, menuItem, openTripMenu, openListButton, type FileToChoose, gpxFile, chooseHistory, importFromMenu, type FakePointsOfInterest, type FakeWindow } from "./location-history-shared";
 
 // Importing location history to place photos still without a place: spec/features/location-history.md,
 // "What the user does" (the three entry points, none in the demo, waiting while work runs, a
@@ -43,52 +44,11 @@ import { dragMap, expectInView, goOffline, inView, isPhone, makeCurrent, openSto
 //   was placed from your location history, which says you were here when it was taken."; the
 //   "Estimated place" row says "2 of 2 photos placed at <place> from your location history.".
 test.use({ timezoneId: "Asia/Taipei" });
-
-// ---- Made-up places and times ----
-
-/** Where the history says the user was during the 15:00 burst: between spots A and B, far from both. */
-const spotE = { lat: 25.05, lng: 121.52 };
-/** Where the history says the user stayed at 20:00, when gps-zeroed.jpg was taken. */
-const spotF = { lat: 25.08, lng: 121.54 };
 /** Where the history says the user stayed between the 15:00 and 15:04 photos: far from spot E. */
 const spotG = { lat: 25.0987, lng: 121.5876 };
-/** A point the history holds that places no photo; it must not end up in the trip. */
-const unusedPoint = { lat: 25.0123, lng: 121.4567 };
 const unnamed = (spot: { lat: number; lng: number }) => `${spot.lat.toFixed(3)}, ${spot.lng.toFixed(3)}`;
-
-/** "2026-10-01T07:00:00Z" for 15:00 on 1 October 2026 at +08:00. */
-const iso = (hhmm: string, date = "2026-10-01") => utc(hhmm, date);
 /** "2026-10-01T15:00:00+08:00", as Google Maps Timeline writes times. */
 const local = (hhmm: string, date = "2026-10-01") => `${date}T${hhmm}:00.000+08:00`;
-
-interface TrackPoint {
-  at: string;
-  spot: { lat: number; lng: number };
-  date?: string;
-}
-/** A GPX 1.1 track of `points`, times in UTC. */
-function gpx(points: TrackPoint[]): string {
-  const pts = points.map((p) => `      <trkpt lat="${String(p.spot.lat)}" lon="${String(p.spot.lng)}"><time>${iso(p.at, p.date)}</time></trkpt>`).join("\n");
-  return `<?xml version="1.0" encoding="UTF-8"?>
-<gpx version="1.1" creator="Made-up logger" xmlns="http://www.topografix.com/GPX/1/1">
-  <trk><name>Taipei day</name><trkseg>
-${pts}
-  </trkseg></trk>
-</gpx>
-`;
-}
-
-/**
- * The GPX of the main flow: the unused point at noon, then moving through spot E around the
- * 15:00 burst, then spot B at 16:30, and nothing after, so the 20:00 photo has positions on one
- * side only and stays without a place.
- */
-const taipeiTrack = gpx([
-  { at: "12:00", spot: unusedPoint },
-  { at: "14:50", spot: spotE },
-  { at: "15:10", spot: spotE },
-  { at: "16:30", spot: spots.B },
-]);
 
 /**
  * A Google Maps Timeline export (Android) of the same day: a path through spot E around the burst,
@@ -123,52 +83,11 @@ const timelineVisit = (spot: { lat: number; lng: number }) => ({
   probability: 0.9,
   topCandidate: { placeId: "made-up", semanticType: "UNKNOWN", probability: 0.8, placeLocation: { latLng: `${String(spot.lat)}°, ${String(spot.lng)}°` } },
 });
-
-// ---- The screens ----
-
-const importSummary = (page: Page) => page.getByRole("dialog", { name: /photos? imported$/ });
-const result = (page: Page) => page.getByRole("dialog", { name: "Location history", exact: true });
-const historyButton = (where: Locator | Page) => where.getByRole("button", { name: "Import location history", exact: true });
-const menuItem = (page: Page) => page.getByText(/^Import location history(…|\.\.\.)$/);
 /** The trip menu's entry, as the button it is. */
 const menuButtonItem = (page: Page) => page.getByRole("button", { name: /^Import location history(…|\.\.\.)$/ });
-const openTripMenu = (page: Page) => page.getByRole("button", { name: "Trip menu" }).click();
-const openListButton = (dialog: Locator) => dialog.getByRole("button", { name: /^Open to-do list \(\d+\)$/ });
 const card = (page: Page, time: string) => page.locator("[data-log-id]").filter({ hasText: time });
 const historyWhy = "This photo had no location. It was placed from your location history, which says you were here when it was taken.";
-
-interface FileToChoose {
-  name: string;
-  text: string;
-}
-const gpxFile = (text = taipeiTrack): FileToChoose => ({ name: "taipei-day.gpx", text });
 const timelineFile = (text = taipeiTimeline): FileToChoose => ({ name: "Timeline.json", text });
-
-/**
- * Clicks `opener`, which should open the device's file picker, checks the picker shows every
- * file and takes one, and chooses `file` in it.
- */
-async function chooseHistory(page: Page, opener: () => Promise<void>, file: FileToChoose): Promise<void> {
-  const chooser = page.waitForEvent("filechooser");
-  await opener();
-  const picker = await chooser;
-  // "The picker shows every file, since a phone's picker hides GPX files when asked for them by type."
-  expect(await picker.element().getAttribute("accept"), "the picker asks for no type").toBeNull();
-  expect(picker.isMultiple()).toBe(false);
-  await picker.setFiles({ name: file.name, mimeType: file.name.endsWith(".gpx") ? "application/gpx+xml" : "application/json", buffer: Buffer.from(file.text) });
-}
-
-/** Imports `file` from the trip menu and waits for what it ends with. */
-async function importFromMenu(page: Page, file: FileToChoose): Promise<void> {
-  await chooseHistory(
-    page,
-    async () => {
-      await openTripMenu(page);
-      await menuItem(page).click();
-    },
-    file,
-  );
-}
 
 /** Creates the trip and imports the whole fixture set into it, closing the summary. */
 async function fixtureTrip(page: Page, summaryShot?: string): Promise<void> {
@@ -223,13 +142,6 @@ async function estimatedWhy(where: Locator, hhmm: string): Promise<Locator> {
   if ((await why.count()) === 0) await tag.click();
   return why;
 }
-
-interface FakePointsOfInterest {
-  calls: { points: { lat: number; lng: number }[]; options: { names?: string } }[];
-  answer(candidates: { name: string; tag: string; distanceMeters: number; providerId: string }[], afterMs?: number): void;
-  fail(error: Error | undefined): void;
-}
-type FakeWindow = Window & { pointsOfInterest?: FakePointsOfInterest };
 const poiCalls = (page: Page) =>
   page.evaluate(() => JSON.parse(JSON.stringify((window as FakeWindow).pointsOfInterest?.calls ?? [])) as FakePointsOfInterest["calls"]);
 const near = (a: { lat: number; lng: number }, b: { lat: number; lng: number }) => Math.abs(a.lat - b.lat) < 1e-4 && Math.abs(a.lng - b.lng) < 1e-4;
@@ -730,24 +642,6 @@ test("a place made from points while moving that a later stay joins is looked up
   expect(asksAt(await poiCalls(page), poiBefore, spotE), "asked about once").toBe(1);
 });
 
-// ---- The other entry points ----
-
-// photo-import.md, "After import": "When photos are left to place, it offers importing location history."
-test("is offered in the summary of a photo import that left photos without a place, and not otherwise", async ({ page }) => {
-  await createTrip(page);
-  await importFiles(page, fixturePaths(["gps-and-zone.jpg", "visit-a-second.jpg"]));
-  await expect(historyButton(importSummary(page))).toHaveCount(0);
-  await importSummary(page).getByRole("button", { name: "Close" }).click();
-
-  await importFiles(page, fixturePaths(["no-gps-moved.jpg", "no-gps-burst.jpg", "large.jpg"]));
-  await expect(historyButton(importSummary(page))).toBeVisible();
-  await chooseHistory(page, () => historyButton(importSummary(page)).click(), gpxFile());
-
-  await expect(result(page)).toBeVisible({ timeout: 30_000 });
-  await expect(importSummary(page)).toHaveCount(0);
-  await expect(result(page)).toContainText("2 placed from location history");
-});
-
 // photo-import.md, "A to-do list": "The 'no place' group offers importing location history."
 test("is offered in the to-do list's No place group", async ({ page }) => {
   await fixtureTrip(page);
@@ -764,24 +658,6 @@ test("is offered in the to-do list's No place group", async ({ page }) => {
   await expect(dialog).toHaveCount(0);
   await expect(todoHeading(page)).toBeVisible();
   await expect(estimatedPlace(page)).toContainText("from your location history");
-});
-
-// "None of them is offered in the read-only view or the demo."
-test("is not offered in the demo", async ({ page }) => {
-  await page.goto("/?demo");
-  await expect(page.locator("[data-log-id]").first()).toBeVisible();
-  await openTripMenu(page);
-  await expect(page.getByText(/^Camera clocks(…|\.\.\.)$/)).toBeVisible();
-  await expect(menuItem(page)).toHaveCount(0);
-  await expect(historyButton(page)).toHaveCount(0);
-  await openTripMenu(page);
-
-  // The demo has no log without a place, so its to-do list has no "No place" group to offer it in;
-  // nothing on its list offers it either.
-  await openTodo(page);
-  await expect(todoHeading(page)).toBeVisible();
-  await expect(noPlace(page)).toHaveCount(0);
-  await expect(historyButton(page)).toHaveCount(0);
 });
 
 // ---- While it runs ----
@@ -829,108 +705,6 @@ test("shows the error of a file that is not a location history, with the full er
   await details.click();
   await expect(notice).toContainText(/Error/);
   expect((await savedTrip(page)).tripJson).toEqual(before);
-});
-
-// "'Your location history has nothing between 20 Oct and 24 Oct.' when the file holds no position
-// within the trip's span (the span's dates without the margin)."
-test("says when the history has nothing within the trip's dates, and changes nothing", async ({ page }) => {
-  await createTrip(page);
-  await importFiles(page, fixturePaths(["gps-and-zone.jpg", "no-gps-moved.jpg", "no-gps-burst.jpg", "kaohsiung-day-2.jpg"]));
-  await importSummary(page).getByRole("button", { name: "Close" }).click();
-  const before = (await savedTrip(page)).tripJson;
-
-  // A walk in September, long before the trip.
-  await importFromMenu(page, gpxFile(gpx([
-    { at: "10:00", spot: spotE, date: "2026-09-12" },
-    { at: "10:30", spot: spotF, date: "2026-09-12" },
-  ])));
-
-  const dialog = result(page);
-  await expect(dialog).toBeVisible({ timeout: 30_000 });
-  await expect(dialog).toContainText("Your location history has nothing between 1 Oct and 2 Oct.");
-  await expect(dialog).not.toContainText("placed from location history");
-  // "Nothing new is kept when the file holds no position within the trip's span ... so the result
-  // never says that and 'kept' of the same file" (location-history.md, "What is kept").
-  await expect(dialog).not.toContainText("kept on this device");
-  await expect(dialog.getByRole("button", { name: "Close", exact: true })).toBeVisible();
-  expect((await savedTrip(page)).tripJson).toEqual(before);
-});
-
-test("says when no photo in the trip is waiting for a place", async ({ page }) => {
-  await createTrip(page);
-  // The one point of interest offered is tapped to name the place, so nothing is left on the to-do list.
-  await page.evaluate(() => {
-    (window as FakeWindow).pointsOfInterest?.answer([{ name: "Ximen Station", tag: "railway=station", distanceMeters: 5, providerId: "osm:N1001" }]);
-  });
-  await importFiles(page, fixturePaths(["gps-and-zone.jpg", "visit-a-second.jpg"]));
-  await importSummary(page).getByRole("button", { name: /^Open to-do list/ }).click();
-  await page.getByRole("button", { name: "Ximen Station · Station · 5 m", exact: true }).click();
-  await expect(page.getByRole("heading", { name: /^Name places/ })).toHaveCount(0);
-  await backToTrip(page);
-  await expect(todoButton(page)).toHaveCount(0);
-
-  await importFromMenu(page, gpxFile());
-
-  const dialog = result(page);
-  await expect(dialog).toBeVisible({ timeout: 30_000 });
-  await expect(dialog).toContainText("No photo in this trip is waiting for a place.");
-  await expect(dialog).not.toContainText("placed from location history");
-  // Nothing on the to-do list: only "Close".
-  await expect(openListButton(dialog)).toHaveCount(0);
-  await dialog.getByRole("button", { name: "Close", exact: true }).click();
-  await expect(dialog).toHaveCount(0);
-});
-
-// "'No photo in this trip is waiting for a place.' when there was nothing to place, whatever the
-// file holds": not also that the history has nothing within the trip's dates.
-test("says only that no photo is waiting for a place when there is nothing to place and the history is from other dates", async ({ page }) => {
-  await createTrip(page);
-  await importFiles(page, fixturePaths(["gps-and-zone.jpg", "visit-a-second.jpg"]));
-  await importSummary(page).getByRole("button", { name: "Close" }).click();
-
-  await importFromMenu(page, gpxFile(gpx([
-    { at: "10:00", spot: spotE, date: "2026-09-12" },
-    { at: "10:30", spot: spotF, date: "2026-09-12" },
-  ])));
-
-  const dialog = result(page);
-  await expect(dialog).toBeVisible({ timeout: 30_000 });
-  await expect(dialog).toContainText("No photo in this trip is waiting for a place.");
-  await expect(dialog).not.toContainText("Your location history has nothing");
-  await expect(dialog).not.toContainText("placed from location history");
-});
-
-// "First it places what the photos around them now agree on, as an import does, since the user may
-// have placed rows since." The result then says "N estimated", in an import summary's words.
-test("first places the photos that the photos around them now agree on, and says so", async ({ page }) => {
-  // editTrip's rows with no place, 15:00 – 15:20, now sit between a photo at the temple at 14:40 and
-  // a log the user has since placed at the temple at 15:30.
-  const trip: EditTrip = {
-    ...editTrip,
-    logs: [
-      ...editTrip.logs,
-      { id: "tea", time: { instant: utc("14:40"), zone: "+08:00", zoneSource: "metadata" }, createdAt: utc("09:00"), placeId: "temple" },
-      { id: "back", time: { instant: utc("15:30"), zone: "+08:00", zoneSource: "metadata" }, createdAt: utc("09:00"), placeId: "temple", placeSetByUser: true },
-    ],
-    photos: [
-      ...editTrip.photos,
-      { id: "t1", logId: "tea", contentHash: "c".repeat(64), time: { instant: utc("14:40"), zone: "+08:00", zoneSource: "metadata" }, timeSource: "metadata", coords: { kind: "present", lat: 25.0333, lng: 121.5 } },
-      { id: "k1", logId: "back", contentHash: "d".repeat(64), time: { instant: utc("15:30"), zone: "+08:00", zoneSource: "metadata" }, timeSource: "metadata", coords: { kind: "absent" } },
-    ],
-  };
-  await openEditTrip(page, trip);
-
-  // The history says nothing about 15:00 – 15:20, only where the user was at lunch.
-  await importFromMenu(page, gpxFile(gpx([{ at: "12:00", spot: spotE }])));
-
-  const dialog = result(page);
-  await expect(dialog).toBeVisible({ timeout: 30_000 });
-  await expect(dialog).toContainText("3 estimated");
-  await expect(dialog).toContainText("Placed where the adjacent photos were");
-  await expect(dialog).not.toContainText("placed from location history");
-  await dialog.getByRole("button", { name: "Close", exact: true }).click();
-  const after = await saved(page);
-  for (const id of ["b1", "b2", "z1"]) expect(after.photos.find((p) => p.id === id)?.estimated, id).toBe("neighbours");
 });
 
 // ---- Marks of a trip saved with photos estimated both ways ----

@@ -1,16 +1,13 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import jpeg from "jpeg-js";
 import { addButton, openAddPlace, panel } from "./add-place-helpers";
-import { logById, storeTrip } from "./card-helpers";
-import { startChoosingAt } from "./delete-helpers";
+import { logById } from "./card-helpers";
 import { openEdit, openTodo, saveButton, todoHeading } from "./edit-helpers";
-import {
-  at, beijingTrip, dec5, dec6, fromGroupMenu, groupCard, groupNote, hideStops, largePhoto, openGroupTrip, palaceGroup, pinAt, ptA, savedGroupTrip, showStops, titles, undoIn,
-  type GroupLog, type GroupTrip, type SavedGroup,
-} from "./group-helpers";
+import { beijingTrip, dec5, hideStops, openGroupTrip, palaceGroup, pinAt, ptA, savedGroupTrip, showStops, titles, type GroupTrip, type SavedGroup } from "./group-helpers";
 import { centre, dragMap, isPhone, makeCurrent, mapArea, pin, pinCard, settledCentre } from "./map-helpers";
-import { checkbox, shot } from "./merge-helpers";
+import { shot } from "./merge-helpers";
 import { startPicking, tapAt } from "./pick-helpers";
+import { ptB, ptC, ptD, stopPoints, groupMarker, tag, outlineName, palaceMarker, palaceCard, openedGroup, expectNotOpened, extraLog, style } from "./group-map-shared";
 
 // Groups on the map (spec/features/map.md, "Groups on the map"; "Lines between places"; "Map and
 // timeline together"; "Map provider", the plain drawing; spec/features/timeline.md, "Opening a
@@ -27,33 +24,7 @@ import { startPicking, tapAt } from "./pick-helpers";
 //   (an element, not lettering in the map's drawing, which the plain base map has no fonts for),
 //   exactly the group's name, along the outline's top.
 test.use({ timezoneId: "Asia/Shanghai" });
-
-const ptB = { lat: 39.915, lng: 116.397 };
-const ptC = { lat: 39.917, lng: 116.397 };
-const ptD = { lat: 39.919, lng: 116.397 };
-const stopPoints = [ptA, ptB, ptC, ptD];
 const day1 = "rgb(37, 99, 235)";
-const day2 = "rgb(234, 88, 12)";
-
-const groupMarker = (page: Page, name: string, stops: number) => mapArea(page).getByRole("button", { name: `${name}, ${String(stops)} stops`, exact: true });
-const anyGroupMarker = (page: Page, name: string) => mapArea(page).getByRole("button", { name: new RegExp(`^${name}, \\d+ stops$`) });
-const tag = (page: Page, name: string, stops: number) => mapArea(page).getByText(`${name} · ${String(stops)}`, { exact: true });
-const outlineName = (page: Page, name: string) => mapArea(page).getByText(name, { exact: true });
-const palaceMarker = (page: Page) => groupMarker(page, "Forbidden City", 6);
-const palaceCard = (page: Page) => groupCard(page, "Forbidden City");
-const groupTitle = "Forbidden City · 11:18–13:27";
-/** The open group: on a phone its sheet, on a desktop its card showing its photos. */
-const openedGroup = (page: Page) =>
-  isPhone() ? page.getByRole("dialog", { name: groupTitle, exact: true }).and(page.locator(".sheet")) : largePhoto(palaceCard(page));
-/** That selecting the marker did not open the group: on a phone no sheet shows it; on a desktop,
- *  whose card always shows its photos, the card stays as current as it was. */
-async function expectNotOpened(page: Page, cardWasCurrent: string | null): Promise<void> {
-  if (isPhone()) await expect(openedGroup(page)).toHaveCount(0);
-  else expect(await palaceCard(page).getAttribute("aria-current")).toBe(cardWasCurrent);
-}
-
-const stamp = "2026-12-06T01:00:00Z";
-const extraLog = (id: string, date: string, hhmm: string, placeId?: string): GroupLog => ({ id, time: at(date, hhmm), createdAt: stamp, ...(placeId ? { placeId } : {}) });
 
 // ---- Looking at the screen
 
@@ -160,8 +131,6 @@ async function mapZoom(a: Locator, pa: { lat: number }, b: Locator, pb: { lat: n
   const [p, q] = [await settledCentre(a), await settledCentre(b)];
   return Math.log2(Math.abs(p.y - q.y) / (512 * Math.abs(mercatorY(pa.lat) - mercatorY(pb.lat))));
 }
-
-const style = (l: Locator, property: string) => l.evaluate((el, p) => getComputedStyle(el).getPropertyValue(p), property);
 /** Whether the marker shows a photo: a background image, or an img inside it. */
 const showsPhoto = async (l: Locator) => (await style(l, "background-image")).includes("url(") || (await l.locator("img").count()) > 0;
 
@@ -242,23 +211,6 @@ test("the tag is drawn over a pin beside the group, and a tap on it there still 
   await expect(pinCard(page, "Tiananmen")).toHaveCount(0);
   await page.mouse.click(point.x, point.y);
   await expect(pinCard(page, "Tiananmen")).toBeVisible();
-});
-
-// "A place with any log that is not a stop of the group ... keeps its own marker when the group
-// shows as one, and its visit count counts all its logs, as before. The group's marker stands only
-// for places whose logs are all its stops ... A stop at a place that keeps its own marker is shown
-// by that marker: it carries the halo when that stop is current".
-test("a place also visited outside the group keeps its own pin and full count, and its halo when its stop is current", async ({ page }) => {
-  await openGroupTrip(page, beijingTrip([palaceGroup], { logs: [extraLog("again", dec6, "10:00", "pt-a")] }));
-  await expect(palaceMarker(page)).toBeVisible();
-  await expect(pinAt(page, ptA)).toHaveAccessibleName(/, 2 visits$/);
-  for (const p of [ptB, ptC, ptD]) await expect(pinAt(page, p)).toHaveCount(0);
-
-  await showStops(palaceCard(page)).click();
-  await makeCurrent(page, "a");
-  await expect(pinAt(page, ptA)).toHaveAttribute("aria-current", "location");
-  await expect(palaceMarker(page)).not.toHaveAttribute("aria-current", "location");
-  await expect(mapArea(page).locator('[aria-current="location"]')).toHaveCount(1);
 });
 
 // ---- Zoomed in
@@ -406,23 +358,6 @@ test("selecting the group's marker keeps a stop that is already current", async 
   await expect(pinAt(page, ptC)).toHaveAttribute("aria-current", "location");
 });
 
-// "While a stop's edit form is open or logs are being chosen, selecting the marker does nothing".
-test("selecting the group's marker does nothing while logs are being chosen", async ({ page }) => {
-  await openGroupTrip(page, beijingTrip([palaceGroup]));
-  await startChoosingAt(page, "gate");
-  // Starting to choose fits the places clear of the choosing bar (map.md, "Map and timeline
-  // together"); the marker is measured once that has settled.
-  const before = await settledCentre(palaceMarker(page));
-  const wasCurrent = await palaceCard(page).getAttribute("aria-current");
-  await palaceMarker(page).click();
-  await page.waitForTimeout(800);
-  await expect(checkbox(page, "gate")).toBeChecked();
-  await expectNotOpened(page, wasCurrent);
-  await expect(palaceMarker(page)).toBeVisible();
-  const after = await centre(palaceMarker(page));
-  expect(Math.hypot(after.x - before.x, after.y - before.y), "the map did not move").toBeLessThan(2);
-});
-
 test("selecting the group's marker does nothing while a stop's edit form is open", async ({ page }) => {
   test.skip(isPhone(), "on a phone the edit form's sheet covers the map");
   await openGroupTrip(page, beijingTrip([palaceGroup]));
@@ -491,16 +426,6 @@ test("while a point is being picked a group shows its stops, and a tap on one pi
   await expect.poll(async () => (await savedGroupTrip(page)).logs.filter((l) => l.placeId === "pt-d").length).toBe(2);
 });
 
-test("a group shows as one again once picking is cancelled", async ({ page }) => {
-  await openGroupTrip(page, beijingTrip([palaceGroup]));
-  await openAddPlace(page);
-  await startPicking(page);
-  await expect(palaceMarker(page)).toHaveCount(0);
-  await panel(page).getByRole("button", { name: "Cancel" }).click();
-  await expect(palaceMarker(page)).toBeVisible();
-  for (const p of stopPoints) await expect(pinAt(page, p)).toHaveCount(0);
-});
-
 // timeline.md, "A stop's marker while a group is open": "Selecting on the map the marker of a place
 // one of its stops is at expands the group in the timeline and goes to that stop: the stop becomes
 // current and is in view, and on a phone the sheet shows that stop instead of the group."
@@ -536,7 +461,7 @@ test("the group's marker takes the halo and thicker ring when one of its stops i
   await expect(marker).toHaveAttribute("aria-current", "location");
   await expect(pin(page, "Tiananmen")).not.toHaveAttribute("aria-current", "location");
   expect(parseFloat(await style(marker, "border-top-width")), "a thicker ring").toBeGreaterThan(ring);
-  // The halo fades in, so it is read once it has.
+  // The halo eases in over 0.2 s; read mid-way its colour is still on its way.
   await expect.poll(() => style(marker, "box-shadow"), { message: "a halo" }).toContain("rgba(37, 99, 235");
 
   await shot(page, "group-map-current.png");
@@ -584,45 +509,6 @@ test("the group's marker does not pulse where the device reduces motion", async 
   expect(await style(palaceMarker(page), "animation-name")).toBe("none");
 });
 
-// "ringed in its first stop's day's color".
-test("a group starting on the second day is ringed in that day's color", async ({ page }) => {
-  const altar = { id: "altar", lat: 39.884, lng: 116.4066, name: "Circular Mound", source: "search" };
-  const south: SavedGroup = { id: "grp-south", name: "Temple grounds", logs: ["heaven", "mound"] };
-  await openGroupTrip(page, beijingTrip([south], { places: [altar], logs: [extraLog("mound", dec6, "10:00", "altar")] }));
-  await expect(groupMarker(page, "Temple grounds", 2)).toBeVisible();
-  expect(await style(groupMarker(page, "Temple grounds", 2), "border-top-color")).toBe(day2);
-});
-
-// "outlines and their names; outlines lie under the route and every marker": a name is under the
-// markers too, also a group's marker made after the name was.
-test("an outline's name lies under a group's marker made after it", async ({ page }) => {
-  const evening: SavedGroup = { id: "grp-evening", name: "Evening walk", logs: ["jingshan", "dusk"] };
-  await openGroupTrip(page, beijingTrip([palaceGroup, evening], { logs: [extraLog("lunch", dec5, "14:00", "jingshan"), extraLog("dusk", dec5, "17:00", "heaven")] }));
-  await expect(palaceMarker(page)).toBeVisible();
-  await fromGroupMenu(palaceCard(page), "Ungroup");
-  await expect(palaceMarker(page)).toHaveCount(0);
-  await undoIn(groupNote(page, "Ungrouped Forbidden City")).click();
-  await expect(palaceMarker(page)).toBeVisible();
-  // Later in the page is drawn over, among markers without a z-index of their own.
-  const nameFirst = () => mapArea(page).evaluate((map) => {
-    const name = map.querySelector(".outline-name"), marker = map.querySelector(".group-pin")?.closest(".marker");
-    return name && marker ? Boolean(name.compareDocumentPosition(marker) & Node.DOCUMENT_POSITION_FOLLOWING) : undefined;
-  });
-  await expect.poll(nameFirst).toBe(true);
-});
-
-// ---- Stops without places or photos
-
-// "a group none of whose stops has a place has no marker and no outline".
-test("a group none of whose stops has a place draws nothing on the map", async ({ page }) => {
-  const gift: SavedGroup = { id: "grp-gift", name: "Gift stop", logs: ["tea", "shop"] };
-  await openGroupTrip(page, beijingTrip([gift]));
-  await expect(groupCard(page, "Gift stop")).toBeVisible();
-  await expect(pinAt(page, ptC)).toBeVisible();
-  await expect(anyGroupMarker(page, "Gift stop")).toHaveCount(0);
-  await expect(mapArea(page).getByText(/Gift stop/)).toHaveCount(0);
-});
-
 // "one whose stops are all at one place shows as one marker in that place's, with a round outline
 // when zoomed in; selecting it frames that place as closely as the stops show". The outline's
 // roundness is hull's (src/domain/group-map.test.ts): next to the current stop's pin its halo, in
@@ -654,80 +540,4 @@ test("a group without photos has a blank marker", async ({ page }) => {
   expect(await showsPhoto(palaceMarker(page)), "no photo on the group's marker").toBe(false);
   expect(await showsPhoto(pin(page, "Tiananmen")), "a place with photos shows one").toBe(true);
   await shot(page, "group-map-no-photos.png");
-});
-
-// "a group with no such place has no marker of its own, and shows its outline when zoomed in".
-test("a group all of whose places are visited outside it has no marker, only its outline", async ({ page }) => {
-  const evening: SavedGroup = { id: "grp-evening", name: "Evening walk", logs: ["jingshan", "dusk"] };
-  await openGroupTrip(page, beijingTrip([evening], { logs: [extraLog("lunch", dec5, "14:00", "jingshan"), extraLog("dusk", dec5, "17:00", "heaven")] }));
-  await expect(groupCard(page, "Evening walk")).toBeVisible();
-  await expect(pin(page, "Jingshan Park, 2 visits")).toBeVisible();
-  await expect(pin(page, "Temple of Heaven, 2 visits")).toBeVisible();
-  await expect(anyGroupMarker(page, "Evening walk")).toHaveCount(0);
-  await expect(outlineName(page, "Evening walk")).toBeVisible();
-});
-
-// "Groups with the same name, as removing a middle stop leaves, are separate groups on the map too."
-test("two groups with the same name show as two markers", async ({ page }) => {
-  const first: SavedGroup = { id: "grp-1", name: "Forbidden City", logs: ["a", "hall"] };
-  const second: SavedGroup = { id: "grp-2", name: "Forbidden City", logs: ["c", "d"] };
-  await openGroupTrip(page, beijingTrip([first, second]));
-  await expect(groupMarker(page, "Forbidden City", 2)).toBeVisible();
-  await expect(groupMarker(page, "Forbidden City", 4)).toBeVisible();
-  await expect(tag(page, "Forbidden City", 2)).toBeVisible();
-  await expect(tag(page, "Forbidden City", 4)).toBeVisible();
-  const [one, two] = [await centre(groupMarker(page, "Forbidden City", 2)), await centre(groupMarker(page, "Forbidden City", 4))];
-  expect(one.y, "the first group, further south, is lower on the map").toBeGreaterThan(two.y);
-});
-
-// ---- The pin card
-
-// "A pin card open on a place whose marker becomes part of a group's marker goes, as when its place
-// has no marker any more." Undoing Ungroup brings the group back with the map where it is.
-test("a pin card goes when its place becomes part of a group's marker", async ({ page }) => {
-  // Every stop at the palace's two ends, far enough apart for two pins, close enough for one marker.
-  const trip = beijingTrip([palaceGroup]);
-  const twoEnds: GroupTrip = { ...trip, logs: trip.logs.map((l) => (l.id === "hall" ? { ...l, placeId: "pt-a" } : l.id === "c" ? { ...l, placeId: "pt-d" } : l)) };
-  await openGroupTrip(page, twoEnds);
-  const before = await settledCentre(palaceMarker(page));
-
-  await fromGroupMenu(palaceCard(page), "Ungroup");
-  const note = groupNote(page, "Ungrouped Forbidden City");
-  await expect(note).toBeVisible();
-  await expect(palaceMarker(page)).toHaveCount(0);
-  await pinAt(page, ptD).click();
-  const card = pinCard(page, titles.d);
-  await expect(card).toBeVisible();
-
-  await undoIn(note).click();
-  await expect(palaceMarker(page)).toBeVisible();
-  await expect(card).toHaveCount(0);
-  // It went because its place is in the marker, not because the map moved.
-  const after = await settledCentre(palaceMarker(page));
-  expect(Math.hypot(after.x - before.x, after.y - before.y), "the map did not move").toBeLessThan(2);
-});
-
-// ---- The plain drawing
-
-// "The plain drawing shown without WebGL ("Map provider") draws every place, as before, and no group."
-test.describe("in a browser that cannot draw the map", () => {
-  test.beforeEach(async ({ page }) => {
-    await page.addInitScript(() => {
-      const original = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, "getContext")?.value as (this: HTMLCanvasElement, id: string, ...rest: unknown[]) => RenderingContext | null;
-      Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
-        value(this: HTMLCanvasElement, id: string, ...rest: unknown[]) {
-          return /webgl/i.test(id) ? null : original.call(this, id, ...rest);
-        },
-      });
-    });
-  });
-
-  test("the plain drawing shows every stop's place and no group", async ({ page }) => {
-    const trip = beijingTrip([palaceGroup]);
-    await storeTrip(page, trip, Object.fromEntries(trip.photos.map((p) => [p.id, "gps-and-zone.jpg"])));
-    await expect(page.getByText(/can.t draw the map/i)).toBeVisible();
-    for (const p of stopPoints) await expect(pinAt(page, p)).toBeVisible();
-    await expect(anyGroupMarker(page, "Forbidden City")).toHaveCount(0);
-    await expect(mapArea(page).getByText(/Forbidden City/)).toHaveCount(0);
-  });
 });

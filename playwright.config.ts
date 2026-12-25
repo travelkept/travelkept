@@ -15,7 +15,9 @@ export default defineConfig({
   reporter: process.env.CI ? "github" : "list",
   projects: [
     // both-*.spec.ts runs at either size: screens that are the same idea on a phone and a desktop.
-    { name: "phone", testMatch: ["phone-*.spec.ts", "both-*.spec.ts"], use: { ...devices["Pixel 7"], baseURL: devURL } },
+    // one-*.spec.ts holds behaviour the same at either size, so it runs once, at phone size
+    // (spec/implementation-guidelines.md, "Verification by running").
+    { name: "phone", testMatch: ["phone-*.spec.ts", "both-*.spec.ts", "one-*.spec.ts"], use: { ...devices["Pixel 7"], baseURL: devURL } },
     { name: "desktop", testMatch: ["desktop-*.spec.ts", "both-*.spec.ts"], use: { ...desktop, baseURL: devURL } },
     // The served build has no screen of its own, so one size is enough.
     { name: "built", testMatch: ["built-*.spec.ts"], use: { ...desktop, baseURL: builtURL } },

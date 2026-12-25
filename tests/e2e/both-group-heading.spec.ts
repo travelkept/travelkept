@@ -84,18 +84,6 @@ const pointing = (button: Locator) =>
     return dy > 0 ? "down" : "up";
   });
 
-// ---- Days
-
-// "A day heading shows the day number and the date, 'Day 5 Wed 16 Dec', on a phone and on a
-// desktop, and nothing else": not the day's first place, nor a summary of its places.
-test("a day heading shows only its number and date, with no place", async ({ page }) => {
-  await openGroupTrip(page, beijingTrip());
-  await expect(dayHeading(page, 1)).toHaveText(/^\s*Day 1\s*Sat 5 Dec\s*$/);
-  await expect(dayHeading(page, 2)).toHaveText(/^\s*Day 2\s*Sun 6 Dec\s*$/);
-  await expect(dayHeading(page, 1)).not.toContainText("Tiananmen");
-  await expect(dayHeading(page, 2)).not.toContainText("Temple of Heaven");
-});
-
 // "An expanded group's name follows it only while the group's stops are in view".
 test("a collapsed group adds nothing to its day's heading", async ({ page }) => {
   await openGroupTrip(page, beijingTrip([palaceGroup]));

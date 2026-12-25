@@ -2,12 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import {
   apart, attributionText, centre, dragMap, expectInView, inView, isPhone, kyotoDay, lineDrawnBetween, makeCurrent, mapArea, opacity, openStoredTrip, pin, recordPath, settledCentre, tapMap, zoomInAt,
 } from "./map-helpers";
-
-// The real map under a trip (spec/features/map.md), drawn here from the plain base map that the
-// development server's e2e mode selects, so nothing reaches the network. The demo trip
-// (tests/demo-trip.ts) runs from Nara to Honolulu across the date line.
-
-const demoPlaces = ["Nara Park", "Kasuga-taisha", "Uji", "Tsukiji Outer Market", "Haneda Airport", "Honolulu Airport", "Waikiki Beach", "Waimea Bay"];
+import { demoPlaces } from "./map-shared";
 const japan = demoPlaces.slice(0, 5);
 const hawaii = demoPlaces.slice(5);
 
@@ -20,27 +15,6 @@ test("draws the trip on a map, credited, with nothing fetched from elsewhere", a
   // spec/features/map.md, "Map provider": the attribution is readable at every size.
   expect((await attributionText(page)).trim()).not.toBe("");
   expect(elsewhere).toEqual([]);
-});
-
-// spec/features/map.md, "Overview"; "The current log's marker stands out: a thicker ring and a
-// stronger halo in its day's color."
-test("gives every place a round pin with its cover, ringed in its day's color, the current one standing out", async ({ page }) => {
-  await page.goto("/?demo");
-  for (const name of demoPlaces) await expect(pin(page, name)).toBeVisible();
-
-  await expect(pin(page, "Nara Park")).toHaveCSS("background-image", /url\(/);
-  await expect(pin(page, "Haneda Airport")).toHaveCSS("background-image", "none");
-  await expect(pin(page, "Haneda Airport")).toHaveCSS("background-color", "rgb(255, 255, 255)");
-  await expect(pin(page, "Nara Park")).toHaveCSS("border-top-color", "rgb(37, 99, 235)"); // Day 1
-  await expect(pin(page, "Waimea Bay")).toHaveCSS("border-top-color", "rgb(202, 138, 4)"); // Day 6
-
-  await expect(pin(page, "Nara Park")).toHaveAttribute("aria-current", "location");
-  await expect(page.locator('[aria-current="location"]')).toHaveCount(1);
-  // Kasuga-taisha is on the same day, so the same color, and not current.
-  await expect(pin(page, "Nara Park")).toHaveCSS("box-shadow", /rgba\(37, 99, 235, 0\.5\)/);
-  await expect(pin(page, "Kasuga-taisha")).not.toHaveCSS("box-shadow", /37, 99, 235/);
-  const ring = async (name: string) => parseFloat(await pin(page, name).evaluate((el) => getComputedStyle(el).borderTopWidth));
-  expect(await ring("Nara Park")).toBeGreaterThan(await ring("Kasuga-taisha"));
 });
 
 // spec/features/map.md, "Lines between places": each day's lines in its color. Also shows the
@@ -197,15 +171,6 @@ test("reaches a place far off screen and arrives at the zoom it left", async ({ 
   await expect.poll(async () => (await pixelsPerDegree("Waimea Bay", "Waikiki Beach", 158.066 - 157.827)) / left).toBeCloseTo(1, 1);
 });
 
-// "On arriving, the place's marker pulses once."
-test("pulses the marker once the map arrives at the current place", async ({ page }) => {
-  await page.goto("/?demo");
-  await makeCurrent(page, "uji");
-  await expect.poll(() => pin(page, "Uji").evaluate((el) => getComputedStyle(el).animationName)).toBe("pin-pulse");
-  expect(await pin(page, "Uji").evaluate((el) => getComputedStyle(el).animationIterationCount)).toBe("1");
-  expect(await pin(page, "Kasuga-taisha").evaluate((el) => getComputedStyle(el).animationName)).toBe("none");
-});
-
 // "It stays even when the device asks to reduce motion, since it only pans ... the marker pulses
 // once, except when the device asks to reduce motion."
 test("still animates the pan when the device reduces motion, without the pulse", async ({ page }) => {
@@ -245,17 +210,6 @@ test.describe("the card a selected pin shows", () => {
     await page.screenshot({ path: test.info().outputPath("map-pin-card.png"), animations: "disabled" });
 
     await pin(page, "Waimea Bay").click();
-    await expect(card(page, "Day 6 · Sat 24 Oct")).toHaveCount(0);
-  });
-
-  test("moves to another pin when it is selected", async ({ page }) => {
-    await page.goto("/?demo");
-    await pin(page, "Waimea Bay").click();
-    await expect(card(page, "Day 6 · Sat 24 Oct")).toBeVisible();
-
-    await pin(page, "Uji").click();
-    await expect(card(page, "Day 2 · Wed 21 Oct")).toBeVisible();
-    await expect(mapArea(page).getByText("Uji", { exact: true })).toBeVisible();
     await expect(card(page, "Day 6 · Sat 24 Oct")).toHaveCount(0);
   });
 

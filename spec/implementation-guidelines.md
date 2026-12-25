@@ -107,7 +107,15 @@ is in the platform area, which answers as a browser does when no app is there.
 - **Every screen is tested at phone and desktop sizes.** A change to anything on screen is
   checked, and its screenshots taken, at both, since the two layouts differ
   ([timeline.md](features/timeline.md), "Layout"). End-to-end specs named `both-*` run at both
-  sizes and are the default; `phone-*` and `desktop-*` are for what exists at one size only.
+  sizes and are the default for anything on screen; `phone-*` and `desktop-*` are for what exists
+  at one size only.
+- **Behaviour the same at either size runs once.** `one-*` specs hold what does not depend on
+  the layout: what is saved, placed, named, merged or refused, and the words it uses. They run
+  once, at phone size, drive the phone's route (no mouse, right-click, wheel, or keys a phone
+  has none of) and take no screenshots. A test goes to `one-*` only when nothing in it depends
+  on the layout. A flow reached differently at each size (a sheet or a card, touch or mouse,
+  long press or right-click) keeps at least one test at each size, in `both-*` or in `phone-*`
+  and `desktop-*`.
 - **Unit tests cover the domain** directly. Because it is pure they need no browser and run in
   seconds, so they can be thorough.
 - **A photo fixture set is the reference for import.** One photo per case the spec distinguishes:

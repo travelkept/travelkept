@@ -115,7 +115,7 @@ export default tseslint.config(
   // first lets the map fetch its worker: cut off before that, the map shows an error over the
   // screen. The built app's specs have it from the offline copy and may go offline at once.
   {
-    files: ["tests/e2e/both-*.ts", "tests/e2e/phone-*.ts", "tests/e2e/desktop-*.ts"],
+    files: ["tests/e2e/both-*.ts", "tests/e2e/one-*.ts", "tests/e2e/phone-*.ts", "tests/e2e/desktop-*.ts", "tests/e2e/*-shared.ts"],
     rules: {
       "no-restricted-syntax": [
         "error",
