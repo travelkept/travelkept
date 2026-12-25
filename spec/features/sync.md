@@ -51,10 +51,13 @@ else waits for it.
   ([drive-spike.md](../drive-spike.md), "Sign-in on the web"). When it has run out and there is
   something to sync, the status is "Tap to sync" ("Sync status"): a tap renews it in a window
   that opens and closes by itself, with no choice to make. It is routine, not a fault, and is
-  never shown as one. The account is remembered on the device, its token never, so after a
-  reload the status is "Tap to sync" too, whatever it was before. Until sync is built, "Tap to sync"
-  shows whenever the token has run out, with no count of changes, and while the token lasts the
-  status is "Signed in. Trips don't sync yet.", with a dot that is none of the table's colours.
+  never shown as one. When it has run out and there is nothing to sync, nothing changes: no
+  dot, no prompt, the status reads as while the token lasts (decided December 2026). The account is
+  remembered on the device, its token never, so a reload is the same as a token run out, whatever
+  the status was before. Until sync is built nothing waits to sync, so "Tap to sync" never shows, nor "Sign-in
+  expired", which only a refused renewal leads to,
+  and the signed-in status is "Signed in. Trips don't sync yet.", with a dot that is none of the
+  table's colours.
 - **A renewal that comes back for another account** than the one shown (the browser had signed
   out of it, and the user picked another in Google's chooser) is not taken: the status becomes
   "Sign-in expired", and "Sign in again" lets the user choose.

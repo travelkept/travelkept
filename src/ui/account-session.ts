@@ -14,6 +14,8 @@ export interface AccountSession {
    */
   connect: (renew: boolean, ready: boolean) => Promise<void>;
   signOut: () => void;
+  /** Google's window is open from a tap, so another tap waits, even after the panel was closed. */
+  asking: boolean;
 }
 
 /**
@@ -25,6 +27,7 @@ export function useAccount(signIn: SignIn | undefined, onError: (report: ErrorRe
     const email = readAccount();
     return email === undefined ? undefined : { email };
   });
+  const [asking, setAsking] = useState(false);
   // Raised on signing out, so an answer still on its way does not sign back in.
   const signedOut = useRef(0);
 
@@ -66,6 +69,15 @@ export function useAccount(signIn: SignIn | undefined, onError: (report: ErrorRe
   };
 
   const connect = async (renew: boolean, ready: boolean) => {
+    setAsking(true);
+    try {
+      await ask(renew, ready);
+    } finally {
+      setAsking(false);
+    }
+  };
+
+  const ask = async (renew: boolean, ready: boolean) => {
     const hint = renew ? account?.email : undefined;
     const before = signedOut.current;
     if (!ready) {
@@ -95,5 +107,9 @@ export function useAccount(signIn: SignIn | undefined, onError: (report: ErrorRe
     setAccount(undefined);
   };
 
-  return { signIn, email: account?.email, status: accountStatus(account, Date.now()), connect, signOut };
+  // TODO: the sync PR passes the count of changes waiting on this device. Until then nothing waits,
+  // so a token that ran out stays quiet and "Tap to sync" never shows (spec/features/sync.md,
+  // "Renewing in a browser").
+  const changes = 0;
+  return { signIn, email: account?.email, status: accountStatus(account, Date.now(), changes), connect, signOut, asking };
 }

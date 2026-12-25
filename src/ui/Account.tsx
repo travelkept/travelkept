@@ -43,8 +43,6 @@ export function AccountButton({ account }: { account: AccountSession }) {
 function AccountPanel({ account }: { account: AccountSession }) {
   const { signIn, email, status } = account;
   const [google, setGoogle] = useState<"preparing" | "ready" | "failed">("preparing");
-  // While Google's window is open, so a second tap does not ask twice.
-  const [asking, setAsking] = useState(false);
 
   // Google's script is fetched only once the panel is open, so nothing goes to Google before the
   // user looks at signing in. A failure is said when a button is tapped, not before.
@@ -66,15 +64,14 @@ function AccountPanel({ account }: { account: AccountSession }) {
         <button
           type="button"
           className={action.quiet ? "secondary" : "primary"}
-          disabled={google === "preparing" || asking}
-          aria-busy={google === "preparing" || asking}
+          disabled={google === "preparing" || account.asking}
+          aria-busy={google === "preparing" || account.asking}
           onClick={() => {
-            setAsking(true);
             // A tap that could not reach Google is already reported, and the next one tries again.
             account.connect(action.renew, google === "ready").then(
               () => { setGoogle("ready"); },
               () => { setGoogle("failed"); },
-            ).finally(() => { setAsking(false); });
+            );
           }}
         >
           {action.label}
