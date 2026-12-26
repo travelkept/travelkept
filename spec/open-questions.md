@@ -117,11 +117,19 @@ When an item is settled, remove it from here and record the outcome in that spec
   to an installed app, and that blocking third-party cookies changes nothing. Also check the
   Drive scopes' classification and the steps to publish the consent screen
   ([drive-spike.md](drive-spike.md), "Consent screen").
-- [ ] **Which account a device last synced with, after signing out.** Signing out forgets the
-  account ([sync.md](features/sync.md), "Signing in"), yet signing in with another account than
-  the one the device last synced with must ask before uploading its trips. The sync change needs
-  to keep which account the device's trips belong to apart from who is signed in, or say that
-  every sign-in after a sign-out asks.
+- [ ] **A trip of one account in Recently deleted, with another signed in.** Which account a trip
+  belongs to is kept ([sync.md](features/sync.md), "Signing in"). Not settled: whether a trip of
+  the old account in Recently deleted counts as "kept on this device only" once another account
+  has been answered "Upload".
+- [ ] **Sync by hand, a phone and a computer on one account.** Tests use a fake Drive. With the
+  hosted copy: sign in on both; make a trip with photos on the phone and see it on the computer
+  within 5 minutes or after "Try again"; edit a different log on each while the other is offline,
+  reconnect, and see both edits on both; delete the trip on one, restore it on the other; "Delete
+  now" and see it gone from both.
+- [ ] **Sync against real Drive.** With the hosted copy: sync a trip of several hundred photos and
+  time the listing and its paging; fill the Drive quota and see "Drive is full"; revoke the app's
+  access in the Google account and see "Sign in again"; change a photo's time and see its file
+  renamed in Drive, not uploaded twice.
 - [ ] **The app's space in Drive.** Whether files in `appDataFolder` can be trashed, how fast a
   trip of several thousand photos lists, and whether Drive's changes list covers the space so a
   sync need not list everything ([drive-spike.md](drive-spike.md), "The app's space in Drive").
@@ -216,14 +224,11 @@ When an item is settled, remove it from here and record the outcome in that spec
 - [ ] **Deleting originals with a trip.** Whether deleting a trip also removes its originals from
   Drive is undecided; nothing deletes originals yet, so [sync.md](features/sync.md), "Deleting a
   trip", says nothing of originals in Drive.
-- [ ] **A deleted trip meeting its own copy.** Decided December 2026: deleting a trip deletes it
-  everywhere after 30 days in Recently deleted, and a deletion record keeps it from coming back
-  through sync ([sync.md](features/sync.md), "Deleting a trip"). Settled since: a trip in
-  Recently deleted keeps its folder, with `deleted.json` beside `trip.json`, which sync will
-  carry with it ([trip-format.md](trip-format.md), "deleted.json"), and replacing it from an
-  archive restores it. Still open: what is recorded of a trip removed for good, and where;
-  importing an archive of such a trip (suggested: offer to restore it, or import it as a new
-  trip); and whether originals kept in a local folder the user chose are deleted with the trip
+- [ ] **A deleted trip meeting its own copy.** How deletions and removals sync is settled
+  ([sync.md](features/sync.md), "Deleting a trip"). Still open: a trip removed for good whose
+  archive is imported on a device that has not synced since, which uploads it and then has it
+  removed by the record it never saw (that device had synced it before, so it is not kept as a
+  copy); and whether originals kept in a local folder the user chose are deleted with the trip
   ([photo-import.md](features/photo-import.md), "Keeping originals").
 - [ ] **Originals in an archive.** An archive of a Drive folder can hold `originals/`, which the
   device never keeps ([trip-format.md](trip-format.md), "Where the folders live"). Whether

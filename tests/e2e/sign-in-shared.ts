@@ -14,7 +14,9 @@ import { createTrip } from "./import-helpers";
 //
 // In the development server's e2e mode (src/main.tsx) the composition root always offers sign-in,
 // with `fakeSignIn()` from src/providers in place of Google, and puts it on `window.signIn` so
-// these steps can tell it what Google answers and read what it was asked.
+// these steps can tell it what Google answers and read what it was asked. Signed in, the app syncs:
+// with no shared Drive installed (sync-shared.ts) it syncs to an in-page fake one, so a sign-in
+// ends reading "Synced at …".
 
 export const ana = "ana@example.com";
 export const tripName = "Kyoto weekend";
@@ -63,7 +65,8 @@ export const tapToSync = (page: Page) => panel(page).getByRole("button", { name:
 export const signOutButton = (page: Page) => panel(page).getByRole("button", { name: "Sign out" });
 export const notice = (page: Page, text: string) => page.getByRole("alert").filter({ hasText: text });
 const forWhat = "Keep your trips on every device, in your own Google Drive.";
-const signedInWords = "Signed in. Trips don't sync yet.";
+/** Signed in with sync on: the panel says when the device last synced (spec/features/sync.md, "Sync status"). */
+const signedInWords = /Synced at \d{2}:\d{2}/;
 
 // ---- Nothing reaches Google.
 
@@ -126,7 +129,7 @@ export async function expectSignedOut(page: Page) {
 
 export async function expectSignedIn(page: Page, email: string) {
   await expect.poll(async () => (await accountButton(page).innerText()).trim()).toBe(email.charAt(0).toUpperCase());
-  await expect(dot(page)).toHaveAttribute("data-status", "signed-in");
+  await expect(dot(page)).toHaveAttribute("data-status", "synced", { timeout: 15_000 });
   await openPanel(page);
   await expect(panel(page).getByText(email)).toBeVisible();
   await expect(panel(page).getByText(signedInWords)).toBeVisible();

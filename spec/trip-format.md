@@ -172,8 +172,15 @@ that cannot be read can be deleted all the same.
   folder a stopped import left. It holds the days kept, as ranges of local dates, and the stays and
   recorded positions within them, and is checked when read, as `trip.json` is; one that fails the
   check is an error, never read as nothing kept.
-- **In Drive**, in the app's hidden space, one folder per trip; a shared trip's folder is copied to
-  a visible folder ([sync.md](features/sync.md), "Read-only sharing").
+- **In Drive**, in the app's hidden space, one folder per trip, named by the trip's identifier, with
+  `trip.json`, `deleted.json` and `photos/` as the device keeps them; a shared trip's folder is
+  copied to a visible folder ([sync.md](features/sync.md), "Read-only sharing"). Photo files are
+  matched by the hash in their names: one whose name differs is renamed, never uploaded again. A
+  device that writes a `trip.json` to Drive also uploads the copy of each photo whose time or
+  coordinates changed from the one there. Two folders for one trip, as two first uploads at once can
+  leave, are merged into the older. Beside the trips' folders, `removed/<trip id>.json` records each
+  trip removed for good: `schemaVersion` (`1`), `id`, and `at`, an instant. Kept location history
+  is never uploaded.
 - **Out of the app**, a trip can be exported as a single archive of its folder, and an archive
   exported this way can be imported again. It takes a trip out of the app whole, to keep or to
   move to another device or browser, with no Drive ([trips.md](features/trips.md), "Exporting a
@@ -213,5 +220,5 @@ that cannot be read can be deleted all the same.
     after 30 days ([sync.md](features/sync.md), "Deleting a trip") remove it for good: its kept
     location history first, then its `trip.json`, then its folder, so a removal that stops
     halfway leaves a folder that is not a trip, and never a kept history for a trip that is gone.
-    What is recorded of a trip removed for good is open
-    ([open-questions.md](open-questions.md), "A deleted trip meeting its own copy").
+    A trip the account's Drive holds is first recorded as removed, on the device until Drive has it
+    ([sync.md](features/sync.md), "Deleting a trip").

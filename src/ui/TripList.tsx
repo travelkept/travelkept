@@ -152,6 +152,7 @@ export function TripList({ trips, store, importError, unopened, busy, busyTrip, 
       {deleting !== undefined && (
         <DeleteTripDialog
           name={deleting.name}
+          synced={account?.synced === true}
           busy={busyTrip(deleting.id)}
           onCancel={() => { setDeleting(undefined); }}
           onExport={() => { exportTrip(deleting.id, deleting.file); }}
