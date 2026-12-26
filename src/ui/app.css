@@ -482,7 +482,10 @@ button.todo-photos { padding: 0; border: 0; background: none; cursor: pointer; }
 .bin-row:hover { text-decoration: underline; }
 .new-trip-form .bin-row { align-self: center; margin-top: 8px; }
 .new-trip-form .sign-in-link { color: var(--current); }
-.new-trip-account { display: flex; justify-content: flex-end; width: 100%; max-width: 380px; }
+/* Where the trip list has it, at the top right of its column, not above the centred form. The form
+   starts below it on a screen too short to centre in. */
+.new-trip:has(.new-trip-account) { position: relative; padding-top: 76px; }
+.new-trip-account { position: absolute; top: 16px; left: 0; right: 0; display: flex; justify-content: flex-end; max-width: 640px; margin: 0 auto; padding: 0 16px; box-sizing: border-box; }
 .bin-heading { font-size: 26px; }
 /* An entry's buttons go under its text where the row is too narrow for both. */
 .trip-row.binned { flex-wrap: wrap; align-items: center; gap: 14px; padding: 10px; }
@@ -522,6 +525,8 @@ button.todo-photos { padding: 0; border: 0; background: none; cursor: pointer; }
 
 @media (min-width: 900px) {
   .trip-list { padding: 32px 16px; }
+  .new-trip:has(.new-trip-account) { padding-top: 92px; }
+  .new-trip-account { top: 34px; }
 }
 
 /* Errors (spec/implementation-guidelines.md, "Errors"): a short line, the whole error a click away. */

@@ -5,7 +5,7 @@ import { accountButton, ana, answerNext, dot, guardGoogle, openPanel, panel, sig
 import {
   attachDrive, binFromRow, bo, closePanel, expectInDrive, expectSynced, question, secondDevice, sharedDrive, signInAndSync, signInAs, SYNC_MS, syncedWords,
 } from "./sync-shared";
-import { kyoto, lisbon, listHeading, row, seed, taipei } from "./trip-list-shared";
+import { backToTrips, kyoto, lisbon, listHeading, row, seed, taipei } from "./trip-list-shared";
 
 // Drive sync on the web, what a user sees at either size: spec/features/sync.md, "Signing in",
 // "Sync status", "Failure"; the plan for PR 3b, whose words are settled. The account panel in each
@@ -232,12 +232,21 @@ test("has the account button on the new-trip form once signed in, when there is 
   await openPanel(page);
   await expect(panel(page)).toContainText(ana);
   await expect(signOutButton(page)).toBeVisible();
-  // At the form's top right, with the whole panel on the screen.
-  const button = await accountButton(page).boundingBox();
-  const form = await page.locator("form").boundingBox();
   const open = await panel(page).boundingBox();
-  if (!button || !form || !open) throw new Error("not drawn");
-  expect(Math.abs(button.x + button.width - (form.x + form.width))).toBeLessThanOrEqual(1);
+  const onForm = await accountButton(page).boundingBox();
+  if (!open || !onForm) throw new Error("not drawn");
   expect(open.x).toBeGreaterThanOrEqual(0);
   await shot(page, "sync-new-trip-signed-in.png");
+
+  // At the screen's top right, where it is on the trip list, not above the centred form.
+  await closePanel(page);
+  await page.getByLabel("Name", { exact: true }).fill("Hokkaido");
+  await page.getByRole("button", { name: "Create trip" }).click();
+  await backToTrips(page).click();
+  await expect(listHeading(page)).toBeVisible();
+  const onList = await accountButton(page).boundingBox();
+  if (!onList) throw new Error("not drawn");
+  expect(onForm.y).toBeLessThanOrEqual(48);
+  expect(Math.abs(onForm.y - onList.y)).toBeLessThanOrEqual(4);
+  expect(Math.abs(onForm.x - onList.x)).toBeLessThanOrEqual(1);
 });
