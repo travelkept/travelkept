@@ -5,10 +5,9 @@ import {
 } from "./sign-in-shared";
 
 // Google sign-in on the web, what is the same at either size: spec/features/sync.md, "Signing in",
-// "Renewing in a browser" and "Sync status". Until sync is built nothing waits to sync, so neither
-// "Tap to sync" nor "Sign-in expired" can show. How Google is asked for a renewal is in
+// "Renewing in a browser" and "Sync status". How Google is asked for a renewal is in
 // src/providers/sign-in.test.ts and the status rules in src/domain/account.test.ts. What the screen
-// does with a renewal is tested once sync makes it reachable.
+// does with a renewal, now that sync makes trips wait, is in one-sync.spec.ts and both-sync.spec.ts.
 test.use({ timezoneId: "Asia/Taipei" });
 
 guardGoogle();
@@ -104,8 +103,8 @@ test("asks Google once per tap, holding the button while Google's window is open
 });
 
 // "When it has run out and there is nothing to sync, nothing changes: no dot, no prompt, the status
-// reads as while the token lasts." No dot here means no new one: the signed-in dot stays.
-test("reads as signed in, asking nothing, once the token runs out with nothing to sync", async ({ page }) => {
+// reads as while the token lasts." No dot here means no new one: the synced dot stays.
+test("reads as synced, asking nothing, once the token runs out with nothing to sync", async ({ page }) => {
   await page.clock.install();
   await openList(page);
   await signIn(page, ana, 3600);
@@ -118,7 +117,7 @@ test("reads as signed in, asking nothing, once the token runs out with nothing t
 });
 
 // "The account is remembered on the device, its token never, so a reload is the same as a token run out."
-test("remembers the account across a reload, never its token, and reads as signed in", async ({ page }) => {
+test("remembers the account across a reload, never its token, and reads as synced", async ({ page }) => {
   await openList(page);
   await signIn(page, ana);
   await page.reload();
@@ -131,10 +130,13 @@ test("remembers the account across a reload, never its token, and reads as signe
   const kept = await keptValues(page);
   expect(kept).toContainEqual({ key: "travelkept.account", value: ana });
   expect(kept.filter((k) => /token|expires|ya29/i.test(k.key) || /token|expires|ya29/i.test(k.value))).toEqual([]);
-  expect(kept.filter((k) => k.key !== "travelkept.account" && k.value.includes(ana))).toEqual([]);
+  // Besides the account, only the device's sync state names it: the account it last synced with.
+  expect(kept.filter((k) => k.key !== "travelkept.account" && k.key !== "travelkept.sync" && k.value.includes(ana))).toEqual([]);
 });
 
-// "Signing out stops sync, forgets the token and the account, and keeps the device's trips."
+// "Signing out stops sync, forgets the token and the account, and keeps the device's trips." The
+// plan for sync (PR 3b): the account the device last synced with is kept, in its sync state, so
+// signing in with another one later asks before uploading.
 test("signs out while signed in, keeping the device's trips", async ({ page }) => {
   await openList(page);
   await signIn(page, ana);
@@ -145,7 +147,7 @@ test("signs out while signed in, keeping the device's trips", async ({ page }) =
   await expect(page.getByRole("heading", { name: "Trips" })).toBeVisible();
   await expect(page.getByText(tripName)).toBeVisible();
   await expectSignedOut(page);
-  expect((await keptValues(page)).filter((k) => k.value.includes(ana))).toEqual([]);
+  expect((await keptValues(page)).filter((k) => k.value.includes(ana)).map((k) => k.key)).toEqual(["travelkept.sync"]);
 });
 
 // Where sign-in is not offered: a copy built with no client ID, which "?no-sign-in" stands in for

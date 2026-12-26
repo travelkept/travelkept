@@ -1,8 +1,27 @@
 import { useEffect, useRef, useState } from "react";
-import { accountStatus, TOKEN_MARGIN_MS, type Account, type AccountStatus } from "../domain";
+import { skippedFailure, syncStatus, TOKEN_MARGIN_MS, type Account, type AccountStatus, type SyncFailure, type TripId } from "../domain";
 import type { SignIn, SignInAnswer } from "../providers";
-import { forgetAccount, readAccount, saveAccount } from "../storage";
+import {
+  answerQuestion, countWaiting, forgetAccount, hasSynced, isUploaded, keptOnDevice, noteBinned, pendingQuestion, readAccount, readSyncState, saveAccount, saveSyncState, signingIn, syncedAt, syncTrips,
+  type SyncOptions, type SyncRemote, type SyncResult, type SyncState, type TripStore,
+} from "../storage";
 import { errorReport, type ErrorReport } from "./ErrorNotice";
+import { syncSchedule, type SyncSchedule } from "./sync-schedule";
+
+/** What syncing needs from the rest of the app. */
+export interface SyncEnv {
+  store: TripStore;
+  /** The account's remote storage, asked with the token of the moment. */
+  remote: (getToken: () => string) => SyncRemote;
+  rewriteCopy: SyncOptions["rewriteCopy"];
+  newTripId: () => TripId;
+  isOnline: () => boolean;
+  onOnline: (callback: () => void) => () => void;
+  lock: NonNullable<SyncOptions["lock"]>;
+  /** Shows what a run wrote: `changed` are the trips whose files it changed here. */
+  onRan: (changed: ReadonlySet<TripId>) => Promise<void>;
+  checkForUpdate: () => void;
+}
 
 export interface AccountSession {
   signIn: SignIn;
@@ -16,34 +35,212 @@ export interface AccountSession {
   signOut: () => void;
   /** Google's window is open from a tap, so another tap waits, even after the panel was closed. */
   asking: boolean;
+  /** Runs the sync again after a failure. */
+  retry: () => void;
+  checkForUpdate: () => void;
+  /** Whether this device has ever synced, so a delete reaches Drive and other devices. */
+  synced: boolean;
+  /** The question whether to upload the device's trips to this account, while it waits for an answer. */
+  question: { email: string; trips: number } | undefined;
+  answer: (answer: "upload" | "keep") => void;
+  /** Whether the trip is in an account's Drive. */
+  uploaded: (id: TripId) => boolean;
+  /** Trips that belong to another account. */
+  kept: number;
 }
 
+const liveToken = (account: Account | undefined) =>
+  account?.token !== undefined && !account.expired && Date.now() < account.token.expiresAt - TOKEN_MARGIN_MS ? account.token.value : undefined;
+
 /**
- * The account signed in, held above the screens so its token lasts while the user moves between
- * them. None where sign-in is not offered.
+ * The account signed in and its sync, held above the screens so its token lasts while the user
+ * moves between them. None where sign-in is not offered. Sync runs at sign-in, a few seconds after
+ * each save, when the device comes back online, every few minutes and on "Try again", only while a
+ * token lasts (spec/features/sync.md).
  */
-export function useAccount(signIn: SignIn | undefined, onError: (report: ErrorReport) => void): AccountSession | undefined {
-  const [account, setAccount] = useState<Account | undefined>(() => {
+export function useAccount(signIn: SignIn | undefined, onError: (report: ErrorReport) => void, env: SyncEnv): AccountSession | undefined {
+  const [account, setAccountState] = useState<Account | undefined>(() => {
     const email = readAccount();
     return email === undefined ? undefined : { email };
   });
+  // Read by a run and the triggers, which outlive the render that made them.
+  const current = useRef(account);
+  const setAccount = (next: Account | undefined) => {
+    current.current = next;
+    setAccountState(next);
+  };
+  const latest = useRef(env);
+  latest.current = env;
   const [asking, setAsking] = useState(false);
   // Raised on signing out, so an answer still on its way does not sign back in.
   const signedOut = useRef(0);
 
+  const [sync, setSync] = useState<SyncState>(() => readSyncState());
+  const update = (change: (state: SyncState) => SyncState) => {
+    const before = readSyncState();
+    const next = change(before);
+    // A run asks for the state as it is now this way, which is nothing to keep or count again.
+    if (next === before) return next;
+    try {
+      saveSyncState(next);
+    } catch (e) {
+      onError(errorReport("Couldn't remember what has synced on this device", e));
+    }
+    setSync(next);
+    return next;
+  };
+
+  const [counts, setCounts] = useState({ waiting: 0, kept: 0 });
+  const count = async () => {
+    const email = current.current?.email;
+    if (email === undefined) return;
+    const { store } = latest.current;
+    const state = readSyncState();
+    try {
+      const waiting = await countWaiting(store, state, email);
+      const kept = keptOnDevice(state, email, (await store.list()).map((t) => t.id));
+      setCounts({ waiting, kept });
+    } catch (e) {
+      onError(errorReport("Couldn't count the trips to sync", e));
+    }
+  };
+
+  const [running, setRunning] = useState<{ done: number; total: number }>();
+  const [failure, setFailure] = useState<SyncFailure>();
+  const run = useRef<AbortController>(undefined);
+  const again = useRef(false);
+  const remote = useRef<SyncRemote>(undefined);
+  const schedule = useRef<SyncSchedule>(undefined);
+
+  const finish = (result: SyncResult) => {
+    switch (result.kind) {
+      case "stopped":
+        return;
+      case "failed": {
+        // Drive refusing the token is the token run out: nothing more is asked with it.
+        if (result.error === "unauthorized" && current.current) setAccount({ email: current.current.email });
+        setFailure(result.error === "unauthorized" ? undefined : { kind: result.error, detail: result.detail });
+        return;
+      }
+      case "synced": {
+        setFailure(skippedFailure(result.skipped));
+        if (result.skipped.some((s) => s.reason === "changed")) schedule.current?.soon();
+      }
+    }
+  };
+
+  const start = () => {
+    const email = current.current?.email;
+    const { isOnline, store } = latest.current;
+    if (email === undefined || liveToken(current.current) === undefined || !isOnline() || pendingQuestion(readSyncState())) return;
+    if (run.current) {
+      again.current = true;
+      return;
+    }
+    const controller = new AbortController();
+    run.current = controller;
+    again.current = false;
+    setRunning({ done: 0, total: 0 });
+    const changed = new Set<TripId>();
+    remote.current ??= latest.current.remote(() => current.current?.token?.value ?? "");
+    const storage = remote.current;
+    const work = async () => {
+      const total = (await store.tripIds()).length;
+      if (run.current === controller) setRunning({ done: 0, total });
+      const { result } = await syncTrips(store, storage, readSyncState(), {
+        account: email,
+        now: Date.now,
+        newTripId: latest.current.newTripId,
+        rewriteCopy: latest.current.rewriteCopy,
+        lock: (id) => latest.current.lock(id),
+        signal: controller.signal,
+        onProgress: (done, all) => { if (run.current === controller) setRunning({ done, total: all }); },
+        keep: update,
+        onLocalChange: (id) => { changed.add(id); },
+      });
+      return result;
+    };
+    void work()
+      .then(
+        (result) => (run.current === controller ? result : undefined),
+        (e: unknown) => {
+          onError(errorReport("Couldn't sync your trips", e));
+          return undefined;
+        },
+      )
+      .then(async (result) => {
+        await latest.current.onRan(changed);
+        // Counted before the run reads as over, so the status never shows what waited before it.
+        await count();
+        if (run.current !== controller) return;
+        run.current = undefined;
+        setRunning(undefined);
+        if (result) finish(result);
+        if (again.current) start();
+      })
+      .catch((e: unknown) => { onError(errorReport("Couldn't show what was synced", e)); });
+  };
+
+  const stop = () => {
+    run.current?.abort();
+    run.current = undefined;
+    again.current = false;
+    schedule.current?.cancel();
+    setRunning(undefined);
+    setFailure(undefined);
+  };
+
+  const startLater = useRef(start);
+  startLater.current = start;
+  // Renders again when the device comes back online, which the status reads.
+  const [, setTick] = useState(0);
+  const countLater = useRef(count);
+  countLater.current = count;
+  useEffect(() => {
+    if (!signIn) return;
+    const runs = syncSchedule({
+      run: () => { startLater.current(); },
+      onOnline: (callback) => latest.current.onOnline(() => {
+        setTick((n) => n + 1);
+        callback();
+      }),
+    });
+    schedule.current = runs;
+    const offChange = latest.current.store.onChange(() => {
+      setSync(readSyncState());
+      void countLater.current();
+      runs.soon();
+    });
+    return () => {
+      offChange();
+      runs.stop();
+    };
+  }, [signIn]);
+  // A run counts again when it ends, rather than after each trip.
+  useEffect(() => { if (!run.current) void countLater.current(); }, [account?.email, sync]);
+
   // Renders again when the token runs out, so "Tap to sync" shows with nothing else happening.
-  const [tick, setTick] = useState(0);
+  const [expiry, setExpiry] = useState(0);
   useEffect(() => {
     if (account?.token === undefined) return;
     const wait = account.token.expiresAt - TOKEN_MARGIN_MS - Date.now();
     if (wait <= 0) return;
-    const timer = setTimeout(() => { setTick((n) => n + 1); }, wait);
+    const timer = setTimeout(() => { setExpiry((n) => n + 1); }, wait);
     return () => { clearTimeout(timer); };
-  }, [account, tick]);
+  }, [account, expiry]);
 
   if (!signIn) return undefined;
 
-  const take = (answer: SignInAnswer, hint: string | undefined) => {
+  /** The device's trips, those in Recently deleted marked in the state, which the question leaves out. */
+  const deviceTrips = async () => {
+    const { store } = latest.current;
+    const listed = (await store.list()).map((t) => t.id);
+    const binned = (await store.recentlyDeleted()).map((t) => t.id);
+    update((s) => noteBinned(s, binned));
+    return [...listed, ...binned];
+  };
+
+  const take = async (answer: SignInAnswer, hint: string | undefined, before: number) => {
     switch (answer.kind) {
       case "closed":
         return;
@@ -58,12 +255,19 @@ export function useAccount(signIn: SignIn | undefined, onError: (report: ErrorRe
           setAccount({ email: hint, expired: true });
           return;
         }
+        const trips = await deviceTrips();
+        if (signedOut.current !== before) return;
+        if (current.current?.email !== answer.email) stop();
+        // Asked before anything can run (spec/features/sync.md, "Signing in").
+        update((s) => signingIn(s, answer.email, trips));
         setAccount({ email: answer.email, token: { value: answer.token, expiresAt: answer.expiresAt } });
+        setFailure(undefined);
         try {
           saveAccount(answer.email);
         } catch (e) {
           onError(errorReport("Couldn't remember your account on this device", e));
         }
+        start();
       }
     }
   };
@@ -90,7 +294,7 @@ export function useAccount(signIn: SignIn | undefined, onError: (report: ErrorRe
     }
     try {
       const answer = await signIn.request(hint);
-      if (signedOut.current === before) take(answer, hint);
+      if (signedOut.current === before) await take(answer, hint, before);
     } catch (e) {
       onError(errorReport("Couldn't sign in with Google", e));
     }
@@ -104,13 +308,36 @@ export function useAccount(signIn: SignIn | undefined, onError: (report: ErrorRe
       onError(errorReport("Couldn't sign out", e));
       return;
     }
+    stop();
     signIn.signOut?.(account?.email);
     setAccount(undefined);
   };
 
-  // TODO: the sync PR passes the count of changes waiting on this device. Until then nothing waits,
-  // so a token that ran out stays quiet and "Tap to sync" never shows (spec/features/sync.md,
-  // "Renewing in a browser").
-  const changes = 0;
-  return { signIn, email: account?.email, status: accountStatus(account, Date.now(), changes), connect, signOut, asking };
+  const answerNow = (choice: "upload" | "keep") => {
+    void deviceTrips().then((trips) => {
+      update((s) => answerQuestion(s, choice, trips));
+      start();
+    }, (e: unknown) => { onError(errorReport("Couldn't read your trips", e)); });
+  };
+
+  const email = account?.email;
+  const at = email === undefined ? undefined : syncedAt(sync, email);
+  const status = syncStatus(account, Date.now(), counts.waiting, {
+    online: env.isOnline(),
+    ...(at !== undefined && { syncedAt: at }),
+    ...(running && { running }),
+    ...(failure && { failure }),
+  });
+  const asked = pendingQuestion(sync);
+  return {
+    signIn, email, status, connect, signOut, asking,
+    retry: start,
+    checkForUpdate: env.checkForUpdate,
+    synced: hasSynced(sync),
+    uploaded: (id) => isUploaded(sync, id),
+    question: asked !== undefined && asked.email === email ? asked : undefined,
+    answer: answerNow,
+    // While the question waits, whose those trips are is not settled.
+    kept: email === undefined || asked !== undefined ? 0 : counts.kept,
+  };
 }

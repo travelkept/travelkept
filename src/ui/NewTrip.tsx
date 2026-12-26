@@ -1,5 +1,7 @@
-import { useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { Zone } from "../domain";
+import { AccountButton } from "./Account";
+import type { AccountSession } from "./account-session";
 import { unopenedWords, type Unopened } from "./address";
 import { ErrorNotice, type ErrorReport } from "./ErrorNotice";
 import { InstallNote, useInstallHint } from "./Install";
@@ -12,7 +14,7 @@ import { InstallNote, useInstallHint } from "./Install";
  * is installed, how to install it shows between that error and the form (spec/platform.md, "Installing").
  * Opened from the trip list, `onBack` is the way back to it.
  */
-export function NewTrip({ deviceZone, error, unopened, onCreate, onImport, onBack, onRecentlyDeleted }: {
+export function NewTrip({ deviceZone, error, unopened, onCreate, onImport, onBack, onRecentlyDeleted, account }: {
   deviceZone: Zone;
   error: ErrorReport | undefined;
   /** The address named a trip that could not be opened. */
@@ -22,6 +24,11 @@ export function NewTrip({ deviceZone, error, unopened, onCreate, onImport, onBac
   onBack?: (() => void) | undefined;
   /** Given while Recently deleted holds a trip, so the last one deleted can still be restored. */
   onRecentlyDeleted?: (() => void) | undefined;
+  /**
+   * Given on a device with no trip, where this form stands in for the list: signed out it offers
+   * sign-in, so the trips can be brought back, and signed in it has the list's account button.
+   */
+  account?: AccountSession | undefined;
 }) {
   const [name, setName] = useState("");
   const initialZone = deviceZone.kind === "iana" ? deviceZone.name : "UTC";
@@ -47,6 +54,7 @@ export function NewTrip({ deviceZone, error, unopened, onCreate, onImport, onBac
   return (
     <main className="new-trip">
       {onBack && <button type="button" className="back-to-list" onClick={onBack}>Back to trips</button>}
+      {account?.email !== undefined && <div className="new-trip-account"><AccountButton account={account} /></div>}
       {error && <ErrorNotice report={error} />}
       {unopened && <p className="list-notice" role="status">{unopenedWords[unopened]}</p>}
       {installHint && <InstallNote hint={installHint} />}
@@ -95,8 +103,51 @@ export function NewTrip({ deviceZone, error, unopened, onCreate, onImport, onBac
             void onImport(file).finally(() => { setBusy(false); });
           }}
         />
+        {account && account.email === undefined && <SignInLink account={account} />}
         {onRecentlyDeleted && <button type="button" className="bin-row" disabled={busy} onClick={onRecentlyDeleted}>Recently deleted</button>}
       </form>
     </main>
+  );
+}
+
+/**
+ * "Sign in with Google" on the form (spec/features/trips.md, "Creating a trip"). As in the account
+ * panel, nothing goes to Google before the user looks at signing in: its script is fetched once the
+ * pointer or focus reaches the link, so a tap can usually open Google's window at once, and a tap
+ * that comes first fetches it then.
+ */
+function SignInLink({ account }: { account: AccountSession }) {
+  const [google, setGoogle] = useState<"idle" | "preparing" | "ready" | "failed">("idle");
+  const { signIn } = account;
+  const live = useRef(true);
+  useEffect(() => () => { live.current = false; }, []);
+
+  const prepare = () => {
+    if (google !== "idle") return;
+    setGoogle("preparing");
+    signIn.prepare().then(
+      () => { if (live.current) setGoogle("ready"); },
+      () => { if (live.current) setGoogle("failed"); },
+    );
+  };
+
+  return (
+    <button
+      type="button"
+      className="bin-row sign-in-link"
+      disabled={account.asking}
+      onPointerEnter={prepare}
+      onPointerDown={prepare}
+      onFocus={prepare}
+      onClick={() => {
+        // A tap that could not reach Google is already reported, and the next one tries again.
+        account.connect(false, google === "ready").then(
+          () => { if (live.current) setGoogle("ready"); },
+          () => { if (live.current) setGoogle("failed"); },
+        );
+      }}
+    >
+      Sign in with Google
+    </button>
   );
 }
