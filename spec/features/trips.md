@@ -121,7 +121,8 @@ so a device whose trips are all there has none.
 - When the screen empties it goes back to the list, or to the new-trip form when there is no
   trip, replacing its history entry, so back never returns to an empty screen.
 - **Once the device has synced to an account**, by an upload or a download, the confirms speak of every device and Google Drive
-  ([sync.md](sync.md), "Deleting a trip"), except Delete now for a trip never uploaded.
+  ([sync.md](sync.md), "Deleting a trip"), except for a trip kept on this device, and Delete now
+  for a trip never uploaded.
 - Delete is not offered while the trip has photos, an export or an import being processed, even
   when that work was started and the trip left and opened again: work belongs to the trip, not
   to the screen. A second photo import into a trip waits the same way, so two imports never

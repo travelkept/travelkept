@@ -1,3 +1,4 @@
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import type { AccountStatus } from "../domain";
 import { accountWords } from "./account-words";
@@ -25,14 +26,69 @@ describe("the account panel's words", () => {
   it("says when it last synced, in the device's own time, with nothing to do", () => {
     const at = new Date(2026, 11, 25, 14, 32).getTime();
     expect(words({ kind: "synced", at })).toBe(`Synced at ${two(14, 32)}`);
-    expect(label({ kind: "synced", at })).toBeUndefined();
+    expect(label({ kind: "synced", at })).toBe("Sync now");
     const early = new Date(2026, 11, 25, 9, 5).getTime();
     expect(words({ kind: "synced", at: early })).toBe(`Synced at ${two(9, 5)}`);
+  });
+
+  // The user's decision (PM 06:02): "Sync now" whenever signed in and no run is going, Synced
+  // included; while a run goes, the progress takes its place.
+  it("offers Sync now when synced, with or without a time of the last sync", () => {
+    const at = new Date(2026, 11, 25, 14, 32).getTime();
+    expect(accountWords({ kind: "synced", at })).toMatchObject({ words: `Synced at ${two(14, 32)}`, action: { label: "Sync now" } });
+    expect(label({ kind: "synced" })).toBe("Sync now");
+  });
+
+  it("gives each state its one action", () => {
+    const actions: [AccountStatus, string | undefined][] = [
+      [{ kind: "signed-out" }, "Sign in with Google"],
+      [{ kind: "synced", at: Date.now() }, "Sync now"],
+      [{ kind: "synced" }, "Sync now"],
+      [{ kind: "syncing", done: 1, total: 3 }, undefined],
+      [{ kind: "syncing", done: 0, total: 1, photos: { done: 3, total: 28, dir: "up" } }, undefined],
+      [{ kind: "tap-to-sync", changes: 1 }, "Sync now"],
+      [{ kind: "failed", failure: { kind: "server", detail: "" } }, "Try again"],
+      [{ kind: "failed", failure: { kind: "network", detail: "" } }, "Try again"],
+      [{ kind: "failed", failure: { kind: "quota", detail: "" } }, "Manage storage"],
+      [{ kind: "failed", failure: { kind: "forbidden", detail: "" } }, "Sign in again"],
+      [{ kind: "sign-in-expired" }, "Sign in again"],
+    ];
+    for (const [status, action] of actions) expect(label(status), JSON.stringify(status)).toBe(action);
   });
 
   it("counts the trips synced so far while syncing", () => {
     expect(words({ kind: "syncing", done: 3, total: 12 })).toBe("Syncing 3 of 12");
     expect(label({ kind: "syncing", done: 3, total: 12 })).toBeUndefined();
+  });
+
+  // The user's decision (via PM 05:40), with the PM's: percent by photo count, rounded.
+  it("says how many of the current trip's photos are uploading, with the percent", () => {
+    const status: AccountStatus = { kind: "syncing", done: 0, total: 1, photos: { done: 12, total: 28, dir: "up" } };
+    expect(words(status)).toBe("Uploading 12 of 28 photos · 43%");
+    expect(label(status)).toBeUndefined();
+  });
+
+  it("says how many of the current trip's photos are downloading, with the percent", () => {
+    expect(words({ kind: "syncing", done: 1, total: 3, photos: { done: 40, total: 160, dir: "down" } })).toBe("Downloading 40 of 160 photos · 25%");
+  });
+
+  it("rounds the percent to the nearest whole number, from 0% to 100%", () => {
+    const up = (done: number, total: number) => words({ kind: "syncing", done: 0, total: 1, photos: { done, total, dir: "up" } });
+    expect(up(0, 28)).toBe("Uploading 0 of 28 photos · 0%");
+    expect(up(1, 3)).toBe("Uploading 1 of 3 photos · 33%");
+    expect(up(2, 3)).toBe("Uploading 2 of 3 photos · 67%");
+    expect(up(1, 200)).toBe("Uploading 1 of 200 photos · 1%");
+    expect(up(28, 28)).toBe("Uploading 28 of 28 photos · 100%");
+  });
+
+  it("gives the percent of photos done for any count", () => {
+    fc.assert(
+      fc.property(fc.integer({ min: 1, max: 5000 }).chain((total) => fc.tuple(fc.integer({ min: 0, max: total }), fc.constant(total))), fc.constantFrom("up" as const, "down" as const), ([done, total], dir) => {
+        const said = words({ kind: "syncing", done: 0, total: 2, photos: { done, total, dir } }) ?? "";
+        expect(said.startsWith(dir === "up" ? "Uploading " : "Downloading ")).toBe(true);
+        expect(said.endsWith(` · ${String(Math.round((100 * done) / total))}%`)).toBe(true);
+      }),
+    );
   });
 
   it("says Pending offline with the trips changed on this device, and asks nothing", () => {
@@ -41,10 +97,11 @@ describe("the account panel's words", () => {
     expect(label({ kind: "pending", changes: 2 })).toBeUndefined();
   });
 
-  it("offers a quiet Tap to sync with the trips changed on this device", () => {
+  // The user's decision (PM 06:02): "Sync now" replaced the "Tap to sync" button; the words stay.
+  it("offers a quiet Sync now with the trips changed on this device once the token ran out", () => {
     const shown = accountWords({ kind: "tap-to-sync", changes: 2 });
     expect(shown.words).toContain("2 trips changed on this device");
-    expect(shown.action).toMatchObject({ label: "Tap to sync", quiet: true });
+    expect(shown.action).toMatchObject({ label: "Sync now", quiet: true });
     expect(accountWords({ kind: "tap-to-sync", changes: 1 }).words).toContain("1 trip changed on this device");
   });
 
@@ -70,6 +127,13 @@ describe("the account panel's words", () => {
   it("says Drive didn't answer, with Try again", () => {
     const failed: AccountStatus = { kind: "failed", failure: { kind: "server", detail: "503" } };
     expect(words(failed)).toBe("Couldn't sync: Drive didn't answer");
+    expect(label(failed)).toBe("Try again");
+  });
+
+  // PM decision (05:44-05:45): a request that threw while online is not offline.
+  it("says it couldn't reach Google Drive, with Try again", () => {
+    const failed: AccountStatus = { kind: "failed", failure: { kind: "network", detail: "TypeError: Failed to fetch (GET https://www.googleapis.com/drive/v3/files)" } };
+    expect(words(failed)).toBe("Couldn't reach Google Drive");
     expect(label(failed)).toBe("Try again");
   });
 

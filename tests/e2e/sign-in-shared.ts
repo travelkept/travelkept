@@ -26,12 +26,16 @@ type Answer = Parameters<FakeSignIn["next"]>[0];
 const missing = "No fake sign-in on window.signIn: src/main.tsx puts fakeSignIn() there in e2e mode";
 
 /** Queues what Google answers to the next request. */
-export const answerNext = (page: Page, answer: Answer) =>
-  page.evaluate(({ answer, missing }) => {
+export async function answerNext(page: Page, answer: Answer) {
+  // A page only just opened has loaded before the app has made its sign-in, which takes a moment
+  // longer on a busy machine.
+  await page.waitForFunction(() => (window as FakeWindow).signIn !== undefined, undefined, { timeout: 15_000 });
+  await page.evaluate(({ answer, missing }) => {
     const fake = (window as FakeWindow).signIn;
     if (!fake) throw new Error(missing);
     fake.next(answer);
   }, { answer, missing });
+}
 
 /** How getting Google's window ready behaves from now on. */
 export const setPrepare = (page: Page, state: "ready" | "hold" | "fail") =>
@@ -61,7 +65,11 @@ export const accountButton = (page: Page) => page.getByRole("button", { name: "A
 export const dot = (page: Page) => accountButton(page).locator(".account-dot");
 export const panel = (page: Page) => page.getByRole("dialog", { name: "Account" });
 export const signInButton = (page: Page) => panel(page).getByRole("button", { name: "Sign in with Google" });
-export const tapToSync = (page: Page) => panel(page).getByRole("button", { name: "Tap to sync" });
+/**
+ * "Sync now" (the user's decision, PM 06:02): shown whenever signed in and no run is going, it syncs at
+ * once, renewing the token in Google's window first when it has run out. It replaced "Tap to sync".
+ */
+export const syncNowButton = (page: Page) => panel(page).getByRole("button", { name: "Sync now" });
 export const signOutButton = (page: Page) => panel(page).getByRole("button", { name: "Sign out" });
 export const notice = (page: Page, text: string) => page.getByRole("alert").filter({ hasText: text });
 const forWhat = "Keep your trips on every device, in your own Google Drive.";
@@ -106,11 +114,26 @@ export async function openPanel(page: Page) {
   await expect(panel(page)).toBeVisible();
 }
 
-/** Signs in from signed out, Google granting for `email`. */
+/** The question whether to upload the device's trips to the account signed in to. */
+export const uploadQuestion = (page: Page) => page.getByRole("dialog").filter({ hasText: /Upload the \d+ trips? on this device to / });
+
+/**
+ * Answers Upload to the question a device with trips gets at its first sign-in (the user's decision,
+ * PR 4, replacing December's "uploads with no question"; spec/features/sync.md, "Signing in").
+ */
+export async function answerUpload(page: Page) {
+  const asked = uploadQuestion(page);
+  await expect(asked).toBeVisible({ timeout: 15_000 });
+  await asked.getByRole("button", { name: "Upload", exact: true }).click();
+  await expect(asked).toHaveCount(0);
+}
+
+/** Signs in from signed out, Google granting for `email`, on a device with a trip: Upload is answered. */
 export async function signIn(page: Page, email = ana, expiresInSeconds?: number) {
   await openPanel(page);
   await answerNext(page, expiresInSeconds === undefined ? { kind: "granted", email } : { kind: "granted", email, expiresInSeconds });
   await signInButton(page).click();
+  await answerUpload(page);
   await expectSignedIn(page, email);
 }
 

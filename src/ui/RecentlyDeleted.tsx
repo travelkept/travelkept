@@ -14,11 +14,13 @@ const deletedAt = (t: DeletedTrip) => ("error" in t.deleted ? -Infinity : t.dele
  * Recently deleted (spec/features/trips.md, "Deleting a trip"): the deleted trips, most recently
  * deleted first, each to restore or to remove for good.
  */
-export function RecentlyDeleted({ trips, store, synced, busyTrip, onRestore, onDeleteNow, onBack, onError }: {
+export function RecentlyDeleted({ trips, store, synced, keptFrom, busyTrip, onRestore, onDeleteNow, onBack, onError }: {
   trips: DeletedTrip[];
   store: TripStore;
   /** Whether removing the trip for good reaches Drive, which the confirm's words go by. */
   synced: (id: TripId) => boolean;
+  /** The other account whose Drive has the trip, undefined for none. */
+  keptFrom: (id: TripId) => string | undefined;
   busyTrip: (id: TripId) => boolean;
   /** Both report their own failures. */
   onRestore: (id: TripId) => Promise<void>;
@@ -56,6 +58,7 @@ export function RecentlyDeleted({ trips, store, synced, busyTrip, onRestore, onD
         <DeleteForGoodDialog
           name={asking.name}
           synced={synced(asking.id)}
+          from={keptFrom(asking.id)}
           kept={asking.kept}
           busy={busyTrip(asking.id)}
           onCancel={() => { setAsking(undefined); }}

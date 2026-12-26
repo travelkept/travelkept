@@ -45,8 +45,11 @@ test("closes the account panel on Escape and on a tap outside it", async ({ page
 
   await openPanel(page);
   const viewport = page.viewportSize();
-  if (!viewport) throw new Error("no viewport");
-  await page.mouse.click(8, viewport.height - 8);
+  const box = await panel(page).boundingBox();
+  if (!viewport || !box) throw new Error("no viewport or panel");
+  // Outside the panel: above it where it is a sheet at the bottom (a phone, PR 4), below it where
+  // it is a popover at the top.
+  await page.mouse.click(8, box.y > viewport.height / 3 ? box.y / 2 : viewport.height - 8);
   await expect(panel(page)).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Trips" })).toBeVisible();
 });
