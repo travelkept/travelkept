@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { goOffline } from "./map-helpers";
 import { askToBinFromRow, askToDeleteNow, binEntry, binLink, newTripHeading, openBin, pressButton } from "./recently-deleted-shared";
-import { accountButton, ana, answerNext, dot, guardGoogle, openPanel, panel, signOutButton, tapToSync } from "./sign-in-shared";
+import { accountButton, ana, answerNext, dot, guardGoogle, openPanel, panel, prepares, signOutButton, tapToSync } from "./sign-in-shared";
 import {
   attachDrive, binFromRow, bo, closePanel, driveForGoodWords, driveMoveWords, expectInDrive, expectSynced, question, secondDevice, sharedDrive, signInAndSync, signInAs, SYNC_MS, syncedWords,
 } from "./sync-shared";
@@ -210,6 +210,10 @@ test("offers sign-in on the new-trip form of a device with no trip, and opens th
   await expect(link).toBeVisible();
   await expect(binLink(page)).toHaveCount(0);
   await shot(page, "sync-new-trip-sign-in.png");
+  // Nothing goes to Google before the user reaches for signing in.
+  expect(await prepares(page)).toBe(0);
+  await link.hover();
+  await expect.poll(() => prepares(page)).toBeGreaterThan(0);
 
   await answerNext(page, { kind: "granted", email: ana });
   await link.click();
