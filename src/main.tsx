@@ -7,7 +7,7 @@ import {
   browserUpdates, canDrawMap, canWorkInBackground, deviceStorageTop, deviceZone, howToSignIn, isOnline, keepStorage, noUpdates, onOnline, photoLocations, readyUpdates, saveDownload, watchInstallOffers,
 } from "./platform";
 import { fakePlaceSearch, fakePointsOfInterest, fakeRemoteTrips, fakeReverseGeocoder, fakeSignIn, firstThenFallback, googleDrive, googleSignIn, openFreeMap, overpass, photon, photonPointsOfInterest, photonReverse, photoWorkers, plainMap, rankedSearch, zoneAt, type RemoteTrips, type SignIn } from "./providers";
-import { addRemoval, readSyncState, saveSyncState, TripStore, deviceFolder } from "./storage";
+import { addRemoval, isUploaded, readSyncState, saveSyncState, TripStore, deviceFolder } from "./storage";
 import { App, errorReport, type MapSetup, type Start } from "./ui";
 
 const root = document.getElementById("root");
@@ -26,6 +26,15 @@ watchInstallOffers(servedAt);
 const updates = import.meta.env.DEV
   ? new URLSearchParams(location.search).has("update-ready") ? readyUpdates() : noUpdates()
   : browserUpdates();
+// Development keeps no copy to update, so the end-to-end tests count the checks asked for.
+if (import.meta.env.DEV && import.meta.env.MODE === "e2e") {
+  const { checkForUpdate } = updates;
+  let updateChecks = 0;
+  updates.checkForUpdate = () => {
+    Object.assign(window, { updateChecks: (updateChecks += 1) });
+    checkForUpdate();
+  };
+}
 
 // Which names the map's labels and the looked-up places are given in, chosen here for both
 // (spec/open-questions.md, "Another language for place names").
@@ -104,6 +113,7 @@ async function load(): Promise<Start> {
   if (!top) return { kind: "no-storage" };
   const store = new TripStore(deviceFolder(top), {
     now: Date.now,
+    inDrive: (id) => isUploaded(readSyncState(), id),
     recordRemoval: (id, at) => { saveSyncState(addRemoval(readSyncState(), id, at)); },
   });
   return {

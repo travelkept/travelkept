@@ -4,6 +4,7 @@ import { goOffline } from "./map-helpers";
 import {
   askToBinFromRow, askToDeleteNow, binEntry, binRow, deletedFile, forGoodWords, keptFile, moveWords, openBin, pressButton,
 } from "./recently-deleted-shared";
+import { openEdit } from "./edit-helpers";
 import { openRename } from "./rename-trip-shared";
 import { ana, answerNext, dot, guardGoogle, openPanel, panel, signOutButton, tapToSync } from "./sign-in-shared";
 import {
@@ -245,6 +246,24 @@ test("speaks of this device alone in the confirms while signed in but never sync
   await expect(panel(page)).toContainText("Couldn't sync: Drive didn't answer", { timeout: SYNC_MS });
   await closePanel(page);
   await expect(await askToBinFromRow(page, "Kyoto weekend")).toContainText(moveWords);
+});
+
+test("speaks of this device alone in Delete now for a trip never uploaded, on a device that has synced", async ({ context, page }) => {
+  const shared = sharedDrive();
+  await attachDrive(context, shared);
+  await seed(page, { kyoto, taipei });
+  await binFromRow(page, "Taipei day");
+  await signInAndSync(page, ana);
+  await closePanel(page);
+
+  await openBin(page);
+  const forGood = await askToDeleteNow(binEntry(page, "Taipei day"));
+  await expect(forGood).toContainText(forGoodWords);
+  await expect(forGood).not.toContainText(driveForGoodWords);
+  await pressButton(forGood, "Cancel");
+  await backToTrips(page).click();
+  // A listed trip uploads at the next sync, so its delete still speaks of everywhere.
+  await expect(await askToBinFromRow(page, "Kyoto weekend")).toContainText(driveMoveWords);
 });
 
 // ---- Deleting while signed out (spec/features/sync.md, "Deleting a trip", "Signed out after syncing").
@@ -507,6 +526,13 @@ test("uploads nothing to another account until asked, asking again after a reloa
   await page.goto("/?trip=kyoto");
   await page.goto("/");
   await expect(question(page)).toBeVisible();
+
+  // Put off, nothing syncs and nothing waits for it, and the panel asks again.
+  await question(page).getByRole("button", { name: "Not now", exact: true }).click();
+  await expect(question(page)).toHaveCount(0);
+  await openPanel(page);
+  await expect(question(page)).toContainText(`Upload the 2 trips on this device to ${bo}?`);
+
   expect(shared.of(bo).paths().sort()).toEqual(["busan/trip.json", "seoul/trip.json"]);
 });
 
@@ -539,6 +565,8 @@ test("keeps the device's trips off the new account on Keep, pulls its trips besi
   await page.waitForTimeout(1000);
   await openPanel(page);
   await expect(panel(page)).toContainText(syncedWords);
+  // Taipei is in Recently deleted now, so only Kyoto is a trip kept here.
+  await expect(panel(page)).toContainText("1 trip kept on this device only");
   expect(shared.of(bo).paths().sort()).toEqual(["busan/trip.json", "seoul/trip.json"]);
 
   await signOutButton(page).click();
@@ -571,4 +599,44 @@ test("asks about the device's trips when Sign in again comes back with another a
   // Taipei, in Recently deleted and never uploaded to bo, is not among them.
   await expect(question(page)).toContainText(`Upload the 1 trip on this device to ${bo}?`);
   expect(shared.of(bo).paths()).toEqual([]);
+});
+
+// The plan, rev 2 item 13: a trip with an edit form open is skipped, and synced by a later run.
+test("leaves a trip alone while a log's edit form is open, and syncs it on a later run", async ({ context, page }) => {
+  const shared = sharedDrive();
+  await attachDrive(context, shared);
+  await seed(page, { kyoto, taipei });
+  await signInAndSync(page, ana);
+  await closePanel(page);
+  await openFromList(page, "Kyoto weekend");
+  const form = await openEdit(page, "gold", "Note");
+
+  // Another device renamed both trips. Taipei comes after Kyoto in a run.
+  const rename = (json: { trip: { name: string } }, name: string) =>
+    JSON.stringify({ ...json, trip: { ...json.trip, name, changedAt: new Date().toISOString() } }, null, 2);
+  shared.drive.put("kyoto/trip.json", rename(kyotoJson, "Kyoto elsewhere"));
+  shared.drive.put("taipei/trip.json", rename(taipei.json as { trip: { name: string } }, "Taipei elsewhere"));
+  const tripName = async (id: string) => ((await storedJson(page, id)).trip as { name: string }).name;
+  await untilSynced(page, () => tripName("taipei")).toBe("Taipei elsewhere");
+  expect(await tripName("kyoto")).toBe("Kyoto weekend");
+
+  await form.getByRole("button", { name: "Cancel", exact: true }).click();
+  await untilSynced(page, () => tripName("kyoto")).toBe("Kyoto elsewhere");
+  await expect(tripHeading(page, "Kyoto elsewhere")).toBeVisible();
+});
+
+// spec/features/sync.md, "Failure": a trip saved by a newer version offers the app-update check.
+test("asks for a new version of the app on Check for update", async ({ context, page }) => {
+  const shared = sharedDrive();
+  await attachDrive(context, shared);
+  shared.drive.put("later/trip.json", JSON.stringify({ schemaVersion: 99, trip: { id: "later", name: "Later" } }));
+  await seed(page, { kyoto });
+  await signInAs(page, ana);
+  await openPanel(page);
+  await expect(panel(page)).toContainText("Couldn't sync 1 trip: saved by a newer version of the app", { timeout: SYNC_MS });
+
+  const checks = () => page.evaluate(() => (window as { updateChecks?: number }).updateChecks ?? 0);
+  const before = await checks();
+  await panel(page).getByRole("button", { name: "Check for update" }).click();
+  expect(await checks()).toBe(before + 1);
 });

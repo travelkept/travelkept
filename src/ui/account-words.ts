@@ -31,7 +31,11 @@ function failedWords(failure: SyncFailure): { words: string; action: AccountActi
     case "trips": {
       const trips = `${String(failure.count)} ${plural(failure.count, "trip", "trips")}`;
       const newer = failure.reason === "newer-version";
-      const why = newer ? "saved by a newer version of the app" : `${plural(failure.count, "its file", "their files")} can't be read`;
+      const why = {
+        "newer-version": "saved by a newer version of the app",
+        removal: `${plural(failure.count, "its record", "their records")} of removal can't be read`,
+        invalid: `${plural(failure.count, "its file", "their files")} can't be read`,
+      }[failure.reason];
       return { words: `Couldn't sync ${trips}: ${why}`, action: newer ? { label: "Check for update", quiet: false, does: "update" } : tryAgain };
     }
   }

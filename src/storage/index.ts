@@ -5,7 +5,7 @@ export { mergeTripFiles } from "./merge-files";
 export { readCardSize, saveCardSize, type CardSize } from "./card-size";
 export { forgetAccount, readAccount, saveAccount } from "./account";
 export {
-  addRemoval, answerQuestion, countWaiting, hasSynced, hasSyncedTo, keptOnDevice, lastAccount, newSyncState, noteBinned, pendingQuestion, readSyncState, saveSyncState, signingIn, syncedAt,
+  addRemoval, answerQuestion, countWaiting, hasSynced, hasSyncedTo, isUploaded, keptOnDevice, lastAccount, newSyncState, noteBinned, pendingQuestion, readSyncState, saveSyncState, signingIn, syncedAt,
   type SyncState,
 } from "./sync-state";
 export { syncTrips, type SyncOptions, type SyncRemote, type SyncResult } from "./sync-run";

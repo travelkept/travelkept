@@ -473,13 +473,20 @@ describe("trips removed for good", () => {
     await b.store.restore(t1 as TripId);
     await b.sync(drive);
     time.advance(2 * DAY);
+    // A has not heard of the restore, and the app lists trips before it syncs.
+    await a.store.removeExpired();
+    expect(await a.store.tripIds()).toContain(t1);
+    expect(await listed(a)).toEqual([t2]);
+    expect(await binned(a)).toEqual([]);
     await a.sync(drive);
+    await b.sync(drive);
     expect(await listed(a)).toEqual([t1, t2]);
+    expect(await listed(b)).toEqual([t1, t2]);
     expect(drive.paths()).toContain(`${t1}/trip.json`);
     expect(drive.paths()).not.toContain(`removed/${t1}.json`);
   });
 
-  it("never brings back down a trip this device removed at 30 days before it synced", async () => {
+  it("removes at the next sync a synced trip listed past its 30 days, without reading it", async () => {
     const { time, drive, a } = await twoSynced();
     await a.store.moveToRecentlyDeleted(t1 as TripId);
     await a.sync(drive);
@@ -938,9 +945,9 @@ describe("another account", () => {
     expect(await a.sync(boDrive, { account: bo })).toEqual(synced);
     expect((await boDrive.list()).map((t) => t.id).sort()).toEqual(["bo-trip", t1, t3]);
     expect(await a.store.tripIds()).toContain("bo-trip");
-    // Japan and Lisbon are bo's now; whether Osaka, ana's and still in Recently deleted, counts as
-    // kept on this device only is not settled, so it is left out here.
-    expect(keptOnDevice(a.state, bo, [t1, t3] as TripId[])).toBe(0);
+    // Japan and Lisbon are bo's now. Osaka, ana's and in Recently deleted, is not listed, so it is
+    // not counted as kept on this device only.
+    expect(keptOnDevice(a.state, bo, (await a.store.list()).map((t) => t.id))).toBe(0);
   });
 
   // spec/features/sync.md, "Signing in": "if not, they stay on the device and do not sync, and the
@@ -981,5 +988,94 @@ describe("another account", () => {
     a.state = answerQuestion(signingIn(a.state, bo, await all()), "keep", await all());
     await a.sync(boDrive, { account: bo });
     expect(await a.store.tripIds()).toContain(t1);
+  });
+});
+
+// spec/features/sync.md, "Signing in": the question is for a device that synced with another account.
+describe("a device that never synced", () => {
+  it("is asked nothing after a run that moved nothing", async () => {
+    const time = clock();
+    const a = device("a", time);
+    expect(await a.sync(fakeRemoteTrips())).toEqual(synced);
+    expect(lastAccount(a.state)).toBeUndefined();
+    await addTrip(a, t1, "Japan");
+    expect(pendingQuestion(signingIn(a.state, bo, [t1 as TripId]))).toBeUndefined();
+  });
+});
+
+// spec/trip-format.md, "Where the folders live", "In Drive": a removal record that cannot be read
+// may say anything of its trip, so the trip is left alone on both sides.
+describe("a removal record that cannot be read", () => {
+  it.each([
+    ["is not JSON", "{broken"],
+    ["is from a newer version", JSON.stringify({ schemaVersion: 2, id: t1, at: "2026-12-01T00:00:00Z" })],
+    ["names another trip", JSON.stringify({ schemaVersion: 1, id: t2, at: "2026-12-01T00:00:00Z" })],
+  ])("skips the trip its file names when it %s", async (_what, text) => {
+    const { drive, a, b } = await twoSynced();
+    drive.put(`removed/${t1}.json`, text);
+    await a.store.rename(t1 as TripId, "Japan, edited here");
+    await a.store.rename(t2 as TripId, "Osaka, edited here");
+
+    expect(await a.sync(drive)).toMatchObject({ kind: "synced", skipped: [{ id: t1, reason: "removal" }] });
+    expect(drive.calls.filter((c) => c.includes(t1))).toEqual([]);
+    expect((await contentsOf(a, t1)).trip.name).toBe("Japan, edited here");
+    expect((await driveFiles(drive))[`${t2}/trip.json`]).toContain("Osaka, edited here");
+    expect(await listed(b)).toContain(t1);
+
+    const time = clock();
+    const c = device("c", time);
+    expect(await c.sync(drive)).toMatchObject({ kind: "synced", skipped: [{ id: t1, reason: "removal" }] });
+    expect(await c.store.tripIds()).toEqual([t2]);
+  });
+});
+
+// spec/features/sync.md, "Signing in": the old account's Drive keeps its copy of a trip uploaded to
+// another account, and it is not merged back while this device holds the trip as the other's.
+describe("a trip in two accounts", () => {
+  it("skips the old account's copy while the device holds the trip, and takes it once it does not", async () => {
+    const time = clock();
+    const anaDrive = fakeRemoteTrips();
+    const boDrive = fakeRemoteTrips();
+    const a = device("a", time);
+    await addTrip(a, t1, "Japan", 1);
+    await a.sync(anaDrive);
+    a.state = answerQuestion(signingIn(a.state, bo, [t1 as TripId]), "upload", [t1 as TripId]);
+    await a.sync(boDrive, { account: bo });
+    await a.store.rename(t1 as TripId, "Japan, renamed for bo");
+    a.state = answerQuestion(signingIn(a.state, ana, [t1 as TripId]), "keep", [t1 as TripId]);
+
+    anaDrive.calls.length = 0;
+    expect(await a.sync(anaDrive)).toEqual(synced);
+    expect(anaDrive.calls.filter((c) => c.includes(t1))).toEqual([]);
+    expect((await contentsOf(a, t1)).trip.name).toBe("Japan, renamed for bo");
+
+    await a.store.moveToRecentlyDeleted(t1 as TripId);
+    await a.store.removeForGood(t1 as TripId);
+    expect(await a.sync(anaDrive)).toEqual(synced);
+    expect((await contentsOf(a, t1)).trip.name).toBe("Japan");
+    expect(await listed(a)).toEqual([t1]);
+  });
+});
+
+// spec/features/sync.md, "Deleting a trip", "Edits after a delete".
+describe("an edit made elsewhere after a delete", () => {
+  it("leaves the trip in Recently deleted, and restoring shows the edit", async () => {
+    const { time, drive, a, b } = await twoSynced();
+    await a.store.moveToRecentlyDeleted(t1 as TripId);
+    await a.sync(drive);
+    time.advance(DAY);
+    await b.store.rename(t1 as TripId, "Japan, edited after the delete");
+    await b.sync(drive);
+    await a.sync(drive);
+    expect(await binned(a)).toEqual([t1]);
+    expect(await binned(b)).toEqual([t1]);
+
+    await a.store.restore(t1 as TripId);
+    await a.sync(drive);
+    await b.sync(drive);
+    for (const dev of [a, b]) {
+      expect(await listed(dev)).toEqual([t1, t2]);
+      expect((await contentsOf(dev, t1)).trip.name).toBe("Japan, edited after the delete");
+    }
   });
 });

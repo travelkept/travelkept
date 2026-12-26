@@ -17,8 +17,8 @@ const deletedAt = (t: DeletedTrip) => ("error" in t.deleted ? -Infinity : t.dele
 export function RecentlyDeleted({ trips, store, synced, busyTrip, onRestore, onDeleteNow, onBack, onError }: {
   trips: DeletedTrip[];
   store: TripStore;
-  /** The device has synced, which the confirm's words go by. */
-  synced: boolean;
+  /** Whether removing the trip for good reaches Drive, which the confirm's words go by. */
+  synced: (id: TripId) => boolean;
   busyTrip: (id: TripId) => boolean;
   /** Both report their own failures. */
   onRestore: (id: TripId) => Promise<void>;
@@ -55,7 +55,7 @@ export function RecentlyDeleted({ trips, store, synced, busyTrip, onRestore, onD
       {asking && (
         <DeleteForGoodDialog
           name={asking.name}
-          synced={synced}
+          synced={synced(asking.id)}
           kept={asking.kept}
           busy={busyTrip(asking.id)}
           onCancel={() => { setAsking(undefined); }}

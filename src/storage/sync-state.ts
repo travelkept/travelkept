@@ -65,6 +65,9 @@ export const hasSynced = (state: SyncState): boolean => Object.values(state.acco
 export const syncedAt = (state: SyncState, email: string): number | undefined => state.accounts[email]?.syncedAt;
 export const pendingQuestion = (state: SyncState): { email: string; trips: number } | undefined => state.question;
 
+/** Whether an account's Drive has, or had, something of the trip. */
+export const isUploaded = (state: SyncState, id: TripId): boolean => state.trips[id]?.uploaded === true;
+
 /** Records a trip removed for good. One Drive never had leaves nothing to carry there. */
 export function addRemoval(state: SyncState, id: TripId, at: ChangeTime): SyncState {
   const { [id]: entry, ...trips } = state.trips;

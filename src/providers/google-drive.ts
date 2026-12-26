@@ -5,7 +5,7 @@
  */
 import type { TripId } from "../domain";
 import { giveUpAfter } from "./give-up";
-import { readRemoval, removalText, RemoteError, type RemoteErrorKind, type RemoteTrip, type RemoteTrips, type TripRemoval } from "./remote-trips";
+import { readRemoval, removalText, RemoteError, type RemoteErrorKind, type RemoteTrip, type RemoteTrips, type TripRemoval, type UnreadableRemoval } from "./remote-trips";
 
 const API = "https://www.googleapis.com/drive/v3/files";
 const UPLOAD = "https://www.googleapis.com/upload/drive/v3/files";
@@ -48,6 +48,8 @@ async function kindOf(response: Response): Promise<{ kind: RemoteErrorKind; deta
   return { kind: kind(), detail: `${String(response.status)} ${detail}` };
 }
 
+// NOTE: files go up one at a time, so a first sync of a few hundred photos takes minutes. Send a
+// few at once if that shows.
 export function googleDrive(getToken: () => string, deps: { fetch?: typeof fetch } = {}): RemoteTrips {
   const request = deps.fetch ?? ((input: RequestInfo | URL, init?: RequestInit) => fetch(input, init));
   const never = new AbortController().signal;
@@ -198,7 +200,9 @@ export function googleDrive(getToken: () => string, deps: { fetch?: typeof fetch
 
     readRecord: (id, copy) => download([id, "trip.json"], copy),
     // NOTE: Drive has no write on condition, so another device can still write between the look and
-    // the upload. The next run of the other device then merges its own copy again.
+    // the upload, and its write is replaced. It holds its own copy, so its next run merges it back;
+    // the cost is that until then the other devices do not see it, and it is lost if that device
+    // never runs again.
     async writeRecord(id, data, expected) {
       const held = await find([id, "trip.json"]);
       if ((held && versionOf(held)) !== expected) return "changed";
@@ -231,10 +235,11 @@ export function googleDrive(getToken: () => string, deps: { fetch?: typeof fetch
     async listRemovals() {
       const dir = await folderAt(["removed"], false);
       if (dir === undefined) return [];
-      const removals: TripRemoval[] = [];
+      const removals: (TripRemoval | UnreadableRemoval)[] = [];
       for (const file of await childrenOf(dir)) {
-        const removal = readRemoval(await send(urlOf(`${API}/${file.id}`, { alt: "media" }), {}, (r) => r.text()));
-        if (removal) removals.push(removal);
+        if (!file.name.endsWith(".json")) continue;
+        const text = await send(urlOf(`${API}/${file.id}`, { alt: "media" }), {}, (r) => r.text());
+        removals.push(readRemoval(file.name.slice(0, -".json".length) as TripId, text));
       }
       return removals;
     },

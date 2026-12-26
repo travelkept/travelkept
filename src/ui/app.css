@@ -399,6 +399,10 @@ button.todo-photos { padding: 0; border: 0; background: none; cursor: pointer; }
 .not-imported .error-actions { margin-top: 6px; }
 .not-imported .error-actions button { min-height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); cursor: pointer; }
 .summary-actions { display: flex; gap: 10px; }
+/* A way out that answers nothing, so it is drawn as text, under the answers where a row cannot
+   hold all three. */
+.summary-actions:has(.quiet) { flex-wrap: wrap; }
+.summary-actions .quiet { order: 1; flex: 1 0 100%; min-height: 44px; padding: 0 6px; border: 0; background: transparent; color: var(--muted); cursor: pointer; }
 .summary-history { align-self: flex-start; }
 .primary { flex: 1; min-height: 48px; padding: 0 20px; border: 0; border-radius: 24px; background: var(--current); color: #fff; font-weight: 600; cursor: pointer; }
 .secondary { min-height: 48px; padding: 0 20px; border: 1px solid var(--line); border-radius: 24px; background: var(--surface); cursor: pointer; }
@@ -435,6 +439,7 @@ button.todo-photos { padding: 0; border: 0; background: none; cursor: pointer; }
   .summary .sheet-handle { display: none; }
   .summary-actions { justify-content: flex-end; }
   .summary-actions .primary { flex: none; order: 1; }
+  .summary-actions .quiet { order: 0; flex: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -477,7 +482,7 @@ button.todo-photos { padding: 0; border: 0; background: none; cursor: pointer; }
 .bin-row:hover { text-decoration: underline; }
 .new-trip-form .bin-row { align-self: center; margin-top: 8px; }
 .new-trip-form .sign-in-link { color: var(--current); }
-.new-trip-account { display: flex; justify-content: flex-end; }
+.new-trip-account { display: flex; justify-content: flex-end; width: 100%; max-width: 380px; }
 .bin-heading { font-size: 26px; }
 /* An entry's buttons go under its text where the row is too narrow for both. */
 .trip-row.binned { flex-wrap: wrap; align-items: center; gap: 14px; padding: 10px; }

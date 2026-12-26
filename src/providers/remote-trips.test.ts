@@ -313,6 +313,14 @@ describe.each(implementations)("remote trips: %s", (_name, make) => {
     expect(h.paths()).toEqual([`${trip}/photos/${photoA}`, `${trip}/photos/${photoB}`, `${trip}/trip.json`]);
   });
 
+  it("says which removal records it cannot read, by the trip their file names", async () => {
+    const h = make();
+    await h.put(`removed/${trip}.json`, "{broken");
+    await h.put(`removed/${other}.json`, JSON.stringify({ schemaVersion: 2, id: other, at: "2026-12-01T00:00:00Z" }));
+    const listed = [...(await h.remote.listRemovals())].sort((a, b) => a.id.localeCompare(b.id));
+    expect(listed).toEqual([{ id: trip, unreadable: expect.any(String) as unknown }, { id: other, unreadable: expect.any(String) as unknown }]);
+  });
+
   it("never lists a dot folder or the removal records as a trip", async () => {
     const h = make();
     await h.put(".history/trip-1.json", "{}");

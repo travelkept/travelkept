@@ -66,17 +66,23 @@ else waits for it.
   which account each trip belongs to.
 - **Signing in with another account** than the one the device last synced with never moves the
   device's trips into it silently. The app asks "Upload the N trips on this device to <email>?"
-  with "Upload" and "Keep on this device", before anything syncs, and asks again each time the list
-  or the panel is opened until answered. It does not ask when no trip would be uploaded. N counts
+  with "Upload", "Keep on this device" and a quiet "Not now", before anything syncs. "Not now"
+  closes the question without an answer: nothing syncs, nothing else waits, and it is asked again
+  each time the list or the panel is opened until answered. It does not ask when no trip would be uploaded. N counts
   the trips not yet that account's, leaving out Recently deleted ("Deleting a trip"). Trips kept
   stay with the old account: they do not sync, the panel says "N trips kept on this device only",
-  and signing back in to their account syncs them again. The new account's trips are pulled beside
-  them, and trips made after sync with it.
+  counting those in the trip list and not those in Recently deleted, and signing back in to their
+  account syncs them again. The new account's trips are pulled beside
+  them, and trips made after sync with it. A trip uploaded to the new account stays in the old
+  account's Drive too: signed in to the old account, the device skips that copy while it holds the
+  trip as the other account's, and once it no longer holds the trip, the copy downloads as the old
+  account's ([open-questions.md](../open-questions.md), "A trip in two accounts").
 - **A device's first sign-in** to an account, when it has never synced with any account, uploads
   the trips already on the device, with no question, except those in Recently deleted ("Deleting a
   trip"). The question above is only for a device that last synced with a different account.
 - **A device has synced to an account** from the first trip it uploads to or downloads from that
-  account's Drive, noted at once.
+  account's Drive, noted at once. Writing the record of a removal there, or removing a trip there,
+  counts too. A sync that exchanges nothing does not.
 - **Trips made apart are never merged.** Trips made separately on two devices stay two trips in
   the list once both sync with the same account, even with the same name and overlapping dates
   (decided December 2026). The app cannot tell a duplicate from two trips that look alike, and
@@ -195,7 +201,12 @@ is built.
 | Drive is busy, three tries in a row | "Couldn't sync: Drive is busy", "Try again" |
 | Drive fails otherwise | "Couldn't sync: Drive didn't answer", "Try again" |
 | A trip's copy, on the device or in Drive, cannot be read | "Couldn't sync 1 trip: its file can't be read", "Try again". Neither copy is written, and the other trips sync |
+| The record that a trip was removed cannot be read | "Couldn't sync 1 trip: its record of removal can't be read", "Try again". The trip is neither uploaded nor downloaded |
 | A trip's copy is from a newer version of the app | the same, "saved by a newer version of the app", "Check for update" |
+
+- Trips skipped for different reasons are counted together, as "Couldn't sync 2 trips: their files
+  can't be read", with "Try again". "Check for update" is offered only when every one of them is
+  from a newer version.
 
 - A trip with work running or a form open on it, or changed while the sync read it, is left for the
   next run.
@@ -217,7 +228,10 @@ sync, and in Drive. It is not gone at once.
   in, it uploads like any other.
 - **After 30 days** the trip is removed from Drive and from every device. With no server, the
   removal is done by the app: the first signed-in device to sync after the 30 days removes it
-  from Drive, and a device that was offline throughout removes its copy at its next sync.
+  from Drive, and a device that was offline throughout removes its copy at its next sync. A trip
+  an account's Drive has had is removed only by a sync, which judges by the device's and Drive's
+  deletions together, so a restore made elsewhere is not undone. Until then the device only hides
+  it, once its own record says the 30 days are over.
 - **"Delete now"** in Recently deleted removes a trip at once, from this device and Drive, after
   a confirm; other devices remove it at their next sync.
 - **The confirms** on a device that has synced to an account: Delete trip says the trip is
@@ -225,7 +239,10 @@ sync, and in Drive. It is not gone at once.
   deleted for 30 days; Delete now says "It is removed for good from this device and your Google
   Drive. Your other devices remove it at their next sync. This cannot be undone." What matters
   is that the device has synced, not only that it is signed in. On a device that never has, they
-  speak of this device alone ([trips.md](trips.md), "Deleting a trip").
+  speak of this device alone ([trips.md](trips.md), "Deleting a trip"). So does Delete now, on
+  any device, for a trip that was never uploaded, since its removal never reaches Drive. Delete
+  trip keeps the words above once the device has synced, since a listed trip is uploaded at the
+  next sync.
 - **Never signed in.** Recently deleted works the same on the device alone: 30 days, restore,
   Delete now.
 - **Signed out after syncing.** A trip deleted on a device that synced before and is now signed
@@ -236,11 +253,11 @@ sync, and in Drive. It is not gone at once.
   "Keeping originals"): whether they are deleted too is open
   ([open-questions.md](../open-questions.md), "A deleted trip meeting its own copy").
 - **A deleted trip stays deleted.** Drive keeps a record that the trip was deleted and when, so a
-  device that still holds it, or an old export imported later, does not bring it back through
-  sync. Restoring records when it was restored, so a later sync brings it back everywhere. A trip
+  device that still holds it does not bring it back through sync. Restoring records when it was restored, so a later sync brings it back everywhere. A trip
   removed for good is removed for good: its removal beats a restore made on a device that had not
-  heard of it. A device holding a trip under a removed identifier that it never synced with the
-  account, as one imported from an archive or made apart, keeps it as a new trip, "<name> (copy)".
+  heard of it. Only the identifier stays removed: an archive of a trip removed for good imports
+  as a new trip, "<name> (copy)", and so does any trip a device holds under a removed identifier
+  that it never synced with the account.
 - **Edits after a delete.** An edit made on another device to a trip deleted elsewhere does not
   bring it back: the delete wins. The edit is kept in the trip in Recently deleted, so restoring
   the trip shows it.

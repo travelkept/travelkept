@@ -52,6 +52,7 @@ export function AccountButton({ account }: { account: AccountSession }) {
             onClose={() => { setLater(true); }}
             actions={
               <>
+                <button type="button" className="quiet" onClick={() => { setLater(true); }}>Not now</button>
                 <button type="button" className="secondary" onClick={() => { account.answer("keep"); }}>Keep on this device</button>
                 <button type="button" className="primary" onClick={() => { account.answer("upload"); }}>Upload</button>
               </>

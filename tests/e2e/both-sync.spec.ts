@@ -80,7 +80,7 @@ test("says Drive is full, with Manage storage opening Google's storage page", as
   await expect(panel(page)).toContainText("Couldn't sync: Drive is full", { timeout: SYNC_MS });
   const manage = panel(page).getByRole("link", { name: "Manage storage" });
   await expect(manage).toBeVisible();
-  await expect(manage).toHaveAttribute("href", /^https:\/\/[a-z.]*google\.com\//);
+  await expect(manage).toHaveAttribute("href", "https://one.google.com/storage");
   await expect(dot(page)).toHaveAttribute("data-status", "failed");
   // Never a notice over the screen, never blocking ("Failure").
   await expect(page.getByRole("alert")).toHaveCount(0);
@@ -163,7 +163,14 @@ test("asks before uploading the device's trips to another account", async ({ con
   await expect(asked).toContainText(`Upload the 3 trips on this device to ${bo}?`);
   await expect(asked.getByRole("button", { name: "Upload", exact: true })).toBeVisible();
   await expect(asked.getByRole("button", { name: "Keep on this device", exact: true })).toBeVisible();
+  await expect(asked.getByRole("button", { name: "Not now", exact: true })).toBeVisible();
   await shot(page, "sync-another-account.png");
+
+  // Closed without an answer, it is asked again when the panel opens.
+  await page.keyboard.press("Escape");
+  await expect(asked).toHaveCount(0);
+  await openPanel(page);
+  await expect(asked).toContainText(`Upload the 3 trips on this device to ${bo}?`);
 });
 
 test("says how many trips are kept on this device only after keeping them from another account", async ({ context, page }) => {
@@ -210,4 +217,27 @@ test("offers sign-in on the new-trip form of a device with no trip, and opens th
   await expect(row(page, "Kyoto weekend")).toBeVisible({ timeout: SYNC_MS });
   await expect(row(page, "Taipei day")).toBeVisible();
   await expect.poll(async () => (await accountButton(page).innerText()).trim()).toBe("A");
+});
+
+test("has the account button on the new-trip form once signed in, when there is still no trip", async ({ context, page }) => {
+  const shared = sharedDrive();
+  await attachDrive(context, shared);
+  await page.goto("/");
+  await answerNext(page, { kind: "granted", email: ana });
+  await page.getByRole("button", { name: "Sign in with Google" }).click();
+
+  await expect.poll(async () => (await accountButton(page).innerText()).trim()).toBe("A");
+  await expect(newTripHeading(page)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sign in with Google" })).toHaveCount(0);
+  await openPanel(page);
+  await expect(panel(page)).toContainText(ana);
+  await expect(signOutButton(page)).toBeVisible();
+  // At the form's top right, with the whole panel on the screen.
+  const button = await accountButton(page).boundingBox();
+  const form = await page.locator("form").boundingBox();
+  const open = await panel(page).boundingBox();
+  if (!button || !form || !open) throw new Error("not drawn");
+  expect(Math.abs(button.x + button.width - (form.x + form.width))).toBeLessThanOrEqual(1);
+  expect(open.x).toBeGreaterThanOrEqual(0);
+  await shot(page, "sync-new-trip-signed-in.png");
 });

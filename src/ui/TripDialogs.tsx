@@ -63,7 +63,7 @@ export function DeleteTripDialog({ name, synced, busy, onExport, onDelete, onCan
  */
 export function DeleteForGoodDialog({ name, synced, kept, busy, onDelete, onCancel }: {
   name: string | undefined;
-  /** The device has synced, so the removal reaches Drive and the other devices. */
+  /** The trip is in Drive, so the removal reaches it and the other devices. */
   synced: boolean;
   /** A location history is kept for the trip, which goes with it. */
   kept: boolean;

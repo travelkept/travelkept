@@ -49,6 +49,11 @@ export interface TripStoreOptions {
    * is removed, so a record that cannot be kept stops the removal.
    */
   recordRemoval?: (id: TripId, at: ChangeTime) => void | Promise<void>;
+  /**
+   * Whether an account's Drive has had the trip. Another device may have restored such a trip since
+   * this one last heard, so only the sync run removes it when its 30 days end.
+   */
+  inDrive?: (id: TripId) => boolean;
 }
 
 /** A trip's two files as they are on disk, each undefined when there is none. */
@@ -60,15 +65,17 @@ export interface TripTexts {
 export class TripStore {
   private readonly now: () => number;
   private readonly recordRemoval: TripStoreOptions["recordRemoval"];
+  private readonly inDrive: TripStoreOptions["inDrive"];
   private readonly listeners = new Set<() => void>();
 
   constructor(
     /** Read and written directly only by the sync run, which carries files as they are. */
     readonly folder: Folder,
-    { now = Date.now, recordRemoval }: TripStoreOptions = {},
+    { now = Date.now, recordRemoval, inDrive }: TripStoreOptions = {},
   ) {
     this.now = now;
     this.recordRemoval = recordRemoval;
+    this.inDrive = inDrive;
   }
 
   /** Calls `listener` after each change the user makes to a trip, until the returned function is called. */
@@ -143,13 +150,16 @@ export class TripStore {
     this.changed();
   }
 
-  /** Removes for good the trips that have been in Recently deleted for 30 days. */
+  /**
+   * Removes for good the trips that have been in Recently deleted for 30 days, but for those Drive
+   * has had, which stay hidden until a sync judges them.
+   */
   async removeExpired(): Promise<void> {
     const failures: unknown[] = [];
     for (const id of await this.tripIds()) {
       // One that cannot be removed does not keep the others.
       try {
-        if ((await this.binned(id))?.expired) await this.removeForGood(id);
+        if ((await this.binned(id))?.expired && !this.inDrive?.(id)) await this.removeForGood(id);
       } catch (e) {
         failures.push(e);
       }

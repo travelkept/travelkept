@@ -179,8 +179,10 @@ that cannot be read can be deleted all the same.
   device that writes a `trip.json` to Drive also uploads the copy of each photo whose time or
   coordinates changed from the one there. Two folders for one trip, as two first uploads at once can
   leave, are merged into the older. Beside the trips' folders, `removed/<trip id>.json` records each
-  trip removed for good: `schemaVersion` (`1`), `id`, and `at`, an instant. Kept location history
-  is never uploaded.
+  trip removed for good: `schemaVersion` (`1`), `id`, and `at`, an instant. A record that cannot
+  be read (not JSON, a newer version, another id than its file's name, no instant) leaves the trip
+  its file names alone: never uploaded or downloaded, and reported. Kept location history is never
+  uploaded.
 - **Out of the app**, a trip can be exported as a single archive of its folder, and an archive
   exported this way can be imported again. It takes a trip out of the app whole, to keep or to
   move to another device or browser, with no Drive ([trips.md](features/trips.md), "Exporting a

@@ -29,6 +29,6 @@ export { deleteLogs } from "./delete";
 export { groupCheck, groupNameChoices, groupOf, groupsWithStops, groupSummary, keepGroups, makeGroup, removeFromGroup, renameGroup, restoreGroups, ungroup, type GroupCheck, type GroupStops } from "./groups";
 export type { NameLanguage } from "./name-language";
 export { groupMarks, hull, routeThroughGroups, showsAsOne, STREET_ZOOM, type GroupMark, type GroupRouteSegment, type RouteEnd, type ScreenPoint } from "./group-map";
-export { syncStatus, waitingTrips, TOKEN_MARGIN_MS, type Account, type AccountStatus, type SyncActivity, type SyncErrorKind, type SyncFailure } from "./account";
+export { skippedFailure, syncStatus, waitingTrips, TOKEN_MARGIN_MS, type Account, type AccountStatus, type SyncActivity, type SyncErrorKind, type SyncFailure } from "./account";
 export { daysLeft, expired, inRecentlyDeleted, markDeleted, markRestored, mergeDeleted, type Deleted } from "./recently-deleted";
 export { onCameraClock } from "./model";

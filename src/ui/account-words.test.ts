@@ -52,7 +52,7 @@ describe("the account panel's words", () => {
     const shown = accountWords({ kind: "failed", failure: { kind: "quota", detail: "storageQuotaExceeded" } });
     expect(shown.words).toBe("Couldn't sync: Drive is full");
     expect(shown.action?.label).toBe("Manage storage");
-    expect((shown.action as { href?: string } | undefined)?.href).toMatch(/^https:\/\/[a-z.]*google\.com\//);
+    expect((shown.action as { href?: string } | undefined)?.href).toBe("https://one.google.com/storage");
   });
 
   it("says Google didn't give access to Drive, with Sign in again", () => {
@@ -75,18 +75,24 @@ describe("the account panel's words", () => {
 
   it("counts the trips it couldn't sync because a copy can't be read, with Try again", () => {
     const one: AccountStatus = { kind: "failed", failure: { kind: "trips", count: 1, reason: "invalid", detail: "trip.json: logs[0].time" } };
-    expect(words(one)).toMatch(/^Couldn't sync 1 trip: \S/);
+    expect(words(one)).toBe("Couldn't sync 1 trip: its file can't be read");
     expect(label(one)).toBe("Try again");
     const several: AccountStatus = { kind: "failed", failure: { kind: "trips", count: 2, reason: "invalid", detail: "" } };
-    expect(words(several)).toMatch(/^Couldn't sync 2 trips: \S/);
+    expect(words(several)).toBe("Couldn't sync 2 trips: their files can't be read");
   });
 
   // The plan: "for a newer version the app-update check" instead of "Try again".
   it("offers the app-update check for a trip saved by a newer version", () => {
     const newer: AccountStatus = { kind: "failed", failure: { kind: "trips", count: 1, reason: "newer-version", detail: "schemaVersion 2" } };
-    expect(words(newer)).toMatch(/^Couldn't sync 1 trip: \S/);
+    expect(words(newer)).toBe("Couldn't sync 1 trip: saved by a newer version of the app");
     expect(label(newer)).not.toBe("Try again");
     expect(label(newer)).toMatch(/update/i);
+  });
+
+  it("says a trip's record of removal can't be read, with Try again", () => {
+    const removal: AccountStatus = { kind: "failed", failure: { kind: "trips", count: 1, reason: "removal", detail: "" } };
+    expect(words(removal)).toBe("Couldn't sync 1 trip: its record of removal can't be read");
+    expect(label(removal)).toBe("Try again");
   });
 
   it("says Sign-in expired, with Sign in again", () => {

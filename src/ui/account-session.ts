@@ -1,16 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { syncStatus, TOKEN_MARGIN_MS, type Account, type AccountStatus, type SyncFailure, type TripId } from "../domain";
+import { skippedFailure, syncStatus, TOKEN_MARGIN_MS, type Account, type AccountStatus, type SyncFailure, type TripId } from "../domain";
 import type { SignIn, SignInAnswer } from "../providers";
 import {
-  answerQuestion, countWaiting, forgetAccount, hasSynced, keptOnDevice, noteBinned, pendingQuestion, readAccount, readSyncState, saveAccount, saveSyncState, signingIn, syncedAt, syncTrips,
+  answerQuestion, countWaiting, forgetAccount, hasSynced, isUploaded, keptOnDevice, noteBinned, pendingQuestion, readAccount, readSyncState, saveAccount, saveSyncState, signingIn, syncedAt, syncTrips,
   type SyncOptions, type SyncRemote, type SyncResult, type SyncState, type TripStore,
 } from "../storage";
 import { errorReport, type ErrorReport } from "./ErrorNotice";
-
-/** How long after a save the sync runs, so a burst of saves is one run. */
-const AFTER_SAVE_MS = 3000;
-/** How often it runs while the app stays open. */
-const EVERY_MS = 5 * 60_000;
+import { syncSchedule, type SyncSchedule } from "./sync-schedule";
 
 /** What syncing needs from the rest of the app. */
 export interface SyncEnv {
@@ -47,6 +43,8 @@ export interface AccountSession {
   /** The question whether to upload the device's trips to this account, while it waits for an answer. */
   question: { email: string; trips: number } | undefined;
   answer: (answer: "upload" | "keep") => void;
+  /** Whether the trip is in an account's Drive. */
+  uploaded: (id: TripId) => boolean;
   /** Trips that belong to another account. */
   kept: number;
 }
@@ -112,7 +110,7 @@ export function useAccount(signIn: SignIn | undefined, onError: (report: ErrorRe
   const run = useRef<AbortController>(undefined);
   const again = useRef(false);
   const remote = useRef<SyncRemote>(undefined);
-  const soon = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const schedule = useRef<SyncSchedule>(undefined);
 
   const finish = (result: SyncResult) => {
     switch (result.kind) {
@@ -125,14 +123,8 @@ export function useAccount(signIn: SignIn | undefined, onError: (report: ErrorRe
         return;
       }
       case "synced": {
-        const unread = result.skipped.flatMap((s) => (s.reason === "invalid" || s.reason === "newer-version" ? [{ ...s, reason: s.reason }] : []));
-        const newer = unread.some((s) => s.reason === "newer-version");
-        setFailure(
-          unread.length === 0
-            ? undefined
-            : { kind: "trips", count: unread.length, reason: newer ? "newer-version" : "invalid", detail: unread.map((s) => `${s.id}: ${s.detail}`).join("\n") },
-        );
-        if (result.skipped.some((s) => s.reason === "changed")) runSoon();
+        setFailure(skippedFailure(result.skipped));
+        if (result.skipped.some((s) => s.reason === "changed")) schedule.current?.soon();
       }
     }
   };
@@ -193,39 +185,35 @@ export function useAccount(signIn: SignIn | undefined, onError: (report: ErrorRe
     run.current?.abort();
     run.current = undefined;
     again.current = false;
-    clearTimeout(soon.current);
+    schedule.current?.cancel();
     setRunning(undefined);
     setFailure(undefined);
   };
 
   const startLater = useRef(start);
   startLater.current = start;
-  function runSoon() {
-    clearTimeout(soon.current);
-    soon.current = setTimeout(() => { startLater.current(); }, AFTER_SAVE_MS);
-  }
-
   // Renders again when the device comes back online, which the status reads.
   const [, setTick] = useState(0);
   const countLater = useRef(count);
   countLater.current = count;
   useEffect(() => {
     if (!signIn) return;
+    const runs = syncSchedule({
+      run: () => { startLater.current(); },
+      onOnline: (callback) => latest.current.onOnline(() => {
+        setTick((n) => n + 1);
+        callback();
+      }),
+    });
+    schedule.current = runs;
     const offChange = latest.current.store.onChange(() => {
       setSync(readSyncState());
       void countLater.current();
-      runSoon();
+      runs.soon();
     });
-    const offOnline = latest.current.onOnline(() => {
-      setTick((n) => n + 1);
-      startLater.current();
-    });
-    const every = setInterval(() => { startLater.current(); }, EVERY_MS);
     return () => {
       offChange();
-      offOnline();
-      clearInterval(every);
-      clearTimeout(soon.current);
+      runs.stop();
     };
   }, [signIn]);
   // A run counts again when it ends, rather than after each trip.
@@ -345,6 +333,7 @@ export function useAccount(signIn: SignIn | undefined, onError: (report: ErrorRe
     retry: start,
     checkForUpdate: env.checkForUpdate,
     synced: hasSynced(sync),
+    uploaded: (id) => isUploaded(sync, id),
     question: asked !== undefined && asked.email === email ? asked : undefined,
     answer: answerNow,
     // While the question waits, whose those trips are is not settled.

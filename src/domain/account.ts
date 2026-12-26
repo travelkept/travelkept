@@ -16,7 +16,21 @@ export type SyncErrorKind = "offline" | "unauthorized" | "quota" | "rate" | "for
 export type SyncFailure =
   | { kind: SyncErrorKind; detail: string }
   /** Trips skipped because a copy of them cannot be read, or is from a newer app. */
-  | { kind: "trips"; count: number; reason: "invalid" | "newer-version"; detail: string };
+  | { kind: "trips"; count: number; reason: "invalid" | "newer-version" | "removal"; detail: string };
+
+/**
+ * The failure the trips a run skipped make, undefined when all it skipped are only left for the next
+ * run. An update is asked for, or the record of removal named, only when that is so of every one.
+ */
+export function skippedFailure(
+  skipped: readonly { id: string; reason: "busy" | "changed" | "invalid" | "newer-version" | "removal"; detail: string }[],
+): SyncFailure | undefined {
+  const unread = skipped.filter((s) => s.reason !== "busy" && s.reason !== "changed");
+  if (unread.length === 0) return undefined;
+  const all = (reason: "newer-version" | "removal") => unread.every((s) => s.reason === reason);
+  const reason = all("newer-version") ? "newer-version" : all("removal") ? "removal" : "invalid";
+  return { kind: "trips", count: unread.length, reason, detail: unread.map((s) => `${s.id}: ${s.detail}`).join("\n") };
+}
 
 /** What sync is doing, and how it last went. */
 export interface SyncActivity {

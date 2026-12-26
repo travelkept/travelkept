@@ -117,15 +117,26 @@ When an item is settled, remove it from here and record the outcome in that spec
   to an installed app, and that blocking third-party cookies changes nothing. Also check the
   Drive scopes' classification and the steps to publish the consent screen
   ([drive-spike.md](drive-spike.md), "Consent screen").
-- [ ] **A trip of one account in Recently deleted, with another signed in.** Which account a trip
-  belongs to is kept ([sync.md](features/sync.md), "Signing in"). Not settled: whether a trip of
-  the old account in Recently deleted counts as "kept on this device only" once another account
-  has been answered "Upload".
+- [ ] **A trip in two accounts.** "Upload" to a new account leaves the old account's copy in its
+  Drive ([sync.md](features/sync.md), "Signing in"). The two then go their own ways: edits reach
+  only the account the device holds the trip under, "Delete now" removes it from that one alone,
+  and the old copy downloads again once the device no longer holds the trip. A trip uploaded to
+  the old account, then in Recently deleted for 30 days before it ever reached the new one, is
+  removed from the device alone. Whether the user should be told, or offered to remove the old
+  copy.
 - [ ] **Sync by hand, a phone and a computer on one account.** Tests use a fake Drive. With the
   hosted copy: sign in on both; make a trip with photos on the phone and see it on the computer
   within 5 minutes or after "Try again"; edit a different log on each while the other is offline,
   reconnect, and see both edits on both; delete the trip on one, restore it on the other; "Delete
   now" and see it gone from both.
+- [ ] **A synced trip past its 30 days with no sync.** A trip an account's Drive has had is removed
+  only by a sync ([sync.md](features/sync.md), "Deleting a trip"), so past its 30 days it stays
+  hidden on the device until one runs, indefinitely if the user never signs in to that account
+  again. Whether the device should remove its own copy after some longer time.
+- [ ] **Two devices writing at once.** Drive has no write on condition, so a write can replace
+  another made between the look and the upload; the device whose write was replaced merges it back
+  at its next run. With the hosted copy: edit different logs on two devices and save both within a
+  second, several times, then sync both again and see every edit on both.
 - [ ] **Sync against real Drive.** With the hosted copy: sync a trip of several hundred photos and
   time the listing and its paging; fill the Drive quota and see "Drive is full"; revoke the app's
   access in the Google account and see "Sign in again"; change a photo's time and see its file

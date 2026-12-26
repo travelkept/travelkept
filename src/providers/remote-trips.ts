@@ -37,6 +37,12 @@ export interface TripRemoval {
   at: ChangeTime;
 }
 
+/** A removal record that cannot be read, naming its trip by its file's name. */
+export interface UnreadableRemoval {
+  id: TripId;
+  unreadable: string;
+}
+
 /** Reads take a `copy` to choose one; without it, and for every write, the oldest copy is used. */
 export interface RemoteTrips {
   /** Every trip, a trip's copies oldest first. */
@@ -56,7 +62,7 @@ export interface RemoteTrips {
   /** Removes the trip's record, deletion and photos from every copy, never its originals. */
   removeTrip(id: TripId): Promise<void>;
   removeCopy(id: TripId, copy: string): Promise<void>;
-  listRemovals(): Promise<TripRemoval[]>;
+  listRemovals(): Promise<(TripRemoval | UnreadableRemoval)[]>;
   writeRemoval(removal: TripRemoval): Promise<void>;
 }
 
@@ -99,15 +105,20 @@ export function removalText({ id, at }: TripRemoval): string {
   return `${JSON.stringify({ schemaVersion: 1, id, at: new Date(at).toISOString() }, null, 2)}\n`;
 }
 
-/** A removal record's text read back, undefined for one that names no trip and time. */
-export function readRemoval(text: string): TripRemoval | undefined {
+/** The record in the file named for the trip `id`, or why it cannot be read. */
+export function readRemoval(id: TripId, text: string): TripRemoval | UnreadableRemoval {
+  const unreadable = (why: string): UnreadableRemoval => ({ id, unreadable: `removed/${id}.json: ${why}` });
+  let file: { schemaVersion?: unknown; id?: unknown; at?: unknown } | null;
   try {
-    const { id, at } = JSON.parse(text) as { id?: unknown; at?: unknown };
-    const time = typeof at === "string" ? Date.parse(at) : NaN;
-    return typeof id === "string" && !Number.isNaN(time) ? { id: id as TripId, at: changeTime(time) } : undefined;
+    file = JSON.parse(text) as typeof file;
   } catch {
-    return undefined;
+    return unreadable("not JSON");
   }
+  // A newer version is never read partly (spec/trip-format.md, "Changing the format").
+  if (file?.schemaVersion !== 1) return unreadable(`schemaVersion ${JSON.stringify(file?.schemaVersion)}, but this app reads 1`);
+  if (file.id !== id) return unreadable("id does not match the file's name");
+  const time = typeof file.at === "string" ? Date.parse(file.at) : NaN;
+  return Number.isNaN(time) ? unreadable("at is not an instant") : { id, at: changeTime(time) };
 }
 
 async function checksumOf(data: Blob): Promise<string> {
@@ -259,10 +270,9 @@ export function fakeRemoteTrips(): FakeRemoteTrips {
     },
     async listRemovals() {
       await call("listRemovals");
-      const removals: TripRemoval[] = [];
-      for (const [, file] of copies.filter((c) => c.top === "removed").flatMap((c) => [...c.files])) {
-        const removal = readRemoval(await file.data.text());
-        if (removal) removals.push(removal);
+      const removals: (TripRemoval | UnreadableRemoval)[] = [];
+      for (const [name, file] of copies.filter((c) => c.top === "removed").flatMap((c) => [...c.files])) {
+        if (name.endsWith(".json")) removals.push(readRemoval(name.slice(0, -".json".length) as TripId, await file.data.text()));
       }
       return removals;
     },

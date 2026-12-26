@@ -38,7 +38,7 @@
 
 import type { ChangeTime, LogId, Photo, PhotoId, Trip, TripContents, TripId } from "../src/domain";
 import type { FakeRemoteTrips } from "../src/providers";
-import { addRemoval, newSyncState, syncTrips, TripStore, type SyncState } from "../src/storage";
+import { addRemoval, isUploaded, newSyncState, syncTrips, TripStore, type SyncState } from "../src/storage";
 import { fakeFolder, type Folder } from "../src/storage/trip-store";
 
 export const ana = "ana@example.com";
@@ -101,6 +101,7 @@ export function device(name: string, time: Clock, account = ana): Device {
   };
   dev.store = new TripStore(folder, {
     now: time.now,
+    inDrive: (id) => isUploaded(dev.state, id),
     recordRemoval: (id: TripId, at: ChangeTime) => { dev.state = addRemoval(dev.state, id, at); },
   });
   return dev;

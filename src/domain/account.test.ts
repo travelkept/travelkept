@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { syncStatus, TOKEN_MARGIN_MS, waitingTrips, type Account, type SyncActivity, type SyncFailure } from "./index";
+import { skippedFailure, syncStatus, TOKEN_MARGIN_MS, waitingTrips, type Account, type SyncActivity, type SyncFailure } from "./index";
 
 // The account's sync status: spec/features/sync.md, "Signing in", "Renewing in a browser", "Sync
 // status" and "Failure", with the plan's decisions (PR 3b): the count is of trips changed on this
@@ -55,6 +55,11 @@ describe("the sync status", () => {
   });
 
   // The plan: "Offline with nothing waiting → 'Synced at …'."
+  it("is Pending rather than Tap to sync when offline with a token that ran out", () => {
+    expect(syncStatus(ranOut, now, 2, offline)).toEqual({ kind: "pending", changes: 2 });
+    expect(syncStatus(reloaded, now, 1, offline)).toEqual({ kind: "pending", changes: 1 });
+  });
+
   it("reads Synced at when offline with nothing waiting", () => {
     expect(syncStatus(live, now, 0, offline)).toEqual({ kind: "synced", at: syncedAt });
   });
@@ -198,5 +203,26 @@ describe("the trips waiting to sync", () => {
         return n >= removals && n <= removals + trips.filter((t) => t.account !== bo).length && n === removals + trips.filter((t) => t.account !== bo && t.changed).length;
       }),
     );
+  });
+});
+
+// spec/features/sync.md, "Failure": the trips a run skipped as unreadable.
+describe("the failure the skipped trips make", () => {
+  const skip = (reason: "busy" | "changed" | "invalid" | "newer-version" | "removal", id = "t") => ({ id, reason, detail: `${reason} detail` });
+
+  it("is none for trips left only for the next run", () => {
+    expect(skippedFailure([])).toBeUndefined();
+    expect(skippedFailure([skip("busy"), skip("changed")])).toBeUndefined();
+  });
+
+  it("asks for an update only when every trip it could not sync is from a newer version", () => {
+    expect(skippedFailure([skip("newer-version", "a"), skip("newer-version", "b"), skip("busy")])).toMatchObject({ kind: "trips", count: 2, reason: "newer-version" });
+    expect(skippedFailure([skip("newer-version", "a"), skip("invalid", "b")])).toMatchObject({ kind: "trips", count: 2, reason: "invalid" });
+    expect(skippedFailure([skip("newer-version", "a"), skip("removal", "b")])).toMatchObject({ count: 2, reason: "invalid" });
+  });
+
+  it("speaks of the record of removal only when that is what could not be read of each", () => {
+    expect(skippedFailure([skip("removal")])).toMatchObject({ count: 1, reason: "removal" });
+    expect(skippedFailure([skip("removal"), skip("invalid")])).toMatchObject({ count: 2, reason: "invalid" });
   });
 });

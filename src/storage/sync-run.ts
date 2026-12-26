@@ -41,7 +41,7 @@ export interface SyncRemote {
   removePhotos(id: TripId, names: string[]): Promise<void>;
   removeTrip(id: TripId): Promise<void>;
   removeCopy(id: TripId, copy: string): Promise<void>;
-  listRemovals(): Promise<{ id: TripId; at: ChangeTime }[]>;
+  listRemovals(): Promise<({ id: TripId; at: ChangeTime } | { id: TripId; unreadable: string })[]>;
   writeRemoval(removal: { id: TripId; at: ChangeTime }): Promise<void>;
 }
 
@@ -70,7 +70,8 @@ export interface SyncOptions {
 
 export interface Skipped {
   id: TripId;
-  reason: "busy" | "changed" | "invalid" | "newer-version";
+  /** "removal": the record that the trip was removed for good cannot be read. */
+  reason: "busy" | "changed" | "invalid" | "newer-version" | "removal";
   detail: string;
 }
 
@@ -187,7 +188,7 @@ export async function syncTrips(store: TripStore, remote: SyncRemote, initial: S
   };
   /** Records that the device and Drive hold the same of the trip, as after a download. */
   const agree = (id: TripId, agreed: Agreed, binned: boolean) => {
-    change((s) => ({ ...s, accounts: exchanged(s), trips: { ...s.trips, [id]: { account, uploaded: true, agreed, ...(binned && { binned: true }) } } }));
+    change((s) => ({ ...s, account, accounts: exchanged(s), trips: { ...s.trips, [id]: { account, uploaded: true, agreed, ...(binned && { binned: true }) } } }));
   };
   const forget = (id: TripId) => {
     change((s) => {
@@ -241,6 +242,17 @@ export async function syncTrips(store: TripStore, remote: SyncRemote, initial: S
     forget(id);
   };
 
+  /** A trip whose 30 days in Recently deleted are over: recorded as removed, and gone from both. */
+  const expire = async (id: TripId) => {
+    await call(() => remote.writeRemoval({ id, at: changeTime(now()) }));
+    wrote();
+    await call(() => remote.removeTrip(id));
+    stopIfSignedOut();
+    await store.purge(id);
+    forget(id);
+    options.onLocalChange?.(id);
+  };
+
   /** Brings one trip's copies, on the device and in Drive, to one. */
   const bring = async (id: TripId, copies: RemoteCopy[]) => {
     // Drive first and the device after, so an edit made while Drive answers is in what is merged.
@@ -265,13 +277,7 @@ export async function syncTrips(store: TripStore, remote: SyncRemote, initial: S
 
     const deletion = mergedDeletion(versions);
     if (deletion && inRecentlyDeleted(deletion.deleted) && expired(deletion.deleted, now())) {
-      await call(() => remote.writeRemoval({ id, at: changeTime(now()) }));
-      wrote();
-      await call(() => remote.removeTrip(id));
-      stopIfSignedOut();
-      await store.purge(id);
-      forget(id);
-      options.onLocalChange?.(id);
+      await expire(id);
       return;
     }
 
@@ -408,8 +414,9 @@ export async function syncTrips(store: TripStore, remote: SyncRemote, initial: S
       agreed !== undefined && more.length === 0 && only?.record?.checksum === agreed.record && only?.deleted?.checksum === agreed.deleted && agreed.local === (await fingerprint(texts));
     if (unchanged) {
       const read = texts.deleted === undefined ? undefined : readDeletedFile(texts.deleted);
-      // Nothing changed, but its 30 days may have run out.
-      if (!(read?.ok && inRecentlyDeleted(read.deleted) && expired(read.deleted, now()))) return;
+      // Nothing changed, so what the device holds is what Drive does, and its 30 days are judged here.
+      if (read?.ok && inRecentlyDeleted(read.deleted) && expired(read.deleted, now())) await locked(id, () => expire(id));
+      return;
     }
     await locked(id, () => bring(id, copies));
   };
@@ -421,17 +428,23 @@ export async function syncTrips(store: TripStore, remote: SyncRemote, initial: S
     for (const copy of listing) copies.set(copy.id, [...(copies.get(copy.id) ?? []), copy]);
     const local = new Set(await store.tripIds());
     const pending = state.removals.filter((r) => r.account === account).map((r) => r.id);
-    const removed = new Set([...removals.map((r) => r.id), ...pending]);
+    const unreadable = new Map(removals.flatMap((r) => ("unreadable" in r ? [[r.id, r.unreadable] as const] : [])));
+    const removed = new Set([...removals.flatMap((r) => ("unreadable" in r ? [] : [r.id])), ...pending]);
     const ids = [...new Set([...local, ...copies.keys(), ...pending])]
-      // A trip of another account is left alone (spec/features/sync.md, "Signing in").
-      .filter((id) => (state.trips[id]?.account ?? account) === account)
+      // A trip the device holds as another account's is left alone, this account's copy of it too
+      // (spec/features/sync.md, "Signing in"). One it no longer holds is this account's to bring.
+      .filter((id) => !local.has(id) || (state.trips[id]?.account ?? account) === account)
       .sort();
 
     options.onProgress?.(0, ids.length);
     let done = 0;
     for (const id of ids) {
       change((s) => s);
-      if (removed.has(id) || state.removals.some((r) => r.id === id && r.account === account)) {
+      const unread = unreadable.get(id);
+      if (unread !== undefined) {
+        // The record may say the trip is gone, so it is neither uploaded nor downloaded.
+        skipped.push({ id, reason: "removal", detail: unread });
+      } else if (removed.has(id) || state.removals.some((r) => r.id === id && r.account === account)) {
         await locked(id, () => remove(id, copies.has(id), ids));
       } else {
         await sync(id, copies.get(id) ?? []);
@@ -453,7 +466,9 @@ export async function syncTrips(store: TripStore, remote: SyncRemote, initial: S
     }
 
     stopIfSignedOut();
-    change((s) => ({ ...s, account, accounts: { ...s.accounts, [account]: { ...s.accounts[account], syncedAt: now() } } }));
+    // A device that has exchanged nothing with the account has not synced with it, so another
+    // account is not asked about its trips.
+    change((s) => ({ ...s, ...(s.accounts[account]?.exchanged && { account }), accounts: { ...s.accounts, [account]: { ...s.accounts[account], syncedAt: now() } } }));
     return { state, result: { kind: "synced", skipped } };
   } catch (e) {
     if (e instanceof Stopped) return { state, result: { kind: "stopped" } };

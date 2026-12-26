@@ -484,7 +484,7 @@ export function Device({ services, initialTrips, initialDeleted, checkForUpdate,
         <RecentlyDeleted
           trips={deleted}
           store={store}
-          synced={synced}
+          synced={(id) => account?.uploaded(id) ?? false}
           busyTrip={(id) => work.has(id)}
           onRestore={restoreTrip}
           onDeleteNow={removeTrip}
