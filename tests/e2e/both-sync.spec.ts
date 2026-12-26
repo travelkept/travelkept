@@ -1,9 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 import { goOffline } from "./map-helpers";
-import { binLink, newTripHeading } from "./recently-deleted-shared";
+import { askToBinFromRow, askToDeleteNow, binEntry, binLink, newTripHeading, openBin, pressButton } from "./recently-deleted-shared";
 import { accountButton, ana, answerNext, dot, guardGoogle, openPanel, panel, signOutButton, tapToSync } from "./sign-in-shared";
 import {
-  attachDrive, binFromRow, bo, closePanel, expectInDrive, expectSynced, question, secondDevice, sharedDrive, signInAndSync, signInAs, SYNC_MS, syncedWords,
+  attachDrive, binFromRow, bo, closePanel, driveForGoodWords, driveMoveWords, expectInDrive, expectSynced, question, secondDevice, sharedDrive, signInAndSync, signInAs, SYNC_MS, syncedWords,
 } from "./sync-shared";
 import { backToTrips, kyoto, lisbon, listHeading, row, seed, taipei } from "./trip-list-shared";
 
@@ -249,4 +249,26 @@ test("has the account button on the new-trip form once signed in, when there is 
   expect(onForm.y).toBeLessThanOrEqual(48);
   expect(Math.abs(onForm.y - onList.y)).toBeLessThanOrEqual(4);
   expect(Math.abs(onForm.x - onList.x)).toBeLessThanOrEqual(1);
+});
+
+// spec/features/sync.md, "Deleting a trip", "The confirms": once the device has synced, Delete trip
+// and Delete now speak of Google Drive and the other devices.
+test("speaks of Google Drive in the delete confirms once the device has synced", async ({ context, page }) => {
+  const shared = sharedDrive();
+  await attachDrive(context, shared);
+  await seed(page, { kyoto, taipei });
+  await signInAndSync(page, ana);
+  await closePanel(page);
+
+  const move = await askToBinFromRow(page, "Taipei day");
+  await expect(move).toContainText(driveMoveWords);
+  await shot(page, "sync-delete-confirm.png");
+  await pressButton(move, "Delete");
+  await expect(row(page, "Taipei day")).toHaveCount(0);
+  await expectInDrive(shared, "taipei/deleted.json");
+
+  await openBin(page);
+  const forGood = await askToDeleteNow(binEntry(page, "Taipei day"));
+  await expect(forGood).toContainText(driveForGoodWords);
+  await shot(page, "sync-delete-now-confirm.png");
 });
