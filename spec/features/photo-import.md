@@ -856,6 +856,8 @@ one camera's photos at once, by a fixed amount, and suggests the amount from the
   their own coordinates stay in their logs, and logs the user has dealt with keep their photos,
   whose times still move. The correction is remembered for the trip, and later imports shift the
   camera's new photos by it before placing them, so they line up with those already corrected.
+  Photos corrected or imported on another device take the latest correction at sync
+  ([sync.md](sync.md), "Conflicts").
 - **The photos' files.** A correction changes the photos' times, so their files' names and the
   reduced copies' metadata follow ([trip-format.md](../trip-format.md), "Names follow edits").
   The correction is saved first; the files are renamed and the copies rewritten after it, so a

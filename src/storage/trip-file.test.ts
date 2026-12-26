@@ -550,7 +550,8 @@ describe("cameras and their clocks", () => {
   const withCameras: TripContents = {
     ...contents,
     trip: { ...contents.trip, cameraClocks: [{ camera: SONY, offsetMinutes: 60 }, { camera: "Canon EOS R5", offsetMinutes: 0 }, { camera: "Google Pixel 8", offsetMinutes: -30 }] },
-    photos: [{ ...photo, camera: "Google Pixel 8" }, { ...(contents.photos[1] as Photo), camera: SONY }],
+    // Each photo on its camera's clock is read with its camera's correction.
+    photos: [{ ...photo, camera: "Google Pixel 8", clockApplied: -30 }, { ...(contents.photos[1] as Photo), camera: SONY, clockApplied: 60 }],
   };
   const camerasFile: TripFile = { contents: withCameras, unknown: new Map() };
   const written = (f: TripFile) => JSON.parse(writeTripFile(f)) as Json;
@@ -605,10 +606,12 @@ describe("cameras and their clocks", () => {
         fc.uniqueArray(fc.record({ camera: name, offsetMinutes: fc.integer({ min: -100_000, max: 100_000 }) }), { selector: (c) => c.camera, maxLength: 4 }),
         fc.option(name, { nil: undefined }),
         (cameraClocks, camera) => {
+          // Worked out when read, from the file's own corrections.
+          const clockApplied = cameraClocks.find((c) => c.camera === camera)?.offsetMinutes ?? 0;
           const generated: TripContents = {
             ...contents,
             trip: { ...contents.trip, ...(cameraClocks.length > 0 && { cameraClocks }) },
-            photos: [{ ...photo, ...(camera !== undefined && { camera }) }],
+            photos: [{ ...photo, ...(camera !== undefined && { camera, clockApplied }) }],
           };
           const text = writeTripFile({ contents: generated, unknown: new Map() });
           const read = readTripFile(text);

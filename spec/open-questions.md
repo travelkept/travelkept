@@ -391,11 +391,12 @@ When an item is settled, remove it from here and record the outcome in that spec
   leaves names the next open corrects, but a copy not yet rewritten keeps the time its camera
   recorded. Decide whether opening a trip should also rewrite a copy whose time differs from its
   record.
-- [ ] **A clock correction under sync.** A photo's stored time has its camera's correction applied,
-  and the correction is stored once for the trip ([trip-format.md](trip-format.md), "trip.json").
-  A merge pairing one device's photos with another's correction could shift photos twice or not
-  at all. Decide before sync is turned on, perhaps by recording on each photo the correction
-  applied.
+- [ ] **A clock correction under sync.** A merge moves photos to their camera's latest
+  correction but does not place them again ([sync.md](features/sync.md), "Conflicts"), so photos
+  another device placed by estimate at the old times keep those places. Decide if a merge should
+  place them again, as a correction does. Also: a camera's entry corrected by an older app keeps
+  its old `changedAt`, so in a conflict the other copy's correction may win. The photos follow
+  whichever correction wins, so none shifts twice.
 - [ ] **The camera of photos imported earlier.** Photos imported before the app read the camera
   have none, and importing them again changes nothing, as for any duplicate
   ([photo-import.md](features/photo-import.md), "Duplicates"). Filling in the camera of a

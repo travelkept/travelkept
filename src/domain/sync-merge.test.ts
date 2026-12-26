@@ -1,8 +1,10 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { canonical, deviceRun, runDevices, tripCopy } from "../../tests/sync-copies";
+import { canonical, correctionOf, deviceRun, onCameraClock, runDevices, tripCopy } from "../../tests/sync-copies";
 import {
   changeTime,
+  correctClock,
+  importPhotos,
   mergeTrip,
   stampChanges,
   type ChangeTime,
@@ -152,7 +154,6 @@ describe("stampChanges", () => {
     ["name", (c) => ({ ...c, trip: { ...c.trip, name: "Nihon" } })],
     ["home zone", (c) => ({ ...c, trip: { ...c.trip, homeZone: { kind: "iana", name: "Asia/Tokyo" } } })],
     ["gap", (c) => ({ ...c, trip: { ...c.trip, unplacedGapMinutes: 0 } })],
-    ["camera clocks", (c) => ({ ...c, trip: { ...c.trip, cameraClocks: [{ camera: "SONY ILCE-6000", offsetMinutes: 60 }] } })],
   ])("stamps the trip itself when its %s changes, and nothing else", (_, edit) => {
     const stamped = stampChanges(base, edit(base), NOW);
     expect(stamped.trip.changedAt).toBe(NOW);
@@ -638,6 +639,304 @@ describe("mergeTrip, for every pair of copies", () => {
       fc.property(deviceRun, (run) => {
         const [first, ...others] = runDevices(run).devices.map(canonical);
         for (const other of others) expect(other).toEqual(first);
+      }),
+      { numRuns: 200 },
+    );
+  });
+});
+
+// ---- a camera's clock correction under sync ----
+// spec/features/photo-import.md, "Correcting a camera's clock"; spec/trip-format.md, "trip.json"
+// (photos, cameraClocks); spec/features/sync.md, "Conflicts"; spec/open-questions.md, "A clock
+// correction under sync". Each camera's entry carries its own change time and merges per camera;
+// each photo on its camera's clock records the correction applied to its time (`clockApplied`, in
+// whole minutes, as `offsetMinutes`), and a merge moves a photo whose recorded correction is not its
+// camera's merged one by the difference, as part of keeping the trip whole: no edit, no stamp.
+
+const SONY = "SONY ILCE-6000";
+const CANON = "Canon EOS R5";
+const atPark = { kind: "present", lat: 34.685, lng: 135.843 } as const;
+const elsewhere = { kind: "present", lat: 34.689, lng: 135.84 } as const;
+
+/** A photo with coordinates of its own, so a correction moves its time and never its log. */
+const shot = (id: string, logId: string, minutes: number, hashDigit: string, extra: Partial<Photo> = {}): Photo => ({ ...photo(id, logId, minutes, hashDigit), coords: atPark, ...extra });
+
+/**
+ * A trip saved at T0. The SONY was never corrected: x1 in log a with the phone's n1 (no camera),
+ * x2 and x4 in log c, xf in log f with a time from the file. The Canon was corrected by −30: y1 in
+ * log b, whose time the user set.
+ */
+const clockBase: TripContents = {
+  trip: { id: tripId, name: "Japan", homeZone: plus9, changedAt: t(T0), cameraClocks: [{ camera: CANON, offsetMinutes: -30, changedAt: t(T0) }] },
+  places: [place("park", { name: "Nara Park" })],
+  logs: [log("a", 0, { placeId: "park" as PlaceId }), log("b", 100, { timeSetByUser: true }), log("c", 200), log("f", 400, { todo: ["time-from-file"] })],
+  photos: [
+    shot("x1", "a", 0, "1", { camera: SONY, clockApplied: 0 }),
+    shot("n1", "a", 30, "2"),
+    shot("y1", "b", 110, "3", { camera: CANON, clockApplied: -30 }),
+    shot("x2", "c", 200, "4", { camera: SONY, clockApplied: 0 }),
+    shot("x4", "c", 215, "5", { camera: SONY, clockApplied: 0 }),
+    shot("xf", "f", 400, "6", { camera: SONY, timeSource: "file" }),
+  ],
+};
+const SONY_IDS = ["x1", "x2", "x4"];
+
+/** Device A's copy: it corrects the SONY by `minutes` at `now`, saved as the app saves it. */
+const corrected = (minutes: number, now: number, from: TripContents = clockBase) => stampChanges(from, correctClock(from, SONY, minutes, now), now);
+/** Device B's copy: `edit` saved at `now`. */
+const editedAt = (edit: (c: TripContents) => TripContents, now: number) => stampChanges(clockBase, edit(clockBase), now);
+const bothOrders = (x: TripContents, y: TripContents) => [mergeTrip(x, y), mergeTrip(y, x)];
+const timeOf = (c: TripContents, id: string) => photoOf(c, id)?.time.instant;
+const clockOf = (c: TripContents, camera: string) => c.trip.cameraClocks?.find((k) => k.camera === camera);
+/** A log's time is its earliest photo's: what a log the user did not time takes. */
+const earliestOf = (c: TripContents, logId: string) => Math.min(...c.photos.filter((p) => p.logId === logId).map((p) => p.time.instant));
+/** A log as an edit of its photos leaves it: its earliest photo's time, when the user did not set one. */
+const followingPhotos = (c: TripContents, logId: string): TripContents => ({ ...c, logs: c.logs.map((l) => (l.id === logId && !l.timeSetByUser ? { ...l, time: { ...l.time, instant: earliestOf(c, logId) } } : l)) });
+const atMinute = (m: number) => at(m).instant;
+
+describe("a camera's clock correction, saved", () => {
+  it("records on each photo it moves the correction now applied to its time", () => {
+    const after = correctClock(clockBase, SONY, 60, NOW);
+    for (const id of SONY_IDS) expect(photoOf(after, id)?.clockApplied, id).toBe(60);
+    expect(photoOf(correctClock(after, SONY, 90, NOW), "x1")).toMatchObject({ time: { instant: atMinute(90) }, clockApplied: 90 });
+  });
+
+  it("stamps the camera's entry and every photo it moves with the time of the correction", () => {
+    const stamped = corrected(60, NOW);
+    expect(clockOf(stamped, SONY)).toEqual({ camera: SONY, offsetMinutes: 60, changedAt: NOW });
+    for (const id of SONY_IDS) expect(photoOf(stamped, id), id).toMatchObject({ clockApplied: 60, changedAt: NOW });
+  });
+
+  it("stamps neither the trip, nor another camera's entry, nor a photo it does not move", () => {
+    const stamped = corrected(60, NOW);
+    expect(stamped.trip.changedAt).toBe(T0);
+    expect(clockOf(stamped, CANON)).toEqual({ camera: CANON, offsetMinutes: -30, changedAt: T0 });
+    for (const id of ["n1", "y1", "xf"]) expect(photoOf(stamped, id)?.changedAt, id).toBe(T0);
+    expect(logOf(stamped, "b")?.changedAt).toBe(T0);
+    expect(removalsOf(stamped)).toEqual([]);
+  });
+
+  // spec/features/photo-import.md, "The to-do list's 'Camera clock may be wrong' group": "Clock is
+  // right" records a correction of none.
+  it("stamps the camera's entry but no photo when the clock is said to be right", () => {
+    const stamped = corrected(0, NOW);
+    expect(clockOf(stamped, SONY)).toEqual({ camera: SONY, offsetMinutes: 0, changedAt: NOW });
+    expect(stamped.photos.map((p) => p.changedAt)).toEqual(clockBase.photos.map(() => T0));
+  });
+
+  it("stamps the camera's entry just after its last change when the device's clock is behind", () => {
+    const once = corrected(60, NOW);
+    const again = corrected(90, NOW - 2 * 3_600_000, once);
+    expect(clockOf(again, SONY)).toMatchObject({ offsetMinutes: 90, changedAt: NOW + 1 });
+  });
+
+  it("gives no correction to a photo with no camera or with a time from the file, and moves neither", () => {
+    const after = correctClock(clockBase, SONY, 60, NOW);
+    for (const id of ["n1", "xf"]) {
+      expect(photoOf(after, id), id).not.toHaveProperty("clockApplied");
+      expect(timeOf(after, id), id).toBe(timeOf(clockBase, id));
+    }
+  });
+});
+
+describe("merging a camera's clock correction", () => {
+  const LATER = NOW + 1000;
+  const EARLIER = NOW - 1000;
+
+  it("keeps each camera's latest correction, whichever device's trip wins", () => {
+    const a = corrected(60, NOW);
+    const b = editedAt((c) => correctClock(c, CANON, 15, LATER), LATER);
+    for (const merged of bothOrders(a, b)) {
+      expect(clockOf(merged, SONY)).toEqual({ camera: SONY, offsetMinutes: 60, changedAt: NOW });
+      expect(clockOf(merged, CANON)).toEqual({ camera: CANON, offsetMinutes: 15, changedAt: LATER });
+      expect(timeOf(merged, "x1")).toBe(atMinute(60));
+      // y1's clock showed 140; it was at −30 and is now at +15.
+      expect(photoOf(merged, "y1")).toMatchObject({ time: { instant: atMinute(155) }, clockApplied: 15 });
+    }
+  });
+
+  it.each([
+    ["the other device's is later", LATER, 30],
+    ["this device's is later", EARLIER, 60],
+  ])("keeps the later of two corrections of one camera, every photo of it at that correction, when %s", (_, otherAt, expected) => {
+    const a = corrected(60, NOW);
+    const b = corrected(30, otherAt);
+    for (const merged of bothOrders(a, b)) {
+      expect(clockOf(merged, SONY)).toMatchObject({ offsetMinutes: expected });
+      expect(photoOf(merged, "x1")).toMatchObject({ time: { instant: atMinute(expected) }, clockApplied: expected });
+      expect(timeOf(merged, "x2")).toBe(atMinute(200 + expected));
+      expect(timeOf(merged, "x4")).toBe(atMinute(215 + expected));
+    }
+  });
+
+  // The trip's own change time no longer carries the cameras' corrections with it.
+  it.each([
+    ["after", LATER],
+    ["before", EARLIER],
+  ])("keeps a correction when another device renamed the trip %s it, in the same gap", (_, renamedAt) => {
+    const a = corrected(60, NOW);
+    const b = editedAt((c) => ({ ...c, trip: { ...c.trip, name: "Nihon" } }), renamedAt);
+    for (const merged of bothOrders(a, b)) {
+      expect(merged.trip.name).toBe("Nihon");
+      expect(clockOf(merged, SONY)).toMatchObject({ offsetMinutes: 60 });
+      expect(clockOf(merged, CANON)).toMatchObject({ offsetMinutes: -30 });
+      for (const [id, at0] of [["x1", 0], ["x2", 200], ["x4", 215]] as const) expect(timeOf(merged, id), id).toBe(atMinute(at0 + 60));
+    }
+  });
+
+  it.each([
+    ["after", LATER],
+    ["before", EARLIER],
+  ])("ends a photo moved to another log on the other device %s the correction at the corrected time", (_, movedAt) => {
+    const a = corrected(60, NOW);
+    const b = editedAt((c) => followingPhotos(movedPhoto(c, "x2", "b"), "c"), movedAt);
+    for (const merged of bothOrders(a, b)) {
+      expect(photoOf(merged, "x2")).toMatchObject({ logId: movedAt > NOW ? "b" : "c", time: { instant: atMinute(260) }, clockApplied: 60 });
+      expect(logOf(merged, "c")?.time.instant).toBe(earliestOf(merged, "c"));
+      // Log b's time the user set.
+      expect(logOf(merged, "b")?.time.instant).toBe(atMinute(100));
+    }
+  });
+
+  it.each([
+    ["after", LATER],
+    ["before", EARLIER],
+  ])("ends a photo edited on the other device %s the correction at the corrected time", (_, editedTime) => {
+    const a = corrected(60, NOW);
+    const b = editedAt((c) => ({ ...c, photos: c.photos.map((p) => (p.id === "x2" ? { ...p, coords: elsewhere } : p)) }), editedTime);
+    for (const merged of bothOrders(a, b)) {
+      expect(photoOf(merged, "x2")).toMatchObject({ coords: editedTime > NOW ? elsewhere : atPark, time: { instant: atMinute(260) }, clockApplied: 60 });
+    }
+  });
+
+  // spec/features/photo-import.md, "What a correction does": "later imports shift the camera's new
+  // photos by it". Another device that has not seen the correction imports at the old one.
+  it.each([
+    ["after", LATER],
+    ["before", EARLIER],
+  ])("moves photos another device imported %s the correction, at the old one, by the new one", (_, importedAt) => {
+    const a = corrected(60, NOW);
+    // 14:00 on the SONY's clock, 300 minutes after the trip's first photo at 09:00 (+09:00).
+    const reading = { contentHash: "7".repeat(64), capturedAt: { year: 2026, month: 10, day: 22, hour: 14, minute: 0, second: 0 }, offset: plus9, coords: elsewhere, modifiedAt: atMinute(300), camera: SONY };
+    const b = editedAt((c) => importPhotos(c, [reading], importedAt).contents, importedAt);
+    const x9 = b.photos.find((p) => p.contentHash === reading.contentHash);
+    if (!x9) throw new Error("the import added no photo");
+    expect(x9.time.instant).toBe(atMinute(300));
+    for (const merged of bothOrders(a, b)) {
+      const moved = photoOf(merged, x9.id);
+      expect(moved).toMatchObject({ time: { instant: atMinute(360) }, clockApplied: 60 });
+      expect(logOf(merged, x9.logId)?.time.instant).toBe(atMinute(360));
+    }
+  });
+
+  it("never moves a photo with no camera or with a time from the file, nor gives it a correction", () => {
+    const a = corrected(60, NOW);
+    const b = editedAt((c) => ({ ...c, photos: c.photos.map((p) => (p.id === "n1" || p.id === "xf" ? { ...p, coords: elsewhere } : p)) }), LATER);
+    for (const merged of bothOrders(a, b)) {
+      for (const id of ["n1", "xf"]) {
+        expect(timeOf(merged, id), id).toBe(timeOf(clockBase, id));
+        expect(photoOf(merged, id), id).not.toHaveProperty("clockApplied");
+      }
+    }
+  });
+
+  // spec/features/sync.md, "Conflicts": a log the user did not time takes the time its photos give
+  // it, from their times once each is at its camera's correction.
+  it("gives a log the user did not time its photos' time after they move to their camera's correction", () => {
+    const a = corrected(60, NOW);
+    // Log n holds a SONY photo at 300, at the old correction, and the phone's at 330: 300 first.
+    const b = editedAt(
+      (c) => ({
+        ...c,
+        logs: [...c.logs, fresh(log("n", 300))],
+        photos: [...c.photos, fresh(shot("x9", "n", 300, "7", { camera: SONY, clockApplied: 0 })), fresh(shot("n2", "n", 330, "8"))],
+      }),
+      LATER,
+    );
+    for (const merged of bothOrders(a, b)) {
+      expect(timeOf(merged, "x9")).toBe(atMinute(360));
+      expect(logOf(merged, "n")?.time.instant).toBe(atMinute(330));
+      expect(logOf(merged, "b")?.time.instant).toBe(atMinute(100));
+    }
+  });
+
+  // spec/open-questions.md, "A clock correction under sync": the recorded limit.
+  it("moves only the time of a photo another device placed by estimate at the old time", () => {
+    const a = corrected(60, NOW);
+    const estimated = fresh(shot("x9", "n", 300, "7", { camera: SONY, clockApplied: 0, coords: { kind: "absent" }, estimated: "neighbours" }));
+    const b = editedAt((c) => ({ ...c, logs: [...c.logs, fresh(log("n", 300, { placeId: "park" as PlaceId }))], photos: [...c.photos, estimated] }), LATER);
+    for (const merged of bothOrders(a, b)) {
+      expect(photoOf(merged, "x9")).toMatchObject({ logId: "n", estimated: "neighbours", coords: { kind: "absent" }, time: { instant: atMinute(360) } });
+      expect(logOf(merged, "n")?.placeId).toBe("park");
+    }
+  });
+
+  it("leaves groups as they were when it moves their stops' times", () => {
+    const grouped: TripContents = { ...clockBase, groups: [{ id: "g" as GroupId, tripId, name: "Temples", logIds: ["a", "c"] as LogId[], changedAt: t(T0) }] };
+    const a = corrected(60, NOW, grouped);
+    const b = stampChanges(grouped, { ...grouped, logs: [...grouped.logs, log("n", 300)], photos: [...grouped.photos, shot("x9", "n", 300, "7", { camera: SONY, clockApplied: 0 })] }, LATER);
+    for (const merged of bothOrders(a, b)) {
+      expect(timeOf(merged, "x9")).toBe(atMinute(360));
+      expect(logOf(merged, "c")?.time.instant).toBe(atMinute(260));
+      expect(merged.groups).toEqual(grouped.groups);
+    }
+  });
+
+  it("stamps nothing when it moves a photo to its camera's correction", () => {
+    const a = corrected(60, NOW);
+    const b = editedAt((c) => ({ ...c, logs: [...c.logs, fresh(log("n", 300))], photos: [...c.photos, fresh(shot("x9", "n", 300, "7", { camera: SONY, clockApplied: 0 }))] }), LATER);
+    for (const merged of bothOrders(a, b)) {
+      expect(photoOf(merged, "x9")?.changedAt).toBe(LATER);
+      expect(logOf(merged, "n")?.changedAt).toBe(LATER);
+      expect(clockOf(merged, SONY)?.changedAt).toBe(NOW);
+    }
+  });
+});
+
+describe("mergeTrip and cameras' corrections, for every pair of copies", () => {
+  /** The time a photo's own clock showed: its time less the correction applied to it. */
+  const shown = (p: Photo) => p.time.instant - (p.clockApplied ?? 0) * 60_000;
+
+  it("puts every photo on its camera's clock at its camera's merged correction, at the time its clock showed", () => {
+    fc.assert(
+      fc.property(tripCopy(), tripCopy(), (a, b) => {
+        const merged = mergeTrip(a, b);
+        for (const p of merged.photos.filter(onCameraClock)) {
+          expect(p.clockApplied ?? 0).toBe(correctionOf(merged, p.camera));
+          const versions = [photoOf(a, p.id), photoOf(b, p.id)].flatMap((v) => (v ? [shown(v)] : []));
+          expect(versions).toContain(shown(p));
+        }
+      }),
+    );
+  });
+
+  it("never moves, nor gives a correction to, a photo with no camera or with a time from the file", () => {
+    fc.assert(
+      fc.property(tripCopy(), tripCopy(), (a, b) => {
+        const merged = mergeTrip(a, b);
+        for (const p of merged.photos.filter((q) => !onCameraClock(q))) {
+          expect(p).not.toHaveProperty("clockApplied");
+          expect([photoOf(a, p.id)?.time.instant, photoOf(b, p.id)?.time.instant]).toContain(p.time.instant);
+        }
+      }),
+    );
+  });
+
+  // Corrections are among the edits (tests/sync-copies.ts, "correct-clock"); every merge on the way
+  // leaves each photo at its camera's correction and each log the user did not time at its photos' time.
+  it("keeps the trip whole after every merge through edits, corrections and syncs across three devices", () => {
+    fc.assert(
+      fc.property(deviceRun, (run) => {
+        for (const merged of runDevices(run).merges) {
+          for (const p of merged.photos) {
+            if (onCameraClock(p)) expect(p.clockApplied ?? 0).toBe(correctionOf(merged, p.camera));
+            else expect(p).not.toHaveProperty("clockApplied");
+          }
+          for (const l of merged.logs) {
+            if (l.timeSetByUser || !merged.photos.some((p) => p.logId === l.id)) continue;
+            expect(l.time.instant).toBe(earliestOf(merged, l.id));
+          }
+        }
       }),
       { numRuns: 200 },
     );

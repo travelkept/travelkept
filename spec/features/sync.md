@@ -120,7 +120,8 @@ exception: it moves to a visible folder, because Drive cannot share the hidden s
 
 Two devices can edit the same trip while apart. The rule is **last edit wins, per item**:
 
-- The trip, and each place, log, photo and group, carries the time it was last changed. On sync, for each item, the
+- The trip, and each camera's clock correction ([photo-import.md](photo-import.md),
+  "Correcting a camera's clock"), place, log, photo and group, carries the time it was last changed. On sync, for each item, the
   copy with the later change replaces the other.
 - Deletions win over edits made before the deletion and lose to edits made after it; at the same
   time, the delete wins.
@@ -131,6 +132,8 @@ Two devices can edit the same trip while apart. The rule is **last edit wins, pe
   that only adds logs never overrides a rename on another, and dropping a group whose recorded stops are gone
   ([trip-format.md](../trip-format.md), "trip.json") is not an edit either. Groups that two devices made over the same logs are kept
   apart by the rule for spans that overlap ([timeline.md](timeline.md), "When stops change").
+- Each camera's correction is an item of its own, so corrections of two cameras both last, and
+  renaming the trip neither loses a correction nor brings back an older one.
 - A trip is never merged at the whole-trip level. Two devices adding different logs to the same
   trip both keep their logs.
 
@@ -145,9 +148,15 @@ A merge then keeps the trip whole, which is not an edit either:
 - A place a remaining log is at is kept, even if another device deleted it.
 - A photo whose log was deleted goes with it, even if the photo was edited later. So a log merged
   into another and edited later on another device comes back without its photos.
+- A photo on a camera's clock takes that camera's correction: one corrected or imported on a
+  device that had not seen the latest moves by the difference, before logs follow their photos.
 - A log whose time the user did not set takes the time its photos give it, and is on the to-do
   list for "time may be wrong" exactly when that time comes from a file
   ([timeline.md](timeline.md), "Editing a log").
+
+One limit: photos that another device placed by estimate at the old times keep those places when
+a merge moves their times ([open-questions.md](../open-questions.md), "A clock correction under
+sync").
 
 This can lose an edit when the same field of the same log is changed on both devices within one
 sync gap. For one person with two devices that is rare, and the rule is one the user can predict

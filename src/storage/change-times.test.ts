@@ -2,7 +2,7 @@ import fc from "fast-check";
 import { strToU8, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 import { deviceRun, runDevices, tripCopy } from "../../tests/sync-copies";
-import { changeTime, mergeTrip, type ChangeTime, type GroupId, type Log, type LogId, type Photo, type PhotoId, type PlaceId, type TripContents, type TripId } from "../domain";
+import { changeTime, mergeTrip, stampChanges, type ChangeTime, type GroupId, type Log, type LogId, type Photo, type PhotoId, type PlaceId, type TripContents, type TripId } from "../domain";
 import { mergeTripFiles, TripStore } from "./index";
 import { readTripFile, writeTripFile, type TripFile } from "./trip-file";
 import { fakeFolder, type Folder } from "./trip-store";
@@ -210,20 +210,30 @@ describe("TripStore's saves, stamping against the version the edit started from"
     expect(logOf(saved, "a")?.changedAt).toBe(T0);
   });
 
-  it("stamps the photos saveWithPhotoTimes changed and keeps the rest", async () => {
+  // A correction is saved through saveWithPhotoTimes (src/ui/TripPage.tsx). It stamps the camera's
+  // entry and the photos it moves, in the same save, and not the trip, so a rename on another
+  // device neither loses nor carries a correction (spec/trip-format.md, "trip.json", cameraClocks).
+  it("stamps the photos and the camera's entry saveWithPhotoTimes changed and keeps the rest", async () => {
     const { store, clock } = await storeHolding();
     const base = await loaded(store);
     clock.now = NOW;
     const after = {
       ...base,
       trip: { ...base.trip, cameraClocks: [{ camera: "SONY ILCE-6000", offsetMinutes: 60 }] },
-      photos: base.photos.map((p) => (p.id === "p1" ? { ...p, camera: "SONY ILCE-6000", time: { ...p.time, instant: p.time.instant + 3_600_000 } } : p)),
+      photos: base.photos.map((p) => (p.id === "p1" ? { ...p, camera: "SONY ILCE-6000", time: { ...p.time, instant: p.time.instant + 3_600_000 }, clockApplied: 60 } : p)),
     };
     await store.saveWithPhotoTimes({ contents: after, unknown: new Map() }, ["p1" as PhotoId], (copy) => Promise.resolve(copy), base);
     const saved = await loaded(store);
-    expect(photoOf(saved, "p1")?.changedAt).toBe(NOW);
+    expect(photoOf(saved, "p1")).toMatchObject({ clockApplied: 60, changedAt: NOW });
     expect(photoOf(saved, "p2")?.changedAt).toBe(T0);
-    expect(saved.trip.changedAt).toBe(NOW);
+    expect(saved.trip.cameraClocks).toEqual([{ camera: "SONY ILCE-6000", offsetMinutes: 60, changedAt: NOW }]);
+    expect(saved.trip.changedAt).toBe(T0);
+  });
+
+  // A file read has `clockApplied` 0 on a camera's photo that the same photo in memory may lack.
+  it("stamps nothing when a photo differs only in having a correction of none worked out", () => {
+    const sony = (extra: { clockApplied?: number }) => ({ ...stamped, photos: stamped.photos.map((p) => ({ ...p, camera: "SONY ILCE-6000", ...extra })) });
+    expect(stampChanges(sony({ clockApplied: 0 }), sony({}), NOW).photos.map((p) => p.changedAt)).toEqual(stamped.photos.map((p) => p.changedAt));
   });
 
   // spec/features/sync.md, "Conflicts": "an import that adds photos to a log changes that log". An
@@ -387,6 +397,16 @@ describe("mergeTripFiles", () => {
     }
   });
 
+  // A camera's entry is merged apart from the trip, so its fields come from the copy whose entry won.
+  it("keeps a camera entry's unknown fields from the copy whose correction is later, though the other copy's trip won", () => {
+    const later = { ...y, trip: { ...y.trip, cameraClocks: [{ camera: "SONY ILCE-6000", offsetMinutes: 90, changedAt: t(NOW) }] } };
+    for (const merged of [mergeTripFiles(fileWith(x, "x"), fileWith(later, "y")), mergeTripFiles(fileWith(later, "y"), fileWith(x, "x"))]) {
+      const json = JSON.parse(writeTripFile(merged)) as Json;
+      expect(json.trip).toMatchObject({ name: "Japan", note: "x" });
+      expect(((json.trip as Json).cameraClocks as Json[])[0]).toMatchObject({ offsetMinutes: 90, note: "y" });
+    }
+  });
+
   it("writes the same file whichever copy is first", () => {
     expect(writeTripFile(mergeTripFiles(fileWith(x, "x"), fileWith(y, "y")))).toBe(writeTripFile(mergeTripFiles(fileWith(y, "y"), fileWith(x, "x"))));
   });
@@ -459,5 +479,130 @@ describe("every merge result", () => {
       }),
       { numRuns: 100 },
     );
+  });
+});
+
+// ---- a camera's clock correction in trip.json ----
+// spec/trip-format.md, "trip.json" (photos, cameraClocks) and "Changing the format"; spec/features/
+// sync.md, "Conflicts". Each camera's entry carries its own change time. The correction applied to a
+// photo's time is never stored: a photo that names a camera and has a time from the photo has the
+// correction its own file gives its camera, worked out when read.
+describe("a camera's clock correction in trip.json", () => {
+  const SONY = "SONY ILCE-6000";
+  const CANON = "Canon EOS R5";
+  const HOUR = 3_600_000;
+  /** The stamped trip with the SONY corrected by +60: p1 is the SONY's, p3 the SONY's with a time from the file, p4 the Canon's, never corrected. */
+  const corrected: TripContents = {
+    ...stamped,
+    trip: { ...stamped.trip, cameraClocks: [{ camera: SONY, offsetMinutes: 60, changedAt: t(T0) }] },
+    // Log a takes the time of its only photo, p1, at its correction.
+    logs: stamped.logs.map((l) => (l.id === "a" ? { ...l, time: at(60) } : l)),
+    photos: [
+      { ...photo("p1", "a", 60, "1"), camera: SONY, clockApplied: 60 },
+      photo("p2", "b", 60, "2"),
+      { ...photo("p3", "b", 70, "3"), camera: SONY, timeSource: "file" },
+      { ...photo("p4", "b", 80, "4"), camera: CANON, clockApplied: 0 },
+    ],
+  };
+  const correctedFile: TripFile = { contents: corrected, unknown: new Map() };
+  const written = () => JSON.parse(writeTripFile(correctedFile)) as Json;
+  const photoJson = (json: Json, id: string) => (json.photos as Json[]).find((p) => p.id === id) ?? {};
+  /** The corrected trip as an app from before this change wrote it: no change time on a camera's entry. */
+  const beforeThisChange = () => {
+    const json = written();
+    for (const k of (json.trip as Json).cameraClocks as Json[]) delete k.changedAt;
+    return json;
+  };
+  const read = (json: Json) => ok(readTripFile(JSON.stringify(json))).file.contents;
+
+  it("reads back each camera's change time, and each photo's correction from its file's cameras", () => {
+    expect(readTripFile(writeTripFile(correctedFile))).toEqual({ ok: true, file: correctedFile });
+  });
+
+  it("writes a camera's change time as an ISO 8601 UTC instant, and no photo's correction", () => {
+    const json = written();
+    const entry = ((json.trip as Json).cameraClocks as Json[])[0] ?? {};
+    expect(entry.changedAt).toMatch(isoInstant);
+    expect(Date.parse(entry.changedAt as string)).toBe(T0);
+    for (const p of json.photos as Json[]) expect(p).not.toHaveProperty("clockApplied");
+  });
+
+  it.each<[string, unknown]>([
+    ["a stale one", 45],
+    ["text", "60"],
+    ["not whole minutes", 2.5],
+    ["null", null],
+  ])("ignores a `clockApplied` in a file (%s) and does not write it back", (_, value) => {
+    const json = written();
+    for (const p of json.photos as Json[]) p.clockApplied = value;
+    const result = ok(readTripFile(JSON.stringify(json)));
+    expect(result.file).toEqual(correctedFile);
+    expect(writeTripFile(result.file)).not.toContain("clockApplied");
+  });
+
+  // An older app keeps a field it does not know. It corrects the SONY from +60 to +90: the offset
+  // and the photo's time move, a `clockApplied` of 60 stays, and the entry keeps its change time.
+  it("shifts no photo twice after an older app corrected a clock and left a stale `clockApplied`", () => {
+    const json = written();
+    Object.assign(((json.trip as Json).cameraClocks as Json[])[0] ?? {}, { offsetMinutes: 90 });
+    for (const p of json.photos as Json[]) p.clockApplied = 60;
+    const p1 = photoJson(json, "p1");
+    Object.assign(p1, { time: { ...(p1.time as Json), instant: new Date(at(90).instant).toISOString() }, changedAt: new Date(NOW).toISOString() });
+    const older = read(json);
+    expect(mergeTrip(older, older).photos.map((p) => p.time)).toEqual(older.photos.map((p) => p.time));
+    for (const merged of [mergeTrip(older, corrected), mergeTrip(corrected, older)]) {
+      const offset = merged.trip.cameraClocks?.[0]?.offsetMinutes ?? 0;
+      // The SONY's clock showed `at(0)`.
+      expect(photoOf(merged, "p1")?.time.instant).toBe(at(offset).instant);
+      for (const id of ["p2", "p3", "p4"]) expect(photoOf(merged, id)?.time, id).toEqual(photoOf(corrected, id)?.time);
+    }
+  });
+
+  it("reads a photo of a file from before this change as having its own file's correction of its camera", () => {
+    const old = read(beforeThisChange());
+    expect(photoOf(old, "p1")).toMatchObject({ time: corrected.photos[0]?.time, clockApplied: 60 });
+    expect(photoOf(old, "p4")?.clockApplied).toBe(0);
+    expect(old.trip.cameraClocks).toEqual([{ camera: SONY, offsetMinutes: 60 }]);
+  });
+
+  it("reads no correction on a photo with no camera or with a time from the file, in a file from before this change", () => {
+    const old = read(beforeThisChange());
+    expect(photoOf(old, "p2")).not.toHaveProperty("clockApplied");
+    expect(photoOf(old, "p3")).not.toHaveProperty("clockApplied");
+  });
+
+  // spec/implementation-guidelines.md, "Properties": merging is idempotent, today's files included.
+  it("changes nothing, and moves no photo, when a file from before this change is merged with itself", () => {
+    const old = read(beforeThisChange());
+    expect(mergeTrip(old, old)).toEqual(old);
+    const oldFile: TripFile = { contents: old, unknown: new Map() };
+    const merged = mergeTripFiles(oldFile, oldFile).contents;
+    expect(merged.photos.map((p) => p.time)).toEqual(corrected.photos.map((p) => p.time));
+  });
+
+  // A device corrected the SONY before this change; another, which never saw the correction, later
+  // gave p1 coordinates. The photo comes out at the correction whichever version of it wins.
+  it("merges a file corrected before this change with an uncorrected one edited later, the camera's photo at the correction", () => {
+    const correctedHere = read(beforeThisChange());
+    const uncorrected = beforeThisChange();
+    delete (uncorrected.trip as Json).cameraClocks;
+    const p1 = photoJson(uncorrected, "p1");
+    Object.assign(p1, { time: { ...(p1.time as Json), instant: new Date(at(0).instant).toISOString() }, coords: { kind: "present", lat: 34.689, lng: 135.84 }, changedAt: new Date(NOW).toISOString() });
+    const elsewhere = read(uncorrected);
+    expect(photoOf(elsewhere, "p1")?.clockApplied ?? 0).toBe(0);
+    for (const merged of [mergeTrip(correctedHere, elsewhere), mergeTrip(elsewhere, correctedHere)]) {
+      expect(photoOf(merged, "p1")).toMatchObject({ coords: { kind: "present", lat: 34.689 }, time: { instant: at(0).instant + HOUR }, clockApplied: 60 });
+    }
+  });
+
+  it.each<[string, (json: Json) => void, string]>([
+    ["a camera's change time that is not an instant", (j) => Object.assign(((j.trip as Json).cameraClocks as Json[])[0] ?? {}, { changedAt: "yesterday" }), "trip.cameraClocks[0].changedAt"],
+    ["a camera's change time that is a number", (j) => Object.assign(((j.trip as Json).cameraClocks as Json[])[0] ?? {}, { changedAt: T0 }), "trip.cameraClocks[0].changedAt"],
+  ])("refuses %s, naming the field", (_, edit, field) => {
+    const json = written();
+    edit(json);
+    const result = readTripFile(JSON.stringify(json));
+    expect(result).toMatchObject({ ok: false, reason: "invalid" });
+    expect(result.ok ? "" : result.detail).toContain(field);
   });
 });

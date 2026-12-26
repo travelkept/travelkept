@@ -6,7 +6,7 @@
 import { keepGroups, withGroups } from "./groups";
 import { distanceMeters } from "./distance";
 import { placeAgain, type TripContents } from "./import";
-import type { CameraClock, Log, Photo, PlaceId, Trip } from "./model";
+import { onCameraClock, type CameraClock, type Log, type Photo, type PlaceId, type Trip } from "./model";
 
 /** A camera of the trip, as "Camera clocks…" lists it. */
 export interface CameraSummary {
@@ -257,8 +257,8 @@ export function correctClock(contents: TripContents, camera: string, offsetMinut
   const difference = offsetMinutes - (correctionOf(trip, camera) ?? 0);
   if (difference === 0) return recorded;
 
-  const moves = (p: Photo) => p.camera === camera && hasTime(p);
-  const photos = recorded.photos.map((p) => (moves(p) ? { ...p, time: { ...p.time, instant: p.time.instant + difference * MINUTE_MS } } : p));
+  const moves = (p: Photo) => p.camera === camera && onCameraClock(p);
+  const photos = recorded.photos.map((p) => (moves(p) ? { ...p, time: { ...p.time, instant: p.time.instant + difference * MINUTE_MS }, clockApplied: offsetMinutes } : p));
   // Logs follow their earliest photo now, so what vouches for a place does so at the right time
   // when the photos are placed again.
   const earliest = new Map<string, Photo>();
