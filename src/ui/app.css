@@ -509,7 +509,8 @@ button.todo-photos { padding: 0; border: 0; background: none; cursor: pointer; }
 .account-button { position: relative; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: var(--surface); font-size: 17px; font-weight: 600; cursor: pointer; }
 .account-button svg { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; }
 .account-dot { position: absolute; right: -1px; bottom: -1px; width: 12px; height: 12px; box-sizing: border-box; border: 2px solid var(--surface); border-radius: 50%; }
-/* Quiet grey for what needs no notice, blue while syncing, red for a fault (spec/features/sync.md, "Sync status"). */
+/* Green with a time to say it synced, quiet grey before that and for what waits, blue while syncing, red for a fault (spec/features/sync.md, "Sync status"). */
+.account-dot[data-status="synced"][data-timed] { background: #16a34a; }
 .account-dot[data-status="synced"], .account-dot[data-status="pending"], .account-dot[data-status="tap-to-sync"] { background: #9ca3af; }
 .account-dot[data-status="syncing"] { background: #2563eb; }
 .account-dot[data-status="failed"], .account-dot[data-status="sign-in-expired"] { background: #dc2626; }

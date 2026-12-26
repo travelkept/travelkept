@@ -67,8 +67,8 @@ export function googleDrive(getToken: () => string, deps: { fetch?: typeof fetch
   const asking = new Map<string, Promise<string | undefined>>();
   // What each folder held at the last listing, and was given since, oldest first. Photos are looked
   // up here, their absence too, rather than with a query each. Everything another device may write
-  // meanwhile and that must not be doubled or lost (trip.json, deleted.json, removal records) is
-  // still asked for when written.
+  // meanwhile and that must not be doubled or lost (a trip's folder, trip.json, deleted.json,
+  // removal records) is still asked for afresh.
   let listed = new Map<string, DriveFile[]>();
 
   /** One request, its answer read before the time is up, failures as their kind. */
@@ -141,7 +141,10 @@ export function googleDrive(getToken: () => string, deps: { fetch?: typeof fetch
     listed.get(parent)?.push({ id, name, mimeType, parents: [parent], createdTime: "", modifiedTime: "" });
   };
 
-  /** The oldest folder `name` in `parent`, made when `create`. `indexed` takes the listing's word. */
+  /**
+   * The oldest folder `name` in `parent`, made when `create`. `indexed` takes the listing's word,
+   * except for a trip's own folder: one another device made since would be made again.
+   */
   const folderIn = async (parent: string, name: string, create: boolean, indexed: boolean): Promise<string | undefined> => {
     const key = `${parent}/${name}`;
     const known = folders.get(key);
@@ -152,7 +155,7 @@ export function googleDrive(getToken: () => string, deps: { fetch?: typeof fetch
       return found !== undefined || !create ? found : folderIn(parent, name, create, indexed);
     }
     const look = async () => {
-      const held = (indexed ? listed.get(parent) : undefined) ?? (await childrenOf(parent, name));
+      const held = (indexed && parent !== ROOT ? listed.get(parent) : undefined) ?? (await childrenOf(parent, name));
       let id = held.find((f) => f.name === name && f.mimeType === FOLDER)?.id;
       if (id === undefined) {
         if (!create) return undefined;
@@ -184,14 +187,17 @@ export function googleDrive(getToken: () => string, deps: { fetch?: typeof fetch
 
   const isPhoto = (path: string[]) => path.length === 3 && path[1] === "photos";
 
+  /** The file `name` in a folder, by the listing's word for a photo. */
+  const fileIn = async (folder: string, name: string, indexed: boolean): Promise<DriveFile | undefined> => {
+    const held = (indexed ? listed.get(folder) : undefined) ?? (await childrenOf(folder, name));
+    return held.find((f) => f.name === name && f.mimeType !== FOLDER);
+  };
+
   /** The file at `path` in the trip's copy, or in its oldest one. */
   const find = async (path: string[], copy?: string): Promise<DriveFile | undefined> => {
-    const name = path.at(-1) ?? "";
     const parents = copy === undefined ? path.slice(0, -1) : path.slice(1, -1);
     const parent = await folderAt(parents, false, isPhoto(path), copy ?? ROOT);
-    if (parent === undefined) return undefined;
-    const held = (isPhoto(path) ? listed.get(parent) : undefined) ?? (await childrenOf(parent, name));
-    return held.find((f) => f.name === name && f.mimeType !== FOLDER);
+    return parent === undefined ? undefined : fileIn(parent, path.at(-1) ?? "", isPhoto(path));
   };
 
   const download = async (path: string[], copy?: string): Promise<Blob | undefined> => {
@@ -204,14 +210,16 @@ export function googleDrive(getToken: () => string, deps: { fetch?: typeof fetch
    * the caller just found there, so it is not asked for twice.
    */
   const upload = async (path: string[], data: Blob, type: string, looked?: { file: DriveFile | undefined }): Promise<void> => {
-    const held = looked ? looked.file : await find(path);
-    if (held) {
-      await writing(held.parents?.[0], () => send(urlOf(`${UPLOAD}/${held.id}`, { uploadType: "media" }), { method: "PATCH", headers: { "Content-Type": type }, body: data }, () => Promise.resolve()));
-      return;
-    }
+    const overwrite = async ({ id, parents }: DriveFile) => {
+      await writing(parents?.[0], () => send(urlOf(`${UPLOAD}/${id}`, { uploadType: "media" }), { method: "PATCH", headers: { "Content-Type": type }, body: data }, () => Promise.resolve()));
+    };
+    if (looked?.file) return overwrite(looked.file);
     const name = path.at(-1) ?? "";
+    // The folders first, so that a trip with none yet is asked for once, not again to make it.
     const parent = await folderAt(path.slice(0, -1), true, isPhoto(path));
     if (parent === undefined) throw new Error(`no folder was made for ${path.join("/")}`);
+    const held = looked ? undefined : await fileIn(parent, name, isPhoto(path));
+    if (held) return overwrite(held);
     const boundary = `travelkept-${crypto.randomUUID()}`;
     const metadata = JSON.stringify({ name, parents: [parent] });
     const body = new Blob([

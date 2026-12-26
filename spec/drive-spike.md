@@ -38,12 +38,11 @@ What it gives:
 How often a user would tap: about once per hour of use, and only when the app needs Drive after
 the hour is up. Concretely: opening the app the next day finds the token expired; the local copy
 opens at once as always, and sync waits for one tap. A user who edits for three hours straight
-taps about twice more. A user who never opens the account panel sees an amber dot and nothing
-else.
+taps about twice more. A user who never opens the account panel sees only the quiet dot.
 
 **Recommendation.** Use the token model with `login_hint` and `prompt: ''`, keep the token in
 memory only (never in storage), and renew it on a tap. Because the hourly renewal is routine and
-not a fault, show it as its own quiet state, such as "Sync now" on the dot, and keep
+not a fault, show it as its own quiet state, with a "Sync now" button in the account panel, and keep
 "Sign-in expired → Sign in again" for when Google refuses the renewal (access removed, password
 changed, account switched). Decided December 2026 as recommended
 ([features/sync.md](features/sync.md), "Signing in", "Sync status"). The

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { hasScrim } from "./account-layout-shared";
+import { expectSheet, hasScrim } from "./account-layout-shared";
 import { ana, guardGoogle, openList, openPanel, panel, signIn } from "./sign-in-shared";
 
 // The account panel on a phone: the PR 4 plan, rev 2 C, from the user's test on an Android phone.
@@ -8,21 +8,6 @@ import { ana, guardGoogle, openList, openPanel, panel, signIn } from "./sign-in-
 test.use({ timezoneId: "Asia/Taipei" });
 
 guardGoogle();
-
-/** The most a sheet leaves on each side. */
-const MARGIN = 16;
-
-async function expectSheet(page: import("@playwright/test").Page) {
-  const viewport = page.viewportSize();
-  const box = await panel(page).boundingBox();
-  if (!viewport || !box) throw new Error("no viewport or panel");
-  expect(box.width).toBeGreaterThanOrEqual(viewport.width - 2 * MARGIN);
-  expect(box.x).toBeLessThanOrEqual(MARGIN);
-  // At the bottom of the screen.
-  expect(box.y + box.height).toBeGreaterThanOrEqual(viewport.height - MARGIN);
-  expect(box.y).toBeGreaterThan(viewport.height / 4);
-  expect(await hasScrim(page)).toBe(true);
-}
 
 test("opens the account panel as a bottom sheet over a dimmed page, signed out and signed in", async ({ page }) => {
   await openList(page);

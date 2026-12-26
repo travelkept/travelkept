@@ -424,4 +424,23 @@ describe("Keep on this device at a first sign-in", () => {
     expect(await a.sync(drive)).toEqual(synced);
     expect(drive.paths().filter((p) => p.startsWith(`${t1}/`) || p.startsWith(`${t2}/`))).toEqual([]);
   });
+
+  // spec/features/sync.md, "Signing in": "Trips made after the answer sync with the account."
+  it("sends a trip made after Keep, and still none of the kept ones", async () => {
+    const time = clock();
+    const drive = fakeRemoteTrips();
+    const a = device("a", time);
+    await addTrip(a, t1, "Japan", 2);
+    const kept = [t1 as TripId];
+    a.state = answerQuestion(signingIn(a.state, ana, kept), "keep", kept);
+    expect(await a.sync(drive)).toEqual(synced);
+
+    await addTrip(a, t2, "Osaka", 1);
+    expect(await countWaiting(a.store, a.state, ana)).toBe(1);
+    expect(await a.sync(drive)).toEqual(synced);
+    expect(drive.paths()).toContain(`${t2}/trip.json`);
+    expect(drive.paths().filter((p) => p.startsWith(`${t2}/photos/`))).toHaveLength(1);
+    expect(drive.paths().filter((p) => p.startsWith(`${t1}/`))).toEqual([]);
+    expect(keptOnDevice(a.state, ana, [t1, t2] as TripId[])).toBe(1);
+  });
 });

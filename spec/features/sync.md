@@ -123,17 +123,19 @@ a trip that does both shows Downloading and then Uploading, each from 0, and ren
 are not counted. The percent is by number of photos.
 
 "Sync now" shows whenever signed in and no run is going, and syncs everything at once, both ways.
-A token that has run out is renewed first ("Signing in"). It is not offered while the browser
-says it is offline, Pending or "Synced at", where it could do nothing, nor while Failed, which has
-its own action.
+A token that has run out is renewed first ("Signing in"). It is hidden while the browser says it
+is offline (Pending, or "Synced at" with nothing waiting), where it could do nothing, and while
+Failed, which has its own action.
 
 A token run out is the routine hourly renewal in a browser ("Signing in"), and looks as quiet as
 Pending. "Sign-in expired" is only for when Google refuses: access removed, password changed, or
 the account gone. The Android app never asks for a tap to renew. The dot never covers the screen,
-never opens by itself and never blocks editing ("Failure"). It is grey for synced, pending and a
-token run out, blue while syncing, and red for failed and expired.
+never opens by itself and never blocks editing ("Failure"). It is green only with "Synced
+at <time>". It is grey before anything has synced (as while the first sign-in's question waits),
+for pending and for a token run out, blue while syncing, and red for failed and expired.
 
-The app syncs at sign-in, a few seconds after each save, when the device comes back online, every
+The app syncs at sign-in (a first sign-in on a device with trips asks first, "Signing in"), a few
+seconds after each save, when the device comes back online, every
 5 minutes while open, while a token lasts, and on "Sync now" and "Try again". The count is of trips changed on
 this device since they last agreed with Drive, and of trips removed for good that Drive does not
 know of yet. Offline with nothing waiting reads "Synced at". The time of the last sync is kept, so
@@ -234,7 +236,8 @@ is built.
 
 - A trip with work running or a form open on it, or changed while the sync read it, is left for the
   next run.
-- Signing out stops sync and keeps the local copy. Signing in on a new device pulls everything.
+- Signing out stops sync and keeps the local copy. Signing in on a new device pulls everything. A
+  first sign-in on a device with trips of its own asks before anything syncs ("Signing in").
 - Drive quota or permission errors are shown as such, with the action the user can take
   ("Sync status").
 

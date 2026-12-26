@@ -26,12 +26,16 @@ type Answer = Parameters<FakeSignIn["next"]>[0];
 const missing = "No fake sign-in on window.signIn: src/main.tsx puts fakeSignIn() there in e2e mode";
 
 /** Queues what Google answers to the next request. */
-export const answerNext = (page: Page, answer: Answer) =>
-  page.evaluate(({ answer, missing }) => {
+export async function answerNext(page: Page, answer: Answer) {
+  // A page only just opened has loaded before the app has made its sign-in, which takes a moment
+  // longer on a busy machine.
+  await page.waitForFunction(() => (window as FakeWindow).signIn !== undefined, undefined, { timeout: 15_000 });
+  await page.evaluate(({ answer, missing }) => {
     const fake = (window as FakeWindow).signIn;
     if (!fake) throw new Error(missing);
     fake.next(answer);
   }, { answer, missing });
+}
 
 /** How getting Google's window ready behaves from now on. */
 export const setPrepare = (page: Page, state: "ready" | "hold" | "fail") =>

@@ -1,4 +1,5 @@
-import type { Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
+import { panel } from "./sign-in-shared";
 
 // What phone-account-sheet.spec.ts and desktop-account-panel.spec.ts share: the PR 4 plan, rev 2 C.
 // On a phone the account panel is a bottom sheet with the page dimmed behind it (the app's sheet
@@ -20,3 +21,18 @@ export const hasScrim = (page: Page) =>
     }
     return false;
   });
+
+/** The most a sheet leaves on each side. */
+const MARGIN = 16;
+
+export async function expectSheet(page: Page) {
+  const viewport = page.viewportSize();
+  const box = await panel(page).boundingBox();
+  if (!viewport || !box) throw new Error("no viewport or panel");
+  expect(box.width).toBeGreaterThanOrEqual(viewport.width - 2 * MARGIN);
+  expect(box.x).toBeLessThanOrEqual(MARGIN);
+  // At the bottom of the screen.
+  expect(box.y + box.height).toBeGreaterThanOrEqual(viewport.height - MARGIN);
+  expect(box.y).toBeGreaterThan(viewport.height / 4);
+  expect(await hasScrim(page)).toBe(true);
+}

@@ -50,7 +50,7 @@ export function AccountButton({ account }: { account: AccountSession | "update-a
     <div ref={root} className="account">
       <button ref={button} type="button" className="account-button" aria-label="Account" aria-haspopup="dialog" aria-expanded={open} onClick={() => { setOpen(!open); setLater(false); }}>
         {session?.email === undefined ? <PersonIcon /> : <span aria-hidden="true">{session.email.charAt(0).toUpperCase()}</span>}
-        {session && session.status.kind !== "signed-out" && <span className="account-dot" data-status={session.status.kind} />}
+        {session && session.status.kind !== "signed-out" && <span className="account-dot" data-status={session.status.kind} data-timed={(session.status.kind === "synced" && session.status.at !== undefined) || undefined} />}
       </button>
       {/* A phone dims the page behind the sheet; a tap there closes it and reaches nothing under it. */}
       {open && <div className="account-scrim" onClick={() => { setOpen(false); }} />}

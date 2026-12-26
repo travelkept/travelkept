@@ -259,3 +259,109 @@ describe("a request that throws", () => {
     expect((await remote.list()).map((t) => t.id)).toEqual([trip]);
   });
 });
+
+// Drive carries a write out and the connection drops before its answer: the run tries again, and
+// must find what the first try made rather than make it twice.
+describe("a write whose answer is lost", () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  async function uploadLosing(match: (mock: DriveMock) => (method: string, url: URL) => boolean) {
+    vi.stubGlobal("navigator", { onLine: true });
+    const time = clock();
+    const dev = device("a", time);
+    await tripWithPhotos(dev, trip, 3);
+    const mock = driveMock({ pageSize: 100 });
+    mock.fail({ lost: true }, { times: 1, match: match(mock) });
+    const remote = googleDrive(() => mock.token, { fetch: mock.fetch });
+    const sync = async () => {
+      const { state, result } = await syncTrips(dev.store, remote, dev.state, {
+        account: ana,
+        now: time.now,
+        newTripId: () => "made" as TripId,
+        rewriteCopy: (copy) => Promise.resolve(copy),
+        sleep: () => Promise.resolve(),
+      });
+      dev.state = state;
+      return result;
+    };
+    return { mock, sync };
+  }
+
+  /** The nth request (from 1) that `is` accepts. */
+  const nth = (n: number, is: (method: string, url: URL, body: string) => boolean) => (mock: DriveMock) => {
+    let seen = 0;
+    return (method: string, url: URL) => is(method, url, mock.requests.at(-1)?.body ?? "") && (seen += 1) === n;
+  };
+  const uploadOf = (name: RegExp) => (method: string, url: URL, body: string) => method === "POST" && url.pathname.startsWith("/upload/") && name.test(body);
+  const folderCreate = (method: string, url: URL) => method === "POST" && url.pathname === "/drive/v3/files";
+
+  const oneOfEach = (mock: DriveMock) => {
+    const paths = mock.paths();
+    expect(paths).toEqual([...new Set(paths)]);
+    expect(paths.filter((p) => p.endsWith(".jpg"))).toHaveLength(3);
+    expect(mock.foldersNamed(trip)).toHaveLength(1);
+  };
+
+  it("leaves one file when a photo's upload is tried again", async () => {
+    const { mock, sync } = await uploadLosing(nth(1, uploadOf(/\.jpg"/)));
+    expect(await sync()).toEqual({ kind: "synced", skipped: [] });
+    oneOfEach(mock);
+  });
+
+  it.each([["trip", 1], ["photos", 2]])("leaves one folder when making the %s folder is tried again", async (_which, n) => {
+    const { mock, sync } = await uploadLosing(nth(n, folderCreate));
+    expect(await sync()).toEqual({ kind: "synced", skipped: [] });
+    oneOfEach(mock);
+    expect(mock.paths()).toContain(`${trip}/photos/`);
+  });
+
+  it("leaves one trip.json when its write is tried again, saying it changed, and agrees at the next run", async () => {
+    const { mock, sync } = await uploadLosing(nth(1, uploadOf(/"name":"trip\.json"/)));
+    expect(await sync()).toMatchObject({ kind: "synced", skipped: [{ id: trip, reason: "changed" }] });
+    expect(mock.paths().filter((p) => p === `${trip}/trip.json`)).toHaveLength(1);
+    expect(await sync()).toEqual({ kind: "synced", skipped: [] });
+    oneOfEach(mock);
+    expect(mock.paths().filter((p) => p === `${trip}/trip.json`)).toHaveLength(1);
+  });
+});
+
+// The index is for photos only: the trip's folder is asked for afresh, so one another device made
+// after our listing is used rather than made again.
+describe("a trip folder another device made after the listing", () => {
+  const names = ["a", "b", "c", "d"].map((x, n) => `2026-10-22_13-21-1${String(n)}_${x.repeat(12)}.jpg`);
+
+  it.each([["with nothing in it", trip], ["with its photos folder", `${trip}/photos`]])("is found, %s, and not made again", async (_what, made) => {
+    const mock = driveMock();
+    const remote = googleDrive(() => mock.token, { fetch: mock.fetch });
+    await remote.list();
+    mock.folderAt(made);
+    await Promise.all(names.map((name) => remote.writePhoto(trip, name, blob(name))));
+    expect(mock.foldersNamed(trip)).toHaveLength(1);
+    expect(mock.paths().filter((p) => p === `${trip}/photos/`)).toHaveLength(1);
+  });
+
+  it("is asked for once for all the trip's photos", async () => {
+    const mock = driveMock();
+    const remote = googleDrive(() => mock.token, { fetch: mock.fetch });
+    await remote.list();
+    await Promise.all(names.slice(0, 2).map((name) => remote.writePhoto(trip, name, blob(name))));
+    await Promise.all(names.slice(2).map((name) => remote.writePhoto(trip, name, blob(name))));
+    const asked = mock.requests.filter((r) => r.method === "GET" && (r.url.searchParams.get("q") ?? "").includes(`name = '${trip}'`));
+    expect(asked).toHaveLength(1);
+  });
+});
+
+describe("a request that is never answered", () => {
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("is given up on after 60 s, as Drive not answering", async () => {
+    vi.useFakeTimers();
+    const remote = googleDrive(() => "ya29.test-token", { fetch: () => new Promise<Response>(() => undefined) });
+    let ended: unknown;
+    void remote.list().catch((e: unknown) => { ended = e; });
+    await vi.advanceTimersByTimeAsync(59_000);
+    expect(ended).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(ended).toMatchObject({ kind: "server", message: "Google Drive did not answer within 60 s" });
+  });
+});

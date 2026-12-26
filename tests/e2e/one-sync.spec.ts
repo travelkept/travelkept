@@ -377,6 +377,32 @@ test("reads Synced at while offline with nothing waiting", async ({ context, pag
   await expect(dot(page)).toHaveAttribute("data-status", "synced");
 });
 
+// The approved mock: "Synced at" goes with a green dot, and the quiet states that wait stay grey.
+test("draws the dot green once synced, and grey while pending", async ({ context, page }) => {
+  const shared = sharedDrive();
+  await attachDrive(context, shared);
+  await seed(page, { kyoto, taipei });
+  await signInAndUpload(page, ana);
+  await expect(dot(page)).toHaveCSS("background-color", "rgb(22, 163, 74)");
+  await closePanel(page);
+
+  await goOffline(page, context);
+  shared.drive.fail("offline");
+  await binFromRow(page, "Taipei day");
+  await expect(dot(page)).toHaveAttribute("data-status", "pending");
+  await expect(dot(page)).toHaveCSS("background-color", "rgb(156, 163, 175)");
+});
+
+test("keeps the dot grey before anything has synced, while the first sign-in's question waits", async ({ context, page }) => {
+  const shared = sharedDrive();
+  await attachDrive(context, shared);
+  await seed(page, { kyoto });
+  await signInAs(page, ana);
+  await question(page).getByRole("button", { name: "Not now", exact: true }).click();
+  await expect(question(page)).toHaveCount(0);
+  await expect(dot(page)).toHaveCSS("background-color", "rgb(156, 163, 175)");
+});
+
 // Offline a sync could do nothing, so its button is not there, with the panel open or opened again.
 test("hides Sync now while the device is offline, and offers it again once back", async ({ context, page }) => {
   const shared = sharedDrive();

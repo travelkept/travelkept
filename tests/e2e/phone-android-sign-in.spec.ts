@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { expectSheet } from "./account-layout-shared";
 import { answerSignIn, routeTokenInfo, runInApp, signInMessages } from "./android-helpers";
 import { goOffline } from "./map-helpers";
 import { attachDrive, expectSynced, sharedDrive, SYNC_MS, syncNow } from "./sync-shared";
@@ -264,6 +265,19 @@ test("offers the web's sign-in in the phone's browser", async ({ page }) => {
   await expect(panel(page)).not.toContainText("install the latest app");
 });
 
+// The app's page is the phone's: the account panel is the bottom sheet there too.
+test("opens the account panel as a bottom sheet in the app, signed out and signed in", async ({ page }) => {
+  await routeTokenInfo(page, { [token]: { email: ana } });
+  await runInApp(page, { signIn: true });
+  await openList(page);
+  await openPanel(page);
+  await expectSheet(page);
+  await signInInApp(page);
+  await expectSynced(page);
+  await expectSheet(page);
+  await shot(page, "app-account-sheet.png");
+});
+
 // ---- Renewing with no tap (spec/platform.md, "The Android app": "The page asks for a token when
 // it needs one, and the app renews it with no tap once the user has agreed"; spec/features/sync.md,
 // "Sync status": "The Android app never shows Tap to sync"). Sync is what needs a token; syncNow
@@ -362,7 +376,7 @@ test("renews with no tap when Drive refuses the token, and says so when it refus
   const shared = sharedDrive();
   await attachDrive(context, shared);
   await page.clock.install();
-  await routeTokenInfo(page, { [token]: { email: ana }, [renewed]: { email: ana }, "ya29.third": { email: ana } });
+  await routeTokenInfo(page, { [token]: { email: ana }, [renewed]: { email: ana }, "ya29.third": { email: ana }, "ya29.fourth": { email: ana } });
   await runInApp(page, { signIn: true });
   await openList(page);
   await signInInApp(page);
@@ -385,4 +399,11 @@ test("renews with no tap when Drive refuses the token, and says so when it refus
   await openPanel(page);
   await expect(panel(page)).toContainText("Couldn't sync: Google Drive refused access", { timeout: SYNC_MS });
   await expect(page.getByRole("alert")).toHaveCount(0);
+
+  // Try again renews, forgetting the refused token, or the app could hand the same one back.
+  shared.drive.heal();
+  await answerSignIn(page, { type: "sign-in-granted", token: "ya29.fourth" });
+  await panel(page).getByRole("button", { name: "Try again" }).click();
+  await expect.poll(async () => (await signInMessages(page)).at(-1)).toEqual({ type: "sign-in", account: ana, forget: "ya29.third" });
+  await expectSynced(page);
 });
