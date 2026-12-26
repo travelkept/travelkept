@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { currentApkAddress } from "../platform";
 import type { AccountSession } from "./account-session";
 import { accountWords, type AccountAction } from "./account-words";
 import { ErrorDetails, errorReport } from "./ErrorNotice";
@@ -9,9 +10,11 @@ import { Dialog } from "./TripDialogs";
 /**
  * The account button and the panel it opens (spec/features/sync.md, "Signing in"). The button shows
  * a person, or the account's initial with a dot for its status. The question about another
- * account's trips shows with it: whenever the list is opened, and again when the panel is.
+ * account's trips shows with it: whenever the list is opened, and again when the panel is. In an
+ * Android app too old to sign in, the panel says to install the latest one.
  */
-export function AccountButton({ account }: { account: AccountSession }) {
+export function AccountButton({ account }: { account: AccountSession | "update-app" }) {
+  const session = account === "update-app" ? undefined : account;
   const [open, setOpen] = useState(false);
   const [later, setLater] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -37,14 +40,14 @@ export function AccountButton({ account }: { account: AccountSession }) {
     };
   }, [open]);
 
-  const question = later ? undefined : account.question;
+  const question = later ? undefined : session?.question;
   return (
     <div ref={root} className="account">
       <button ref={button} type="button" className="account-button" aria-label="Account" aria-haspopup="dialog" aria-expanded={open} onClick={() => { setOpen(!open); setLater(false); }}>
-        {account.email === undefined ? <PersonIcon /> : <span aria-hidden="true">{account.email.charAt(0).toUpperCase()}</span>}
-        {account.status.kind !== "signed-out" && <span className="account-dot" data-status={account.status.kind} />}
+        {session?.email === undefined ? <PersonIcon /> : <span aria-hidden="true">{session.email.charAt(0).toUpperCase()}</span>}
+        {session && session.status.kind !== "signed-out" && <span className="account-dot" data-status={session.status.kind} />}
       </button>
-      {open && <AccountPanel account={account} />}
+      {open && (session ? <AccountPanel account={session} /> : <UpdateAppPanel />)}
       {question && createPortal(
         <div ref={dialog}>
           <Dialog
@@ -53,8 +56,8 @@ export function AccountButton({ account }: { account: AccountSession }) {
             actions={
               <>
                 <button type="button" className="quiet" onClick={() => { setLater(true); }}>Not now</button>
-                <button type="button" className="secondary" onClick={() => { account.answer("keep"); }}>Keep on this device</button>
-                <button type="button" className="primary" onClick={() => { account.answer("upload"); }}>Upload</button>
+                <button type="button" className="secondary" onClick={() => { session?.answer("keep"); }}>Keep on this device</button>
+                <button type="button" className="primary" onClick={() => { session?.answer("upload"); }}>Upload</button>
               </>
             }
           >
@@ -121,6 +124,18 @@ function AccountPanel({ account }: { account: AccountSession }) {
       {kept > 0 && <p className="account-words">{`${String(kept)} ${plural(kept, "trip", "trips")} kept on this device only`}</p>}
       {action && button(action)}
       {email !== undefined && <button type="button" className="secondary" onClick={account.signOut}>Sign out</button>}
+    </div>
+  );
+}
+
+/** A missing capability is said plainly, with where to get it (spec/platform.md, "The Android app"). */
+function UpdateAppPanel() {
+  const download = currentApkAddress();
+  return (
+    <div className="account-panel" role="dialog" aria-label="Account">
+      <p className="account-words">To sign in, install the latest app</p>
+      {/* A site whose address does not say where the app is downloaded has no link to give. */}
+      {download !== undefined && <a href={download}>Get the Android app</a>}
     </div>
   );
 }

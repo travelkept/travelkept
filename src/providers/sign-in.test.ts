@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fakeSignIn, googleSignIn, SIGN_IN_SCOPES, type GoogleAccountsLike, type SignIn, type TokenResponseLike } from "./index";
+import { appSignIn, fakeSignIn, googleSignIn, SIGN_IN_SCOPES, type GoogleAccountsLike, type SignIn, type TokenResponseLike } from "./index";
 
 // Google sign-in on the web: spec/features/sync.md, "Signing in" ("What the app asks for",
 // "Renewing in a browser", "Fresh sign-ins"), and spec/drive-spike.md, "Sign-in on the web" (the
@@ -311,9 +311,51 @@ function fakeHarness(): Harness {
   };
 }
 
+/**
+ * The Android app's sign-in (src/providers/app-sign-in.ts), with the app's bridge and Google's
+ * tokeninfo endpoint stood in for: spec/drive-spike.md, "Sign-in in the Android app".
+ */
+function appHarness(): Harness {
+  const answers: Scripted[] = [];
+  const infos: { email: string; expiresIn: number }[] = [];
+  let tokens = 0;
+  const app = {
+    authorize(): Promise<{ kind: "granted"; token: string } | { kind: "refused"; reason: string } | { kind: "closed" }> {
+      const answer = answers.shift();
+      if (!answer) return Promise.reject(new Error("the test scripted no answer for this request"));
+      return new Promise((resolve, reject) => {
+        setTimeout(() => {
+          if (answer.kind === "granted") {
+            tokens += 1;
+            infos.push({ email: answer.email, expiresIn: answer.expiresInSeconds });
+            resolve({ kind: "granted", token: `ya29.app-${String(tokens)}` });
+          } else if (answer.kind === "refused") resolve({ kind: "refused", reason: "consent refused (test)" });
+          else if (answer.kind === "closed") resolve({ kind: "closed" });
+          else reject(new Error(answer.message));
+        }, 0);
+      });
+    },
+    signOut() {
+      // Nothing to answer.
+    },
+  };
+  const tokenInfo: typeof fetch = () => {
+    const shown = infos.shift();
+    if (!shown) return Promise.resolve(new Response("no token (test)", { status: 400 }));
+    return Promise.resolve(Response.json({ email: shown.email, expires_in: String(shown.expiresIn), scope: SIGN_IN_SCOPES.slice(0, 2).join(" ") }));
+  };
+  return {
+    signIn: appSignIn(app, { fetch: tokenInfo, now: () => now }),
+    script(answer) {
+      answers.push(answer);
+    },
+  };
+}
+
 describe.each([
   ["Google's window, stood in for", gisHarness],
   ["the fake", fakeHarness],
+  ["the Android app, stood in for", appHarness],
 ])("the sign-in contract: %s", (_name, harness) => {
   it("prepares", async () => {
     await expect(harness().signIn.prepare()).resolves.toBeUndefined();

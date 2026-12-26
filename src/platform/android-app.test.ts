@@ -252,3 +252,199 @@ describe("saveDownload in the app", () => {
     expect(types).toEqual(["save-start", "save-abort"]);
   });
 });
+
+// ---- Google sign-in through the app: spec/platform.md, "The Android app" ("Google sign-in for
+// Drive"); spec/drive-spike.md, "Sign-in in the Android app". The page posts
+// {type:"sign-in", account, forget}; the app answers, in order, sign-in-granted, -refused, -closed
+// or -failed. {type:"sign-out", token, account} gets no answer. Sign-in replies and save replies
+// share the bridge, and neither settles the other.
+
+const signInPosts = (bridge: FakeBridge) => bridge.posted.filter((m) => !(m instanceof Uint8Array) && ["sign-in", "sign-out"].includes((m as { type?: string }).type ?? ""));
+
+/** "pending" when `promise` has not settled shortly after. */
+async function settledState(promise: Promise<unknown>): Promise<"pending" | "resolved" | "rejected"> {
+  const timeout = new Promise<"pending">((resolve) => setTimeout(() => { resolve("pending"); }, 30));
+  return Promise.race([promise.then(() => "resolved" as const, () => "rejected" as const), timeout]);
+}
+
+async function signInPosted(bridge: FakeBridge, count: number) {
+  await vi.waitFor(() => {
+    expect(signInPosts(bridge).filter((m) => (m as { type: string }).type === "sign-in")).toHaveLength(count);
+  });
+}
+
+describe("appAuthorize", () => {
+  test("asks the app for a fresh sign-in with no account and nothing to forget, and gives the token it grants", async () => {
+    const bridge = app();
+    const platform = await load(bridge);
+
+    const answer = platform.appAuthorize(undefined, undefined);
+    await signInPosted(bridge, 1);
+    expect(signInPosts(bridge)).toEqual([{ type: "sign-in", account: null, forget: null }]);
+    bridge.answer({ type: "sign-in-granted", token: "ya29.app-token" });
+
+    await expect(answer).resolves.toEqual({ kind: "granted", token: "ya29.app-token" });
+  });
+
+  test("names the account to renew and the token to forget", async () => {
+    const bridge = app();
+    const platform = await load(bridge);
+
+    const answer = platform.appAuthorize("ana@example.com", "ya29.old");
+    await signInPosted(bridge, 1);
+    expect(signInPosts(bridge)).toEqual([{ type: "sign-in", account: "ana@example.com", forget: "ya29.old" }]);
+    bridge.answer({ type: "sign-in-granted", token: "ya29.new" });
+    await expect(answer).resolves.toEqual({ kind: "granted", token: "ya29.new" });
+  });
+
+  test("answers refused with the app's reason", async () => {
+    const bridge = app();
+    const platform = await load(bridge);
+    const answer = platform.appAuthorize(undefined, undefined);
+    await signInPosted(bridge, 1);
+    bridge.answer({ type: "sign-in-refused", reason: "consent refused (test)" });
+    await expect(answer).resolves.toEqual({ kind: "refused", reason: "consent refused (test)" });
+  });
+
+  test("answers closed when the user backed out of Google's sheet", async () => {
+    const bridge = app();
+    const platform = await load(bridge);
+    const answer = platform.appAuthorize(undefined, undefined);
+    await signInPosted(bridge, 1);
+    bridge.answer({ type: "sign-in-closed" });
+    await expect(answer).resolves.toEqual({ kind: "closed" });
+  });
+
+  test("rejects with the app's message when sign-in failed", async () => {
+    const bridge = app();
+    const platform = await load(bridge);
+    const answer = platform.appAuthorize(undefined, undefined);
+    await signInPosted(bridge, 1);
+    bridge.answer({ type: "sign-in-failed", message: "Play services error 8 (test)" });
+    await expect(answer).rejects.toThrow("Play services error 8 (test)");
+  });
+
+  test("waits for the app's answer", async () => {
+    const bridge = app();
+    const platform = await load(bridge);
+    const answer = platform.appAuthorize(undefined, undefined);
+    await signInPosted(bridge, 1);
+    expect(await settledState(answer)).toBe("pending");
+  });
+
+  test("gives each request the app's answers in order", async () => {
+    const bridge = app();
+    const platform = await load(bridge);
+
+    const first = platform.appAuthorize(undefined, undefined);
+    const second = platform.appAuthorize("ana@example.com", "ya29.first");
+    await signInPosted(bridge, 1);
+    bridge.answer({ type: "sign-in-granted", token: "ya29.first" });
+    await expect(first).resolves.toEqual({ kind: "granted", token: "ya29.first" });
+    expect(await settledState(second)).toBe("pending");
+
+    await signInPosted(bridge, 2);
+    bridge.answer({ type: "sign-in-closed" });
+    await expect(second).resolves.toEqual({ kind: "closed" });
+    expect(signInPosts(bridge)).toEqual([
+      { type: "sign-in", account: null, forget: null },
+      { type: "sign-in", account: "ana@example.com", forget: "ya29.first" },
+    ]);
+  });
+
+  test("takes the next request after one failed", async () => {
+    const bridge = app();
+    const platform = await load(bridge);
+    const first = platform.appAuthorize(undefined, undefined);
+    await signInPosted(bridge, 1);
+    bridge.answer({ type: "sign-in-failed", message: "broken (test)" });
+    await expect(first).rejects.toThrow();
+
+    const second = platform.appAuthorize(undefined, undefined);
+    await signInPosted(bridge, 2);
+    bridge.answer({ type: "sign-in-granted", token: "ya29.again" });
+    await expect(second).resolves.toEqual({ kind: "granted", token: "ya29.again" });
+  });
+});
+
+describe("appSignOut", () => {
+  // Decided: sign-out revokes the app's access natively, so the app is told the account too.
+  test("tells the app the token and the account to sign out, and expects no answer", async () => {
+    const bridge = app();
+    const platform = await load(bridge);
+    platform.appSignOut("ya29.app-token", "ana@example.com");
+    expect(signInPosts(bridge)).toEqual([{ type: "sign-out", token: "ya29.app-token", account: "ana@example.com" }]);
+  });
+
+  // After a reload the page has the account but no token.
+  test("sends null for a token it does not have", async () => {
+    const bridge = app();
+    const platform = await load(bridge);
+    platform.appSignOut(undefined, "ana@example.com");
+    expect(signInPosts(bridge)).toEqual([{ type: "sign-out", token: null, account: "ana@example.com" }]);
+  });
+});
+
+describe("sign-in and saving share the bridge", () => {
+  test("a sign-in answer during a save neither settles nor fails the save", async () => {
+    const bridge = app({ save: "hold" });
+    const platform = await load(bridge);
+    const saving = platform.saveDownload("a.zip", new Blob([bytes(100)]));
+    await vi.waitFor(() => {
+      expect(bridge.types()).toContain("save-end");
+    });
+
+    const answer = platform.appAuthorize(undefined, undefined);
+    await signInPosted(bridge, 1);
+    bridge.answer({ type: "sign-in-granted", token: "ya29.during-save" });
+    await expect(answer).resolves.toEqual({ kind: "granted", token: "ya29.during-save" });
+    expect(await settledState(saving)).toBe("pending");
+
+    bridge.answerSave();
+    await expect(saving).resolves.toBeUndefined();
+  });
+
+  test("a failed sign-in during a save does not fail the save", async () => {
+    const bridge = app({ save: "hold" });
+    const platform = await load(bridge);
+    const saving = platform.saveDownload("a.zip", new Blob([bytes(100)]));
+    await vi.waitFor(() => {
+      expect(bridge.types()).toContain("save-end");
+    });
+
+    const answer = platform.appAuthorize(undefined, undefined);
+    await signInPosted(bridge, 1);
+    bridge.answer({ type: "sign-in-failed", message: "Play services error (test)" });
+    await expect(answer).rejects.toThrow();
+    expect(await settledState(saving)).toBe("pending");
+
+    bridge.answerSave();
+    await expect(saving).resolves.toBeUndefined();
+  });
+
+  test("a save's answer does not settle a sign-in on its way", async () => {
+    const bridge = app();
+    const platform = await load(bridge);
+    const answer = platform.appAuthorize(undefined, undefined);
+    await signInPosted(bridge, 1);
+
+    await platform.saveDownload("a.zip", new Blob([bytes(100)]));
+    expect(await settledState(answer)).toBe("pending");
+
+    bridge.answer({ type: "sign-in-closed" });
+    await expect(answer).resolves.toEqual({ kind: "closed" });
+  });
+
+  test("a failed save does not fail a sign-in on its way", async () => {
+    const bridge = app({ save: "fail" });
+    const platform = await load(bridge);
+    const answer = platform.appAuthorize(undefined, undefined);
+    await signInPosted(bridge, 1);
+
+    await expect(platform.saveDownload("a.zip", new Blob([bytes(100)]))).rejects.toThrow();
+    expect(await settledState(answer)).toBe("pending");
+
+    bridge.answer({ type: "sign-in-granted", token: "ya29.after" });
+    await expect(answer).resolves.toEqual({ kind: "granted", token: "ya29.after" });
+  });
+});

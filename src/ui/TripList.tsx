@@ -42,7 +42,7 @@ export function TripList({ trips, store, importError, unopened, busy, busyTrip, 
   onRename: (id: TripId, name: string) => Promise<boolean>;
   onError: (report: ErrorReport) => void;
   /** Absent where sign-in is not offered. */
-  account: AccountSession | undefined;
+  account: AccountSession | "update-app" | undefined;
   /** How many trips Recently deleted holds. */
   deletedCount: number;
   onRecentlyDeleted: () => void;
@@ -152,7 +152,7 @@ export function TripList({ trips, store, importError, unopened, busy, busyTrip, 
       {deleting !== undefined && (
         <DeleteTripDialog
           name={deleting.name}
-          synced={account?.synced === true}
+          synced={account !== "update-app" && account?.synced === true}
           busy={busyTrip(deleting.id)}
           onCancel={() => { setDeleting(undefined); }}
           onExport={() => { exportTrip(deleting.id, deleting.file); }}

@@ -1,10 +1,13 @@
-import { inAndroidApp } from "./android-app";
+import { appCanSignIn, inAndroidApp } from "./android-app";
 
 /**
  * How this platform signs in to Google (spec/platform.md, "The Android app"). Google refuses its
- * web sign-in inside the app's embedded page, so there is none there.
+ * web sign-in inside the app's embedded page, so there the app signs in with Android's own, unless
+ * the phone has no Google Play services ("none") or the installed app is too old to ("update-app").
  */
-// TODO: the Android bridge's native sign-in becomes a third case.
-export function howToSignIn(): "web" | "none" {
-  return inAndroidApp() ? "none" : "web";
+export async function howToSignIn(): Promise<"web" | "app" | "none" | "update-app"> {
+  if (!inAndroidApp()) return "web";
+  const can = await appCanSignIn();
+  if (can === undefined) return "update-app";
+  return can ? "app" : "none";
 }

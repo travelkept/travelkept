@@ -23,6 +23,8 @@ function failedWords(failure: SyncFailure): { words: string; action: AccountActi
       return failed("Google didn't give access to Drive", signInAgain);
     case "rate":
       return failed("Drive is busy", tryAgain);
+    case "sign-in":
+      return failed("Google didn't renew the sign-in", tryAgain);
     // The status reads these two as Pending and Tap to sync, so they never get this far.
     case "offline":
     case "unauthorized":

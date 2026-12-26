@@ -95,6 +95,14 @@ describe("the account panel's words", () => {
     expect(label(removal)).toBe("Try again");
   });
 
+  // In the Android app the token renews with no tap; when that fails it is said (spec/platform.md,
+  // "The Android app").
+  it("says Google didn't renew the sign-in, with Try again", () => {
+    const status: AccountStatus = { kind: "failed", failure: { kind: "sign-in", detail: "Play services failed" } };
+    expect(words(status)).toBe("Couldn't sync: Google didn't renew the sign-in");
+    expect(label(status)).toBe("Try again");
+  });
+
   it("says Sign-in expired, with Sign in again", () => {
     expect(accountWords({ kind: "sign-in-expired" })).toMatchObject({ words: "Sign-in expired", action: { label: "Sign in again" } });
   });

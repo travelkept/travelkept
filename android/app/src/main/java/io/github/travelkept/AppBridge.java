@@ -37,10 +37,19 @@ import java.util.concurrent.Executors;
  * {"type":"save-abort"} instead of save-end, and the partial file is deleted.
  *
  * Every hello is answered with the access as it is then, since the user can change it in settings
- * at any time. The page asks again at each import.
+ * at any time. The page asks again at each import. The hello's answer also says, as "signIn",
+ * whether this phone can sign in to Google (it has Google Play services).
+ *
+ * To sign in the page says {"type":"sign-in","account":...,"forget":...}: "account" is the email
+ * for a renewal with nothing shown, or null for a fresh sign-in, and "forget" the token it had
+ * before, or null. It is told, in order, {"type":"sign-in-granted","token":...},
+ * {"type":"sign-in-refused","reason":...}, {"type":"sign-in-closed"} or
+ * {"type":"sign-in-failed","message":...}. {"type":"sign-out","account":...,"token":...} revokes the
+ * app's access for the account, with no answer. The token is never stored.
  */
 final class AppBridge implements WebViewCompat.WebMessageListener {
     private final Context context;
+    private final GoogleSignIn signIn;
     private final Handler main = new Handler(Looper.getMainLooper());
     // One thread, so chunks are written in the order they arrived and the page is never stalled by disk.
     private final ExecutorService io = Executors.newSingleThreadExecutor();
@@ -55,8 +64,9 @@ final class AppBridge implements WebViewCompat.WebMessageListener {
         String failure;
     }
 
-    AppBridge(Context context) {
+    AppBridge(Context context, GoogleSignIn signIn) {
         this.context = context.getApplicationContext();
+        this.signIn = signIn;
     }
 
     @Override
@@ -84,6 +94,12 @@ final class AppBridge implements WebViewCompat.WebMessageListener {
         switch (json.optString("type")) {
             case "hello":
                 answerHello(reply);
+                break;
+            case "sign-in":
+                signIn(nullable(json, "account"), nullable(json, "forget"), reply);
+                break;
+            case "sign-out":
+                if (GoogleSignIn.available(context)) signIn.signOut(nullable(json, "account"), nullable(json, "token"));
                 break;
             case "save-start": {
                 final String name = json.optString("name", "TravelKept.zip");
@@ -125,10 +141,44 @@ final class AppBridge implements WebViewCompat.WebMessageListener {
                     .put("type", "photo-access")
                     .put("state", PhotoAccess.state(context))
                     .put("arrayBuffers", WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_ARRAY_BUFFER))
+                    .put("signIn", GoogleSignIn.available(context))
                     .toString());
         } catch (JSONException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    private void signIn(String account, String forget, JavaScriptReplyProxy reply) {
+        if (!GoogleSignIn.available(context)) {
+            answer(reply, "sign-in-failed", "message", "This phone has no Google Play services");
+            return;
+        }
+        signIn.authorize(account, forget, new GoogleSignIn.Answer() {
+            @Override
+            public void granted(String token) {
+                answer(reply, "sign-in-granted", "token", token);
+            }
+
+            @Override
+            public void refused(String reason) {
+                answer(reply, "sign-in-refused", "reason", reason);
+            }
+
+            @Override
+            public void closed() {
+                answer(reply, "sign-in-closed", null, null);
+            }
+
+            @Override
+            public void failed(String message) {
+                answer(reply, "sign-in-failed", "message", message);
+            }
+        });
+    }
+
+    /** A string field, or null when it is missing or JSON's null. */
+    private static String nullable(JSONObject json, String key) {
+        return json.isNull(key) ? null : json.optString(key, null);
     }
 
     private void start(String name, long size) {
@@ -174,7 +224,7 @@ final class AppBridge implements WebViewCompat.WebMessageListener {
         Session s = session;
         session = null;
         if (s == null) {
-            answer(reply, "save-failed", "No file was started");
+            answer(reply, "save-failed", "message", "No file was started");
             return;
         }
         ContentResolver resolver = context.getContentResolver();
@@ -193,11 +243,11 @@ final class AppBridge implements WebViewCompat.WebMessageListener {
         }
         if (s.failure != null) {
             discard(s);
-            answer(reply, "save-failed", s.failure);
+            answer(reply, "save-failed", "message", s.failure);
             return;
         }
         main.post(() -> Toast.makeText(context, "Saved to Downloads", Toast.LENGTH_SHORT).show());
-        answer(reply, "save-done", null);
+        answer(reply, "save-done", null, null);
     }
 
     /** Throws away a file that was started and never finished. */
@@ -222,11 +272,11 @@ final class AppBridge implements WebViewCompat.WebMessageListener {
         }
     }
 
-    private void answer(JavaScriptReplyProxy reply, String type, String message) {
+    private void answer(JavaScriptReplyProxy reply, String type, String key, String value) {
         final String text;
         try {
             JSONObject json = new JSONObject().put("type", type);
-            if (message != null) json.put("message", message);
+            if (key != null) json.put(key, value);
             text = json.toString();
         } catch (JSONException e) {
             throw new IllegalStateException(e);
@@ -235,7 +285,6 @@ final class AppBridge implements WebViewCompat.WebMessageListener {
     }
 
     private static String describe(Exception e) {
-        String message = e.getMessage();
-        return message == null || message.isEmpty() ? e.getClass().getSimpleName() : message;
+        return GoogleSignIn.describe(e);
     }
 }
