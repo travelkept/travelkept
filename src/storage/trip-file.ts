@@ -6,6 +6,7 @@ import {
   parseExifOffset,
   changeTime,
   type CameraClock,
+  onCameraClock,
   type ChangeTime,
   type Deleted,
   type Removal,
@@ -84,7 +85,7 @@ export function writeTripFile({ contents, unknown }: TripFile): string {
       homeZone: zoneText(trip.homeZone),
       ...(trip.unplacedGapMinutes !== undefined && { unplacedGapMinutes: trip.unplacedGapMinutes }),
       // Unknown fields of a clock are kept by its camera, since corrections are replaced and added, never reordered by us.
-      ...(trip.cameraClocks && trip.cameraClocks.length > 0 && { cameraClocks: trip.cameraClocks.map((c) => ({ ...extra(`trip.cameraClock:${c.camera}`), camera: c.camera, offsetMinutes: c.offsetMinutes })) }),
+      ...(trip.cameraClocks && trip.cameraClocks.length > 0 && { cameraClocks: trip.cameraClocks.map((c) => ({ ...extra(`trip.cameraClock:${c.camera}`), camera: c.camera, offsetMinutes: c.offsetMinutes, ...stamp(c.changedAt) })) }),
     },
     places: contents.places.map((p) => ({
       ...extra(`place:${p.id}`),
@@ -361,7 +362,8 @@ class Reader {
     const hashes = new Set<string>();
     const photos = list(file.photos, "photos", (o, at): Photo => {
       const photoId = id(o, at);
-      this.keep(`photo:${photoId}`, o, ["id", "changedAt", "logId", "contentHash", "time", "timeSource", "coords", "estimated", "camera"]);
+      // `clockApplied` is listed so that one found in a file is dropped, not kept: it could be stale.
+      this.keep(`photo:${photoId}`, o, ["id", "changedAt", "logId", "contentHash", "time", "timeSource", "coords", "estimated", "camera", "clockApplied"]);
       const logId = id(o, at, "logId");
       if (!logIds.has(logId)) throw new Invalid(`${at}.logId: no log "${logId}"`);
       const contentHash = o.contentHash;
@@ -372,6 +374,10 @@ class Reader {
       hashes.add(contentHash);
       const estimated = this.estimated(o, at, `photo:${photoId}.values`);
       const camera = text(o, "camera", at);
+      const timeSource = oneOf(o, "timeSource", at, ["metadata", "file"]);
+      // Every photo on a camera's clock has the file's own correction of that camera: worked out,
+      // never stored, so that an app that does not know of it cannot leave it stale.
+      const clockApplied = onCameraClock({ ...(camera !== undefined && { camera }), timeSource }) ? (cameraClocks.find((c) => c.camera === camera)?.offsetMinutes ?? 0) : undefined;
       return {
         id: photoId as PhotoId,
         tripId,
@@ -379,10 +385,11 @@ class Reader {
         logId: logId as LogId,
         contentHash,
         time: this.time(o.time, `${at}.time`, `photo:${photoId}.time`),
-        timeSource: oneOf(o, "timeSource", at, ["metadata", "file"]),
+        timeSource,
         coords: this.coords(o.coords, `${at}.coords`, `photo:${photoId}.coords`),
         ...(estimated !== undefined && { estimated }),
         ...(camera !== undefined && { camera }),
+        ...(clockApplied !== undefined && { clockApplied }),
       };
     });
 
@@ -441,12 +448,11 @@ class Reader {
       const at = `trip.cameraClocks[${String(i)}]`;
       const o = object(item, at);
       const camera = required(o, "camera", at);
-      const offsetMinutes = o.offsetMinutes;
-      if (typeof offsetMinutes !== "number" || !Number.isInteger(offsetMinutes)) throw new Invalid(`${at}.offsetMinutes: expected a whole number of minutes`);
+      const offsetMinutes = wholeMinutes(o.offsetMinutes, `${at}.offsetMinutes`);
       if (seen.has(camera)) throw new Invalid(`${at}.camera: "${camera}" is corrected twice`);
       seen.add(camera);
-      this.keep(`trip.cameraClock:${camera}`, o, ["camera", "offsetMinutes"]);
-      return { camera, offsetMinutes };
+      this.keep(`trip.cameraClock:${camera}`, o, ["camera", "offsetMinutes", "changedAt"]);
+      return { camera, offsetMinutes, ...changedAt(o, at) };
     });
   }
 
@@ -508,6 +514,12 @@ class Reader {
         return { kind };
     }
   }
+}
+
+/** A clock correction, of either sign. */
+function wholeMinutes(v: unknown, at: string): number {
+  if (typeof v !== "number" || !Number.isInteger(v)) throw new Invalid(`${at}: expected a whole number of minutes`);
+  return v;
 }
 
 /** An item's change time; absent in files from before change times. */

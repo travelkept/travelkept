@@ -52,6 +52,11 @@ export interface Trip {
 export interface CameraClock {
   camera: string;
   offsetMinutes: number;
+  /**
+   * Its own, apart from the trip's: corrections of different cameras made apart both last, and
+   * renaming the trip elsewhere neither loses nor brings back one.
+   */
+  changedAt?: ChangeTime;
 }
 
 /** Where a place came from, so a confirmed place can be told from a guessed one (spec/concepts.md). */
@@ -167,7 +172,20 @@ export interface Photo {
   estimated?: EstimateKind;
   /** The camera that took it, its make and model as one text, when its metadata named one. */
   camera?: string;
+  /**
+   * The correction of its camera's clock that `time` has, in whole minutes; absent is none. It
+   * stays with the photo, so that a merge pairing it with another device's correction knows what
+   * to move (spec/features/sync.md, "Conflicts"). Only on a photo `onCameraClock` accepts. Never
+   * stored: a file's photos have its own corrections (spec/trip-format.md, "trip.json").
+   */
+  clockApplied?: number;
 }
+
+/**
+ * Whether the photo's time is its camera's clock: only then is it corrected. A time from the file
+ * is not the camera's (spec/features/photo-import.md, "Correcting a camera's clock").
+ */
+export const onCameraClock = (p: Pick<Photo, "camera" | "timeSource">): boolean => p.camera !== undefined && p.timeSource === "metadata";
 
 /** What a trip holds. */
 export interface TripContents {

@@ -4,8 +4,10 @@
 import fc from "fast-check";
 import {
   changeTime,
+  correctClock,
   mergeTrip,
   stampChanges,
+  type CameraClock,
   type ChangeTime,
   type Group,
   type GroupId,
@@ -40,6 +42,13 @@ const LOG_IDS = ["l0", "l1", "l2", "l3", "x"];
 const PHOTO_IDS = ["f0", "f1", "f2", "f3", "f4"];
 const GROUP_IDS = ["g0", "g1"];
 const hashOf = (id: string) => String(PHOTO_IDS.indexOf(id)).repeat(64);
+/**
+ * The cameras photos name, and the corrections their clocks get (spec/features/photo-import.md,
+ * "Correcting a camera's clock"). The corrections differ by less than the hour between generated
+ * photos, so no correction makes two photos' times equal and a log's earliest photo is never a tie.
+ */
+const CAMERAS = ["SONY ILCE-6000", "Canon EOS R5"];
+const CORRECTIONS = [0, 20, -25];
 
 /** Few distinct stamps, so ties between copies are common; sometimes none, as in an older file. */
 const stamp = fc.option(
@@ -56,7 +65,15 @@ const logDraft = fc.record({
   minute: fc.constantFrom(10, 100, 200),
   changedAt: stamp,
 });
-const photoDraft = fc.record({ logIndex: fc.nat(), minute: fc.integer({ min: 0, max: 2 }), located: fc.boolean(), changedAt: stamp });
+const photoDraft = fc.record({
+  logIndex: fc.nat(),
+  minute: fc.integer({ min: 0, max: 2 }),
+  located: fc.boolean(),
+  camera: fc.option(fc.nat({ max: CAMERAS.length - 1 }), { nil: undefined }),
+  fileTime: fc.boolean(),
+  changedAt: stamp,
+});
+const clockDraft = fc.record({ offsetMinutes: fc.constantFrom(...CORRECTIONS), changedAt: stamp });
 const groupDraft = fc.record({ name: fc.constantFrom("Tōdai-ji", "Temples"), picks: fc.array(fc.boolean(), { minLength: LOG_IDS.length, maxLength: LOG_IDS.length }), changedAt: stamp });
 const each = <T>(draft: fc.Arbitrary<T>, ids: readonly string[]) => fc.array(fc.option(draft, { nil: undefined }), { minLength: ids.length, maxLength: ids.length });
 
@@ -66,6 +83,16 @@ function earliestPhotoTime(photos: readonly Photo[], logId: LogId): LocalTime | 
   for (const p of photos) if (p.logId === logId && (earliest === undefined || p.time.instant < earliest.instant)) earliest = p.time;
   return earliest;
 }
+
+/**
+ * A photo whose time is its camera's clock: it names a camera and its time came from the photo.
+ * Only these are corrected, and only these record the correction applied to their time
+ * (spec/features/photo-import.md, "Cameras").
+ */
+export const onCameraClock = (p: Photo): p is Photo & { camera: string } => p.camera !== undefined && p.timeSource === "metadata";
+
+/** A camera's correction in a trip, none counting as 0. */
+export const correctionOf = (c: TripContents, camera: string): number => c.trip.cameraClocks?.find((k) => k.camera === camera)?.offsetMinutes ?? 0;
 
 /**
  * One device's copy of the trip: a whole trip as trip.json allows it, items drawn from a shared pool
@@ -80,6 +107,7 @@ export function tripCopy(tripId: TripId = TRIP): fc.Arbitrary<TripContents> {
       places: each(placeDraft, PLACE_IDS),
       logs: each(logDraft, LOG_IDS),
       photos: each(photoDraft, PHOTO_IDS),
+      clocks: each(clockDraft, CAMERAS),
       groups: each(groupDraft, GROUP_IDS),
       removals: fc.array(fc.option(removalAt, { nil: undefined, freq: 2 }), { minLength: 15, maxLength: 15 }),
     })
@@ -90,6 +118,11 @@ export function tripCopy(tripId: TripId = TRIP): fc.Arbitrary<TripContents> {
         const naming = p.name ? { name: p.name } : p.lookUp ? { lookUp: true as const } : {};
         return [{ id: id as PlaceId, tripId, lat: p.lat, lng: 135.84, source: "search" as const, ...naming, ...stampField(p.changedAt) }];
       });
+      const cameraClocks: CameraClock[] = CAMERAS.flatMap((camera, i) => {
+        const k = d.clocks[i];
+        return k ? [{ camera, offsetMinutes: k.offsetMinutes, ...stampField(k.changedAt) }] : [];
+      });
+      const corrected = (camera: string) => cameraClocks.find((k) => k.camera === camera)?.offsetMinutes ?? 0;
       const logIds = LOG_IDS.filter((_, i) => d.logs[i] !== undefined);
       const photos: Photo[] = [];
       if (logIds.length > 0) {
@@ -97,14 +130,20 @@ export function tripCopy(tripId: TripId = TRIP): fc.Arbitrary<TripContents> {
           const p = d.photos[i];
           if (!p) continue;
           if (photos.some((q) => q.contentHash === hashOf(id))) continue;
+          // A copy is whole: a photo on its camera's clock carries the copy's correction of that
+          // camera, applied to the time its clock showed.
+          const camera = p.camera === undefined ? undefined : CAMERAS[p.camera];
+          const applied = camera !== undefined && !p.fileTime ? corrected(camera) : undefined;
           photos.push({
             id: id as PhotoId,
             tripId,
             logId: logIds[p.logIndex % logIds.length] as LogId,
             contentHash: hashOf(id),
-            time: at(i * 60 + p.minute),
-            timeSource: "metadata",
+            time: at(i * 60 + p.minute + (applied ?? 0)),
+            timeSource: p.fileTime ? "file" : "metadata",
             coords: p.located ? { kind: "present", lat: 34.685, lng: 135.843 } : { kind: "absent" },
+            ...(camera !== undefined && { camera }),
+            ...(applied !== undefined && { clockApplied: applied }),
             ...stampField(p.changedAt),
           });
         }
@@ -115,6 +154,8 @@ export function tripCopy(tripId: TripId = TRIP): fc.Arbitrary<TripContents> {
         const derived = earliestPhotoTime(photos, id as LogId);
         const userTime = l.timeSetByUser || derived === undefined;
         const place = l.placeIndex === undefined || places.length === 0 ? undefined : places[l.placeIndex % places.length];
+        // A log that takes its earliest photo's time is on the to-do list when that time came from the file.
+        const fromFile = !userTime && photos.some((p) => p.logId === id && p.time.instant === derived.instant && p.timeSource === "file");
         return [
           {
             id: id as LogId,
@@ -122,6 +163,7 @@ export function tripCopy(tripId: TripId = TRIP): fc.Arbitrary<TripContents> {
             time: userTime ? at(l.minute) : derived,
             createdAt: START + i,
             ...(place && { placeId: place.id }),
+            ...(fromFile && { todo: ["time-from-file" as const] }),
             ...(l.description !== undefined && { description: l.description }),
             ...(userTime && l.timeSetByUser && { timeSetByUser: true as const }),
             ...stampField(l.changedAt),
@@ -152,7 +194,14 @@ export function tripCopy(tripId: TripId = TRIP): fc.Arbitrary<TripContents> {
         return removedAt === undefined || held.has(`${kind}:${id}`) ? [] : [{ kind, id, at: removedAt }];
       });
       return {
-        trip: { id: tripId, name: d.name, homeZone: zone, ...(d.gap !== undefined && { unplacedGapMinutes: d.gap }), ...stampField(d.tripStamp) },
+        trip: {
+          id: tripId,
+          name: d.name,
+          homeZone: zone,
+          ...(d.gap !== undefined && { unplacedGapMinutes: d.gap }),
+          ...(cameraClocks.length > 0 && { cameraClocks }),
+          ...stampField(d.tripStamp),
+        },
         places,
         logs,
         photos,
@@ -169,8 +218,10 @@ export function tripCopy(tripId: TripId = TRIP): fc.Arbitrary<TripContents> {
 export function canonical(c: TripContents) {
   const text = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
   const byId = <T extends { id: string }>(xs: readonly T[]) => [...xs].sort((a, b) => text(a.id, b.id));
+  // The cameras' corrections are a set: one entry per camera, in no order that means anything.
+  const cameraClocks = c.trip.cameraClocks && [...c.trip.cameraClocks].sort((a, b) => text(a.camera, b.camera));
   return {
-    trip: c.trip,
+    trip: cameraClocks ? { ...c.trip, cameraClocks } : c.trip,
     places: byId(c.places),
     logs: byId(c.logs),
     photos: byId(c.photos),
@@ -196,7 +247,8 @@ type Op =
   | { kind: "place-log"; pick: number; place: number }
   | { kind: "remove-photo"; pick: number }
   | { kind: "time-log"; pick: number; minute: number }
-  | { kind: "import-into-log"; pick: number; minute: number; fileTime: boolean; sameFile: boolean };
+  | { kind: "import-into-log"; pick: number; minute: number; fileTime: boolean; sameFile: boolean; camera: boolean }
+  | { kind: "correct-clock"; camera: number; offsetMinutes: number };
 
 type Step = { kind: "edit"; device: number; op: Op; wait: number } | { kind: "sync"; a: number; b: number; wait: number };
 
@@ -224,7 +276,8 @@ const op: fc.Arbitrary<Op> = fc.oneof(
   fc.record({ kind: fc.constant("place-log" as const), pick: fc.nat(), place: fc.nat() }),
   fc.record({ kind: fc.constant("remove-photo" as const), pick: fc.nat() }),
   fc.record({ kind: fc.constant("time-log" as const), pick: fc.nat(), minute: fc.integer({ min: 0, max: 400 }) }),
-  fc.record({ kind: fc.constant("import-into-log" as const), pick: fc.nat(), minute: fc.integer({ min: 0, max: 400 }), fileTime: fc.boolean(), sameFile: fc.boolean() }),
+  fc.record({ kind: fc.constant("import-into-log" as const), pick: fc.nat(), minute: fc.integer({ min: 0, max: 400 }), fileTime: fc.boolean(), sameFile: fc.boolean(), camera: fc.boolean() }),
+  fc.record({ kind: fc.constant("correct-clock" as const), camera: fc.nat({ max: CAMERAS.length - 1 }), offsetMinutes: fc.constantFrom(...CORRECTIONS, 45) }),
 );
 const wait = fc.integer({ min: 0, max: 5 * 60_000 });
 const step: fc.Arbitrary<Step> = fc.oneof(
@@ -238,9 +291,9 @@ export const deviceRun: fc.Arbitrary<DeviceRun> = fc.record({
   steps: fc.array(step, { maxLength: 40 }),
 });
 
-/** The trip every device starts from: two places, four logs, four photos and a group. */
+/** The trip every device starts from: two places, four logs, four photos (three from two cameras never corrected) and a group. */
 function startingTrip(): TripContents {
-  const photo = (id: string, logId: string, minutes: number): Photo => ({
+  const photo = (id: string, logId: string, minutes: number, camera?: string): Photo => ({
     id: id as PhotoId,
     tripId: TRIP,
     logId: logId as LogId,
@@ -248,6 +301,7 @@ function startingTrip(): TripContents {
     time: at(minutes),
     timeSource: "metadata",
     coords: { kind: "absent" },
+    ...(camera !== undefined && { camera, clockApplied: 0 }),
   });
   return {
     trip: { id: TRIP, name: "Japan", homeZone: zone },
@@ -261,7 +315,7 @@ function startingTrip(): TripContents {
       { id: "l2" as LogId, tripId: TRIP, time: at(120), createdAt: START + 2 },
       { id: "l3" as LogId, tripId: TRIP, time: at(180), createdAt: START + 3, timeSetByUser: true },
     ],
-    photos: [photo("f0", "l0", 0), photo("f1", "l0", 5), photo("f2", "l1", 60), photo("f3", "l2", 120)],
+    photos: [photo("f0", "l0", 0), photo("f1", "l0", 5, CAMERAS[0]), photo("f2", "l1", 60, CAMERAS[1]), photo("f3", "l2", 120, CAMERAS[0])],
     groups: [{ id: "g0" as GroupId, tripId: TRIP, name: "Tōdai-ji", logIds: ["l0", "l1", "l2"] as LogId[] }],
   };
 }
@@ -290,8 +344,8 @@ function retime(c: TripContents, logIds: readonly LogId[]): TripContents {
   };
 }
 
-/** What one edit on a device does to its copy, as the app's edits do it; the stamps come after. */
-function apply(o: Op, c: TripContents, tag: string): TripContents {
+/** What one edit on a device does to its copy, as the app's edits do it, at `now` on its clock; the stamps come after. */
+function apply(o: Op, c: TripContents, tag: string, now: number): TripContents {
   switch (o.kind) {
     case "rename-place": {
       const place = pickFrom(c.places, o.pick);
@@ -405,17 +459,25 @@ function apply(o: Op, c: TripContents, tag: string): TripContents {
       if (!log) return c;
       const again = hashOf("f2");
       const sameFile = o.sameFile && !c.photos.some((p) => p.contentHash === again);
+      // An import shifts a camera's new photo by the camera's correction on this device, and records it.
+      const camera = o.camera ? CAMERAS[0] : undefined;
+      const applied = camera !== undefined && !o.fileTime ? correctionOf(c, camera) : undefined;
       const photo: Photo = {
         id: (sameFile ? "f2" : `${tag}-import`) as PhotoId,
         tripId: c.trip.id,
         logId: log.id,
         contentHash: sameFile ? again : tag.replace(/[^0-9]/g, "").padEnd(64, "a"),
-        time: at(o.minute),
+        time: at(o.minute + (applied ?? 0)),
         timeSource: o.fileTime ? "file" : "metadata",
         coords: { kind: "absent" },
+        ...(camera !== undefined && { camera }),
+        ...(applied !== undefined && { clockApplied: applied }),
       };
       return retime({ ...c, photos: [...c.photos, photo] }, [log.id]);
     }
+    // The user corrects a camera's clock, as "Correct a camera's clock" saves it.
+    case "correct-clock":
+      return correctClock(c, CAMERAS[o.camera] ?? "", o.offsetMinutes, now);
   }
 }
 
@@ -444,7 +506,8 @@ export function runDevices(run: DeviceRun): { devices: TripContents[]; merges: T
     clock += s.wait;
     if (s.kind === "edit") {
       const before = copy(s.device);
-      devices[s.device] = stampChanges(before, apply(s.op, before, `d${String(s.device)}-${String(i)}`), clock + (run.skews[s.device] ?? 0));
+      const now = clock + (run.skews[s.device] ?? 0);
+      devices[s.device] = stampChanges(before, apply(s.op, before, `d${String(s.device)}-${String(i)}`, now), now);
     } else if (s.a !== s.b && !offline(s.a, i) && !offline(s.b, i)) {
       sync(s.a, s.b);
     }

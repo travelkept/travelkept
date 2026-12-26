@@ -4,13 +4,15 @@
  * (`mergeTrip`).
  */
 import { earliest, markedForTime } from "./edit";
-import { changeTime, type ChangeTime, type Group, type Log, type LogId, type Photo, type Place, type Removal, type Trip, type TripContents } from "./model";
+import { changeTime, onCameraClock, type CameraClock, type ChangeTime, type Group, type Log, type LogId, type Photo, type Place, type Removal, type Trip, type TripContents } from "./model";
 
 type Kind = Removal["kind"];
 interface Item {
   id: string;
   changedAt?: ChangeTime;
 }
+
+const MINUTE_MS = 60_000;
 
 const compareText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
@@ -28,15 +30,33 @@ function without(item: object, ...fields: string[]): object {
 const stampOf = (item: { changedAt?: ChangeTime } | undefined) => item?.changedAt ?? -Infinity;
 
 /**
+ * The trip as an item of its own: each camera's correction is an item apart, stamped and merged by
+ * camera.
+ */
+const ownFields = (item: object) => without(item, "cameraClocks");
+
+/** What a version says apart from when it was changed and from what a merge works out again. */
+function settledFields(item: object): object {
+  // A time that follows the log's photos is worked out again after a merge.
+  if ("createdAt" in item && !("timeSetByUser" in item)) return without(item, "changedAt", "time");
+  // So is a time on a camera's clock: compared as the clock showed it, whatever correction it has.
+  if ("contentHash" in item && onCameraClock(item as Photo)) {
+    const photo = item as Photo;
+    const shown = photo.time.instant - (photo.clockApplied ?? 0) * MINUTE_MS;
+    return without({ ...photo, time: { ...photo.time, instant: shown } }, "changedAt", "clockApplied");
+  }
+  return without(ownFields(item), "changedAt");
+}
+
+/**
  * Which of two versions of one item is kept: positive for `a`. The later change wins; equal times
- * go by the items' text, so the answer is the same whichever copy comes first.
+ * go by the items' text, so the answer is the same whichever copy comes first. What a merge works
+ * out again decides only last: otherwise the pick would depend on what the copies merged before
+ * happened to hold.
  */
 export function compareVersions(a: { changedAt?: ChangeTime }, b: { changedAt?: ChangeTime }): number {
   if (stampOf(a) !== stampOf(b)) return stampOf(a) > stampOf(b) ? 1 : -1;
-  // A time that follows the log's photos is worked out again after a merge, so it decides only last:
-  // otherwise the pick would depend on which photos the copies merged before happened to hold.
-  const settled = (item: object) => canonicalText("createdAt" in item && !("timeSetByUser" in item) ? without(item, "changedAt", "time") : without(item, "changedAt"));
-  return compareText(settled(a), settled(b)) || compareText(canonicalText(a), canonicalText(b));
+  return compareText(canonicalText(settledFields(a)), canonicalText(settledFields(b))) || compareText(canonicalText(ownFields(a)), canonicalText(ownFields(b)));
 }
 
 // ---- stamping ----
@@ -73,7 +93,9 @@ const listedText = (group: Group, logs: ReadonlySet<LogId>) => canonicalText(gro
 
 /** What the app fills in by itself is no edit, so that a lookup never overrides another device's name. */
 const samePlace = (a: Place, b: Place) => canonicalText(without(a, "changedAt", "candidates", "lookUp")) === canonicalText(without(b, "changedAt", "candidates", "lookUp"));
-const sameItem = (a: Trip | Log | Photo, b: Trip | Log | Photo) => canonicalText(without(a, "changedAt")) === canonicalText(without(b, "changedAt"));
+// `clockApplied` is worked out from the trip's corrections, and a change of it shows in the time.
+const edited = (item: object) => canonicalText(without(ownFields(item), "changedAt", "clockApplied"));
+const sameItem = (a: Trip | Log | Photo | CameraClock, b: Trip | Log | Photo | CameraClock) => edited(a) === edited(b);
 
 /**
  * `after` with a change time on everything that differs from `base`, the version the edit started
@@ -106,7 +128,13 @@ export function stampChanges(base: TripContents | undefined, after: TripContents
     });
   };
 
-  const trip = base && sameItem(base.trip, after.trip) ? withStamp(after.trip, base.trip.changedAt) : withStamp(after.trip, changedAfter(now, stampOf(base?.trip)));
+  const stampedTrip = base && sameItem(base.trip, after.trip) ? withStamp(after.trip, base.trip.changedAt) : withStamp(after.trip, changedAfter(now, stampOf(base?.trip)));
+  const clocksBefore = new Map(base?.trip.cameraClocks?.map((c) => [c.camera, c]));
+  const clocks = after.trip.cameraClocks?.map((clock) => {
+    const was = clocksBefore.get(clock.camera);
+    return withStamp(clock, was && sameItem(was, clock) ? was.changedAt : changedAfter(now, stampOf(was)));
+  });
+  const trip = withClocks(stampedTrip, clocks);
   const places = stamp("place", base?.places ?? [], after.places, samePlace);
   const logs = stamp("log", base?.logs ?? [], after.logs, (was, is) => !photosChanged.has(is.id) && sameItem(was, is));
   const photos = stamp("photo", base?.photos ?? [], after.photos, sameItem);
@@ -147,6 +175,9 @@ export function stampChanges(base: TripContents | undefined, after: TripContents
   return assemble({ trip, places, logs, photos, groups }, removals);
 }
 
+/** The trip with those cameras' corrections, the field left out when there are none. */
+const withClocks = (trip: Trip, clocks: CameraClock[] | undefined): Trip => (clocks && clocks.length > 0 ? { ...trip, cameraClocks: clocks } : trip);
+
 /** The contents from their parts, the empty optional lists left out. */
 function assemble(parts: { trip: Trip; places: Place[]; logs: Log[]; photos: Photo[]; groups: Group[] }, removals: Map<string, Removal>): TripContents {
   const { groups, ...rest } = parts;
@@ -163,6 +194,24 @@ function union<T extends Item>(a: readonly T[], b: readonly T[]): T[] {
     if (!other || compareVersions(item, other) > 0) kept.set(item.id, item);
   }
   return [...kept.values()].sort((x, y) => compareText(x.id, y.id));
+}
+
+/** Each camera's later correction, in the order of the cameras' names. */
+function mergeClocks(a: readonly CameraClock[], b: readonly CameraClock[]): CameraClock[] {
+  const byCamera = (clocks: readonly CameraClock[]) => clocks.map((clock) => ({ ...clock, id: clock.camera }));
+  return union(byCamera(a), byCamera(b)).map((clock) => without(clock, "id") as CameraClock);
+}
+
+/**
+ * A photo at its camera's correction: one whose time has another, taken or imported on a device
+ * that had not seen the camera's latest, moves by the difference. Its own time and place stay.
+ */
+function atCorrection(photo: Photo, corrections: ReadonlyMap<string, number>): Photo {
+  if (photo.camera === undefined || !onCameraClock(photo)) return photo;
+  const correction = corrections.get(photo.camera) ?? 0;
+  const difference = correction - (photo.clockApplied ?? 0);
+  if (difference === 0) return photo;
+  return { ...photo, time: { ...photo.time, instant: photo.time.instant + difference * MINUTE_MS }, clockApplied: correction };
 }
 
 /** A log the user did not time takes its earliest photo's time and mark, as an edit of its photos gives them. */
@@ -206,13 +255,16 @@ export function mergeTrip(a: TripContents, b: TripContents): TripContents {
     const other = byHash.get(photo.contentHash);
     if (!other || compareVersions(photo, other) > 0) byHash.set(photo.contentHash, photo);
   }
-  const photos = [...byHash.values()].sort((x, y) => compareText(x.id, y.id));
+  // Before the logs follow their photos, so that they follow the corrected times.
+  const clocks = mergeClocks(a.trip.cameraClocks ?? [], b.trip.cameraClocks ?? []);
+  const corrections = new Map(clocks.map((c) => [c.camera, c.offsetMinutes]));
+  const photos = [...byHash.values()].map((p) => atCorrection(p, corrections)).sort((x, y) => compareText(x.id, y.id));
 
   const groups = union(a.groups ?? [], b.groups ?? []).filter((g) => !removedSince("group", g));
 
   return assemble(
     {
-      trip: compareVersions(a.trip, b.trip) >= 0 ? a.trip : b.trip,
+      trip: withClocks(compareVersions(a.trip, b.trip) >= 0 ? a.trip : b.trip, clocks),
       places,
       logs: logs.map((l) => followPhotos(l, photos)),
       photos,

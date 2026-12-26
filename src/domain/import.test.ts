@@ -1489,6 +1489,25 @@ describe("importPhotos and a camera's clock", () => {
     expect(together(after, "n1", "s")).toBe(true);
   });
 
+  // spec/trip-format.md, "trip.json" (photos): each photo on its camera's clock records the
+  // correction applied to its time (`clockApplied`, whole minutes), so a merge with another
+  // device's correction can tell what to move (spec/features/sync.md, "Conflicts").
+  it("records on a new photo of a corrected camera the correction it shifted it by", () => {
+    expect(photoOf(imported(corrected(60), [sony("s", 10, 0, { coords: nara })]), "s").clockApplied).toBe(60);
+    expect(photoOf(imported(corrected(-30), [sony("s", 10, 0, { coords: nara })]), "s").clockApplied).toBe(-30);
+  });
+
+  it("records no correction on a new photo of a camera never corrected, nor on one with no camera or a time from the file", () => {
+    const after = imported(corrected(60), [
+      photo("other", { camera: "Canon EOS R5", capturedAt: at(10) }),
+      photo("none", { capturedAt: at(10, 5) }),
+      sony("file", 10, 10, { capturedAt: undefined, offset: undefined, modifiedAt: instantAt(10, 10) }),
+    ]);
+    expect(photoOf(after, "other").clockApplied ?? 0).toBe(0);
+    expect(photoOf(after, "none")).not.toHaveProperty("clockApplied");
+    expect(photoOf(after, "file")).not.toHaveProperty("clockApplied");
+  });
+
   it("keeps the trip's corrections as they were", () => {
     expect(imported(corrected(60), [sony("s", 10, 0)]).trip.cameraClocks).toEqual([{ camera: SONY, offsetMinutes: 60 }]);
   });
