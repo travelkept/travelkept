@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { answerSignIn, routeTokenInfo, runInApp, signInMessages } from "./android-helpers";
 import { goOffline } from "./map-helpers";
-import { expectSynced, SYNC_MS, syncNow } from "./sync-shared";
+import { attachDrive, expectSynced, sharedDrive, SYNC_MS, syncNow } from "./sync-shared";
 import {
   accountButton, ana, dot, expectSignedIn, expectSignedOut, guardGoogle, keptValues, notice, openList, openPanel, panel,
   signInButton, signOutButton, tripName,
@@ -331,6 +331,7 @@ test("says Google didn't renew the sign-in when the renewal fails, and Try again
   await openPanel(page);
   await expect(panel(page)).toContainText("Couldn't sync: Google didn't renew the sign-in", { timeout: SYNC_MS });
   await expect(page.getByRole("alert")).toHaveCount(0);
+  await shot(page, "app-account-renewal-failed.png");
 
   await answerSignIn(page, { type: "sign-in-granted", token: renewed });
   await panel(page).getByRole("button", { name: "Try again" }).click();
@@ -344,4 +345,32 @@ test("asks nothing while offline", async ({ page, context }) => {
   expect(await signInMessages(page)).toEqual([]);
   await openPanel(page);
   await expect(panel(page).getByRole("button", { name: "Tap to sync" })).toHaveCount(0);
+});
+
+// Drive refusing a token is the token run out (spec/features/sync.md, "Sync status"): the app
+// renews it with no tap, telling Play services to forget the refused one. A renewed token Drive
+// refuses too is said, rather than renewed again and again.
+test("renews with no tap when Drive refuses the token, and says so when it refuses the renewed one too", async ({ page, context }) => {
+  const shared = sharedDrive();
+  await attachDrive(context, shared);
+  await routeTokenInfo(page, { [token]: { email: ana }, [renewed]: { email: ana }, "ya29.third": { email: ana } });
+  await runInApp(page, { signIn: true });
+  await openList(page);
+  await signInInApp(page);
+  await expectSynced(page);
+
+  shared.drive.fail("unauthorized", { times: 1 });
+  await answerSignIn(page, { type: "sign-in-granted", token: renewed });
+  await syncNow(page);
+  await expect.poll(() => signInMessages(page), { timeout: SYNC_MS }).toContainEqual({ type: "sign-in", account: ana, forget: token });
+  await expectSynced(page);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+
+  shared.drive.fail("unauthorized", { times: 2 });
+  await answerSignIn(page, { type: "sign-in-granted", token: "ya29.third" });
+  await syncNow(page);
+  await expect.poll(() => signInMessages(page), { timeout: SYNC_MS }).toContainEqual({ type: "sign-in", account: ana, forget: renewed });
+  await openPanel(page);
+  await expect(panel(page)).toContainText("Couldn't sync: Google didn't renew the sign-in", { timeout: SYNC_MS });
+  await expect(page.getByRole("alert")).toHaveCount(0);
 });
