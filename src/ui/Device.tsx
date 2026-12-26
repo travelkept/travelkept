@@ -20,8 +20,11 @@ export interface DeviceServices extends TripServices {
   deviceZone: Zone;
   /** Asks the browser to keep the app's storage, unless it already does (spec/platform.md, "Installing"). */
   keepData: () => Promise<void>;
-  /** Google sign-in, absent where this copy or platform offers none. */
-  signIn?: SignIn | undefined;
+  /**
+   * Google sign-in, absent where this copy or platform offers none, and "update-app" in an Android
+   * app too old for it (spec/platform.md, "The Android app", "An app older than its site").
+   */
+  signIn?: SignIn | "update-app" | undefined;
 }
 
 /**
@@ -70,7 +73,8 @@ export function Device({ services, initialTrips, initialDeleted, checkForUpdate,
   track: Track;
 }) {
   const { store } = services;
-  const account = useAccount(services.signIn, onError);
+  const session = useAccount(services.signIn === "update-app" ? undefined : services.signIn, onError);
+  const account = services.signIn === "update-app" ? services.signIn : session;
   const [trips, setTrips] = useState(initialTrips);
   // The latest list, for the history listener, which outlives the render that added it.
   const tripsRef = useRef(trips);

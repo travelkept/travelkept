@@ -507,6 +507,7 @@ button.todo-photos { padding: 0; border: 0; background: none; cursor: pointer; }
 .account-panel .account-email { font-weight: 600; }
 .account-panel .account-words { color: var(--muted); }
 .account-panel .primary { flex: none; }
+.account-panel a { font-size: 14px; font-weight: 600; }
 @media (min-width: 900px) {
   .trip-list-head:has(.account) { grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "title actions account"; }
 }

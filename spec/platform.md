@@ -121,7 +121,11 @@ browser on Android cannot do, and for saving files, which the app's own page can
     signs in with Android's own Google authorization and hands the page a token for the same
     Drive scopes as the web ([sync.md](features/sync.md), "Signing in"). The page asks for a
     token when it needs one, and the app renews it with no tap once the user has agreed; "sign
-    out" forgets the account. The token stays in memory. The capability needs Google Play
+    out" forgets the account, revoking the app's access, so the next sign-in offers Google's
+    account chooser and consent again. Sign-out happens on the device even when Google cannot be
+    reached; the app then says it couldn't reach Google, and the next sign-in may skip the chooser.
+    Backing out of Google's sheet, or declining in it, is the same as closing the web's window:
+    nothing is said, since Android does not tell the app which it was. The token stays in memory. The capability needs Google Play
     services: on a phone without them the app offers no sign-in, and the user syncs by using
     the site in the phone's browser ([drive-spike.md](drive-spike.md), "Sign-in in the Android
     app").
@@ -129,8 +133,17 @@ browser on Android cannot do, and for saving files, which the app's own page can
   export in the browser and import in the app. No trip is moved automatically.
 - **Sync.** As on the web, through the sign-in capability above. The app needs its own Android
   OAuth client in the copy's Google Cloud project, registered with the app's package name and the
-  SHA-1 of its signing key; since the key never changes, neither does the client. Debug builds
-  register their own key, and a fork's app needs a client of its own.
+  SHA-1 of its signing key; since the key never changes, neither does the client. Google matches
+  the app to that client by package and key, so no client ID is in the app. A copy built with no
+  client ID has no Google project, so its app offers no sign-in either. Only the release key is registered: a debug build, signed with another
+  key, offers sign-in but Google refuses it, so real sign-in is tried on the signed release
+  (decided December 2026). A fork's app needs a client of its own.
+- **An app older than its site.** The site updates by itself; the app only when the user installs
+  a new file. An app installed before the sign-in capability existed shows the account button, and
+  its panel says "To sign in, install the latest app", with the download link where the copy's
+  address gives one, as the install hint does ("How it is installed and updated"), instead of "Sign in with Google": a missing capability is said plainly
+  ([implementation-guidelines.md](implementation-guidelines.md), "Errors"). A phone without Google
+  Play services shows no account button, as above.
 - **Offline.** It opens offline once it has been opened online, as the site does. Opened for the
   first time offline, it shows the system's own error page.
 

@@ -44,8 +44,8 @@ import java.util.concurrent.Executors;
  * for a renewal with nothing shown, or null for a fresh sign-in, and "forget" the token it had
  * before, or null. It is told, in order, {"type":"sign-in-granted","token":...},
  * {"type":"sign-in-refused","reason":...}, {"type":"sign-in-closed"} or
- * {"type":"sign-in-failed","message":...}. {"type":"sign-out","token":...} drops the token, with
- * no answer. The token is never stored.
+ * {"type":"sign-in-failed","message":...}. {"type":"sign-out","account":...,"token":...} revokes the
+ * app's access for the account, with no answer. The token is never stored.
  */
 final class AppBridge implements WebViewCompat.WebMessageListener {
     private final Context context;
@@ -99,7 +99,7 @@ final class AppBridge implements WebViewCompat.WebMessageListener {
                 signIn(nullable(json, "account"), nullable(json, "forget"), reply);
                 break;
             case "sign-out":
-                if (GoogleSignIn.available(context)) signIn.signOut(nullable(json, "token"));
+                if (GoogleSignIn.available(context)) signIn.signOut(nullable(json, "account"), nullable(json, "token"));
                 break;
             case "save-start": {
                 final String name = json.optString("name", "TravelKept.zip");

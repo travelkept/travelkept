@@ -30,6 +30,10 @@ export interface SignIn {
    * blocks the window. Rejects when the window cannot open or the email cannot be read.
    */
   request(hint: string | undefined): Promise<SignInAnswer>;
+  /** A token can be renewed with no tap, as in the Android app (spec/features/sync.md, "Signing in"). */
+  renewsQuietly?: boolean;
+  /** Drops what the platform itself keeps of the sign-in, for `account` when the caller knows it. */
+  signOut?: (account?: string) => void;
 }
 
 export interface TokenResponseLike {

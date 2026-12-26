@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from "react";
+import { currentApkAddress } from "../platform";
 import type { AccountSession } from "./account-session";
 import { accountWords } from "./account-words";
 
 /**
  * The account button and the panel it opens (spec/features/sync.md, "Signing in"). The button shows
- * a person, or the account's initial with a dot for its status.
+ * a person, or the account's initial with a dot for its status. In an Android app too old to sign
+ * in, the panel says to install the latest one.
  */
-export function AccountButton({ account }: { account: AccountSession }) {
+export function AccountButton({ account }: { account: AccountSession | "update-app" }) {
+  const session = account === "update-app" ? undefined : account;
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -32,10 +35,10 @@ export function AccountButton({ account }: { account: AccountSession }) {
   return (
     <div ref={root} className="account">
       <button ref={button} type="button" className="account-button" aria-label="Account" aria-haspopup="dialog" aria-expanded={open} onClick={() => { setOpen(!open); }}>
-        {account.email === undefined ? <PersonIcon /> : <span aria-hidden="true">{account.email.charAt(0).toUpperCase()}</span>}
-        {account.status.kind !== "signed-out" && <span className="account-dot" data-status={account.status.kind} />}
+        {session?.email === undefined ? <PersonIcon /> : <span aria-hidden="true">{session.email.charAt(0).toUpperCase()}</span>}
+        {session && session.status.kind !== "signed-out" && <span className="account-dot" data-status={session.status.kind} />}
       </button>
-      {open && <AccountPanel account={account} />}
+      {open && (session ? <AccountPanel account={session} /> : <UpdateAppPanel />)}
     </div>
   );
 }
@@ -78,6 +81,18 @@ function AccountPanel({ account }: { account: AccountSession }) {
         </button>
       )}
       {email !== undefined && <button type="button" className="secondary" onClick={account.signOut}>Sign out</button>}
+    </div>
+  );
+}
+
+/** A missing capability is said plainly, with where to get it (spec/platform.md, "The Android app"). */
+function UpdateAppPanel() {
+  const download = currentApkAddress();
+  return (
+    <div className="account-panel" role="dialog" aria-label="Account">
+      <p className="account-words">To sign in, install the latest app</p>
+      {/* A site whose address does not say where the app is downloaded has no link to give. */}
+      {download !== undefined && <a href={download}>Get the Android app</a>}
     </div>
   );
 }

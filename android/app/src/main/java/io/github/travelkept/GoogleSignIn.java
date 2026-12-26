@@ -6,12 +6,14 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentSender;
+import android.widget.Toast;
 
 import com.google.android.gms.auth.api.identity.AuthorizationClient;
 import com.google.android.gms.auth.api.identity.AuthorizationRequest;
 import com.google.android.gms.auth.api.identity.AuthorizationResult;
 import com.google.android.gms.auth.api.identity.ClearTokenRequest;
 import com.google.android.gms.auth.api.identity.Identity;
+import com.google.android.gms.auth.api.identity.RevokeAccessRequest;
 import com.google.android.gms.common.ConnectionResult;
 import com.google.android.gms.common.GoogleApiAvailability;
 import com.google.android.gms.common.api.ApiException;
@@ -123,9 +125,24 @@ final class GoogleSignIn {
         }
     }
 
-    /** Signing out: the token is dropped from Play services' cache. */
-    void signOut(String token) {
-        if (token != null) clear(token);
+    /**
+     * Signing out forgets the account: the app's access is revoked, which also drops its cached
+     * tokens, so the next fresh sign-in offers the account chooser and Google's consent again.
+     */
+    void signOut(String account, String token) {
+        if (account != null) {
+            client().revokeAccess(RevokeAccessRequest.builder()
+                            .setAccount(new Account(account, "com.google"))
+                            .setScopes(SCOPES)
+                            .build())
+                    // The page has already signed out. What is left undone is said, so a later
+                    // sign-in that skips the chooser is not a surprise.
+                    .addOnFailureListener(activity, e -> Toast.makeText(activity,
+                            "Signed out, but couldn't reach Google: it may sign in to the same account next time",
+                            Toast.LENGTH_LONG).show());
+        } else if (token != null) {
+            clear(token);
+        }
     }
 
     private Task<Void> clear(String token) {

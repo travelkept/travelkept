@@ -42,7 +42,7 @@ export function TripList({ trips, store, importError, unopened, busy, busyTrip, 
   onRename: (id: TripId, name: string) => Promise<boolean>;
   onError: (report: ErrorReport) => void;
   /** Absent where sign-in is not offered. */
-  account: AccountSession | undefined;
+  account: AccountSession | "update-app" | undefined;
   /** How many trips Recently deleted holds. */
   deletedCount: number;
   onRecentlyDeleted: () => void;

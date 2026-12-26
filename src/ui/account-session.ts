@@ -104,6 +104,7 @@ export function useAccount(signIn: SignIn | undefined, onError: (report: ErrorRe
       onError(errorReport("Couldn't sign out", e));
       return;
     }
+    signIn.signOut?.(account?.email);
     setAccount(undefined);
   };
 
