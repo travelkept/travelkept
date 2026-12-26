@@ -239,3 +239,37 @@ describe("the failure the skipped trips make", () => {
     expect(skippedFailure([skip("removal"), skip("invalid")])).toMatchObject({ count: 2, reason: "invalid" });
   });
 });
+
+// spec/features/sync.md, "Sync status": "The Android app never shows Tap to sync", since it renews
+// the token with no tap (spec/platform.md, "The Android app").
+describe("the status in an app that renews sign-in by itself", () => {
+  const now = 1_000_000_000;
+  const ran = { email: "ana@example.com", token: { value: "t", expiresAt: now - 1 } };
+  const refused = { email: "ana@example.com" };
+
+  it("never asks for a tap, whatever waits", () => {
+    fc.assert(
+      fc.property(fc.nat(9), fc.boolean(), fc.constantFrom(undefined, { kind: "unauthorized" as const, detail: "401" }), (changes, online, failure) => {
+        for (const account of [ran, refused]) {
+          const status = syncStatus(account, now, changes, { online, renewsQuietly: true, ...(failure && { failure }) });
+          if (status.kind === "tap-to-sync") return false;
+        }
+        return true;
+      }),
+    );
+  });
+
+  it("reads as while the token lasts once it has run out, online", () => {
+    expect(syncStatus(ran, now, 2, { online: true, renewsQuietly: true, syncedAt: now - 60_000 })).toEqual({ kind: "synced", at: now - 60_000 });
+  });
+
+  it("still says Pending offline and Sign-in expired", () => {
+    expect(syncStatus(ran, now, 2, { online: false, renewsQuietly: true })).toEqual({ kind: "pending", changes: 2 });
+    expect(syncStatus({ email: "ana@example.com", expired: true }, now, 2, { online: true, renewsQuietly: true })).toEqual({ kind: "sign-in-expired" });
+  });
+
+  it("says a renewal that failed", () => {
+    const failure = { kind: "sign-in" as const, detail: "Play services failed" };
+    expect(syncStatus(ran, now, 2, { online: true, renewsQuietly: true, failure })).toEqual({ kind: "failed", failure });
+  });
+});

@@ -15,6 +15,8 @@ export type SyncErrorKind = "offline" | "unauthorized" | "quota" | "rate" | "for
 /** Why the last run did not end with everything synced. */
 export type SyncFailure =
   | { kind: SyncErrorKind; detail: string }
+  /** The Android app could not renew the sign-in by itself (spec/platform.md, "The Android app"). */
+  | { kind: "sign-in"; detail: string }
   /** Trips skipped because a copy of them cannot be read, or is from a newer app. */
   | { kind: "trips"; count: number; reason: "invalid" | "newer-version" | "removal"; detail: string };
 
@@ -38,6 +40,8 @@ export interface SyncActivity {
   syncedAt?: number;
   running?: { done: number; total: number };
   failure?: SyncFailure;
+  /** The Android app renews the token with no tap, so it never asks for one. */
+  renewsQuietly?: boolean;
 }
 
 export type AccountStatus =
@@ -63,12 +67,14 @@ export const TOKEN_MARGIN_MS = 60_000;
 export function syncStatus(account: Account | undefined, now: number, changes: number, activity: SyncActivity): AccountStatus {
   if (!account) return { kind: "signed-out" };
   if (account.expired) return { kind: "sign-in-expired" };
-  const { running, failure, online, syncedAt } = activity;
+  const { running, failure, online, syncedAt, renewsQuietly } = activity;
   if (running) return { kind: "syncing", ...running };
   const synced: AccountStatus = { kind: "synced", ...(syncedAt !== undefined && { at: syncedAt }) };
   const offline: AccountStatus = changes > 0 ? { kind: "pending", changes } : synced;
   // Drive refusing a token is the token run out, whatever time it claimed to have left.
-  const tap: AccountStatus = changes > 0 ? { kind: "tap-to-sync", changes } : synced;
+  // The Android app never shows Tap to sync: it renews as soon as sync needs a token, so until then
+  // the status reads as while the token lasts (spec/features/sync.md, "Sync status").
+  const tap: AccountStatus = changes > 0 && renewsQuietly !== true ? { kind: "tap-to-sync", changes } : synced;
   if (failure) {
     if (failure.kind === "offline") return offline;
     return failure.kind === "unauthorized" ? tap : { kind: "failed", failure };

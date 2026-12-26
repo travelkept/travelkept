@@ -20,8 +20,11 @@ export interface DeviceServices extends TripServices {
   deviceZone: Zone;
   /** Asks the browser to keep the app's storage, unless it already does (spec/platform.md, "Installing"). */
   keepData: () => Promise<void>;
-  /** Google sign-in, absent where this copy or platform offers none. */
-  signIn?: SignIn | undefined;
+  /**
+   * Google sign-in, absent where this copy or platform offers none, and "update-app" in an Android
+   * app too old for it (spec/platform.md, "The Android app", "An app older than its site").
+   */
+  signIn?: SignIn | "update-app" | undefined;
   /** Where signed-in trips sync to. */
   remoteTrips: (getToken: () => string) => SyncRemote;
 }
@@ -166,7 +169,7 @@ export function Device({ services, initialTrips, initialDeleted, checkForUpdate,
     if (shown.current === now && opened && "trip" in opened) show({ ...now, trip: opened.trip });
   };
 
-  const account = useAccount(services.signIn, onError, {
+  const account = useAccount(services.signIn === "update-app" ? undefined : services.signIn, onError, {
     store,
     remote: services.remoteTrips,
     rewriteCopy: services.writeCopy,
@@ -518,7 +521,7 @@ export function Device({ services, initialTrips, initialDeleted, checkForUpdate,
               onDelete={deleteTrip}
               onRename={renameTrip}
               onError={onError}
-              account={account}
+              account={services.signIn === "update-app" ? services.signIn : account}
             />
           )}
           {choiceDialog}

@@ -66,8 +66,8 @@ Paths considered:
    server. Once the user has agreed, later calls return a fresh token **with no user interaction
    at all**, so the hourly tap of the web does not exist in the app. The app passes the token to
    the page through the existing bridge, and the page uses Drive exactly as on the web. The
-   authorization result carries no email; adding the `email` scope and asking Google's user-info
-   endpoint gives it, as on the web.
+   authorization result carries no email; adding the `email` scope and asking Google about the
+   token gives it (its `tokeninfo` endpoint, below).
 2. **Custom Tabs with the browser's OAuth flow.** A Custom Tab is a real browser, so Google
    allows it, but the answer must come back into the app through a redirect. Google turns off
    custom-scheme redirects for new Android clients by default (**to verify** whether they can
@@ -82,13 +82,23 @@ Paths considered:
 Decided December 2026: path 1, with phones without Google Play services syncing through the
 site in the browser ([platform.md](platform.md), "The Android app"). What it means for the app:
 
-- **A third capability on the bridge**: "get a Google token", with "sign out". The app's rule
-  of exactly two capabilities becomes three ([platform.md](platform.md), "The Android app"). The page decides when to ask, as it does for photo access, and the token never leaves
+- **A third capability on the bridge**: "get a Google token", with "sign out". The app has
+  three capabilities, not two ([platform.md](platform.md), "The Android app"). The page decides when to ask, as it does for photo access, and the token never leaves
   memory.
 - **An Android OAuth client** in the project's Google Cloud project, registered with the app's
   package name and the SHA-1 of the release signing key. The key never changes, so the client
-  never needs updating. Debug builds need their own entry with the debug key's SHA-1. A fork's
-  app needs its own client, registered with the fork's package and key.
+  never needs updating. Debug builds are not registered, so sign-in works only in the signed
+  release (decided December 2026). A fork's app needs its own client, registered with the fork's
+  package and key.
+- **The token's email and lifetime.** The authorization result carries neither, and Play services
+  may hand back a cached token with less than an hour left. The page asks Google's `tokeninfo`
+  endpoint once per token, which gives the email, the seconds left and the granted scopes; the web
+  keeps its user-info call.
+- **The messages.** The answer to the page's `hello` says whether the phone can sign in. The page
+  sends `sign-in` with the account for a renewal (nothing shown; refused if Google needs the user)
+  or none for a fresh sign-in, and the token it had before, which the app drops from Play services'
+  cache. It is told, in order, granted with the token, refused, closed, or failed. `sign-out`
+  revokes the app's access for the account. The exact messages are in `AppBridge.java`.
 - **A dependency on Google Play services.** The APK grows by the library (a few hundred KB, to
   verify), and phones without Google Play services (some sold in mainland China, de-Googled
   phones) get no sync in the app; the rest of the app works as before. Ownership verification

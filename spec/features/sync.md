@@ -34,7 +34,9 @@ else waits for it.
 - **Where sign-in cannot work, it is not offered**: in the Android app on a phone without Google
   Play services, where sync is had by using the site in the phone's browser instead, and in a copy
   built with no client ID ([platform.md](../platform.md), "Hosting and keys"). There the account
-  button and the form's link are not shown, and the app works on that device alone.
+  button and the form's link are not shown, and the app works on that device alone. An Android app
+  older than sign-in says to install the latest app instead ([platform.md](../platform.md), "An app
+  older than its site").
 - **Google's own screens.** "Sign in with Google" opens Google's standard account chooser and
   consent screen. The app bundles its own client ID for this, so the user sets nothing up
   ([principles.md](../principles.md), "Keys belong to the user").
