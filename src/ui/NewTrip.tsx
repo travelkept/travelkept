@@ -110,31 +110,40 @@ export function NewTrip({ deviceZone, error, unopened, onCreate, onImport, onBac
   );
 }
 
-/** "Sign in with Google" on the form (spec/features/trips.md, "Creating a trip"). */
+/**
+ * "Sign in with Google" on the form (spec/features/trips.md, "Creating a trip"). As in the account
+ * panel, nothing goes to Google before the user looks at signing in: its script is fetched once the
+ * pointer or focus reaches the link, so a tap can usually open Google's window at once, and a tap
+ * that comes first fetches it then.
+ */
 function SignInLink({ account }: { account: AccountSession }) {
-  const [google, setGoogle] = useState<"preparing" | "ready" | "failed">("preparing");
+  const [google, setGoogle] = useState<"idle" | "preparing" | "ready" | "failed">("idle");
   const { signIn } = account;
+  const live = useRef(true);
+  useEffect(() => () => { live.current = false; }, []);
 
-  // Fetched ahead of the tap, so the tap can open Google's window at once.
-  useEffect(() => {
-    let live = true;
+  const prepare = () => {
+    if (google !== "idle") return;
+    setGoogle("preparing");
     signIn.prepare().then(
-      () => { if (live) setGoogle("ready"); },
-      () => { if (live) setGoogle("failed"); },
+      () => { if (live.current) setGoogle("ready"); },
+      () => { if (live.current) setGoogle("failed"); },
     );
-    return () => { live = false; };
-  }, [signIn]);
+  };
 
   return (
     <button
       type="button"
       className="bin-row sign-in-link"
-      disabled={google === "preparing" || account.asking}
+      disabled={account.asking}
+      onPointerEnter={prepare}
+      onPointerDown={prepare}
+      onFocus={prepare}
       onClick={() => {
         // A tap that could not reach Google is already reported, and the next one tries again.
         account.connect(false, google === "ready").then(
-          () => { setGoogle("ready"); },
-          () => { setGoogle("failed"); },
+          () => { if (live.current) setGoogle("ready"); },
+          () => { if (live.current) setGoogle("failed"); },
         );
       }}
     >
