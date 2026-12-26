@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { skippedFailure, syncStatus, TOKEN_MARGIN_MS, type Account, type AccountStatus, type SyncFailure, type TripId } from "../domain";
+import { justGranted, skippedFailure, syncStatus, TOKEN_MARGIN_MS, type Account, type AccountStatus, type PhotoProgress, type SyncFailure, type TripId } from "../domain";
 import type { SignIn, SignInAnswer } from "../providers";
 import {
-  answerQuestion, countWaiting, forgetAccount, hasSynced, isUploaded, keptOnDevice, noteBinned, pendingQuestion, readAccount, readSyncState, saveAccount, saveSyncState, signingIn, syncedAt, syncTrips,
+  answerQuestion, countWaiting, forgetAccount, hasSynced, isKeptHere, isUploaded, keptFrom, noteBinned, pendingQuestion, readAccount, readSyncState, saveAccount, saveSyncState, signingIn, syncedAt, syncTrips, uploadKept,
   type SyncOptions, type SyncRemote, type SyncResult, type SyncState, type TripStore,
 } from "../storage";
 import { errorReport, type ErrorReport } from "./ErrorNotice";
@@ -35,8 +35,12 @@ export interface AccountSession {
   signOut: () => void;
   /** Google's window is open from a tap, so another tap waits, even after the panel was closed. */
   asking: boolean;
-  /** Runs the sync again after a failure. */
-  retry: () => void;
+  /** Runs a whole sync at once, while the token lasts or where it renews with no tap. */
+  syncNow: () => void;
+  /** Whether the device says it has a network now. */
+  isOnline: () => boolean;
+  /** The token has run out and only a tap can renew it: syncing now asks Google first. */
+  needsTap: boolean;
   checkForUpdate: () => void;
   /** Whether this device has ever synced, so a delete reaches Drive and other devices. */
   synced: boolean;
@@ -45,8 +49,16 @@ export interface AccountSession {
   answer: (answer: "upload" | "keep") => void;
   /** Whether the trip is in an account's Drive. */
   uploaded: (id: TripId) => boolean;
-  /** Trips that belong to another account. */
+  /** Trips that stay on this device: kept by choice, or another account's. */
   kept: number;
+  /** Makes those trips this account's, to be uploaded. */
+  uploadKept: () => void;
+  /** Whether the trip is one of those. */
+  keptHere: (id: TripId) => boolean;
+  /** The other account whose Drive has the trip, undefined for none. */
+  keptFrom: (id: TripId) => string | undefined;
+  /** The name of the trip whose photos are moving. */
+  syncingTrip: string | undefined;
 }
 
 const liveToken = (account: Account | undefined) =>
@@ -90,7 +102,7 @@ export function useAccount(signIn: SignIn | undefined, onError: (report: ErrorRe
     return next;
   };
 
-  const [counts, setCounts] = useState({ waiting: 0, kept: 0 });
+  const [counts, setCounts] = useState<{ waiting: number; kept: TripId[] }>({ waiting: 0, kept: [] });
   const count = async () => {
     const email = current.current?.email;
     if (email === undefined) return;
@@ -98,14 +110,14 @@ export function useAccount(signIn: SignIn | undefined, onError: (report: ErrorRe
     const state = readSyncState();
     try {
       const waiting = await countWaiting(store, state, email);
-      const kept = keptOnDevice(state, email, (await store.list()).map((t) => t.id));
+      const kept = (await store.list()).map((t) => t.id).filter((id) => isKeptHere(state, email, id));
       setCounts({ waiting, kept });
     } catch (e) {
       onError(errorReport("Couldn't count the trips to sync", e));
     }
   };
 
-  const [running, setRunning] = useState<{ done: number; total: number }>();
+  const [running, setRunning] = useState<{ done: number; total: number; photos?: PhotoProgress; trip?: string }>();
   const [failure, setFailure] = useState<SyncFailure>();
   const run = useRef<AbortController>(undefined);
   const again = useRef(false);
@@ -116,27 +128,25 @@ export function useAccount(signIn: SignIn | undefined, onError: (report: ErrorRe
   // (spec/platform.md, "The Android app"). Set once sign-in is offered, below.
   const renew = useRef<() => void>(undefined);
   const renewing = useRef(false);
-  // Tokens Drive refused since the last run that ended well, so one it keeps refusing is not renewed
-  // over and over.
-  const renewals = useRef(0);
-
   const finish = (result: SyncResult) => {
     switch (result.kind) {
       case "stopped":
         return;
       case "failed": {
-        // Drive refusing the token is the token run out: nothing more is asked with it.
-        if (result.error === "unauthorized" && current.current) setAccount({ email: current.current.email });
-        setFailure(result.error === "unauthorized" ? undefined : { kind: result.error, detail: result.detail });
-        if (result.error === "unauthorized" && signIn?.renewsQuietly === true) {
-          renewals.current += 1;
-          if (renewals.current < 2) renew.current?.();
-          else setFailure({ kind: "sign-in", detail: "Drive refused the renewed sign-in" });
+        if (result.error !== "unauthorized") {
+          setFailure({ kind: result.error, detail: result.detail });
+        } else if (justGranted(current.current, Date.now())) {
+          // A token just granted has not run out, so asking for another would only go round.
+          setFailure({ kind: "refused", detail: result.detail });
+        } else {
+          // Drive refusing the token is the token run out: nothing more is asked with it.
+          if (current.current) setAccount({ email: current.current.email });
+          setFailure(undefined);
+          if (signIn?.renewsQuietly === true) renew.current?.();
         }
         return;
       }
       case "synced": {
-        renewals.current = 0;
         setFailure(skippedFailure(result.skipped));
         if (result.skipped.some((s) => s.reason === "changed")) schedule.current?.soon();
       }
@@ -172,7 +182,11 @@ export function useAccount(signIn: SignIn | undefined, onError: (report: ErrorRe
         rewriteCopy: latest.current.rewriteCopy,
         lock: (id) => latest.current.lock(id),
         signal: controller.signal,
-        onProgress: (done, all) => { if (run.current === controller) setRunning({ done, total: all }); },
+        onProgress: (done, all, photos) => {
+          if (run.current !== controller) return;
+          setRunning({ done, total: all, ...(photos && { trip: photos.name, photos: { done: photos.done, total: photos.total, dir: photos.dir } }) });
+        },
+        justGranted: () => justGranted(current.current, Date.now()),
         keep: update,
         onLocalChange: (id) => { changed.add(id); },
       });
@@ -237,7 +251,7 @@ export function useAccount(signIn: SignIn | undefined, onError: (report: ErrorRe
   // A run counts again when it ends, rather than after each trip.
   useEffect(() => { if (!run.current) void countLater.current(); }, [account?.email, sync]);
 
-  // Renders again when the token runs out, so "Tap to sync" shows with nothing else happening.
+  // Renders again when the token runs out, so the status says so with nothing else happening.
   const [expiry, setExpiry] = useState(0);
   useEffect(() => {
     if (account?.token === undefined) return;
@@ -277,8 +291,9 @@ export function useAccount(signIn: SignIn | undefined, onError: (report: ErrorRe
         if (signedOut.current !== before) return;
         if (current.current?.email !== answer.email) stop();
         // Asked before anything can run (spec/features/sync.md, "Signing in").
-        update((s) => signingIn(s, answer.email, trips));
-        setAccount({ email: answer.email, token: { value: answer.token, expiresAt: answer.expiresAt } });
+        // A renewal is no sign-in: the account was asked about when it signed in.
+        if (hint === undefined) update((s) => signingIn(s, answer.email, trips));
+        setAccount({ email: answer.email, token: { value: answer.token, expiresAt: answer.expiresAt, grantedAt: Date.now() } });
         setFailure(undefined);
         try {
           saveAccount(answer.email);
@@ -359,22 +374,32 @@ export function useAccount(signIn: SignIn | undefined, onError: (report: ErrorRe
     online: env.isOnline(),
     renewsQuietly: signIn.renewsQuietly === true,
     ...(at !== undefined && { syncedAt: at }),
-    ...(running && { running }),
+    ...(running && { running: { done: running.done, total: running.total, ...(running.photos && { photos: running.photos }) } }),
     ...(failure && { failure }),
   });
   const asked = pendingQuestion(sync);
   return {
     signIn, email, status, connect, signOut, asking,
-    retry: () => {
-      renewals.current = 0;
+    syncNow: () => {
+      // The Android app may hand out the refused token again unless it is dropped first, and
+      // renewing is how it is told to forget it.
+      if (signIn.renewsQuietly === true && failure?.kind === "refused" && email !== undefined) setAccount({ email });
       start();
     },
+    isOnline: env.isOnline,
+    needsTap: signIn.renewsQuietly !== true && liveToken(account) === undefined,
     checkForUpdate: env.checkForUpdate,
     synced: hasSynced(sync),
     uploaded: (id) => isUploaded(sync, id),
     question: asked !== undefined && asked.email === email ? asked : undefined,
     answer: answerNow,
     // While the question waits, whose those trips are is not settled.
-    kept: email === undefined || asked !== undefined ? 0 : counts.kept,
+    kept: email === undefined || asked !== undefined ? 0 : counts.kept.length,
+    uploadKept: () => {
+      if (email !== undefined) update((s) => uploadKept(s, email, counts.kept));
+    },
+    keptHere: (id) => isKeptHere(sync, email, id),
+    keptFrom: (id) => keptFrom(sync, email, id),
+    syncingTrip: running?.photos && running.trip,
   };
 }

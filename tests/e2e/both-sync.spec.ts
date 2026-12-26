@@ -6,7 +6,7 @@ import {
   attachDrive, binFromRow, bo, closePanel, driveForGoodWords, driveMoveWords, drivePhotos, expectInDrive, expectSynced, holdAtUpload, manyPhotos, percentOf, question, secondDevice, sharedDrive,
   signInAndUpload, signInAs, SYNC_MS, syncedWords,
 } from "./sync-shared";
-import { backToTrips, kyoto, lisbon, listHeading, row, seed, taipei } from "./trip-list-shared";
+import { askToDelete as askToDeleteFromTrip, backToTrips, kyoto, lisbon, listHeading, openFromList, row, seed, taipei } from "./trip-list-shared";
 
 // Drive sync on the web, what a user sees at either size: spec/features/sync.md, "Signing in",
 // "Sync status", "Failure"; the plan for PR 3b, whose words are settled. The account panel in each
@@ -419,6 +419,48 @@ test("has the account button on the new-trip form once signed in, when there is 
 
 // spec/features/sync.md, "Deleting a trip", "The confirms": once the device has synced, Delete trip
 // and Delete now speak of Google Drive and the other devices.
+// The user's decision: both deletes of a trip kept from another account still reach that
+// account's Drive, at the next sign-in with it, and their confirms say so.
+test("says Delete and Delete now on a trip kept from another account reaches that account's Drive, which it does", async ({ context, page }) => {
+  const shared = sharedDrive();
+  await attachDrive(context, shared);
+  await seed(page, { kyoto, taipei });
+  await signInAndUpload(page, ana);
+  await signOutButton(page).click();
+  await closePanel(page);
+  shared.use(bo);
+  await signInAs(page, bo);
+  await question(page).getByRole("button", { name: "Keep on this device", exact: true }).click();
+  await expectSynced(page);
+  await closePanel(page);
+  const moved = `It moves to Recently deleted on this device, and in ${ana}'s Google Drive when you next sign in with it, where you can restore it for 30 days.`;
+  // The trip's own menu asks as the row's does.
+  await openFromList(page, "Kyoto weekend");
+  const fromTrip = await askToDeleteFromTrip(page);
+  await expect(fromTrip).toContainText(moved);
+  await pressButton(fromTrip, "Cancel");
+  await backToTrips(page).click();
+  const move = await askToBinFromRow(page, "Taipei day");
+  await expect(move).toContainText(moved);
+  await shot(page, "sync-delete-other-account.png");
+  await pressButton(move, "Delete");
+
+  await openBin(page);
+  const forGood = await askToDeleteNow(binEntry(page, "Taipei day"));
+  await expect(forGood).toContainText(`It is removed for good from this device, and from ${ana}'s Google Drive when you next sign in with it. This cannot be undone.`);
+  await shot(page, "sync-delete-now-other-account.png");
+  await pressButton(forGood, "Delete now");
+  await expect(listHeading(page)).toBeVisible();
+
+  await openPanel(page);
+  await signOutButton(page).click();
+  await closePanel(page);
+  shared.use(ana);
+  await signInAs(page, ana);
+  await expect.poll(() => shared.of(ana).paths(), { timeout: SYNC_MS }).toContain("removed/taipei.json");
+  expect(shared.of(ana).paths().filter((p) => p.startsWith("taipei/"))).toEqual([]);
+});
+
 test("speaks of Google Drive in the delete confirms once the device has synced", async ({ context, page }) => {
   const shared = sharedDrive();
   await attachDrive(context, shared);

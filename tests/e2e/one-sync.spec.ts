@@ -377,6 +377,25 @@ test("reads Synced at while offline with nothing waiting", async ({ context, pag
   await expect(dot(page)).toHaveAttribute("data-status", "synced");
 });
 
+// Offline a sync could do nothing, so its button is not there, with the panel open or opened again.
+test("hides Sync now while the device is offline, and offers it again once back", async ({ context, page }) => {
+  const shared = sharedDrive();
+  await attachDrive(context, shared);
+  await seed(page, { kyoto });
+  await signInAndUpload(page, ana);
+  await expect(syncNowButton(page)).toBeVisible();
+
+  await goOffline(page, context);
+  await expect(syncNowButton(page)).toHaveCount(0);
+  await expect(panel(page)).toContainText(syncedWords);
+  await closePanel(page);
+  await openPanel(page);
+  await expect(syncNowButton(page)).toHaveCount(0);
+
+  await context.setOffline(false);
+  await expect(syncNowButton(page)).toBeVisible({ timeout: SYNC_MS });
+});
+
 // The plan, rev 2 item 8: "401 with a live token → the token counts as run out (Tap to sync if
 // something waits)"; PM decision (05:44-05:45): so for a token granted 5 minutes ago or more.
 test("offers Sync now with the trip waiting when Drive refuses a token granted a while ago that should still last", async ({ context, page }) => {

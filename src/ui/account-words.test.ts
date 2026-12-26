@@ -26,7 +26,7 @@ describe("the account panel's words", () => {
   it("says when it last synced, in the device's own time, with nothing to do", () => {
     const at = new Date(2026, 11, 25, 14, 32).getTime();
     expect(words({ kind: "synced", at })).toBe(`Synced at ${two(14, 32)}`);
-    expect(label({ kind: "synced", at })).toBeUndefined();
+    expect(label({ kind: "synced", at })).toBe("Sync now");
     const early = new Date(2026, 11, 25, 9, 5).getTime();
     expect(words({ kind: "synced", at: early })).toBe(`Synced at ${two(9, 5)}`);
   });

@@ -3,7 +3,7 @@ import { answerSignIn, routeTokenInfo, runInApp, signInMessages } from "./androi
 import { goOffline } from "./map-helpers";
 import { attachDrive, expectSynced, sharedDrive, SYNC_MS, syncNow } from "./sync-shared";
 import {
-  accountButton, ana, dot, expectSignedIn, expectSignedOut, guardGoogle, keptValues, notice, openList, openPanel, panel,
+  accountButton, ana, answerUpload, dot, expectSignedIn, expectSignedOut, guardGoogle, keptValues, notice, openList, openPanel, panel,
   signInButton, signOutButton, tripName,
 } from "./sign-in-shared";
 
@@ -29,11 +29,15 @@ const driveFile = "https://www.googleapis.com/auth/drive.file";
 const userEmail = "https://www.googleapis.com/auth/userinfo.email";
 const fresh = { type: "sign-in", account: null, forget: null };
 
-/** Signs in from signed out in the app, the app granting `token` and tokeninfo naming `email`. */
+/**
+ * Signs in from signed out in the app, the app granting `token` and tokeninfo naming `email`, on a
+ * device with a trip: the first sign-in asks whether to upload it, and Upload is answered.
+ */
 async function signInInApp(page: Page, email = ana, granted = token) {
   await openPanel(page);
   await answerSignIn(page, { type: "sign-in-granted", token: granted });
   await signInButton(page).click();
+  await answerUpload(page);
   await expectSignedIn(page, email);
 }
 
@@ -103,6 +107,7 @@ test("signs in through the app and shows the account's initial and email", async
   // A fresh sign-in: no account to renew, no token to forget.
   await expect.poll(() => signInMessages(page)).toEqual([fresh]);
   await answerSignIn(page, { type: "sign-in-granted", token });
+  await answerUpload(page);
 
   await expectSignedIn(page, ana);
   expect(asked()).toEqual([token]);
@@ -239,6 +244,8 @@ test("saves an export started while a sign-in is on its way, and signs in when t
 
   // The sign-in is answered while the save waits on the app.
   await answerSignIn(page, { type: "sign-in-granted", token });
+  // The export holds the app's save while the first sign-in's question is answered.
+  await answerUpload(page);
   await expectSignedIn(page, ana);
   await expect(page.getByRole("alert")).toHaveCount(0);
 
@@ -285,7 +292,7 @@ test("renews the sign-in with no tap when sync needs a token after a reload", as
   // A renewal for the account shown, with no token to forget after the reload.
   await expect.poll(() => signInMessages(page)).toEqual([{ type: "sign-in", account: ana, forget: null }]);
   await expectSynced(page);
-  await expect(panel(page).getByRole("button", { name: "Tap to sync" })).toHaveCount(0);
+  await expect(panel(page)).not.toContainText("changed on this device");
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
@@ -298,6 +305,7 @@ test("renews with no tap when the token has run out, telling the app to forget t
   await answerSignIn(page, { type: "sign-in-granted", token });
   await answerSignIn(page, { type: "sign-in-granted", token: renewed });
   await signInButton(page).click();
+  await answerUpload(page);
 
   await expect.poll(() => signInMessages(page)).toEqual([fresh, { type: "sign-in", account: ana, forget: token }]);
   await expectSynced(page);
@@ -344,21 +352,23 @@ test("asks nothing while offline", async ({ page, context }) => {
   await page.waitForTimeout(500);
   expect(await signInMessages(page)).toEqual([]);
   await openPanel(page);
-  await expect(panel(page).getByRole("button", { name: "Tap to sync" })).toHaveCount(0);
+  await expect(panel(page)).not.toContainText("changed on this device");
 });
 
-// Drive refusing a token is the token run out (spec/features/sync.md, "Sync status"): the app
-// renews it with no tap, telling Play services to forget the refused one. A renewed token Drive
-// refuses too is said, rather than renewed again and again.
+// Drive refusing a token granted a while ago is the token run out (spec/features/sync.md, "Signing
+// in"): the app renews it with no tap, telling Play services to forget the refused one. A renewed
+// token Drive refuses too was only just granted, so it is said, rather than renewed again and again.
 test("renews with no tap when Drive refuses the token, and says so when it refuses the renewed one too", async ({ page, context }) => {
   const shared = sharedDrive();
   await attachDrive(context, shared);
+  await page.clock.install();
   await routeTokenInfo(page, { [token]: { email: ana }, [renewed]: { email: ana }, "ya29.third": { email: ana } });
   await runInApp(page, { signIn: true });
   await openList(page);
   await signInInApp(page);
   await expectSynced(page);
 
+  await page.clock.fastForward("06:00");
   shared.drive.fail("unauthorized", { times: 1 });
   await answerSignIn(page, { type: "sign-in-granted", token: renewed });
   await syncNow(page);
@@ -366,11 +376,13 @@ test("renews with no tap when Drive refuses the token, and says so when it refus
   await expectSynced(page);
   await expect(page.getByRole("alert")).toHaveCount(0);
 
-  shared.drive.fail("unauthorized", { times: 2 });
+  // The old token is refused, then the one renewed for it, and its one more try.
+  await page.clock.fastForward("06:00");
+  shared.drive.fail("unauthorized", { times: 3 });
   await answerSignIn(page, { type: "sign-in-granted", token: "ya29.third" });
   await syncNow(page);
   await expect.poll(() => signInMessages(page), { timeout: SYNC_MS }).toContainEqual({ type: "sign-in", account: ana, forget: renewed });
   await openPanel(page);
-  await expect(panel(page)).toContainText("Couldn't sync: Google didn't renew the sign-in", { timeout: SYNC_MS });
+  await expect(panel(page)).toContainText("Couldn't sync: Google Drive refused access", { timeout: SYNC_MS });
   await expect(page.getByRole("alert")).toHaveCount(0);
 });

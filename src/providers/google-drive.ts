@@ -48,14 +48,28 @@ async function kindOf(response: Response): Promise<{ kind: RemoteErrorKind; deta
   return { kind: kind(), detail: `${String(response.status)} ${detail}` };
 }
 
-// NOTE: files go up one at a time, so a first sync of a few hundred photos takes minutes. Send a
-// few at once if that shows.
+/**
+ * The request never got an answer. Only a browser that says it has no connection is offline; with
+ * one, the failure is told with its error and request, since that is all there is to go on.
+ */
+function unreached(e: unknown, method: string, url: URL): RemoteError {
+  const what = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
+  return new RemoteError((navigator as { onLine?: boolean }).onLine === false ? "offline" : "network", `${what} (${method} ${url.href})`);
+}
+
 export function googleDrive(getToken: () => string, deps: { fetch?: typeof fetch } = {}): RemoteTrips {
   const request = deps.fetch ?? ((input: RequestInfo | URL, init?: RequestInit) => fetch(input, init));
   const never = new AbortController().signal;
-  // The ids of folders by path, so each photo does not look its trip's folder up again. Emptied by
-  // each listing, since another device may have changed them.
+  // The ids of folders by parent and name, so each photo does not look its trip's folder up again.
+  // Emptied by each listing, since another device may have changed them.
   let folders = new Map<string, string>();
+  // Lookups under way, so that calls made at once make one folder between them.
+  const asking = new Map<string, Promise<string | undefined>>();
+  // What each folder held at the last listing, and was given since, oldest first. Photos are looked
+  // up here, their absence too, rather than with a query each. Everything another device may write
+  // meanwhile and that must not be doubled or lost (trip.json, deleted.json, removal records) is
+  // still asked for when written.
+  let listed = new Map<string, DriveFile[]>();
 
   /** One request, its answer read before the time is up, failures as their kind. */
   const send = async <T>(url: URL, init: RequestInit, read: (response: Response) => Promise<T>): Promise<T> => {
@@ -67,13 +81,19 @@ export function googleDrive(getToken: () => string, deps: { fetch?: typeof fetch
         try {
           response = await request(url.href, { ...init, headers, signal });
         } catch (e) {
-          throw new RemoteError("offline", e instanceof Error ? e.message : String(e));
+          throw unreached(e, init.method ?? "GET", url);
         }
         if (!response.ok) {
           const { kind, detail } = await kindOf(response);
           throw new RemoteError(kind, detail);
         }
-        return read(response);
+        try {
+          return await read(response);
+        } catch (e) {
+          // A connection lost partway through the answer, as a fetch throws.
+          if (e instanceof TypeError) throw unreached(e, init.method ?? "GET", url);
+          throw e;
+        }
       });
     } catch (e) {
       if (e instanceof RemoteError) throw e;
@@ -104,36 +124,74 @@ export function googleDrive(getToken: () => string, deps: { fetch?: typeof fetch
   const childrenOf = (parent: string, name?: string) =>
     query(`${quoted(parent)} in parents and trashed = false${name === undefined ? "" : ` and name = ${quoted(name)}`}`).then((f) => f.sort(oldestFirst));
 
-  /** The oldest folder at `path` (names from the app's space down), made on the way when `create`. */
-  const folderAt = async (path: string[], create: boolean, from: string = ROOT): Promise<string | undefined> => {
-    let parent = from;
-    let key = from;
-    for (const name of path) {
-      key = `${key}/${name}`;
-      let id = folders.get(key);
+  /**
+   * Does a write in `folder`, forgetting what is indexed of it if it fails: one that failed may yet
+   * have reached Drive, so a next try has to look.
+   */
+  const writing = async <T>(folder: string | undefined, write: () => Promise<T>): Promise<T> => {
+    try {
+      return await write();
+    } catch (e) {
+      listed.delete(folder ?? "");
+      throw e;
+    }
+  };
+
+  const added = (parent: string, id: string, name: string, mimeType: string) => {
+    listed.get(parent)?.push({ id, name, mimeType, parents: [parent], createdTime: "", modifiedTime: "" });
+  };
+
+  /** The oldest folder `name` in `parent`, made when `create`. `indexed` takes the listing's word. */
+  const folderIn = async (parent: string, name: string, create: boolean, indexed: boolean): Promise<string | undefined> => {
+    const key = `${parent}/${name}`;
+    const known = folders.get(key);
+    if (known !== undefined) return known;
+    const waiting = asking.get(key);
+    if (waiting) {
+      const found = await waiting;
+      return found !== undefined || !create ? found : folderIn(parent, name, create, indexed);
+    }
+    const look = async () => {
+      const held = (indexed ? listed.get(parent) : undefined) ?? (await childrenOf(parent, name));
+      let id = held.find((f) => f.name === name && f.mimeType === FOLDER)?.id;
       if (id === undefined) {
-        id = (await childrenOf(parent, name)).find((f) => f.mimeType === FOLDER)?.id;
-        if (id === undefined) {
-          if (!create) return undefined;
-          id = (await json<DriveFile>(urlOf(API, { fields: "id" }), {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ name, mimeType: FOLDER, parents: [parent] }),
-          })).id;
-        }
-        folders.set(key, id);
+        if (!create) return undefined;
+        id = (await writing(parent, () => json<DriveFile>(urlOf(API, { fields: "id" }), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name, mimeType: FOLDER, parents: [parent] }),
+        }))).id;
+        added(parent, id, name, FOLDER);
+        listed.set(id, []);
       }
-      parent = id;
+      folders.set(key, id);
+      return id;
+    };
+    const asked = look().finally(() => asking.delete(key));
+    asking.set(key, asked);
+    return asked;
+  };
+
+  /** The oldest folder at `path` (names from the app's space down), made on the way when `create`. */
+  const folderAt = async (path: string[], create: boolean, indexed: boolean, from: string = ROOT): Promise<string | undefined> => {
+    let parent: string | undefined = from;
+    for (const name of path) {
+      parent = await folderIn(parent, name, create, indexed);
+      if (parent === undefined) return undefined;
     }
     return parent;
   };
+
+  const isPhoto = (path: string[]) => path.length === 3 && path[1] === "photos";
 
   /** The file at `path` in the trip's copy, or in its oldest one. */
   const find = async (path: string[], copy?: string): Promise<DriveFile | undefined> => {
     const name = path.at(-1) ?? "";
     const parents = copy === undefined ? path.slice(0, -1) : path.slice(1, -1);
-    const parent = await folderAt(parents, false, copy ?? ROOT);
-    return parent === undefined ? undefined : (await childrenOf(parent, name)).find((f) => f.mimeType !== FOLDER);
+    const parent = await folderAt(parents, false, isPhoto(path), copy ?? ROOT);
+    if (parent === undefined) return undefined;
+    const held = (isPhoto(path) ? listed.get(parent) : undefined) ?? (await childrenOf(parent, name));
+    return held.find((f) => f.name === name && f.mimeType !== FOLDER);
   };
 
   const download = async (path: string[], copy?: string): Promise<Blob | undefined> => {
@@ -141,25 +199,35 @@ export function googleDrive(getToken: () => string, deps: { fetch?: typeof fetch
     return file && send(urlOf(`${API}/${file.id}`, { alt: "media" }), {}, (r) => r.blob());
   };
 
-  /** Writes a file over the one there, or makes it, with the folders on its path. */
-  const upload = async (path: string[], data: Blob, type: string, existing?: DriveFile): Promise<void> => {
-    const held = existing ?? (await find(path));
+  /**
+   * Writes a file over the one there, or makes it, with the folders on its path. `looked` is what
+   * the caller just found there, so it is not asked for twice.
+   */
+  const upload = async (path: string[], data: Blob, type: string, looked?: { file: DriveFile | undefined }): Promise<void> => {
+    const held = looked ? looked.file : await find(path);
     if (held) {
-      await send(urlOf(`${UPLOAD}/${held.id}`, { uploadType: "media" }), { method: "PATCH", headers: { "Content-Type": type }, body: data }, () => Promise.resolve());
+      await writing(held.parents?.[0], () => send(urlOf(`${UPLOAD}/${held.id}`, { uploadType: "media" }), { method: "PATCH", headers: { "Content-Type": type }, body: data }, () => Promise.resolve()));
       return;
     }
-    const parent = await folderAt(path.slice(0, -1), true);
+    const name = path.at(-1) ?? "";
+    const parent = await folderAt(path.slice(0, -1), true, isPhoto(path));
+    if (parent === undefined) throw new Error(`no folder was made for ${path.join("/")}`);
     const boundary = `travelkept-${crypto.randomUUID()}`;
-    const metadata = JSON.stringify({ name: path.at(-1), parents: [parent] });
+    const metadata = JSON.stringify({ name, parents: [parent] });
     const body = new Blob([
       `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${metadata}\r\n--${boundary}\r\nContent-Type: ${type}\r\n\r\n`,
       data,
       `\r\n--${boundary}--`,
     ]);
-    await send(urlOf(UPLOAD, { uploadType: "multipart", fields: "id" }), { method: "POST", headers: { "Content-Type": `multipart/related; boundary=${boundary}` }, body }, () => Promise.resolve());
+    const made = await writing(parent, () => json<{ id: string }>(urlOf(UPLOAD, { uploadType: "multipart", fields: "id" }), { method: "POST", headers: { "Content-Type": `multipart/related; boundary=${boundary}` }, body }));
+    added(parent, made.id, name, type);
   };
 
-  const remove = (id: string) => send(urlOf(`${API}/${id}`, {}), { method: "DELETE" }, () => Promise.resolve());
+  const remove = async (id: string) => {
+    await send(urlOf(`${API}/${id}`, {}), { method: "DELETE" }, () => Promise.resolve());
+    for (const [folder, files] of listed) listed.set(folder, files.filter((f) => f.id !== id));
+    listed.delete(id);
+  };
 
   /** Removes what the app keeps of a trip in one folder, and the folder when nothing else is left, as originals would be. */
   const strip = async (folder: string) => {
@@ -182,6 +250,8 @@ export function googleDrive(getToken: () => string, deps: { fetch?: typeof fetch
         else children.set(parent, [...(children.get(parent) ?? []), file]);
       }
       folders = new Map();
+      listed = new Map([[ROOT, roots]]);
+      for (const file of files) if (file.mimeType === FOLDER) listed.set(file.id, [...(children.get(file.id) ?? [])]);
       const trips: RemoteTrip[] = [];
       for (const folder of roots) {
         if (folder.mimeType !== FOLDER || !isTripName(folder.name)) continue;
@@ -206,7 +276,7 @@ export function googleDrive(getToken: () => string, deps: { fetch?: typeof fetch
     async writeRecord(id, data, expected) {
       const held = await find([id, "trip.json"]);
       if ((held && versionOf(held)) !== expected) return "changed";
-      await upload([id, "trip.json"], data, "application/json", held);
+      await upload([id, "trip.json"], data, "application/json", { file: held });
       return "written";
     },
     readDeleted: (id, copy) => download([id, "deleted.json"], copy),
@@ -216,12 +286,13 @@ export function googleDrive(getToken: () => string, deps: { fetch?: typeof fetch
     async renamePhoto(id, from, to) {
       const file = await find([id, "photos", from]);
       if (!file) return;
-      await send(urlOf(`${API}/${file.id}`, {}), { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: to }) }, () => Promise.resolve());
+      await writing(file.parents?.[0], () => send(urlOf(`${API}/${file.id}`, {}), { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: to }) }, () => Promise.resolve()));
+      file.name = to;
     },
     async removePhotos(id, names) {
       for (const name of names) {
         const file = await find([id, "photos", name]);
-        if (file) await remove(file.id);
+        if (file) await writing(file.parents?.[0], () => remove(file.id));
       }
     },
     async removeTrip(id) {
@@ -233,7 +304,7 @@ export function googleDrive(getToken: () => string, deps: { fetch?: typeof fetch
       folders = new Map();
     },
     async listRemovals() {
-      const dir = await folderAt(["removed"], false);
+      const dir = await folderAt(["removed"], false, false);
       if (dir === undefined) return [];
       const removals: (TripRemoval | UnreadableRemoval)[] = [];
       for (const file of await childrenOf(dir)) {

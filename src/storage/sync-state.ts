@@ -21,6 +21,8 @@ export interface TripSync {
   account?: string;
   /** Drive of that account has, or had, something of the trip. */
   uploaded?: true;
+  /** The user chose to keep it on this device alone, at a sign-in when it was of no account. */
+  kept?: true;
   /** It was in Recently deleted when last looked at. */
   binned?: true;
   agreed?: Agreed;
@@ -87,20 +89,45 @@ export function noteBinned(state: SyncState, binned: readonly TripId[]): SyncSta
   return { ...state, trips };
 }
 
-/** Trips of an account other than `email`, which stay on this device while it is signed in. */
-export function keptOnDevice(state: SyncState, email: string, deviceTrips: readonly TripId[]): number {
-  return deviceTrips.filter((id) => (state.trips[id]?.account ?? email) !== email).length;
+/**
+ * Whether the trip stays on this device alone while `email` is signed in, or signed out without
+ * one: kept by choice, or another account's.
+ */
+export function isKeptHere(state: SyncState, email: string | undefined, id: TripId): boolean {
+  const entry = state.trips[id];
+  return entry?.kept === true || (email !== undefined && (entry?.account ?? email) !== email);
 }
 
 /**
- * On signing in: asks whether to upload the device's trips when it last synced with another account
- * (spec/features/sync.md, "Signing in"). A trip in Recently deleted is never uploaded to an account
- * it is not already in, so it is not asked about.
+ * The account, other than the one signed in, whose Drive has the trip: a removal for good is
+ * carried there at the next sign-in with it.
+ */
+export function keptFrom(state: SyncState, email: string | undefined, id: TripId): string | undefined {
+  const entry = state.trips[id];
+  return email !== undefined && entry?.uploaded === true && entry.account !== email ? entry.account : undefined;
+}
+
+export function keptOnDevice(state: SyncState, email: string, deviceTrips: readonly TripId[]): number {
+  return deviceTrips.filter((id) => isKeptHere(state, email, id)).length;
+}
+
+/** "Upload them": the trips kept on this device become `email`'s, to go up at the next run. */
+export function uploadKept(state: SyncState, email: string, deviceTrips: readonly TripId[]): SyncState {
+  const trips = { ...state.trips };
+  // Nothing agreed with another account says anything of this one's Drive.
+  for (const id of deviceTrips) if (isKeptHere(state, email, id) && !trips[id]?.binned) trips[id] = { account: email };
+  return { ...state, trips };
+}
+
+/**
+ * On signing in: asks whether to upload the device's trips at its first sign-in, and when it last
+ * synced with another account (spec/features/sync.md, "Signing in"). A trip in Recently deleted is
+ * never uploaded to an account it is not already in, so it is not asked about.
  */
 export function signingIn(state: SyncState, email: string, deviceTrips: readonly TripId[]): SyncState {
   const next = { ...state };
   delete next.question;
-  if (state.account === undefined || state.account === email) return next;
+  if (state.account === email) return next;
   const trips = deviceTrips.filter((id) => state.trips[id]?.account !== email && !state.trips[id]?.binned).length;
   return trips > 0 ? { ...next, question: { email, trips } } : next;
 }
@@ -115,7 +142,9 @@ export function answerQuestion(state: SyncState, answer: "upload" | "keep", devi
     const old = entry?.account ?? state.account;
     // What was agreed with the old account says nothing of the new one's Drive.
     if (answer === "upload") trips[id] = { account: question.email };
-    else if (old !== undefined) trips[id] = { ...entry, account: old };
+    // One of no account is marked, or it would take whichever account syncs next.
+    else if (old === undefined || entry?.kept) trips[id] = { ...entry, kept: true };
+    else trips[id] = { ...entry, account: old };
   }
   return { ...next, account: question.email, trips };
 }
@@ -134,14 +163,14 @@ export async function fingerprint({ record, deleted }: TripTexts): Promise<strin
 
 /** The trips waiting to sync to `email` (the rule is the domain's `waitingTrips`). */
 export async function countWaiting(store: TripStore, state: SyncState, email: string): Promise<number> {
-  const trips: { account?: string; changed: boolean }[] = [];
+  const trips: { account?: string; kept?: true; changed: boolean }[] = [];
   for (const id of await store.tripIds()) {
     const texts = await store.texts(id);
     if (texts.record === undefined) continue;
     const entry = state.trips[id];
     // In Recently deleted and never uploaded: it stays on this device, so nothing waits.
     if (isBinned(texts) && !entry?.uploaded) continue;
-    trips.push({ changed: entry?.agreed?.local !== (await fingerprint(texts)), ...(entry?.account !== undefined && { account: entry.account }) });
+    trips.push({ changed: entry?.agreed?.local !== (await fingerprint(texts)), ...(entry?.account !== undefined && { account: entry.account }), ...(entry?.kept && { kept: true }) });
   }
   return waitingTrips(trips, state.removals.filter((r) => r.account === email).length, email);
 }

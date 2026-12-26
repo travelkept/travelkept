@@ -24,6 +24,9 @@ else waits for it.
   - signed out: "Sign in with Google", with one line on what it is for (keep trips on every
     device, in the user's own Drive);
   - signed in: the account's email, the sync status in words ("Sync status"), and "Sign out".
+
+  On a desktop the panel is a small box by the button. On a phone it is a sheet from the bottom
+  over the dimmed page, and a tap above it closes it.
 - **On a fresh device** the new-trip form ([trips.md](trips.md), "Creating a trip") also has a
   "Sign in with Google" link, so a user who already syncs elsewhere restores their trips instead
   of starting an empty one. Signing in there pulls every trip and opens the trip list. While
@@ -51,13 +54,18 @@ else waits for it.
   There is no server in between: the page receives a short-lived token from Google and talks to
   Drive directly. The token lasts an hour and is kept in memory only, never stored.
 - **Renewing in a browser.** A browser cannot renew the token without a tap
-  ([drive-spike.md](../drive-spike.md), "Sign-in on the web"). When it has run out and there is
-  something to sync, the status is "Tap to sync" ("Sync status"): a tap renews it in a window
-  that opens and closes by itself, with no choice to make. It is routine, not a fault, and is
-  never shown as one. When it has run out and there is nothing to sync, nothing changes: no
-  dot, no prompt, the status reads as while the token lasts (decided December 2026). The account is
-  remembered on the device, its token never, so a reload is the same as a token run out, whatever
-  the status was before. Drive refusing a token that should still last counts as the token run out.
+  ([drive-spike.md](../drive-spike.md), "Sign-in on the web"). "Sync now" renews it, when it has
+  run out, in a window that opens and closes by itself, with no choice to make, and then syncs.
+  When there is something to sync, the status says how many trips changed on this device ("Sync
+  status"). It is routine, not a fault, and is never shown as one. When it has run out and there
+  is nothing to sync, nothing changes: no dot, no prompt, the status reads as while the token
+  lasts (decided December 2026), and "Sync now" still pulls what other devices changed. The account
+  is remembered on the device, its token never, so a reload is the same as a token run out,
+  whatever the status was before. An answer from Google that does not say how long the token
+  lasts counts as one hour.
+- **Drive refusing a token** that should still last counts as the token run out, except for a
+  token granted under 5 minutes ago: that request is tried once more after about 2 seconds, and
+  refused again, the status is "Couldn't sync: Google Drive refused access", with "Try again".
 - **A renewal that comes back for another account** than the one shown (the browser had signed
   out of it, and the user picked another in Google's chooser) is not taken: the status becomes
   "Sign-in expired", and "Sign in again" lets the user choose.
@@ -66,22 +74,23 @@ else waits for it.
 - **Signing out** stops sync, forgets the token and the account, and keeps the device's trips. A
   sync under way writes nothing more. The device remembers which account it last synced with, and
   which account each trip belongs to.
-- **Signing in with another account** than the one the device last synced with never moves the
-  device's trips into it silently. The app asks "Upload the N trips on this device to <email>?"
-  with "Upload", "Keep on this device" and a quiet "Not now", before anything syncs. "Not now"
-  closes the question without an answer: nothing syncs, nothing else waits, and it is asked again
-  each time the list or the panel is opened until answered. It does not ask when no trip would be uploaded. N counts
-  the trips not yet that account's, leaving out Recently deleted ("Deleting a trip"). Trips kept
-  stay with the old account: they do not sync, the panel says "N trips kept on this device only",
-  counting those in the trip list and not those in Recently deleted, and signing back in to their
-  account syncs them again. The new account's trips are pulled beside
-  them, and trips made after sync with it. A trip uploaded to the new account stays in the old
-  account's Drive too: signed in to the old account, the device skips that copy while it holds the
-  trip as the other account's, and once it no longer holds the trip, the copy downloads as the old
+- **A device's first sign-in**, and **signing in with another account** than the one the device
+  last synced with, never move the device's trips into the account silently. When the device has
+  trips to upload, the app asks "Upload the N trips on this device to <email>?" with "Upload",
+  "Keep on this device" and a quiet "Not now", before anything syncs. "Not now" closes the
+  question without an answer: nothing syncs, nothing else waits, and it is asked again each time
+  the list or the panel is opened until answered. It does not ask when no trip would be uploaded,
+  so a device with no trip just pulls. A renewal of the same account is not a sign-in and asks
+  nothing. N counts the trips not yet that account's, leaving out Recently deleted ("Deleting a
+  trip"), which are never uploaded while they stay there.
+- **Trips kept on this device** do not sync, and the account's trips are pulled beside them. Trips
+  made after the answer sync with the account. The panel says "N trips kept on this device only",
+  counting those in the trip list and not those in Recently deleted, with "Upload them", which
+  uploads them to the account signed in. Trips kept from an earlier account stay with it: signing
+  back in to it syncs them again. A trip uploaded to the new account stays in the old account's
+  Drive too: signed in to the old account, the device skips that copy while it holds the trip as
+  the other account's, and once it no longer holds the trip, the copy downloads as the old
   account's ([open-questions.md](../open-questions.md), "A trip in two accounts").
-- **A device's first sign-in** to an account, when it has never synced with any account, uploads
-  the trips already on the device, with no question, except those in Recently deleted ("Deleting a
-  trip"). The question above is only for a device that last synced with a different account.
 - **A device has synced to an account** from the first trip it uploads to or downloads from that
   account's Drive, noted at once. Writing the record of a removal there, or removing a trip there,
   counts too. A sync that exchanges nothing does not.
@@ -101,21 +110,31 @@ the states and words are:
 | State | Words | Action |
 |---|---|---|
 | Signed out | no dot | "Sign in with Google" |
-| Synced | "Synced at 14:32" | none |
-| Syncing | "Syncing 3 of 12" | none |
+| Synced | "Synced at 14:32" | "Sync now", not offered offline |
+| Syncing | "Syncing 3 of 12" (trips); while a trip's photos move, "Uploading 12 of 28 photos · 43%" or "Downloading 40 of 160 photos · 25%" | none |
 | Pending | "Pending: offline, 2 trips changed on this device" | none; sync resumes by itself |
 | Failed | "Couldn't sync: Drive is full" (or another reason) | the action for that reason, such as "Manage storage", or "Try again" |
-| Tap to sync | "2 trips changed on this device", with a "Tap to sync" button | the tap itself renews sign-in and syncs |
+| Token run out | "2 trips changed on this device" | "Sync now", whose tap renews sign-in and syncs |
 | Sign-in expired | "Sign-in expired" | "Sign in again" |
 
-"Tap to sync" is the routine hourly renewal in a browser ("Signing in"), and looks as quiet as
+Under the photo words are a thin bar and the trip's name, followed when several trips sync by
+"· 2 of 3 trips". The numbers are the current trip's photos to send or to fetch, not all it has:
+a trip that does both shows Downloading and then Uploading, each from 0, and renames and removals
+are not counted. The percent is by number of photos.
+
+"Sync now" shows whenever signed in and no run is going, and syncs everything at once, both ways.
+A token that has run out is renewed first ("Signing in"). It is not offered while the browser
+says it is offline, Pending or "Synced at", where it could do nothing, nor while Failed, which has
+its own action.
+
+A token run out is the routine hourly renewal in a browser ("Signing in"), and looks as quiet as
 Pending. "Sign-in expired" is only for when Google refuses: access removed, password changed, or
-the account gone. The Android app never shows "Tap to sync". The dot never covers the screen,
-never opens by itself and never blocks editing ("Failure"). It is grey for synced, pending and
-tap to sync, blue while syncing, and red for failed and expired.
+the account gone. The Android app never asks for a tap to renew. The dot never covers the screen,
+never opens by itself and never blocks editing ("Failure"). It is grey for synced, pending and a
+token run out, blue while syncing, and red for failed and expired.
 
 The app syncs at sign-in, a few seconds after each save, when the device comes back online, every
-5 minutes while open, and on "Try again", while a token lasts. The count is of trips changed on
+5 minutes while open, while a token lasts, and on "Sync now" and "Try again". The count is of trips changed on
 this device since they last agreed with Drive, and of trips removed for good that Drive does not
 know of yet. Offline with nothing waiting reads "Synced at". The time of the last sync is kept, so
 a reload reads the same.
@@ -190,13 +209,16 @@ is built.
 
 - A sync that fails leaves the local copy untouched and tries again later. The user sees a status
   (synced, pending, failed with reason) but is never blocked. Drive is written before the device,
-  and photos before the `trip.json` that names them.
+  and photos before the `trip.json` that names them. A trip's photos move 4 at a time, and a run
+  that follows one cut short sends only those Drive lacks.
 - Each failure's status:
 
 | What happened | Status |
 |---|---|
-| No connection | Pending, or "Synced at" with nothing waiting |
-| Drive refuses the token | the token counts as run out: Tap to sync if something waits |
+| No connection, as the browser says | Pending, or "Synced at" with nothing waiting |
+| A request fails at the network while the browser says it is connected, three tries in a row | "Couldn't reach Google Drive", "Try again". The details name the error and the request |
+| Drive refuses the token | the token counts as run out: the trips changed on this device, if any wait |
+| Drive refuses a token granted under 5 minutes ago, twice | "Couldn't sync: Google Drive refused access", "Try again" |
 | A renewal is refused | "Sign-in expired", "Sign in again" |
 | No access to Drive | "Couldn't sync: Google didn't give access to Drive", "Sign in again" |
 | Drive is full | "Couldn't sync: Drive is full", "Manage storage", which opens Google's storage page |
@@ -241,7 +263,13 @@ sync, and in Drive. It is not gone at once.
   deleted for 30 days; Delete now says "It is removed for good from this device and your Google
   Drive. Your other devices remove it at their next sync. This cannot be undone." What matters
   is that the device has synced, not only that it is signed in. On a device that never has, they
-  speak of this device alone ([trips.md](trips.md), "Deleting a trip"). So does Delete now, on
+  speak of this device alone ([trips.md](trips.md), "Deleting a trip"). So do both for a trip
+  kept on this device ("Signing in"), except one another account's Drive has had, since what is
+  done to it is carried there at the next sign-in with that account. Delete trip then says "It
+  moves to Recently deleted on this device, and in <that email>'s Google Drive when you next sign
+  in with it, where you can restore it for 30 days.", and Delete now "It is removed for good from
+  this device, and from <that email>'s Google Drive when you next sign in with it. This cannot be
+  undone." Delete now speaks of this device alone too, on
   any device, for a trip that was never uploaded, since its removal never reaches Drive. Delete
   trip keeps the words above once the device has synced, since a listed trip is uploaded at the
   next sync.

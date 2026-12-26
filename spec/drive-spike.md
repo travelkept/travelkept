@@ -43,7 +43,7 @@ else.
 
 **Recommendation.** Use the token model with `login_hint` and `prompt: ''`, keep the token in
 memory only (never in storage), and renew it on a tap. Because the hourly renewal is routine and
-not a fault, show it as its own quiet state, such as "Tap to sync" on the dot, and keep
+not a fault, show it as its own quiet state, such as "Sync now" on the dot, and keep
 "Sign-in expired → Sign in again" for when Google refuses the renewal (access removed, password
 changed, account switched). Decided December 2026 as recommended
 ([features/sync.md](features/sync.md), "Signing in", "Sync status"). The

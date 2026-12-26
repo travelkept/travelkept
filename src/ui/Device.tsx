@@ -466,7 +466,8 @@ export function Device({ services, initialTrips, initialDeleted, checkForUpdate,
           urls={screen.urls}
           services={services}
           busy={work.has(id)}
-          synced={synced}
+          synced={synced && !account.keptHere(id)}
+          keptFrom={account?.keptFrom(id)}
           onHeld={(held) => { heldTrip.current = held ? id : undefined; }}
           onError={onError}
           track={(task) => trackTrip(id, task)}
@@ -487,7 +488,8 @@ export function Device({ services, initialTrips, initialDeleted, checkForUpdate,
         <RecentlyDeleted
           trips={deleted}
           store={store}
-          synced={(id) => account?.uploaded(id) ?? false}
+          synced={(id) => (account?.uploaded(id) ?? false) && !(account?.keptHere(id) ?? false)}
+          keptFrom={(id) => account?.keptFrom(id)}
           busyTrip={(id) => work.has(id)}
           onRestore={restoreTrip}
           onDeleteNow={removeTrip}
