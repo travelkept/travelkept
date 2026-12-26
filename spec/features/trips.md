@@ -132,7 +132,8 @@ more, it opens to the trip list.
   another trip. Importing one asks, showing both versions side by side (name, span of logs,
   photo count, log count):
   - **Replace**: after a confirm that the device's version is removed, the zip's version takes
-    its place, keeping the identifier.
+    its place, keeping the identifier. It counts as an edit of the device's version
+    ([trip-format.md](../trip-format.md), "Where the folders live"), so it holds after a sync.
   - **Keep both**: the zip is imported as a new trip, with a new identifier and its name followed
     by " (copy)", or " (copy 2)" and so on when that name is taken.
   - **Cancel**: nothing changes.

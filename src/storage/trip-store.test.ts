@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { tripSummary, type Log, type LogId, type Photo, type PhotoId, type TripContents, type TripId } from "../domain";
 import { photoBaseName } from "./photo-names";
 import { TripStore, fakeFolder, type Folder } from "./trip-store";
+import { unstamped } from "../../tests/unstamped";
 
 const tripId = "trip-1" as TripId;
 const photo: Photo = {
@@ -26,20 +27,20 @@ describe("TripStore", () => {
   it("keeps a trip as a folder with trip.json and its photos", async () => {
     const folder = fakeFolder();
     const store = new TripStore(folder);
-    await store.save({ contents, unknown: new Map() });
+    await store.save({ contents, unknown: new Map() }, undefined);
     await store.savePhoto(photo, new Blob(["jpeg"]));
 
     expect(await folder.list("")).toEqual(["trip-1"]);
     expect((await folder.list("trip-1")).sort()).toEqual(["photos", "trip.json"]);
     expect(await folder.list("trip-1/photos")).toEqual(["2026-10-22_13-21-19_3f9a1c2e04d7.jpg"]);
-    expect(await store.load(tripId)).toEqual({ ok: true, file: { contents, unknown: new Map() } });
+    expect(unstamped(await store.load(tripId))).toEqual({ ok: true, file: { contents, unknown: new Map() } });
     expect(await (await store.photo(photo))?.text()).toBe("jpeg");
   });
 
   it("refuses a trip whose file names another folder", async () => {
     const folder = fakeFolder();
     const store = new TripStore(folder);
-    await store.save({ contents, unknown: new Map() });
+    await store.save({ contents, unknown: new Map() }, undefined);
     const text = await (await folder.read("trip-1/trip.json"))?.text();
     await folder.write("copied/trip.json", new Blob([text ?? ""]));
     expect(await store.load("copied" as TripId)).toMatchObject({ ok: false, reason: "invalid", detail: expect.stringContaining("trip.id") as string });
@@ -58,14 +59,14 @@ describe("TripStore", () => {
     const store = new TripStore(fakeFolder());
     await store.create(contents.trip);
     expect(await store.tripIds()).toEqual([tripId]);
-    expect(await store.load(tripId)).toEqual({ ok: true, file: { contents: { trip: contents.trip, places: [], logs: [], photos: [] }, unknown: new Map() } });
+    expect(unstamped(await store.load(tripId))).toEqual({ ok: true, file: { contents: { trip: contents.trip, places: [], logs: [], photos: [] }, unknown: new Map() } });
   });
 
   it("refuses to create a trip over one already there", async () => {
     const store = new TripStore(fakeFolder());
-    await store.save({ contents, unknown: new Map() });
+    await store.save({ contents, unknown: new Map() }, undefined);
     await expect(store.create(contents.trip)).rejects.toThrow();
-    expect(await store.load(tripId)).toEqual({ ok: true, file: { contents, unknown: new Map() } });
+    expect(unstamped(await store.load(tripId))).toEqual({ ok: true, file: { contents, unknown: new Map() } });
   });
 
   // spec/trip-format.md, "Where the folders live": a folder without trip.json, or with an empty
@@ -103,8 +104,8 @@ describe("TripStore.list", () => {
 
   it("gives each trip's summary, as the domain sums a trip up", async () => {
     const store = new TripStore(fakeFolder());
-    await store.save({ contents, unknown: new Map() });
-    await store.save({ contents: other, unknown: new Map() });
+    await store.save({ contents, unknown: new Map() }, undefined);
+    await store.save({ contents: other, unknown: new Map() }, undefined);
 
     expect(byId(await store.list())).toEqual([
       { id: tripId, summary: tripSummary(contents) },
@@ -115,7 +116,7 @@ describe("TripStore.list", () => {
   it("passes over a folder without trip.json and one with an empty trip.json", async () => {
     const folder = fakeFolder();
     const store = new TripStore(folder);
-    await store.save({ contents, unknown: new Map() });
+    await store.save({ contents, unknown: new Map() }, undefined);
     await folder.write("left-over/photos/2026-10-22_13-21-19_3f9a1c2e04d7.jpg", new Blob(["half written"]));
     await folder.write("half-saved/trip.json", new Blob([]));
 
@@ -125,7 +126,7 @@ describe("TripStore.list", () => {
   it("lists a trip whose file is broken as an error naming the field, beside the trips that open", async () => {
     const folder = fakeFolder();
     const store = new TripStore(folder);
-    await store.save({ contents, unknown: new Map() });
+    await store.save({ contents, unknown: new Map() }, undefined);
     const text = await (await folder.read("trip-1/trip.json"))?.text();
     const json = JSON.parse(text ?? "{}") as { trip: { id: string }; logs: { placeId?: string }[] };
     json.trip.id = "broken";
@@ -144,7 +145,7 @@ describe("TripStore.list", () => {
   it("lists a trip saved by a newer version as such", async () => {
     const folder = fakeFolder();
     const store = new TripStore(folder);
-    await store.save({ contents, unknown: new Map() });
+    await store.save({ contents, unknown: new Map() }, undefined);
     const text = await (await folder.read("trip-1/trip.json"))?.text();
     await folder.write("trip-1/trip.json", new Blob([JSON.stringify({ ...(JSON.parse(text ?? "{}") as object), schemaVersion: 2 })]));
 
@@ -200,7 +201,7 @@ describe("TripStore.delete", () => {
   it("removes the trip's folder with its photos", async () => {
     const folder = fakeFolder();
     const store = new TripStore(folder);
-    await store.save({ contents, unknown: new Map() });
+    await store.save({ contents, unknown: new Map() }, undefined);
     await store.savePhoto(photo, new Blob(["jpeg"]));
 
     await store.delete(tripId);
@@ -214,9 +215,9 @@ describe("TripStore.delete", () => {
   it("leaves another trip holding the same photo as it was", async () => {
     const folder = fakeFolder();
     const store = new TripStore(folder);
-    await store.save({ contents, unknown: new Map() });
+    await store.save({ contents, unknown: new Map() }, undefined);
     await store.savePhoto(photo, new Blob(["jpeg"]));
-    await store.save({ contents: other, unknown: new Map() });
+    await store.save({ contents: other, unknown: new Map() }, undefined);
     await store.savePhoto(otherPhoto, new Blob(["jpeg"]));
     const before = Object.fromEntries(Object.entries(await filesOf(folder)).filter(([path]) => path.startsWith("trip-2/")));
 
@@ -229,7 +230,7 @@ describe("TripStore.delete", () => {
   it("removes trip.json before the rest of the folder", async () => {
     const { folder, ops } = recorded();
     const store = new TripStore(folder);
-    await store.save({ contents, unknown: new Map() });
+    await store.save({ contents, unknown: new Map() }, undefined);
     await store.savePhoto(photo, new Blob(["jpeg"]));
     ops.length = 0;
 
@@ -247,7 +248,7 @@ describe("TripStore.delete", () => {
   it("leaves no listed trip when removing the folder fails after trip.json", async () => {
     const { folder } = recorded("trip-1");
     const store = new TripStore(folder);
-    await store.save({ contents, unknown: new Map() });
+    await store.save({ contents, unknown: new Map() }, undefined);
     await store.savePhoto(photo, new Blob(["jpeg"]));
 
     await expect(store.delete(tripId)).rejects.toThrow("The folder could not be removed (test)");
@@ -279,7 +280,7 @@ describe("TripStore.correctNames", () => {
   /** The trip saved, with `files` (name in photos/ to text) written straight into its folder. */
   async function stored(files: Record<string, string>, folder: Folder = fakeFolder(), of: TripContents = contents): Promise<{ folder: Folder; store: TripStore }> {
     const store = new TripStore(folder);
-    await store.save({ contents: of, unknown: new Map() });
+    await store.save({ contents: of, unknown: new Map() }, undefined);
     for (const [name, text] of Object.entries(files)) await folder.write(photos(name), new Blob([text]));
     return { folder, store };
   }
@@ -464,7 +465,7 @@ describe("TripStore.saveWithPhotoTimes", () => {
 
   async function stored(folder: Folder = fakeFolder()): Promise<{ folder: Folder; store: TripStore }> {
     const store = new TripStore(folder);
-    await store.save({ contents: before, unknown: new Map() });
+    await store.save({ contents: before, unknown: new Map() }, undefined);
     await folder.write(photos(recordedTime), new Blob(["jpeg"]));
     await folder.write(photos(otherName), new Blob(["other"]));
     return { folder, store };
@@ -474,7 +475,7 @@ describe("TripStore.saveWithPhotoTimes", () => {
   it("saves the trip, renames each named photo's copy to its new time and rewrites its metadata", async () => {
     const { folder, store } = await stored();
 
-    await store.saveWithPhotoTimes({ contents: after, unknown: new Map() }, [photo.id], rewrite);
+    await store.saveWithPhotoTimes({ contents: after, unknown: new Map() }, [photo.id], rewrite, before);
 
     expect(await store.load(tripId)).toMatchObject({ ok: true, file: { contents: after } });
     expect(await photoFiles(folder)).toEqual({
@@ -497,7 +498,7 @@ describe("TripStore.saveWithPhotoTimes", () => {
     const { store } = await stored(watched);
     order.length = 0;
 
-    await store.saveWithPhotoTimes({ contents: after, unknown: new Map() }, [photo.id], rewrite);
+    await store.saveWithPhotoTimes({ contents: after, unknown: new Map() }, [photo.id], rewrite, before);
 
     expect(order[0]).toBe("write trip-1/trip.json");
     expect(order.length).toBeGreaterThan(1);
@@ -505,15 +506,15 @@ describe("TripStore.saveWithPhotoTimes", () => {
 
   it("leaves photos it is not given as they are", async () => {
     const { folder, store } = await stored();
-    await store.saveWithPhotoTimes({ contents: after, unknown: new Map() }, [], rewrite);
+    await store.saveWithPhotoTimes({ contents: after, unknown: new Map() }, [], rewrite, before);
     expect(await photoFiles(folder)).toEqual({ [photos(recordedTime)]: "jpeg", [photos(otherName)]: "other" });
   });
 
   it("does nothing for a named photo with no file", async () => {
     const folder = fakeFolder();
     const store = new TripStore(folder);
-    await store.save({ contents: before, unknown: new Map() });
-    await expect(store.saveWithPhotoTimes({ contents: after, unknown: new Map() }, [photo.id], rewrite)).resolves.toBeUndefined();
+    await store.save({ contents: before, unknown: new Map() }, undefined);
+    await expect(store.saveWithPhotoTimes({ contents: after, unknown: new Map() }, [photo.id], rewrite, before)).resolves.toBeDefined();
     expect(await photoFiles(folder)).toEqual({});
   });
 
@@ -529,11 +530,11 @@ describe("TripStore.saveWithPhotoTimes", () => {
     };
     const store = new TripStore(flaky);
     broken = false;
-    await store.save({ contents: before, unknown: new Map() });
+    await store.save({ contents: before, unknown: new Map() }, undefined);
     await inner.write(photos(recordedTime), new Blob(["jpeg"]));
     broken = true;
 
-    await store.saveWithPhotoTimes({ contents: after, unknown: new Map() }, [photo.id], rewrite).catch(() => undefined);
+    await store.saveWithPhotoTimes({ contents: after, unknown: new Map() }, [photo.id], rewrite, before).catch(() => undefined);
 
     expect(await store.load(tripId)).toMatchObject({ ok: true, file: { contents: after } });
     // Found by its hash under the old name meanwhile.
@@ -561,7 +562,7 @@ describe("TripStore.saveRemovingPhotos", () => {
 
   async function stored(folder: Folder = fakeFolder()): Promise<{ folder: Folder; store: TripStore }> {
     const store = new TripStore(folder);
-    await store.save({ contents: before, unknown: new Map() });
+    await store.save({ contents: before, unknown: new Map() }, undefined);
     await store.savePhoto(photo, new Blob(["gone"]));
     await store.savePhoto(keptPhoto, new Blob(["kept"]));
     return { folder, store };
@@ -570,9 +571,9 @@ describe("TripStore.saveRemovingPhotos", () => {
   it("saves the trip without the photos and removes their files, leaving the others", async () => {
     const { folder, store } = await stored();
 
-    await store.saveRemovingPhotos({ contents: after, unknown: new Map() }, [photo]);
+    await store.saveRemovingPhotos({ contents: after, unknown: new Map() }, [photo], before);
 
-    expect(await store.load(tripId)).toEqual({ ok: true, file: { contents: after, unknown: new Map() } });
+    expect(unstamped(await store.load(tripId))).toEqual({ ok: true, file: { contents: after, unknown: new Map() } });
     expect(await photoFiles(folder)).toEqual({ [photos(keptName)]: "kept" });
     expect(await store.photo(photo)).toBeUndefined();
     expect(await (await store.photo(keptPhoto))?.text()).toBe("kept");
@@ -583,7 +584,7 @@ describe("TripStore.saveRemovingPhotos", () => {
     const { store } = await stored(folder);
     ops.length = 0;
 
-    await store.saveRemovingPhotos({ contents: after, unknown: new Map() }, [photo]);
+    await store.saveRemovingPhotos({ contents: after, unknown: new Map() }, [photo], before);
 
     const firstRemove = ops.findIndex((op) => op.startsWith("remove ") || op.startsWith("rename "));
     expect(ops.indexOf("write trip-1/trip.json")).toBeGreaterThanOrEqual(0);
@@ -595,11 +596,11 @@ describe("TripStore.saveRemovingPhotos", () => {
   it("removes a photo's file found by its hash under a stale name", async () => {
     const folder = fakeFolder();
     const store = new TripStore(folder);
-    await store.save({ contents: before, unknown: new Map() });
+    await store.save({ contents: before, unknown: new Map() }, undefined);
     await folder.write(photos("2026-10-22_09-00-00_3f9a1c2e04d7.jpg"), new Blob(["stale"]));
     await store.savePhoto(keptPhoto, new Blob(["kept"]));
 
-    await store.saveRemovingPhotos({ contents: after, unknown: new Map() }, [photo]);
+    await store.saveRemovingPhotos({ contents: after, unknown: new Map() }, [photo], before);
 
     expect(await photoFiles(folder)).toEqual({ [photos(keptName)]: "kept" });
   });
@@ -610,7 +611,7 @@ describe("TripStore.saveRemovingPhotos", () => {
     const again: Photo = { ...photo, id: "photo-3" as PhotoId };
     const withAgain: TripContents = { ...after, photos: [keptPhoto, again] };
 
-    await store.saveRemovingPhotos({ contents: withAgain, unknown: new Map() }, [photo]);
+    await store.saveRemovingPhotos({ contents: withAgain, unknown: new Map() }, [photo], before);
 
     expect(await photoFiles(folder)).toEqual({ [photos(goneName)]: "gone", [photos(keptName)]: "kept" });
     expect(await (await store.photo(again))?.text()).toBe("gone");
@@ -619,10 +620,10 @@ describe("TripStore.saveRemovingPhotos", () => {
   it("does nothing more for a removed photo with no file", async () => {
     const folder = fakeFolder();
     const store = new TripStore(folder);
-    await store.save({ contents: before, unknown: new Map() });
+    await store.save({ contents: before, unknown: new Map() }, undefined);
     await store.savePhoto(keptPhoto, new Blob(["kept"]));
 
-    await expect(store.saveRemovingPhotos({ contents: after, unknown: new Map() }, [photo])).resolves.toBeUndefined();
+    await expect(store.saveRemovingPhotos({ contents: after, unknown: new Map() }, [photo], before)).resolves.toBeDefined();
     expect(await store.load(tripId)).toMatchObject({ ok: true, file: { contents: after } });
     expect(await photoFiles(folder)).toEqual({ [photos(keptName)]: "kept" });
   });
@@ -631,7 +632,7 @@ describe("TripStore.saveRemovingPhotos", () => {
     const { folder, store } = await stored();
     const renamed: TripContents = { ...before, trip: { ...before.trip, name: "Japan again" } };
 
-    await store.saveRemovingPhotos({ contents: renamed, unknown: new Map() }, []);
+    await store.saveRemovingPhotos({ contents: renamed, unknown: new Map() }, [], before);
 
     expect(await store.load(tripId)).toMatchObject({ ok: true, file: { contents: renamed } });
     expect(await photoFiles(folder)).toEqual({ [photos(goneName)]: "gone", [photos(keptName)]: "kept" });
@@ -649,9 +650,9 @@ describe("TripStore.saveRemovingPhotos", () => {
     };
     const store = new TripStore(broken);
 
-    await expect(store.saveRemovingPhotos({ contents: after, unknown: new Map() }, [photo])).resolves.toBeUndefined();
+    await expect(store.saveRemovingPhotos({ contents: after, unknown: new Map() }, [photo], before)).resolves.toBeDefined();
 
-    expect(await store.load(tripId)).toEqual({ ok: true, file: { contents: after, unknown: new Map() } });
+    expect(unstamped(await store.load(tripId))).toEqual({ ok: true, file: { contents: after, unknown: new Map() } });
     expect(await (await store.photo(keptPhoto))?.text()).toBe("kept");
   });
 
@@ -668,9 +669,9 @@ describe("TripStore.saveRemovingPhotos", () => {
     };
     const store = new TripStore(full);
 
-    await expect(store.saveRemovingPhotos({ contents: after, unknown: new Map() }, [photo])).rejects.toThrow("The disk is full (test)");
+    await expect(store.saveRemovingPhotos({ contents: after, unknown: new Map() }, [photo], before)).rejects.toThrow("The disk is full (test)");
 
-    expect(await store.load(tripId)).toEqual({ ok: true, file: { contents: before, unknown: new Map() } });
+    expect(unstamped(await store.load(tripId))).toEqual({ ok: true, file: { contents: before, unknown: new Map() } });
     expect(await photoFiles(inner)).toEqual({ [photos(goneName)]: "gone", [photos(keptName)]: "kept" });
   });
 });
@@ -684,7 +685,7 @@ describe("TripStore.rename", () => {
   async function withUnknownFields(): Promise<{ folder: Folder; ops: string[]; store: TripStore; json: Record<string, unknown> }> {
     const { folder, ops } = recorded();
     const store = new TripStore(folder);
-    await store.save({ contents, unknown: new Map() });
+    await store.save({ contents, unknown: new Map() }, undefined);
     const json = JSON.parse((await (await folder.read("trip-1/trip.json"))?.text()) ?? "{}") as Record<string, unknown> & { trip: Record<string, unknown>; logs: Record<string, unknown>[] };
     json.sharedWith = ["someone"];
     json.trip.colour = "teal";
@@ -705,13 +706,13 @@ describe("TripStore.rename", () => {
     const { folder, store, json } = await withUnknownFields();
     await store.rename(tripId, "Kyoto in autumn");
     const after = JSON.parse((await (await folder.read("trip-1/trip.json"))?.text()) ?? "{}") as unknown;
-    expect(after).toEqual({ ...json, trip: { ...(json.trip as object), name: "Kyoto in autumn" } });
+    expect(unstamped(after)).toEqual(unstamped({ ...json, trip: { ...(json.trip as object), name: "Kyoto in autumn" } }));
   });
 
   it("leaves the trip's photos as they are", async () => {
     const { folder, ops } = recorded();
     const store = new TripStore(folder);
-    await store.save({ contents, unknown: new Map() });
+    await store.save({ contents, unknown: new Map() }, undefined);
     await store.savePhoto(photo, new Blob(["jpeg"]));
     const before = await filesOf(folder, "trip-1/photos");
     ops.length = 0;
@@ -739,7 +740,7 @@ describe("TripStore.rename", () => {
   it("refuses a trip saved by a newer version, leaving the file as it was", async () => {
     const { folder, ops } = recorded();
     const store = new TripStore(folder);
-    await store.save({ contents, unknown: new Map() });
+    await store.save({ contents, unknown: new Map() }, undefined);
     const text = JSON.stringify({ ...(JSON.parse((await (await folder.read("trip-1/trip.json"))?.text()) ?? "{}") as object), schemaVersion: 2 });
     await folder.write("trip-1/trip.json", new Blob([text]));
     ops.length = 0;

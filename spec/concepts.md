@@ -143,5 +143,5 @@ Times are the backbone of the timeline, and the messiest input the app receives.
   removes photos in a log's edit form and saves ([timeline.md](features/timeline.md), "Deleting
   logs", "Editing a log"), or when an import or a clock correction leaves a log an import made
   with no photos ([photo-import.md](features/photo-import.md), "Later imports fill in, never undo").
-  A deleted photo is not remembered by imports: importing it again adds it as new. Deletion
-  records for sync are open ([open-questions.md](open-questions.md), "More of merging logs").
+  A deleted photo is not remembered by imports: importing it again adds it as new. The trip
+  records what was deleted only for sync ([sync.md](features/sync.md), "Conflicts").

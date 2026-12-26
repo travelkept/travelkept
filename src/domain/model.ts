@@ -12,8 +12,25 @@ export type LogId = Id<"Log">;
 export type PhotoId = Id<"Photo">;
 export type GroupId = Id<"Group">;
 
+declare const stamped: unique symbol;
+/**
+ * When an item was last changed, in milliseconds since the Unix epoch: what sync compares to keep
+ * the last edit (spec/features/sync.md, "Conflicts"). Branded so no other time passes for one.
+ */
+export type ChangeTime = number & { readonly [stamped]: true };
+export const changeTime = (ms: number): ChangeTime => ms as ChangeTime;
+
+/** A record that an item was deleted and when, so that sync deletes it on the other devices too. */
+export interface Removal {
+  kind: "place" | "log" | "photo" | "group";
+  id: string;
+  at: ChangeTime;
+}
+
 /** One journey and the workspace that holds it. */
 export interface Trip {
+  /** Absent in files from before change times, which reads as never changed. */
+  changedAt?: ChangeTime;
   id: TripId;
   name: string;
   /** Fills in the zone of a time that carries none (spec/concepts.md, "Time"). */
@@ -42,6 +59,8 @@ export type PlaceSource = "search" | "manual" | "inferred";
 
 /** A named point on the map. It has no time of its own. */
 export interface Place {
+  /** Absent in files from before change times, which reads as never changed. */
+  changedAt?: ChangeTime;
   id: PlaceId;
   tripId: TripId;
   lat: number;
@@ -87,6 +106,8 @@ export interface PoiCandidate {
 
 /** One moment of a trip. It always has a time; that is what the timeline depends on. */
 export interface Log {
+  /** Absent in files from before change times, which reads as never changed. */
+  changedAt?: ChangeTime;
   id: LogId;
   tripId: TripId;
   time: LocalTime;
@@ -128,6 +149,8 @@ export type TodoReason = "no-place" | "time-from-file" | "other";
 
 /** An image attached to a log. Time and coordinates are what its metadata said at import. */
 export interface Photo {
+  /** Absent in files from before change times, which reads as never changed. */
+  changedAt?: ChangeTime;
   id: PhotoId;
   tripId: TripId;
   logId: LogId;
@@ -154,6 +177,8 @@ export interface TripContents {
   photos: Photo[];
   /** The groups of logs; absent, or undefined, when there are none. */
   groups?: Group[] | undefined;
+  /** What was deleted from the trip; absent when nothing was. */
+  removed?: Removal[];
 }
 
 /**
@@ -161,6 +186,8 @@ export interface TripContents {
  * no point: its logs keep their own places.
  */
 export interface Group {
+  /** Absent in files from before change times, which reads as never changed. */
+  changedAt?: ChangeTime;
   id: GroupId;
   tripId: TripId;
   name: string;

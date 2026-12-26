@@ -2,11 +2,11 @@
  * Trips kept as folders (spec/trip-format.md): `<trip id>/trip.json` and `<trip id>/photos/`.
  * The store works on any `Folder`, so the device, a test and later Drive share one layout.
  */
-import { copyName, renameTrip, tripSummary, type KeptHistory, type Photo, type PhotoId, type Trip, type TripContents, type TripId, type TripSummary } from "../domain";
+import { copyName, renameTrip, stampChanges, tripSummary, type KeptHistory, type Photo, type PhotoId, type Trip, type TripContents, type TripId, type TripSummary } from "../domain";
 import type { Folder } from "./folder";
 import { findPhotoFile, findPhotoFiles, photoBaseName } from "./photo-names";
 import { exportArchive, readArchive, writeNewTrip, writeOverTrip, type CheckedArchive, type Refusal } from "./trip-archive";
-import { isId, readKeptHistory, readTripIn, writeTripFile, type ReadResult, type TripFile } from "./trip-file";
+import { isId, readKeptHistory, readTripFile, readTripIn, writeTripFile, type ReadResult, type TripFile } from "./trip-file";
 
 export type { Folder } from "./folder";
 
@@ -37,7 +37,15 @@ const keptPath = (id: TripId) => `.history/${id}.json`;
 const REWRITE_AT_ONCE = 8;
 
 export class TripStore {
-  constructor(private readonly folder: Folder) {}
+  /** The clock change times are read from (spec/features/sync.md, "Conflicts"). */
+  private readonly now: () => number;
+
+  constructor(
+    private readonly folder: Folder,
+    { now = Date.now }: { now?: () => number } = {},
+  ) {
+    this.now = now;
+  }
 
   async tripIds(): Promise<TripId[]> {
     return (await this.folder.list("")).filter(isId) as TripId[];
@@ -115,14 +123,22 @@ export class TripStore {
   }
 
   /** Saves a new trip, empty (spec/features/trips.md). Refuses a folder already there, so no trip is overwritten. */
-  async create(trip: Trip): Promise<void> {
+  async create(trip: Trip): Promise<TripContents> {
     if ((await this.folder.list("")).includes(trip.id)) throw new Error(`a trip folder "${trip.id}" already exists`);
-    await this.save({ contents: { trip, places: [], logs: [], photos: [] }, unknown: new Map() });
+    return this.save({ contents: { trip, places: [], logs: [], photos: [] }, unknown: new Map() }, undefined);
   }
 
-  async save(file: TripFile): Promise<void> {
-    const text = writeTripFile(file);
-    await this.folder.write(`${file.contents.trip.id}/trip.json`, new Blob([text], { type: "application/json" }));
+  /**
+   * Writes trip.json with what changed since `base` stamped, and gives the contents as written,
+   * which are the base of the next edit. `base` is the version this edit started from, not what is
+   * on disk, so two saves from one version never read each other's additions as deletions; it is
+   * undefined only for a trip with no earlier version.
+   */
+  async save(file: TripFile, base: TripContents | undefined): Promise<TripContents> {
+    const contents = stampChanges(base, file.contents, this.now());
+    const text = writeTripFile({ ...file, contents });
+    await this.folder.write(`${contents.trip.id}/trip.json`, new Blob([text], { type: "application/json" }));
+    return contents;
   }
 
   /**
@@ -131,9 +147,9 @@ export class TripStore {
    * are ignored. A file is kept when a photo in the saved trip has the same hash, as one imported
    * again meanwhile does; a removal that fails is left, not reported.
    */
-  async saveRemovingPhotos(file: TripFile, photos: Photo[]): Promise<void> {
-    await this.save(file);
-    if (photos.length === 0) return;
+  async saveRemovingPhotos(file: TripFile, photos: Photo[], base: TripContents | undefined): Promise<TripContents> {
+    const contents = await this.save(file, base);
+    if (photos.length === 0) return contents;
     const dir = `${file.contents.trip.id}/photos`;
     const kept = new Set(file.contents.photos.map((p) => p.contentHash));
     const names = await this.folder.list(dir).catch((): string[] => []);
@@ -141,6 +157,7 @@ export class TripStore {
       if (kept.has(photo.contentHash)) continue;
       for (const name of findPhotoFiles(names, photo)) await this.folder.remove(`${dir}/${name}`).catch(() => undefined);
     }
+    return contents;
   }
 
   /**
@@ -152,7 +169,7 @@ export class TripStore {
     const result = await this.load(id);
     if (!result) throw new Error(`this device does not hold the trip "${id}"`);
     if (!result.ok) throw new Error(`the trip "${id}" cannot be read (${result.detail})`);
-    await this.save({ ...result.file, contents: renameTrip(result.file.contents, name) });
+    await this.save({ ...result.file, contents: renameTrip(result.file.contents, name) }, result.file.contents);
   }
 
   /** Stores a photo's reduced copy under its name. The photo's record goes in with the next save. */
@@ -200,8 +217,8 @@ export class TripStore {
    * (spec/features/photo-import.md, "Correcting a camera's clock", "The photos' files").
    * trip.json goes first, so a correction cut short leaves names `correctNames` fixes on the next open.
    */
-  async saveWithPhotoTimes(file: TripFile, photoIds: PhotoId[], rewrite: (copy: Blob, photo: Photo) => Promise<Blob>): Promise<void> {
-    await this.save(file);
+  async saveWithPhotoTimes(file: TripFile, photoIds: PhotoId[], rewrite: (copy: Blob, photo: Photo) => Promise<Blob>, base: TripContents | undefined): Promise<TripContents> {
+    const contents = await this.save(file, base);
     // TODO: when Drive keeps originals, rewrite and rename `originals/` the same way, keeping each
     // file's own extension (spec/trip-format.md, "Layout"); the device never holds them.
     const dir = `${file.contents.trip.id}/photos`;
@@ -229,10 +246,11 @@ export class TripStore {
         // Left for the next open, as above.
       }
     };
-    const named = file.contents.photos.filter((p) => wanted.has(p.id));
+    const named = contents.photos.filter((p) => wanted.has(p.id));
     // A few at once: each copy is held in memory while it is rewritten.
     for (let i = 0; i < named.length; i += REWRITE_AT_ONCE) await Promise.all(named.slice(i, i + REWRITE_AT_ONCE).map(rewriteOne));
     await Promise.all(stale.map((name) => this.folder.remove(`${dir}/${name}`).catch(() => undefined)));
+    return contents;
   }
 
   /** The trip's folder as one zip (spec/trip-format.md, "Where the folders live"). */
@@ -271,7 +289,7 @@ export class TripStore {
       case "replace":
         // The app never rewrites a file it cannot read (spec/trip-format.md, "Changing the format").
         if (held && !held.ok && held.reason === "newer-version") throw new Error(`the trip "${id}" on this device was saved by a newer version of the app (${held.detail})`);
-        await writeOverTrip(this.folder, archive);
+        await writeOverTrip(this.folder, archive, this.replacement(archive, held?.ok ? held.file.contents : undefined));
         return id;
       case "copy": {
         if (newId === undefined) throw new Error("a copy needs a new trip id");
@@ -280,6 +298,18 @@ export class TripStore {
         return newId;
       }
     }
+  }
+
+  /**
+   * The archive's trip.json stamped as an edit of the device's version, so that the user's
+   * "Replace" still holds after a sync (spec/trip-format.md, "Replacing"). With no version that can
+   * be read, everything in it is new.
+   */
+  private replacement(archive: CheckedArchive, device: TripContents | undefined): Blob {
+    const read = readTripFile(new TextDecoder().decode(archive.json));
+    if (!read.ok) throw new Error(`the archive's trip.json no longer reads (${read.detail})`);
+    const contents = stampChanges(device, read.file.contents, this.now());
+    return new Blob([writeTripFile({ ...read.file, contents })], { type: "application/json" });
   }
 
   private async held(id: TripId): Promise<Held> {

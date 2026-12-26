@@ -110,10 +110,10 @@ export async function writeNewTrip(folder: Folder, id: TripId, archive: CheckedA
  * files the new record does not name. Nothing written is undone on a failure: a same name is the
  * same picture, so until trip.json is written the old trip is whole, and after it the new one is.
  */
-export async function writeOverTrip(folder: Folder, archive: CheckedArchive): Promise<void> {
+export async function writeOverTrip(folder: Folder, archive: CheckedArchive, json: Blob): Promise<void> {
   const id = archive.contents.trip.id;
   for (const [name, data] of archive.photos) await folder.write(`${id}/photos/${name}`, new Blob([data]));
-  await folder.write(`${id}/trip.json`, new Blob([archive.json], { type: "application/json" }));
+  await folder.write(`${id}/trip.json`, json);
   // NOTE: the new trip is whole once trip.json is written, and photo files no record names are
   // ignored, so a file that cannot be removed is left rather than reported as a failed import.
   for (const name of await folder.list(`${id}/photos`)) {

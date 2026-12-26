@@ -40,9 +40,8 @@ One folder per trip:
   files no record names, which are ignored, as an interrupted replace leaves them ("Where the
   folders live"), and never exported. Only files whose hash no photo in the saved `trip.json`
   has are removed, so a photo imported again meanwhile keeps its file; the delete is work running
-  on the trip until its files are removed. Nothing in the folder records that a photo was deleted;
-  deletion records for sync are open ([open-questions.md](open-questions.md), "More of merging
-  logs").
+  on the trip until its files are removed. That same save records the deleted items in `removed`
+  ("trip.json"), so sync deletes them on the other devices; imports do not read the records.
 - **The reduced copy carries its own metadata.** It is JPEG, the format every browser and image
   viewer opens, with the photo's time, zone offset and coordinates written into it as the photo's
   own metadata. A photo copied out of the folder, or a folder without its `trip.json`, still says
@@ -75,6 +74,8 @@ Plain JSON, indented, readable in a text editor. One object:
 | `logs` | Each log: identifier, time, creation time, place identifier if any, the place to find if it has no place (`toFind`: its name, and its area if any; a log with both a place and a place to find, as an older app can write by giving it a place, is read as having the place only, and an empty name as no place to find), its own title if any, description if any, why it is on the to-do list, if the import left it there, and what the user set by hand: its time, its place (set or confirmed), its photos (moved in or out), each written only when true |
 | `groups` | Each group of logs ([concepts.md](concepts.md), "Group"): identifier, name, and its stops as the user last set them (`logs`: log identifiers, in time order when written). Absent when the trip has none |
 | `photos` | Each photo: identifier, content hash, log identifier, time (with the clock correction of its camera applied), where the time came from, the camera that took it if its metadata named one, coordinates as read (`present` with values, `absent`, `stripped`), and how its place was estimated, if it was (`neighbours`, `history` for location history, or `set-time` for a log placed from the time the user set, [photo-import.md](features/photo-import.md), "A time the user sets on a log with no place") |
+| `changedAt` | On `trip` and on each place, log, group and photo: when it was last changed, an instant ([sync.md](features/sync.md), "Conflicts"). Absent in older files, which reads as never changed |
+| `removed` | What was deleted from the trip, for sync: each record's `kind` (`place`, `log`, `photo`, `group`), `id` and `at`, the instant. A record of a kind the app does not know is kept as it is. Absent when nothing was |
 
 The fields follow [concepts.md](concepts.md); the code's types are the precise definition.
 
@@ -170,7 +171,10 @@ The fields follow [concepts.md](concepts.md); the code's types are the precise d
     `trip.json` in one write, then it removes the photo files the new record does not name. A
     stop before `trip.json` leaves the old trip whole; a stop after leaves the new one whole.
     Either may leave photo files no record names, which are ignored. A same name means the same
-    time and hash, so the same picture.
+    time and hash, so the same picture. The new `trip.json` is stamped as an edit of the device's
+    version ("trip.json", `changedAt`): what differs is changed now and what the archive lacks is
+    recorded in `removed`, so the replace still holds after a sync. Where the device's version
+    cannot be read, everything is changed now. A new trip and a kept copy keep the archive's times.
   - **Keeping both** writes the archive's trip under a new identifier and folder: only `trip.id`
     and the name change; everything else, unknown fields and photo files included, is kept.
   - **Deleting** a trip removes its kept location history first, then its `trip.json`, then its

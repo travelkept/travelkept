@@ -95,7 +95,8 @@ When an item is settled, remove it from here and record the outcome in that spec
   place on its own (the user's decision, December 2026): on a trip to Kyoto and Nara the one
   candidate within 30 m was often the wrong thing, a hotel next to a breakfast place, a monument
   near a deer. To turn naming back on, set `NAMING_RULE` in `src/domain/place-names.ts` to
-  `"name-one-close"`. Places also share one place when a visit has any photo within 100 m of it,
+  `"name-one-close"`, and first keep a name the app gives from counting as an edit for sync
+  ([sync.md](features/sync.md), "Conflicts"). Places also share one place when a visit has any photo within 100 m of it,
   at any time of the trip ("Close enough"), so one name, the app's or the user's, can show on
   logs at different spots.
 - [ ] **Writing files in Safari.** Device storage writes through a writable file stream on the main
@@ -199,7 +200,22 @@ When an item is settled, remove it from here and record the outcome in that spec
   ([platform.md](platform.md), "Installing").
 
 - [ ] **Merging two versions of a trip.** Importing a trip the device holds offers replace or keep
-  both. Merging the two item by item belongs with sync's rules ([sync.md](features/sync.md)).
+  both ([trip-format.md](trip-format.md), "Where the folders live"). Whether to also offer merging
+  the two item by item, by sync's rules ([sync.md](features/sync.md), "Conflicts").
+- [ ] **The same photos imported on two devices into one synced trip.** A merge keeps one record of
+  each photo, in one import's log, so the other import's log stays with no photos and its place is
+  doubled.
+- [ ] **A log a merge leaves with no photos.** Two devices each move or remove one of a log's two
+  photos; the merge leaves the log with none, keeping the time and to-do list the winning copy
+  had ([sync.md](features/sync.md), "Conflicts"), so it can stay on the list for "time may be
+  wrong" with no photo behind it. Whether a merge treats it as an edit leaving it empty does
+  ([timeline.md](features/timeline.md), "Editing a log"), or removes it as an import's empty log.
+- [ ] **Copies made before change times.** A trip taken to another device by export before items
+  carried change times has nothing to tell the copies apart at their first sync: differences are
+  picked arbitrarily, and what was deleted on one comes back.
+- [ ] **Deleting originals with a trip.** Whether deleting a trip also removes its originals from
+  Drive is undecided; nothing deletes originals yet. "Originals included" and the confirm's
+  "including originals" in [sync.md](features/sync.md), "Deleting a trip", wait for this.
 - [ ] **A deleted trip meeting its own copy.** Decided December 2026: deleting a trip deletes it
   everywhere after 30 days in Recently deleted, and a deletion record keeps it from coming back
   through sync ([sync.md](features/sync.md), "Deleting a trip"). Still open: importing an archive
@@ -226,16 +242,12 @@ When an item is settled, remove it from here and record the outcome in that spec
 - [ ] **More of merging logs.** Decided December 2026: only logs one after another, each with
   photos and at least one with a place, are merged, after a confirmation, at one place the user
   chooses when they were at more than one, at a time the user chooses among the chosen logs' times and the first photo's; a log without a place joins at that place
-  ([timeline.md](features/timeline.md), "Merging logs"). Still open: merging a log written by hand
-  or one with a place to find into another; an undo for a merge, beyond moving its photos back; and sync: the
-  merged-away logs are deleted, so an edit made to one on another device after the merge brings it
-  back without photos ([sync.md](features/sync.md), "Conflicts"); and a merge at different places removes the places it
-  empties, so a log another device moved to one of them meanwhile would point at a removed place.
-  Also open: an import after such a merge can make a new place again where the removed one was,
+  ([timeline.md](features/timeline.md), "Merging logs"). What a merge or a delete on one device
+  does to edits made on another is settled ([sync.md](features/sync.md), "Conflicts"). Still open:
+  merging a log written by hand or one with a place to find into another, and an undo for a merge,
+  beyond moving its photos back. Also open: an import after such a merge can make a new place again where the removed one was,
   as photos join a place only within 100 m of its point ([photo-import.md](features/photo-import.md),
-  "Placing photos"). Deleting logs and photos (timeline.md, "Deleting logs") has the same sync
-  question: an edit made on another device after the delete would bring a log back, and nothing
-  undoes a delete.
+  "Placing photos").
 - [ ] **Correcting a place to find.** A place to find's name and area cannot be corrected, nor
   the place to find dropped, short of giving its log a place; a wrong one stays on the to-do list
   ([map.md](features/map.md), "Places without a point"). Whether the edit form offers both.
@@ -382,7 +394,8 @@ When an item is settled, remove it from here and record the outcome in that spec
 - [ ] **A clock correction under sync.** A photo's stored time has its camera's correction applied,
   and the correction is stored once for the trip ([trip-format.md](trip-format.md), "trip.json").
   A merge pairing one device's photos with another's correction could shift photos twice or not
-  at all. Decide when sync is built, perhaps by recording on each photo the correction applied.
+  at all. Decide before sync is turned on, perhaps by recording on each photo the correction
+  applied.
 - [ ] **The camera of photos imported earlier.** Photos imported before the app read the camera
   have none, and importing them again changes nothing, as for any duplicate
   ([photo-import.md](features/photo-import.md), "Duplicates"). Filling in the camera of a
@@ -422,11 +435,6 @@ When an item is settled, remove it from here and record the outcome in that spec
   photo's time still counts as from the file, so it never vouches, never chains and keeps an
   undated file name ([photo-import.md](features/photo-import.md), "Dealing with the to-do list").
   Decide whether a confirmed time should count as the photo's own, once file renames exist.
-- [ ] **A log's derived time under sync.** A log's time follows its earliest photo unless the user
-  set it, but it is stored on the log, while photos and logs win separately in a merge
-  ([sync.md](features/sync.md), "Conflicts"). A merge could pair one device's photo moves with the
-  other's log, leaving a time that no longer follows its photos. Decide, when sync is built,
-  whether a merge recomputes the time of every log the user did not time.
 - [ ] **How near "near in time" is for placing by neighbours.** One hour between the two
   neighbours is a guess
   ([photo-import.md](features/photo-import.md), "Placing photos"). Tune it on a real trip.

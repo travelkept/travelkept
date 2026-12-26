@@ -3,7 +3,9 @@ export { addedPhotoFate, confirmEstimates, confirmTime, editLog, logsAtPlace, pl
 export { renameTrip } from "./rename-trip";
 export { insideLoop, lassoRun, loopIsTooSmall, runTap } from "./lasso";
 export { classifyCoords, type PhotoCoords } from "./photo-coords";
-export type { CameraClock, EstimateKind, Log, LogId, Photo, PhotoId, Place, PlaceId, PlaceSource, PlaceToFind, Group, GroupId, PoiCandidate, TodoReason, Trip, TripId } from "./model";
+export { changeTime } from "./model";
+export { canonicalText, compareVersions, mergeTrip, stampChanges } from "./sync";
+export type { ChangeTime, Removal, CameraClock, EstimateKind, Log, LogId, Photo, PhotoId, Place, PlaceId, PlaceSource, PlaceToFind, Group, GroupId, PoiCandidate, TodoReason, Trip, TripId } from "./model";
 export { instantFromWallClock, localDate, parseExifDateTime, parseExifOffset, wallClockAt, type LocalDate, type LocalTime, type Zone, type ZoneSource } from "./time";
 export { cardTimeRange, timeline, type Day, type Entry } from "./timeline";
 export { copyName, orderTrips, tripSummary, type TripSummary } from "./trip-summary";

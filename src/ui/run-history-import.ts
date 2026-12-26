@@ -46,8 +46,8 @@ export async function runHistoryImport(file: File, deps: HistoryDeps): Promise<H
     const unknown = deps.unknown ?? new Map<string, never>();
     // Saved owed a lookup first, so they stay owed if their names are never saved.
     const marked = markOwed(contents, placement.contents);
-    await store.save({ contents: marked, unknown });
-    ({ contents: saved, naming } = await nameAndSave(contents, marked, { ...deps, store }, unknown));
+    const first = await store.save({ contents: marked, unknown }, contents);
+    ({ contents: saved, naming } = await nameAndSave(contents, first, { ...deps, store }, unknown));
   }
   // Last, after the trip and its names, so a failure to keep costs nothing that was placed.
   return { summary, span, naming, contents: saved, ...(await keep(saved, history, deps)) };
