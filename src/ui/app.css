@@ -399,6 +399,10 @@ button.todo-photos { padding: 0; border: 0; background: none; cursor: pointer; }
 .not-imported .error-actions { margin-top: 6px; }
 .not-imported .error-actions button { min-height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); cursor: pointer; }
 .summary-actions { display: flex; gap: 10px; }
+/* A way out that answers nothing, so it is drawn as text, under the answers where a row cannot
+   hold all three. */
+.summary-actions:has(.quiet) { flex-wrap: wrap; }
+.summary-actions .quiet { order: 1; flex: 1 0 100%; min-height: 44px; padding: 0 6px; border: 0; background: transparent; color: var(--muted); cursor: pointer; }
 .summary-history { align-self: flex-start; }
 .primary { flex: 1; min-height: 48px; padding: 0 20px; border: 0; border-radius: 24px; background: var(--current); color: #fff; font-weight: 600; cursor: pointer; }
 .secondary { min-height: 48px; padding: 0 20px; border: 1px solid var(--line); border-radius: 24px; background: var(--surface); cursor: pointer; }
@@ -435,6 +439,7 @@ button.todo-photos { padding: 0; border: 0; background: none; cursor: pointer; }
   .summary .sheet-handle { display: none; }
   .summary-actions { justify-content: flex-end; }
   .summary-actions .primary { flex: none; order: 1; }
+  .summary-actions .quiet { order: 0; flex: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -476,6 +481,11 @@ button.todo-photos { padding: 0; border: 0; background: none; cursor: pointer; }
 .bin-row { align-self: flex-start; min-height: 44px; padding: 0 4px; border: 0; background: transparent; color: var(--muted); font-size: 14px; cursor: pointer; }
 .bin-row:hover { text-decoration: underline; }
 .new-trip-form .bin-row { align-self: center; margin-top: 8px; }
+.new-trip-form .sign-in-link { color: var(--current); }
+/* Where the trip list has it, at the top right of its column, not above the centred form. The form
+   starts below it on a screen too short to centre in. */
+.new-trip:has(.new-trip-account) { position: relative; padding-top: 76px; }
+.new-trip-account { position: absolute; top: 16px; left: 0; right: 0; display: flex; justify-content: flex-end; max-width: 640px; margin: 0 auto; padding: 0 16px; box-sizing: border-box; }
 .bin-heading { font-size: 26px; }
 /* An entry's buttons go under its text where the row is too narrow for both. */
 .trip-row.binned { flex-wrap: wrap; align-items: center; gap: 14px; padding: 10px; }
@@ -499,20 +509,24 @@ button.todo-photos { padding: 0; border: 0; background: none; cursor: pointer; }
 .account-button { position: relative; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: var(--surface); font-size: 17px; font-weight: 600; cursor: pointer; }
 .account-button svg { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; }
 .account-dot { position: absolute; right: -1px; bottom: -1px; width: 12px; height: 12px; box-sizing: border-box; border: 2px solid var(--surface); border-radius: 50%; }
-.account-dot[data-status="signed-in"] { background: #9ca3af; }
-.account-dot[data-status="tap-to-sync"] { background: #f59e0b; }
-.account-dot[data-status="sign-in-expired"] { background: #dc2626; }
+/* Quiet grey for what needs no notice, blue while syncing, red for a fault (spec/features/sync.md, "Sync status"). */
+.account-dot[data-status="synced"], .account-dot[data-status="pending"], .account-dot[data-status="tap-to-sync"] { background: #9ca3af; }
+.account-dot[data-status="syncing"] { background: #2563eb; }
+.account-dot[data-status="failed"], .account-dot[data-status="sign-in-expired"] { background: #dc2626; }
 .account-panel { position: absolute; z-index: 5; top: calc(100% + 8px); right: 0; width: min(280px, calc(100vw - 32px)); box-sizing: border-box; display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2); }
 .account-panel p { margin: 0; font-size: 14px; overflow-wrap: anywhere; }
 .account-panel .account-email { font-weight: 600; }
 .account-panel .account-words { color: var(--muted); }
 .account-panel .primary { flex: none; }
+.account-panel a.primary { display: inline-flex; align-items: center; justify-content: center; color: #fff; text-decoration: none; }
 @media (min-width: 900px) {
   .trip-list-head:has(.account) { grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "title actions account"; }
 }
 
 @media (min-width: 900px) {
   .trip-list { padding: 32px 16px; }
+  .new-trip:has(.new-trip-account) { padding-top: 92px; }
+  .new-trip-account { top: 34px; }
 }
 
 /* Errors (spec/implementation-guidelines.md, "Errors"): a short line, the whole error a click away. */

@@ -23,6 +23,8 @@ doc covers creating, choosing, renaming, deleting, exporting and importing trips
 - On a device with no trip, the form also has a "Sign in with Google" link, so a user who syncs
   on another device restores their trips here instead of starting over
   ([sync.md](sync.md), "Signing in").
+- Signed in, the form of a device with no trip has the list's account button at its top right in
+  the link's place, so the sync status and "Sign out" stay within reach.
 
 ## Several trips
 
@@ -111,15 +113,15 @@ so a device whose trips are all there has none.
   this trip for good?" for one that cannot be read), "It is removed for good from this device.
   This cannot be undone.", with "Cancel" and "Delete now". When a location history is kept for
   the trip on this device, readable or not, it adds "The location history kept for it goes too."
-  ([location-history.md](location-history.md), "What is kept"). After 30 days a trip is removed for
-  good the next time the app lists trips ([sync.md](sync.md), "Deleting a trip"), and from then
-  is not listed, here or among the trips; a removal that fails says "Couldn't remove a trip
+  ([location-history.md](location-history.md), "What is kept"). After 30 days a trip is no longer
+  listed, here or among the trips. One no account's Drive has had is removed for good the next
+  time the app lists trips; one that syncs is removed by the next sync after the 30 days
+  ([sync.md](sync.md), "Deleting a trip"); a removal that fails says "Couldn't remove a trip
   deleted 30 days ago", with the error a click away, and is tried again at the next listing.
 - When the screen empties it goes back to the list, or to the new-trip form when there is no
   trip, replacing its history entry, so back never returns to an empty screen.
-- **Until sync is built**, Delete trip and Delete now say the trip is removed from this device
-  only, on every device, as above. What they say once a device has synced is in
-  [sync.md](sync.md), "Deleting a trip".
+- **Once the device has synced to an account**, by an upload or a download, the confirms speak of every device and Google Drive
+  ([sync.md](sync.md), "Deleting a trip"), except Delete now for a trip never uploaded.
 - Delete is not offered while the trip has photos, an export or an import being processed, even
   when that work was started and the trip left and opened again: work belongs to the trip, not
   to the screen. A second photo import into a trip waits the same way, so two imports never

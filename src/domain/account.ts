@@ -1,4 +1,4 @@
-// The signed-in account and what its status is (spec/features/sync.md, "Signing in" and "Sync
+// The signed-in account and what its sync status is (spec/features/sync.md, "Signing in" and "Sync
 // status").
 
 export interface Account {
@@ -9,11 +9,46 @@ export interface Account {
   expired?: true;
 }
 
-// TODO: the sync PR adds synced, syncing, pending and failed.
+/** How Drive or the app failed, as sync knows it. */
+export type SyncErrorKind = "offline" | "unauthorized" | "quota" | "rate" | "forbidden" | "server";
+
+/** Why the last run did not end with everything synced. */
+export type SyncFailure =
+  | { kind: SyncErrorKind; detail: string }
+  /** Trips skipped because a copy of them cannot be read, or is from a newer app. */
+  | { kind: "trips"; count: number; reason: "invalid" | "newer-version" | "removal"; detail: string };
+
+/**
+ * The failure the trips a run skipped make, undefined when all it skipped are only left for the next
+ * run. An update is asked for, or the record of removal named, only when that is so of every one.
+ */
+export function skippedFailure(
+  skipped: readonly { id: string; reason: "busy" | "changed" | "invalid" | "newer-version" | "removal"; detail: string }[],
+): SyncFailure | undefined {
+  const unread = skipped.filter((s) => s.reason !== "busy" && s.reason !== "changed");
+  if (unread.length === 0) return undefined;
+  const all = (reason: "newer-version" | "removal") => unread.every((s) => s.reason === reason);
+  const reason = all("newer-version") ? "newer-version" : all("removal") ? "removal" : "invalid";
+  return { kind: "trips", count: unread.length, reason, detail: unread.map((s) => `${s.id}: ${s.detail}`).join("\n") };
+}
+
+/** What sync is doing, and how it last went. */
+export interface SyncActivity {
+  online: boolean;
+  syncedAt?: number;
+  running?: { done: number; total: number };
+  failure?: SyncFailure;
+}
+
 export type AccountStatus =
   | { kind: "signed-out" }
-  | { kind: "signed-in" }
-  /** The token has run out and `changes` wait on this device, so one tap renews it and syncs. */
+  /** `at` is absent until a first run for this account has ended well. */
+  | { kind: "synced"; at?: number }
+  | { kind: "syncing"; done: number; total: number }
+  /** Offline with `changes` trips waiting on this device. */
+  | { kind: "pending"; changes: number }
+  | { kind: "failed"; failure: SyncFailure }
+  /** The token has run out and `changes` trips wait on this device, so one tap renews it and syncs. */
   | { kind: "tap-to-sync"; changes: number }
   | { kind: "sign-in-expired" };
 
@@ -21,13 +56,33 @@ export type AccountStatus =
 export const TOKEN_MARGIN_MS = 60_000;
 
 /**
- * The status of `account` at `now`, with `changes` waiting on this device to sync. A token that ran
- * out with nothing to sync is no news, so it reads as signed in (spec/features/sync.md, "Renewing
- * in a browser").
+ * The status of `account` at `now`, with `changes` trips waiting on this device to sync. With
+ * nothing to sync, neither a token that ran out nor being offline is news, so both read as synced
+ * (spec/features/sync.md, "Renewing in a browser").
  */
-export function accountStatus(account: Account | undefined, now: number, changes: number): AccountStatus {
+export function syncStatus(account: Account | undefined, now: number, changes: number, activity: SyncActivity): AccountStatus {
   if (!account) return { kind: "signed-out" };
   if (account.expired) return { kind: "sign-in-expired" };
+  const { running, failure, online, syncedAt } = activity;
+  if (running) return { kind: "syncing", ...running };
+  const synced: AccountStatus = { kind: "synced", ...(syncedAt !== undefined && { at: syncedAt }) };
+  const offline: AccountStatus = changes > 0 ? { kind: "pending", changes } : synced;
+  // Drive refusing a token is the token run out, whatever time it claimed to have left.
+  const tap: AccountStatus = changes > 0 ? { kind: "tap-to-sync", changes } : synced;
+  if (failure) {
+    if (failure.kind === "offline") return offline;
+    return failure.kind === "unauthorized" ? tap : { kind: "failed", failure };
+  }
+  if (!online) return offline;
   const live = account.token !== undefined && now < account.token.expiresAt - TOKEN_MARGIN_MS;
-  return live || changes === 0 ? { kind: "signed-in" } : { kind: "tap-to-sync", changes };
+  return live ? synced : tap;
+}
+
+/**
+ * How many trips wait to sync to `account`: those of this device changed since they last agreed
+ * with Drive, and the removals Drive does not have yet. A trip of another account does not count,
+ * and one of no account yet takes this one at its first upload, so it does.
+ */
+export function waitingTrips(trips: readonly { account?: string | undefined; changed: boolean }[], unsentRemovals: number, account: string): number {
+  return unsentRemovals + trips.filter((t) => t.changed && (t.account === undefined || t.account === account)).length;
 }

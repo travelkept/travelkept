@@ -2,7 +2,7 @@
  * Trips kept as folders (spec/trip-format.md): `<trip id>/trip.json` and `<trip id>/photos/`.
  * The store works on any `Folder`, so the device, a test and later Drive share one layout.
  */
-import { changeTime, copyName, expired, inRecentlyDeleted, markDeleted, markRestored, renameTrip, stampChanges, tripSummary, type Deleted, type KeptHistory, type Photo, type PhotoId, type Trip, type TripContents, type TripId, type TripSummary } from "../domain";
+import { changeTime, copyName, expired, inRecentlyDeleted, markDeleted, markRestored, renameTrip, stampChanges, tripSummary, type Deleted, type ChangeTime, type KeptHistory, type Photo, type PhotoId, type Trip, type TripContents, type TripId, type TripSummary } from "../domain";
 import type { Folder } from "./folder";
 import { findPhotoFile, findPhotoFiles, photoBaseName } from "./photo-names";
 import { exportArchive, readArchive, writeNewTrip, writeOverTrip, type CheckedArchive, type Refusal } from "./trip-archive";
@@ -41,15 +41,58 @@ const keptPath = (id: TripId) => `.history/${id}.json`;
 /** How many copies are rewritten at once when a correction renames photos. */
 const REWRITE_AT_ONCE = 8;
 
-export class TripStore {
+export interface TripStoreOptions {
   /** The clock change times are read from (spec/features/sync.md, "Conflicts"). */
+  now?: () => number;
+  /**
+   * Keeps the device's record of a trip removed for good, for sync to carry. Called before anything
+   * is removed, so a record that cannot be kept stops the removal.
+   */
+  recordRemoval?: (id: TripId, at: ChangeTime) => void | Promise<void>;
+  /**
+   * Whether an account's Drive has had the trip. Another device may have restored such a trip since
+   * this one last heard, so only the sync run removes it when its 30 days end.
+   */
+  inDrive?: (id: TripId) => boolean;
+}
+
+/** A trip's two files as they are on disk, each undefined when there is none. */
+export interface TripTexts {
+  record: string | undefined;
+  deleted: string | undefined;
+}
+
+export class TripStore {
   private readonly now: () => number;
+  private readonly recordRemoval: TripStoreOptions["recordRemoval"];
+  private readonly inDrive: TripStoreOptions["inDrive"];
+  private readonly listeners = new Set<() => void>();
 
   constructor(
-    private readonly folder: Folder,
-    { now = Date.now }: { now?: () => number } = {},
+    /** Read and written directly only by the sync run, which carries files as they are. */
+    readonly folder: Folder,
+    { now = Date.now, recordRemoval, inDrive }: TripStoreOptions = {},
   ) {
     this.now = now;
+    this.recordRemoval = recordRemoval;
+    this.inDrive = inDrive;
+  }
+
+  /** Calls `listener` after each change the user makes to a trip, until the returned function is called. */
+  onChange(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => { this.listeners.delete(listener); };
+  }
+
+  private changed(): void {
+    for (const listener of this.listeners) listener();
+  }
+
+  /** The trip's files as text; an empty trip.json, a save that stopped partway, is none. */
+  async texts(id: TripId): Promise<TripTexts> {
+    const record = await this.folder.read(`${id}/trip.json`);
+    const deleted = await this.folder.read(`${id}/deleted.json`);
+    return { record: record && record.size > 0 ? await record.text() : undefined, deleted: deleted && (await deleted.text()) };
   }
 
   async tripIds(): Promise<TripId[]> {
@@ -92,6 +135,7 @@ export class TripStore {
     if (read && !read.ok && read.reason === "newer-version") throw new Error(`the trip "${id}" was deleted by a newer version of the app (${read.detail})`);
     const deleted = markDeleted(read?.ok ? read.deleted : undefined, this.now());
     await this.writeWhole(`${id}/deleted.json`, writeDeletedFile(deleted, read?.ok ? read.raw : {}));
+    this.changed();
   }
 
   /** Brings a trip back from Recently deleted. A deleted.json that cannot be read is written anew. */
@@ -103,15 +147,19 @@ export class TripStore {
     const now = this.now();
     const restored = markRestored(read.ok ? read.deleted : { deletedAt: changeTime(now) }, now);
     await this.writeWhole(`${id}/deleted.json`, writeDeletedFile(restored, read.ok ? read.raw : {}));
+    this.changed();
   }
 
-  /** Removes for good the trips that have been in Recently deleted for 30 days. */
+  /**
+   * Removes for good the trips that have been in Recently deleted for 30 days, but for those Drive
+   * has had, which stay hidden until a sync judges them.
+   */
   async removeExpired(): Promise<void> {
     const failures: unknown[] = [];
     for (const id of await this.tripIds()) {
       // One that cannot be removed does not keep the others.
       try {
-        if ((await this.binned(id))?.expired) await this.removeForGood(id);
+        if ((await this.binned(id))?.expired && !this.inDrive?.(id)) await this.removeForGood(id);
       } catch (e) {
         failures.push(e);
       }
@@ -137,6 +185,13 @@ export class TripStore {
    * its photos. A trip that cannot be read is removed the same way.
    */
   async removeForGood(id: TripId): Promise<void> {
+    await this.recordRemoval?.(id, changeTime(this.now()));
+    await this.purge(id);
+    this.changed();
+  }
+
+  /** `removeForGood` without the record, for sync, which has its own. */
+  async purge(id: TripId): Promise<void> {
     await this.forgetHistory(id);
     await this.folder.remove(`${id}/trip.json`);
     await this.folder.remove(id);
@@ -186,6 +241,7 @@ export class TripStore {
     const contents = stampChanges(base, file.contents, this.now());
     const text = writeTripFile({ ...file, contents });
     await this.folder.write(`${contents.trip.id}/trip.json`, new Blob([text], { type: "application/json" }));
+    this.changed();
     return contents;
   }
 
@@ -333,6 +389,7 @@ export class TripStore {
       case "new":
         if (held) throw new Error(`this device already holds the trip "${id}"`);
         await writeNewTrip(this.folder, id, archive, new Blob([archive.json], { type: "application/json" }));
+        this.changed();
         return id;
       case "replace": {
         // The app never rewrites a file it cannot read (spec/trip-format.md, "Changing the format").
@@ -342,15 +399,40 @@ export class TripStore {
         await writeOverTrip(this.folder, archive, this.replacement(archive, held?.ok ? held.file.contents : undefined));
         // After trip.json, so a stop between the two leaves the new trip whole, still in Recently deleted.
         if (await this.binned(id)) await this.restore(id);
+        this.changed();
         return id;
       }
       case "copy": {
         if (newId === undefined) throw new Error("a copy needs a new trip id");
-        const taken = [...(await this.list()), ...(await this.recentlyDeleted())].flatMap((t) => ("summary" in t ? [t.summary.name] : []));
-        await writeNewTrip(this.folder, newId, archive, renamed(archive.json, newId, copyName(archive.contents.trip.name, taken)));
+        await writeNewTrip(this.folder, newId, archive, renamed(archive.json, newId, copyName(archive.contents.trip.name, await this.takenNames())));
+        this.changed();
         return newId;
       }
     }
+  }
+
+  /**
+   * Moves a readable trip, with its photos and kept history, under `newId` as "<name> (copy)": for a
+   * trip that was removed for good elsewhere while this device held it unsynced.
+   */
+  async keepUnder(id: TripId, newId: TripId): Promise<void> {
+    const result = await this.load(id);
+    if (!result?.ok) throw new Error(`the trip "${id}" cannot be read`);
+    const name = copyName(result.file.contents.trip.name, await this.takenNames());
+    for (const photo of await this.folder.list(`${id}/photos`)) {
+      const copy = await this.folder.read(`${id}/photos/${photo}`);
+      if (copy) await this.folder.write(`${newId}/photos/${photo}`, copy);
+    }
+    const kept = await this.folder.read(keptPath(id));
+    if (kept) await this.folder.write(keptPath(newId), kept);
+    // Last, so a stop before it leaves the old trip whole and no half of the new one listed.
+    const json = new Uint8Array(await (await this.folder.read(`${id}/trip.json`))?.arrayBuffer() ?? new ArrayBuffer(0));
+    await this.folder.write(`${newId}/trip.json`, renamed(json, newId, name));
+    await this.purge(id);
+  }
+
+  private async takenNames(): Promise<string[]> {
+    return [...(await this.list()), ...(await this.recentlyDeleted())].flatMap((t) => ("summary" in t ? [t.summary.name] : []));
   }
 
   /**

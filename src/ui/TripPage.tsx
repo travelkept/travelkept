@@ -67,7 +67,7 @@ export interface TripServices extends PlaceServices {
  * and the trip menu's export and delete (spec/features/trips.md). Both menus follow the shared
  * menu rules (spec/features/trips.md, "Menus").
  */
-export function TripPage({ opened, urls, services, busy, onError, track, onBack, onDelete }: {
+export function TripPage({ opened, urls, services, busy, synced, onHeld, onError, track, onBack, onDelete }: {
   opened: OpenTrip;
   /** Where the trip's photo URLs are made, so they are revoked together when the trip is left. */
   urls: TripUrls;
@@ -77,6 +77,10 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
    * visit to it, so Delete and a second photo import wait (spec/features/trips.md, "Deleting a trip").
    */
   busy: boolean;
+  /** The device has synced, which the delete confirm's words go by. */
+  synced: boolean;
+  /** Told while a form, a sheet or a selection is open on the trip, so sync leaves its files alone. */
+  onHeld: (held: boolean) => void;
   onError: (report: ErrorReport) => void;
   /** Counts work on this trip toward `busy`, and holds the update notice's Reload while it runs. */
   track: Track;
@@ -86,6 +90,12 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
   onDelete: () => Promise<void>;
 }) {
   const [trip, setTrip] = useState(opened);
+  // Read again from the device, as when a sync changed it.
+  const [seen, setSeen] = useState(opened);
+  if (seen !== opened) {
+    setSeen(opened);
+    setTrip(opened);
+  }
   const [progress, setProgress] = useState<ImportStage | undefined>();
   const [outcome, setOutcome] = useState<ImportOutcome | undefined>();
   // What the location history import did, shown in its own sheet.
@@ -399,6 +409,11 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
   // Work is running on the trip: what saves it waits.
   const working = busy || progress !== undefined || reading;
   const waiting = working || addingPlace !== undefined || editing || finding || choosing;
+  const held = addingPlace !== undefined || editing || finding || choosing || renamingTrip || renaming !== undefined || clocks !== undefined;
+  useEffect(() => {
+    onHeld(held);
+    return () => { onHeld(false); };
+  }, [held]);
   // Looks up names for the places owed a lookup while this trip is open (photo-import.md, "Looking up names").
   const lookup = useNameLookup({ latest, setTrip, services, working, track, onError }, contents);
 
@@ -811,6 +826,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
       {confirmDelete && (
         <DeleteTripDialog
           name={contents.trip.name}
+          synced={synced}
           busy={busy}
           onCancel={() => { setConfirmDelete(false); }}
           onExport={() => { void track(exportTrip()); }}

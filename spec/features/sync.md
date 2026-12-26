@@ -26,7 +26,8 @@ else waits for it.
   - signed in: the account's email, the sync status in words ("Sync status"), and "Sign out".
 - **On a fresh device** the new-trip form ([trips.md](trips.md), "Creating a trip") also has a
   "Sign in with Google" link, so a user who already syncs elsewhere restores their trips instead
-  of starting an empty one. Signing in there pulls every trip and opens the trip list.
+  of starting an empty one. Signing in there pulls every trip and opens the trip list. While
+  signed in with no trip to list, the form has the account button in the link's place.
 - **In the Android app** sign-in is Android's own Google sign-in, not the web's, since Google
   refuses sign-in inside the app's embedded page ([platform.md](../platform.md), "The Android
   app"). It looks and behaves the same to the user, and renews with no tap.
@@ -54,23 +55,34 @@ else waits for it.
   never shown as one. When it has run out and there is nothing to sync, nothing changes: no
   dot, no prompt, the status reads as while the token lasts (decided December 2026). The account is
   remembered on the device, its token never, so a reload is the same as a token run out, whatever
-  the status was before. Until sync is built nothing waits to sync, so "Tap to sync" never shows, nor "Sign-in
-  expired", which only a refused renewal leads to,
-  and the signed-in status is "Signed in. Trips don't sync yet.", with a dot that is none of the
-  table's colours.
+  the status was before. Drive refusing a token that should still last counts as the token run out.
 - **A renewal that comes back for another account** than the one shown (the browser had signed
   out of it, and the user picked another in Google's chooser) is not taken: the status becomes
   "Sign-in expired", and "Sign in again" lets the user choose.
 - **Fresh sign-ins** ("Sign in with Google", "Sign in again") open Google's account chooser;
   Google shows the consent screen only when consent is still needed.
-- **Signing out** stops sync, forgets the token and the account, and keeps the device's trips.
+- **Signing out** stops sync, forgets the token and the account, and keeps the device's trips. A
+  sync under way writes nothing more. The device remembers which account it last synced with, and
+  which account each trip belongs to.
 - **Signing in with another account** than the one the device last synced with never moves the
-  device's trips into it silently. The app asks whether to upload them to the new account; if
-  not, they stay on the device and do not sync, and the new account's trips are pulled beside
-  them.
+  device's trips into it silently. The app asks "Upload the N trips on this device to <email>?"
+  with "Upload", "Keep on this device" and a quiet "Not now", before anything syncs. "Not now"
+  closes the question without an answer: nothing syncs, nothing else waits, and it is asked again
+  each time the list or the panel is opened until answered. It does not ask when no trip would be uploaded. N counts
+  the trips not yet that account's, leaving out Recently deleted ("Deleting a trip"). Trips kept
+  stay with the old account: they do not sync, the panel says "N trips kept on this device only",
+  counting those in the trip list and not those in Recently deleted, and signing back in to their
+  account syncs them again. The new account's trips are pulled beside
+  them, and trips made after sync with it. A trip uploaded to the new account stays in the old
+  account's Drive too: signed in to the old account, the device skips that copy while it holds the
+  trip as the other account's, and once it no longer holds the trip, the copy downloads as the old
+  account's ([open-questions.md](../open-questions.md), "A trip in two accounts").
 - **A device's first sign-in** to an account, when it has never synced with any account, uploads
-  the trips already on the device, with no question. The question above is only for a device that
-  last synced with a different account.
+  the trips already on the device, with no question, except those in Recently deleted ("Deleting a
+  trip"). The question above is only for a device that last synced with a different account.
+- **A device has synced to an account** from the first trip it uploads to or downloads from that
+  account's Drive, noted at once. Writing the record of a removal there, or removing a trip there,
+  counts too. A sync that exchanges nothing does not.
 - **Trips made apart are never merged.** Trips made separately on two devices stay two trips in
   the list once both sync with the same account, even with the same name and overlapping dates
   (decided December 2026). The app cannot tell a duplicate from two trips that look alike, and
@@ -79,7 +91,8 @@ else waits for it.
 ## Sync status
 
 The status is a small dot, on the account button's picture on the trip list and next to the
-trip's title inside a trip. Tapping the dot (or the account button) shows the status in words
+trip's title inside a trip. Until the dot is built inside a trip, it shows on the account button
+only. Tapping the dot (or the account button) shows the status in words
 and any action, in the account panel. The dot's look for each state is the design's to settle;
 the states and words are:
 
@@ -88,15 +101,22 @@ the states and words are:
 | Signed out | no dot | "Sign in with Google" |
 | Synced | "Synced at 14:32" | none |
 | Syncing | "Syncing 3 of 12" | none |
-| Pending | "Pending: offline, 2 changes on this device" | none; sync resumes by itself |
+| Pending | "Pending: offline, 2 trips changed on this device" | none; sync resumes by itself |
 | Failed | "Couldn't sync: Drive is full" (or another reason) | the action for that reason, such as "Manage storage", or "Try again" |
-| Tap to sync | "Tap to sync: 2 changes on this device" | the tap itself renews sign-in and syncs |
+| Tap to sync | "2 trips changed on this device", with a "Tap to sync" button | the tap itself renews sign-in and syncs |
 | Sign-in expired | "Sign-in expired" | "Sign in again" |
 
 "Tap to sync" is the routine hourly renewal in a browser ("Signing in"), and looks as quiet as
 Pending. "Sign-in expired" is only for when Google refuses: access removed, password changed, or
 the account gone. The Android app never shows "Tap to sync". The dot never covers the screen,
-never opens by itself and never blocks editing ("Failure").
+never opens by itself and never blocks editing ("Failure"). It is grey for synced, pending and
+tap to sync, blue while syncing, and red for failed and expired.
+
+The app syncs at sign-in, a few seconds after each save, when the device comes back online, every
+5 minutes while open, and on "Try again", while a token lasts. The count is of trips changed on
+this device since they last agreed with Drive, and of trips removed for good that Drive does not
+know of yet. Offline with nothing waiting reads "Synced at". The time of the last sync is kept, so
+a reload reads the same.
 
 ## What is stored in Drive
 
@@ -167,7 +187,29 @@ is built.
 ## Failure
 
 - A sync that fails leaves the local copy untouched and tries again later. The user sees a status
-  (synced, pending, failed with reason) but is never blocked.
+  (synced, pending, failed with reason) but is never blocked. Drive is written before the device,
+  and photos before the `trip.json` that names them.
+- Each failure's status:
+
+| What happened | Status |
+|---|---|
+| No connection | Pending, or "Synced at" with nothing waiting |
+| Drive refuses the token | the token counts as run out: Tap to sync if something waits |
+| A renewal is refused | "Sign-in expired", "Sign in again" |
+| No access to Drive | "Couldn't sync: Google didn't give access to Drive", "Sign in again" |
+| Drive is full | "Couldn't sync: Drive is full", "Manage storage", which opens Google's storage page |
+| Drive is busy, three tries in a row | "Couldn't sync: Drive is busy", "Try again" |
+| Drive fails otherwise | "Couldn't sync: Drive didn't answer", "Try again" |
+| A trip's copy, on the device or in Drive, cannot be read | "Couldn't sync 1 trip: its file can't be read", "Try again". Neither copy is written, and the other trips sync |
+| The record that a trip was removed cannot be read | "Couldn't sync 1 trip: its record of removal can't be read", "Try again". The trip is neither uploaded nor downloaded |
+| A trip's copy is from a newer version of the app | the same, "saved by a newer version of the app", "Check for update" |
+
+- Trips skipped for different reasons are counted together, as "Couldn't sync 2 trips: their files
+  can't be read", with "Try again". "Check for update" is offered only when every one of them is
+  from a newer version.
+
+- A trip with work running or a form open on it, or changed while the sync read it, is left for the
+  next run.
 - Signing out stops sync and keeps the local copy. Signing in on a new device pulls everything.
 - Drive quota or permission errors are shown as such, with the action the user can take
   ("Sync status").
@@ -180,9 +222,16 @@ sync, and in Drive. It is not gone at once.
 - **Recently deleted.** A deleted trip first goes to "Recently deleted", a list reached from the
   trip list. It stays there for 30 days, synced, so it shows in Recently deleted on every device.
   Restoring it brings it back on every device with its photos, as it was.
+- **Never uploaded, never synced while there.** A trip in Recently deleted that was never uploaded
+  to the account is not uploaded while it stays there, nor counted as waiting: it stays on the
+  device alone, keeps its countdown, and can be restored or removed there. Restored while signed
+  in, it uploads like any other.
 - **After 30 days** the trip is removed from Drive and from every device. With no server, the
   removal is done by the app: the first signed-in device to sync after the 30 days removes it
-  from Drive, and a device that was offline throughout removes its copy at its next sync.
+  from Drive, and a device that was offline throughout removes its copy at its next sync. A trip
+  an account's Drive has had is removed only by a sync, which judges by the device's and Drive's
+  deletions together, so a restore made elsewhere is not undone. Until then the device only hides
+  it, once its own record says the 30 days are over.
 - **"Delete now"** in Recently deleted removes a trip at once, from this device and Drive, after
   a confirm; other devices remove it at their next sync.
 - **The confirms** on a device that has synced to an account: Delete trip says the trip is
@@ -190,9 +239,10 @@ sync, and in Drive. It is not gone at once.
   deleted for 30 days; Delete now says "It is removed for good from this device and your Google
   Drive. Your other devices remove it at their next sync. This cannot be undone." What matters
   is that the device has synced, not only that it is signed in. On a device that never has, they
-  speak of this device alone ([trips.md](trips.md), "Deleting a trip").
-- **Until sync is built**, Delete trip and Delete now say the trip is removed from this device
-  only, on every device.
+  speak of this device alone ([trips.md](trips.md), "Deleting a trip"). So does Delete now, on
+  any device, for a trip that was never uploaded, since its removal never reaches Drive. Delete
+  trip keeps the words above once the device has synced, since a listed trip is uploaded at the
+  next sync.
 - **Never signed in.** Recently deleted works the same on the device alone: 30 days, restore,
   Delete now.
 - **Signed out after syncing.** A trip deleted on a device that synced before and is now signed
@@ -203,9 +253,11 @@ sync, and in Drive. It is not gone at once.
   "Keeping originals"): whether they are deleted too is open
   ([open-questions.md](../open-questions.md), "A deleted trip meeting its own copy").
 - **A deleted trip stays deleted.** Drive keeps a record that the trip was deleted and when, so a
-  device that still holds it, or an old export imported later, does not bring it back through
-  sync. Restoring records when it was restored, so a later sync brings it back everywhere. What an imported archive of a deleted trip does is open
-  ([open-questions.md](../open-questions.md), "A deleted trip meeting its own copy").
+  device that still holds it does not bring it back through sync. Restoring records when it was restored, so a later sync brings it back everywhere. A trip
+  removed for good is removed for good: its removal beats a restore made on a device that had not
+  heard of it. Only the identifier stays removed: an archive of a trip removed for good imports
+  as a new trip, "<name> (copy)", and so does any trip a device holds under a removed identifier
+  that it never synced with the account.
 - **Edits after a delete.** An edit made on another device to a trip deleted elsewhere does not
   bring it back: the delete wins. The edit is kept in the trip in Recently deleted, so restoring
   the trip shows it.

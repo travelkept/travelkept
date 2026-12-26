@@ -6,8 +6,8 @@ import type { GroupId, LogId, NameLanguage, PlaceId, TripId } from "./domain";
 import {
   browserUpdates, canDrawMap, canWorkInBackground, deviceStorageTop, deviceZone, howToSignIn, isOnline, keepStorage, noUpdates, onOnline, photoLocations, readyUpdates, saveDownload, watchInstallOffers,
 } from "./platform";
-import { fakePlaceSearch, fakePointsOfInterest, fakeReverseGeocoder, fakeSignIn, firstThenFallback, googleSignIn, openFreeMap, overpass, photon, photonPointsOfInterest, photonReverse, photoWorkers, plainMap, rankedSearch, zoneAt, type SignIn } from "./providers";
-import { TripStore, deviceFolder } from "./storage";
+import { fakePlaceSearch, fakePointsOfInterest, fakeRemoteTrips, fakeReverseGeocoder, fakeSignIn, firstThenFallback, googleDrive, googleSignIn, openFreeMap, overpass, photon, photonPointsOfInterest, photonReverse, photoWorkers, plainMap, rankedSearch, zoneAt, type RemoteTrips, type SignIn } from "./providers";
+import { addRemoval, isUploaded, readSyncState, saveSyncState, TripStore, deviceFolder } from "./storage";
 import { App, errorReport, type MapSetup, type Start } from "./ui";
 
 const root = document.getElementById("root");
@@ -26,6 +26,15 @@ watchInstallOffers(servedAt);
 const updates = import.meta.env.DEV
   ? new URLSearchParams(location.search).has("update-ready") ? readyUpdates() : noUpdates()
   : browserUpdates();
+// Development keeps no copy to update, so the end-to-end tests count the checks asked for.
+if (import.meta.env.DEV && import.meta.env.MODE === "e2e") {
+  const { checkForUpdate } = updates;
+  let updateChecks = 0;
+  updates.checkForUpdate = () => {
+    Object.assign(window, { updateChecks: (updateChecks += 1) });
+    checkForUpdate();
+  };
+}
 
 // Which names the map's labels and the looked-up places are given in, chosen here for both
 // (spec/open-questions.md, "Another language for place names").
@@ -77,6 +86,12 @@ function chooseSignIn(): SignIn | undefined {
 }
 const signIn = chooseSignIn();
 
+// Sync is with the user's own Drive (spec/features/sync.md). The development server, whose sign-in is
+// fake, syncs with a fake too: the one the end-to-end tests put on `window.drive`, so that two
+// browsers can share it as two devices, or else one of its own, gone on reload.
+const devDrive = import.meta.env.DEV ? (window as { drive?: RemoteTrips }).drive ?? fakeRemoteTrips() : undefined;
+const remoteTrips = (getToken: () => string) => devDrive ?? googleDrive(getToken);
+
 // Photos are read and their copies written in background workers, so a large import keeps the
 // screen responding (spec/platform.md, "Work in the background"). A browser without them has the
 // page do it, saying nothing.
@@ -96,7 +111,11 @@ async function load(): Promise<Start> {
   }
   // Without file storage nothing would survive a reload, so the app does not pretend to work.
   if (!top) return { kind: "no-storage" };
-  const store = new TripStore(deviceFolder(top), { now: Date.now });
+  const store = new TripStore(deviceFolder(top), {
+    now: Date.now,
+    inDrive: (id) => isUploaded(readSyncState(), id),
+    recordRemoval: (id, at) => { saveSyncState(addRemoval(readSyncState(), id, at)); },
+  });
   return {
     kind: "device",
     services: {
@@ -118,6 +137,7 @@ async function load(): Promise<Start> {
       zoneAt,
       keepData: keepStorage,
       signIn,
+      remoteTrips,
     },
     // A trip that cannot be read is listed as such, so one broken file never stops the others.
     trips: await store.list(),

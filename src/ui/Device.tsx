@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { TripContents, TripId, Zone } from "../domain";
 import type { SignIn } from "../providers";
-import type { DeletedTrip, ListedTrip, ReadArchive } from "../storage";
+import { readSyncState, type DeletedTrip, type ListedTrip, type ReadArchive, type SyncRemote } from "../storage";
 import { useAccount } from "./account-session";
 import { tripInAddress, withTrip, type Unopened } from "./address";
 import { errorReport, type ErrorReport } from "./ErrorNotice";
@@ -22,6 +22,8 @@ export interface DeviceServices extends TripServices {
   keepData: () => Promise<void>;
   /** Google sign-in, absent where this copy or platform offers none. */
   signIn?: SignIn | undefined;
+  /** Where signed-in trips sync to. */
+  remoteTrips: (getToken: () => string) => SyncRemote;
 }
 
 /**
@@ -70,7 +72,6 @@ export function Device({ services, initialTrips, initialDeleted, checkForUpdate,
   track: Track;
 }) {
   const { store } = services;
-  const account = useAccount(services.signIn, onError);
   const [trips, setTrips] = useState(initialTrips);
   // The latest list, for the history listener, which outlives the render that added it.
   const tripsRef = useRef(trips);
@@ -107,7 +108,7 @@ export function Device({ services, initialTrips, initialDeleted, checkForUpdate,
   /** Shows `next`, letting go of the photos of a trip it leaves. */
   const show = (next: Screen) => {
     const previous = shown.current;
-    if (previous.kind === "trip" && previous !== next) previous.urls.revokeAll();
+    if (previous.kind === "trip" && !(next.kind === "trip" && next.urls === previous.urls)) previous.urls.revokeAll();
     if (next.kind === "trip" || next.kind === "opening") setImportError(undefined);
     shown.current = next;
     setScreen(next);
@@ -136,6 +137,47 @@ export function Device({ services, initialTrips, initialDeleted, checkForUpdate,
       onError(errorReport("Couldn't list your trips", e));
     }
   };
+
+  // The open trip while something on it is being edited.
+  const heldTrip = useRef<TripId>(undefined);
+  /** A trip's work lock for sync, which the trip's Delete and imports then wait for. */
+  const lock = (id: TripId) => {
+    if (workRef.current.has(id) || heldTrip.current === id) return undefined;
+    count(id, 1);
+    return () => { count(id, -1); };
+  };
+
+  /** Shows what a sync wrote, in the list and in the trip open here. */
+  const showSynced = async (changed: ReadonlySet<TripId>) => {
+    const hadTrip = tripsRef.current.length > 0;
+    await refresh();
+    if (!hadTrip && tripsRef.current.length > 0) keepData();
+    const now = shown.current;
+    if (now.kind !== "trip") return;
+    const id = now.trip.file.contents.trip.id;
+    if (!changed.has(id)) return;
+    if (!tripsRef.current.some((t) => t.id === id)) {
+      // Deleted on another device.
+      await unwindLayers();
+      await goHome();
+      return;
+    }
+    const opened = await openTrip(store, id, now.urls);
+    if (shown.current === now && opened && "trip" in opened) show({ ...now, trip: opened.trip });
+  };
+
+  const account = useAccount(services.signIn, onError, {
+    store,
+    remote: services.remoteTrips,
+    rewriteCopy: services.writeCopy,
+    newTripId: services.newTripId,
+    isOnline: services.isOnline,
+    onOnline: services.onOnline,
+    lock,
+    onRan: showSynced,
+    checkForUpdate,
+  });
+  const synced = account?.synced === true;
 
   // Asked once a trip exists, never before: Firefox prompts for it. The answer is not shown, only a
   // failure to ask, and the trip opens either way.
@@ -354,13 +396,20 @@ export function Device({ services, initialTrips, initialDeleted, checkForUpdate,
         setImportError(refusal("The exported trip", "Couldn't import the trip", read, checkForUpdate));
         return;
       }
+      // A trip removed for good here, not yet in Drive, comes back as a new one (spec/features/sync.md,
+      // "Deleting a trip").
+      if (read.existing === "none" && readSyncState().removals.some((r) => r.id === read.contents.trip.id)) {
+        const newId = services.newTripId();
+        await opened(newId, () => store.importArchive(read, "copy", newId));
+      }
       // A folder that is not a trip is replaced without asking (spec/trip-format.md).
-      if (read.existing === "none" || read.existing === "leftover") await opened(read.contents.trip.id, () => store.importArchive(read, "new"));
+      else if (read.existing === "none" || read.existing === "leftover") await opened(read.contents.trip.id, () => store.importArchive(read, "new"));
       else setChoice(read);
     });
 
   const form = (onBack?: () => void) => (
     <NewTrip
+      account={onBack ? undefined : account}
       deviceZone={services.deviceZone}
       error={importError}
       unopened={unopened}
@@ -414,6 +463,8 @@ export function Device({ services, initialTrips, initialDeleted, checkForUpdate,
           urls={screen.urls}
           services={services}
           busy={work.has(id)}
+          synced={synced}
+          onHeld={(held) => { heldTrip.current = held ? id : undefined; }}
           onError={onError}
           track={(task) => trackTrip(id, task)}
           onBack={back}
@@ -433,6 +484,7 @@ export function Device({ services, initialTrips, initialDeleted, checkForUpdate,
         <RecentlyDeleted
           trips={deleted}
           store={store}
+          synced={(id) => account?.uploaded(id) ?? false}
           busyTrip={(id) => work.has(id)}
           onRestore={restoreTrip}
           onDeleteNow={removeTrip}
