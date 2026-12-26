@@ -121,6 +121,7 @@ async function load(): Promise<Start> {
     },
     // A trip that cannot be read is listed as such, so one broken file never stops the others.
     trips: await store.list(),
+    recentlyDeleted: await store.recentlyDeleted(),
   };
 }
 

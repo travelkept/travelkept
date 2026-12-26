@@ -214,16 +214,16 @@ When an item is settled, remove it from here and record the outcome in that spec
   carried change times has nothing to tell the copies apart at their first sync: differences are
   picked arbitrarily, and what was deleted on one comes back.
 - [ ] **Deleting originals with a trip.** Whether deleting a trip also removes its originals from
-  Drive is undecided; nothing deletes originals yet. "Originals included" and the confirm's
-  "including originals" in [sync.md](features/sync.md), "Deleting a trip", wait for this.
+  Drive is undecided; nothing deletes originals yet, so [sync.md](features/sync.md), "Deleting a
+  trip", says nothing of originals in Drive.
 - [ ] **A deleted trip meeting its own copy.** Decided December 2026: deleting a trip deletes it
   everywhere after 30 days in Recently deleted, and a deletion record keeps it from coming back
-  through sync ([sync.md](features/sync.md), "Deleting a trip"). Still open: importing an archive
-  of a trip that is in Recently deleted or was removed (suggested: offer to restore it, or import
-  it as a new trip). Also open: how a trip in
-  Recently deleted and its deletion record are kept, on the device and in Drive
-  ([trip-format.md](trip-format.md), "Where the folders live"), and whether originals kept in a
-  local folder the user chose are deleted with the trip
+  through sync ([sync.md](features/sync.md), "Deleting a trip"). Settled since: a trip in
+  Recently deleted keeps its folder, with `deleted.json` beside `trip.json`, which sync will
+  carry with it ([trip-format.md](trip-format.md), "deleted.json"), and replacing it from an
+  archive restores it. Still open: what is recorded of a trip removed for good, and where;
+  importing an archive of such a trip (suggested: offer to restore it, or import it as a new
+  trip); and whether originals kept in a local folder the user chose are deleted with the trip
   ([photo-import.md](features/photo-import.md), "Keeping originals").
 - [ ] **Originals in an archive.** An archive of a Drive folder can hold `originals/`, which the
   device never keeps ([trip-format.md](trip-format.md), "Where the folders live"). Whether

@@ -7,6 +7,7 @@ import {
   changeTime,
   type CameraClock,
   type ChangeTime,
+  type Deleted,
   type Removal,
   keepGroups,
   type EstimateKind,
@@ -32,6 +33,8 @@ import {
 } from "../domain";
 
 const SCHEMA_VERSION = 1;
+/** The version of deleted.json, which changes apart from trip.json's. */
+const DELETED_VERSION = 1;
 /** Where `TripFile.unknown` keeps a removal record of a kind this app does not know. */
 export const UNKNOWN_REMOVAL = "removed.unknown:";
 
@@ -227,6 +230,42 @@ export function readKeptHistory(text: string): KeptHistory {
       points: items(history.points, "history.points", (o, at) => ({ instant: time(o, "instant", at), lat: number(o, "lat", at, 90), lng: number(o, "lng", at, 180) })),
     },
   };
+}
+
+/** deleted.json as read: `raw` is the whole object, so unknown fields are written back. */
+export type DeletedRead = { ok: true; deleted: Deleted; raw: Json } | { ok: false; reason: "newer-version" | "invalid"; detail: string };
+
+/** A trip folder's deleted.json (spec/trip-format.md, "deleted.json"), checked as trip.json is. */
+export function readDeletedFile(text: string): DeletedRead {
+  const refused = (reason: "newer-version" | "invalid", detail: string): DeletedRead => ({ ok: false, reason, detail: `deleted.json: ${detail}` });
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    return refused("invalid", "not JSON");
+  }
+  try {
+    const file = object(json, "file");
+    const version = file.schemaVersion;
+    if (typeof version === "number" && version > DELETED_VERSION) return refused("newer-version", `schemaVersion ${String(version)}, but this app reads ${String(DELETED_VERSION)}`);
+    if (version !== DELETED_VERSION) throw new Invalid(`schemaVersion: expected ${String(DELETED_VERSION)}`);
+    const deletedAt = changeTime(instant(file.deletedAt, "deletedAt"));
+    const restoredAt = file.restoredAt === undefined ? undefined : changeTime(instant(file.restoredAt, "restoredAt"));
+    return { ok: true, raw: file, deleted: { deletedAt, ...(restoredAt !== undefined && { restoredAt }) } };
+  } catch (e) {
+    if (e instanceof Invalid) return refused("invalid", e.message);
+    throw e;
+  }
+}
+
+export function writeDeletedFile({ deletedAt, restoredAt }: Deleted, raw: Json = {}): string {
+  const file = {
+    ...raw,
+    schemaVersion: DELETED_VERSION,
+    deletedAt: instantText(deletedAt),
+    ...(restoredAt !== undefined && { restoredAt: instantText(restoredAt) }),
+  };
+  return `${JSON.stringify(file, null, 2)}\n`;
 }
 
 /** A calendar date, "YYYY-MM-DD". */

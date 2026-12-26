@@ -122,8 +122,7 @@ test("asks before deleting, naming the trip, and Cancel keeps it", async ({ page
   const confirm = await askToDelete(page);
 
   await expect(confirm).toContainText("Kyoto weekend");
-  await expect(confirm).toContainText(/photos/i);
-  await expect(confirm).toContainText(/undone/i);
+  await expect(confirm).toContainText("It moves to Recently deleted on this device, where you can restore it for 30 days.");
   await expect(confirm.getByRole("button", { name: "Export first" })).toBeVisible();
   await expect(confirm.getByRole("button", { name: "Delete", exact: true })).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("delete-confirm.png"), animations: "disabled" });

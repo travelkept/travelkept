@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { shownImage } from "./card-helpers";
 import { fixtureBytes, holdReads, installReadGate, releaseReads, storedTripIds } from "./import-helpers";
+import { binLink, binRow } from "./recently-deleted-shared";
 import { type StoredTrip, kyotoJson, kyotoPhotos, kyoto, taipei, lisbon, seed, filesUnder, storedJson, listHeading, rows, row, tripHeading, backToTrips, unreadText, openFromList, openTripMenu, askToDelete, importFromList, writeZip, kyotoLater, four, rowMenu, menuItem, openRowMenu, broken, choice, installStorageGate, holdStorage, releaseStorage } from "./trip-list-shared";
 
 // Several trips on one device: spec/features/trips.md, "Several trips", "Deleting a trip" and
@@ -172,7 +173,8 @@ test("exports from the confirm with Export first, leaving the confirm open", asy
   expect(await storedTripIds(page)).toContain("kyoto");
 });
 
-test("deletes a trip with its folder, then shows the list without it", async ({ page }) => {
+// "Deleting a trip": it moves to Recently deleted (one-recently-deleted.spec.ts), staying in its folder.
+test("deletes a trip, then shows the list without it and the Recently deleted row", async ({ page }) => {
   await seed(page, four);
   await openFromList(page, "Kyoto weekend");
   const confirm = await askToDelete(page);
@@ -183,7 +185,7 @@ test("deletes a trip with its folder, then shows the list without it", async ({ 
   await expect(rows(page)).toHaveCount(3);
   await expect(row(page, "Kyoto weekend")).toHaveCount(0);
   await expect(page).not.toHaveURL(/[?&]trip=/);
-  expect((await storedTripIds(page)).sort()).toEqual(["lisbon", "oslo", "taipei"]);
+  await expect(binRow(page, 1)).toBeVisible();
 });
 
 // "Creating, importing and deleting a trip replace the current entry, so back never leads to a trip that is gone."
@@ -206,7 +208,7 @@ test("shows the new-trip form after deleting the last trip", async ({ page }) =>
   await (await askToDelete(page)).getByRole("button", { name: "Delete", exact: true }).click();
 
   await expect(page.getByRole("heading", { name: "New trip" })).toBeVisible();
-  expect(await storedTripIds(page)).toEqual([]);
+  await expect(binLink(page)).toBeVisible();
 });
 
 // concepts.md, "Trip": nothing is shared between trips, even the same picture.
@@ -291,8 +293,7 @@ test("asks before deleting from a row, naming the trip", async ({ page }) => {
   const confirm = await askToDeleteFromRow(page, "Kyoto weekend");
 
   await expect(confirm).toContainText("Kyoto weekend");
-  await expect(confirm).toContainText(/photos/i);
-  await expect(confirm).toContainText(/undone/i);
+  await expect(confirm).toContainText("It moves to Recently deleted on this device, where you can restore it for 30 days.");
   await expect(confirm.getByRole("button", { name: "Export first" })).toBeVisible();
   await expect(confirm.getByRole("button", { name: "Delete", exact: true })).toBeEnabled();
   await expect(confirm.getByRole("button", { name: "Cancel" })).toBeVisible();
@@ -312,7 +313,7 @@ test("deletes a trip from its row, staying on the list with no new history entry
   await expect(row(page, "Kyoto weekend")).toHaveCount(0);
   await expect(page).not.toHaveURL(/[?&]trip=/);
   expect(await page.evaluate(() => history.length)).toBe(entries);
-  expect((await storedTripIds(page)).sort()).toEqual(["lisbon", "oslo", "taipei"]);
+  await expect(binRow(page, 1)).toBeVisible();
 
   await page.reload();
 
@@ -326,7 +327,7 @@ test("shows the new-trip form after deleting the only trip from its row", async 
   await (await askToDeleteFromRow(page, "Lisbon")).getByRole("button", { name: "Delete", exact: true }).click();
 
   await expect(page.getByRole("heading", { name: "New trip" })).toBeVisible();
-  expect(await storedTripIds(page)).toEqual([]);
+  await expect(binLink(page)).toBeVisible();
 });
 
 // "Export first" names the file as Export trip does, by the trip's name and first day.
@@ -412,6 +413,7 @@ test("shows a broken trip's error one tap away from its row", async ({ page }) =
   await expect(page.getByText(/logs\[0\]\.placeId/).first()).toBeVisible();
 });
 
+// It moves to Recently deleted as any trip does (one-recently-deleted.spec.ts).
 test("deletes a trip that cannot be read from its row", async ({ page }) => {
   await seed(page, { broken, kyoto });
   const unread = rows(page).filter({ hasText: unreadText });
@@ -421,7 +423,7 @@ test("deletes a trip that cannot be read from its row", async ({ page }) => {
 
   await expect(rows(page)).toHaveCount(1);
   await expect(rows(page).filter({ hasText: unreadText })).toHaveCount(0);
-  expect(await storedTripIds(page)).toEqual(["kyoto"]);
+  await expect(binRow(page, 1)).toBeVisible();
 });
 
 test("changes nothing when the choice is cancelled", async ({ page }) => {
@@ -500,7 +502,8 @@ test("disables Reload while a trip is being deleted", async ({ page }) => {
   await expect(reloadButton(page)).toBeEnabled();
   const confirm = await askToDelete(page);
 
-  await holdStorage(page, "removes");
+  // Moving to Recently deleted writes the trip's deleted.json.
+  await holdStorage(page, "writes");
   await confirm.getByRole("button", { name: "Delete", exact: true }).click();
 
   await expectReloadHeld(page);
@@ -553,7 +556,7 @@ test("disables Reload while a trip is being deleted from its row", async ({ page
   await expect(reloadButton(page)).toBeEnabled();
   const confirm = await askToDeleteFromRow(page, "Kyoto weekend");
 
-  await holdStorage(page, "removes");
+  await holdStorage(page, "writes");
   await confirm.getByRole("button", { name: "Delete", exact: true }).click();
 
   await expectReloadHeld(page);

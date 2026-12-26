@@ -811,7 +811,6 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
       {confirmDelete && (
         <DeleteTripDialog
           name={contents.trip.name}
-          kept={kept !== undefined}
           busy={busy}
           onCancel={() => { setConfirmDelete(false); }}
           onExport={() => { void track(exportTrip()); }}
