@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { driveMock, FOLDER, type DriveMock } from "../../tests/drive-mock";
 import { changeTime, type TripId } from "../domain";
 import { fakeRemoteTrips, googleDrive, type FakeRemoteTrips, type RemoteTrips } from "./index";
@@ -464,6 +464,10 @@ describe("googleDrive's requests", () => {
     ["server", { status: 500, reason: "backendError" }],
     ["server", { status: 503, reason: "backendError" }],
   ] as const)("reads Drive's answer as %s (%j)", async (kind, failure) => {
+    // A request that throws is offline only when the browser says so (PM decision, PR 4); online it
+    // is "network", in tests/drive-transfers.test.ts.
+    vi.stubGlobal("navigator", { onLine: false });
+    onTestFinished(() => { vi.unstubAllGlobals(); });
     const mock = driveMock();
     const remote = googleDrive(() => mock.token, { fetch: mock.fetch });
     await remote.writeRecord(trip, blob("{}"), undefined);

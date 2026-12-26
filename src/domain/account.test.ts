@@ -15,9 +15,11 @@ import { skippedFailure, syncStatus, TOKEN_MARGIN_MS, waitingTrips, type Account
 //   type SyncFailure =
 //     | { kind: "offline" | "unauthorized" | "quota" | "rate" | "forbidden" | "server"; detail: string }
 //     | { kind: "trips"; count: number; reason: "invalid" | "newer-version"; detail: string };  // trips skipped as unreadable or newer
-//   interface SyncActivity { online: boolean; syncedAt?: number; running?: { done: number; total: number }; failure?: SyncFailure }
+//   interface SyncActivity { online: boolean; syncedAt?: number; running?: { done: number; total: number; photos?: PhotoProgress }; failure?: SyncFailure }
+//   interface PhotoProgress { done: number; total: number; dir: "up" | "down" }   // PR 4: the current trip's photos
+//   // PR 4: SyncFailure's kinds gain "network", a request that threw while the browser said it was online
 //   type AccountStatus =
-//     | { kind: "signed-out" } | { kind: "synced"; at?: number } | { kind: "syncing"; done: number; total: number }
+//     | { kind: "signed-out" } | { kind: "synced"; at?: number } | { kind: "syncing"; done: number; total: number; photos?: PhotoProgress }
 //     | { kind: "pending"; changes: number } | { kind: "failed"; failure: SyncFailure }
 //     | { kind: "tap-to-sync"; changes: number } | { kind: "sign-in-expired" };
 //   syncStatus(account: Account | undefined, now: number, changes: number, activity: SyncActivity): AccountStatus
@@ -48,6 +50,15 @@ describe("the sync status", () => {
   it("is Syncing, n of the trips to sync, while a run goes", () => {
     expect(syncStatus(live, now, 2, { online: true, syncedAt, running: { done: 3, total: 12 } })).toEqual({ kind: "syncing", done: 3, total: 12 });
     expect(syncStatus(live, now, 0, { online: true, running: { done: 0, total: 1 } })).toEqual({ kind: "syncing", done: 0, total: 1 });
+  });
+
+  // The PR 4 plan, item 4 and rev 2 A6: while a trip's photos move, the status carries them, the
+  // current trip's photos to send or fetch, beside the trips.
+  it("carries the current trip's photos while they move", () => {
+    const up = { done: 12, total: 28, dir: "up" as const };
+    expect(syncStatus(live, now, 1, { online: true, syncedAt, running: { done: 0, total: 1, photos: up } })).toEqual({ kind: "syncing", done: 0, total: 1, photos: up });
+    const down = { done: 40, total: 160, dir: "down" as const };
+    expect(syncStatus(live, now, 0, { online: true, running: { done: 1, total: 3, photos: down } })).toEqual({ kind: "syncing", done: 1, total: 3, photos: down });
   });
 
   it("is Pending, with the trips changed on this device, when offline with something waiting", () => {
@@ -100,6 +111,8 @@ describe("the sync status", () => {
     { kind: "forbidden", detail: "insufficientPermissions" },
     { kind: "rate", detail: "userRateLimitExceeded, 3 tries" },
     { kind: "server", detail: "503" },
+    // PM decision (05:44-05:45): a request that threw while the browser said it was online.
+    { kind: "network", detail: "TypeError: Failed to fetch (POST https://www.googleapis.com/upload/drive/v3/files)" },
     { kind: "trips", count: 1, reason: "invalid", detail: "trip.json: logs[0].time is missing" },
     { kind: "trips", count: 2, reason: "newer-version", detail: "schemaVersion 2" },
   ])("is Failed with the reason when a run failed: $kind", (failure) => {

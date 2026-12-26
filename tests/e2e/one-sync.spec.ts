@@ -6,10 +6,10 @@ import {
 } from "./recently-deleted-shared";
 import { openEdit } from "./edit-helpers";
 import { openRename } from "./rename-trip-shared";
-import { ana, answerNext, dot, guardGoogle, openPanel, panel, signOutButton, tapToSync } from "./sign-in-shared";
+import { ana, answerNext, answerUpload, dot, guardGoogle, openPanel, panel, signOutButton, syncNowButton } from "./sign-in-shared";
 import {
-  attachDrive, binFromRow, bo, closePanel, driveForGoodWords, driveMoveWords, driveTrip, expectInDrive, expectNotInDrive, expectSynced, question, secondDevice,
-  sharedDrive, signInAndSync, signInAs, SYNC_MS, syncedWords, syncNow, type SharedDrive,
+  attachDrive, binFromRow, bo, closePanel, driveForGoodWords, driveMoveWords, drivePhotos, driveTrip, expectInDrive, expectNotInDrive, expectSynced, holdAtUpload, manyPhotos,
+  question, secondDevice, sharedDrive, signInAndUpload, signInAs, SYNC_MS, syncedWords, syncNow, type SharedDrive,
 } from "./sync-shared";
 import { backToTrips, filesUnder, kyoto, kyotoJson, kyotoPhotos, lisbon, listHeading, openFromList, row, seed, storedJson, taipei, tripHeading } from "./trip-list-shared";
 
@@ -45,7 +45,7 @@ const rowCount = (page: Page, name: string) => () => row(page, name).count();
 async function twoDevices(page: Page, browser: import("@playwright/test").Browser, shared: SharedDrive) {
   await attachDrive(page.context(), shared);
   await seed(page, { kyoto, taipei });
-  await signInAndSync(page, ana);
+  await signInAndUpload(page, ana);
   await closePanel(page);
   const b = await secondDevice(browser, shared);
   await b.goto("/");
@@ -79,7 +79,7 @@ test("keeps the photos two devices imported into one trip while apart", async ({
   const shared = sharedDrive();
   await attachDrive(page.context(), shared);
   await seed(page, { lisbon });
-  await signInAndSync(page, ana);
+  await signInAndUpload(page, ana);
   await closePanel(page);
   const b = await secondDevice(browser, shared);
   await b.goto("/");
@@ -157,23 +157,24 @@ test("removes from the other device a trip deleted for good, leaving its record 
   await b.context().close();
 });
 
-// spec/features/sync.md, "Signing in": "Signing in on a new device pulls everything"; "A device's first
-// sign-in ... uploads the trips already on the device, with no question"; "Trips made apart are
-// never merged."
+// spec/features/sync.md, "Signing in": "Signing in on a new device pulls everything"; "Trips made
+// apart are never merged." The user's decision (PR 4, replacing December's "with no question"): a
+// device's first sign-in with trips on it asks, counting all but those in Recently deleted.
 // The user's decision: a trip already in Recently deleted at the first sign-in is not uploaded; it
 // stays on that device, keeps its countdown, and uploads once restored while signed in.
-test("uploads a device's own trips with no question at its first sign-in, leaving Recently deleted on the device, pulls the account's, and keeps trips made apart as two", async ({ page, browser }) => {
+test("asks at a device's first sign-in, uploads its own trips on Upload, leaving Recently deleted on the device, pulls the account's, and keeps trips made apart as two", async ({ page, browser }) => {
   const shared = sharedDrive();
   await attachDrive(page.context(), shared);
   await seed(page, { kyoto, taipei });
-  await signInAndSync(page, ana);
+  await signInAndUpload(page, ana);
 
   const b = await secondDevice(browser, shared);
   const ownKyoto = { json: { ...kyotoJson, trip: { ...kyotoJson.trip, id: "kyoto-b" } }, photos: kyotoPhotos };
   await seed(b, { "kyoto-b": ownKyoto, lisbon });
   await binFromRow(b, "Lisbon");
   await signInAs(b, ana);
-  await expect(question(b)).toHaveCount(0);
+  await expect(question(b)).toContainText(`Upload the 1 trip on this device to ${ana}?`);
+  await question(b).getByRole("button", { name: "Upload", exact: true }).click();
   await expectSynced(b);
   await closePanel(b);
 
@@ -204,7 +205,7 @@ test("speaks of every device and Google Drive in the delete confirms once the de
   const shared = sharedDrive();
   await attachDrive(context, shared);
   await seed(page, { kyoto, taipei });
-  await signInAndSync(page, ana);
+  await signInAndUpload(page, ana);
   await closePanel(page);
 
   const ask = await askToBinFromRow(page, "Kyoto weekend");
@@ -242,6 +243,7 @@ test("speaks of this device alone in the confirms while signed in but never sync
   await seed(page, { kyoto });
   shared.drive.fail("server");
   await signInAs(page, ana);
+  await answerUpload(page);
   await openPanel(page);
   await expect(panel(page)).toContainText("Couldn't sync: Drive didn't answer", { timeout: SYNC_MS });
   await closePanel(page);
@@ -253,7 +255,7 @@ test("speaks of this device alone in Delete now for a trip never uploaded, on a 
   await attachDrive(context, shared);
   await seed(page, { kyoto, taipei });
   await binFromRow(page, "Taipei day");
-  await signInAndSync(page, ana);
+  await signInAndUpload(page, ana);
   await closePanel(page);
 
   await openBin(page);
@@ -340,7 +342,7 @@ test("syncs a change a few seconds after it is saved, with nothing else to start
   const shared = sharedDrive();
   await attachDrive(context, shared);
   await seed(page, { kyoto, taipei });
-  await signInAndSync(page, ana);
+  await signInAndUpload(page, ana);
   await closePanel(page);
   await binFromRow(page, "Taipei day");
   await expectInDrive(shared, "taipei/deleted.json");
@@ -351,13 +353,13 @@ test("reads the same Synced at time after a reload with nothing waiting", async 
   const shared = sharedDrive();
   await attachDrive(context, shared);
   await seed(page, { kyoto });
-  await signInAndSync(page, ana);
+  await signInAndUpload(page, ana);
   const before = /Synced at \d{2}:\d{2}/.exec(await panel(page).innerText())?.[0];
   await page.reload();
   await openPanel(page);
   await expect(panel(page)).toContainText(before ?? "Synced at");
   await expect(dot(page)).toHaveAttribute("data-status", "synced");
-  await expect(tapToSync(page)).toHaveCount(0);
+  await expect(panel(page)).not.toContainText("changed on this device");
 });
 
 // The plan: "Offline with nothing waiting → 'Synced at …'."
@@ -365,7 +367,7 @@ test("reads Synced at while offline with nothing waiting", async ({ context, pag
   const shared = sharedDrive();
   await attachDrive(context, shared);
   await seed(page, { kyoto });
-  await signInAndSync(page, ana);
+  await signInAndUpload(page, ana);
   await goOffline(page, context);
   shared.drive.fail("offline");
   await closePanel(page);
@@ -375,26 +377,79 @@ test("reads Synced at while offline with nothing waiting", async ({ context, pag
   await expect(dot(page)).toHaveAttribute("data-status", "synced");
 });
 
-// The plan, rev 2 item 8: "401 with a live token → the token counts as run out (Tap to sync if something waits)".
-test("offers Tap to sync when Drive refuses a token that should still last, with a trip waiting", async ({ context, page }) => {
+// The plan, rev 2 item 8: "401 with a live token → the token counts as run out (Tap to sync if
+// something waits)"; PM decision (05:44-05:45): so for a token granted 5 minutes ago or more.
+test("offers Sync now with the trip waiting when Drive refuses a token granted a while ago that should still last", async ({ context, page }) => {
   const shared = sharedDrive();
   await attachDrive(context, shared);
+  await page.clock.install();
   await seed(page, { kyoto, taipei });
-  await signInAndSync(page, ana);
+  await signInAndUpload(page, ana);
   await closePanel(page);
+  await page.clock.fastForward("06:00");
   shared.drive.fail("unauthorized");
   await binFromRow(page, "Taipei day");
   await openPanel(page);
-  await expect(tapToSync(page)).toBeVisible({ timeout: SYNC_MS });
+  await expect(syncNowButton(page)).toBeVisible({ timeout: SYNC_MS });
   await expect(panel(page)).toContainText("1 trip changed on this device");
   // Routine, not a fault: no notice.
   await expect(page.getByRole("alert")).toHaveCount(0);
 
   shared.drive.heal();
   await answerNext(page, { kind: "granted", email: ana });
-  await tapToSync(page).click();
+  await syncNowButton(page).click();
   await expectSynced(page);
   await expectInDrive(shared, "taipei/deleted.json");
+});
+
+// PM decision (05:44-05:45): a 401 on a token granted under 5 minutes ago is tried again once, after
+// about 2 seconds, so a one-off refusal still syncs.
+test("tries again once when Drive refuses a token just granted, and syncs", async ({ context, page }) => {
+  const shared = sharedDrive();
+  await attachDrive(context, shared);
+  await seed(page, { kyoto });
+  shared.drive.fail("unauthorized", { times: 1 });
+  await signInAs(page, ana);
+  await answerUpload(page);
+  await expectSynced(page);
+  await expectInDrive(shared, "kyoto/trip.json");
+  await expect(panel(page)).not.toContainText("changed on this device");
+});
+
+test("says Google Drive refused access, with the details and Try again, when Drive refuses a token just granted twice", async ({ context, page }) => {
+  const shared = sharedDrive();
+  await attachDrive(context, shared);
+  await seed(page, { kyoto });
+  shared.drive.fail("unauthorized");
+  await signInAs(page, ana);
+  await answerUpload(page);
+  await openPanel(page);
+  await expect(panel(page)).toContainText("Couldn't sync: Google Drive refused access", { timeout: SYNC_MS });
+  await expect(panel(page)).not.toContainText("changed on this device");
+  await expect(dot(page)).toHaveAttribute("data-status", "failed");
+  await expect(panel(page).getByRole("button", { name: "View details" })).toBeVisible();
+  // Tried twice: the first refusal, then once more.
+  const listed = shared.drive.calls.filter((c) => c === "list").length;
+  expect(listed).toBeGreaterThanOrEqual(2);
+
+  shared.drive.heal();
+  await panel(page).getByRole("button", { name: "Try again" }).click();
+  await expectSynced(page);
+  await expectInDrive(shared, "kyoto/trip.json");
+});
+
+// The coordinator (PR 4): a request failing at the network level while online is tried again, as a
+// busy Drive is; a one-off failure shows nothing.
+test("tries again when a request fails at the network level while online, and syncs with no failure shown", async ({ context, page }) => {
+  const shared = sharedDrive();
+  await attachDrive(context, shared);
+  await seed(page, { kyoto });
+  shared.drive.fail("network", { times: 1 });
+  await signInAs(page, ana);
+  await answerUpload(page);
+  await expectSynced(page);
+  await expect(panel(page)).not.toContainText("Couldn't reach Google Drive");
+  await expectInDrive(shared, "kyoto/trip.json");
 });
 
 // spec/features/sync.md, "Failure": "Drive quota or permission errors are shown as such, with the
@@ -405,6 +460,7 @@ test("says Google didn't give access to Drive, offering Sign in again", async ({
   await seed(page, { kyoto });
   shared.drive.fail("forbidden");
   await signInAs(page, ana);
+  await answerUpload(page);
   await openPanel(page);
   await expect(panel(page)).toContainText("Couldn't sync: Google didn't give access to Drive", { timeout: SYNC_MS });
   await expect(panel(page).getByRole("button", { name: "Sign in again" })).toBeVisible();
@@ -417,7 +473,7 @@ test("says it couldn't sync a trip whose copy in Drive cannot be read, leaves th
   const shared = sharedDrive();
   await attachDrive(context, shared);
   await seed(page, { kyoto, taipei });
-  await signInAndSync(page, ana);
+  await signInAndUpload(page, ana);
   await closePanel(page);
   shared.drive.put("kyoto/trip.json", "{broken by hand");
   await binFromRow(page, "Kyoto weekend");
@@ -437,7 +493,7 @@ test("leaves the device's trips untouched when a sync fails partway, and syncs o
   const shared = sharedDrive();
   await attachDrive(context, shared);
   await seed(page, { kyoto, taipei });
-  await signInAndSync(page, ana);
+  await signInAndUpload(page, ana);
   await closePanel(page);
   // Drive changed by another device, and a change here: the run reads, then fails writing.
   shared.drive.put("taipei/deleted.json", deletedFile(daysAgo(1)));
@@ -471,7 +527,7 @@ test("never uploads a trip's kept location history", async ({ context, page }) =
   const shared = sharedDrive();
   await attachDrive(context, shared);
   await seed(page, { kyoto, taipei }, keptFile("kyoto"));
-  await signInAndSync(page, ana);
+  await signInAndUpload(page, ana);
   await expectInDrive(shared, "taipei/trip.json");
   expect(shared.drive.paths().filter((p) => !p.startsWith("kyoto/") && !p.startsWith("taipei/"))).toEqual([]);
   expect(shared.drive.paths().filter((p) => /history/i.test(p))).toEqual([]);
@@ -484,6 +540,7 @@ test("stops a sync partway when the user signs out, writing nothing more to Driv
   await seed(page, { kyoto, taipei, lisbon });
   shared.hold();
   await signInAs(page, ana);
+  await answerUpload(page);
   await openPanel(page);
   await expect(panel(page)).toContainText(/Syncing \d+ of 3/);
   await expect.poll(() => shared.waiting()).toBeGreaterThan(0);
@@ -505,7 +562,7 @@ async function syncedWithAnaThenSignedOut(page: Page, shared: SharedDrive) {
   putTrip(shared, bo, seoul);
   putTrip(shared, bo, busan);
   await seed(page, { kyoto, taipei });
-  await signInAndSync(page, ana);
+  await signInAndUpload(page, ana);
   await signOutButton(page).click();
   await closePanel(page);
   shared.use(bo);
@@ -541,7 +598,7 @@ test("uploads nothing to another account until asked, asking again after a reloa
   await expect(question(page)).toHaveCount(0);
   await openPanel(page);
   await answerNext(page, { kind: "granted", email: bo });
-  await tapToSync(page).click();
+  await syncNowButton(page).click();
   await expectSynced(page);
   expect(shared.of(bo).paths()).toEqual(expect.arrayContaining(["kyoto/trip.json", "taipei/trip.json", "seoul/trip.json", "busan/trip.json"]));
 });
@@ -595,12 +652,12 @@ test("asks about the device's trips when Sign in again comes back with another a
   const shared = sharedDrive();
   await attachDrive(page.context(), shared);
   await seed(page, { kyoto, taipei });
-  await signInAndSync(page, ana);
+  await signInAndUpload(page, ana);
   await page.reload();
   await binFromRow(page, "Taipei day");
   await openPanel(page);
   await answerNext(page, { kind: "refused", reason: "access revoked (test)" });
-  await tapToSync(page).click();
+  await syncNowButton(page).click();
   await expect(panel(page)).toContainText("Sign-in expired");
 
   shared.use(bo);
@@ -616,7 +673,7 @@ test("leaves a trip alone while a log's edit form is open, and syncs it on a lat
   const shared = sharedDrive();
   await attachDrive(context, shared);
   await seed(page, { kyoto, taipei });
-  await signInAndSync(page, ana);
+  await signInAndUpload(page, ana);
   await closePanel(page);
   await openFromList(page, "Kyoto weekend");
   const form = await openEdit(page, "gold", "Note");
@@ -642,6 +699,7 @@ test("asks for a new version of the app on Check for update", async ({ context, 
   shared.drive.put("later/trip.json", JSON.stringify({ schemaVersion: 99, trip: { id: "later", name: "Later" } }));
   await seed(page, { kyoto });
   await signInAs(page, ana);
+  await answerUpload(page);
   await openPanel(page);
   await expect(panel(page)).toContainText("Couldn't sync 1 trip: saved by a newer version of the app", { timeout: SYNC_MS });
 
@@ -650,3 +708,154 @@ test("asks for a new version of the app on Check for update", async ({ context, 
   await panel(page).getByRole("button", { name: "Check for update" }).click();
   expect(await checks()).toBe(before + 1);
 });
+
+// ---- A device's first sign-in (the user's decision, PR 4: it asks, as for another account).
+
+test("syncs nothing at a first sign-in until asked, asking again after Not now, and pulls with no question on a device with no trip", async ({ page, browser }) => {
+  const shared = sharedDrive();
+  await attachDrive(page.context(), shared);
+  putTrip(shared, ana, seoul);
+  await seed(page, { kyoto, taipei });
+  await signInAs(page, ana);
+  await expect(question(page)).toContainText(`Upload the 2 trips on this device to ${ana}?`);
+  await question(page).getByRole("button", { name: "Not now", exact: true }).click();
+  await expect(question(page)).toHaveCount(0);
+  await page.waitForTimeout(1000);
+  expect(shared.drive.paths()).toEqual(["seoul/trip.json"]);
+  await expect(row(page, "Seoul")).toHaveCount(0);
+  await openPanel(page);
+  await expect(question(page)).toContainText(`Upload the 2 trips on this device to ${ana}?`);
+
+  const b = await secondDevice(browser, shared);
+  await b.goto("/");
+  await answerNext(b, { kind: "granted", email: ana });
+  await b.getByRole("link", { name: "Sign in with Google" }).or(b.getByRole("button", { name: "Sign in with Google" })).click();
+  await expect(row(b, "Seoul")).toBeVisible({ timeout: SYNC_MS });
+  await expect(question(b)).toHaveCount(0);
+  await b.context().close();
+});
+
+// The coordinator's C, and the PM's decision (05:44-05:45) on kept trips: after Keep at a first
+// sign-in a sync runs and Drive gets nothing of them; the panel says "N trips kept on this device
+// only" with "Upload them", which uploads them to the account signed in; the delete confirms of a
+// kept trip speak of this device alone, though the device has synced.
+test("keeps the device's trips out of Drive on Keep at a first sign-in, says so with Upload them, and uploads them on the tap", async ({ page }) => {
+  const shared = sharedDrive();
+  await attachDrive(page.context(), shared);
+  putTrip(shared, ana, seoul);
+  await seed(page, { kyoto, taipei });
+  await signInAs(page, ana);
+  await question(page).getByRole("button", { name: "Keep on this device", exact: true }).click();
+  await expect(question(page)).toHaveCount(0);
+  await expectSynced(page);
+  await expect(panel(page)).toContainText("2 trips kept on this device only");
+  expect(shared.drive.paths()).toEqual(["seoul/trip.json"]);
+  await closePanel(page);
+  await expect(row(page, "Seoul")).toHaveCount(1);
+
+  // The device has synced (Seoul came down), but a kept trip's confirms speak of this device alone.
+  await expect(await askToBinFromRow(page, "Taipei day")).toContainText(moveWords);
+  await pressButton(page.getByRole("dialog"), "Cancel");
+
+  await openPanel(page);
+  await panel(page).getByRole("button", { name: "Upload them" }).click();
+  await expectInDrive(shared, "kyoto/trip.json");
+  await expectInDrive(shared, "taipei/trip.json");
+  await expectSynced(page);
+  await expect(panel(page)).not.toContainText("kept on this device only");
+  await expect(panel(page).getByRole("button", { name: "Upload them" })).toHaveCount(0);
+});
+
+test("speaks of this device alone in Delete now for a kept trip, on a device that has synced", async ({ page }) => {
+  const shared = sharedDrive();
+  await attachDrive(page.context(), shared);
+  putTrip(shared, ana, seoul);
+  await seed(page, { kyoto, taipei });
+  await signInAs(page, ana);
+  await question(page).getByRole("button", { name: "Keep on this device", exact: true }).click();
+  await expectSynced(page);
+  await closePanel(page);
+  await expect(row(page, "Seoul")).toHaveCount(1);
+
+  const move = await askToBinFromRow(page, "Taipei day");
+  await expect(move).toContainText(moveWords);
+  await expect(move).not.toContainText(driveMoveWords);
+  await pressButton(move, "Delete");
+  await openBin(page);
+  const forGood = await askToDeleteNow(binEntry(page, "Taipei day"));
+  await expect(forGood).toContainText(forGoodWords);
+  await expect(forGood).not.toContainText(driveForGoodWords);
+});
+
+test("uploads the trips kept from another account to the account signed in on Upload them", async ({ page }) => {
+  const shared = sharedDrive();
+  await syncedWithAnaThenSignedOut(page, shared);
+  await signInAs(page, bo);
+  await question(page).getByRole("button", { name: "Keep on this device", exact: true }).click();
+  await expectSynced(page);
+  await expect(panel(page)).toContainText("2 trips kept on this device only");
+  await panel(page).getByRole("button", { name: "Upload them" }).click();
+  await expect.poll(() => shared.of(bo).paths(), { timeout: SYNC_MS }).toEqual(expect.arrayContaining(["kyoto/trip.json", "taipei/trip.json"]));
+  await expectSynced(page);
+  await expect(panel(page)).not.toContainText("kept on this device only");
+});
+
+// ---- Photos moving (the PR 4 plan).
+
+// The coordinator's A: the user saw a first upload stop when they opened a trip. Sync runs above the
+// screens, so opening trips, the uploading one too, must not stop it.
+test("finishes a first upload when trips are opened while it runs, the uploading one too", async ({ page }) => {
+  const shared = sharedDrive();
+  await attachDrive(page.context(), shared);
+  await seed(page, { kyoto, hokkaido: manyPhotos("hokkaido", "Hokkaido in snow", 12) });
+  holdAtUpload(shared, 3);
+  await signInAs(page, ana);
+  await answerUpload(page);
+  await expect.poll(() => shared.waiting(), { timeout: SYNC_MS }).toBeGreaterThan(0);
+  await closePanel(page);
+
+  await openFromList(page, "Kyoto weekend");
+  await expect(tripHeading(page, "Kyoto weekend")).toBeVisible();
+  await backToTrips(page).click();
+  await openFromList(page, "Hokkaido in snow");
+  await expect(tripHeading(page, "Hokkaido in snow")).toBeVisible();
+  shared.release();
+
+  await expect.poll(() => drivePhotos(shared, "hokkaido").length, { timeout: SYNC_MS }).toBe(12);
+  await expectInDrive(shared, "hokkaido/trip.json");
+  await backToTrips(page).click();
+  await expectSynced(page);
+});
+
+// The coordinator's B: a reload partway forgets the token; Sync now then sends only the photos
+// Drive does not have yet.
+test("sends only the photos Drive lacks when Sync now follows a reload partway through an upload", async ({ page }) => {
+  const shared = sharedDrive();
+  await attachDrive(page.context(), shared);
+  await seed(page, { hokkaido: manyPhotos("hokkaido", "Hokkaido in snow", 12) });
+  holdAtUpload(shared, 5);
+  await signInAs(page, ana);
+  await answerUpload(page);
+  await expect.poll(() => shared.waiting(), { timeout: SYNC_MS }).toBeGreaterThan(0);
+
+  await page.reload();
+  await expect(listHeading(page)).toBeVisible();
+  // What the page had sent before the reload lands, or not, as on a real network.
+  shared.release();
+  await page.waitForTimeout(1000);
+  const had = new Set(drivePhotos(shared, "hokkaido"));
+  expect(had.size).toBeGreaterThan(0);
+  expect(had.size).toBeLessThan(12);
+  expect(shared.drive.paths()).not.toContain("hokkaido/trip.json");
+  const before = shared.drive.calls.length;
+
+  await openPanel(page);
+  await answerNext(page, { kind: "granted", email: ana });
+  await syncNowButton(page).click();
+  await expectSynced(page);
+  const sent = shared.drive.calls.slice(before).filter((c) => c.startsWith("writePhoto hokkaido ")).map((c) => c.slice("writePhoto hokkaido ".length));
+  expect(sent.filter((name) => had.has(name))).toEqual([]);
+  expect(sent).toHaveLength(12 - had.size);
+  expect(drivePhotos(shared, "hokkaido")).toHaveLength(12);
+});
+
