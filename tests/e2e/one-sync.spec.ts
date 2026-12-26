@@ -511,7 +511,7 @@ async function syncedWithAnaThenSignedOut(page: Page, shared: SharedDrive) {
   shared.use(bo);
 }
 
-test("uploads nothing to another account until asked, asking again after a reload and after the question is closed", async ({ page }) => {
+test("uploads nothing to another account until asked, asking again after a reload and after Not now, and Upload can still be chosen later", async ({ page }) => {
   const shared = sharedDrive();
   await syncedWithAnaThenSignedOut(page, shared);
   await signInAs(page, bo);
@@ -534,6 +534,16 @@ test("uploads nothing to another account until asked, asking again after a reloa
   await expect(question(page)).toContainText(`Upload the 2 trips on this device to ${bo}?`);
 
   expect(shared.of(bo).paths().sort()).toEqual(["busan/trip.json", "seoul/trip.json"]);
+
+  // Put off is not refused: Upload can still be chosen later, from the panel. The reload above
+  // forgot the token, so the upload then waits for the tap that renews it.
+  await question(page).getByRole("button", { name: "Upload", exact: true }).click();
+  await expect(question(page)).toHaveCount(0);
+  await openPanel(page);
+  await answerNext(page, { kind: "granted", email: bo });
+  await tapToSync(page).click();
+  await expectSynced(page);
+  expect(shared.of(bo).paths()).toEqual(expect.arrayContaining(["kyoto/trip.json", "taipei/trip.json", "seoul/trip.json", "busan/trip.json"]));
 });
 
 test("uploads the device's trips to the new account on Upload, and pulls its trips beside them", async ({ page }) => {
