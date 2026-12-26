@@ -120,8 +120,11 @@ browser on Android cannot do, and for saving files, which the app's own page can
   - **Google sign-in for Drive**: Google refuses sign-in inside an embedded page, so the app
     signs in with Android's own Google authorization and hands the page a token for the same
     Drive scopes as the web ([sync.md](features/sync.md), "Signing in"). The page asks for a
-    token when it needs one, and the app renews it with no tap once the user has agreed; "sign
-    out" forgets the account, revoking the app's access, so the next sign-in offers Google's
+    token when it needs one, that is when sync is about to run and the token has run out or Drive
+    refused it, and the app renews it with no tap once the user has agreed. A renewal Google
+    refuses makes the status "Sign-in expired"; one that fails otherwise says "Couldn't sync:
+    Google didn't renew the sign-in", with "Try again", in the status only, never as a notice.
+    "Sign out" forgets the account, revoking the app's access, so the next sign-in offers Google's
     account chooser and consent again. Sign-out happens on the device even when Google cannot be
     reached; the app then says it couldn't reach Google, and the next sign-in may skip the chooser.
     Backing out of Google's sheet, or declining in it, is the same as closing the web's window:

@@ -112,6 +112,14 @@ export function useAccount(signIn: SignIn | undefined, onError: (report: ErrorRe
   const remote = useRef<SyncRemote>(undefined);
   const schedule = useRef<SyncSchedule>(undefined);
 
+  // In the Android app sync renews the token itself, with no tap, when it needs one and has none
+  // (spec/platform.md, "The Android app"). Set once sign-in is offered, below.
+  const renew = useRef<() => void>(undefined);
+  const renewing = useRef(false);
+  // Tokens Drive refused since the last run that ended well, so one it keeps refusing is not renewed
+  // over and over.
+  const renewals = useRef(0);
+
   const finish = (result: SyncResult) => {
     switch (result.kind) {
       case "stopped":
@@ -120,9 +128,15 @@ export function useAccount(signIn: SignIn | undefined, onError: (report: ErrorRe
         // Drive refusing the token is the token run out: nothing more is asked with it.
         if (result.error === "unauthorized" && current.current) setAccount({ email: current.current.email });
         setFailure(result.error === "unauthorized" ? undefined : { kind: result.error, detail: result.detail });
+        if (result.error === "unauthorized" && signIn?.renewsQuietly === true) {
+          renewals.current += 1;
+          if (renewals.current < 2) renew.current?.();
+          else setFailure({ kind: "sign-in", detail: "Drive refused the renewed sign-in" });
+        }
         return;
       }
       case "synced": {
+        renewals.current = 0;
         setFailure(skippedFailure(result.skipped));
         if (result.skipped.some((s) => s.reason === "changed")) schedule.current?.soon();
       }
@@ -132,7 +146,11 @@ export function useAccount(signIn: SignIn | undefined, onError: (report: ErrorRe
   const start = () => {
     const email = current.current?.email;
     const { isOnline, store } = latest.current;
-    if (email === undefined || liveToken(current.current) === undefined || !isOnline() || pendingQuestion(readSyncState())) return;
+    if (email === undefined || !isOnline() || pendingQuestion(readSyncState())) return;
+    if (liveToken(current.current) === undefined) {
+      renew.current?.();
+      return;
+    }
     if (run.current) {
       again.current = true;
       return;
@@ -300,6 +318,21 @@ export function useAccount(signIn: SignIn | undefined, onError: (report: ErrorRe
     }
   };
 
+  renew.current = () => {
+    const email = current.current?.email;
+    if (!signIn.renewsQuietly || email === undefined || current.current?.expired === true || renewing.current) return;
+    renewing.current = true;
+    const before = signedOut.current;
+    // Said in the status, never as a notice: no one tapped anything ("Sign-in is quiet").
+    signIn.request(email)
+      .then(
+        async (answer) => { if (signedOut.current === before) await take(answer, email, before); },
+        (e: unknown) => { if (signedOut.current === before) setFailure({ kind: "sign-in", detail: e instanceof Error ? e.message : String(e) }); },
+      )
+      .catch((e: unknown) => { onError(errorReport("Couldn't sign in with Google", e)); })
+      .finally(() => { renewing.current = false; });
+  };
+
   const signOut = () => {
     signedOut.current += 1;
     try {
@@ -324,6 +357,7 @@ export function useAccount(signIn: SignIn | undefined, onError: (report: ErrorRe
   const at = email === undefined ? undefined : syncedAt(sync, email);
   const status = syncStatus(account, Date.now(), counts.waiting, {
     online: env.isOnline(),
+    renewsQuietly: signIn.renewsQuietly === true,
     ...(at !== undefined && { syncedAt: at }),
     ...(running && { running }),
     ...(failure && { failure }),
@@ -331,7 +365,10 @@ export function useAccount(signIn: SignIn | undefined, onError: (report: ErrorRe
   const asked = pendingQuestion(sync);
   return {
     signIn, email, status, connect, signOut, asking,
-    retry: start,
+    retry: () => {
+      renewals.current = 0;
+      start();
+    },
     checkForUpdate: env.checkForUpdate,
     synced: hasSynced(sync),
     uploaded: (id) => isUploaded(sync, id),

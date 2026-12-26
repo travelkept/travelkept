@@ -1,7 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 import { answerSignIn, routeTokenInfo, runInApp, signInMessages } from "./android-helpers";
+import { goOffline } from "./map-helpers";
+import { expectSynced, SYNC_MS, syncNow } from "./sync-shared";
 import {
-  accountButton, ana, expectSignedIn, expectSignedOut, guardGoogle, keptValues, notice, openList, openPanel, panel,
+  accountButton, ana, dot, expectSignedIn, expectSignedOut, guardGoogle, keptValues, notice, openList, openPanel, panel,
   signInButton, signOutButton, tripName,
 } from "./sign-in-shared";
 
@@ -198,7 +200,8 @@ test("signs out through the app, telling it the token and the account, and keeps
   await expect.poll(() => signInMessages(page)).toEqual([fresh, { type: "sign-out", token, account: ana }]);
   await expectSignedOut(page);
   await expect(page.getByText(tripName)).toBeVisible();
-  expect((await keptValues(page)).filter((k) => k.value.includes(ana))).toEqual([]);
+  // Only sync's record of which account the trips went to keeps the email, as on the web.
+  expect((await keptValues(page)).filter((k) => k.value.includes(ana)).map((k) => k.key).filter((k) => k !== "travelkept.sync")).toEqual([]);
 });
 
 // "The account is remembered on the device, its token never": after a reload there is no token
@@ -252,4 +255,93 @@ test("offers the web's sign-in in the phone's browser", async ({ page }) => {
   await openPanel(page);
   await expect(signInButton(page)).toBeVisible();
   await expect(panel(page)).not.toContainText("install the latest app");
+});
+
+// ---- Renewing with no tap (spec/platform.md, "The Android app": "The page asks for a token when
+// it needs one, and the app renews it with no tap once the user has agreed"; spec/features/sync.md,
+// "Sync status": "The Android app never shows Tap to sync"). Sync is what needs a token; syncNow
+// makes it run, as coming back online does.
+
+const renewed = "ya29.renewed";
+
+/** Signs in, waits for the first sync, then reloads: the account is remembered, its token not. */
+async function signedInThenReloaded(page: Page) {
+  await routeTokenInfo(page, { [token]: { email: ana }, [renewed]: { email: ana } });
+  await runInApp(page, { signIn: true });
+  await openList(page);
+  await signInInApp(page);
+  await expectSynced(page);
+  await page.reload();
+  await expectSignedIn(page, ana);
+}
+
+test("renews the sign-in with no tap when sync needs a token after a reload", async ({ page }) => {
+  await signedInThenReloaded(page);
+  // Nothing is asked until sync needs it (the bridge's record starts afresh with the page).
+  expect(await signInMessages(page)).toEqual([]);
+
+  await answerSignIn(page, { type: "sign-in-granted", token: renewed });
+  await syncNow(page);
+  // A renewal for the account shown, with no token to forget after the reload.
+  await expect.poll(() => signInMessages(page)).toEqual([{ type: "sign-in", account: ana, forget: null }]);
+  await expectSynced(page);
+  await expect(panel(page).getByRole("button", { name: "Tap to sync" })).toHaveCount(0);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+// Play services may hand back a cached token with little time left: sync renews it at once.
+test("renews with no tap when the token has run out, telling the app to forget the old one", async ({ page }) => {
+  await routeTokenInfo(page, { [token]: { email: ana, expiresIn: 5 }, [renewed]: { email: ana } });
+  await runInApp(page, { signIn: true });
+  await openList(page);
+  await openPanel(page);
+  await answerSignIn(page, { type: "sign-in-granted", token });
+  await answerSignIn(page, { type: "sign-in-granted", token: renewed });
+  await signInButton(page).click();
+
+  await expect.poll(() => signInMessages(page)).toEqual([fresh, { type: "sign-in", account: ana, forget: token }]);
+  await expectSynced(page);
+  await expect(dot(page)).not.toHaveAttribute("data-status", "tap-to-sync");
+});
+
+// "Sign-in expired" is only for when Google refuses (spec/features/sync.md, "Sync status").
+test("says Sign-in expired when Google refuses the renewal, and Sign in again chooses afresh", async ({ page }) => {
+  await signedInThenReloaded(page);
+  await answerSignIn(page, { type: "sign-in-refused", reason: "Google needs you to sign in again" });
+  await syncNow(page);
+
+  await openPanel(page);
+  await expect(panel(page)).toContainText("Sign-in expired");
+  await expect(dot(page)).toHaveAttribute("data-status", "sign-in-expired");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+
+  await answerSignIn(page, { type: "sign-in-granted", token: renewed });
+  await panel(page).getByRole("button", { name: "Sign in again" }).click();
+  await expect.poll(async () => (await signInMessages(page)).at(-1)).toEqual(fresh);
+  await expectSynced(page);
+});
+
+// A renewal that fails is said in the status, never as a notice that pops up ("Sign-in is quiet
+// and never nags"), and "Try again" tries it again.
+test("says Google didn't renew the sign-in when the renewal fails, and Try again renews", async ({ page }) => {
+  await signedInThenReloaded(page);
+  await answerSignIn(page, { type: "sign-in-failed", message: "Play services failed (test)" });
+  await syncNow(page);
+
+  await openPanel(page);
+  await expect(panel(page)).toContainText("Couldn't sync: Google didn't renew the sign-in", { timeout: SYNC_MS });
+  await expect(page.getByRole("alert")).toHaveCount(0);
+
+  await answerSignIn(page, { type: "sign-in-granted", token: renewed });
+  await panel(page).getByRole("button", { name: "Try again" }).click();
+  await expectSynced(page);
+});
+
+test("asks nothing while offline", async ({ page, context }) => {
+  await signedInThenReloaded(page);
+  await goOffline(page, context);
+  await page.waitForTimeout(500);
+  expect(await signInMessages(page)).toEqual([]);
+  await openPanel(page);
+  await expect(panel(page).getByRole("button", { name: "Tap to sync" })).toHaveCount(0);
 });
