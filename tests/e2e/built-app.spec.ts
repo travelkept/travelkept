@@ -150,6 +150,15 @@ test.describe("working offline once opened", () => {
       }
     }, url);
 
+  // The hand-test page for sharing (public/tools/drive-share-test.html) is served with the build,
+  // and the app's service worker gives it, not the app, once the app has been opened.
+  test("serves the Drive share test page, not the app, once the service worker controls the folder", async ({ page }) => {
+    await openUntilControlled(page);
+    await page.goto("./tools/drive-share-test.html");
+    await expect(page.getByRole("heading", { name: "Drive share test" })).toBeVisible();
+    await expect(newTripHeading(page)).toHaveCount(0);
+  });
+
   // "Scope under any folder": the worker covers the app's folder, and only it.
   test("registers a service worker scoped to its folder, its script inside that folder", async ({ page }) => {
     const { scope, script } = await openUntilControlled(page);

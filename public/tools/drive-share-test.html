@@ -1,0 +1,227 @@
+<!doctype html>
+<!--
+  Standalone page for checking by hand whether, with only the drive.file scope, a second Google
+  account can read a file the app created and shared as "anyone with the link" (an experiment for
+  read-only sharing, spec/features/sync.md, "Read-only sharing"). Not part of the app. Served with
+  the hosted copy at tools/drive-share-test.html, since the project's sign-in client only allows
+  that address. Account A creates and shares a test file; account B pastes its link and reads it.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drive share test</title>
+<style>
+  :root { --bg: #fff; --fg: #111; --muted: #666; --ok: #15803d; --bad: #b91c1c; --card: #f4f4f5; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #111; --fg: #eee; --muted: #999; --ok: #4ade80; --bad: #f87171; --card: #222; } }
+  body { margin: 0; padding: 16px; max-width: 720px; background: var(--bg); color: var(--fg); font: 16px/1.5 system-ui, sans-serif; }
+  h1 { font-size: 20px; margin: 0 0 8px; }
+  h2 { font-size: 17px; margin: 24px 0 8px; }
+  p { color: var(--muted); margin: 0 0 12px; }
+  button { font: inherit; padding: 8px 14px; margin: 4px 8px 4px 0; border-radius: 8px; border: 1px solid var(--muted); background: var(--card); color: var(--fg); cursor: pointer; }
+  button:disabled { opacity: 0.5; cursor: default; }
+  input { font: inherit; width: 100%; box-sizing: border-box; padding: 8px; border-radius: 8px; border: 1px solid var(--muted); background: var(--bg); color: var(--fg); }
+  .card { background: var(--card); border-radius: 8px; padding: 12px; margin: 8px 0; word-break: break-all; }
+  .ok { color: var(--ok); } .bad { color: var(--bad); }
+  code { font-size: 14px; }
+  ol { padding-left: 20px; color: var(--muted); }
+</style>
+</head>
+<body>
+<h1>Drive share test</h1>
+<p>Can a second account read a file this app shared as "anyone with the link", with only the <code>drive.file</code> scope?</p>
+<ol>
+  <li>As account A: sign in, "Create test file", copy its link.</li>
+  <li>In another browser or profile, as account B: sign in, paste the link, "Read".</li>
+  <li>As account A: "Delete test file" when done.</li>
+</ol>
+
+<h2>Sign in</h2>
+<button id="sign-in">Sign in with Google</button>
+<div id="who" class="card">Not signed in.</div>
+
+<h2>As A: create and share</h2>
+<button id="create" disabled>Create test file</button>
+<button id="delete" disabled>Delete test file</button>
+<div id="created" class="card">No test file yet.</div>
+
+<h2>Can a file in the app's hidden space be shared?</h2>
+<p>Asks for a separate token with only <code>drive.appdata</code>, makes a file in the app's hidden space, tries to share it as anyone with the link, then removes it.</p>
+<button id="appdata">Try sharing a hidden-space file</button>
+<div id="appdata-result" class="card">Not tried.</div>
+
+<h2>As B: read a shared file</h2>
+<input id="link" placeholder="File id or link" autocomplete="off">
+<button id="read" disabled>Read</button>
+<div id="results"></div>
+
+<script src="https://accounts.google.com/gsi/client" async></script>
+<script>
+"use strict";
+// The project's own sign-in client (scripts/sign-in-client.ts, PROJECT_CLIENT_ID); a test keeps the two equal.
+const CLIENT_ID = "183241211143-eehd1nbknm8au2ianom0p3bbq4vi2bp3.apps.googleusercontent.com";
+const SCOPES = "https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/userinfo.email";
+// Only for the hidden-space check, on its own token, so the read test above stays on drive.file alone.
+const APPDATA_SCOPE = "https://www.googleapis.com/auth/drive.appdata";
+const API = "https://www.googleapis.com/drive/v3/files";
+const UPLOAD = "https://www.googleapis.com/upload/drive/v3/files";
+const NAME = "travelkept-share-test.json";
+const KEPT = "travelkept.share-test";
+
+const $ = (id) => document.getElementById(id);
+let token;
+
+const say = (el, html) => { el.innerHTML = html; };
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+/** An answer as "status reason", from Drive's error body when there is one. */
+async function outcome(response) {
+  const text = await response.text();
+  let reason = "";
+  try {
+    const body = JSON.parse(text);
+    const error = body.error;
+    if (error) reason = [error.errors?.[0]?.reason, error.message].filter(Boolean).join(": ");
+    else reason = text.length > 200 ? `${text.slice(0, 200)}…` : text;
+  } catch {
+    reason = text.length > 200 ? `${text.slice(0, 200)}…` : text;
+  }
+  return { ok: response.ok, line: `${response.status} ${reason}` };
+}
+
+async function call(url, init = {}) {
+  try {
+    const response = await fetch(url, { ...init, headers: { ...(init.headers ?? {}), Authorization: `Bearer ${token}` } });
+    return outcome(response);
+  } catch (e) {
+    return { ok: false, line: `network error: ${e.name}: ${e.message}` };
+  }
+}
+
+function signIn() {
+  const client = google.accounts.oauth2.initTokenClient({
+    client_id: CLIENT_ID,
+    scope: SCOPES,
+    prompt: "select_account",
+    callback: async (answer) => {
+      if (answer.error) { say($("who"), `<span class="bad">${esc(answer.error)}</span>`); return; }
+      token = answer.access_token;
+      const me = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", { headers: { Authorization: `Bearer ${token}` } }).then((r) => r.json()).catch(() => ({}));
+      const granted = answer.scope.split(" ").filter((s) => s.includes("drive")).join(", ");
+      say($("who"), `Signed in as <b>${esc(me.email ?? "?")}</b>. Drive scopes granted: <code>${esc(granted)}</code>`);
+      $("create").disabled = false;
+      $("read").disabled = false;
+      $("delete").disabled = localStorage.getItem(KEPT) === null;
+    },
+  });
+  client.requestAccessToken();
+}
+
+async function create() {
+  const boundary = `share-test-${crypto.randomUUID()}`;
+  const metadata = JSON.stringify({ name: NAME, mimeType: "application/json" });
+  const content = JSON.stringify({ test: "travelkept share test", made: new Date().toISOString() });
+  const body = `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${metadata}\r\n--${boundary}\r\nContent-Type: application/json\r\n\r\n${content}\r\n--${boundary}--`;
+  let response;
+  try {
+    response = await fetch(`${UPLOAD}?uploadType=multipart&fields=id,webViewLink,resourceKey`, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": `multipart/related; boundary=${boundary}` }, body });
+  } catch (e) {
+    say($("created"), `<span class="bad">network error: ${esc(e.message)}</span>`); return;
+  }
+  if (!response.ok) { const o = await outcome(response); say($("created"), `<span class="bad">Create: ${esc(o.line)}</span>`); return; }
+  const file = await response.json();
+  localStorage.setItem(KEPT, file.id);
+  const shared = await call(`${API}/${file.id}/permissions`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ role: "reader", type: "anyone" }) });
+  say($("created"), `
+    <div>File id: <code>${esc(file.id)}</code></div>
+    <div>Link: <code id="web-link">${esc(file.webViewLink ?? "")}</code> <button id="copy">Copy</button></div>
+    ${file.resourceKey ? `<div>Resource key: <code>${esc(file.resourceKey)}</code></div>` : ""}
+    <div class="${shared.ok ? "ok" : "bad"}">Share as anyone with the link: ${esc(shared.line)}</div>`);
+  $("copy").onclick = () => { void navigator.clipboard.writeText(file.webViewLink ?? file.id); };
+  $("delete").disabled = false;
+}
+
+async function remove() {
+  const id = localStorage.getItem(KEPT);
+  if (id === null) return;
+  const o = await call(`${API}/${id}`, { method: "DELETE" });
+  if (o.ok || o.line.startsWith("404")) { localStorage.removeItem(KEPT); $("delete").disabled = true; }
+  say($("created"), `<span class="${o.ok ? "ok" : "bad"}">Delete: ${esc(o.line)}</span>`);
+}
+
+/** The file id and resource key in a pasted id or Drive link. */
+function parse(text) {
+  const trimmed = text.trim();
+  let id = trimmed;
+  let key;
+  try {
+    const url = new URL(trimmed);
+    id = url.pathname.match(/\/d\/([^/]+)/)?.[1] ?? url.searchParams.get("id") ?? trimmed;
+    key = url.searchParams.get("resourcekey") ?? undefined;
+  } catch { /* a bare id */ }
+  return { id, key };
+}
+
+async function read() {
+  const { id, key } = parse($("link").value);
+  if (!id) return;
+  const rows = [];
+  const show = () => say($("results"), rows.map((r) => `<div class="card"><b>${esc(r.label)}</b><br><span class="${r.ok ? "ok" : "bad"}">${esc(r.line)}</span></div>`).join(""));
+  const run = async (label, work) => { rows.push({ label, ok: false, line: "…" }); show(); const o = await work(); rows[rows.length - 1] = { label, ...o }; show(); };
+  const keyHeader = key ? { "X-Goog-Drive-Resource-Keys": `${id}/${key}` } : {};
+  const enc = encodeURIComponent(id);
+  await run("(a) files.get metadata", () => call(`${API}/${enc}?fields=id,name,mimeType,resourceKey,owners(emailAddress)`));
+  await run("(b) files.get alt=media", () => call(`${API}/${enc}?alt=media`));
+  await run(`(c) metadata, supportsAllDrives${key ? " + resource key" : ""}`, () => call(`${API}/${enc}?fields=id,name,resourceKey&supportsAllDrives=true`, { headers: keyHeader }));
+  await run(`(c) alt=media, supportsAllDrives${key ? " + resource key" : ""}`, () => call(`${API}/${enc}?alt=media&supportsAllDrives=true`, { headers: keyHeader }));
+  await run("(d) plain fetch of drive.google.com/uc?export=download (no token)", async () => {
+    try {
+      const response = await fetch(`https://drive.google.com/uc?export=download&id=${enc}`);
+      return outcome(response);
+    } catch (e) {
+      return { ok: false, line: `network error (expected: CORS): ${e.name}: ${e.message}` };
+    }
+  });
+}
+
+/** Makes a file in appDataFolder with a drive.appdata-only token, tries to share it, removes it. */
+function tryAppdata() {
+  const client = google.accounts.oauth2.initTokenClient({
+    client_id: CLIENT_ID,
+    scope: APPDATA_SCOPE,
+    callback: async (answer) => {
+      const out = $("appdata-result");
+      if (answer.error) { say(out, `<span class="bad">${esc(answer.error)}</span>`); return; }
+      const auth = { Authorization: `Bearer ${answer.access_token}` };
+      const lines = [];
+      const boundary = `share-test-${crypto.randomUUID()}`;
+      const metadata = JSON.stringify({ name: NAME, parents: ["appDataFolder"] });
+      const body = `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${metadata}\r\n--${boundary}\r\nContent-Type: application/json\r\n\r\n{}\r\n--${boundary}--`;
+      let made;
+      try {
+        const response = await fetch(`${UPLOAD}?uploadType=multipart&fields=id`, { method: "POST", headers: { ...auth, "Content-Type": `multipart/related; boundary=${boundary}` }, body });
+        if (!response.ok) { lines.push(`Create in appDataFolder: ${(await outcome(response)).line}`); }
+        else { made = (await response.json()).id; lines.push(`Created in appDataFolder: ${made}`); }
+        if (made) {
+          const share = await fetch(`${API}/${made}/permissions`, { method: "POST", headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ role: "reader", type: "anyone" }) });
+          lines.push(`Share as anyone with the link: ${(await outcome(share)).line}`);
+          const gone = await fetch(`${API}/${made}`, { method: "DELETE", headers: auth });
+          lines.push(`Removed: ${(await outcome(gone)).line}`);
+        }
+      } catch (e) {
+        lines.push(`network error: ${e.name}: ${e.message}`);
+      }
+      say(out, lines.map((l) => `<div>${esc(l)}</div>`).join(""));
+    },
+  });
+  client.requestAccessToken();
+}
+
+$("sign-in").onclick = signIn;
+$("appdata").onclick = tryAppdata;
+$("create").onclick = () => { void create(); };
+$("delete").onclick = () => { void remove(); };
+$("read").onclick = () => { void read(); };
+</script>
+</body>
+</html>
