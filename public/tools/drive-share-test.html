@@ -33,7 +33,7 @@
 <ol>
   <li>As account A: sign in, "Create test file", copy its link.</li>
   <li>In another browser or profile, as account B: sign in, paste the link, "Read".</li>
-  <li>As account A: "Delete test file" when done.</li>
+  <li>As account A, in the same browser: "Delete test files" when done.</li>
 </ol>
 
 <h2>Sign in</h2>
@@ -42,7 +42,7 @@
 
 <h2>As A: create and share</h2>
 <button id="create" disabled>Create test file</button>
-<button id="delete" disabled>Delete test file</button>
+<button id="delete" disabled>Delete test files</button>
 <div id="created" class="card">No test file yet.</div>
 
 <h2>Can a file in the app's hidden space be shared?</h2>
@@ -67,6 +67,9 @@ const API = "https://www.googleapis.com/drive/v3/files";
 const UPLOAD = "https://www.googleapis.com/upload/drive/v3/files";
 const NAME = "travelkept-share-test.json";
 const KEPT = "travelkept.share-test";
+/** Every test file this browser made and has not deleted yet. */
+const made = () => JSON.parse(localStorage.getItem(KEPT) ?? "[]");
+const keep = (ids) => { if (ids.length > 0) localStorage.setItem(KEPT, JSON.stringify(ids)); else localStorage.removeItem(KEPT); };
 
 const $ = (id) => document.getElementById(id);
 let token;
@@ -103,6 +106,8 @@ function signIn() {
     client_id: CLIENT_ID,
     scope: SCOPES,
     prompt: "select_account",
+    // Only what is asked here, never what this account granted the app before, so the test runs on drive.file alone.
+    include_granted_scopes: false,
     callback: async (answer) => {
       if (answer.error) { say($("who"), `<span class="bad">${esc(answer.error)}</span>`); return; }
       token = answer.access_token;
@@ -111,7 +116,7 @@ function signIn() {
       say($("who"), `Signed in as <b>${esc(me.email ?? "?")}</b>. Drive scopes granted: <code>${esc(granted)}</code>`);
       $("create").disabled = false;
       $("read").disabled = false;
-      $("delete").disabled = localStorage.getItem(KEPT) === null;
+      $("delete").disabled = made().length === 0;
     },
   });
   client.requestAccessToken();
@@ -130,7 +135,7 @@ async function create() {
   }
   if (!response.ok) { const o = await outcome(response); say($("created"), `<span class="bad">Create: ${esc(o.line)}</span>`); return; }
   const file = await response.json();
-  localStorage.setItem(KEPT, file.id);
+  keep([...made(), file.id]);
   const shared = await call(`${API}/${file.id}/permissions`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ role: "reader", type: "anyone" }) });
   say($("created"), `
     <div>File id: <code>${esc(file.id)}</code></div>
@@ -141,12 +146,18 @@ async function create() {
   $("delete").disabled = false;
 }
 
+/** Deletes every test file this browser made. */
 async function remove() {
-  const id = localStorage.getItem(KEPT);
-  if (id === null) return;
-  const o = await call(`${API}/${id}`, { method: "DELETE" });
-  if (o.ok || o.line.startsWith("404")) { localStorage.removeItem(KEPT); $("delete").disabled = true; }
-  say($("created"), `<span class="${o.ok ? "ok" : "bad"}">Delete: ${esc(o.line)}</span>`);
+  const lines = [];
+  let left = [];
+  for (const id of made()) {
+    const o = await call(`${API}/${id}`, { method: "DELETE" });
+    if (!o.ok && !o.line.startsWith("404")) left = [...left, id];
+    lines.push(`<div class="${o.ok ? "ok" : "bad"}">Delete ${esc(id)}: ${esc(o.line)}</div>`);
+  }
+  keep(left);
+  $("delete").disabled = left.length === 0;
+  say($("created"), lines.join(""));
 }
 
 /** The file id and resource key in a pasted id or Drive link. */
@@ -189,6 +200,7 @@ function tryAppdata() {
   const client = google.accounts.oauth2.initTokenClient({
     client_id: CLIENT_ID,
     scope: APPDATA_SCOPE,
+    include_granted_scopes: false,
     callback: async (answer) => {
       const out = $("appdata-result");
       if (answer.error) { say(out, `<span class="bad">${esc(answer.error)}</span>`); return; }

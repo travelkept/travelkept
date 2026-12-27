@@ -22,3 +22,11 @@ describe("the Drive share test page's hidden-space check", () => {
     expect(/const APPDATA_SCOPE = "([^"]+)";/.exec(page)?.[1]).toBe("https://www.googleapis.com/auth/drive.appdata");
   });
 });
+
+describe("the Drive share test page's tokens", () => {
+  it("never carries permissions the account granted the app before", () => {
+    const clients = page.match(/initTokenClient\(\{[\s\S]*?\}\)/g) ?? [];
+    expect(clients.length).toBe(2);
+    for (const client of clients) expect(client).toContain("include_granted_scopes: false");
+  });
+});
