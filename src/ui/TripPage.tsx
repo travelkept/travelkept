@@ -67,7 +67,7 @@ export interface TripServices extends PlaceServices {
  * and the trip menu's export and delete (spec/features/trips.md). Both menus follow the shared
  * menu rules (spec/features/trips.md, "Menus").
  */
-export function TripPage({ opened, urls, services, busy, synced, onHeld, onError, track, onBack, onDelete }: {
+export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHeld, onError, track, onBack, onDelete }: {
   opened: OpenTrip;
   /** Where the trip's photo URLs are made, so they are revoked together when the trip is left. */
   urls: TripUrls;
@@ -79,6 +79,8 @@ export function TripPage({ opened, urls, services, busy, synced, onHeld, onError
   busy: boolean;
   /** The device has synced, which the delete confirm's words go by. */
   synced: boolean;
+  /** The other account whose Drive has the trip, undefined for none. */
+  keptFrom: string | undefined;
   /** Told while a form, a sheet or a selection is open on the trip, so sync leaves its files alone. */
   onHeld: (held: boolean) => void;
   onError: (report: ErrorReport) => void;
@@ -827,6 +829,7 @@ export function TripPage({ opened, urls, services, busy, synced, onHeld, onError
         <DeleteTripDialog
           name={contents.trip.name}
           synced={synced}
+          from={keptFrom}
           busy={busy}
           onCancel={() => { setConfirmDelete(false); }}
           onExport={() => { void track(exportTrip()); }}

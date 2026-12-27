@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { changeTime, type TripId } from "../src/domain";
 import { fakeRemoteTrips } from "../src/providers";
 import {
-  answerQuestion, countWaiting, hasSynced, hasSyncedTo, keptOnDevice, lastAccount, newSyncState, pendingQuestion, readSyncState, saveSyncState, signingIn, syncedAt, TripStore,
+  answerQuestion, countWaiting, hasSynced, hasSyncedTo, keptOnDevice, lastAccount, newSyncState, noteBinned, pendingQuestion, readSyncState, saveSyncState, signingIn, syncedAt, TripStore,
 } from "../src/storage";
 import {
   addTrip, allFiles, ana, bo, clock, contentsOf, copyOf, DAY, device, driveFiles, edit, logOf, nameOf, photoOf, T0, tripFiles, writesIn,
@@ -906,13 +906,41 @@ describe("another account", () => {
     return { time, anaDrive, boDrive, a, all };
   }
 
-  // spec/features/sync.md, "Signing in": "A device's first sign-in to an account, when it has never
-  // synced with any account, uploads the trips already on the device, with no question."
-  it("asks nothing at a device's first sign-in, nor when signing in again to the same account", async () => {
-    const state = signingIn(newSyncState(), ana, ["trip-1" as TripId]);
-    expect(pendingQuestion(state)).toBeUndefined();
+  // The user's decision (PR 4, replacing December's "uploads with no question"): a device's first
+  // sign-in with trips on it asks the same question as another account, counting the same trips.
+  it("asks at a device's first sign-in with trips on it, counting all but those in Recently deleted", () => {
+    const fresh = noteBinned(newSyncState(), [t3 as TripId]);
+    expect(pendingQuestion(signingIn(fresh, ana, [t1, t2, t3] as TripId[]))).toEqual({ email: ana, trips: 2 });
+  });
+
+  it("asks nothing at a first sign-in with no trip on the device, nor with only trips in Recently deleted", () => {
+    expect(pendingQuestion(signingIn(newSyncState(), ana, []))).toBeUndefined();
+    expect(pendingQuestion(signingIn(noteBinned(newSyncState(), [t3 as TripId]), ana, [t3 as TripId]))).toBeUndefined();
+  });
+
+  it("asks nothing when signing in again to the same account", async () => {
     const { a, all } = await syncedWithAna();
     expect(pendingQuestion(signingIn(a.state, ana, await all()))).toBeUndefined();
+  });
+
+  it("uploads the device's trips on Upload at a first sign-in, not those in Recently deleted, and pulls the account's beside them", async () => {
+    const time = clock();
+    const drive = fakeRemoteTrips();
+    const other = device("ana's phone", time);
+    await addTrip(other, "seoul", "Seoul");
+    await other.sync(drive);
+    const a = device("a", time);
+    await addTrip(a, t1, "Japan", 1);
+    await addTrip(a, t2, "Osaka");
+    await addTrip(a, t3, "Lisbon");
+    await a.store.moveToRecentlyDeleted(t3 as TripId);
+    const mine = await a.store.tripIds();
+    a.state = noteBinned(a.state, [t3 as TripId]);
+    a.state = answerQuestion(signingIn(a.state, ana, mine), "upload", mine);
+    expect(pendingQuestion(a.state)).toBeUndefined();
+    expect(await a.sync(drive)).toEqual(synced);
+    expect((await drive.list()).map((t) => t.id).sort()).toEqual(["seoul", t1, t2]);
+    expect(await a.store.tripIds()).toContain("seoul");
   });
 
   // The plan, rev 2 item 12, with the user's decision on Recently deleted: N counts every trip on
@@ -991,15 +1019,16 @@ describe("another account", () => {
   });
 });
 
-// spec/features/sync.md, "Signing in": the question is for a device that synced with another account.
+// The user's decision (PR 4): a device that has never exchanged a trip with an account asks at its
+// next sign-in as at a first one, whichever account it is.
 describe("a device that never synced", () => {
-  it("is asked nothing after a run that moved nothing", async () => {
+  it("asks at the next sign-in after a run that moved nothing, as at a first sign-in", async () => {
     const time = clock();
     const a = device("a", time);
     expect(await a.sync(fakeRemoteTrips())).toEqual(synced);
-    expect(lastAccount(a.state)).toBeUndefined();
+    expect(hasSyncedTo(a.state, ana)).toBe(false);
     await addTrip(a, t1, "Japan");
-    expect(pendingQuestion(signingIn(a.state, bo, [t1 as TripId]))).toBeUndefined();
+    expect(pendingQuestion(signingIn(a.state, bo, [t1 as TripId]))).toEqual({ email: bo, trips: 1 });
   });
 });
 

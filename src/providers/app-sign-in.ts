@@ -1,5 +1,5 @@
 import { giveUpAfter, SERVICE_TIMEOUT_MS } from "./give-up";
-import { SIGN_IN_SCOPES, type SignIn } from "./sign-in";
+import { SIGN_IN_SCOPES, tokenSeconds, type SignIn } from "./sign-in";
 
 // Google sign-in inside the Android app (spec/platform.md, "The Android app", "Google sign-in for
 // Drive"; spec/drive-spike.md, "Sign-in in the Android app"). Android's own authorization gives the
@@ -33,8 +33,7 @@ export function appSignIn(
     if (!response.ok) throw new Error(`Couldn't read the account's details: ${String(response.status)} ${await response.text()}`);
     const { email, expires_in, scope } = (await response.json()) as { email?: unknown; expires_in?: unknown; scope?: unknown };
     if (typeof email !== "string" || email === "") throw new Error("Google gave no email for the account");
-    const expiresIn = Number(expires_in);
-    if (!Number.isFinite(expiresIn)) throw new Error("Google didn't say how long the sign-in lasts");
+    const expiresIn = tokenSeconds(expires_in);
     return { email, expiresIn, scopes: typeof scope === "string" ? scope.split(" ") : [] };
   };
 

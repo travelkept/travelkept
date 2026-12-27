@@ -36,9 +36,19 @@ export interface SignIn {
   signOut?: (account?: string) => void;
 }
 
+/**
+ * How many seconds a token lasts, from what Google said. One that cannot be read is taken as the
+ * hour Google's tokens last, or the token would never count as live and nothing would sync.
+ */
+export function tokenSeconds(expiresIn: unknown): number {
+  const seconds = Number(expiresIn);
+  return Number.isFinite(seconds) && seconds > 0 ? seconds : 3600;
+}
+
 export interface TokenResponseLike {
   access_token: string;
-  expires_in: number | string;
+  /** Google's answer may leave it out. */
+  expires_in: number | string | undefined;
   scope: string;
   error?: string;
   error_description?: string;
@@ -133,7 +143,7 @@ export function googleSignIn(
       // Without the app's own space there is nowhere to sync to. The files it makes in visible
       // Drive can wait for sharing.
       if (!oauth2.hasGrantedAllScopes(answer, SIGN_IN_SCOPES[0])) return { kind: "refused", reason: `${SIGN_IN_SCOPES[0]} was not granted` };
-      const expiresAt = deps.now() + Number(answer.expires_in) * 1000;
+      const expiresAt = deps.now() + tokenSeconds(answer.expires_in) * 1000;
       return { kind: "granted", token: answer.access_token, expiresAt, email: await emailOf(answer.access_token) };
     },
   };

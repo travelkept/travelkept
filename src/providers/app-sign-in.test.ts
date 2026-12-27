@@ -115,10 +115,12 @@ describe("signing in through the Android app", () => {
     expect(await ask(h.signIn)).toMatchObject({ kind: "granted", expiresAt: now + 1_800_000 });
   });
 
-  it("fails when Google does not say how long the token lasts", async () => {
-    const h = harness(() => info({ expires_in: "soon" }));
+  // As on the web: a lifetime that cannot be read is the hour Google's tokens last (the user's
+  // decision; spec/features/sync.md, "Signing in").
+  it.each([undefined, "", "soon", 0, -5])("takes a lifetime given as %j for an hour", async (expires) => {
+    const h = harness(() => Response.json({ email, ...(expires !== undefined && { expires_in: expires }), scope: appdata }));
     h.queue.push({ kind: "granted", token: "ya29.app" });
-    await expect(ask(h.signIn)).rejects.toThrow(/how long/);
+    expect(await ask(h.signIn)).toMatchObject({ kind: "granted", expiresAt: now + 3_600_000 });
   });
 
   // "Without the app's own space the sign-in does not go through."

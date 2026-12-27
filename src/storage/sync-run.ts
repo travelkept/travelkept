@@ -10,7 +10,7 @@ import { fingerprint, isBinned, type Agreed, type SyncState } from "./sync-state
 import { readDeletedFile, readTripIn, writeDeletedFile, writeTripFile, type TripFile } from "./trip-file";
 import type { TripStore, TripTexts } from "./trip-store";
 
-export type SyncErrorKind = "offline" | "unauthorized" | "quota" | "rate" | "forbidden" | "server";
+export type SyncErrorKind = "offline" | "network" | "unauthorized" | "quota" | "rate" | "forbidden" | "server";
 
 interface RemoteFile {
   checksum: string;
@@ -56,8 +56,11 @@ export interface SyncOptions {
   lock?: (id: TripId) => (() => void) | undefined;
   /** Aborted on signing out, after which nothing more is written. */
   signal?: AbortSignal;
-  onProgress?: (done: number, total: number) => void;
-  /** The waits before trying again while Drive is busy. */
+  /** `done` and `total` count trips; `photos` is given while a trip's photos move. */
+  onProgress?: (done: number, total: number, photos?: PhotoTransfer) => void;
+  /** Whether the token was granted so recently that Drive refusing it may be a passing thing. */
+  justGranted?: () => boolean;
+  /** The waits before trying again. */
   sleep?: (ms: number) => Promise<void>;
   /**
    * Applies a change to the state where the caller keeps it, and gives it as it then is, so that
@@ -66,6 +69,15 @@ export interface SyncOptions {
   keep?: (change: (state: SyncState) => SyncState) => SyncState;
   /** Told of each trip whose files on this device the run changed. */
   onLocalChange?: (id: TripId) => void;
+}
+
+/** How far the photos of one trip have got in one direction. */
+export interface PhotoTransfer {
+  trip: TripId;
+  name: string;
+  dir: "up" | "down";
+  done: number;
+  total: number;
 }
 
 export interface Skipped {
@@ -80,9 +92,13 @@ export type SyncResult =
   | { kind: "failed"; error: SyncErrorKind; detail: string }
   | { kind: "stopped" };
 
-const ERROR_KINDS: readonly string[] = ["offline", "unauthorized", "quota", "rate", "forbidden", "server"] satisfies SyncErrorKind[];
-/** How often a call is made while Drive says it is busy. */
+const ERROR_KINDS: readonly string[] = ["offline", "network", "unauthorized", "quota", "rate", "forbidden", "server"] satisfies SyncErrorKind[];
+/** How often a call is made while Drive says it is busy or cannot be reached. */
 const TRIES = 3;
+/** The wait before a token just granted is tried again after Drive refused it. */
+const REFUSED_WAIT_MS = 2000;
+/** How many of a trip's photos move at once: enough to hide each request's wait, without flooding a phone. */
+const AT_ONCE = 4;
 
 class Stopped extends Error {}
 
@@ -96,6 +112,27 @@ class Failed extends Error {
 function kindOf(error: unknown): SyncErrorKind | undefined {
   const kind = (error as { kind?: unknown } | null)?.kind;
   return typeof kind === "string" && ERROR_KINDS.includes(kind) ? (kind as SyncErrorKind) : undefined;
+}
+
+/**
+ * Runs `work` on each job, a few at once. After a failure no other job starts, those under way are
+ * let finish, so nothing is left writing behind the run's back, and the first failure is thrown.
+ */
+async function several<T>(jobs: readonly T[], work: (job: T) => Promise<void>): Promise<void> {
+  const failures: unknown[] = [];
+  const queue = jobs.values();
+  const worker = async () => {
+    for (const job of queue) {
+      try {
+        await work(job);
+      } catch (e) {
+        failures.push(e);
+      }
+      if (failures.length > 0) return;
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(AT_ONCE, jobs.length) }, worker));
+  if (failures.length > 0) throw failures[0];
 }
 
 const json = (text: string) => new Blob([text], { type: "application/json" });
@@ -157,19 +194,34 @@ export async function syncTrips(store: TripStore, remote: SyncRemote, initial: S
     if (signal?.aborted) throw new Stopped();
   };
   const call = async <T>(ask: () => Promise<T>): Promise<T> => {
-    for (let attempt = 1; ; attempt++) {
+    let refused = false;
+    for (let attempt = 1; ; ) {
       stopIfSignedOut();
       try {
         return await ask();
       } catch (e) {
         const kind = kindOf(e);
         if (kind === undefined) throw e;
-        if (kind !== "rate" || attempt >= TRIES) throw new Failed(kind, e instanceof Error ? e.message : String(e));
+        if (kind === "unauthorized" && !refused && options.justGranted?.()) {
+          refused = true;
+          await sleep(REFUSED_WAIT_MS);
+          continue;
+        }
+        if ((kind !== "rate" && kind !== "network") || attempt >= TRIES) throw new Failed(kind, e instanceof Error ? e.message : String(e));
         await sleep(attempt * 1000);
+        attempt += 1;
       }
     }
   };
   const textOf = async (blob: Promise<Blob | undefined>) => (await blob)?.text();
+
+  /** Trips dealt with, and how many there are, told with each step of a trip's photos. */
+  let done = 0;
+  let total = 0;
+  const progress = (photos?: PhotoTransfer) => {
+    if (photos) options.onProgress?.(done, total, photos);
+    else options.onProgress?.(done, total);
+  };
 
   const skipped: Skipped[] = [];
   /** Trips written to Drive, whose checksums there are known only once listed again. */
@@ -295,13 +347,31 @@ export async function syncTrips(store: TripStore, remote: SyncRemote, initial: S
     const targetRecord = theirs[0]?.texts.record;
     const driveBefore = byHash(theirs[0]?.file?.contents);
 
+    /** Moves this trip's photos one way, a few at once, saying how many are done. */
+    const transfer = async <T>(way: "up" | "down", jobs: readonly T[], work: (job: T) => Promise<void>) => {
+      if (jobs.length === 0) return;
+      let done = 0;
+      const say = () => { progress({ trip: id, name: merged.trip.name, dir: way, done, total: jobs.length }); };
+      say();
+      await several(jobs, async (job) => {
+        await work(job);
+        done += 1;
+        say();
+      });
+    };
+
     // Photos the device lacks, before the trip.json that names them.
-    for (const photo of merged.photos) {
-      if (findPhotoFiles(localNames, photo).length > 0) continue;
-      for (const [i, c] of copies.entries()) {
+    const lacked = merged.photos.flatMap((photo) => {
+      if (findPhotoFiles(localNames, photo).length > 0) return [];
+      const sources = copies.flatMap((c, i) => {
         const name = findPhotoFiles(c.photos, photo)[0];
-        if (name === undefined) continue;
-        const bytes = await call(() => remote.readPhoto(id, name, c.copy));
+        return name === undefined ? [] : [{ name, i, copy: c.copy }];
+      });
+      return sources.length > 0 ? [{ photo, sources }] : [];
+    });
+    await transfer("down", lacked, async ({ photo, sources }) => {
+      for (const { name, i, copy: from } of sources) {
+        const bytes = await call(() => remote.readPhoto(id, name, from));
         if (!bytes) continue;
         const theirsNow = byHash(theirs[i]?.file?.contents).get(photo.contentHash);
         const copy = theirsNow && !sameShot(theirsNow, photo) ? await options.rewriteCopy(bytes, photo) : bytes;
@@ -309,9 +379,12 @@ export async function syncTrips(store: TripStore, remote: SyncRemote, initial: S
         await store.folder.write(`${dir}/${photoBaseName(photo)}.jpg`, copy);
         break;
       }
-    }
+    });
 
     // Then Drive's photos: renamed to match, and sent where missing or changed, before its trip.json.
+    // Listed again, so that what was just fetched from one copy can go to the one kept.
+    const held = await store.folder.list(dir);
+    const unsent: { photo: Photo; want: string; file: string }[] = [];
     for (const photo of merged.photos) {
       const want = `${photoBaseName(photo)}.jpg`;
       const have = findPhotoFiles(target?.photos ?? [], photo)[0];
@@ -320,17 +393,20 @@ export async function syncTrips(store: TripStore, remote: SyncRemote, initial: S
         wrote(id);
       }
       const was = driveBefore.get(photo.contentHash);
-      if (have !== undefined && (record === targetRecord || (was && sameShot(was, photo)))) continue;
-      const names = await store.folder.list(dir);
-      const found = findPhotoFiles(names, photo)[0];
-      const bytes = found === undefined ? undefined : await store.folder.read(`${dir}/${found}`);
-      if (!bytes) continue;
+      // One that Drive's record does not name yet, under the right name, was sent by a run cut short.
+      if (have !== undefined && (record === targetRecord || (was ? sameShot(was, photo) : have === want))) continue;
+      const file = findPhotoFiles(held, photo)[0];
+      if (file !== undefined) unsent.push({ photo, want, file });
+    }
+    await transfer("up", unsent, async ({ photo, want, file }) => {
+      const bytes = await store.folder.read(`${dir}/${file}`);
+      if (!bytes) return;
       // This device's own copy may not have the merged time or place written into it yet.
       const before = mineBefore.get(photo.contentHash);
       const copy = before && !sameShot(before, photo) ? await options.rewriteCopy(bytes, photo) : bytes;
       await call(() => remote.writePhoto(id, want, copy));
       wrote(id);
-    }
+    });
 
     let sent = false;
     if (record !== targetRecord) {
@@ -422,8 +498,9 @@ export async function syncTrips(store: TripStore, remote: SyncRemote, initial: S
   };
 
   try {
-    const removals = await call(() => remote.listRemovals());
+    // The removals after the trips, so a trip removed between the two is not taken for a new one.
     const listing = await call(() => remote.list());
+    const removals = await call(() => remote.listRemovals());
     const copies = new Map<TripId, RemoteCopy[]>();
     for (const copy of listing) copies.set(copy.id, [...(copies.get(copy.id) ?? []), copy]);
     const local = new Set(await store.tripIds());
@@ -431,13 +508,14 @@ export async function syncTrips(store: TripStore, remote: SyncRemote, initial: S
     const unreadable = new Map(removals.flatMap((r) => ("unreadable" in r ? [[r.id, r.unreadable] as const] : [])));
     const removed = new Set([...removals.flatMap((r) => ("unreadable" in r ? [] : [r.id])), ...pending]);
     const ids = [...new Set([...local, ...copies.keys(), ...pending])]
-      // A trip the device holds as another account's is left alone, this account's copy of it too
-      // (spec/features/sync.md, "Signing in"). One it no longer holds is this account's to bring.
-      .filter((id) => !local.has(id) || (state.trips[id]?.account ?? account) === account)
+      // A trip the device holds as another account's, or keeps to itself, is left alone, this
+      // account's copy of it too (spec/features/sync.md, "Signing in"). One it no longer holds is
+      // this account's to bring.
+      .filter((id) => !local.has(id) || (!state.trips[id]?.kept && (state.trips[id]?.account ?? account) === account))
       .sort();
 
-    options.onProgress?.(0, ids.length);
-    let done = 0;
+    total = ids.length;
+    progress();
     for (const id of ids) {
       change((s) => s);
       const unread = unreadable.get(id);
@@ -449,7 +527,9 @@ export async function syncTrips(store: TripStore, remote: SyncRemote, initial: S
       } else {
         await sync(id, copies.get(id) ?? []);
       }
-      options.onProgress?.((done += 1), ids.length);
+      done += 1;
+      total = ids.length;
+      progress();
     }
 
     if (written.length > 0) {

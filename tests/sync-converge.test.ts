@@ -154,6 +154,9 @@ async function converges(devices: number, sequence: Op[]) {
   // user's decision); every other trip is in Drive and on every device.
   const inDrive = new Set(drive.paths().map((p) => p.split("/")[0]));
   for (const dev of devs) {
+    // Listing removes a trip past its 30 days that no Drive has had, as the app does whenever it
+    // lists trips (spec/features/trips.md, "Deleting a trip").
+    await dev.store.removeExpired();
     const binnedHere = (await dev.store.recentlyDeleted()).map((t) => t.id);
     for (const id of await dev.store.tripIds()) if (!inDrive.has(id)) expect(binnedHere, `${dev.name} holds ${id}, not in Drive`).toContain(id);
   }
@@ -191,6 +194,7 @@ describe("devices syncing through Drive", () => {
     ["Delete now against a later edit", [{ kind: "create", dev: 0 }, { kind: "sync", dev: 0 }, { kind: "sync", dev: 1 }, { kind: "delete", dev: 0, pick: 0 }, { kind: "delete-now", dev: 0, pick: 0 }, { kind: "add-log", dev: 1, pick: 0 }, { kind: "sync", dev: 1 }, { kind: "sync", dev: 0 }]],
     ["30 days passing while one device is away", [{ kind: "create", dev: 0 }, { kind: "add-photo", dev: 0, pick: 0 }, { kind: "sync", dev: 0 }, { kind: "sync", dev: 1 }, { kind: "delete", dev: 1, pick: 0 }, { kind: "sync", dev: 1 }, { kind: "time", days: 31 }, { kind: "list", dev: 0 }, { kind: "sync", dev: 0 }]],
     ["a run failing partway, then another", [{ kind: "create", dev: 0 }, { kind: "add-photo", dev: 0, pick: 0 }, { kind: "add-photo", dev: 0, pick: 0 }, { kind: "sync-failing", dev: 0, after: 2, error: "server" }, { kind: "sync", dev: 1 }, { kind: "sync-failing", dev: 0, after: 4, error: "offline" }]],
+    ["30 days passing over a trip never uploaded", [{ kind: "create", dev: 0 }, { kind: "delete", dev: 0, pick: 0 }, { kind: "time", days: 31 }, { kind: "rename", dev: 0, pick: 0, name: "Nara" }]],
   ])("end in the same state after %s", async (_what, sequence) => {
     await converges(2, sequence);
   });

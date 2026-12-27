@@ -48,7 +48,9 @@ export interface Recorded {
 export type Failure =
   | { status: number; reason: string; message?: string }
   /** The connection fails: fetch rejects, as it does offline. */
-  | { network: true };
+  | { network: true }
+  /** The request is carried out, and its answer lost on the way back: fetch rejects all the same. */
+  | { lost: true };
 
 export interface DriveMock {
   fetch: typeof fetch;
@@ -198,10 +200,18 @@ export function driveMock({ pageSize = 3 }: { pageSize?: number } = {}): DriveMo
     const failing = failures.find((f) => f.left > 0 && f.match(method, url));
     if (failing) {
       failing.left -= 1;
+      if ("lost" in failing.failure) {
+        answer(method, url, headers, bytes);
+        throw new TypeError("Failed to fetch (test, answer lost)");
+      }
       if ("network" in failing.failure) throw new TypeError("Failed to fetch (test)");
       const { status, reason, message } = failing.failure;
       return respond(status, errorBody(status, reason, message ?? `${reason} (test)`));
     }
+    return answer(method, url, headers, bytes);
+  };
+
+  const answer = (method: string, url: URL, headers: Headers, bytes: Uint8Array): Response => {
     if (headers.get("Authorization") !== `Bearer ${mock.token}`) return respond(401, errorBody(401, "authError", "Invalid Credentials"));
 
     const upload = url.href.startsWith(UPLOAD);

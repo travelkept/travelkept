@@ -1,9 +1,12 @@
 import { expect, test } from "@playwright/test";
 import {
-  accountButton, ana, answerNext, expectSignedIn, expectSignedOut, guardGoogle, keptValues, notice, openList, openPanel,
-  panel, requests, setPrepare, signIn, signInButton, signOutButton, tapToSync, tripName,
+  accountButton, ana, answerNext, answerUpload, expectSignedIn, expectSignedOut, guardGoogle, keptValues, notice, openList, openPanel,
+  panel, requests, setPrepare, signIn, signInButton, signOutButton, tripName,
 } from "./sign-in-shared";
 
+// Every device here holds a trip, so its first sign-in asks whether to upload it (the user's decision,
+// PR 4); the steps answer Upload.
+//
 // Google sign-in on the web, what is the same at either size: spec/features/sync.md, "Signing in",
 // "Renewing in a browser" and "Sync status". How Google is asked for a renewal is in
 // src/providers/sign-in.test.ts and the status rules in src/domain/account.test.ts. What the screen
@@ -59,6 +62,7 @@ test("holds the sign-in button until Google's window is ready", async ({ page })
   await expect(signInButton(page)).toBeEnabled();
   await answerNext(page, { kind: "granted", email: ana });
   await signInButton(page).click();
+  await answerUpload(page);
   await expectSignedIn(page, ana);
 });
 
@@ -80,6 +84,7 @@ test("says it couldn't reach Google when Google's window cannot be readied, and 
   await setPrepare(page, "ready");
   await answerNext(page, { kind: "granted", email: ana });
   await signInButton(page).click();
+  await answerUpload(page);
   await expectSignedIn(page, ana);
 });
 
@@ -98,6 +103,7 @@ test("asks Google once per tap, holding the button while Google's window is open
   expect(await requests(page)).toEqual([null]);
 
   await answerNext(page, { kind: "granted", email: ana });
+  await answerUpload(page);
   await expectSignedIn(page, ana);
   expect(await requests(page)).toEqual([null]);
 });
@@ -111,7 +117,7 @@ test("reads as synced, asking nothing, once the token runs out with nothing to s
 
   await page.clock.fastForward("02:00:00");
   await expectSignedIn(page, ana);
-  await expect(tapToSync(page)).toHaveCount(0);
+  await expect(panel(page)).not.toContainText("changed on this device");
   await expect(page.getByRole("alert")).toHaveCount(0);
   expect(await requests(page)).toEqual([null]);
 });
@@ -123,7 +129,7 @@ test("remembers the account across a reload, never its token, and reads as synce
   await page.reload();
   await expect(page.getByRole("heading", { name: "Trips" })).toBeVisible();
   await expectSignedIn(page, ana);
-  await expect(tapToSync(page)).toHaveCount(0);
+  await expect(panel(page)).not.toContainText("changed on this device");
   // The reload starts the fake afresh, so this is every request made since.
   expect(await requests(page)).toEqual([]);
 

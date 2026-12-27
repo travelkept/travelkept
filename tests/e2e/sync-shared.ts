@@ -1,9 +1,9 @@
-import { expect, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import { expect, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { fakeRemoteTrips, type FakeRemoteTrips } from "../../src/providers/remote-trips";
 import { goOffline } from "./map-helpers";
 import { askToBinFromRow, pressButton } from "./recently-deleted-shared";
-import { accountButton, answerNext, dot, openPanel, panel, signInButton } from "./sign-in-shared";
-import { row } from "./trip-list-shared";
+import { accountButton, answerNext, answerUpload, dot, openPanel, panel, signInButton, uploadQuestion } from "./sign-in-shared";
+import { row, type StoredTrip } from "./trip-list-shared";
 
 // Steps shared by both-sync.spec.ts and one-sync.spec.ts: Drive sync on the web
 // (spec/features/sync.md; the plan for PR 3b).
@@ -42,7 +42,7 @@ import { row } from "./trip-list-shared";
 //   link "Manage storage" to Google's storage page, "Couldn't sync: <reason>" with a button "Try
 //   again" ("Drive didn't answer", "Drive is busy"), "Couldn't sync: Google didn't give access to
 //   Drive" with "Sign in again", "Couldn't sync 1 trip: <reason>" with "Try again", the trips
-//   changed on this device with a button "Tap to sync", "Sign-in expired" with "Sign in again"; and
+//   changed on this device with a button "Sync now" (which replaced "Tap to sync", PM 06:02; it also shows with "Synced at"), "Sign-in expired" with "Sign in again"; and
 //   "N trips kept on this device only" when trips belong to another account. The account button's
 //   dot (`.account-dot`) has `data-status` set to the state: "synced", "syncing", "pending",
 //   "failed", "tap-to-sync", "sign-in-expired".
@@ -192,11 +192,57 @@ export async function expectSynced(page: Page) {
   await expect(dot(page)).toHaveAttribute("data-status", "synced");
 }
 
-/** Signs in and waits for the first sync to end. */
-export async function signInAndSync(page: Page, email: string) {
+/** Signs in on a device with trips, answers Upload to the first sign-in's question, and waits for the sync to end. */
+export async function signInAndUpload(page: Page, email: string) {
   await signInAs(page, email);
+  await answerUpload(page);
   await expectSynced(page);
 }
+
+/**
+ * A trip of `count` photos, one log each, a minute apart, for a transfer long enough to be seen
+ * partway. Every photo is the same fixture under its own hash.
+ */
+export function manyPhotos(id: string, name: string, count: number): StoredTrip {
+  const start = Date.parse("2026-10-20T03:00:00Z");
+  const logs = [];
+  const photos = [];
+  const files: Record<string, string> = {};
+  for (let n = 0; n < count; n += 1) {
+    const instant = new Date(start + n * 60_000).toISOString();
+    const time = { instant, zone: "+09:00", zoneSource: "metadata" };
+    const hash = `${n.toString(16).padStart(4, "0")}${id.length.toString(16)}`.padEnd(12, "e").padEnd(64, "0");
+    logs.push({ id: `${id}-log-${String(n)}`, time, createdAt: instant });
+    photos.push({ id: `${id}-photo-${String(n)}`, logId: `${id}-log-${String(n)}`, contentHash: hash, time, timeSource: "metadata", coords: { kind: "absent" } });
+    const local = new Date(start + 9 * 3_600_000 + n * 60_000).toISOString();
+    files[`${local.slice(0, 10)}_${local.slice(11, 19).replace(/:/g, "-")}_${hash.slice(0, 12)}.jpg`] = "gps-and-zone.jpg";
+  }
+  return { json: { schemaVersion: 1, trip: { id, name, homeZone: "Asia/Tokyo" }, places: [], logs, photos }, photos: files };
+}
+
+/** Holds every Drive call once the `nth` photo upload (from 1) has begun, so a run is seen partway. */
+export function holdAtUpload(shared: SharedDrive, nth: number) {
+  let seen = 0;
+  const watch = () => {
+    shared.drive.before("writePhoto", () => {
+      seen += 1;
+      if (seen >= nth) shared.hold();
+      else watch();
+    });
+  };
+  watch();
+}
+
+/** The photo copies Drive holds for trip `id`, by name. */
+export const drivePhotos = (shared: SharedDrive, id: string) => shared.drive.paths().filter((p) => p.startsWith(`${id}/photos/`)).map((p) => p.slice(`${id}/photos/`.length));
+
+/** A progress bar's value as a percent, from aria-valuenow or a <progress> element's value. */
+export const percentOf = (bar: Locator) =>
+  bar.evaluate((el) => {
+    const now = Number(el.getAttribute("aria-valuenow") ?? (el as HTMLProgressElement).value);
+    const max = Number(el.getAttribute("aria-valuemax") ?? ((el as HTMLProgressElement).max || 100));
+    return Math.round((100 * now) / max);
+  });
 
 /** Causes a sync the way a device does on its own: going offline and coming back. */
 export async function syncNow(page: Page) {
@@ -230,4 +276,4 @@ export async function binFromRow(page: Page, name: string): Promise<string> {
   return words;
 }
 
-export const question = (page: Page) => page.getByRole("dialog").filter({ hasText: /Upload the \d+ trips? on this device to / });
+export const question = uploadQuestion;

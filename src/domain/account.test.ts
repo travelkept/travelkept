@@ -5,7 +5,7 @@ import { skippedFailure, syncStatus, TOKEN_MARGIN_MS, waitingTrips, type Account
 // The account's sync status: spec/features/sync.md, "Signing in", "Renewing in a browser", "Sync
 // status" and "Failure", with the plan's decisions (PR 3b): the count is of trips changed on this
 // device, not items; Pending is offline with something waiting, and offline with nothing waiting
-// reads "Synced at"; a token that ran out reads "Tap to sync" only while something waits, and as
+// reads "Synced at"; a token that ran out reads its changed trips only while something waits, and as
 // synced otherwise; a 401 with a live token counts as the token run out; "Sign-in expired" only when
 // Google refused. The time of the last sync is kept per account, so after a reload (no token) with
 // nothing waiting the panel still reads "Synced at 14:32".
@@ -15,9 +15,11 @@ import { skippedFailure, syncStatus, TOKEN_MARGIN_MS, waitingTrips, type Account
 //   type SyncFailure =
 //     | { kind: "offline" | "unauthorized" | "quota" | "rate" | "forbidden" | "server"; detail: string }
 //     | { kind: "trips"; count: number; reason: "invalid" | "newer-version"; detail: string };  // trips skipped as unreadable or newer
-//   interface SyncActivity { online: boolean; syncedAt?: number; running?: { done: number; total: number }; failure?: SyncFailure }
+//   interface SyncActivity { online: boolean; syncedAt?: number; running?: { done: number; total: number; photos?: PhotoProgress }; failure?: SyncFailure }
+//   interface PhotoProgress { done: number; total: number; dir: "up" | "down" }   // PR 4: the current trip's photos
+//   // PR 4: SyncFailure's kinds gain "network", a request that threw while the browser said it was online
 //   type AccountStatus =
-//     | { kind: "signed-out" } | { kind: "synced"; at?: number } | { kind: "syncing"; done: number; total: number }
+//     | { kind: "signed-out" } | { kind: "synced"; at?: number } | { kind: "syncing"; done: number; total: number; photos?: PhotoProgress }
 //     | { kind: "pending"; changes: number } | { kind: "failed"; failure: SyncFailure }
 //     | { kind: "tap-to-sync"; changes: number } | { kind: "sign-in-expired" };
 //   syncStatus(account: Account | undefined, now: number, changes: number, activity: SyncActivity): AccountStatus
@@ -50,12 +52,21 @@ describe("the sync status", () => {
     expect(syncStatus(live, now, 0, { online: true, running: { done: 0, total: 1 } })).toEqual({ kind: "syncing", done: 0, total: 1 });
   });
 
+  // The PR 4 plan, item 4 and rev 2 A6: while a trip's photos move, the status carries them, the
+  // current trip's photos to send or fetch, beside the trips.
+  it("carries the current trip's photos while they move", () => {
+    const up = { done: 12, total: 28, dir: "up" as const };
+    expect(syncStatus(live, now, 1, { online: true, syncedAt, running: { done: 0, total: 1, photos: up } })).toEqual({ kind: "syncing", done: 0, total: 1, photos: up });
+    const down = { done: 40, total: 160, dir: "down" as const };
+    expect(syncStatus(live, now, 0, { online: true, running: { done: 1, total: 3, photos: down } })).toEqual({ kind: "syncing", done: 1, total: 3, photos: down });
+  });
+
   it("is Pending, with the trips changed on this device, when offline with something waiting", () => {
     expect(syncStatus(live, now, 2, offline)).toEqual({ kind: "pending", changes: 2 });
   });
 
   // The plan: "Offline with nothing waiting → 'Synced at …'."
-  it("is Pending rather than Tap to sync when offline with a token that ran out", () => {
+  it("is Pending rather than a token run out when offline with a token that ran out", () => {
     expect(syncStatus(ranOut, now, 2, offline)).toEqual({ kind: "pending", changes: 2 });
     expect(syncStatus(reloaded, now, 1, offline)).toEqual({ kind: "pending", changes: 1 });
   });
@@ -69,7 +80,7 @@ describe("the sync status", () => {
     expect(syncStatus(live, now, 0, failing({ kind: "offline", detail: "Failed to fetch" }))).toEqual({ kind: "synced", at: syncedAt });
   });
 
-  it("is Tap to sync, with the count, when the token ran out and trips wait", () => {
+  it("counts the trips waiting, asking for a tap, when the token ran out and trips wait", () => {
     expect(syncStatus(ranOut, now, 2, idle)).toEqual({ kind: "tap-to-sync", changes: 2 });
   });
 
@@ -84,7 +95,7 @@ describe("the sync status", () => {
     expect(syncStatus(live, now, 0, failing({ kind: "unauthorized", detail: "401" }))).toEqual({ kind: "synced", at: syncedAt });
   });
 
-  it("reads after a reload as before it: Synced at the time kept, or Tap to sync when trips wait", () => {
+  it("reads after a reload as before it: Synced at the time kept, or the trips waiting", () => {
     expect(syncStatus(reloaded, now, 0, idle)).toEqual({ kind: "synced", at: syncedAt });
     expect(syncStatus(reloaded, now, 1, idle)).toEqual({ kind: "tap-to-sync", changes: 1 });
   });
@@ -100,11 +111,25 @@ describe("the sync status", () => {
     { kind: "forbidden", detail: "insufficientPermissions" },
     { kind: "rate", detail: "userRateLimitExceeded, 3 tries" },
     { kind: "server", detail: "503" },
+    // PM decision (05:44-05:45): a request that threw while the browser said it was online.
+    { kind: "network", detail: "TypeError: Failed to fetch (POST https://www.googleapis.com/upload/drive/v3/files)" },
     { kind: "trips", count: 1, reason: "invalid", detail: "trip.json: logs[0].time is missing" },
     { kind: "trips", count: 2, reason: "newer-version", detail: "schemaVersion 2" },
+    { kind: "refused", detail: "401" },
   ])("is Failed with the reason when a run failed: $kind", (failure) => {
     expect(syncStatus(live, now, 1, failing(failure))).toEqual({ kind: "failed", failure });
     expect(syncStatus(live, now, 0, failing(failure))).toEqual({ kind: "failed", failure });
+  });
+
+  // Neither is what it may look like: a request that threw while online is not offline, so never
+  // Pending, and Drive refusing a token just granted is not the token run out.
+  it.each<SyncFailure>([
+    { kind: "network", detail: "TypeError: Failed to fetch" },
+    { kind: "refused", detail: "401" },
+  ])("reads a $kind failure as Failed, with trips waiting or none, whether the token has run out or not", (failure) => {
+    for (const account of [live, ranOut]) {
+      for (const changes of [0, 2]) expect(syncStatus(account, now, changes, failing(failure))).toEqual({ kind: "failed", failure });
+    }
   });
 
   it("is Sign-in expired once Google refused, whatever else", () => {

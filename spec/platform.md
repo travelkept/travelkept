@@ -121,7 +121,8 @@ browser on Android cannot do, and for saving files, which the app's own page can
     signs in with Android's own Google authorization and hands the page a token for the same
     Drive scopes as the web ([sync.md](features/sync.md), "Signing in"). The page asks for a
     token when it needs one, that is when sync is about to run and the token has run out or Drive
-    refused it, and the app renews it with no tap once the user has agreed. A renewal Google
+    refused it, and the app renews it with no tap once the user has agreed. A token only just
+    granted that Drive refuses twice, after one retry, is a failure instead ([sync.md](features/sync.md), "Signing in"). A renewal Google
     refuses makes the status "Sign-in expired"; one that fails otherwise says "Couldn't sync:
     Google didn't renew the sign-in", with "Try again", in the status only, never as a notice.
     "Sign out" forgets the account, revoking the app's access, so the next sign-in offers Google's

@@ -106,6 +106,13 @@ export default tseslint.config(
     files: [`src/${area}/**`],
     rules: { "no-restricted-globals": ["error", ...restrictedGlobalsFor(area)] },
   })),
+  // The one question of the browser outside src/platform: a request to Drive that threw is "offline"
+  // only if the browser says so at that moment, and the provider, which may not import platform,
+  // tells the two apart as the failure happens.
+  {
+    files: ["src/providers/google-drive.ts"],
+    rules: { "no-restricted-globals": ["error", ...restrictedGlobalsFor("providers").filter((g) => g.name !== "navigator")] },
+  },
   // A later entry for no-restricted-syntax replaces an earlier one for the files both match, so each
   // entry below lists every selector its files need, the environment ones included. The domain and
   // the text files do not overlap.
