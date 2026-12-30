@@ -100,8 +100,8 @@ test("imports an iPhone HEIC: placed at its spot and time, on the timeline, and 
   const shown = await openViewer(page, card);
   await expect(shown).toContainText("12:00");
   const stagePhoto = shown.locator(".viewer-stage .large-photo");
+  await expect.poll(() => shownImage(stagePhoto), { message: "the viewer shows a picture" }).toMatch(/^blob:/);
   const url = await shownImage(stagePhoto);
-  expect(url, "the viewer shows a picture").not.toBe("");
   const picture = await measure(page, url);
   expect([picture.width, picture.height]).toEqual([480, 640]);
   expect(picture.topRightRed, "red at the top right").toBe(true);
