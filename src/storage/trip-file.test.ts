@@ -53,7 +53,7 @@ describe("trip.json", () => {
 
   it("writes times and zones for people to read", () => {
     const text = writeTripFile(file);
-    expect(text).toContain('\n  "schemaVersion": 1,\n');
+    expect(text).toContain('\n  "schemaVersion": 2,\n');
     expect(text).toContain('"instant": "2026-10-22T04:21:19Z"');
     expect(text).toContain('"zone": "+09:00"');
     expect(text).toContain('"zoneSource": "metadata"');
@@ -197,8 +197,8 @@ describe("trip.json", () => {
     expect((first(again, "photos").coords as Json).altitude).toBe(12);
   });
 
-  it("refuses a newer schema version without reading it", () => {
-    expect(roundTrip((j) => (j.schemaVersion = 2))).toMatchObject({ ok: false, reason: "newer-version" });
+  it("refuses a schema version newer than 2 without reading it", () => {
+    expect(roundTrip((j) => (j.schemaVersion = 3))).toMatchObject({ ok: false, reason: "newer-version" });
   });
 
   it.each<[string, (json: Json) => void, string]>([
@@ -908,6 +908,157 @@ describe("photo file names", () => {
     expect(findPhotoFile(["2026-10-21_00-00-00_aaaaaaaaaaaa.jpg", "2025-01-01_00-00-00_3f9a1c2e04d7.jpg"], photo)).toBe(
       "2025-01-01_00-00-00_3f9a1c2e04d7.jpg",
     );
+  });
+});
+
+// spec/trip-format.md, "Changing the format": "Version 2 ... changed what coordinates mean ... A
+// version 1 file holds nothing approximate, so it upgrades with no other change. The app reads
+// both and writes 2 on every save."
+describe("schema versions", () => {
+  it("reads a version 1 file as it was, and writes it back as version 2", () => {
+    const read = roundTrip((j) => (j.schemaVersion = 1));
+    expect(read).toEqual({ ok: true, file });
+    if (!read.ok) return;
+    expect((JSON.parse(writeTripFile(read.file)) as Json).schemaVersion).toBe(2);
+  });
+
+  it("reads a version 2 file", () => {
+    expect(roundTrip((j) => (j.schemaVersion = 2))).toEqual({ ok: true, file });
+  });
+});
+
+// spec/trip-format.md, "trip.json": `private: true` on logs and photos, `approximate: true` on
+// places and on photos' present coordinates, `trip.importedFrom`; each written only when set.
+describe("private marks, approximate points and where a trip was imported from", () => {
+  const importedAt = Date.UTC(2026, 11, 30, 10, 0, 0);
+  const marked: TripContents = {
+    trip: { ...contents.trip, importedFrom: { sharedBy: "Mina", at: importedAt } },
+    places: [{ ...(contents.places[0] as TripContents["places"][number]), lat: 34.685, lng: 135.845, approximate: true }],
+    logs: [{ ...(contents.logs[0] as TripContents["logs"][number]), private: true }, contents.logs[1] as TripContents["logs"][number]],
+    photos: [
+      { ...photo, coords: { kind: "present", lat: 34.685, lng: 135.845, approximate: true }, private: true },
+      contents.photos[1] as Photo,
+    ],
+  };
+  const markedFile: TripFile = { contents: marked, unknown: new Map() };
+
+  it("are written and read back", () => {
+    const text = writeTripFile(markedFile);
+    const json = JSON.parse(text) as Json;
+    expect(first(json, "logs").private).toBe(true);
+    expect(first(json, "photos").private).toBe(true);
+    expect(first(json, "places").approximate).toBe(true);
+    expect((first(json, "photos").coords as Json).approximate).toBe(true);
+    expect((json.trip as Json).importedFrom).toEqual({ sharedBy: "Mina", at: "2026-12-30T10:00:00Z" });
+    expect(readTripFile(text)).toEqual({ ok: true, file: markedFile });
+  });
+
+  it("reads where a trip was imported from without a name", () => {
+    const unnamed: TripFile = { contents: { ...marked, trip: { ...marked.trip, importedFrom: { at: importedAt } } }, unknown: new Map() };
+    const text = writeTripFile(unnamed);
+    expect((JSON.parse(text) as Json).trip).toMatchObject({ importedFrom: { at: "2026-12-30T10:00:00Z" } });
+    expect(readTripFile(text)).toEqual({ ok: true, file: unnamed });
+  });
+
+  it("are not written for a trip with nothing marked", () => {
+    const json = JSON.parse(writeTripFile(file)) as Json;
+    expect(json.trip).not.toHaveProperty("importedFrom");
+    for (const l of json.logs as Json[]) expect(l).not.toHaveProperty("private");
+    for (const p of json.photos as Json[]) {
+      expect(p).not.toHaveProperty("private");
+      expect(p.coords).not.toHaveProperty("approximate");
+    }
+    for (const p of json.places as Json[]) expect(p).not.toHaveProperty("approximate");
+  });
+
+  it("accept whatever they write, and write it again unchanged", () => {
+    fc.assert(
+      fc.property(tripContents, fc.array(fc.boolean(), { minLength: 12, maxLength: 12 }), (generated, marks) => {
+        const withMarks: TripContents = {
+          ...generated,
+          places: generated.places.map((p, i) => (marks[i] ? { ...p, approximate: true as const } : p)),
+          logs: generated.logs.map((l, i) => (marks[4 + i] ? { ...l, private: true as const } : l)),
+          photos: generated.photos.map((p, i) => ({
+            ...p,
+            ...(marks[8 + i] && { private: true as const }),
+            ...(p.coords.kind === "present" && marks[11 - i] && { coords: { ...p.coords, approximate: true as const } }),
+          })),
+        };
+        const text = writeTripFile({ contents: withMarks, unknown: new Map() });
+        const read = readTripFile(text);
+        if (!read.ok) throw new Error(read.detail);
+        expect(read.file.contents).toEqual(withMarks);
+        expect(writeTripFile(read.file)).toBe(text);
+      }),
+    );
+  });
+
+  it.each<[string, (json: Json) => void, string]>([
+    ["a log's private mark that is false", (j) => Object.assign(first(j, "logs"), { private: false }), "logs[0].private"],
+    ["a log's private mark that is text", (j) => Object.assign(first(j, "logs"), { private: "yes" }), "logs[0].private"],
+    ["a photo's private mark that is a number", (j) => Object.assign(first(j, "photos"), { private: 1 }), "photos[0].private"],
+    ["a place's approximate mark that is text", (j) => Object.assign(first(j, "places"), { approximate: "1 km" }), "places[0].approximate"],
+    ["a photo's approximate mark that is false", (j) => Object.assign(first(j, "photos").coords as Json, { approximate: false }), "photos[0].coords.approximate"],
+    ["where it was imported from that is not an object", (j) => Object.assign(j.trip as Json, { importedFrom: "Mina" }), "trip.importedFrom"],
+    ["where it was imported from with no time", (j) => Object.assign(j.trip as Json, { importedFrom: { sharedBy: "Mina" } }), "trip.importedFrom.at"],
+    ["where it was imported from at a time that is not an instant", (j) => Object.assign(j.trip as Json, { importedFrom: { at: "yesterday" } }), "trip.importedFrom.at"],
+    ["who shared it that is not text", (j) => Object.assign(j.trip as Json, { importedFrom: { sharedBy: 7, at: "2026-12-30T10:00:00Z" } }), "trip.importedFrom.sharedBy"],
+  ])("refuses %s, naming the field", (_, edit, field) => {
+    const result = roundTrip(edit);
+    expect(result).toMatchObject({ ok: false, reason: "invalid" });
+    expect(result.ok ? "" : result.detail).toContain(field);
+  });
+});
+
+// spec/trip-format.md, "trip.json": `sharedBy` and `partial` are "only in a shared file", and
+// "Where the folders live": they "are read on import ... and never written to the device, Drive or
+// a later export".
+describe("who shared a file, and whether it is partial", () => {
+  it("are read apart from the trip, not kept with the fields written back as they were", () => {
+    const read = roundTrip((j) => Object.assign(j, { sharedBy: "Mina", partial: true }));
+    if (!read.ok) throw new Error(read.detail);
+    expect(read.file.shared).toEqual({ sharedBy: "Mina", partial: true });
+    expect(read.file.contents).toEqual(contents);
+    const again = JSON.parse(writeTripFile({ contents: read.file.contents, unknown: read.file.unknown })) as Json;
+    expect(again).not.toHaveProperty("sharedBy");
+    expect(again).not.toHaveProperty("partial");
+  });
+
+  it("read a file that names no one, or is whole", () => {
+    const named = roundTrip((j) => Object.assign(j, { sharedBy: "Mina" }));
+    expect(named.ok && named.file.shared).toEqual({ sharedBy: "Mina", partial: false });
+    const unnamed = roundTrip((j) => Object.assign(j, { partial: true }));
+    expect(unnamed.ok && unnamed.file.shared).toEqual({ partial: true });
+  });
+
+  it("are absent from a file that was not shared", () => {
+    const read = roundTrip();
+    expect(read.ok && read.file).not.toHaveProperty("shared");
+  });
+
+  it("are written for a shared file, and only when set", () => {
+    const shared = JSON.parse(writeTripFile({ ...file, shared: { sharedBy: "Mina", partial: true } })) as Json;
+    expect(shared).toMatchObject({ sharedBy: "Mina", partial: true });
+    const whole = JSON.parse(writeTripFile({ ...file, shared: { partial: false } })) as Json;
+    expect(whole).not.toHaveProperty("sharedBy");
+    expect(whole).not.toHaveProperty("partial");
+  });
+
+  it.each<[string, unknown, unknown]>([
+    ["a name that is not text", 7, undefined],
+    ["an empty name", "", undefined],
+    ["a name over 100 characters", "M".repeat(101), undefined],
+    ["partial that is text", undefined, "yes"],
+  ])("refuses %s, naming the field", (_, sharedBy, partial) => {
+    const result = roundTrip((j) => Object.assign(j, sharedBy === undefined ? {} : { sharedBy }, partial === undefined ? {} : { partial }));
+    expect(result).toMatchObject({ ok: false, reason: "invalid" });
+    expect(result.ok ? "" : result.detail).toContain(sharedBy === undefined ? "partial" : "sharedBy");
+  });
+
+  it("reads a name of exactly 100 characters", () => {
+    const name = "M".repeat(100);
+    const read = roundTrip((j) => Object.assign(j, { sharedBy: name }));
+    expect(read.ok && read.file.shared?.sharedBy).toBe(name);
   });
 });
 

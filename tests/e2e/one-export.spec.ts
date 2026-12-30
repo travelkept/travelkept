@@ -3,6 +3,7 @@ import { shownImage } from "./card-helpers";
 import { strToU8 } from "fflate";
 import { createTrip, storedTripIds } from "./import-helpers";
 import { deviceFiles, importTrip, writeZip, kyotoEntries } from "./export-shared";
+import { openExportSheet, sheetButton } from "./share-helpers";
 
 // Exporting a trip as one zip, and importing it on a device with none: spec/features/trips.md,
 // "Exporting a trip", and spec/trip-format.md, "Where the folders live". The many ways an
@@ -62,13 +63,13 @@ test("shows the error when saving an imported trip fails, and keeps no part of t
 test("shows the error when an export fails, keeping the trip on screen", async ({ page }) => {
   await createTrip(page, "Kyoto weekend");
   await expect(page.getByRole("heading", { name: "Kyoto weekend" })).toBeVisible();
-  // The trip is loaded; from now on reading a stored file fails, as a broken disk would.
+  await openExportSheet(page);
+  // The trip and its sheet are loaded; from now on reading a stored file fails, as a broken disk would.
   await page.evaluate(() => {
     FileSystemFileHandle.prototype.getFile = () => Promise.reject(new DOMException("The file could not be read (test)", "NotReadableError"));
   });
 
-  await page.getByRole("button", { name: "Trip menu" }).click();
-  await page.getByText("Export trip", { exact: true }).click();
+  await sheetButton(page, "Export").click();
 
   // Reads after the break fail too, so a late re-read of the trip list may add its own notice.
   const notice = page.getByRole("alert").filter({ hasText: "Couldn't export the trip" });

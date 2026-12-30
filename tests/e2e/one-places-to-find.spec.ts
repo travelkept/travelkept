@@ -5,6 +5,7 @@ import { backToTrip, choice, chooser, openTodo, saved, savedLog, todoButton } fr
 import { holdReads, installReadGate, releaseReads } from "./import-helpers";
 import { dragBy } from "./pick-helpers";
 import { kissa, type FindLog, findTrip, openFindTrip, noPoint, pinOf, findGroup, findRows, sheet, sheetButton, copied, leavingBox, checkButton, openSheet, toTrip, installSaveControl, reply, startCheck } from "./places-to-find-shared";
+import { sheetButton as exportButton } from "./share-helpers";
 
 // Places without a point: spec/features/map.md, "Places without a point" ("Adding a place without
 // a point", "Finding points with an assistant"); spec/features/timeline.md, "Logs in the
@@ -144,15 +145,16 @@ test("checking waits while the trip has work running", async ({ page }) => {
   await startCheck(page, reply, 2);
   await expect(sheetButton(page, "Accept")).toBeEnabled();
 
-  await holdReads(page);
-  const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Trip menu" }).click();
   // The trip menu opens over the sheet, so its items can be chosen (spec/features/trips.md, "Menus").
   await page.getByText("Export trip", { exact: true }).click({ timeout: 5000 });
+  await holdReads(page);
+  await exportButton(page, "Export").click();
   await expect(sheetButton(page, "Accept")).toBeDisabled();
   await expect(sheetButton(page, "Skip")).toBeDisabled();
   await releaseReads(page);
-  await download;
+  // Building the file is the work; a sheet with its file ready holds none.
+  await expect(exportButton(page, "Save")).toBeVisible({ timeout: 30_000 });
   await expect(sheetButton(page, "Accept")).toBeEnabled();
   await expect(sheetButton(page, "Skip")).toBeEnabled();
 });

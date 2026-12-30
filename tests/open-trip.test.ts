@@ -96,7 +96,7 @@ describe("openTrip", () => {
   // spec/trip-format.md, "Changing the format": the app "never rewrites" a newer version's file,
   // and a file that fails the check is "never partly loaded". Its photo files are left as they are.
   const refusals: [string, (json: Record<string, unknown>) => unknown][] = [
-    ["saved by a newer version", (json) => ({ ...json, schemaVersion: 2 })],
+    ["saved by a newer version", (json) => ({ ...json, schemaVersion: 3 })],
     ["that fails the check", (json) => ({ ...json, logs: [{ ...(json.logs as object[])[0], placeId: "nowhere" }] })],
   ];
   for (const [what, change] of refusals) {

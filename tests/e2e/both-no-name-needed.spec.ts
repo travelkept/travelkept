@@ -6,6 +6,7 @@ import { poiFromStart, typeAName } from "./poi-helpers";
 import { boxesNow } from "./layout-helpers";
 import { type SavedPlace, noNameNeeded, lane, openTrip, savedPlace, undo, removedNote, namePlacesHeading, leftLine, rowAt, laneRow, cornerRow, alleyRow, openInMaps, card, openForm, todoBox, expectMarkedBox } from "./no-name-needed-shared";
 import { unstamped } from "../unstamped";
+import { confirmPreview, exportAndSave } from "./share-helpers";
 
 // "No name needed" on the to-do list's "Name places" rows and in a log's edit form:
 // - spec/features/photo-import.md, "Dealing with the to-do list", "Name places", "No name needed":
@@ -152,15 +153,9 @@ test("the choice survives a reload, and an export and import of the trip on anot
   await other.context().close();
 });
 
-/** Opens the trip menu and saves the export; gives the file's path. */
+/** Opens the trip menu and saves the export through its sheet; gives the file's path. */
 async function exportTrip(page: Page): Promise<string> {
-  await page.getByRole("button", { name: "Trip menu" }).click();
-  const download = page.waitForEvent("download");
-  await page.getByText("Export trip", { exact: true }).click();
-  const saved = await download;
-  const path = test.info().outputPath(saved.suggestedFilename());
-  await saved.saveAs(path);
-  return path;
+  return (await exportAndSave(page)).path;
 }
 
 /** The trip.json inside an exported zip, as written. */
@@ -180,12 +175,13 @@ async function freshPage(browser: Browser): Promise<Page> {
   return (await browser.newContext(options)).newPage();
 }
 
-/** Picks `path` through "Import a trip" on the new-trip form. */
+/** Picks `path` through "Import a trip" on the new-trip form and imports it from its preview. */
 async function importTrip(page: Page, path: string): Promise<void> {
   await expect(page.getByRole("heading", { name: "New trip" })).toBeVisible();
   const chooser = page.waitForEvent("filechooser");
   await page.getByRole("button", { name: "Import a trip" }).click();
   await (await chooser).setFiles(path);
+  await confirmPreview(page);
 }
 
 // ---- In the edit form's "To do" box

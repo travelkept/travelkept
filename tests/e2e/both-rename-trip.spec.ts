@@ -131,7 +131,7 @@ test("Rename trip waits while the trip is being exported", async ({ page }) => {
   await openEditTrip(page);
   await expectMenuItemOffered(page, renameItem(page));
   await startHeldExport(page);
-  await expectMenuItemWaits(page, renameItem(page));
+  await expectMenuItemWaits(page, renameItem(page), { behind: true });
 });
 
 // "Inside a trip it also waits, as 'Merge logs…' does, while a log's edit form ... or the to-do

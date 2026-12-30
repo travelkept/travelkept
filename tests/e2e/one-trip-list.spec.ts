@@ -3,6 +3,7 @@ import { shownImage } from "./card-helpers";
 import { fixtureBytes, holdReads, installReadGate, releaseReads, storedTripIds } from "./import-helpers";
 import { binLink, binRow } from "./recently-deleted-shared";
 import { type StoredTrip, kyotoJson, kyotoPhotos, kyoto, taipei, lisbon, seed, filesUnder, storedJson, listHeading, rows, row, tripHeading, backToTrips, unreadText, openFromList, openTripMenu, askToDelete, importFromList, writeZip, kyotoLater, four, rowMenu, menuItem, openRowMenu, broken, choice, installStorageGate, holdStorage, releaseStorage } from "./trip-list-shared";
+import { closeSheetIfOpen, confirmPreview, openExportSheet, preview, saveFromSheet, sheetButton } from "./share-helpers";
 
 // Several trips on one device: spec/features/trips.md, "Several trips", "Deleting a trip" and
 // "Exporting a trip" (importing a trip the device already holds); spec/trip-format.md, "Where the
@@ -139,6 +140,7 @@ test("goes back to the list with the browser's back after creating a trip from i
 test("goes back to the list with the browser's back after importing a trip from it", async ({ page }) => {
   await seed(page, { lisbon });
   await importFromList(page, writeZip("kyoto.zip", "kyoto", kyoto));
+  await confirmPreview(page);
   await expect(tripHeading(page, "Kyoto weekend")).toBeVisible();
 
   await page.goBack();
@@ -231,18 +233,22 @@ test("does not offer Delete while the trip is being exported", async ({ page }) 
   await seed(page, { kyoto, lisbon });
   await openFromList(page, "Kyoto weekend");
 
+  await openExportSheet(page);
   await holdReads(page);
-  await openTripMenu(page);
-  const download = page.waitForEvent("download");
-  await page.getByText("Export trip", { exact: true }).click();
-  await openTripMenu(page);
+  await sheetButton(page, "Export").click();
+  // The trip menu is under the sheet: reached by an event, as work already running would find it.
+  await page.getByRole("button", { name: "Trip menu" }).dispatchEvent("click");
 
   const item = page.getByRole("button", { name: "Delete trip" });
-  await expect(item).toBeVisible();
+  await expect(item).toHaveCount(1);
   await expect(item).toBeDisabled();
+  await page.getByRole("button", { name: "Trip menu" }).dispatchEvent("click");
 
   await releaseReads(page);
-  await download;
+  // Building the file is the work; a sheet with its file ready holds none (trips.md, "Exporting a trip").
+  await expect(sheetButton(page, "Save")).toBeVisible({ timeout: 30_000 });
+  await closeSheetIfOpen(page);
+  await openTripMenu(page);
   await expect(page.getByRole("button", { name: "Delete trip" })).toBeEnabled();
 });
 
@@ -269,10 +275,9 @@ test("exports a trip from its row, named by its name and first day", async ({ pa
   await seed(page, four);
   await openRowMenu(page, "Kyoto weekend");
 
-  const download = page.waitForEvent("download");
   await menuItem(page, "Export trip").click();
 
-  expect((await download).suggestedFilename()).toBe("Kyoto weekend 2026-10-20.zip");
+  expect((await saveFromSheet(page)).suggestedFilename()).toBe("Kyoto weekend 2026-10-20.zip");
   await expect(listHeading(page)).toBeVisible();
 });
 
@@ -281,10 +286,9 @@ test("exports a trip with no logs from its row, named by its name alone", async 
   await seed(page, four);
   await openRowMenu(page, "Lisbon");
 
-  const download = page.waitForEvent("download");
   await menuItem(page, "Export trip").click();
 
-  expect((await download).suggestedFilename()).toBe("Lisbon.zip");
+  expect((await saveFromSheet(page)).suggestedFilename()).toBe("Lisbon.zip");
 });
 
 test("asks before deleting from a row, naming the trip", async ({ page }) => {
@@ -351,8 +355,10 @@ test("disables the row menus while a trip is being imported", async ({ page }) =
   const unreadDelete = rows(page).filter({ hasText: unreadText }).getByRole("button", { name: /^Delete/ });
   await expect(unreadDelete).toBeEnabled();
 
-  await holdReads(page);
   await importFromList(page, writeZip("taipei.zip", "taipei", taipei));
+  await expect(preview(page)).toBeVisible();
+  await holdReads(page);
+  await preview(page).getByRole("button", { name: "Import", exact: true }).click();
   await expect(unreadDelete).toBeDisabled();
 
   await expect(page.getByRole("button", { name: "Import a trip" })).toBeDisabled();
@@ -366,15 +372,15 @@ test("disables the row menus while a trip is being imported", async ({ page }) =
   await expect(rowMenu(page, "Kyoto weekend")).toBeEnabled();
 });
 
-test("closes a row's menu after Export trip, focus back on its button", async ({ page }) => {
+test("closes a row's menu after Export trip, focus back on its button once the sheet closes", async ({ page }) => {
   await seed(page, four);
   await openRowMenu(page, "Kyoto weekend");
 
-  const download = page.waitForEvent("download");
   await menuItem(page, "Export trip").click();
-  await download;
-
   await expect(rowMenu(page, "Kyoto weekend")).toHaveAttribute("aria-expanded", "false");
+  await saveFromSheet(page);
+  await closeSheetIfOpen(page);
+
   await expect(menuItem(page, "Export trip")).toHaveCount(0);
   await expect(rowMenu(page, "Kyoto weekend")).toBeFocused();
 });
@@ -388,7 +394,7 @@ test("closes a row's menu when its button is tapped again", async ({ page }) => 
   await expect(rowMenu(page, "Kyoto weekend")).toHaveAttribute("aria-expanded", "false");
   await expect(menuItem(page, "Export trip")).toHaveCount(0);
 });
-const newer: StoredTrip = { json: { ...kyotoJson, schemaVersion: 2, trip: { ...kyotoJson.trip, id: "newer", name: "Newer" } } };
+const newer: StoredTrip = { json: { ...kyotoJson, schemaVersion: 3, trip: { ...kyotoJson.trip, id: "newer", name: "Newer" } } };
 
 test("lists trips that cannot be read last, as rows that say so, and the others still open", async ({ page }) => {
   // Written first and named to come early, so the order is the app's, not the folders'.
@@ -479,6 +485,9 @@ test("imports over a folder left by a stopped import without asking", async ({ p
   await seed(page, { lisbon }, { "kyoto/photos/2026-10-24_12-00-00_bbbbbbbbbbbb.jpg": "half written" });
 
   await importFromList(page, writeZip("kyoto-again.zip", "kyoto", kyotoLater()));
+  // Not a trip the device holds: the preview, not the choice.
+  await expect(page.getByRole("button", { name: "Keep both" })).toHaveCount(0);
+  await confirmPreview(page);
 
   await expect(tripHeading(page, "Kyoto again")).toBeVisible();
   await expect(page.getByRole("button", { name: "Keep both" })).toHaveCount(0);
@@ -571,13 +580,13 @@ test("disables Reload while a trip is being exported from its row", async ({ pag
   await page.goto("/?update-ready");
   await expect(reloadButton(page)).toBeEnabled();
   await openRowMenu(page, "Kyoto weekend");
+  await menuItem(page, "Export trip").click();
 
   await holdReads(page);
-  const download = page.waitForEvent("download");
-  await menuItem(page, "Export trip").click();
+  await sheetButton(page, "Export").click();
 
   await expectReloadHeld(page);
   await releaseReads(page);
-  await download;
+  await expect(sheetButton(page, "Save")).toBeVisible({ timeout: 30_000 });
   await expect(reloadButton(page)).toBeEnabled();
 });

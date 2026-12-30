@@ -163,7 +163,7 @@ describe("TripStore.moveToRecentlyDeleted", () => {
     ["from a newer version", "newer-version", null],
   ])("moves a trip whose trip.json is %s, leaving that file as it was", async (_, reason, raw) => {
     const { folder, store } = await storeWith();
-    const newer = JSON.stringify({ ...(JSON.parse((await text(folder, "trip-1/trip.json")) ?? "{}") as object), schemaVersion: 2 });
+    const newer = JSON.stringify({ ...(JSON.parse((await text(folder, "trip-1/trip.json")) ?? "{}") as object), schemaVersion: 3 });
     await folder.write("trip-1/trip.json", new Blob([raw ?? newer]));
     const before = await bytes(folder, "trip-1/trip.json");
 

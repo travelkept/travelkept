@@ -54,6 +54,7 @@ import { logById, storeTrip, type StoredTripJson } from "./card-helpers";
 import { type EditLog, type EditPhoto, utc } from "./edit-helpers";
 import { savedTrip } from "./import-helpers";
 import { mapArea } from "./map-helpers";
+import { startHeldShareExport } from "./share-helpers";
 
 export const onPhone = () => test.info().project.name === "phone";
 
@@ -302,10 +303,19 @@ export async function startMerging(page: Page): Promise<void> {
 /**
  * Opens the trip menu and checks that the item is not offered: absent, or disabled. Closes the
  * menu. The menu must open, unless its button is disabled (then nothing in it is offered) or
- * `covered` says something open on purpose lies over it, as a phone's to-do list does.
+ * `covered` says something open on purpose lies over it, as a phone's to-do list does. With
+ * `behind`, the menu is under an open dialog, as the export sheet of a held export: it is opened
+ * and closed by events, as work already running would find it.
  */
-export async function expectMenuItemWaits(page: Page, item: Locator, { covered = false }: { covered?: boolean } = {}): Promise<void> {
+export async function expectMenuItemWaits(page: Page, item: Locator, { covered = false, behind = false }: { covered?: boolean; behind?: boolean } = {}): Promise<void> {
   const menu = tripMenu(page);
+  if (behind) {
+    if (await menu.isDisabled()) return;
+    await menu.dispatchEvent("click");
+    await expect.poll(async () => (await item.count()) === 0 || (await item.first().isDisabled()), { message: "the menu item waits" }).toBe(true);
+    await menu.dispatchEvent("click");
+    return;
+  }
   if (covered) {
     const opened = await menu.click({ timeout: 3000 }).then(() => true, () => false);
     if (!opened) return;
@@ -319,16 +329,12 @@ export async function expectMenuItemWaits(page: Page, item: Locator, { covered =
 }
 
 /**
- * Starts an export of the trip from the trip menu that never finishes: from now on reading a
- * stored file waits forever, so the trip has work running until the test ends. Read nothing
- * saved after this.
+ * Starts an export of the trip from the trip menu that never finishes: its sheet opens, then from
+ * now on reading a stored file waits forever and Export starts building, so the trip has work
+ * running until the test ends, with the sheet open over it. Read nothing saved after this.
  */
 export async function startHeldExport(page: Page): Promise<void> {
-  await page.evaluate(() => {
-    FileSystemFileHandle.prototype.getFile = () => new Promise<File>(() => undefined);
-  });
-  await tripMenu(page).click();
-  await page.getByText("Export trip", { exact: true }).click();
+  await startHeldShareExport(page);
 }
 
 /** Opens the trip menu, checks that the item is offered and can be chosen, and closes the menu. */

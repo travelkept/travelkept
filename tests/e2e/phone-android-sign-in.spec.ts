@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { expectSheet } from "./account-layout-shared";
 import { answerSignIn, routeTokenInfo, runInApp, signInMessages } from "./android-helpers";
 import { goOffline } from "./map-helpers";
+import { closeSheetIfOpen, sheetButton } from "./share-helpers";
 import { attachDrive, expectSynced, sharedDrive, SYNC_MS, syncNow } from "./sync-shared";
 import {
   accountButton, ana, answerUpload, dot, expectSignedIn, expectSignedOut, guardGoogle, keptValues, notice, openList, openPanel, panel,
@@ -241,7 +242,11 @@ test("saves an export started while a sign-in is on its way, and signs in when t
 
   await page.getByRole("button", { name: `Menu for ${tripName}`, exact: true }).click();
   await page.getByRole("button", { name: "Export trip", exact: true }).click();
+  // Through the export sheet (spec/features/trips.md, "Exporting a trip"): in the app, Save alone.
+  await sheetButton(page, "Export").click();
+  await sheetButton(page, "Save").click();
   await expect.poll(async () => (await page.evaluate(() => window.fakeBridge?.saves.length)) ?? 0, { message: "the app was handed the export" }).toBe(1);
+  await closeSheetIfOpen(page);
 
   // The sign-in is answered while the save waits on the app.
   await answerSignIn(page, { type: "sign-in-granted", token });

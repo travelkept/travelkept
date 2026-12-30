@@ -369,5 +369,5 @@ test("'Merge logs…' waits while an export runs", async ({ page }) => {
   await openMergeTrip(page);
   await expectMenuItemOffered(page, mergeMenuItem(page));
   await startHeldExport(page);
-  await expectMenuItemWaits(page, mergeMenuItem(page));
+  await expectMenuItemWaits(page, mergeMenuItem(page), { behind: true });
 });

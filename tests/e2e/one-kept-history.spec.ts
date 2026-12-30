@@ -5,6 +5,7 @@ import { chooseImport, fixturePaths, holdReads, installReadGate, releaseReads, s
 import { pin } from "./map-helpers";
 import { binLink } from "./recently-deleted-shared";
 import { spotE, unnamed, track, keptLine, importSummary, historyDialog, keptItem, anyKeptItem, button, card, openTripMenu, closeTripMenu, importTrack, photoTrip, keptTrip, importBurst, keptFiles, openKeptDialog, refuseRemoves } from "./kept-history-shared";
+import { saveFromSheet } from "./share-helpers";
 
 // The part of an imported location history kept on this device for the trip, and later photo
 // imports placing from it: spec/features/location-history.md, "What is kept" (shown in the trip
@@ -171,9 +172,8 @@ test("an exported trip holds nothing of the kept history", async ({ page }) => {
   await keptTrip(page);
 
   await openTripMenu(page);
-  const download = page.waitForEvent("download");
   await page.getByText("Export trip", { exact: true }).click();
-  const saved = await download;
+  const saved = await saveFromSheet(page);
   const path = test.info().outputPath(saved.suggestedFilename());
   await saved.saveAs(path);
 

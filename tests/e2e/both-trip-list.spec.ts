@@ -104,7 +104,8 @@ test("shows an import's error above the list, leaving the list as it was", async
 
   await importFromList(page, path);
 
-  const error = page.getByRole("alert").filter({ hasText: "Couldn't import the trip" });
+  // "A file that cannot be imported says why in plain words".
+  const error = page.getByRole("alert").filter({ hasText: "This isn't a TravelKept trip file." });
   await expect(error).toBeVisible();
   const [errorBox, listBox] = [await error.boundingBox(), await rows(page).first().boundingBox()];
   if (!errorBox || !listBox) throw new Error("not on screen");
@@ -371,7 +372,8 @@ test("asks what to do with a trip the device already holds, showing both version
   const dialog = choice(page);
   await expect(dialog).toBeVisible();
   for (const text of ["Kyoto weekend", "20 – 24 Oct 2026", "2 photos", "2 logs", "Kyoto again", "20 – 25 Oct 2026", "3 photos", "3 logs"]) await expect(dialog).toContainText(text);
-  await expect(dialog.getByRole("button", { name: "Replace", exact: true })).toBeVisible();
+  // Replace, Keep both, Merge and Cancel (both-share-import.spec.ts has what Merge does).
+  for (const name of ["Replace", "Keep both", "Merge"]) await expect(dialog.getByRole("button", { name, exact: true })).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Cancel" })).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("same-trip-choice.png"), animations: "disabled" });
 });
@@ -396,10 +398,10 @@ test("replaces the device's version after a confirm, keeping its identifier", as
   await expect(row(page, "Kyoto weekend")).toHaveCount(0);
 });
 
-// "When the device's version was saved by a newer version of the app, Replace is not offered ...;
-// the choice says why."
-test("offers no Replace when the device's version was saved by a newer version", async ({ page }) => {
-  await seed(page, { kyoto: { json: { ...kyotoJson, schemaVersion: 2 } }, lisbon });
+// "When the device's version was saved by a newer version of the app, Replace and Merge are not
+// offered ...; the choice says why."
+test("offers no Replace or Merge when the device's version was saved by a newer version", async ({ page }) => {
+  await seed(page, { kyoto: { json: { ...kyotoJson, schemaVersion: 3 } }, lisbon });
 
   await importFromList(page, writeZip("kyoto-again.zip", "kyoto", kyotoLater()));
 
@@ -407,6 +409,7 @@ test("offers no Replace when the device's version was saved by a newer version",
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText(/newer version/);
   await expect(dialog.getByRole("button", { name: "Replace", exact: true })).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "Merge", exact: true })).toHaveCount(0);
   await expect(dialog.getByRole("button", { name: "Cancel" })).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("same-trip-newer.png"), animations: "disabled" });
 });
@@ -429,6 +432,9 @@ test("offers no Replace while the device's version has photos being imported, sa
   await expect(dialog).toContainText(/wait/i);
   const replace = dialog.getByRole("button", { name: "Replace", exact: true });
   if ((await replace.count()) > 0) await expect(replace).toBeDisabled();
+  // "Replace and Merge are not offered while the device's version has photos ... being processed".
+  const merge = dialog.getByRole("button", { name: "Merge", exact: true });
+  if ((await merge.count()) > 0) await expect(merge).toBeDisabled();
   await expect(dialog.getByRole("button", { name: "Keep both" })).toBeEnabled();
 
   await page.screenshot({ path: test.info().outputPath("same-trip-wait.png"), animations: "disabled" });

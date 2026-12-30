@@ -147,7 +147,7 @@ describe("TripStore.list", () => {
     const store = new TripStore(folder);
     await store.save({ contents, unknown: new Map() }, undefined);
     const text = await (await folder.read("trip-1/trip.json"))?.text();
-    await folder.write("trip-1/trip.json", new Blob([JSON.stringify({ ...(JSON.parse(text ?? "{}") as object), schemaVersion: 2 })]));
+    await folder.write("trip-1/trip.json", new Blob([JSON.stringify({ ...(JSON.parse(text ?? "{}") as object), schemaVersion: 3 })]));
 
     expect(await store.list()).toEqual([{ id: tripId, error: { reason: "newer-version", detail: expect.any(String) as string } }]);
   });
@@ -742,7 +742,7 @@ describe("TripStore.rename", () => {
     const { folder, ops } = recorded();
     const store = new TripStore(folder);
     await store.save({ contents, unknown: new Map() }, undefined);
-    const text = JSON.stringify({ ...(JSON.parse((await (await folder.read("trip-1/trip.json"))?.text()) ?? "{}") as object), schemaVersion: 2 });
+    const text = JSON.stringify({ ...(JSON.parse((await (await folder.read("trip-1/trip.json"))?.text()) ?? "{}") as object), schemaVersion: 3 });
     await folder.write("trip-1/trip.json", new Blob([text]));
     ops.length = 0;
     await expect(store.rename(tripId, "Kyoto")).rejects.toThrow();

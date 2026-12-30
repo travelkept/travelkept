@@ -3,8 +3,9 @@ import { logById } from "./card-helpers";
 import { cancelDelete, confirmDelete, deleteButton, deletedNote, expectNoLayerSteps, openDelete, photosLine, startChoosingAt } from "./delete-helpers";
 import { chooseImport, emptyPanel, fixturePaths, sha256 } from "./import-helpers";
 import { mapArea, pin, pinCard } from "./map-helpers";
-import { cards, checkbox, choose, expectNotChoosing, installSaveControl, mergeTrip, oneMergeable, openMergeTrip, photoFiles, saved, startHeldExport, startMerging, tick, tripMenu as tripMenuButton, type MergeTrip } from "./merge-helpers";
+import { cards, checkbox, choose, expectNotChoosing, installSaveControl, mergeTrip, oneMergeable, openMergeTrip, photoFiles, saved, startHeldExport, startMerging, tick, type MergeTrip } from "./merge-helpers";
 import { tripHeading, listHeading, filesOf, expectUnchanged, savedWithout, openFromList } from "./delete-logs-shared";
+import { startHeldShareExport } from "./share-helpers";
 
 // Choosing logs from the cards and deleting them: spec/features/timeline.md, "Choosing logs"
 // ("Starting", "Choosing"), "Deleting logs" ("What can be deleted", "Confirming", "What goes",
@@ -100,11 +101,7 @@ test("the dialog's Delete waits while an export runs", async ({ page }) => {
   const dialog = await openDelete(page, "Delete 1 log and 2 photos?");
   await expect(confirmDelete(dialog)).toBeEnabled();
   // The export is started from the trip menu under the dialog, as work already running would be.
-  await page.evaluate(() => {
-    FileSystemFileHandle.prototype.getFile = () => new Promise<File>(() => undefined);
-  });
-  await tripMenuButton(page).dispatchEvent("click");
-  await page.getByText("Export trip", { exact: true }).dispatchEvent("click");
+  await startHeldShareExport(page, { dispatch: true });
   await expect(confirmDelete(dialog)).toBeDisabled();
   await expect(cancelDelete(dialog)).toBeEnabled();
   await expect(logById(page, "y10")).toHaveCount(1);

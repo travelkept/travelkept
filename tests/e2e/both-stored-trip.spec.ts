@@ -42,7 +42,7 @@ test("shows a broken trip file as a row whose error names the field, not as no t
 });
 
 test("refuses a trip saved by a newer app version, saying to update", async ({ page }) => {
-  await storeKyoto(page, { ...tripJson, schemaVersion: 2 }, "/");
+  await storeKyoto(page, { ...tripJson, schemaVersion: 3 }, "/");
 
   await unreadRow(page).getByRole("button", { name: "View details" }).click();
   // Text people read has no semicolons: two short sentences.
