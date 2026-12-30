@@ -29,6 +29,7 @@ implementation choices and can change without changing what the app is.
 | [`features/trips.md`](features/trips.md) | Creating, listing, renaming, deleting (Recently deleted), exporting and importing trips |
 | [`features/location-history.md`](features/location-history.md) | Placing photos from location history the user imports |
 | [`features/sync.md`](features/sync.md) | Offline-first storage and sync through Google Drive |
+| [`features/sharing.md`](features/sharing.md) | Sharing moments of a trip as an image |
 | [`trip-format.md`](trip-format.md) | How a trip is kept as files, on the device, in Drive and in a shared folder |
 | [`implementation-guidelines.md`](implementation-guidelines.md) | Principles for writing and reviewing the implementation: structure, checks, and how changes are verified |
 | [`drive-spike.md`](drive-spike.md) | Findings on Google sign-in and Drive's app space, ahead of building sync |

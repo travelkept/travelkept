@@ -3,7 +3,9 @@ import { placesToFind, placesToName, type LogId } from "../domain";
 import { ReadOnlyCameraClocks } from "./CameraClock";
 import { useCardSize } from "./card-size-setting";
 import type { ErrorReport } from "./ErrorNotice";
+import { ShareButton, sharingLayers, type Sharing } from "./ShareImage";
 import { TodoList, todoCount } from "./TodoList";
+import type { PageLayer } from "./history-layers";
 import { TripScreen, type ScreenControls, type TripView } from "./TripScreen";
 import { closesDialogFirst, useTodoAway } from "./use-todo-away";
 
@@ -17,6 +19,7 @@ import { closesDialogFirst, useTodoAway } from "./use-todo-away";
 export function DemoTrip({ trip, onError }: { trip: TripView; onError: (report: ErrorReport) => void }) {
   const cardSize = useCardSize(onError);
   const [showTodo, setShowTodo] = useState(false);
+  const [sharing, setSharing] = useState<Sharing>();
   const toFind = useMemo(() => placesToFind(trip), [trip]);
   // The demo holds photos by log, so the places to name are worked out from those.
   const toName = useMemo(
@@ -30,7 +33,11 @@ export function DemoTrip({ trip, onError }: { trip: TripView; onError: (report: 
     setAway(false);
     setShowTodo(true);
   };
-  const closeLayer = () => {
+  const closeLayer = (layer: PageLayer) => {
+    if (layer === "share" || layer === "share-layout") {
+      setSharing(layer === "share" ? undefined : {});
+      return true;
+    }
     if (closesDialogFirst()) return false;
     if (away) {
       openTodoList();
@@ -43,9 +50,12 @@ export function DemoTrip({ trip, onError }: { trip: TripView; onError: (report: 
     <TripScreen
       trip={trip}
       cardSize={cardSize.size}
-      menu={({ arrangement }: ScreenControls) => <ReadOnlyCameraClocks cameras={[]} more={cardSize.items(arrangement)} />}
+      menu={({ arrangement }: ScreenControls) => (<>
+        <ShareButton trip={trip} onError={onError} sharing={sharing} onSharing={setSharing} />
+        <ReadOnlyCameraClocks cameras={[]} more={cardSize.items(arrangement)} />
+      </>)}
       tools={todo > 0 && <button type="button" className="todo-button" onClick={openTodoList}>{`To do · ${String(todo)}`}</button>}
-      layers={{ below: showTodo || away ? ["todo"] : [], above: [], close: closeLayer, onBackClosed: () => undefined }}
+      layers={{ below: showTodo || away ? ["todo"] : [], above: sharingLayers(sharing), close: closeLayer, onBackClosed: () => undefined }}
       panel={showTodo ? (controls: ScreenControls) => (
         <TodoList
           tripName={trip.name}

@@ -112,7 +112,8 @@ browser on Android cannot do, and for saving files, which the app's own page can
     import summary and the to-do list word their notes by the answer
     ([photo-import.md](features/photo-import.md), "Platform limits").
   - **Saving a file to Downloads**: the app saves an export under its name and Android says
-    "Saved to Downloads". In the app this replaces the browser's download, which does nothing
+    "Saved to Downloads". An image a trip is shared as is saved the same way
+    ([sharing.md](features/sharing.md), "Output"). In the app this replaces the browser's download, which does nothing
     inside an app's embedded page. The page sends the file in pieces, so a large export neither
     freezes the page nor must fit in one message, and learns whether the save succeeded, so a
     failure is shown. A save the page abandons part-way leaves no partial file

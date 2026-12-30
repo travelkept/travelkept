@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   addLogToFind, addPlaceLog, applyFoundPoints, applyNames, cameraTodos, cameras, clearNoNameNeeded, confirmEstimates, correctClock, deleteLogs, importFrame, confirmTime, editLog, logsAtPlace, markGroupNoNameNeeded, markNoNameNeeded, markPickedPoints, markToLookUpAgain, mergeLogs, mergeOffered, nameFromCandidate, placeLog, placeRow, placesToFind, placesToName, regroupUnplaced, renamePlace, renameTrip, restoreGroups, runTap, timeline,
-  type Group, type GroupId, type ImportFrame, type LogEdit, type LogId, type Photo, type PhotoId, type PlaceChoice, type PlaceId, type TripContents, type Zone,
+  setPlaceCity, type Group, type GroupId, type ImportFrame, type LogEdit, type LogId, type Photo, type PhotoId, type PlaceChoice, type PlaceCity, type PlaceId, type TripContents, type Zone,
 } from "../domain";
 import { promptInstall, type PhotoLocations } from "../platform";
 import type { PointsOfInterest, ReadPhoto } from "../providers";
@@ -26,6 +26,7 @@ import { Menu, MoreIcon } from "./Menu";
 import { downloadTrip, type OpenTrip, type SaveDownload, type TripUrls } from "./open-trip";
 import { runHistoryImport, type HistoryOutcome } from "./run-history-import";
 import { runImport, type ImportOutcome } from "./run-import";
+import { ShareButton, sharingLayers, type Sharing } from "./ShareImage";
 import { photosByLog } from "./shown-photos";
 import { RenamePlace } from "./PlaceDialogs";
 import { ImportProgress, type ImportStage } from "./ImportProgress";
@@ -122,6 +123,17 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
   // "Find points with an assistant" or "Name places with an assistant" while its sheet is open.
   const [sheet, setSheet] = useState<"find" | "name" | undefined>();
   const finding = sheet !== undefined;
+  // The dialog that shares the trip as an image, while open.
+  const [shareStage, setShareStage] = useState<Sharing>();
+  const sharing = shareStage !== undefined;
+  // What the app fills in by itself, names and cities, can arrive at any moment, also while the
+  // other is being saved. Each write takes its turn, onto the trip the one before it left.
+  const writes = useRef<Promise<unknown>>(Promise.resolve());
+  const inTurn = <T,>(write: () => Promise<T>): Promise<T> => {
+    const done = writes.current.then(write);
+    writes.current = done.catch(() => undefined);
+    return done;
+  };
   // A form for editing a log is open on the screen: adding and the to-do list wait for it.
   const [editing, setEditing] = useState(false);
   // The logs ticked while choosing logs to merge, with the loop drawn to tick them; undefined when
@@ -411,13 +423,24 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
   // Work is running on the trip: what saves it waits.
   const working = busy || progress !== undefined || reading;
   const waiting = working || addingPlace !== undefined || editing || finding || choosing;
-  const held = addingPlace !== undefined || editing || finding || choosing || renamingTrip || renaming !== undefined || clocks !== undefined;
+  const held = sharing || addingPlace !== undefined || editing || finding || choosing || renamingTrip || renaming !== undefined || clocks !== undefined;
   useEffect(() => {
     onHeld(held);
     return () => { onHeld(false); };
   }, [held]);
   // Looks up names for the places owed a lookup while this trip is open (photo-import.md, "Looking up names").
-  const lookup = useNameLookup({ latest, setTrip, services, working, track, onError }, contents);
+  const lookup = useNameLookup({ latest, setTrip, services, working, track, inTurn, onError }, contents);
+
+  // A city the app fills in is saved with its place, and is no edit of it (spec/features/sync.md, "Conflicts").
+  const saveCity = (placeId: PlaceId, city: PlaceCity) => {
+    inTurn(async () => {
+      const current = latest.current;
+      const before = current.file.contents;
+      const written = await track(services.store.save({ contents: setPlaceCity(before, placeId, city), unknown: current.file.unknown }, before));
+      latest.current = { ...current, file: { ...current.file, contents: written } };
+      setTrip(latest.current);
+    }).catch((e: unknown) => { onError(errorReport("Couldn't save the city", e)); });
+  };
 
   // The note "Removed from to do", with its Undo, for the places last dismissed from the list: one,
   // or those of a group's row. Its seconds count from when work ends, so it is not gone before
@@ -515,7 +538,8 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
   };
 
   const cardSize = useCardSize(onError);
-  const menu = ({ arrangement }: ScreenControls) => (
+  const menu = ({ arrangement }: ScreenControls) => (<>
+    <ShareButton trip={view} onCity={saveCity} onError={onError} sharing={shareStage} onSharing={setShareStage} />
     <Menu
       label="Trip menu"
       icon={<MoreIcon />}
@@ -536,7 +560,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
           : []),
       ]}
     />
-  );
+  </>);
 
   const tools = (
     <>
@@ -572,7 +596,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
   );
 
   // Nothing is dropped while work runs, "Add a place" is open or a dialog covers the screen.
-  const dialogOpen = outcome !== undefined || historyOutcome !== undefined || confirmDelete || renamingTrip || showKept || installSteps || clocks !== undefined;
+  const dialogOpen = sharing || outcome !== undefined || historyOutcome !== undefined || confirmDelete || renamingTrip || showKept || installSteps || clocks !== undefined;
   // Asked again once a drop's folders are read, by when the screen may have changed.
   const accepting = useRef(false);
   accepting.current = !(busy || progress !== undefined || addingPlace !== undefined || editing || finding || choosing || dialogOpen);
@@ -611,6 +635,12 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
         return true;
       case "clock":
         setClocks(undefined);
+        return true;
+      case "share":
+        setShareStage(undefined);
+        return true;
+      case "share-layout":
+        setShareStage({});
         return true;
       case "assistant": {
         const closed = escapeCloses(sheetClosed);
@@ -709,7 +739,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
         back={back}
         layers={{
           below: showTodo || todoBehind || away ? ["todo"] : [],
-          above: [...clocks ? ["clock" as const] : [], ...sheet ? ["assistant" as const] : []],
+          above: [...clocks ? ["clock" as const] : [], ...sheet ? ["assistant" as const] : [], ...sharingLayers(shareStage)],
           close: closeLayer,
           onBackClosed: () => { closedByBack.current = true; },
         }}

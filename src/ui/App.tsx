@@ -5,6 +5,7 @@ import "./app.css";
 import { DemoTrip } from "./DemoTrip";
 import { Device, type DeviceServices } from "./Device";
 import { ErrorNotice, errorReport, type ErrorReport } from "./ErrorNotice";
+import { ShareContext, type ShareSetup } from "./share-context";
 import { MapContext, type MapSetup } from "./TripMap";
 import type { TripView } from "./TripScreen";
 import { UpdateNotice, type Track } from "./UpdateNotice";
@@ -20,7 +21,7 @@ export type Start =
   /** The device's storage, with the trips it holds and those in Recently deleted. */
   | { kind: "device"; services: DeviceServices; trips: ListedTrip[]; recentlyDeleted: DeletedTrip[] };
 
-export function App({ start, updates, map }: { start: Start; updates: UpdateSource; map: MapSetup }) {
+export function App({ start, updates, map, share }: { start: Start; updates: UpdateSource; map: MapSetup; share: ShareSetup }) {
   useCancelFileDrops();
   const [later, setLater] = useState<ErrorReport[]>([]);
   const add = useCallback((r: ErrorReport) => { setLater((rs) => [...rs, r]); }, []);
@@ -78,14 +79,18 @@ export function App({ start, updates, map }: { start: Start; updates: UpdateSour
     case "demo":
       return (
         <MapContext value={mapEnv}>
-          <DemoTrip trip={start.trip} onError={add} />
+          <ShareContext value={share}>
+            <DemoTrip trip={start.trip} onError={add} />
+          </ShareContext>
           {notices}
         </MapContext>
       );
     case "device":
       return (
         <MapContext value={mapEnv}>
-          <Device services={start.services} initialTrips={start.trips} initialDeleted={start.recentlyDeleted} checkForUpdate={updates.checkForUpdate} onError={add} track={track} />
+          <ShareContext value={share}>
+            <Device services={start.services} initialTrips={start.trips} initialDeleted={start.recentlyDeleted} checkForUpdate={updates.checkForUpdate} onError={add} track={track} />
+          </ShareContext>
           {notices}
         </MapContext>
       );

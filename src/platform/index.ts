@@ -44,4 +44,5 @@ export { browserUpdates, noUpdates, readyUpdates, type UpdateSource } from "./up
 export { canDrawMap, isOnline, onOnline } from "./map";
 export { appAuthorize, appSignOut, photoLocations, saveDownload, type PhotoLocations } from "./android-app";
 export { currentMapLink } from "./map-link";
+export { canCopyImage, canShareImages, copyImage, shareImage } from "./share";
 export { howToSignIn } from "./sign-in";

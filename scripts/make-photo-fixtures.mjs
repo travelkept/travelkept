@@ -93,6 +93,9 @@
 //   3 Oct 18:00     clock-sony-file-time.jpg  SONY ILCE-6000, no capture time; the test sets the file's
 //                                             modification time to this: a time from the file, never corrected
 //
+// Apart from the cases, and not in the manifest, six scenes drawn in flat shapes (scene-*.jpg), with
+// no metadata, for tests whose screenshots should show pictures.
+//
 // The video starts as a HEIC does, with an ftyp box; only its brand tells it apart, so a reader that
 // takes every ftyp box for a photo is caught.
 import assert from "node:assert/strict";
@@ -129,6 +132,34 @@ function quarteredJpeg(width, height) {
   }
   return jpeg.encode({ data, width, height }, 90).data;
 }
+
+const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
+const inCircle = (x, y, cx, cy, r) => (x - cx) ** 2 + (y - cy) ** 2 <= r * r;
+
+/** A JPEG whose pixel at (u, v), each from 0 to 1 across and down, is what `color` gives. */
+function sceneJpeg(width, height, color) {
+  const data = Buffer.alloc(width * height * 4, 255);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) data.set(color(x / width, y / height, x, y), (y * width + x) * 4);
+  }
+  return jpeg.encode({ data, width, height }, 82).data;
+}
+
+const buildings = [0.45, 0.62, 0.38, 0.7, 0.52, 0.66, 0.42, 0.58];
+const scenes = {
+  // Sky over sea.
+  sea: [1200, 900, (u, v, x, y) => (v < 0.58 ? mix([96, 165, 230], [205, 232, 250], v / 0.58) : mix([20, 120, 160], [8, 60, 100], (v - 0.58) / 0.42 + ((y % 46) < 5 && (x % 170) < 90 ? -0.35 : 0)))],
+  sunset: [1200, 900, (u, v, x, y) => (v > 0.68 ? [45, 25, 55] : inCircle(x, y, 600, 560, 150) ? [255, 214, 110] : mix([70, 40, 110], [250, 130, 70], v / 0.68))],
+  hill: [1200, 900, (u, v, x, y) => (inCircle(x, y, 380, 1350, 800) ? [70, 140, 70] : inCircle(x, y, 1050, 1250, 640) ? [110, 170, 80] : inCircle(x, y, 960, 170, 80) ? [255, 225, 120] : mix([150, 200, 240], [230, 244, 250], v))],
+  skyline: [1200, 900, (u, v, x, y) => {
+    const i = Math.floor(u * buildings.length), left = u * buildings.length - i;
+    if (left > 0.08 && v > 1 - buildings[i]) return (x % 40) > 24 && (y % 56) > 36 ? [250, 215, 130] : [40, 52, 78];
+    return mix([120, 140, 190], [245, 205, 180], v);
+  }],
+  // Portrait: a mountain, and a red gate.
+  mountain: [900, 1200, (u, v) => (v > 0.8 ? [60, 110, 80] : v > 0.3 + Math.abs(u - 0.5) * 0.9 ? (v < 0.44 ? [245, 248, 250] : [85, 100, 130]) : mix([100, 160, 225], [215, 235, 248], v))],
+  gate: [900, 1200, (u, v) => ((v > 0.28 && v < 0.35 && u > 0.1 && u < 0.9) || (v > 0.42 && v < 0.46 && u > 0.18 && u < 0.82) || (v > 0.3 && v < 0.86 && ((u > 0.22 && u < 0.3) || (u > 0.7 && u < 0.78))) ? [200, 50, 40] : v > 0.86 ? [150, 140, 125] : mix([175, 210, 235], [240, 235, 220], v))],
+};
 
 /** An 8x8 uncompressed RGB baseline TIFF: valid, and a format browsers do not open. */
 function smallTiff() {
@@ -521,5 +552,6 @@ for (const { file, bytes: given, jpeg: heicSource, ...expected } of cases) {
 
   manifest.push({ file, ...expected });
 }
+for (const [name, [width, height, color]] of Object.entries(scenes)) writeFileSync(new URL(`scene-${name}.jpg`, outDir), sceneJpeg(width, height, color));
 writeFileSync(new URL("manifest.json", outDir), `${JSON.stringify(manifest, null, 2)}\n`);
-console.log(`wrote ${String(cases.length)} files and manifest.json`);
+console.log(`wrote ${String(cases.length)} files, ${String(Object.keys(scenes).length)} scenes and manifest.json`);

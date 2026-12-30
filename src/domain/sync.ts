@@ -39,6 +39,8 @@ const ownFields = (item: object) => without(item, "cameraClocks");
 function settledFields(item: object): object {
   // A time that follows the log's photos is worked out again after a merge.
   if ("createdAt" in item && !("timeSetByUser" in item)) return without(item, "changedAt", "time");
+  // A looked-up city says nothing about which version is the better one.
+  if ("source" in item) return without(item, "changedAt", "city");
   // So is a time on a camera's clock: compared as the clock showed it, whatever correction it has.
   if ("contentHash" in item && onCameraClock(item as Photo)) {
     const photo = item as Photo;
@@ -56,7 +58,13 @@ function settledFields(item: object): object {
  */
 export function compareVersions(a: { changedAt?: ChangeTime }, b: { changedAt?: ChangeTime }): number {
   if (stampOf(a) !== stampOf(b)) return stampOf(a) > stampOf(b) ? 1 : -1;
-  return compareText(canonicalText(settledFields(a)), canonicalText(settledFields(b))) || compareText(canonicalText(ownFields(a)), canonicalText(ownFields(b)));
+  return (
+    compareText(canonicalText(settledFields(a)), canonicalText(settledFields(b)))
+    // Of two copies that differ only in the city looked up, the one that has it, so a sync does not
+    // drop what one device found each time it meets a copy that never looked.
+    || Number("city" in a) - Number("city" in b)
+    || compareText(canonicalText(ownFields(a)), canonicalText(ownFields(b)))
+  );
 }
 
 // ---- stamping ----
@@ -92,7 +100,7 @@ const fallsApart = (group: Group, logs: ReadonlySet<LogId>) => group.name.trim()
 const listedText = (group: Group, logs: ReadonlySet<LogId>) => canonicalText(group.logIds.filter((id) => logs.has(id)).sort());
 
 /** What the app fills in by itself is no edit, so that a lookup never overrides another device's name. */
-const samePlace = (a: Place, b: Place) => canonicalText(without(a, "changedAt", "candidates", "lookUp")) === canonicalText(without(b, "changedAt", "candidates", "lookUp"));
+const samePlace = (a: Place, b: Place) => canonicalText(without(a, "changedAt", "candidates", "lookUp", "city")) === canonicalText(without(b, "changedAt", "candidates", "lookUp", "city"));
 // `clockApplied` is worked out from the trip's corrections, and a change of it shows in the time.
 const edited = (item: object) => canonicalText(without(ownFields(item), "changedAt", "clockApplied"));
 const sameItem = (a: Trip | Log | Photo | CameraClock, b: Trip | Log | Photo | CameraClock) => edited(a) === edited(b);
