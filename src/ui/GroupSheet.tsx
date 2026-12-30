@@ -1,9 +1,8 @@
-import { useEffect, useId, useRef, useState } from "react";
-import { LargePhoto } from "./DesktopCard";
+import { useEffect, useId, useRef } from "react";
+import { LargePhoto, useShownPhoto } from "./DesktopCard";
 import { GroupTitle } from "./GroupCard";
 import { groupPosition, type GroupView } from "./group-views";
 import { EstimateRing, EstimateTag, thumbLabel } from "./log-parts";
-import { coverIndex } from "./shown-photos";
 import { useSheetDrag } from "./use-sheet-drag";
 
 /**
@@ -18,9 +17,7 @@ export function GroupSheet({ view, viewedIndex, onView, onClose }: {
   onClose: () => void;
 }) {
   const { photos } = view;
-  const [chosen, setChosen] = useState(() => coverIndex(photos));
-  if (viewedIndex !== undefined && viewedIndex !== chosen) setChosen(viewedIndex);
-  const shown = Math.max(0, Math.min(chosen, photos.length - 1));
+  const [shown, setShown] = useShownPhoto(photos, viewedIndex);
   const titleId = useId();
   const sheet = useRef<HTMLElement>(null);
   useSheetDrag(sheet, true, onClose);
@@ -58,13 +55,13 @@ export function GroupSheet({ view, viewedIndex, onView, onClose }: {
           <div className="thumbs">
             {photos.map((p, i) => (
               <button
-                key={`${p.url ?? "missing"}-${String(i)}`}
+                key={p.id}
                 type="button"
                 className={i === shown ? "thumb on" : "thumb"}
                 style={{ backgroundImage: p.url ? `url("${p.url}")` : undefined }}
                 aria-label={thumbLabel(p, i)}
                 aria-pressed={i === shown}
-                onClick={() => { setChosen(i); }}
+                onClick={() => { setShown(i); }}
               >
                 {p.estimated !== undefined && (
                   <span className="thumb-mark">

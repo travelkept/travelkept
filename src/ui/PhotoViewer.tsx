@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from "re
 import { LargePhoto, PhotoSteps } from "./DesktopCard";
 import { useViewerTouch } from "./use-viewer-touch";
 import { EstimateTag, photoPosition, type PhotoCaption } from "./log-parts";
+import { usePreferredPhotos } from "./preferred-photos";
 import type { ShownPhoto } from "./shown-photos";
 
 /**
@@ -37,6 +38,8 @@ export function PhotoViewer({ run, index, phone, onShow, onClose }: { run: Photo
   const caption = run.caption?.(index);
   const position = photoPosition(photos, index);
   const subtitle = caption && !phone ? `${caption.stop} · ${caption.day}` : run.subtitle;
+  // The photo shown loads first, then the ones a step away.
+  usePreferredPhotos(photos[index]?.id ?? "", () => [index, index + 1, index - 1].flatMap((i) => photos[i]?.id ?? []));
   const touch = useViewerTouch({ enabled: phone, index, last, onShow, onClose });
 
   // Listened for on the document, so the keys work wherever focus is inside, and only while open.

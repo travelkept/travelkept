@@ -395,7 +395,10 @@ Import ends by saying what happened, not with a silent result.
   estimated"); opened, its estimated photos are marked on their thumbnails, and the one shown
   carries a small "Estimated" tag that explains, when tapped, why it was placed there. The card's
   cover, which is also what the place's map pin shows, is the log's earliest photo placed from its
-  own coordinates, or its earliest photo when it has none. The marks of a log's estimated photos
+  own coordinates, or its earliest photo when it has none. Only photos whose copy loaded count
+  while any did, since a cover is there to be seen, and a photo still loading counts as loaded, so
+  the cover does not change while a trip's photos fill in ([timeline.md](timeline.md), "Photos at
+  both sizes"); a cover whose copy then fails to load gives way to the next. The marks of a log's estimated photos
   clear when the user confirms or changes its place, or moves the photo to another log
   ("Dealing with the to-do list"; [timeline.md](timeline.md), "Editing a log"). Map pins carry no estimate mark: a pin is a
   place, and a log's mark is on its card (a log placed from location history too,
