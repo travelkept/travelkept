@@ -3,6 +3,7 @@ import { editTrip, openEdit, openEditTrip, openTodo, saved, shot } from "./edit-
 import { chooseImport, expectAddingWaits, fixturePaths, holdReads, installReadGate, releaseReads } from "./import-helpers";
 import { choose, expectMenuItemOffered, expectMenuItemWaits, installSaveControl, openMergeTrip, startHeldExport, tripMenu } from "./merge-helpers";
 import { oldName, newName, title, renameItem, dialog, nameField, saveButton, openRename, expectUnchanged, lisbon, porto, kyoto, listHeading, rows, row, seedList, openRowMenu, storedJson } from "./rename-trip-shared";
+import { unstamped } from "../unstamped";
 
 // Renaming a trip: spec/features/trips.md, "Renaming a trip" (in the trip menu and the row menu,
 // before "Export trip"; a dialog as a place's rename, the name prefilled and selected; Enter saves,
@@ -178,7 +179,7 @@ test("renaming from a row shows the new name in its row, in its new place in the
   for (const [i, name] of ["Algarve", "Lisbon", "Kyoto weekend"].entries()) await expect(rows(page).nth(i)).toContainText(name);
   await expect(listHeading(page)).toBeVisible();
   await expect(page).not.toHaveURL(/[?&]trip=/);
-  await expect.poll(() => storedJson(page, "porto")).toEqual({ ...porto, trip: { ...porto.trip, name: "Algarve" } });
+  await expect.poll(async () => unstamped(await storedJson(page, "porto"))).toEqual({ ...porto, trip: { ...porto.trip, name: "Algarve" } });
   await shot(page, "rename-trip-list-saved.png");
 
   await page.reload();

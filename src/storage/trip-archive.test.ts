@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { tripSummary, type LogId, type Photo, type PhotoId, type TripContents, type TripId } from "../domain";
 import { writeTripFile } from "./trip-file";
 import { TripStore, fakeFolder, type Folder } from "./trip-store";
+import { unstamped } from "../../tests/unstamped";
 
 // Exporting a trip as one zip and importing it again: spec/trip-format.md, "Where the folders
 // live", and spec/features/trips.md, "Exporting a trip". What a user sees of it is in
@@ -57,7 +58,7 @@ const bytes = async (blob: Blob | undefined) => (blob ? new Uint8Array(await blo
 async function storedTrip(json?: string): Promise<{ folder: Folder; store: TripStore }> {
   const folder = fakeFolder();
   const store = new TripStore(folder);
-  await store.save({ contents, unknown: new Map() });
+  await store.save({ contents, unknown: new Map() }, undefined);
   if (json !== undefined) await folder.write("trip-1/trip.json", new Blob([json]));
   await store.savePhoto(dated, new Blob([jpeg.dated]));
   await store.savePhoto(undated, new Blob([jpeg.undated]));
@@ -65,6 +66,11 @@ async function storedTrip(json?: string): Promise<{ folder: Folder; store: TripS
 }
 
 /** Every file in `folder`, by path. */
+/** The files with trip.json read and its change times left out: a replace stamps it. */
+function withoutStamps(files: Record<string, Uint8Array>) {
+  return Object.fromEntries(Object.entries(files).map(([path, data]) => [path, path.endsWith("trip.json") ? unstamped(JSON.parse(new TextDecoder().decode(data)) as unknown) : data]));
+}
+
 async function allFiles(folder: Folder, dir = ""): Promise<Record<string, Uint8Array>> {
   const files: Record<string, Uint8Array> = {};
   for (const name of await folder.list(dir)) {
@@ -160,7 +166,7 @@ describe("TripStore.exportArchive", () => {
 
   it("leaves out the file of a photo removed from trip.json", async () => {
     const { store } = await storedTrip();
-    await store.save({ contents: { ...contents, photos: [dated] }, unknown: new Map() });
+    await store.save({ contents: { ...contents, photos: [dated] }, unknown: new Map() }, undefined);
 
     const entries = await unzipped(await store.exportArchive(tripId));
 
@@ -214,7 +220,7 @@ describe("TripStore.readArchive and importArchive, of a trip the device does not
       fc.asyncProperty(hashes, fc.array(fc.uint8Array({ minLength: 1, maxLength: 64 }), { minLength: 6, maxLength: 6 }), async (hs, copies) => {
         const photos = hs.map((h, i) => ({ ...dated, id: `photo-${String(i)}` as PhotoId, contentHash: h, time: { ...at, instant: at.instant + i * 60_000 } }));
         const saved = new TripStore(fakeFolder());
-        await saved.save({ contents: { ...contents, photos }, unknown: new Map() });
+        await saved.save({ contents: { ...contents, photos }, unknown: new Map() }, undefined);
         for (const [i, p] of photos.entries()) await saved.savePhoto(p, new Blob([copies[i] ?? new Uint8Array()]));
         const store = new TripStore(fakeFolder());
 
@@ -311,7 +317,7 @@ describe("TripStore.readArchive and importArchive, of a trip the device does not
     const folder = fakeFolder();
     const store = new TripStore(folder);
     const read = await readOk(store, zip(tripEntries("trip-1", tripJson((j) => { (j.trip as Json).name = "From the zip"; }))));
-    await store.save({ contents, unknown: new Map() });
+    await store.save({ contents, unknown: new Map() }, undefined);
     const before = await allFiles(folder);
 
     await expect(store.importArchive(read, "new")).rejects.toThrow(/already holds/);
@@ -489,7 +495,7 @@ const oldJpeg = new Uint8Array([0xff, 0xd8, 4, 4, 4, 0xff, 0xd9]);
 /** Puts the device's version of trip-1 in `folder`, with its photos. */
 async function holdOld(folder: Folder) {
   const store = new TripStore(folder);
-  await store.save({ contents: oldContents, unknown: new Map() });
+  await store.save({ contents: oldContents, unknown: new Map() }, undefined);
   await store.savePhoto(dated, new Blob([jpeg.dated]));
   await store.savePhoto(oldOnly, new Blob([oldJpeg]));
 }
@@ -499,7 +505,7 @@ async function holdOther(folder: Folder) {
   const otherId = "trip-2" as TripId;
   const store = new TripStore(folder);
   const photo = { ...dated, tripId: otherId };
-  await store.save({ contents: { trip: { ...contents.trip, id: otherId, name: "Other" }, places: [], logs: [{ ...contents.logs[0], tripId: otherId } as TripContents["logs"][number]], photos: [photo] }, unknown: new Map() });
+  await store.save({ contents: { trip: { ...contents.trip, id: otherId, name: "Other" }, places: [], logs: [{ ...contents.logs[0], tripId: otherId } as TripContents["logs"][number]], photos: [photo] }, unknown: new Map() }, undefined);
   await store.savePhoto(photo, new Blob([jpeg.dated]));
 }
 
@@ -560,7 +566,7 @@ describe("TripStore.readArchive, telling what the device holds under the archive
   it("says nothing is held when only another trip has the same name", async () => {
     const folder = fakeFolder();
     const store = new TripStore(folder);
-    await store.save({ contents: { ...contents, trip: { ...contents.trip, id: "trip-9" as TripId } }, unknown: new Map() });
+    await store.save({ contents: { ...contents, trip: { ...contents.trip, id: "trip-9" as TripId } }, unknown: new Map() }, undefined);
 
     expect(await store.readArchive(zip(tripEntries()))).toMatchObject({ ok: true, existing: "none" });
   });
@@ -578,7 +584,7 @@ describe("TripStore.importArchive, replacing the device's version", () => {
 
     await store.importArchive(await readOk(store, zip(tripEntries())), "replace");
 
-    expect(await allFiles(folder)).toEqual(tripEntries());
+    expect(withoutStamps(await allFiles(folder))).toEqual(withoutStamps(tripEntries()));
     expect(await store.load(tripId)).toMatchObject({ ok: true, file: { contents } });
     expect((await store.list()).map((e) => e.id)).toEqual([tripId]);
   });
@@ -643,7 +649,7 @@ describe("TripStore.importArchive, replacing the device's version", () => {
 
     await store.importArchive(await readOk(store, zip(tripEntries())), "replace");
 
-    expect(await allFiles(folder)).toEqual(tripEntries());
+    expect(withoutStamps(await allFiles(folder))).toEqual(withoutStamps(tripEntries()));
   });
 
   // "When the device's version was saved by a newer version of the app, Replace is not offered,
@@ -710,7 +716,7 @@ describe("TripStore.importArchive, keeping both", () => {
     const folder = fakeFolder();
     await holdOld(folder);
     const store = new TripStore(folder);
-    await store.save({ contents: { ...contents, trip: { ...contents.trip, id: "trip-3" as TripId, name: "Japan (copy)" } }, unknown: new Map() });
+    await store.save({ contents: { ...contents, trip: { ...contents.trip, id: "trip-3" as TripId, name: "Japan (copy)" } }, unknown: new Map() }, undefined);
 
     await store.importArchive(await readOk(store, zip(tripEntries())), "copy", copyId);
 

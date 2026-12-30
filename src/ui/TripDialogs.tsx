@@ -5,7 +5,7 @@ import type { ReadArchive } from "../storage";
 import { formatTripSpan, plural } from "./format";
 
 /** A sheet from the bottom on a phone and a box in the middle on a desktop, as the import summary is. */
-export function Dialog({ title, children, actions, onClose }: { title: string; children: ReactNode; actions: ReactNode; onClose: () => void }) {
+export function Dialog({ title, children, actions, onClose }: { title: string; children?: ReactNode; actions: ReactNode; onClose: () => void }) {
   const titleId = useId();
 
   useEffect(() => {
@@ -30,16 +30,21 @@ export function Dialog({ title, children, actions, onClose }: { title: string; c
  * The confirm before deleting a trip (spec/features/trips.md, "Deleting a trip"). `name` is absent
  * for a trip that cannot be read. "Export first" exports and leaves the confirm open.
  */
-export function DeleteTripDialog({ name, kept, busy, onExport, onDelete, onCancel }: {
+export function DeleteTripDialog({ name, synced, from, busy, onExport, onDelete, onCancel }: {
   name: string | undefined;
-  /** A location history is kept for the trip, which goes with it. */
-  kept: boolean;
+  /** The device has synced, so the delete reaches Drive and the other devices. */
+  synced: boolean;
+  /** Another account whose Drive has the trip, which the delete reaches at its next sign-in. */
+  from: string | undefined;
   /** The trip has work running, an export included, so it cannot be deleted yet. */
   busy: boolean;
   onExport: () => void;
   onDelete: () => void;
   onCancel: () => void;
 }) {
+  const where = from !== undefined
+    ? `on this device, and in ${from}'s Google Drive when you next sign in with it`
+    : synced ? "on all your devices and in your Google Drive" : "on this device";
   return (
     <Dialog
       title={name === undefined ? "Delete this trip?" : `Delete ${name}?`}
@@ -52,7 +57,45 @@ export function DeleteTripDialog({ name, kept, busy, onExport, onDelete, onCance
         </>
       }
     >
-      <p className="summary-aside">{`Its photos are removed from this device${kept ? ", and the location history kept for it" : ""}. This cannot be undone.`}</p>
+      <p className="summary-aside">{`It moves to Recently deleted ${where}, where you can restore it for 30 days.`}</p>
+    </Dialog>
+  );
+}
+
+/**
+ * The confirm before "Delete now" in Recently deleted (spec/features/trips.md, "Deleting a trip").
+ * `name` is absent for a trip that cannot be read.
+ */
+export function DeleteForGoodDialog({ name, synced, from, kept, busy, onDelete, onCancel }: {
+  name: string | undefined;
+  /** The trip is in Drive, so the removal reaches it and the other devices. */
+  synced: boolean;
+  /** Another account whose Drive has the trip, which the removal reaches at its next sign-in. */
+  from: string | undefined;
+  /** A location history is kept for the trip, which goes with it. */
+  kept: boolean;
+  /** The trip has work running. */
+  busy: boolean;
+  onDelete: () => void;
+  onCancel: () => void;
+}) {
+  const reaches = from !== undefined
+    ? `, and from ${from}'s Google Drive when you next sign in with it`
+    : synced ? " and your Google Drive. Your other devices remove it at their next sync" : "";
+  return (
+    <Dialog
+      title={name === undefined ? "Delete this trip for good?" : `Delete ${name} for good?`}
+      onClose={onCancel}
+      actions={
+        <>
+          <button type="button" className="secondary" onClick={onCancel}>Cancel</button>
+          <button type="button" className="primary danger" disabled={busy} onClick={onDelete}>Delete now</button>
+        </>
+      }
+    >
+      <p className="summary-aside">
+        {`It is removed for good from this device${reaches}. This cannot be undone.${kept ? " The location history kept for it goes too." : ""}`}
+      </p>
     </Dialog>
   );
 }

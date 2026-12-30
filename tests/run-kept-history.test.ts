@@ -5,6 +5,7 @@ import { TripStore } from "../src/storage";
 import { fakeFolder, type Folder } from "../src/storage/trip-store";
 import { runImport } from "../src/ui";
 import { runHistoryImport } from "../src/ui/run-history-import";
+import { unstamped } from "./unstamped";
 
 // The location history kept on the device for a trip, as the import routines use and keep it:
 // spec/features/location-history.md, "What is kept" (when it is kept, a later import adding to it,
@@ -68,7 +69,7 @@ const stayingAtShrine: KeptHistory = { days: oneDay, history: { stays: [{ start:
 async function storeWith(seed: TripContents, kept?: KeptHistory | string, fails: (path: string) => boolean = () => false) {
   const inner = fakeFolder();
   const setup = new TripStore(inner);
-  await setup.save({ contents: seed, unknown: new Map() });
+  await setup.save({ contents: seed, unknown: new Map() }, undefined);
   if (typeof kept === "string") await inner.write(`.history/${tripId}.json`, new Blob([kept]));
   else if (kept) await setup.keepHistory(tripId, kept);
   const writes: string[] = [];
@@ -371,7 +372,7 @@ describe("runHistoryImport keeping the trip's part of the file", () => {
     expect(outcome.summary.nothingToPlace).toBe(true);
     expect(outcome.kept).toEqual({ days: oneDay });
     expect(await store.keptHistory(tripId)).toMatchObject({ ok: true, kept: { days: oneDay } });
-    expect(await savedContents()).toEqual(hotelDay);
+    expect(unstamped(await savedContents())).toEqual(hotelDay);
   });
 
   it("keeps it after the trip is saved", async () => {

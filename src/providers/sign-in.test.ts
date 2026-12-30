@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fakeSignIn, googleSignIn, SIGN_IN_SCOPES, type GoogleAccountsLike, type SignIn, type TokenResponseLike } from "./index";
+import { appSignIn, fakeSignIn, googleSignIn, SIGN_IN_SCOPES, type GoogleAccountsLike, type SignIn, type TokenResponseLike } from "./index";
 
 // Google sign-in on the web: spec/features/sync.md, "Signing in" ("What the app asks for",
 // "Renewing in a browser", "Fresh sign-ins"), and spec/drive-spike.md, "Sign-in on the web" (the
@@ -23,7 +23,9 @@ type Asked = { prompt?: string; login_hint?: string } | undefined;
 type Behaviour =
   | { kind: "token"; token?: string; expiresIn?: number | string; scope?: string }
   | { kind: "error"; error: string; description?: string }
-  | { kind: "window"; type: string; message?: string };
+  | { kind: "window"; type: string; message?: string }
+  /** Google's answer exactly as given, for the shapes a token response can take. */
+  | { kind: "answer"; answer: TokenResponseLike };
 
 /** A stand-in for `google.accounts`: records what it was asked and answers as scripted. */
 function standInGoogle() {
@@ -41,7 +43,9 @@ function standInGoogle() {
             if (!behaviour) throw new Error("the test scripted no answer for this request");
             // Google answers later, never inside the page's own call.
             setTimeout(() => {
-              if (behaviour.kind === "token") {
+              if (behaviour.kind === "answer") {
+                config.callback(behaviour.answer);
+              } else if (behaviour.kind === "token") {
                 config.callback({ access_token: behaviour.token ?? "ya29.test-token", expires_in: behaviour.expiresIn ?? 3599, scope: behaviour.scope ?? SIGN_IN_SCOPES.join(" ") });
               } else if (behaviour.kind === "error") {
                 const answer: TokenResponseLike = { access_token: "", expires_in: 0, scope: "", error: behaviour.error };
@@ -148,6 +152,42 @@ describe("signing in with Google's own window", () => {
     const g = gis();
     g.queue.push({ kind: "token", expiresIn: "3600" });
     expect(await ask(g.signIn)).toMatchObject({ kind: "granted", expiresAt: now + 3_600_000 });
+  });
+
+  // The PR 4 plan, rev 2 B and rev 3 (b): a token whose lifetime cannot be read was never taken as
+  // live, so nothing synced after sign-in. Google says a token lasts an hour (spec/features/sync.md,
+  // "Signing in"), so a lifetime that is missing, empty, not a number or 0 is taken as that. The
+  // answers are shaped as Google Identity Services gives them: access_token, token_type "Bearer",
+  // scope, with or without expires_in. TokenResponseLike's expires_in is optional for this.
+  describe("the token's lifetime, as Google gives it", () => {
+    const answer = (expires?: number | string): TokenResponseLike => {
+      const base = { access_token: "ya29.granted", token_type: "Bearer", scope: SIGN_IN_SCOPES.join(" ") };
+      return (expires === undefined ? base : { ...base, expires_in: expires }) as TokenResponseLike;
+    };
+
+    it.each([
+      ["as text", "3599", now + 3_599_000],
+      ["as a number", 3599, now + 3_599_000],
+    ])("reads a lifetime given %s", async (_how, expires, expiresAt) => {
+      const g = gis();
+      g.queue.push({ kind: "answer", answer: answer(expires) });
+      expect(await ask(g.signIn)).toMatchObject({ kind: "granted", token: "ya29.granted", expiresAt, email });
+    });
+
+    it.each([
+      ["missing", undefined],
+      ["empty", ""],
+      ["not a number", "abc"],
+      ["0", 0],
+      ["0 as text", "0"],
+      ["negative", -5],
+    ])("takes a lifetime that is %s as an hour", async (_how, expires) => {
+      const g = gis();
+      g.queue.push({ kind: "answer", answer: answer(expires) });
+      const granted = await ask(g.signIn);
+      expect(granted).toMatchObject({ kind: "granted", token: "ya29.granted", email });
+      expect((granted as { expiresAt?: number }).expiresAt).toBe(now + 3_600_000);
+    });
   });
 
   it("is refused when Google answers with an error, and looks up no email", async () => {
@@ -311,9 +351,51 @@ function fakeHarness(): Harness {
   };
 }
 
+/**
+ * The Android app's sign-in (src/providers/app-sign-in.ts), with the app's bridge and Google's
+ * tokeninfo endpoint stood in for: spec/drive-spike.md, "Sign-in in the Android app".
+ */
+function appHarness(): Harness {
+  const answers: Scripted[] = [];
+  const infos: { email: string; expiresIn: number }[] = [];
+  let tokens = 0;
+  const app = {
+    authorize(): Promise<{ kind: "granted"; token: string } | { kind: "refused"; reason: string } | { kind: "closed" }> {
+      const answer = answers.shift();
+      if (!answer) return Promise.reject(new Error("the test scripted no answer for this request"));
+      return new Promise((resolve, reject) => {
+        setTimeout(() => {
+          if (answer.kind === "granted") {
+            tokens += 1;
+            infos.push({ email: answer.email, expiresIn: answer.expiresInSeconds });
+            resolve({ kind: "granted", token: `ya29.app-${String(tokens)}` });
+          } else if (answer.kind === "refused") resolve({ kind: "refused", reason: "consent refused (test)" });
+          else if (answer.kind === "closed") resolve({ kind: "closed" });
+          else reject(new Error(answer.message));
+        }, 0);
+      });
+    },
+    signOut() {
+      // Nothing to answer.
+    },
+  };
+  const tokenInfo: typeof fetch = () => {
+    const shown = infos.shift();
+    if (!shown) return Promise.resolve(new Response("no token (test)", { status: 400 }));
+    return Promise.resolve(Response.json({ email: shown.email, expires_in: String(shown.expiresIn), scope: SIGN_IN_SCOPES.slice(0, 2).join(" ") }));
+  };
+  return {
+    signIn: appSignIn(app, { fetch: tokenInfo, now: () => now }),
+    script(answer) {
+      answers.push(answer);
+    },
+  };
+}
+
 describe.each([
   ["Google's window, stood in for", gisHarness],
   ["the fake", fakeHarness],
+  ["the Android app, stood in for", appHarness],
 ])("the sign-in contract: %s", (_name, harness) => {
   it("prepares", async () => {
     await expect(harness().signIn.prepare()).resolves.toBeUndefined();

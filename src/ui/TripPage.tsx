@@ -67,7 +67,7 @@ export interface TripServices extends PlaceServices {
  * and the trip menu's export and delete (spec/features/trips.md). Both menus follow the shared
  * menu rules (spec/features/trips.md, "Menus").
  */
-export function TripPage({ opened, urls, services, busy, onError, track, onBack, onDelete }: {
+export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHeld, onError, track, onBack, onDelete }: {
   opened: OpenTrip;
   /** Where the trip's photo URLs are made, so they are revoked together when the trip is left. */
   urls: TripUrls;
@@ -77,6 +77,12 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
    * visit to it, so Delete and a second photo import wait (spec/features/trips.md, "Deleting a trip").
    */
   busy: boolean;
+  /** The device has synced, which the delete confirm's words go by. */
+  synced: boolean;
+  /** The other account whose Drive has the trip, undefined for none. */
+  keptFrom: string | undefined;
+  /** Told while a form, a sheet or a selection is open on the trip, so sync leaves its files alone. */
+  onHeld: (held: boolean) => void;
   onError: (report: ErrorReport) => void;
   /** Counts work on this trip toward `busy`, and holds the update notice's Reload while it runs. */
   track: Track;
@@ -86,6 +92,12 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
   onDelete: () => Promise<void>;
 }) {
   const [trip, setTrip] = useState(opened);
+  // Read again from the device, as when a sync changed it.
+  const [seen, setSeen] = useState(opened);
+  if (seen !== opened) {
+    setSeen(opened);
+    setTrip(opened);
+  }
   const [progress, setProgress] = useState<ImportStage | undefined>();
   const [outcome, setOutcome] = useState<ImportOutcome | undefined>();
   // What the location history import did, shown in its own sheet.
@@ -286,13 +298,14 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
     const made = addPlaceLog(contents, added, services.newIds(), Date.now());
     // A point picked on the map and saved without a name is owed a lookup (photo-import.md, "Looking up names"); one read from a link or coordinates is not.
     const result = added.picked ? { ...made, contents: markPickedPoints(contents, made.contents) } : made;
+    let saved: TripContents;
     try {
-      await track(services.store.save({ contents: result.contents, unknown: trip.file.unknown }));
+      saved = await track(services.store.save({ contents: result.contents, unknown: trip.file.unknown }, contents));
     } catch (e) {
       onError(errorReport("Couldn't save the place", e));
       return;
     }
-    setTrip({ ...trip, file: { ...trip.file, contents: result.contents } });
+    setTrip({ ...trip, file: { ...trip.file, contents: saved } });
     setAddingPlace(undefined);
     controls.goTo(result.log.id);
   };
@@ -301,47 +314,50 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
   // points checked are applied to the trip as it is now.
   const addToFind = async (added: AddedToFind, controls: ScreenControls) => {
     const result = addLogToFind(contents, added, services.newIds().log, Date.now());
+    let saved: TripContents;
     try {
-      await track(services.store.save({ contents: result.contents, unknown: trip.file.unknown }));
+      saved = await track(services.store.save({ contents: result.contents, unknown: trip.file.unknown }, contents));
     } catch (e) {
       onError(errorReport("Couldn't save the place", e));
       return;
     }
-    setTrip({ ...trip, file: { ...trip.file, contents: result.contents } });
+    setTrip({ ...trip, file: { ...trip.file, contents: saved } });
     setAddingPlace(undefined);
     controls.goTo(result.log.id);
   };
 
   // The accepted points, each with the zone at its point so a time typed in the home zone is read there.
   const applyPoints = (accepted: AcceptedPoint[]) =>
-    persist(
+    persisted(
       (c) => applyFoundPoints(c, accepted.map((a) => ({ ...a, ...zoneField(services.zoneAt(a.lat, a.lng)) })), () => services.newIds().place),
       "Couldn't save the places",
     );
 
-  const applyNamed = (accepted: AcceptedName[]) => persist((c) => applyNames(c, accepted), "Couldn't save the names");
+  const applyNamed = (accepted: AcceptedName[]) => persisted((c) => applyNames(c, accepted), "Couldn't save the names");
 
   // spec/features/trips.md, "Exporting a trip": the device's way of saving downloads saves the file,
   // and the export is work until it says the file is saved.
   // One save of the trip for an edit: the work is tracked as any save of the trip is, and a failed
-  // save leaves the trip, on screen and as saved, as it was, reported as itself. False when it failed.
-  const persist = async (change: (contents: TripContents) => TripContents, what: string, photoFiles?: PhotoId[]): Promise<boolean> => {
+  // save leaves the trip, on screen and as saved, as it was, reported as itself. Gives the trip as
+  // saved, or undefined when it failed.
+  const persist = async (change: (contents: TripContents) => TripContents, what: string, photoFiles?: PhotoId[]): Promise<TripContents | undefined> => {
     try {
-      const next = change(contents);
-      const file = { contents: next, unknown: trip.file.unknown };
-      await track(photoFiles ? services.store.saveWithPhotoTimes(file, photoFiles, services.writeCopy) : services.store.save(file));
-      setTrip({ ...trip, file: { ...trip.file, contents: next } });
-      return true;
+      const file = { contents: change(contents), unknown: trip.file.unknown };
+      const saved = await track(photoFiles ? services.store.saveWithPhotoTimes(file, photoFiles, services.writeCopy, contents) : services.store.save(file, contents));
+      setTrip({ ...trip, file: { ...trip.file, contents: saved } });
+      return saved;
     } catch (e) {
       onError(errorReport(what, e));
-      return false;
+      return undefined;
     }
   };
+  /** `persist` for what only asks whether the save worked. */
+  const persisted = async (change: (contents: TripContents) => TripContents, what: string) => (await persist(change, what)) !== undefined;
   // The lookup reads `latest`, which `persist` leaves stale until the next render, so it is set
   // here, and only once the marks are saved: a failed save asks nothing.
   const lookUpAgain = async (only?: ReadonlySet<PlaceId>) => {
-    const marked = markToLookUpAgain(contents, only);
-    if (!(await persist(() => marked, "Couldn't save the change"))) return;
+    const marked = await persist((c) => markToLookUpAgain(c, only), "Couldn't save the change");
+    if (!marked) return;
     latest.current = { ...trip, file: { ...trip.file, contents: marked } };
     setTrip(latest.current);
     lookup.lookAgain();
@@ -355,7 +371,7 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
       const next = markPickedPoints(contents, editLog(contents, edit, newIds, Date.now()));
       const before = new Set(contents.photos.map((p) => p.id));
       const copies = new Map<PhotoId, Blob>();
-      await track((async () => {
+      const saved = await track((async () => {
         for (const photo of next.photos) {
           if (before.has(photo.id)) continue;
           const source = pixels.get(photo.contentHash);
@@ -366,11 +382,11 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
         }
         // Photos the edit removed go with the same save, their files once trip.json is written.
         const kept = new Set(next.photos.map((p) => p.id));
-        await services.store.saveRemovingPhotos({ contents: next, unknown: trip.file.unknown }, contents.photos.filter((p) => !kept.has(p.id)));
+        return services.store.saveRemovingPhotos({ contents: next, unknown: trip.file.unknown }, contents.photos.filter((p) => !kept.has(p.id)), contents);
       })());
       const photos = { ...trip.photos };
       for (const [id, copy] of copies) photos[id] = urls.make(copy);
-      setTrip({ file: { ...trip.file, contents: next }, photos });
+      setTrip({ file: { ...trip.file, contents: saved }, photos });
       return true;
     } catch (e) {
       onError(errorReport("Couldn't save the log", e));
@@ -395,6 +411,11 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
   // Work is running on the trip: what saves it waits.
   const working = busy || progress !== undefined || reading;
   const waiting = working || addingPlace !== undefined || editing || finding || choosing;
+  const held = addingPlace !== undefined || editing || finding || choosing || renamingTrip || renaming !== undefined || clocks !== undefined;
+  useEffect(() => {
+    onHeld(held);
+    return () => { onHeld(false); };
+  }, [held]);
   // Looks up names for the places owed a lookup while this trip is open (photo-import.md, "Looking up names").
   const lookup = useNameLookup({ latest, setTrip, services, working, track, onError }, contents);
 
@@ -417,8 +438,11 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
   // reads `latest`, which `persist` leaves stale until the next render, so it is set here.
   const undoRemoved = async () => {
     if (removed === undefined) return;
-    const restored = removed.reduce((c, { placeId, lookUp }) => clearNoNameNeeded(c, placeId, lookUp ? { lookUp: true } : undefined), contents);
-    if (!(await persist(() => restored, "Couldn't save the change"))) return;
+    const restored = await persist(
+      (before) => removed.reduce((c, { placeId, lookUp }) => clearNoNameNeeded(c, placeId, lookUp ? { lookUp: true } : undefined), before),
+      "Couldn't save the change",
+    );
+    if (!restored) return;
     setRemoved(undefined);
     if (!removed.some((r) => r.lookUp)) return;
     latest.current = { ...trip, file: { ...trip.file, contents: restored } };
@@ -704,14 +728,14 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
           // One plain save: photo files keep their names, which follow each photo's own time.
           save: (ids, keep, time) => {
             const merged = mergeLogs(contents, ids, keep, time).contents;
-            return persist(() => merged, "Couldn't merge the logs");
+            return persisted(() => merged, "Couldn't merge the logs");
           },
           // Logs and their photos go in one save; the files go once trip.json is written.
           delete: async (ids) => {
             try {
               const result = deleteLogs(contents, ids);
-              await track(services.store.saveRemovingPhotos({ contents: result.contents, unknown: trip.file.unknown }, result.photos));
-              setTrip({ ...trip, file: { ...trip.file, contents: result.contents } });
+              const saved = await track(services.store.saveRemovingPhotos({ contents: result.contents, unknown: trip.file.unknown }, result.photos, contents));
+              setTrip({ ...trip, file: { ...trip.file, contents: saved } });
               setGrouped(undefined);
               setDeleted({ logs: ids.length });
               return true;
@@ -804,7 +828,8 @@ export function TripPage({ opened, urls, services, busy, onError, track, onBack,
       {confirmDelete && (
         <DeleteTripDialog
           name={contents.trip.name}
-          kept={kept !== undefined}
+          synced={synced}
+          from={keptFrom}
           busy={busy}
           onCancel={() => { setConfirmDelete(false); }}
           onExport={() => { void track(exportTrip()); }}

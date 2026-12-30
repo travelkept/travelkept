@@ -14,8 +14,9 @@ zip at any time.
 Open **https://travelkept.github.io/travelkept/** and install it when the app offers (on an
 iPhone: Share, then Add to Home Screen).
 
-- Your trips and photos never leave your device. Keys for maps or Google Drive, when those come,
-  are your own, entered in the app and kept on your device.
+- Your trips and photos stay on your device unless you sign in, and then they go to your own
+  Google Drive. Keys for maps, when those come, are your own, entered in the app and kept on your
+  device.
 - Trips belong to the address you used. If the address changes, export your trips and import them
   at the new one.
 

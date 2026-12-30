@@ -14,6 +14,7 @@ One folder per trip:
   trip.json                              the trip, its places, logs and photo records
   photos/2026-10-22_13-21-19_3f9a1c2e04d7.jpg     the reduced copy of each photo
   originals/2026-10-22_13-21-19_3f9a1c2e04d7.jxl  the original, only in the exact original mode
+  deleted.json                           only for a trip that has been in Recently deleted
 ```
 
 - **A photo's files share one name**, differing only in extension, so the reduced copy and the
@@ -40,9 +41,8 @@ One folder per trip:
   files no record names, which are ignored, as an interrupted replace leaves them ("Where the
   folders live"), and never exported. Only files whose hash no photo in the saved `trip.json`
   has are removed, so a photo imported again meanwhile keeps its file; the delete is work running
-  on the trip until its files are removed. Nothing in the folder records that a photo was deleted;
-  deletion records for sync are open ([open-questions.md](open-questions.md), "More of merging
-  logs").
+  on the trip until its files are removed. That same save records the deleted items in `removed`
+  ("trip.json"), so sync deletes them on the other devices; imports do not read the records.
 - **The reduced copy carries its own metadata.** It is JPEG, the format every browser and image
   viewer opens, with the photo's time, zone offset and coordinates written into it as the photo's
   own metadata. A photo copied out of the folder, or a folder without its `trip.json`, still says
@@ -70,11 +70,13 @@ Plain JSON, indented, readable in a text editor. One object:
 | Field | Holds |
 |---|---|
 | `schemaVersion` | The version of this format, `1`. Named as in other JSON formats that version their own structure, and not plain `version`, which would read as the trip's own revision |
-| `trip` | Identifier, name, home zone, the gap that groups photos that cannot be placed, in minutes, if the user chose one (`0` is off; absent is five minutes), and the cameras whose clock the user corrected or said was right (`cameraClocks`: each one's camera, as photos name it, and its correction in whole minutes, positive when the camera was behind, `0` when its clock is right; a camera at most once, and a correction beyond the 48 hours the app offers is read as written) |
+| `trip` | Identifier, name, home zone, the gap that groups photos that cannot be placed, in minutes, if the user chose one (`0` is off; absent is five minutes), and the cameras whose clock the user corrected or said was right (`cameraClocks`: each one's camera, as photos name it, and its correction in whole minutes, positive when the camera was behind, `0` when its clock is right, and its own `changedAt`; a camera at most once, and a correction beyond the 48 hours the app offers is read as written) |
 | `places` | Each place: identifier, coordinates, name if any, source (`search`, `manual`, `inferred`; a found point the user accepted is `manual`), the map provider's identifier for it if any, and, for an unnamed place, the points of interest offered to name it (found by an import or by looking up names on the to-do list) (`candidates`: each one's name, kind as the provider's tag, distance in metres, provider identifier), and, for an unnamed place the app still owes a lookup of points of interest, including one the user asked to look up again, `lookUp: true` (written only when true; absent in files from before it, which are read as owing none), and, for an unnamed place the user said needs no name ([photo-import.md](features/photo-import.md), "No name needed"), `noNameNeeded: true` (written only when true; such a place is not looked up, whatever else it carries; ignored once the place has a name, and dropped when the place is named or its name is cleared) |
 | `logs` | Each log: identifier, time, creation time, place identifier if any, the place to find if it has no place (`toFind`: its name, and its area if any; a log with both a place and a place to find, as an older app can write by giving it a place, is read as having the place only, and an empty name as no place to find), its own title if any, description if any, why it is on the to-do list, if the import left it there, and what the user set by hand: its time, its place (set or confirmed), its photos (moved in or out), each written only when true |
 | `groups` | Each group of logs ([concepts.md](concepts.md), "Group"): identifier, name, and its stops as the user last set them (`logs`: log identifiers, in time order when written). Absent when the trip has none |
 | `photos` | Each photo: identifier, content hash, log identifier, time (with the clock correction of its camera applied), where the time came from, the camera that took it if its metadata named one, coordinates as read (`present` with values, `absent`, `stripped`), and how its place was estimated, if it was (`neighbours`, `history` for location history, or `set-time` for a log placed from the time the user set, [photo-import.md](features/photo-import.md), "A time the user sets on a log with no place") |
+| `changedAt` | On `trip`, on each entry of `cameraClocks`, and on each place, log, group and photo: when it was last changed, an instant ([sync.md](features/sync.md), "Conflicts"). Absent in older files, which reads as never changed |
+| `removed` | What was deleted from the trip, for sync: each record's `kind` (`place`, `log`, `photo`, `group`), `id` and `at`, the instant. A record of a kind the app does not know is kept as it is. Absent when nothing was |
 
 The fields follow [concepts.md](concepts.md); the code's types are the precise definition.
 
@@ -93,6 +95,10 @@ The fields follow [concepts.md](concepts.md); the code's types are the precise d
 - **Zone offsets** lie between `-12:00` and `+14:00`, the range clocks on Earth use.
 - **A photo with no keeping mode** was kept as a reduced copy only, the default
   ([photo-import.md](features/photo-import.md), "Keeping originals").
+- **A photo's clock correction is not stored.** The correction applied to a photo's time is the
+  one the same file's `cameraClocks` gives its camera (none if it gives none), for a photo that
+  names a camera and whose time came from the photo. It is worked out when the file is read, so an
+  older app that corrects a clock cannot leave it stale.
 - **A group is read from its stops.** Its span runs from the earliest of its listed logs to the
   latest, in the order the timeline sorts by, and every log in it is a stop
   ([timeline.md](features/timeline.md), "When stops change"); logs that join are not written into
@@ -105,6 +111,30 @@ The fields follow [concepts.md](concepts.md); the code's types are the precise d
   ([sync.md](features/sync.md), "Conflicts"). Group identifiers are unique, as all identifiers are.
 - **Empty text is no text.** An empty name, title or description is not written, and reads as
   absent; so does a title of spaces only.
+
+## deleted.json
+
+When a trip was last deleted and last restored
+([trips.md](features/trips.md), "Deleting a trip"). It is beside `trip.json` rather than in it, so
+a delete is not an edit of the trip: deleting and restoring never touch `trip.json`, and a trip
+that cannot be read can be deleted all the same.
+
+| Field | Holds |
+|---|---|
+| `schemaVersion` | The version of this file, `1` |
+| `deletedAt` | When the trip was last deleted, an instant |
+| `restoredAt` | When it was last restored, an instant; absent if never |
+
+- **The trip is in Recently deleted** when `deletedAt` is not before `restoredAt`: at the same
+  time, the delete wins ([sync.md](features/sync.md), "Conflicts"). Two copies merge by taking
+  the later of each. A delete or restore is stamped after the one it undoes, even by a device
+  whose clock is behind.
+- **The 30 days** count from `deletedAt`; a `deletedAt` in the future shows 30 days left.
+- It is checked when read and follows "Changing the format": unknown fields are kept, and a
+  newer version is never rewritten, so such a trip can be removed but not restored or replaced.
+  One that fails the check, or is empty from a failed write, leaves the trip in Recently deleted
+  with no time to count from; Restore writes it anew.
+- It is left out of exports and ignored on import.
 
 ## Changing the format
 
@@ -142,8 +172,17 @@ The fields follow [concepts.md](concepts.md); the code's types are the precise d
   folder a stopped import left. It holds the days kept, as ranges of local dates, and the stays and
   recorded positions within them, and is checked when read, as `trip.json` is; one that fails the
   check is an error, never read as nothing kept.
-- **In Drive**, in the app's hidden space, one folder per trip; a shared trip's folder is copied to
-  a visible folder ([sync.md](features/sync.md), "Read-only sharing").
+- **In Drive**, in the app's hidden space, one folder per trip, named by the trip's identifier, with
+  `trip.json`, `deleted.json` and `photos/` as the device keeps them; a shared trip's folder is
+  copied to a visible folder ([sync.md](features/sync.md), "Read-only sharing"). Photo files are
+  matched by the hash in their names: one whose name differs is renamed, never uploaded again. A
+  device that writes a `trip.json` to Drive also uploads the copy of each photo whose time or
+  coordinates changed from the one there. Two folders for one trip, as two first uploads at once can
+  leave, are merged into the older. Beside the trips' folders, `removed/<trip id>.json` records each
+  trip removed for good: `schemaVersion` (`1`), `id`, and `at`, an instant. A record that cannot
+  be read (not JSON, a newer version, another id than its file's name, no instant) leaves the trip
+  its file names alone: never uploaded or downloaded, and reported. Kept location history is never
+  uploaded.
 - **Out of the app**, a trip can be exported as a single archive of its folder, and an archive
   exported this way can be imported again. It takes a trip out of the app whole, to keep or to
   move to another device or browser, with no Drive ([trips.md](features/trips.md), "Exporting a
@@ -170,12 +209,18 @@ The fields follow [concepts.md](concepts.md); the code's types are the precise d
     `trip.json` in one write, then it removes the photo files the new record does not name. A
     stop before `trip.json` leaves the old trip whole; a stop after leaves the new one whole.
     Either may leave photo files no record names, which are ignored. A same name means the same
-    time and hash, so the same picture.
+    time and hash, so the same picture. The new `trip.json` is stamped as an edit of the device's
+    version ("trip.json", `changedAt`): what differs is changed now and what the archive lacks is
+    recorded in `removed`, so the replace still holds after a sync. Where the device's version
+    cannot be read, everything is changed now. A new trip and a kept copy keep the archive's times.
+    For a trip in Recently deleted, `restoredAt` is written after `trip.json`; a stop between the
+    two leaves the new trip whole, still in Recently deleted.
   - **Keeping both** writes the archive's trip under a new identifier and folder: only `trip.id`
     and the name change; everything else, unknown fields and photo files included, is kept.
-  - **Deleting** a trip removes its kept location history first, then its `trip.json`, then its
-    folder, so a delete that stops halfway leaves a folder that is not a trip, and never a kept
-    history for a trip that is gone. With Recently deleted
-    ([sync.md](features/sync.md), "Deleting a trip") this is what "Delete now" and the removal
-    after 30 days do; how a trip in Recently deleted and its deletion record are kept is open
-    ([open-questions.md](open-questions.md), "A deleted trip meeting its own copy").
+  - **Deleting** a trip first moves it to Recently deleted, which keeps its folder and its kept
+    location history as they are and writes only `deleted.json`. "Delete now" and the removal
+    after 30 days ([sync.md](features/sync.md), "Deleting a trip") remove it for good: its kept
+    location history first, then its `trip.json`, then its folder, so a removal that stops
+    halfway leaves a folder that is not a trip, and never a kept history for a trip that is gone.
+    A trip the account's Drive holds is first recorded as removed, on the device until Drive has it
+    ([sync.md](features/sync.md), "Deleting a trip").

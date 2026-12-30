@@ -5,6 +5,7 @@ import { copyFileSync, mkdirSync, readFileSync, utimesSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { standInForPhotoWorker, type WorkerGate } from "./worker-helpers";
+import { unstamped } from "../unstamped";
 
 /** One fixture and what importing it should give (scripts/make-photo-fixtures.mjs). */
 export interface Fixture {
@@ -267,7 +268,10 @@ export async function createTripAndImport(page: Page) {
 export interface Saved {
   /** The folders at the top of the app's storage: one per trip. */
   tripIds: string[];
+  /** Without the change times its saves add, for tests about other things than sync. */
   tripJson: TripJson;
+  /** trip.json with everything in it. */
+  asWritten: unknown;
   /** Each file in `photos/`, by name, as base64. */
   photos: Record<string, string>;
 }
@@ -330,7 +334,7 @@ export async function savedTrip(page: Page): Promise<Saved> {
     return { tripIds, text, photos };
   });
   if (raw.text === "") throw new Error("no trip saved in the browser's file storage");
-  return { tripIds: raw.tripIds, tripJson: JSON.parse(raw.text) as TripJson, photos: raw.photos };
+  return { tripIds: raw.tripIds, tripJson: unstamped(JSON.parse(raw.text) as TripJson), asWritten: JSON.parse(raw.text) as unknown, photos: raw.photos };
 }
 
 /** The trips' folders at the top of the app's storage, read straight from the browser. */

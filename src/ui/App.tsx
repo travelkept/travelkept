@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { UpdateSource } from "../platform";
-import type { ListedTrip } from "../storage";
+import type { DeletedTrip, ListedTrip } from "../storage";
 import "./app.css";
 import { DemoTrip } from "./DemoTrip";
 import { Device, type DeviceServices } from "./Device";
@@ -17,8 +17,8 @@ export type Start =
   | { kind: "error"; report: ErrorReport }
   /** A made-up trip, shown read-only in development. */
   | { kind: "demo"; trip: TripView }
-  /** The device's storage, with the trips it holds. */
-  | { kind: "device"; services: DeviceServices; trips: ListedTrip[] };
+  /** The device's storage, with the trips it holds and those in Recently deleted. */
+  | { kind: "device"; services: DeviceServices; trips: ListedTrip[]; recentlyDeleted: DeletedTrip[] };
 
 export function App({ start, updates, map }: { start: Start; updates: UpdateSource; map: MapSetup }) {
   useCancelFileDrops();
@@ -85,7 +85,7 @@ export function App({ start, updates, map }: { start: Start; updates: UpdateSour
     case "device":
       return (
         <MapContext value={mapEnv}>
-          <Device services={start.services} initialTrips={start.trips} checkForUpdate={updates.checkForUpdate} onError={add} track={track} />
+          <Device services={start.services} initialTrips={start.trips} initialDeleted={start.recentlyDeleted} checkForUpdate={updates.checkForUpdate} onError={add} track={track} />
           {notices}
         </MapContext>
       );

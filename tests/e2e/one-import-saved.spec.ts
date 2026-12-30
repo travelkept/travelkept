@@ -195,7 +195,7 @@ test("keeps fields it does not know in trip.json when an import saves the trip",
   await expect(page.getByRole("heading", { name: tripName })).toBeVisible();
 
   await importFiles(page, fixturePaths().filter((p) => p.endsWith("/gps-and-zone.jpg")));
-  const saved = (await savedTrip(page)).tripJson as unknown as Record<string, unknown> & { trip: Record<string, unknown>; logs: Record<string, unknown>[] };
+  const saved = (await savedTrip(page)).asWritten as Record<string, unknown> & { trip: Record<string, unknown>; logs: Record<string, unknown>[] };
 
   expect(saved.logs).toHaveLength(2);
   expect(saved.syncedAt).toBe("2026-10-02T00:00:00Z");

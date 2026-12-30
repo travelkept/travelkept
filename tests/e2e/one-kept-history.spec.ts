@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 import { unzipSync } from "fflate";
 import { chooseImport, fixturePaths, holdReads, installReadGate, releaseReads, savedTrip, spots, tripName } from "./import-helpers";
 import { pin } from "./map-helpers";
+import { binLink } from "./recently-deleted-shared";
 import { spotE, unnamed, track, keptLine, importSummary, historyDialog, keptItem, anyKeptItem, button, card, openTripMenu, closeTripMenu, importTrack, photoTrip, keptTrip, importBurst, keptFiles, openKeptDialog, refuseRemoves } from "./kept-history-shared";
 
 // The part of an imported location history kept on this device for the trip, and later photo
@@ -29,8 +30,9 @@ import { spotE, unnamed, track, keptLine, importSummary, historyDialog, keptItem
 //   "Forget it" and "Close";
 // - a photo import's summary has "2 placed from location history" with "Placed where your history
 //   says you were";
-// - the delete confirm says "the location history kept for it" when one is kept, from the trip
-//   menu and from the trip's row menu on the list ("Menu for <trip>");
+// - the Delete now confirm in Recently deleted says "the location history kept for it" when one
+//   is kept, and never the Delete trip confirm, from the trip menu or the trip's row menu on the
+//   list ("Menu for <trip>");
 // - the history import's result says "Couldn't keep the location history on this device" with
 //   "View details" when keeping failed, and "Couldn't read the location history kept on this
 //   device" with "View details" and "Forget it" when the kept part cannot be read.
@@ -134,14 +136,21 @@ test("shows nothing kept in the demo", async ({ page }) => {
   await expect(page.getByText(/^Location history: /)).toHaveCount(0);
 });
 
-test("the delete confirm of a trip with none kept does not mention it", async ({ page }) => {
+test("the delete confirms of a trip with none kept do not mention it", async ({ page }) => {
   await photoTrip(page);
   await openTripMenu(page);
   await page.getByRole("button", { name: "Delete trip" }).click();
   const confirm = page.getByRole("dialog");
   await expect(confirm).toBeVisible();
-  await expect(confirm).toContainText(/photos/i);
+  await expect(confirm).toContainText("It moves to Recently deleted on this device, where you can restore it for 30 days.");
   await expect(confirm).not.toContainText("location history");
+  await button(confirm, "Delete").click();
+
+  await binLink(page).click();
+  await page.getByRole("listitem").filter({ hasText: tripName }).getByRole("button", { name: "Delete now", exact: true }).click();
+  const forGood = page.getByRole("dialog");
+  await expect(forGood).toContainText("It is removed for good from this device. This cannot be undone.");
+  await expect(forGood).not.toContainText("location history");
 });
 
 test("deleting from the row of a trip with none kept does not mention it", async ({ page }) => {
@@ -153,7 +162,7 @@ test("deleting from the row of a trip with none kept does not mention it", async
 
   const confirm = page.getByRole("dialog");
   await expect(confirm).toBeVisible();
-  await expect(confirm).toContainText(/photos/i);
+  await expect(confirm).toContainText("It moves to Recently deleted on this device, where you can restore it for 30 days.");
   await expect(confirm).not.toContainText("location history");
 });
 

@@ -230,7 +230,7 @@ export function editLog(contents: TripContents, edit: LogEdit, ids: { newPlace: 
     // Adding photos is what makes "time may be wrong" come or go with the photo the time follows.
     // Removing the photo the time followed does the same.
     const touched = (addedAny && (l.id === source.id || left.has(l.id))) || (removing.size > 0 && l.id === source.id && earliest(own).id !== first.id);
-    const marked = touched ? (first.timeSource === "file" ? withReason(l, "time-from-file") : withoutReason(l, "time-from-file")) : l;
+    const marked = touched ? markedForTime(l, first) : l;
     return first.time.instant === marked.time.instant ? marked : { ...marked, time: first.time };
   };
   const retimes = (id: LogId) => destination.size > 0 || addedAny || (removing.size > 0 && id === source.id) || (edit.time.kind === "photos" && id === source.id);
@@ -342,8 +342,13 @@ function withReason(l: Log, reason: TodoReason): Log {
   return l.todo?.includes(reason) ? l : { ...l, todo: [...(l.todo ?? []), reason] };
 }
 
+/** The log on the to-do list for "time may be wrong" exactly when the photo its time follows has a file's time. */
+export function markedForTime(l: Log, first: Photo): Log {
+  return first.timeSource === "file" ? withReason(l, "time-from-file") : withoutReason(l, "time-from-file");
+}
+
 /** The photo that comes first, by time and then by content as the import orders them. */
-function earliest(photos: Photo[]): Photo {
+export function earliest(photos: Photo[]): Photo {
   const [first, ...rest] = photos;
   if (!first) throw new Error("no photos");
   return rest.reduce((a, b) => (b.time.instant < a.time.instant || (b.time.instant === a.time.instant && b.contentHash < a.contentHash) ? b : a), first);

@@ -36,7 +36,7 @@ afterEach(() => {
 
 /** A folder holding the trip saved, with its photo under the stale name. */
 async function staleTrip(folder: Folder = fakeFolder()): Promise<Folder> {
-  await new TripStore(folder).save({ contents, unknown: new Map() });
+  await new TripStore(folder).save({ contents, unknown: new Map() }, undefined);
   await folder.write(stale, new Blob(["jpeg"]));
   return folder;
 }

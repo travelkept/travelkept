@@ -12,8 +12,25 @@ export type LogId = Id<"Log">;
 export type PhotoId = Id<"Photo">;
 export type GroupId = Id<"Group">;
 
+declare const stamped: unique symbol;
+/**
+ * When an item was last changed, in milliseconds since the Unix epoch: what sync compares to keep
+ * the last edit (spec/features/sync.md, "Conflicts"). Branded so no other time passes for one.
+ */
+export type ChangeTime = number & { readonly [stamped]: true };
+export const changeTime = (ms: number): ChangeTime => ms as ChangeTime;
+
+/** A record that an item was deleted and when, so that sync deletes it on the other devices too. */
+export interface Removal {
+  kind: "place" | "log" | "photo" | "group";
+  id: string;
+  at: ChangeTime;
+}
+
 /** One journey and the workspace that holds it. */
 export interface Trip {
+  /** Absent in files from before change times, which reads as never changed. */
+  changedAt?: ChangeTime;
   id: TripId;
   name: string;
   /** Fills in the zone of a time that carries none (spec/concepts.md, "Time"). */
@@ -35,6 +52,11 @@ export interface Trip {
 export interface CameraClock {
   camera: string;
   offsetMinutes: number;
+  /**
+   * Its own, apart from the trip's: corrections of different cameras made apart both last, and
+   * renaming the trip elsewhere neither loses nor brings back one.
+   */
+  changedAt?: ChangeTime;
 }
 
 /** Where a place came from, so a confirmed place can be told from a guessed one (spec/concepts.md). */
@@ -42,6 +64,8 @@ export type PlaceSource = "search" | "manual" | "inferred";
 
 /** A named point on the map. It has no time of its own. */
 export interface Place {
+  /** Absent in files from before change times, which reads as never changed. */
+  changedAt?: ChangeTime;
   id: PlaceId;
   tripId: TripId;
   lat: number;
@@ -87,6 +111,8 @@ export interface PoiCandidate {
 
 /** One moment of a trip. It always has a time; that is what the timeline depends on. */
 export interface Log {
+  /** Absent in files from before change times, which reads as never changed. */
+  changedAt?: ChangeTime;
   id: LogId;
   tripId: TripId;
   time: LocalTime;
@@ -128,6 +154,8 @@ export type TodoReason = "no-place" | "time-from-file" | "other";
 
 /** An image attached to a log. Time and coordinates are what its metadata said at import. */
 export interface Photo {
+  /** Absent in files from before change times, which reads as never changed. */
+  changedAt?: ChangeTime;
   id: PhotoId;
   tripId: TripId;
   logId: LogId;
@@ -144,7 +172,20 @@ export interface Photo {
   estimated?: EstimateKind;
   /** The camera that took it, its make and model as one text, when its metadata named one. */
   camera?: string;
+  /**
+   * The correction of its camera's clock that `time` has, in whole minutes; absent is none. It
+   * stays with the photo, so that a merge pairing it with another device's correction knows what
+   * to move (spec/features/sync.md, "Conflicts"). Only on a photo `onCameraClock` accepts. Never
+   * stored: a file's photos have its own corrections (spec/trip-format.md, "trip.json").
+   */
+  clockApplied?: number;
 }
+
+/**
+ * Whether the photo's time is its camera's clock: only then is it corrected. A time from the file
+ * is not the camera's (spec/features/photo-import.md, "Correcting a camera's clock").
+ */
+export const onCameraClock = (p: Pick<Photo, "camera" | "timeSource">): boolean => p.camera !== undefined && p.timeSource === "metadata";
 
 /** What a trip holds. */
 export interface TripContents {
@@ -154,6 +195,8 @@ export interface TripContents {
   photos: Photo[];
   /** The groups of logs; absent, or undefined, when there are none. */
   groups?: Group[] | undefined;
+  /** What was deleted from the trip; absent when nothing was. */
+  removed?: Removal[];
 }
 
 /**
@@ -161,6 +204,8 @@ export interface TripContents {
  * no point: its logs keep their own places.
  */
 export interface Group {
+  /** Absent in files from before change times, which reads as never changed. */
+  changedAt?: ChangeTime;
   id: GroupId;
   tripId: TripId;
   name: string;

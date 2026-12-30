@@ -103,8 +103,8 @@ export function useNameLookup(deps: LookupDeps, contents: TripContents): { statu
       if (!next.places.some((p, i) => p !== before.places[i])) return 0;
       const unnamed = new Set(before.places.filter((p) => p.name === undefined).map((p) => p.id));
       const named = next.places.filter((p) => p.name !== undefined && unnamed.has(p.id)).length;
-      await d.current.track(d.current.services.store.save({ contents: next, unknown: current.file.unknown }));
-      const saved = { ...current, file: { ...current.file, contents: next } };
+      const written = await d.current.track(d.current.services.store.save({ contents: next, unknown: current.file.unknown }, before));
+      const saved = { ...current, file: { ...current.file, contents: written } };
       d.current.latest.current = saved;
       d.current.setTrip(saved);
       return named;

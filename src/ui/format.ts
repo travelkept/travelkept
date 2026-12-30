@@ -133,3 +133,9 @@ export function formatZone(zone: Zone, instant: number): string {
   const offset = f.formatToParts(instant).find((p) => p.type === "timeZoneName")?.value ?? "";
   return `${zone.name.replace(/_/g, " ")}${offset ? ` · ${offset}` : ""}`;
 }
+
+/** "14:32", by the device's own clock. */
+export function timeOfDay(ms: number): string {
+  const at = new Date(ms);
+  return [at.getHours(), at.getMinutes()].map((n) => String(n).padStart(2, "0")).join(":");
+}

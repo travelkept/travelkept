@@ -5,6 +5,7 @@ import { fakePointsOfInterest, type PointsOfInterest } from "../src/providers";
 import { TripStore } from "../src/storage";
 import { fakeFolder } from "../src/storage/trip-store";
 import { runImport } from "../src/ui";
+import { unstamped } from "./unstamped";
 
 // spec/features/photo-import.md, "When something fails": saving that fails stops the import and
 // shows the error; copies are written before trip.json, so the trip as saved is unchanged. A
@@ -39,7 +40,7 @@ const writeCopy: Deps["writeCopy"] = (pixels: Blob) => Promise.resolve(pixels);
 /** A folder holding `seed` (the empty trip by default), whose writes fail once `fails(path, writesSoFar)` says so. */
 async function folderFailing(fails: (path: string, photoWrites: number) => boolean, seed: TripContents = contents) {
   const inner = fakeFolder();
-  await new TripStore(inner).save({ contents: seed, unknown: new Map() });
+  await new TripStore(inner).save({ contents: seed, unknown: new Map() }, undefined);
   let photoWrites = 0;
   let failing = true;
   const folder: typeof inner = {
@@ -90,7 +91,7 @@ describe("runImport when saving fails", () => {
     await expect(run(new TripStore(folder), seeded)).rejects.toThrow("disk full");
     expect(await tripJson()).toBe(before);
     const saved = await new TripStore(inner).load(tripId);
-    expect(saved?.ok && saved.file.contents).toEqual(seeded);
+    expect(unstamped(saved?.ok && saved.file.contents)).toEqual(seeded);
   });
 
   it("imports the same photos again once saving works, reusing the copies already written", async () => {
@@ -266,14 +267,14 @@ describe("runImport reading a few files at once", () => {
 
     // The case tells orders apart: the same files chosen in another order keep the other copy.
     const swapped = mixed.map(([name, a]): [string, Answer] => [name, a]).reverse();
-    expect(gave((await heldImport(swapped)).outcome).contents).not.toEqual(inOrder.contents);
+    expect(unstamped(gave((await heldImport(swapped)).outcome).contents)).not.toEqual(unstamped(inOrder.contents));
 
     await fc.assert(
       fc.asyncProperty(fc.array(fc.nat(), { minLength: mixed.length, maxLength: mixed.length }), async (choices) => {
         let i = 0;
         const run = await heldImport(mixed, () => choices[i++] ?? 0);
         expect(run.mostAtOnce).toBeLessThanOrEqual(3);
-        expect(gave(run.outcome)).toEqual(inOrder);
+        expect({ ...gave(run.outcome), contents: unstamped(run.outcome.contents) }).toEqual({ ...inOrder, contents: unstamped(inOrder.contents) });
       }),
       { numRuns: 40 },
     );

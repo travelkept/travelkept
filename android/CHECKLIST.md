@@ -72,6 +72,34 @@ and a few photos that have locations. Start from a clean install, so uninstall t
 - [ ] Tap "Open in maps" on the pin card of a place with no name: the same happens.
 - [ ] There is no "Install app" hint anywhere.
 
+## Sign-in and sync
+
+Only the signed release can sign in: Google refuses a debug build, whose key is not registered
+([spec/platform.md](../spec/platform.md), "The Android app", "Sync"). Use the release APK. A
+debug build shows "Couldn't sign in with Google" when signing in.
+
+- [ ] On a phone with Google Play services, the trip list shows the account button. Tap it, then
+      "Sign in with Google": Android's own Google sheet asks which account and for access to Drive.
+      Agree: the button shows the account's initial and the panel its email.
+- [ ] Trips sync: a trip made in the app appears in the browser signed in to the same account, and
+      the other way round.
+- [ ] Leave the app closed for over an hour, reopen it and edit a trip: it syncs with no tap and
+      no Google screen, and "Tap to sync" never shows.
+- [ ] Sign out: the button shows the person icon again and the trips stay. Sign in again: Google
+      asks which account and for access again. Choosing another account works.
+- [ ] In Google's sheet, back out: nothing is said and the app stays signed out. The same when
+      declining on the consent screen. Sign in and untick access to the app's own Drive data: a
+      notice says Google didn't give access to Drive. Untick only access to the files the app
+      makes: it signs in.
+- [ ] Sign out in airplane mode: the app is signed out, and Android says it couldn't reach Google.
+- [ ] Remove the app's access at myaccount.google.com (Security, third-party connections), then
+      edit a trip: the status becomes "Sign-in expired", and "Sign in again" works.
+- [ ] Airplane mode while signed in: nothing pops up; the trips sync once back online.
+- [ ] If possible, on a phone without Google Play services (a de-Googled phone, or one sold in
+      mainland China): there is no account button, and everything else works.
+- [ ] With the release before this one installed, the account panel says "To sign in, install the
+      latest app" and its link downloads the APK.
+
 ## Offline and updates
 
 - [ ] After opening the app once online, turn on airplane mode and reopen the app: the trips open.
