@@ -345,6 +345,8 @@ test("shows Approximate area on the logs at a place the file shows as area only"
   await expect(tripHeading(page, "Kyoto weekend")).toBeVisible();
   await expect(page.locator('[data-log-id="gold"]')).toContainText("Approximate area");
   await expect(page.locator('[data-log-id="tea"]')).toContainText("Approximate area");
+  await page.locator('[data-log-id="gold"]').evaluate((el) => { el.scrollIntoView({ block: "center" }); });
+  await page.screenshot({ path: test.info().outputPath("approximate-area.png"), animations: "disabled" });
 
   // "wherever its name is shown", the pin's card too.
   await mapArea(page).getByRole("button", { name: /^Kinkaku-ji/ }).click();

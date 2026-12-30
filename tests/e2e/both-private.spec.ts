@@ -40,6 +40,8 @@ test("marks a log private from its edit form, with a lock on its card, kept afte
 
   await privateSwitch(form).click();
   await expect(privateSwitch(form)).toBeChecked();
+  await privateSwitch(form).evaluate((el) => { el.scrollIntoView({ block: "center" }); });
+  await page.screenshot({ path: test.info().outputPath("private-form.png"), animations: "disabled" });
   await save(form);
 
   await expect.poll(async () => (await savedLog(page, "lunch")) as unknown as { private?: boolean }).toMatchObject({ private: true });
