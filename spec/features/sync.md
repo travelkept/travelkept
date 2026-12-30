@@ -202,8 +202,9 @@ a merge moves their times ([open-questions.md](../open-questions.md), "A clock c
 sync").
 
 Merging a trip from a file ([trips.md](trips.md), "Exporting a trip") uses these rules, except
-that it never deletes, never puts a rough point over an exact one, and keeps the device's copy
-when both were changed at the same time.
+that it never deletes, never puts a rough point over an exact one, keeps the device's copy when
+both were changed at the same time, keeps the device's private marks, and keeps the stops of a
+group that the file left out.
 
 This can lose an edit when the same field of the same log is changed on both devices within one
 sync gap. For one person with two devices that is rare, and the rule is one the user can predict

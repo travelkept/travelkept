@@ -186,7 +186,8 @@ so a device whose trips are all there has none.
   folder under the same name, and Android says "Saved to Downloads". A save that fails is an
   error shown as other export failures are.
 - **What is left out.** With "Leave out private" on, the file has no private log, no photo of
-  one, no private photo, no place that only those logs were at, and no such log as a stop of a
+  one, no private photo, no log whose photos are all private (its place and time come from them;
+  decided December 2026), no place that only those logs were at, and no such log as a stop of a
   group; a group left with fewer than two stops is not in it. A file with something left out is
   partial ([trip-format.md](../trip-format.md), "trip.json"). Showing a place as area only leaves
   nothing out. The file never holds the private marks themselves, nor where the trip was itself
@@ -206,8 +207,8 @@ so a device whose trips are all there has none.
   so, quietly, on its row in the list and as the first line of the trip menu, which does nothing
   when tapped: "Imported from a file · Mina", or "Imported from a file" when the file names no
   one. It is an ordinary trip otherwise: it can be edited, and syncs to the user's Drive like any
-  other when signed in. A place shown as area only keeps its pin, and its card and rows say
-  "Approximate area"; moving its point makes it exact again.
+  other when signed in. A place shown as area only keeps its pin, and wherever its name is shown
+  (its cards, rows, pin card and the forms that offer it) it says "Approximate area".
 - **A trip the device already holds** is one with the same identifier: an earlier or later
   version of the same journey. A trip with the same name and another identifier is simply
   another trip. Importing one asks, showing both versions side by side (name, span of logs,
