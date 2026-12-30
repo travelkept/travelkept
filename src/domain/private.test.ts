@@ -1,8 +1,11 @@
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
+import { tripCopy } from "../../tests/sync-copies";
 import {
   changeTime,
   editLog,
   instantFromWallClock,
+  keepPrivate,
   mergeLogs,
   stampChanges,
   type Log,
@@ -169,5 +172,63 @@ describe("merging logs", () => {
     const merged = mergeLogs(marked, ["b", "c"] as LogId[]).contents;
     expect(photoIn(merged, "c1")).toMatchObject({ private: true });
     expect(photoIn(merged, "b1")).not.toHaveProperty("private");
+  });
+});
+
+/** The photos a shared file would leave out. */
+const hiddenPhotos = (c: TripContents) => new Set(c.photos.filter((p) => p.private || logIn(c, p.logId)?.private).map((p) => p.id));
+
+// "A photo that leaves a private log by any move" (timeline.md, "Editing a log", "Private"): camera
+// clock corrections and imports move photos without the edit form's rules.
+describe("keepPrivate", () => {
+  const PICKS = 8;
+  const marks = fc.array(fc.boolean(), { minLength: PICKS, maxLength: PICKS });
+  const marked = fc.tuple(tripCopy(), marks, marks).map(([c, logs, photos]): TripContents => ({
+    ...c,
+    logs: c.logs.map((l, i) => (logs[i] ? { ...l, private: true as const } : l)),
+    photos: c.photos.map((p, i) => (photos[i] ? { ...p, private: true as const } : p)),
+  }));
+
+  it("leaves nothing private made public, whatever moves photos or removes logs", () => {
+    fc.assert(
+      fc.property(marked, marks, fc.array(fc.nat(), { minLength: PICKS, maxLength: PICKS }), (before, gone, to) => {
+        const logs = before.logs.filter((_, i) => !gone[i]);
+        const photos = before.photos.map((p, i) => ({ ...p, logId: logs[(to[i] ?? 0) % logs.length]?.id ?? p.logId }));
+        const hidden = hiddenPhotos(keepPrivate(before, { ...before, logs, photos }));
+        for (const id of hiddenPhotos(before)) expect(hidden, id).toContain(id);
+      }),
+    );
+  });
+
+  it("makes public through an edit only what the edit's switch or lock cleared", () => {
+    fc.assert(
+      fc.property(marked, fc.nat(), fc.nat(), fc.boolean(), fc.option(fc.boolean(), { nil: undefined }), marks, fc.boolean(), (before, from, into, split, toggle, unlock, move) => {
+        const source = before.logs[from % Math.max(before.logs.length, 1)];
+        if (!source) return;
+        const own = before.photos.filter((p) => p.logId === source.id);
+        const clear = own.filter((_, i) => unlock[i]).map((p) => p.id);
+        const others = before.logs.filter((l) => l.id !== source.id);
+        const target = others[into % Math.max(others.length, 1)];
+        const photoIds = move ? own.slice(1).map((p) => p.id) : [];
+        const after = keepPrivate(
+          before,
+          edited(source.id, {
+            ...(toggle !== undefined && { private: toggle }),
+            privatePhotos: { set: [], clear },
+            moves: [{ photoIds, to: split || !target ? { kind: "new" } : { kind: "log", id: target.id } }],
+          }, before),
+        );
+        const switchedOff = source.private === true && toggle === false;
+        const hidden = hiddenPhotos(after);
+        for (const id of hiddenPhotos(before)) {
+          const cleared = clear.includes(id) || (switchedOff && own.some((p) => p.id === id));
+          if (!cleared) expect(hidden, id).toContain(id);
+        }
+      }),
+    );
+  });
+
+  it("does not mark the photos of a log whose switch was turned off", () => {
+    expect(keepPrivate(trip, edited("b", { private: false }))).toEqual(edited("b", { private: false }));
   });
 });

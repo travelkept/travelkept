@@ -207,7 +207,7 @@ that cannot be read can be deleted all the same.
   - **A place shown as area only** has, in a share export, its point snapped to the centre of a
     grid cell about 1 km across (0.01° of latitude, and as wide in longitude, by distance), the
     same for every point in the cell, with `approximate: true`. It keeps its name and loses its
-    provider identifier, candidates and unknown fields. Each photo of a log at it has its present
+    provider identifier, candidates, `lookUp` and unknown fields. Each photo of a log at it has its present
     coordinates snapped the same way, marked `approximate`, and no unknown fields. Its reduced
     copy has its location removed and the rounded point written in when its coordinates are
     present, whatever its record said before; its pixels are not encoded again. A copy that

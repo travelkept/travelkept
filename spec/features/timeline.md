@@ -397,7 +397,9 @@ log is split by moving its later photos to a new log.
   trip shared as a file leaves private logs and photos out while its "Leave out private" is on
   ([trips.md](trips.md), "Exporting a trip"); nothing else changes for them, and they sync and
   stay in "Export first" backups as any log does. Like the form's other changes, the marks apply
-  on Save and Cancel undoes them.
+  on Save and Cancel undoes them. A photo that leaves a private log by any move, not only "Move
+  to…" (a camera's clock corrected, an import placing it again, a merge from a file), is marked
+  private on its own unless the log it lands in is private.
 - **Photos**: the log's photos with their times. Tapping selects them, several at once. "Move to…"
   offers "A new log" at the same place and the logs nearest in time to this one; the moved photos
   leave the form and move on Save. A new log made this way is at the log's place, carries its "to

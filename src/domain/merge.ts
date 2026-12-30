@@ -187,6 +187,7 @@ export function mergeLogs(contents: TripContents, ids: readonly LogId[], keep?: 
     ...(setByUser ? { timeSetByUser: true as const } : {}),
     ...(offered.length > 1 || chosen.some((l) => l.placeSetByUser === true || l.placeId === undefined) ? { placeSetByUser: true as const } : {}),
     photosSetByUser: true,
+    ...(chosen.some((l) => l.private) && { private: true as const }),
   };
   const gone = new Set(others.map((l) => l.id));
   const moved = new Set(chosen.filter((l) => l.placeId !== placeId).map((l) => l.id));

@@ -209,6 +209,12 @@ describe("shareContents, showing a place as area only", () => {
     expect(sharedShrine).not.toHaveProperty("providerId");
   });
 
+  // trip-format.md: "loses its provider identifier, candidates, `lookUp` and unknown fields".
+  it("drops the lookup the place is owed, which at the rounded point would offer wrong names", () => {
+    const owed: TripContents = { ...owner, places: owner.places.map((p) => (p.id === "shrine" ? { ...p, lookUp: true as const } : p)) };
+    expect(find(shareContents(owed, choices(false, ["shrine"])).contents.places, "shrine")).not.toHaveProperty("lookUp");
+  });
+
   it("rounds each photo's own point at that place, not to the place's, and marks it approximate", () => {
     for (const id of ["a1", "d1", "b1"]) {
       const before = find(owner.photos, id).coords;

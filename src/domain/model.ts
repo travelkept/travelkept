@@ -46,6 +46,11 @@ export interface Trip {
    * (spec/features/photo-import.md, "Correcting a camera's clock").
    */
   cameraClocks?: CameraClock[];
+  /**
+   * Who shared the file the trip was imported from, and when; only for a share export
+   * (spec/trip-format.md, "Where the folders live").
+   */
+  importedFrom?: { sharedBy?: string; at: number };
 }
 
 /** A camera's clock correction, the camera named as its photos name it ("SONY ILCE-6000"). */
@@ -96,6 +101,8 @@ export interface Place {
    * the place is named or its name is cleared.
    */
   noNameNeeded?: true;
+  /** The point is rounded to about 1 km, as a share export writes a place shown as area only. */
+  approximate?: true;
 }
 
 /** A named point of interest near a place, as a provider found it. */
@@ -137,6 +144,8 @@ export interface Log {
   timeSetByUser?: true;
   placeSetByUser?: true;
   photosSetByUser?: true;
+  /** Left out of a shared file, with its photos (spec/features/timeline.md, "Editing a log"). */
+  private?: true;
 }
 
 /** The name, and the area to look in, of a place written down without a point (spec/features/map.md). */
@@ -179,6 +188,8 @@ export interface Photo {
    * stored: a file's photos have its own corrections (spec/trip-format.md, "trip.json").
    */
   clockApplied?: number;
+  /** Left out of a shared file on its own, whatever its log says (spec/features/timeline.md, "Editing a log"). */
+  private?: true;
 }
 
 /**

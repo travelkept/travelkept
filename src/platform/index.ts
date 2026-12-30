@@ -43,5 +43,6 @@ export { apkAddress, currentApkAddress, currentInstallHint, installHint, keepSto
 export { browserUpdates, noUpdates, readyUpdates, type UpdateSource } from "./update";
 export { canDrawMap, isOnline, onOnline } from "./map";
 export { appAuthorize, appSignOut, photoLocations, saveDownload, type PhotoLocations } from "./android-app";
+export { canShareFile, shareFile } from "./share-file";
 export { currentMapLink } from "./map-link";
 export { howToSignIn } from "./sign-in";

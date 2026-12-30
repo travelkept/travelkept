@@ -903,7 +903,7 @@ describe("TripStore.exportShared, leaving out private", () => {
     const json = jsonIn(entries);
     expect(photoFiles(entries)).toHaveLength(5);
     expect(json.logs).toHaveLength(3);
-    expect(json).not.toHaveProperty("partial");
+    expect(json).toHaveProperty("partial", false);
     expect(json).not.toHaveProperty("sharedBy");
     expect(json.removed).toEqual([{ kind: "log", id: "gone", at: iso(T0 - 1000) }]);
     expect(new TextDecoder().decode(entries["trip-1/trip.json"])).not.toContain('"private"');
@@ -935,12 +935,16 @@ describe("TripStore.exportShared, leaving out private", () => {
     await expect(store.exportShared(tripId, { choices: choose(true), rewrite: recorder().rewrite, signal: stop.signal })).rejects.toThrow();
   });
 
-  it("is the full archive, byte for byte, when it leaves nothing out and shows nothing as area only", async () => {
+  // spec/trip-format.md, "trip.json": `partial` is in every shared file, so it is the one difference.
+  it("is the full archive but for partial: false, when it leaves nothing out and shows nothing as area only", async () => {
     const { store } = await storedTrip();
 
     const shared = await unzipped(await store.exportShared(tripId, { choices: choose(true), rewrite: recorder().rewrite }));
 
-    expect(shared).toEqual(await unzipped(await store.exportArchive(tripId)));
+    const full = await unzipped(await store.exportArchive(tripId));
+    const fullJson = jsonIn(full);
+    expect(jsonIn(shared)).toEqual({ ...fullJson, partial: false });
+    expect({ ...shared, "trip-1/trip.json": full["trip-1/trip.json"] }).toEqual(full);
   });
 
   it("writes nothing on the device", async () => {
@@ -980,7 +984,7 @@ describe("TripStore.exportShared, showing a place as area only", () => {
   it("is not partial for that alone", async () => {
     const { store } = await sharingTrip();
     const entries = await unzipped(await store.exportShared(tripId, { choices: choose(false, ["inn"]), rewrite: recorder().rewrite }));
-    expect(jsonIn(entries)).not.toHaveProperty("partial");
+    expect(jsonIn(entries)).toHaveProperty("partial", false);
   });
 
   it("fails the export when a copy cannot be rewritten", async () => {

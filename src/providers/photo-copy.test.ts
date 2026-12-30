@@ -66,3 +66,28 @@ describe("writeCopy over a copy that already carries the photo's point", () => {
     expect([bytes.at(-2), bytes.at(-1)]).toEqual([0xff, 0xd9]);
   });
 });
+
+// XMP can hold a position apart from EXIF's; a hand-made archive's copy may carry it.
+describe("writeCopy over a copy that carries a point in XMP", () => {
+  const xmp = 'http://ns.adobe.com/xap/1.0/\0<x:xmpmeta xmlns:x="adobe:ns:meta/" exif:GPSLatitude="25,2.0N" exif:GPSLongitude="121,30.0E"/>';
+  const withXmp = async () => {
+    const jpeg = new Uint8Array(await fixture("gps-and-zone.jpg").arrayBuffer());
+    const length = xmp.length + 2;
+    const segment = [0xff, 0xe1, length >> 8, length & 0xff, ...new TextEncoder().encode(xmp)];
+    return new Blob([new Uint8Array([...jpeg.subarray(0, 2), ...segment, ...jpeg.subarray(2)])], { type: "image/jpeg" });
+  };
+  const textOf = async (blob: Blob) => new TextDecoder("latin1").decode(await blob.arrayBuffer());
+
+  it.each([
+    ["a rounded point to write", photo({ coords: { kind: "present", ...approximatePoint(exact), approximate: true } })],
+    ["nothing to write", photo({ timeSource: "file", time: { instant: 0, zone: { kind: "offset", minutes: 0 }, zoneSource: "trip" } })],
+  ])("drops the XMP segment, with %s", async (_, record) => {
+    const source = await withXmp();
+    expect(await textOf(source)).toContain("GPSLatitude=");
+
+    const copy = await textOf(await writeCopy(source, record));
+
+    expect(copy).not.toContain("ns.adobe.com/xap");
+    expect(copy).not.toContain("GPSLatitude=");
+  });
+});

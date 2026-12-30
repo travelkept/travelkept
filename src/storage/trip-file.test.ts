@@ -987,7 +987,14 @@ describe("private marks, approximate points and where a trip was imported from",
         const text = writeTripFile({ contents: withMarks, unknown: new Map() });
         const read = readTripFile(text);
         if (!read.ok) throw new Error(read.detail);
-        expect(read.file.contents).toEqual(withMarks);
+        // Only the marks: the generated trips hold empty text, which is no text (spec/trip-format.md,
+        // "trip.json"), so the whole contents do not read back as written.
+        const marked = (c: TripContents) => ({
+          places: c.places.map((p) => p.approximate),
+          logs: c.logs.map((l) => l.private),
+          photos: c.photos.map((p) => [p.private, p.coords.kind === "present" && p.coords.approximate]),
+        });
+        expect(marked(read.file.contents)).toEqual(marked(withMarks));
         expect(writeTripFile(read.file)).toBe(text);
       }),
     );
@@ -1041,7 +1048,8 @@ describe("who shared a file, and whether it is partial", () => {
     expect(shared).toMatchObject({ sharedBy: "Mina", partial: true });
     const whole = JSON.parse(writeTripFile({ ...file, shared: { partial: false } })) as Json;
     expect(whole).not.toHaveProperty("sharedBy");
-    expect(whole).not.toHaveProperty("partial");
+    // Its presence is what tells a shared file from a full archive (spec/trip-format.md, "trip.json").
+    expect(whole).toHaveProperty("partial", false);
   });
 
   it.each<[string, unknown, unknown]>([

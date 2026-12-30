@@ -750,3 +750,22 @@ describe("TripStore.rename", () => {
     expect(await (await folder.read("trip-1/trip.json"))?.text()).toBe(text);
   });
 });
+
+// spec/features/timeline.md, "Editing a log", "Private": "A photo that leaves a private log by any
+// move ... is marked private on its own". Saving is where every such path ends.
+describe("TripStore.save, of a photo moved out of a private log by any path", () => {
+  it("marks the photo private", async () => {
+    const store = new TripStore(fakeFolder());
+    const log = contents.logs[0];
+    const photo = contents.photos[0];
+    if (!log || !photo) throw new Error("fixture");
+    const open = { ...log, id: "log-open" as LogId };
+    const base = { ...contents, logs: [{ ...log, private: true as const }, open], photos: [{ ...photo, logId: log.id }] };
+    await store.save({ contents: base, unknown: new Map() }, undefined);
+
+    // As a camera's clock correction or an import's regrouping moves it: the record alone.
+    const saved = await store.save({ contents: { ...base, photos: [{ ...photo, logId: open.id }] }, unknown: new Map() }, base);
+
+    expect(saved.photos[0]).toMatchObject({ logId: "log-open", private: true });
+  });
+});

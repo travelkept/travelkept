@@ -2,11 +2,11 @@
  * Trips kept as folders (spec/trip-format.md): `<trip id>/trip.json` and `<trip id>/photos/`.
  * The store works on any `Folder`, so the device, a test and later Drive share one layout.
  */
-import { changeTime, copyName, expired, inRecentlyDeleted, markDeleted, markRestored, renameTrip, stampChanges, tripSummary, type Deleted, type ChangeTime, type KeptHistory, type Photo, type PhotoId, type Trip, type TripContents, type TripId, type TripSummary } from "../domain";
+import { canonicalText, changeTime, copyName, expired, inRecentlyDeleted, keepPrivate, markDeleted, markRestored, mergeShared, renameTrip, stampChanges, tripSummary, type Deleted, type ChangeTime, type KeptHistory, type Photo, type PhotoId, type ShareChoices, type Trip, type TripContents, type TripId, type TripSummary } from "../domain";
 import type { Folder } from "./folder";
 import { findPhotoFile, findPhotoFiles, photoBaseName } from "./photo-names";
-import { exportArchive, readArchive, writeNewTrip, writeOverTrip, type CheckedArchive, type Refusal } from "./trip-archive";
-import { isId, readDeletedFile, readKeptHistory, readTripFile, readTripIn, writeDeletedFile, writeTripFile, type DeletedRead, type ReadResult, type TripFile } from "./trip-file";
+import { exportArchive, exportEstimate, exportShared, readArchive, writeNewTrip, writeOverTrip, type CheckedArchive, type Refusal, type ShareExport } from "./trip-archive";
+import { UNKNOWN_REMOVAL, isId, readDeletedFile, readKeptHistory, readTripFile, readTripIn, writeDeletedFile, writeTripFile, type DeletedRead, type ReadResult, type TripFile } from "./trip-file";
 
 export type { Folder } from "./folder";
 
@@ -25,7 +25,8 @@ export type DeletedTrip = ListedTrip & { deleted: Deleted | Unread };
 type Held =
   | { existing: "none" }
   | { existing: "leftover" }
-  | { existing: "readable"; existingSummary: TripSummary }
+  /** `existingContents` is for counting what a replace removes; a trip in Recently deleted is not offered Merge. */
+  | { existing: "readable"; existingSummary: TripSummary; existingContents: TripContents; recentlyDeleted: boolean }
   | { existing: "broken"; detail: string }
   | { existing: "newer-version"; detail: string };
 
@@ -37,6 +38,9 @@ export type KeptRead = { ok: true; kept: KeptHistory } | { ok: false; error: unk
 
 /** Beside the trips' folders, never inside one, so nothing that copies a trip's folder carries it. */
 const keptPath = (id: TripId) => `.history/${id}.json`;
+
+/** Whether two records ask the same of a photo's reduced copy: its name and metadata. */
+const sameCopy = (a: Photo, b: Photo) => canonicalText([a.time, a.coords]) === canonicalText([b.time, b.coords]);
 
 /** How many copies are rewritten at once when a correction renames photos. */
 const REWRITE_AT_ONCE = 8;
@@ -238,7 +242,8 @@ export class TripStore {
    * undefined only for a trip with no earlier version.
    */
   async save(file: TripFile, base: TripContents | undefined): Promise<TripContents> {
-    const contents = stampChanges(base, file.contents, this.now());
+    // Here, so that every path that moves photos keeps private ones private.
+    const contents = stampChanges(base, base ? keepPrivate(base, file.contents) : file.contents, this.now());
     const text = writeTripFile({ ...file, contents });
     await this.folder.write(`${contents.trip.id}/trip.json`, new Blob([text], { type: "application/json" }));
     this.changed();
@@ -323,9 +328,14 @@ export class TripStore {
    */
   async saveWithPhotoTimes(file: TripFile, photoIds: PhotoId[], rewrite: (copy: Blob, photo: Photo) => Promise<Blob>, base: TripContents | undefined): Promise<TripContents> {
     const contents = await this.save(file, base);
+    await this.rewritePhotoFiles(contents, photoIds, rewrite);
+    return contents;
+  }
+
+  private async rewritePhotoFiles(contents: TripContents, photoIds: PhotoId[], rewrite: (copy: Blob, photo: Photo) => Promise<Blob>): Promise<void> {
     // TODO: when Drive keeps originals, rewrite and rename `originals/` the same way, keeping each
     // file's own extension (spec/trip-format.md, "Layout"); the device never holds them.
-    const dir = `${file.contents.trip.id}/photos`;
+    const dir = `${contents.trip.id}/photos`;
     const wanted = new Set(photoIds);
     // NOTE: a failure past this point is left for the next open, like `correctNames`: the
     // correction is saved, the files still carry their hash, and the photo is found by it. The
@@ -354,12 +364,20 @@ export class TripStore {
     // A few at once: each copy is held in memory while it is rewritten.
     for (let i = 0; i < named.length; i += REWRITE_AT_ONCE) await Promise.all(named.slice(i, i + REWRITE_AT_ONCE).map(rewriteOne));
     await Promise.all(stale.map((name) => this.folder.remove(`${dir}/${name}`).catch(() => undefined)));
-    return contents;
   }
 
   /** The trip's folder as one zip (spec/trip-format.md, "Where the folders live"). */
   exportArchive(id: TripId): Promise<Blob> {
     return exportArchive(this.folder, id);
+  }
+
+  /** The trip as the export sheet chose it (spec/features/trips.md, "Exporting a trip"). */
+  exportShared(id: TripId, options: ShareExport): Promise<Blob> {
+    return exportShared(this.folder, id, options);
+  }
+
+  exportEstimate(id: TripId, choices: ShareChoices): Promise<{ photos: number; bytes: number }> {
+    return exportEstimate(this.folder, id, choices);
   }
 
   /**
@@ -375,22 +393,27 @@ export class TripStore {
 
   /**
    * Writes a read archive (spec/features/trips.md, "Exporting a trip"): as a trip the device does
-   * not hold ("new"), in place of the device's version ("replace"), or beside it under `newId`
-   * ("copy"). Gives the id of the trip written. What the device holds is checked again, since it
-   * may have changed while the user chose.
+   * not hold ("new"), in place of the device's version ("replace"), beside it under `newId`
+   * ("copy"), or into it, item by item ("merge"), `rewrite` writing the copies of photos whose
+   * time or point the merge changed. Gives the id of the trip written. What the device holds is
+   * checked again, since it may have changed while the user chose.
    */
   async importArchive(read: ReadArchive, mode: "new" | "replace"): Promise<TripId>;
   async importArchive(read: ReadArchive, mode: "copy", newId: TripId): Promise<TripId>;
-  async importArchive(read: ReadArchive, mode: "new" | "replace" | "copy", newId?: TripId): Promise<TripId> {
+  async importArchive(read: ReadArchive, mode: "merge", rewrite: (copy: Blob, photo: Photo) => Promise<Blob>): Promise<TripId>;
+  async importArchive(read: ReadArchive, mode: "new" | "replace" | "copy" | "merge", extra?: TripId | ((copy: Blob, photo: Photo) => Promise<Blob>)): Promise<TripId> {
     const { archive } = read;
     const id = archive.contents.trip.id;
     const held = await this.load(id);
     switch (mode) {
-      case "new":
+      case "new": {
         if (held) throw new Error(`this device already holds the trip "${id}"`);
-        await writeNewTrip(this.folder, id, archive, new Blob([archive.json], { type: "application/json" }));
+        // A full archive's trip.json goes in byte for byte; a share export's loses its sharing fields.
+        const json = archive.shared ? tripBlob(this.imported(archive)) : new Blob([archive.json], { type: "application/json" });
+        await writeNewTrip(this.folder, id, archive, json);
         this.changed();
         return id;
+      }
       case "replace": {
         // The app never rewrites a file it cannot read (spec/trip-format.md, "Changing the format").
         if (held && !held.ok && held.reason === "newer-version") throw new Error(`the trip "${id}" on this device was saved by a newer version of the app (${held.detail})`);
@@ -403,12 +426,63 @@ export class TripStore {
         return id;
       }
       case "copy": {
-        if (newId === undefined) throw new Error("a copy needs a new trip id");
-        await writeNewTrip(this.folder, newId, archive, renamed(archive.json, newId, copyName(archive.contents.trip.name, await this.takenNames())));
+        if (typeof extra !== "string") throw new Error("a copy needs a new trip id");
+        const name = copyName(archive.contents.trip.name, await this.takenNames());
+        let json: Blob;
+        if (archive.shared) {
+          const file = this.imported(archive);
+          json = tripBlob({ ...file, contents: { ...file.contents, trip: { ...file.contents.trip, id: extra, name } } });
+        } else json = renamed(archive.json, extra, name);
+        await writeNewTrip(this.folder, extra, archive, json);
         this.changed();
-        return newId;
+        return extra;
+      }
+      case "merge": {
+        if (typeof extra !== "function") throw new Error("a merge needs a way to rewrite copies");
+        if (!held?.ok) throw new Error(`the trip "${id}" on this device cannot be read, so there is nothing to merge into`);
+        if (await this.binned(id)) throw new Error(`the trip "${id}" is in Recently deleted, so it is not merged into`);
+        await this.merge(archive, held.file, extra);
+        return id;
       }
     }
+  }
+
+  /**
+   * Merges an archive into the device's readable version (spec/trip-format.md, "Where the folders
+   * live", "Merging"): the photo files the device does not have, then trip.json in one write, then
+   * the copies of photos whose time or point changed. No photo file is lost and nothing is stamped.
+   */
+  private async merge(archive: CheckedArchive, device: TripFile, rewrite: (copy: Blob, photo: Photo) => Promise<Blob>): Promise<void> {
+    const file = readArchived(archive);
+    const contents = mergeShared(device.contents, file.contents, archive.shared?.partial ?? false);
+    const dir = `${contents.trip.id}/photos`;
+    const names = await this.folder.list(dir);
+    const mine = new Map(device.contents.photos.map((p) => [p.contentHash, p]));
+    const theirs = new Map(file.contents.photos.map((p) => [p.contentHash, p]));
+    const changed: PhotoId[] = [];
+    for (const photo of contents.photos) {
+      let before = mine.get(photo.contentHash);
+      if (findPhotoFile(names, photo) === undefined) {
+        const from = findPhotoFile([...archive.photos.keys()], photo);
+        const data = from === undefined ? undefined : archive.photos.get(from);
+        if (data) {
+          await this.folder.write(`${dir}/${photoBaseName(photo)}.jpg`, new Blob([data]));
+          before = theirs.get(photo.contentHash);
+        }
+      }
+      if (before && !sameCopy(before, photo)) changed.push(photo.id);
+    }
+    await this.folder.write(`${contents.trip.id}/trip.json`, tripBlob({ contents, unknown: mergedUnknown(device, file) }));
+    await this.rewritePhotoFiles(contents, changed, rewrite);
+    this.changed();
+  }
+
+  /** A share export's trip as it goes to the device: where it came from set, which is not an edit. */
+  private imported(archive: CheckedArchive): TripFile {
+    const { contents, unknown } = readArchived(archive);
+    const sharedBy = archive.shared?.sharedBy;
+    const importedFrom = { ...(sharedBy !== undefined && { sharedBy }), at: this.now() };
+    return { contents: { ...contents, trip: { ...contents.trip, importedFrom } }, unknown };
   }
 
   /**
@@ -441,10 +515,8 @@ export class TripStore {
    * be read, everything in it is new.
    */
   private replacement(archive: CheckedArchive, device: TripContents | undefined): Blob {
-    const read = readTripFile(new TextDecoder().decode(archive.json));
-    if (!read.ok) throw new Error(`the archive's trip.json no longer reads (${read.detail})`);
-    const contents = stampChanges(device, read.file.contents, this.now());
-    return new Blob([writeTripFile({ ...read.file, contents })], { type: "application/json" });
+    const file = archive.shared ? this.imported(archive) : readArchived(archive);
+    return tripBlob({ ...file, contents: stampChanges(device, file.contents, this.now()) });
   }
 
   private async row(id: TripId): Promise<ListedTrip | undefined> {
@@ -490,9 +562,44 @@ export class TripStore {
     // Replacing would have to write restoredAt into a file from a newer version, so it is not offered.
     const deletion = await this.deletion(id);
     if (deletion && !deletion.ok && deletion.reason === "newer-version") return { existing: "newer-version", detail: deletion.detail };
-    if (result.ok) return { existing: "readable", existingSummary: tripSummary(result.file.contents) };
+    if (result.ok) return { existing: "readable", existingSummary: tripSummary(result.file.contents), existingContents: result.file.contents, recentlyDeleted: (await this.binned(id)) !== undefined };
     return result.reason === "newer-version" ? { existing: "newer-version", detail: result.detail } : { existing: "broken", detail: result.detail };
   }
+}
+
+/** An archive's trip.json as read, without the share export's own fields, which are never kept. */
+function readArchived(archive: CheckedArchive): TripFile {
+  const read = readTripFile(new TextDecoder().decode(archive.json));
+  if (!read.ok) throw new Error(`the archive's trip.json no longer reads (${read.detail})`);
+  return { contents: read.file.contents, unknown: read.file.unknown };
+}
+
+const tripBlob = (file: TripFile) => new Blob([writeTripFile(file)], { type: "application/json" });
+
+/**
+ * The unknown fields after a merge from a file: the device's, which a share export may have dropped,
+ * overlaid with the file's for what the file adds or changed later. The file's removal records are
+ * not taken, since a merge never deletes.
+ */
+function mergedUnknown(device: TripFile, file: TripFile): TripFile["unknown"] {
+  const stamps = ({ contents }: TripFile) =>
+    new Map<string, number>([
+      ["trip", contents.trip.changedAt ?? -Infinity],
+      ...contents.places.map((p): [string, number] => [`place:${p.id}`, p.changedAt ?? -Infinity]),
+      ...contents.logs.map((l): [string, number] => [`log:${l.id}`, l.changedAt ?? -Infinity]),
+      ...contents.photos.map((p): [string, number] => [`photo:${p.id}`, p.changedAt ?? -Infinity]),
+      ...(contents.groups ?? []).map((g): [string, number] => [`group:${g.id}`, g.changedAt ?? -Infinity]),
+    ]);
+  const [mine, theirs] = [stamps(device), stamps(file)];
+  const unknown = new Map(device.unknown);
+  for (const [key, value] of file.unknown) {
+    if (key.startsWith("removed:") || key.startsWith(UNKNOWN_REMOVAL) || key === "trip.importedFrom") continue;
+    const item = /^(?:(?:place|log|photo|group):[^.]+|trip)/.exec(key)?.[0];
+    const before = item === undefined ? undefined : mine.get(item);
+    const newer = before === undefined || (theirs.get(item ?? "") ?? -Infinity) > before;
+    unknown.set(key, newer ? { ...unknown.get(key), ...value } : { ...value, ...unknown.get(key) });
+  }
+  return unknown;
 }
 
 /**
