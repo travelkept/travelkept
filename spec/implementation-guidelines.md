@@ -97,8 +97,11 @@ is in the platform area, which answers as a browser does when no app is there.
 
 ## Verification by running
 
-- **One command verifies everything**, locally and in continuous integration: static checks,
-  unit tests, property tests, end-to-end tests. A change is not done until it passes.
+- **One command verifies everything**: static checks, unit tests, property tests, end-to-end
+  tests. Continuous integration runs it on every pull request, and a change is not done until it
+  passes there. Before pushing, a change runs the same checks with only the end-to-end tests it
+  touches or that exercise the code it changes; the full end-to-end suite is continuous
+  integration's job.
 - **End-to-end tests first.** Behavior a user can see is tested end to end, in a real browser,
   the way the user meets it; that is where real problems show. Unit tests are for three things
   only: rules with many cases, such as each way a file can be malformed, and properties over all

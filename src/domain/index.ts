@@ -3,7 +3,9 @@ export { addedPhotoFate, confirmEstimates, confirmTime, editLog, logsAtPlace, pl
 export { renameTrip } from "./rename-trip";
 export { insideLoop, lassoRun, loopIsTooSmall, runTap } from "./lasso";
 export { classifyCoords, type PhotoCoords } from "./photo-coords";
-export type { CameraClock, EstimateKind, Log, LogId, Photo, PhotoId, Place, PlaceId, PlaceSource, PlaceToFind, Group, GroupId, PoiCandidate, TodoReason, Trip, TripId } from "./model";
+export { changeTime } from "./model";
+export { canonicalText, compareVersions, mergeTrip, stampChanges } from "./sync";
+export type { ChangeTime, Removal, CameraClock, EstimateKind, Log, LogId, Photo, PhotoId, Place, PlaceId, PlaceSource, PlaceToFind, Group, GroupId, PoiCandidate, TodoReason, Trip, TripId } from "./model";
 export { instantFromWallClock, localDate, parseExifDateTime, parseExifOffset, wallClockAt, type LocalDate, type LocalTime, type Zone, type ZoneSource } from "./time";
 export { cardTimeRange, timeline, type Day, type Entry } from "./timeline";
 export { copyName, orderTrips, tripSummary, type TripSummary } from "./trip-summary";
@@ -27,4 +29,6 @@ export { deleteLogs } from "./delete";
 export { groupCheck, groupNameChoices, groupOf, groupsWithStops, groupSummary, keepGroups, makeGroup, removeFromGroup, renameGroup, restoreGroups, ungroup, type GroupCheck, type GroupStops } from "./groups";
 export type { NameLanguage } from "./name-language";
 export { groupMarks, hull, routeThroughGroups, showsAsOne, STREET_ZOOM, type GroupMark, type GroupRouteSegment, type RouteEnd, type ScreenPoint } from "./group-map";
-export { accountStatus, TOKEN_MARGIN_MS, type Account, type AccountStatus } from "./account";
+export { justGranted, skippedFailure, syncStatus, waitingTrips, TOKEN_MARGIN_MS, type Account, type AccountStatus, type PhotoProgress, type SyncActivity, type SyncErrorKind, type SyncFailure } from "./account";
+export { daysLeft, expired, inRecentlyDeleted, markDeleted, markRestored, mergeDeleted, type Deleted } from "./recently-deleted";
+export { onCameraClock } from "./model";

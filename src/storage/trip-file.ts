@@ -4,7 +4,12 @@
  */
 import {
   parseExifOffset,
+  changeTime,
   type CameraClock,
+  onCameraClock,
+  type ChangeTime,
+  type Deleted,
+  type Removal,
   keepGroups,
   type EstimateKind,
   type Group,
@@ -29,6 +34,10 @@ import {
 } from "../domain";
 
 const SCHEMA_VERSION = 1;
+/** The version of deleted.json, which changes apart from trip.json's. */
+const DELETED_VERSION = 1;
+/** Where `TripFile.unknown` keeps a removal record of a kind this app does not know. */
+export const UNKNOWN_REMOVAL = "removed.unknown:";
 
 type Json = Record<string, unknown>;
 
@@ -56,6 +65,12 @@ export function writeTripFile({ contents, unknown }: TripFile): string {
   // Empty text is no text (spec/trip-format.md, "trip.json").
   const text = (key: string, value: string | undefined) => (value ? { [key]: value } : {});
   const time = (key: string, t: LocalTime) => ({ ...extra(key), instant: instantText(t.instant), zone: zoneText(t.zone), zoneSource: t.zoneSource });
+  const stamp = (at: ChangeTime | undefined) => (at === undefined ? {} : { changedAt: instantText(at) });
+  const removed = [
+    ...(contents.removed ?? []).map((r) => ({ ...extra(`removed:${r.kind}:${r.id}`), kind: r.kind, id: r.id, at: instantText(r.at) })),
+    // Records of kinds a newer app added, kept whole.
+    ...[...unknown].filter(([key]) => key.startsWith(UNKNOWN_REMOVAL)).map(([, record]) => record),
+  ];
   const { trip } = contents;
   // A save drops what is left of groups that no longer hold together (spec/trip-format.md, "A group is read from its stops").
   const groups = keepGroups(contents, contents);
@@ -65,15 +80,17 @@ export function writeTripFile({ contents, unknown }: TripFile): string {
     trip: {
       ...extra("trip"),
       id: trip.id,
+      ...stamp(trip.changedAt),
       name: trip.name,
       homeZone: zoneText(trip.homeZone),
       ...(trip.unplacedGapMinutes !== undefined && { unplacedGapMinutes: trip.unplacedGapMinutes }),
       // Unknown fields of a clock are kept by its camera, since corrections are replaced and added, never reordered by us.
-      ...(trip.cameraClocks && trip.cameraClocks.length > 0 && { cameraClocks: trip.cameraClocks.map((c) => ({ ...extra(`trip.cameraClock:${c.camera}`), camera: c.camera, offsetMinutes: c.offsetMinutes })) }),
+      ...(trip.cameraClocks && trip.cameraClocks.length > 0 && { cameraClocks: trip.cameraClocks.map((c) => ({ ...extra(`trip.cameraClock:${c.camera}`), camera: c.camera, offsetMinutes: c.offsetMinutes, ...stamp(c.changedAt) })) }),
     },
     places: contents.places.map((p) => ({
       ...extra(`place:${p.id}`),
       id: p.id,
+      ...stamp(p.changedAt),
       lat: p.lat,
       lng: p.lng,
       ...text("name", p.name),
@@ -90,6 +107,7 @@ export function writeTripFile({ contents, unknown }: TripFile): string {
     logs: contents.logs.map((l) => ({
       ...extra(`log:${l.id}`),
       id: l.id,
+      ...stamp(l.changedAt),
       time: time(`log:${l.id}.time`, l.time),
       createdAt: instantText(l.createdAt),
       ...(l.placeId !== undefined && { placeId: l.placeId }),
@@ -105,6 +123,7 @@ export function writeTripFile({ contents, unknown }: TripFile): string {
     photos: contents.photos.map((p) => ({
       ...extra(`photo:${p.id}`),
       id: p.id,
+      ...stamp(p.changedAt),
       logId: p.logId,
       contentHash: p.contentHash,
       time: time(`photo:${p.id}.time`, p.time),
@@ -113,7 +132,8 @@ export function writeTripFile({ contents, unknown }: TripFile): string {
       ...text("camera", p.camera),
       ...grownEstimate(unknown.get(`photo:${p.id}.values`), p),
     })),
-    ...(groups && { groups: groups.map((g) => ({ ...extra(`group:${g.id}`), id: g.id, name: g.name, logs: g.logIds })) }),
+    ...(groups && { groups: groups.map((g) => ({ ...extra(`group:${g.id}`), id: g.id, ...stamp(g.changedAt), name: g.name, logs: g.logIds })) }),
+    ...(removed.length > 0 && { removed }),
   };
   return `${JSON.stringify(file, null, 2)}\n`;
 }
@@ -213,6 +233,42 @@ export function readKeptHistory(text: string): KeptHistory {
   };
 }
 
+/** deleted.json as read: `raw` is the whole object, so unknown fields are written back. */
+export type DeletedRead = { ok: true; deleted: Deleted; raw: Json } | { ok: false; reason: "newer-version" | "invalid"; detail: string };
+
+/** A trip folder's deleted.json (spec/trip-format.md, "deleted.json"), checked as trip.json is. */
+export function readDeletedFile(text: string): DeletedRead {
+  const refused = (reason: "newer-version" | "invalid", detail: string): DeletedRead => ({ ok: false, reason, detail: `deleted.json: ${detail}` });
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    return refused("invalid", "not JSON");
+  }
+  try {
+    const file = object(json, "file");
+    const version = file.schemaVersion;
+    if (typeof version === "number" && version > DELETED_VERSION) return refused("newer-version", `schemaVersion ${String(version)}, but this app reads ${String(DELETED_VERSION)}`);
+    if (version !== DELETED_VERSION) throw new Invalid(`schemaVersion: expected ${String(DELETED_VERSION)}`);
+    const deletedAt = changeTime(instant(file.deletedAt, "deletedAt"));
+    const restoredAt = file.restoredAt === undefined ? undefined : changeTime(instant(file.restoredAt, "restoredAt"));
+    return { ok: true, raw: file, deleted: { deletedAt, ...(restoredAt !== undefined && { restoredAt }) } };
+  } catch (e) {
+    if (e instanceof Invalid) return refused("invalid", e.message);
+    throw e;
+  }
+}
+
+export function writeDeletedFile({ deletedAt, restoredAt }: Deleted, raw: Json = {}): string {
+  const file = {
+    ...raw,
+    schemaVersion: DELETED_VERSION,
+    deletedAt: instantText(deletedAt),
+    ...(restoredAt !== undefined && { restoredAt: instantText(restoredAt) }),
+  };
+  return `${JSON.stringify(file, null, 2)}\n`;
+}
+
 /** A calendar date, "YYYY-MM-DD". */
 function date(o: Json, key: string, at: string): string {
   const v = o[key];
@@ -231,10 +287,10 @@ class Reader {
   }
 
   trip(file: Json): TripFile {
-    this.keep("file", file, ["schemaVersion", "trip", "places", "logs", "photos", "groups"]);
+    this.keep("file", file, ["schemaVersion", "trip", "places", "logs", "photos", "groups", "removed"]);
 
     const t = object(file.trip, "trip");
-    this.keep("trip", t, ["id", "name", "homeZone", "unplacedGapMinutes", "cameraClocks"]);
+    this.keep("trip", t, ["id", "changedAt", "name", "homeZone", "unplacedGapMinutes", "cameraClocks"]);
     const tripId = id(t, "trip") as TripId;
     const gap = t.unplacedGapMinutes;
     // Any whole number of minutes is kept, since a newer app may offer other gaps.
@@ -242,6 +298,7 @@ class Reader {
     const cameraClocks = this.cameraClocks(t.cameraClocks);
     const trip = {
       id: tripId,
+      ...changedAt(t, "trip"),
       name: text(t, "name", "trip") ?? "",
       homeZone: zone(t.homeZone, "trip.homeZone"),
       ...(gap !== undefined && { unplacedGapMinutes: gap }),
@@ -250,7 +307,7 @@ class Reader {
 
     const places = list(file.places, "places", (o, at): Place => {
       const placeId = id(o, at);
-      this.keep(`place:${placeId}`, o, ["id", "lat", "lng", "name", "providerId", "source", "candidates", "lookUp", "noNameNeeded"]);
+      this.keep(`place:${placeId}`, o, ["id", "changedAt", "lat", "lng", "name", "providerId", "source", "candidates", "lookUp", "noNameNeeded"]);
       const name = text(o, "name", at);
       const providerId = text(o, "providerId", at);
       const candidates = this.candidates(o.candidates, `${at}.candidates`, `place:${placeId}`);
@@ -259,6 +316,7 @@ class Reader {
       return {
         id: placeId as PlaceId,
         tripId,
+        ...changedAt(o, at),
         lat: number(o, "lat", at, 90),
         lng: number(o, "lng", at, 180),
         ...(name !== undefined && { name }),
@@ -273,7 +331,7 @@ class Reader {
 
     const logs = list(file.logs, "logs", (o, at): Log => {
       const logId = id(o, at);
-      this.keep(`log:${logId}`, o, ["id", "time", "createdAt", "placeId", "toFind", "title", "description", "todo", "timeSetByUser", "placeSetByUser", "photosSetByUser"]);
+      this.keep(`log:${logId}`, o, ["id", "changedAt", "time", "createdAt", "placeId", "toFind", "title", "description", "todo", "timeSetByUser", "placeSetByUser", "photosSetByUser"]);
       const placeId = o.placeId === undefined ? undefined : id(o, at, "placeId");
       if (placeId !== undefined && !placeIds.has(placeId)) throw new Invalid(`${at}.placeId: no place "${placeId}"`);
       const toFind = this.toFind(o.toFind, `${at}.toFind`, `log:${logId}.toFind`, placeId !== undefined);
@@ -286,6 +344,7 @@ class Reader {
       return {
         id: logId as LogId,
         tripId,
+        ...changedAt(o, at),
         time: this.time(o.time, `${at}.time`, `log:${logId}.time`),
         createdAt: instant(o.createdAt, `${at}.createdAt`),
         ...(placeId !== undefined && { placeId: placeId as PlaceId }),
@@ -303,7 +362,8 @@ class Reader {
     const hashes = new Set<string>();
     const photos = list(file.photos, "photos", (o, at): Photo => {
       const photoId = id(o, at);
-      this.keep(`photo:${photoId}`, o, ["id", "logId", "contentHash", "time", "timeSource", "coords", "estimated", "camera"]);
+      // `clockApplied` is listed so that one found in a file is dropped, not kept: it could be stale.
+      this.keep(`photo:${photoId}`, o, ["id", "changedAt", "logId", "contentHash", "time", "timeSource", "coords", "estimated", "camera", "clockApplied"]);
       const logId = id(o, at, "logId");
       if (!logIds.has(logId)) throw new Invalid(`${at}.logId: no log "${logId}"`);
       const contentHash = o.contentHash;
@@ -314,29 +374,55 @@ class Reader {
       hashes.add(contentHash);
       const estimated = this.estimated(o, at, `photo:${photoId}.values`);
       const camera = text(o, "camera", at);
+      const timeSource = oneOf(o, "timeSource", at, ["metadata", "file"]);
+      // Every photo on a camera's clock has the file's own correction of that camera: worked out,
+      // never stored, so that an app that does not know of it cannot leave it stale.
+      const clockApplied = onCameraClock({ ...(camera !== undefined && { camera }), timeSource }) ? (cameraClocks.find((c) => c.camera === camera)?.offsetMinutes ?? 0) : undefined;
       return {
         id: photoId as PhotoId,
         tripId,
+        ...changedAt(o, at),
         logId: logId as LogId,
         contentHash,
         time: this.time(o.time, `${at}.time`, `photo:${photoId}.time`),
-        timeSource: oneOf(o, "timeSource", at, ["metadata", "file"]),
+        timeSource,
         coords: this.coords(o.coords, `${at}.coords`, `photo:${photoId}.coords`),
         ...(estimated !== undefined && { estimated }),
         ...(camera !== undefined && { camera }),
+        ...(clockApplied !== undefined && { clockApplied }),
       };
     });
 
     const groups = file.groups === undefined ? [] : list(file.groups, "groups", (o, at): Group => {
       const groupId = id(o, at);
-      this.keep(`group:${groupId}`, o, ["id", "name", "logs"]);
+      this.keep(`group:${groupId}`, o, ["id", "changedAt", "name", "logs"]);
       if (!Array.isArray(o.logs) || !o.logs.every((l) => typeof l === "string")) throw new Invalid(`${at}.logs: expected a list of log identifiers`);
       // A listed log the trip no longer has is ignored.
       const listed = o.logs.filter((l) => logIds.has(l)) as LogId[];
-      return { id: groupId as GroupId, tripId, name: text(o, "name", at) ?? "", logIds: listed };
+      return { id: groupId as GroupId, tripId, ...changedAt(o, at), name: text(o, "name", at) ?? "", logIds: listed };
     });
 
-    return { contents: { trip, places, logs, photos, ...(groups.length > 0 && { groups }) }, unknown: this.unknown };
+    const removed = this.removals(file.removed);
+    return { contents: { trip, places, logs, photos, ...(groups.length > 0 && { groups }), ...(removed.length > 0 && { removed }) }, unknown: this.unknown };
+  }
+
+  /** The removal records of the kinds this app knows; the others are kept to be written back. */
+  private removals(v: unknown): Removal[] {
+    if (v === undefined) return [];
+    if (!Array.isArray(v)) throw new Invalid("removed: expected a list");
+    return (v as unknown[]).flatMap((item, i): Removal[] => {
+      const at = `removed[${String(i)}]`;
+      const o = object(item, at);
+      const kind = required(o, "kind", at);
+      const removedId = id(o, at);
+      const when = changeTime(instant(o.at, `${at}.at`));
+      if (kind !== "place" && kind !== "log" && kind !== "photo" && kind !== "group") {
+        this.unknown.set(`${UNKNOWN_REMOVAL}${kind}:${removedId}`, o);
+        return [];
+      }
+      this.keep(`removed:${kind}:${removedId}`, o, ["kind", "id", "at"]);
+      return [{ kind, id: removedId, at: when }];
+    });
   }
 
   /**
@@ -362,12 +448,11 @@ class Reader {
       const at = `trip.cameraClocks[${String(i)}]`;
       const o = object(item, at);
       const camera = required(o, "camera", at);
-      const offsetMinutes = o.offsetMinutes;
-      if (typeof offsetMinutes !== "number" || !Number.isInteger(offsetMinutes)) throw new Invalid(`${at}.offsetMinutes: expected a whole number of minutes`);
+      const offsetMinutes = wholeMinutes(o.offsetMinutes, `${at}.offsetMinutes`);
       if (seen.has(camera)) throw new Invalid(`${at}.camera: "${camera}" is corrected twice`);
       seen.add(camera);
-      this.keep(`trip.cameraClock:${camera}`, o, ["camera", "offsetMinutes"]);
-      return { camera, offsetMinutes };
+      this.keep(`trip.cameraClock:${camera}`, o, ["camera", "offsetMinutes", "changedAt"]);
+      return { camera, offsetMinutes, ...changedAt(o, at) };
     });
   }
 
@@ -429,6 +514,17 @@ class Reader {
         return { kind };
     }
   }
+}
+
+/** A clock correction, of either sign. */
+function wholeMinutes(v: unknown, at: string): number {
+  if (typeof v !== "number" || !Number.isInteger(v)) throw new Invalid(`${at}: expected a whole number of minutes`);
+  return v;
+}
+
+/** An item's change time; absent in files from before change times. */
+function changedAt(o: Json, at: string): { changedAt?: ChangeTime } {
+  return o.changedAt === undefined ? {} : { changedAt: changeTime(instant(o.changedAt, `${at}.changedAt`)) };
 }
 
 /** A mark the user's edits leave on a log: written only when true, so false is not a valid value. */

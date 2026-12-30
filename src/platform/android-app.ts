@@ -1,7 +1,8 @@
 // The Android app's bridge, seen from the page (spec/platform.md, "The Android app"). The app puts
 // an object named `TravelKeptAndroid` on the page, which takes strings and ArrayBuffers, and
-// answers with strings. Every message here is JSON text. Without it, every browser lacks both
-// capabilities: saving a file to Downloads, and reading photo locations.
+// answers with strings. Every message here is JSON text. Without it, every browser lacks all three
+// capabilities: saving a file to Downloads, reading photo locations, and Google sign-in that is
+// not the web's.
 
 /** Whether the page runs inside the Android app: its bridge is on the page. */
 export function inAndroidApp(): boolean {
@@ -30,7 +31,18 @@ declare global {
   }
 }
 
-type Reply = { type: "photo-access"; state: "granted" | "limited" | "refused"; arrayBuffers: boolean } | { type: "save-done" } | { type: "save-failed"; message: string };
+/** What Android's Google authorization answered. A failure is thrown instead. */
+export type AppAuthAnswer = { kind: "granted"; token: string } | { kind: "refused"; reason: string } | { kind: "closed" };
+
+type Reply =
+  // `signIn` is missing from an app installed before sign-in existed.
+  | { type: "photo-access"; state: "granted" | "limited" | "refused"; arrayBuffers: boolean; signIn?: boolean }
+  | { type: "save-done" }
+  | { type: "save-failed"; message: string }
+  | { type: "sign-in-granted"; token: string }
+  | { type: "sign-in-refused"; reason: string }
+  | { type: "sign-in-closed" }
+  | { type: "sign-in-failed"; message: string };
 
 // Other areas' unit tests load this module where there is no page, hence no app.
 const bridge = typeof window === "undefined" ? undefined : window.TravelKeptAndroid;
@@ -38,11 +50,13 @@ const bridge = typeof window === "undefined" ? undefined : window.TravelKeptAndr
 interface Access {
   locations: PhotoLocations;
   arrayBuffers: boolean;
+  signIn: boolean | undefined;
 }
 
 /** Everyone waiting on an answer to a request, oldest first, since the app answers in order. */
 const waiting: ((access: Access) => void)[] = [];
 let settleSave: { resolve: () => void; reject: (e: Error) => void } | undefined;
+let settleSignIn: { resolve: (answer: AppAuthAnswer) => void; reject: (e: Error) => void } | undefined;
 
 /** Asks the app what it may do with photo locations now: the user can change it in settings at any time. */
 function askAccess(app: Bridge): Promise<Access> {
@@ -67,12 +81,32 @@ if (bridge) {
       // Not one of ours, so it is not an answer to anything asked.
       return;
     }
-    if (reply.type === "photo-access") {
-      waiting.shift()?.({ locations: reply.state === "granted" ? "kept" : "allow-in-settings", arrayBuffers: reply.arrayBuffers });
-    } else if (reply.type === "save-done") {
-      settleSave?.resolve();
-    } else {
-      settleSave?.reject(new Error(reply.message));
+    // Every reply is named, so that one kind never settles another's request.
+    switch (reply.type) {
+      case "photo-access":
+        waiting.shift()?.({ locations: reply.state === "granted" ? "kept" : "allow-in-settings", arrayBuffers: reply.arrayBuffers, signIn: reply.signIn });
+        break;
+      case "save-done":
+        settleSave?.resolve();
+        break;
+      case "save-failed":
+        settleSave?.reject(new Error(reply.message));
+        break;
+      case "sign-in-granted":
+        settleSignIn?.resolve({ kind: "granted", token: reply.token });
+        break;
+      case "sign-in-refused":
+        settleSignIn?.resolve({ kind: "refused", reason: reply.reason });
+        break;
+      case "sign-in-closed":
+        settleSignIn?.resolve({ kind: "closed" });
+        break;
+      case "sign-in-failed":
+        settleSignIn?.reject(new Error(reply.message));
+        break;
+      default:
+        // Does not compile while a kind of reply is left out above.
+        reply satisfies never;
     }
   });
   startup = askAccess(bridge);
@@ -85,6 +119,38 @@ if (bridge) {
 export async function photoLocations(): Promise<PhotoLocations> {
   if (!bridge) return "lost-on-this-device";
   return (await askAccess(bridge)).locations;
+}
+
+/**
+ * Whether the app says this phone can sign in to Google, or undefined for an app installed before
+ * it could say (spec/platform.md, "The Android app", "An app older than its site").
+ */
+export async function appCanSignIn(): Promise<boolean | undefined> {
+  return (await startup)?.signIn;
+}
+
+/** Signs in one at a time: the app's answers name no request. */
+let signingIn: Promise<unknown> = Promise.resolve();
+
+/**
+ * Asks Android's own Google authorization for a token (spec/platform.md, "The Android app",
+ * "Google sign-in for Drive"): with an `account`, a renewal with nothing to choose, and without,
+ * a fresh sign-in. The app clears `forget`, the token the page last had, from its cache first, so a
+ * stale one is not handed back. Rejects when the app could not sign in.
+ */
+export function appAuthorize(account: string | undefined, forget: string | undefined): Promise<AppAuthAnswer> {
+  if (!bridge) return Promise.reject(new Error("There is no Android app to sign in through"));
+  const result = signingIn.then(() => new Promise<AppAuthAnswer>((resolve, reject) => {
+    settleSignIn = { resolve, reject };
+    bridge.postMessage(JSON.stringify({ type: "sign-in", account: account ?? null, forget: forget ?? null }));
+  }));
+  signingIn = result.catch(() => undefined);
+  return result;
+}
+
+/** Has the app revoke its access for `account` and drop `token`. It gives no answer. */
+export function appSignOut(token: string | undefined, account: string | undefined): void {
+  bridge?.postMessage(JSON.stringify({ type: "sign-out", token: token ?? null, account: account ?? null }));
 }
 
 const toBase64 = (bytes: Uint8Array): string => {

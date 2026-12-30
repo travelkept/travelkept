@@ -39,6 +39,7 @@ import java.util.Locale;
 public class MainActivity extends Activity {
     private static final int REQUEST_PHOTOS = 1;
     private static final int REQUEST_FILE = 2;
+    private static final int REQUEST_SIGN_IN = 3;
     private static final String PREFS = "travelkept";
     private static final String ASKED_FOR_PHOTOS = "askedForPhotos";
     /** The kinds of link handed to Android: web links, geo: links to a point, and Amap's own links. */
@@ -46,6 +47,7 @@ public class MainActivity extends Activity {
 
     private WebView webView;
     private AppBridge bridge;
+    private GoogleSignIn signIn;
     private ValueCallback<Uri[]> pendingChooser;
     private boolean loaded;
 
@@ -84,7 +86,8 @@ public class MainActivity extends Activity {
 
         // Only the site's own pages may talk to the app: the origin's rule, nothing broader.
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
-            bridge = new AppBridge(this);
+            signIn = new GoogleSignIn(this, REQUEST_SIGN_IN);
+            bridge = new AppBridge(this, signIn);
             WebViewCompat.addWebMessageListener(
                     webView, "TravelKeptAndroid", Collections.singleton(origin(site)), bridge);
         }
@@ -235,6 +238,10 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQUEST_SIGN_IN) {
+            if (signIn != null) signIn.onSheetResult(resultCode, data);
+            return;
+        }
         if (requestCode != REQUEST_FILE || pendingChooser == null) return;
         ValueCallback<Uri[]> callback = pendingChooser;
         pendingChooser = null;

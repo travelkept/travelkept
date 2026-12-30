@@ -42,6 +42,6 @@ export function deviceZone(): { kind: "iana"; name: string } {
 export { apkAddress, currentApkAddress, currentInstallHint, installHint, keepStorage, onInstallChange, promptInstall, watchInstallOffers, type InstallHint } from "./install";
 export { browserUpdates, noUpdates, readyUpdates, type UpdateSource } from "./update";
 export { canDrawMap, isOnline, onOnline } from "./map";
-export { photoLocations, saveDownload, type PhotoLocations } from "./android-app";
+export { appAuthorize, appSignOut, photoLocations, saveDownload, type PhotoLocations } from "./android-app";
 export { currentMapLink } from "./map-link";
 export { howToSignIn } from "./sign-in";

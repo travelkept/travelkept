@@ -14,8 +14,9 @@ zip at any time.
 Open **https://travelkept.github.io/travelkept/** and install it when the app offers (on an
 iPhone: Share, then Add to Home Screen).
 
-- Your trips and photos never leave your device. Keys for maps or Google Drive, when those come,
-  are your own, entered in the app and kept on your device.
+- Your trips and photos stay on your device unless you sign in, and then they go to your own
+  Google Drive. Keys for maps, when those come, are your own, entered in the app and kept on your
+  device.
 - Trips belong to the address you used. If the address changes, export your trips and import them
   at the new one.
 
@@ -34,7 +35,8 @@ A fork can publish its own copy with GitHub Pages:
 ## Develop
 
 What the app should do is in [`spec/`](spec/README.md); how to work on it is in
-[`AGENTS.md`](AGENTS.md). `npm run dev` starts it locally, and `npm run verify` runs every check.
+[`AGENTS.md`](AGENTS.md). `npm run dev` starts it locally, `npm run verify:local` runs the checks a change needs before it
+is pushed, and `npm run verify` runs every check, as CI does on every pull request.
 
 ## License
 

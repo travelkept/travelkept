@@ -594,6 +594,7 @@ function chains(photos: Shot[], vouchers: Vouchers, gapMs: number): Shot[][] {
 }
 
 function newShot(r: PhotoReading, trip: Trip): Shot {
+  const correction = correctionFor(r, trip);
   return {
     id: `photo-${r.contentHash}` as PhotoId,
     tripId: trip.id,
@@ -602,6 +603,7 @@ function newShot(r: PhotoReading, trip: Trip): Shot {
     timeSource: r.capturedAt ? "metadata" : "file",
     coords: r.coords,
     ...(r.camera !== undefined && { camera: r.camera }),
+    ...(correction !== undefined && { clockApplied: correction }),
   };
 }
 
@@ -613,6 +615,12 @@ export function photoOf(r: PhotoReading, trip: Trip, logId: LogId): Photo {
   return { ...newShot(r, trip), logId };
 }
 
+/** The correction recorded for the clock a reading's time was taken from, if it was a camera's. */
+function correctionFor(r: PhotoReading, trip: Trip): number | undefined {
+  if (!r.capturedAt || r.camera === undefined) return undefined;
+  return trip.cameraClocks?.find((c) => c.camera === r.camera)?.offsetMinutes;
+}
+
 /**
  * The photo's time, shifted by its camera's recorded correction when it came from the photo: a
  * file's time is not the camera's clock (spec/features/photo-import.md, "Correcting a camera's
@@ -621,7 +629,7 @@ export function photoOf(r: PhotoReading, trip: Trip, logId: LogId): Photo {
 function timeOf(r: PhotoReading, trip: Trip): LocalTime {
   const { zone, zoneSource } = resolveZone({ metadata: r.offset, coordinates: r.coordsZone, trip: trip.homeZone });
   if (!r.capturedAt) return { instant: r.modifiedAt, zone, zoneSource };
-  const correction = trip.cameraClocks?.find((c) => c.camera === r.camera)?.offsetMinutes ?? 0;
+  const correction = correctionFor(r, trip) ?? 0;
   return { instant: instantFromWallClock(r.capturedAt, zone) + correction * 60_000, zone, zoneSource };
 }
 

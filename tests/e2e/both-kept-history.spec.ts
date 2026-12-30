@@ -1,7 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import { estimatedPlace, noPlace, openTodo, shot, utc } from "./edit-helpers";
-import { fixturePaths, importFiles, savedTrip, storedTripIds, tripName } from "./import-helpers";
+import { fixturePaths, importFiles, savedTrip, tripName } from "./import-helpers";
 import { pin } from "./map-helpers";
+import { binLink } from "./recently-deleted-shared";
 import { spotE, farPoint, unnamed, track, keptLine, importSummary, historyDialog, importHistoryItem, keptItem, anyKeptItem, button, card, openTripMenu, closeTripMenu, importTrack, photoTrip, keptTrip, importBurst, keptFiles, openKeptDialog, refuseRemoves } from "./kept-history-shared";
 
 // The part of an imported location history kept on this device for the trip, and later photo
@@ -28,8 +29,9 @@ import { spotE, farPoint, unnamed, track, keptLine, importSummary, historyDialog
 //   "Forget it" and "Close";
 // - a photo import's summary has "2 placed from location history" with "Placed where your history
 //   says you were";
-// - the delete confirm says "the location history kept for it" when one is kept, from the trip
-//   menu and from the trip's row menu on the list ("Menu for <trip>");
+// - the Delete now confirm in Recently deleted says "The location history kept for it goes too."
+//   when one is kept; the Delete trip confirm, from the trip menu or the trip's row menu on the
+//   list ("Menu for <trip>"), does not, as the trip only moves to Recently deleted;
 // - the history import's result says "Couldn't keep the location history on this device" with
 //   "View details" when keeping failed, and "Couldn't read the location history kept on this
 //   device" with "View details" and "Forget it" when the kept part cannot be read.
@@ -324,26 +326,33 @@ test("says when the kept history cannot be read, in the menu and the photo impor
 
 // ---- Deleting and exporting ----
 
-// trips.md, "Deleting a trip": the confirm says its photos are removed from this device "(and 'the
-// location history kept for it' too, when one is kept)"; trip-format.md, "Deleting": removed first.
-test("deleting the trip says the kept history goes too, and removes it", async ({ page }) => {
+// location-history.md, "Deleting the trip": the kept part goes when the trip is removed for good,
+// so while the trip is in Recently deleted it stays (removed for good in
+// one-recently-deleted.spec.ts). So Delete trip's confirm says nothing of it, and Delete now's
+// adds "The location history kept for it goes too.".
+test("deleting the trip keeps the history while the trip is in Recently deleted, and Delete now says it goes too", async ({ page }) => {
   await keptTrip(page);
 
   await openTripMenu(page);
   await page.getByRole("button", { name: "Delete trip" }).click();
   const confirm = page.getByRole("dialog");
   await expect(confirm).toBeVisible();
-  await expect(confirm).toContainText("the location history kept for it");
-  await shot(page, "kept-history-delete-confirm.png");
+  await expect(confirm).not.toContainText("The location history kept for it goes too.");
   await button(confirm, "Delete").click();
 
   await expect(page.getByRole("heading", { name: "New trip" })).toBeVisible();
-  expect(await storedTripIds(page)).toEqual([]);
-  expect(await keptFiles(page)).toEqual({});
+  expect(Object.keys(await keptFiles(page))).toHaveLength(1);
+
+  await binLink(page).click();
+  await page.getByRole("listitem").filter({ hasText: tripName }).getByRole("button", { name: "Delete now", exact: true }).click();
+  const forGood = page.getByRole("dialog");
+  await expect(forGood).toBeVisible();
+  await expect(forGood).toContainText("The location history kept for it goes too.");
+  await shot(page, "kept-history-delete-now-confirm.png");
 });
 
 // trips.md, "Deleting a trip": "Delete trip is in the trip menu and in the trip's row menu on the list."
-test("deleting from the trip's row on the list says the kept history goes too", async ({ page }) => {
+test("deleting from the trip's row on the list says nothing of the kept history, and keeps it", async ({ page }) => {
   await keptTrip(page);
   await page.goto("/");
 
@@ -352,9 +361,8 @@ test("deleting from the trip's row on the list says the kept history goes too", 
 
   const confirm = page.getByRole("dialog");
   await expect(confirm).toBeVisible();
-  await expect(confirm).toContainText("the location history kept for it");
-  await shot(page, "kept-history-row-delete-confirm.png");
+  await expect(confirm).not.toContainText("The location history kept for it goes too.");
   await button(confirm, "Delete").click();
   await expect(page.getByRole("heading", { name: "New trip" })).toBeVisible();
-  expect(await keptFiles(page)).toEqual({});
+  expect(Object.keys(await keptFiles(page))).toHaveLength(1);
 });

@@ -21,3 +21,11 @@ export function withTrip(search: string, id: string | undefined): string {
   const parts = id === undefined ? others : [...others, `trip=${encodeURIComponent(id)}`];
   return parts.length > 0 ? `?${parts.join("&")}` : "";
 }
+
+/** Why the trip an address named was not opened. */
+export type Unopened = "absent" | "binned";
+
+export const unopenedWords: Record<Unopened, string> = {
+  absent: "That trip isn't on this device",
+  binned: "That trip is in Recently deleted",
+};

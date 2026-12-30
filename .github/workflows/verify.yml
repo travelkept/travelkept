@@ -85,7 +85,7 @@ jobs:
         with:
           path: dist/
 
-  # The end-to-end tests at phone and desktop sizes, a quarter in each job. A failing quarter lets
+  # The end-to-end tests at phone and desktop sizes, a sixth in each job. A failing sixth lets
   # the others finish, so one run shows every failure.
   e2e:
     needs: reuse
@@ -94,7 +94,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -103,7 +103,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - run: npm run e2e -- --project=phone --project=desktop --shard=${{ matrix.shard }}/4
+      - run: npm run e2e -- --project=phone --project=desktop --shard=${{ matrix.shard }}/6
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -136,7 +136,7 @@ jobs:
         with:
           path: dist/
 
-  # One check under the name the single job had: it passes only when the checks and all four
+  # One check under the name the single job had: it passes only when the checks and all the
   # end-to-end jobs did, or, on main, when the build of already verified code did.
   verify:
     needs: [reuse, checks, e2e, build]

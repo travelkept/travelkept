@@ -3,8 +3,13 @@
 - **Intent lives in [`spec/`](spec/README.md).** Read the relevant feature doc before changing
   behavior. When the spec and the code disagree, the spec is the intent.
 - **How to build is in [`spec/implementation-guidelines.md`](spec/implementation-guidelines.md).**
-- **A change is done when `npm run verify` passes.** It runs the type check, lint, module
-  boundaries, unused-code check, tests and build. Run it before reporting completion.
+- **A change is done when `npm run verify:local` passes and CI's verify is green.**
+  `verify:local` runs the type check, lint, module boundaries, unused-code check, unit tests and
+  build, then the end-to-end specs changed since `origin/main` or importing a changed helper
+  (fetch `main` first). A change to app code usually reaches no spec that way, so also run the
+  specs that exercise it: `npm run e2e -- <spec files>`. The full end-to-end suite is CI's job,
+  on every pull request: do not run it locally. A pull request is reported ready only once CI's
+  verify is green, and is never merged before.
 - **Every correction becomes a check.** When something was wrong, the fix includes a type, a lint
   rule or a test that would have caught it. Do not add a sentence here instead.
 - **Never suppress a check.** No `eslint-disable`, no `@ts-ignore`, no `@ts-expect-error`. If a
@@ -72,7 +77,9 @@ on the prototype, and hands each settled line to `/feature-flow`.
 | Command | Does |
 |---|---|
 | `npm run dev` | Start the app locally on the device's own trips; the demo trip (`tests/demo-trip.ts`) is at `/?demo` |
-| `npm run verify` | Run every check |
+| `npm run verify:local` | The checks, then only the end-to-end specs changed since `origin/main` or importing a changed helper: what a change runs before it is pushed |
+| `npm run checks` | Type check, lint, module boundaries, unused code, unit tests and build, without end-to-end tests |
+| `npm run verify` | Every check and the full end-to-end suite, as CI runs it on every pull request |
 | `npm run test` | Unit, property and fixture tests only |
 | `npm run e2e` | End-to-end tests at phone and desktop sizes (`both-*` specs run at both, `one-*` at phone size only); screenshots go to `test-results/`. First run `npx playwright install chromium` |
 | `npm run fixtures` | Regenerate `tests/fixtures/photos` after editing `scripts/make-photo-fixtures.mjs` |

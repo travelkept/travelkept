@@ -33,7 +33,7 @@ Write:
 - No mocks of the code under test, no assertions on internal state, no snapshots of whole
   screens.
 
-Then run `npm run test` (and `npm run e2e` for end-to-end tests). New tests are expected to fail
+Then run `npm run test` (and `npm run e2e -- <spec files>` for the end-to-end tests you wrote). New tests are expected to fail
 until the feature exists; confirm each fails for the reason you intend, not a typo or a missing
 import. Report the tests you wrote, each with the spec case it covers, and any case you could not
 test and why. Do not write implementation code.
