@@ -11,8 +11,8 @@ import { fixtureBytes } from "./import-helpers";
 // What the screens are expected to offer, by role and name, so the implementation follows them:
 // - "Export trip" (trip menu, row menu) opens the export sheet: a dialog whose name starts with
 //   "Export" (a bottom sheet on a phone, a dialog on a desktop). It holds, in order, the text "Trip
-//   data and reduced photos. No originals."; the estimate "N photos · about X MB" (or KB) as one
-//   text; a switch (role switch, or a checkbox) "Leave out private" with the text "1 log and 2
+//   data and reduced photos. No originals."; the estimate "N photos · about X MB" (or GB, or
+//   "N photos · under 1 MB") as one text; a switch (role switch, or a checkbox) "Leave out private" with the text "1 log and 2
 //   photos are private" or "Nothing is marked private"; a group "Show as area only" (a fieldset
 //   with that legend, or role group so labelled) holding one checkbox per place, named by the
 //   place's name, or for an unnamed place by its rounded coordinates; the note "Positions already
@@ -39,7 +39,7 @@ export const leaveOutPrivate = (page: Page) =>
 export const areaOnlyGroup = (page: Page) => exportSheet(page).getByRole("group", { name: "Show as area only" });
 export const areaOnly = (page: Page, place: string | RegExp) => areaOnlyGroup(page).getByRole("checkbox", { name: place });
 export const yourName = (page: Page) => exportSheet(page).getByRole("textbox", { name: "Your name (optional)" });
-export const estimate = (page: Page, photos: number) => exportSheet(page).getByText(new RegExp(`^${String(photos)} photos? · about \\d[\\d.,]* (KB|MB|GB)$`));
+export const estimate = (page: Page, photos: number) => exportSheet(page).getByText(new RegExp(`^${String(photos)} photos? · (about \\d[\\d.,]* (MB|GB)|under 1 MB)$`));
 export const progressLine = (page: Page) => exportSheet(page).getByText(/^Preparing… \d+ of \d+ photos?$/);
 export const holdsWords = "Trip data and reduced photos. No originals.";
 export const positionsNote = "Positions already placed on photos travel with them, unless the place is area only. Your location history is never in the file.";

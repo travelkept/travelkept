@@ -7,6 +7,11 @@ export interface MenuItem {
   onChoose: () => void;
 }
 
+/** A line of a menu that says something and does nothing when tapped. */
+export interface MenuNote {
+  note: string;
+}
+
 /**
  * A row of a menu that sets one of a few values, as a segmented control. Unlike an item, choosing
  * leaves the menu open, so another value can be tried.
@@ -127,7 +132,7 @@ export function Menu({ label, icon, items, disabled = false, className, buttonCl
   label: string;
   /** What the button shows; given whether the menu is open, for a button that changes then. */
   icon: ReactNode | ((open: boolean) => ReactNode);
-  items: (MenuItem | MenuChoices)[];
+  items: (MenuItem | MenuChoices | MenuNote)[];
   disabled?: boolean;
   className: string;
   buttonClassName: string;
@@ -165,7 +170,7 @@ export function Menu({ label, icon, items, disabled = false, className, buttonCl
       </button>
       {isOpen && (
         <div className={itemsClassName}>
-          {items.map((item) => ("choices" in item ? <Choices key={item.label} row={item} /> : (
+          {items.map((item) => ("note" in item ? <p key={item.note} className="menu-note">{item.note}</p> : "choices" in item ? <Choices key={item.label} row={item} /> : (
             <button
               key={item.label}
               type="button"

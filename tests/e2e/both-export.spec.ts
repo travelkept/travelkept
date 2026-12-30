@@ -43,13 +43,17 @@ function zipFiles(path: string): Record<string, string> {
   );
 }
 
-/** Files by path with trip.json read as JSON, without `trip.importedFrom` (set by importing a shared file). */
+/**
+ * Files by path with trip.json read as JSON, without what only sharing adds: `partial`, which every
+ * shared file says (spec/trip-format.md, "trip.json"), and `trip.importedFrom`, set by importing one.
+ */
 function comparable(files: Record<string, string>): Record<string, unknown> {
   return Object.fromEntries(
     Object.entries(files).map(([name, base64]): [string, unknown] => {
       if (!name.endsWith("/trip.json")) return [name, base64];
-      const json = JSON.parse(Buffer.from(base64, "base64").toString("utf8")) as { trip: Record<string, unknown> };
+      const json = JSON.parse(Buffer.from(base64, "base64").toString("utf8")) as { partial?: boolean; trip: Record<string, unknown> };
       Reflect.deleteProperty(json.trip, "importedFrom");
+      if (json.partial === false) delete json.partial;
       return [name, json];
     }),
   );

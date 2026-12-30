@@ -1,7 +1,7 @@
 import { memo, useEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
 import type { LogId } from "../domain";
 import { dayColor, plural } from "./format";
-import { cardTimes, ChoiceBox, EstimateRing, EstimateTag, Marks, photoLabel, logTitle, NoPoint, photoPosition, SetByYou, ShiftMark, thumbLabel, type Card, type Choice } from "./log-parts";
+import { cardTimes, AreaNote, ChoiceBox, EstimateRing, EstimateTag, Marks, photoLabel, logTitle, NoPoint, PhotoLock, photoPosition, SetByYou, ShiftMark, thumbLabel, type Card, type Choice } from "./log-parts";
 import { coverIndex, type ShownPhoto } from "./shown-photos";
 
 /** A photo shown large, or a plain tile saying so when its copy did not load; it still counts. */
@@ -85,6 +85,8 @@ export function CardPhotos({ photos, index, near, position, onShow, onOpen }: {
       <div className="log-photo">
         <LargePhoto photos={photos} index={index} near={near} onOpen={onOpen} />
         {photo?.estimated !== undefined && <EstimateTag key={index} kind={photo.estimated} />}
+        {/* With one photo there are no tiles, so its lock is on the photo itself. */}
+        {photos.length === 1 && photo && <PhotoLock photo={photo} />}
         <PhotoSteps photos={photos} index={index} onShow={onShow} />
         <span className="count">{position}</span>
       </div>
@@ -105,6 +107,7 @@ export function CardPhotos({ photos, index, near, position, onShow, onOpen }: {
                   <EstimateRing />
                 </span>
               )}
+              <PhotoLock photo={p} />
             </button>
           ))}
         </div>
@@ -176,6 +179,7 @@ export const DesktopCard = memo(function DesktopCard({ card, current, viewedInde
         <span className="card-meta">
           <span>{cardTimes(card)}</span>
           <NoPoint card={card} />
+          <AreaNote place={card.place} />
           <SetByYou card={card} />
           <ShiftMark card={card} />
           {photos.length > 0 && <span className="photo-count">{`${String(photos.length)} ${plural(photos.length, "photo", "photos")}`}</span>}

@@ -8,6 +8,8 @@ import { copyText, environment } from "../platform";
 export interface ErrorReport {
   summary: string;
   details: string;
+  /** A second line under a summary in plain words: what exactly was wrong. */
+  cause?: string;
 }
 
 /**
@@ -28,6 +30,7 @@ export function ErrorNotice({ report, onDismiss }: { report: ErrorReport; onDism
   return (
     <section className="error-notice" role="alert">
       <p className="error-summary">{report.summary}</p>
+      {report.cause !== undefined && <p className="error-summary">{report.cause}</p>}
       <ErrorDetails report={report} {...(onDismiss && { onDismiss })} />
     </section>
   );

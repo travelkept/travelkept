@@ -2,6 +2,7 @@ import { AttributionControl, LngLat, Map as MapLibre, Marker, setWorkerUrl, type
 import "maplibre-gl/dist/maplibre-gl.css";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { AreaNote } from "./log-parts";
 import { createPortal } from "react-dom";
 import { awaitsName, STREET_ZOOM, unwrapLongitudes, type GroupId, type Log, type LogId, type MapView, type NameLanguage, type PlaceId, type RouteSegment } from "../domain";
 import type { BaseMap } from "../providers";
@@ -887,6 +888,7 @@ function PinCard({ pin, lean, room, below, current, onChoose, rename }: {
       <div ref={el} className={`pin-card ${lean}${below ? " below" : ""}${rename ? " acts" : ""}`}>
         <span>{`Day ${String(pin.day)} · ${pin.date}`}</span>
         <strong>{pin.name}</strong>
+        <AreaNote place={pin.place} />
         {renameButton}
       </div>
     );
@@ -894,6 +896,7 @@ function PinCard({ pin, lean, room, below, current, onChoose, rename }: {
   return (
     <div ref={el} className={`pin-card visits ${lean}${below ? " below" : ""}`} style={{ maxHeight: `${String(room)}px` }}>
       <strong>{pin.name}</strong>
+      <AreaNote place={pin.place} />
       <ul aria-label={pin.name}>
         {pin.visits.map((v) => (
           <li key={v.logId}>

@@ -182,7 +182,7 @@ so a device whose trips are all there has none.
   closing the share sheet, the sheet offers Save alone, with the note "This browser can't share
   this file. Save it, then send it from your files." Closing the share sheet is not an error and
   says nothing. Save saves the file where the browser saves downloads. The Android app, which
-  cannot use a browser download, offers Save alone: the file is saved to the phone's Downloads
+  cannot use a browser download, offers Save alone, with no note, since saving is its way: the file is saved to the phone's Downloads
   folder under the same name, and Android says "Saved to Downloads". A save that fails is an
   error shown as other export failures are.
 - **What is left out.** With "Leave out private" on, the file has no private log, no photo of

@@ -44,7 +44,12 @@ test("marks a log private from its edit form, with a lock on its card, kept afte
 
   await expect.poll(async () => (await savedLog(page, "lunch")) as unknown as { private?: boolean }).toMatchObject({ private: true });
   await expect(logLock(logById(page, "lunch"))).toHaveCount(1);
-  if (onPhone()) await expect(logLock(surface(page, "lunch", "Garden"))).toBeVisible();
+  // On a phone Save goes back to the card, so the sheet is opened again to see its lock.
+  if (onPhone()) {
+    await logById(page, "lunch").click();
+    await expect(logLock(surface(page, "lunch", "Garden"))).toBeVisible();
+    await surface(page, "lunch", "Garden").getByRole("button", { name: "Close", exact: true }).click();
+  }
   // Only that log.
   await expect(logLock(logById(page, "morning"))).toHaveCount(0);
 

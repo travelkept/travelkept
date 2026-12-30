@@ -21,7 +21,7 @@ import { longPress } from "./long-press";
 import { apartWords, mergeReason, namesGoWords, timeChoiceWords } from "./merge-words";
 import { Menu, menuIsOpen } from "./Menu";
 import { coordinatesText, dayColor, formatDate, formatSpan, formatTime, plural } from "./format";
-import { cardTimes, ChoiceBox, coverOf, dayAndDate, EstimateRing, EstimateTag, estimatedCount, logTitle, markedDate, Marks, NoPoint, photoPosition, placeName, SetByYou, ShiftMark, thumbLabel, titleOf, type Card, type Choice } from "./log-parts";
+import { AreaNote, cardTimes, ChoiceBox, coverOf, dayAndDate, EstimateRing, EstimateTag, estimatedCount, logTitle, markedDate, Marks, NoPoint, PhotoLock, photoPosition, placeName, PrivateMark, SetByYou, ShiftMark, thumbLabel, titleOf, type Card, type Choice } from "./log-parts";
 import type { LatLng, MapPin, Picked, Preview } from "./map-parts";
 import { PhotoViewer, type PhotoRun } from "./PhotoViewer";
 import type { MoveTarget } from "./PlaceDialogs";
@@ -1719,6 +1719,7 @@ const LogCard = memo(function LogCard({ card, current, choice, onToggle, onOpen 
         <span className="card-meta">
           <span>{cardTimes(card)}</span>
           <NoPoint card={card} />
+          <AreaNote place={card.place} />
           <SetByYou card={card} />
           <ShiftMark card={card} />
           {card.photos.length > 0 && <span className="photo-count">{`${String(card.photos.length)} ${plural(card.photos.length, "photo", "photos")}`}</span>}
@@ -1771,6 +1772,7 @@ function LogSheet({ card, edit, onEdit, form, viewedIndex, onView, onClose }: {
             <LargePhoto photos={card.photos} index={shown} onOpen={() => { onView(shown); }} />
             {photo.estimated !== undefined && <EstimateTag key={shown} kind={photo.estimated} />}
             <span className="day-tag" style={{ background: dayColor(card.day.number) }}>{`Day ${String(card.day.number)}`}</span>
+            {card.photos.length === 1 && <PhotoLock photo={photo} />}
             <span className="count">{photoPosition(card.photos, shown)}</span>
           </div>
         )}
@@ -1780,8 +1782,10 @@ function LogSheet({ card, edit, onEdit, form, viewedIndex, onView, onClose }: {
             <p className="when">
               {`${cardTimes(card)} · ${formatDate(card.day.date, card.entry.dateShift)}${estimated ? ` · ${estimated}` : ""}`}
               <NoPoint card={card} />
+              <AreaNote place={card.place} />
               <SetByYou card={card} />
               <ShiftMark card={card} long />
+              {card.entry.log.private && <PrivateMark />}
             </p>
           </div>
           {form ? (
@@ -1815,6 +1819,7 @@ function LogSheet({ card, edit, onEdit, form, viewedIndex, onView, onClose }: {
                     <EstimateRing />
                   </span>
                 )}
+                <PhotoLock photo={p} />
               </button>
             ))}
           </div>

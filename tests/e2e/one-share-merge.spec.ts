@@ -11,8 +11,12 @@ import { areaOnly, exact, leaveOutPrivate, openExportSheet, saveFromSheet, share
 // both-share-export.spec.ts and both-share-import.spec.ts.
 test.use({ timezoneId: "Asia/Taipei" });
 
-/** The shared trip of share-helpers.ts, with a group "Walk" whose last stop is the private log silver. */
-const device = { ...shareTripJson, groups: [...shareTripJson.groups, { id: "walk", name: "Walk", logs: ["gold", "tea", "silver"] }] };
+/**
+ * The shared trip of share-helpers.ts, its one group "Walk", a run of logs in time order whose last
+ * stop is the private log silver. It takes the place of "Temples", since a log is in one group at
+ * most (spec/features/timeline.md, "Groups").
+ */
+const device = { ...shareTripJson, groups: [{ id: "walk", name: "Walk", logs: ["gold", "tea", "stone", "silver"] }] };
 const later = "2027-01-15T00:00:00Z";
 
 interface Merged {
@@ -71,8 +75,7 @@ function expectOwnersData(merged: Merged) {
   expect(kinkakuji).not.toHaveProperty("approximate");
   expect(merged.photos.find((p) => p.id === "p1")?.coords).toEqual({ kind: "present", ...exact.gold });
   expect(merged.places.map((p) => p.id)).toContain("ginkakuji");
-  expect(merged.groups.find((g) => g.id === "walk")?.logs).toEqual(["gold", "tea", "silver"]);
-  expect(merged.groups.find((g) => g.id === "temples")?.logs).toEqual(["stone", "silver"]);
+  expect(merged.groups.find((g) => g.id === "walk")?.logs).toEqual(["gold", "tea", "stone", "silver"]);
 }
 
 test("merging a partial, area-only file of the trip back keeps every private item, exact point and group stop", async ({ page }) => {
@@ -99,7 +102,7 @@ test("a later change in the file still never puts its rough point over the exact
     const walk = json.groups?.find((g) => g.id === "walk");
     if (walk) Object.assign(walk, { name: "Morning walk", changedAt: later });
   });
-  expect(zipTripJson(path).json.groups?.find((g) => g.id === "walk")?.logs).toEqual(["gold", "tea"]);
+  expect(zipTripJson(path).json.groups?.find((g) => g.id === "walk")?.logs).toEqual(["gold", "tea", "stone"]);
   const before = await photoFiles(page);
 
   const merged = await mergeIn(page, path);

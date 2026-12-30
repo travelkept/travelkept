@@ -16,6 +16,14 @@ export function canShareFile(file: File): boolean {
   }
 }
 
+/**
+ * Whether saving is simply how this platform exports, so that offering no share is not something to
+ * explain: the Android app saves to Downloads.
+ */
+export function savesByDesign(): boolean {
+  return inAndroidApp();
+}
+
 /** Needs a tap of its own. Closing the share sheet is not an error; any other failure is thrown. */
 export async function shareFile(file: File): Promise<"shared" | "cancelled"> {
   try {

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect, test, type Browser, type BrowserContextOptions, type Page } from "@playwright/test";
 import { fixtureBytes } from "./import-helpers";
 import { appUserAgent, bridgeRecord, chunkLimit, failureMessage, postedTypes, releaseSave, runInApp, savedFile } from "./android-helpers";
-import { closeSheetIfOpen, exportSheet, saveFromSheet, shareCalls, sheetButton, stubWebShare } from "./share-helpers";
+import { closeSheetIfOpen, exportSheet, fallbackNote, saveFromSheet, shareCalls, sheetButton, stubWebShare } from "./share-helpers";
 
 // Exporting a trip inside the Android app: spec/features/trips.md, "Exporting a trip" (in the app,
 // the archive is saved to Downloads), and spec/platform.md, "The Android app" (the bridge saves a
@@ -78,6 +78,8 @@ async function saveInApp(page: Page) {
   await sheetButton(page, "Export").click();
   await expect(sheetButton(page, "Save")).toBeVisible({ timeout: 30_000 });
   await expect(sheetButton(page, "Share")).toHaveCount(0);
+  // Saving to Downloads is how the app always exports, so nothing says sharing is missing.
+  await expect(exportSheet(page).getByText(fallbackNote)).toHaveCount(0);
   await sheetButton(page, "Save").click();
 }
 

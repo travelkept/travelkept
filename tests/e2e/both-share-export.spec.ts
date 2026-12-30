@@ -109,7 +109,7 @@ test("Export trip opens a sheet saying what the file holds, its size, what is pr
   await expect(sheet.getByRole("button", { name: "Cancel", exact: true })).toBeVisible();
   // "which shows, in order".
   const text = await sheet.innerText();
-  const order = [holdsWords, "3 photos · about", "Leave out private", "1 log and 2 photos are private", "Show as area only", "Kinkaku-ji", positionsNote, "Your name (optional)"].map((t) => text.indexOf(t));
+  const order = [holdsWords, "3 photos · ", "Leave out private", "1 log and 2 photos are private", "Show as area only", "Kinkaku-ji", positionsNote, "Your name (optional)"].map((t) => text.indexOf(t));
   expect(order.every((i) => i >= 0), `every part is in the sheet: ${JSON.stringify(order)}`).toBe(true);
   expect(order).toEqual([...order].sort((a, b) => a - b));
   await page.screenshot({ path: test.info().outputPath("export-sheet.png"), animations: "disabled" });
@@ -211,7 +211,9 @@ test("Share hands the zip to the device's share sheet on a tap of its own, named
   expect(await shareCalls(page)).toBe(0);
   await sheetButton(page, "Share").click();
 
-  await expect.poll(() => shareCalls(page)).toBe(1);
+  // The stand-in records the call before it has read the file, so wait for the file itself.
+  await expect.poll(async () => (await sharedFiles(page)).length).toBe(1);
+  expect(await shareCalls(page)).toBe(1);
   const files = await sharedFiles(page);
   expect(files.map((f) => f.name)).toEqual([shareFileName]);
   const [file] = files;
@@ -317,7 +319,8 @@ test("keeps every log and photo with Leave out private off, and the file is not 
   expect(json.logs.map((l) => l.id)).toEqual(["gold", "tea", "stone", "silver", "rest"]);
   expect(json.photos.map((p) => p.id)).toEqual(["p1", "p2", "p3", "p4", "p5"]);
   expect(json.groups?.map((g) => g.logs)).toEqual([["stone", "silver"]]);
-  expect(json).not.toHaveProperty("partial");
+  // trip-format.md, "trip.json": `partial` is in every shared file.
+  expect(json).toHaveProperty("partial", false);
   expect(json).not.toHaveProperty("sharedBy");
   // "The file never holds the private marks themselves, nor where the trip was itself imported from".
   expect(text).not.toContain('"private"');
@@ -335,7 +338,7 @@ test("shows a chosen place as area only: rounded to about 1 km with its name, it
   const path = await savedPath(page);
 
   const { text, json } = zipTripJson(path);
-  expect(json).not.toHaveProperty("partial");
+  expect(json).toHaveProperty("partial", false);
   const place = json.places.find((p) => p.id === "kinkakuji");
   if (!place) throw new Error("no Kinkaku-ji in the file");
   expect(place.name).toBe("Kinkaku-ji");

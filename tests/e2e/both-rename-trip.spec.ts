@@ -53,8 +53,9 @@ test("Save shows the new name as the title and saves only the name, kept after a
   await expect(dialog(page)).toHaveCount(0);
   await expect(title(page, newName)).toBeVisible();
   await expect.poll(async () => (await saved(page)).trip.name).toBe(newName);
-  // The identifier, logs, places and photos stay as they were.
-  expect(await saved(page)).toEqual({ ...editTrip, trip: { ...editTrip.trip, name: newName } });
+  // The identifier, logs, places and photos stay as they were. Every save writes the current
+  // format version (spec/trip-format.md, "Changing the format").
+  expect(await saved(page)).toEqual({ ...editTrip, schemaVersion: 2, trip: { ...editTrip.trip, name: newName } });
   await shot(page, "rename-trip-saved.png");
 
   await page.reload();
@@ -179,7 +180,7 @@ test("renaming from a row shows the new name in its row, in its new place in the
   for (const [i, name] of ["Algarve", "Lisbon", "Kyoto weekend"].entries()) await expect(rows(page).nth(i)).toContainText(name);
   await expect(listHeading(page)).toBeVisible();
   await expect(page).not.toHaveURL(/[?&]trip=/);
-  await expect.poll(async () => unstamped(await storedJson(page, "porto"))).toEqual({ ...porto, trip: { ...porto.trip, name: "Algarve" } });
+  await expect.poll(async () => unstamped(await storedJson(page, "porto"))).toEqual({ ...porto, schemaVersion: 2, trip: { ...porto.trip, name: "Algarve" } });
   await shot(page, "rename-trip-list-saved.png");
 
   await page.reload();

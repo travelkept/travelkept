@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { LargePhoto } from "./DesktopCard";
 import { GroupTitle } from "./GroupCard";
 import { groupPosition, type GroupView } from "./group-views";
-import { EstimateRing, EstimateTag, thumbLabel } from "./log-parts";
+import { EstimateRing, EstimateTag, PhotoLock, thumbLabel } from "./log-parts";
 import { coverIndex } from "./shown-photos";
 import { useSheetDrag } from "./use-sheet-drag";
 
@@ -71,6 +71,7 @@ export function GroupSheet({ view, viewedIndex, onView, onClose }: {
                     <EstimateRing />
                   </span>
                 )}
+                <PhotoLock photo={p} />
               </button>
             ))}
           </div>

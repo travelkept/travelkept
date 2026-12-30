@@ -69,7 +69,37 @@ export interface PhotoCaption {
 export const photoLabel = (photos: readonly ShownPhoto[], i: number) => `Photo ${String(i + 1)} of ${String(photos.length)}, ${photos[i] ? formatTime(photos[i]) : ""}`;
 
 /** "Show photo 2, 12:15, estimated": a thumbnail's name, which says the mark its ring shows. */
-export const thumbLabel = (p: ShownPhoto, i: number) => `Show photo ${String(i + 1)}, ${formatTime(p)}${p.estimated !== undefined ? ", estimated" : ""}`;
+export const thumbLabel = (p: ShownPhoto, i: number) => `Show photo ${String(i + 1)}, ${formatTime(p)}${p.estimated !== undefined ? ", estimated" : ""}${p.private ? ", private" : ""}`;
+
+export function LockIcon() {
+  return (
+    <svg className="lock-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>
+  );
+}
+
+/** The small lock on a private photo's tile (spec/features/timeline.md, "Logs in the timeline"). */
+export function PhotoLock({ photo }: { photo: ShownPhoto }) {
+  if (!photo.private) return null;
+  return (
+    <span className="thumb-lock" role="img" aria-label="Private photo">
+      <LockIcon />
+    </span>
+  );
+}
+
+/** The small lock of a private log, on its card and its sheet. */
+export function PrivateMark() {
+  return (
+    <span className="mark mark-private" role="img" aria-label="Private">
+      <LockIcon />
+    </span>
+  );
+}
+
+/** A place a shared file showed as an area only (spec/features/trips.md, "Import a trip"). */
+export function AreaNote({ place }: { place: Place | undefined }) {
+  return place?.approximate ? <span className="area-note">Approximate area</span> : null;
+}
 
 /** "-1", "+1": how many days the log's own date is from its day's, signed. */
 const shiftDays = (card: Card) => `${card.entry.dateShift > 0 ? "+" : ""}${String(card.entry.dateShift)}`;
@@ -113,9 +143,11 @@ export const hasTodoMark = (card: Card): boolean =>
 export function Marks({ card }: { card: Card }) {
   const todo = hasTodoMark(card);
   const estimated = estimatedCount(card);
-  if (estimated === undefined && !todo) return null;
+  const hidden = card.entry.log.private === true;
+  if (estimated === undefined && !todo && !hidden) return null;
   return (
     <span className="marks">
+      {hidden && <PrivateMark />}
       {estimated !== undefined && (
         <span className="mark mark-estimated">
           <EstimateRing />
