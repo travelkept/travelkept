@@ -173,7 +173,9 @@ so a device whose trips are all there has none.
 - **The choices are remembered** per trip, on the device; they are not synced.
 - **Export** then shows its progress, "Preparing… 40 of 152 photos". Building the file is work in
   progress on the trip until the file is built. Closing the sheet while it builds stops it; a
-  sheet with its file ready holds no work, so Rename and Delete are offered again.
+  sheet with its file ready holds no work, so Rename and Delete are offered again. Saving it is
+  work again until the save ends, as an export always was (in the Android app, until Android says
+  it is saved).
 - **Share or save.** With the file ready, the sheet offers "Share" first, and "Save". Share hands
   the file to the device's share sheet, to send it by a chat app or mail; it needs a tap of its
   own. Where the browser cannot share this file, or sharing fails for any reason but the user

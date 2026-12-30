@@ -80,7 +80,7 @@ Plain JSON, indented, readable in a text editor. One object:
 | `changedAt` | On `trip`, on each entry of `cameraClocks`, and on each place, log, group and photo: when it was last changed, an instant ([sync.md](features/sync.md), "Conflicts"). Absent in older files, which reads as never changed |
 | `removed` | What was deleted from the trip, for sync: each record's `kind` (`place`, `log`, `photo`, `group`), `id` and `at`, the instant. A record of a kind the app does not know is kept as it is. Absent when nothing was, and in a partial file |
 | `sharedBy` | Only in a shared file: the name the user gave as "Your name (optional)", at most 100 characters. Absent when none was given |
-| `partial` | Only in a shared file: `true` when something was left out ([trips.md](features/trips.md), "Exporting a trip"). Absent otherwise |
+| `partial` | Only in a shared file, always there: `true` when something was left out ([trips.md](features/trips.md), "Exporting a trip"), else `false`. Its presence is what tells a shared file from a full archive. Absent in every other file |
 
 The fields follow [concepts.md](concepts.md); the code's types are the precise definition.
 
@@ -201,7 +201,7 @@ that cannot be read can be deleted all the same.
     and `importedFrom` included.
   - **The share export**, from Export trip ([trips.md](features/trips.md), "Exporting a trip"),
     holds what its sheet chose. Its `trip.json` has no `importedFrom` and no private marks, and
-    carries `sharedBy` and `partial` at its top level ("trip.json"). With private items left out,
+    carries `partial`, and `sharedBy` when the sheet named someone, at its top level ("trip.json"). With private items left out,
     it has neither them nor their unknown fields, nor the photo files of photos it leaves out,
     and when partial it has no `removed`, so it records no deletion of what it left out.
   - **A place shown as area only** has, in a share export, its point snapped to the centre of a
