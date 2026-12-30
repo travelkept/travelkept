@@ -11,7 +11,8 @@ step 1, and from step 1 closes it ([timeline.md](timeline.md), "Layout").
 
 The trip screen has a Share button at the top right, on a phone and a desktop. It is offered in
 the demo and the read-only view too ([timeline.md](timeline.md), "Read-only view"), since an image
-saves nothing to the trip. An empty trip has no button.
+saves nothing to the trip. An empty trip has no button, and it is gone while logs are chosen to
+merge, like To do.
 
 ### Step 1: Choose what to share
 

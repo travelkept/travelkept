@@ -539,7 +539,8 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
 
   const cardSize = useCardSize(onError);
   const menu = ({ arrangement }: ScreenControls) => (<>
-    <ShareButton trip={view} onCity={saveCity} onError={onError} sharing={shareStage} onSharing={setShareStage} />
+    {/* Gone while logs are chosen to merge, like To do: the map keeps only Draw (map.md, "Lasso"). */}
+    {!choosing && <ShareButton trip={view} onCity={saveCity} onError={onError} sharing={shareStage} onSharing={setShareStage} />}
     <Menu
       label="Trip menu"
       icon={<MoreIcon />}
