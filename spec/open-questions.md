@@ -159,7 +159,9 @@ When an item is settled, remove it from here and record the outcome in that spec
   only on a computer, and the app's bridge only with a stand-in.
 - [ ] **Large exports.** The archive is built and read in memory. Check how large a trip a phone
   can export and import before this needs streaming, in the browser and in the Android app, whose
-  bridge sends the archive in chunks.
+  bridge sends the archive in chunks, and how long a shared file takes to rewrite the reduced
+  copies of a place shown as area only ([trip-format.md](trip-format.md), "Where the folders
+  live").
 
 - [ ] **Installing on real devices.** Install from an iPhone; that the iPhone shows
   "TravelKept" under the icon; that an iPhone home-screen app's storage is apart from Safari's and is not cleared after 7
@@ -218,9 +220,6 @@ When an item is settled, remove it from here and record the outcome in that spec
   cleared after 7 days unused. Whether and when to warn, beyond the install steps
   ([platform.md](platform.md), "Installing").
 
-- [ ] **Merging two versions of a trip.** Importing a trip the device holds offers replace or keep
-  both ([trip-format.md](trip-format.md), "Where the folders live"). Whether to also offer merging
-  the two item by item, by sync's rules ([sync.md](features/sync.md), "Conflicts").
 - [ ] **The same photos imported on two devices into one synced trip.** A merge keeps one record of
   each photo, in one import's log, so the other import's log stays with no photos and its place is
   doubled.

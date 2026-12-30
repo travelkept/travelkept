@@ -918,6 +918,11 @@ is kept as well is the user's choice, from two modes:
   photos against the space left in the user's storage.
 - **Getting the original back.** A photo kept in the exact mode can be downloaded as the
   recovered original, in the format it was imported in.
+- **Originals are never shared.** A trip shared as a file holds only the reduced copies,
+  whatever mode its photos were kept in ([trips.md](trips.md), "Exporting a trip"). In it, the
+  copy of a photo of a log at a place shown as area only carries a point rounded to about 1 km,
+  or none, in place of the photo's own ([trip-format.md](../trip-format.md), "Where the folders
+  live").
 
 ## Platform limits
 

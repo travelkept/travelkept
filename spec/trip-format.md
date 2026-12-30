@@ -51,7 +51,9 @@ One folder per trip:
   what the photo itself said: its capture time when the time came from the photo (never a
   file's date, and with its camera's clock correction applied), its offset only when the photo recorded one (never a zone the app inferred from
   coordinates or the trip), and its coordinates when present (never the zeros of stripped ones).
-  It holds no orientation, since its pixels are already upright.
+  It holds no orientation, since its pixels are already upright. In a shared file, the copy of a
+  photo of a log at a place shown as area only holds a rounded point instead, or none ("Where the
+  folders live").
 - **The reduced copy is at most 1600 pixels on its long edge**, JPEG at quality 0.8, about a
   tenth of a phone photo's size. Copies written before this size (2048 pixels, quality 0.85) are
   kept as they are; only new imports use it, and nothing is encoded again.
@@ -69,14 +71,16 @@ Plain JSON, indented, readable in a text editor. One object:
 
 | Field | Holds |
 |---|---|
-| `schemaVersion` | The version of this format, `1`. Named as in other JSON formats that version their own structure, and not plain `version`, which would read as the trip's own revision |
-| `trip` | Identifier, name, home zone, the gap that groups photos that cannot be placed, in minutes, if the user chose one (`0` is off; absent is five minutes), and the cameras whose clock the user corrected or said was right (`cameraClocks`: each one's camera, as photos name it, and its correction in whole minutes, positive when the camera was behind, `0` when its clock is right, and its own `changedAt`; a camera at most once, and a correction beyond the 48 hours the app offers is read as written) |
-| `places` | Each place: identifier, coordinates, name if any, source (`search`, `manual`, `inferred`; a found point the user accepted is `manual`), the map provider's identifier for it if any, and, for an unnamed place, the points of interest offered to name it (found by an import or by looking up names on the to-do list) (`candidates`: each one's name, kind as the provider's tag, distance in metres, provider identifier), and, for an unnamed place the app still owes a lookup of points of interest, including one the user asked to look up again, `lookUp: true` (written only when true; absent in files from before it, which are read as owing none), and, for an unnamed place the user said needs no name ([photo-import.md](features/photo-import.md), "No name needed"), `noNameNeeded: true` (written only when true; such a place is not looked up, whatever else it carries; ignored once the place has a name, and dropped when the place is named or its name is cleared) |
-| `logs` | Each log: identifier, time, creation time, place identifier if any, the place to find if it has no place (`toFind`: its name, and its area if any; a log with both a place and a place to find, as an older app can write by giving it a place, is read as having the place only, and an empty name as no place to find), its own title if any, description if any, why it is on the to-do list, if the import left it there, and what the user set by hand: its time, its place (set or confirmed), its photos (moved in or out), each written only when true |
+| `schemaVersion` | The version of this format, `2` ("Changing the format"). Named as in other JSON formats that version their own structure, and not plain `version`, which would read as the trip's own revision |
+| `trip` | Identifier, name, home zone, the gap that groups photos that cannot be placed, in minutes, if the user chose one (`0` is off; absent is five minutes), and the cameras whose clock the user corrected or said was right (`cameraClocks`: each one's camera, as photos name it, and its correction in whole minutes, positive when the camera was behind, `0` when its clock is right, and its own `changedAt`; a camera at most once, and a correction beyond the 48 hours the app offers is read as written), and, for a trip imported from a shared file, `importedFrom`: who shared it (`sharedBy`, if the file named someone) and when it was imported (`at`, an instant) ("Where the folders live") |
+| `places` | Each place: identifier, coordinates, name if any, source (`search`, `manual`, `inferred`; a found point the user accepted is `manual`), the map provider's identifier for it if any, and, for an unnamed place, the points of interest offered to name it (found by an import or by looking up names on the to-do list) (`candidates`: each one's name, kind as the provider's tag, distance in metres, provider identifier), and, for an unnamed place the app still owes a lookup of points of interest, including one the user asked to look up again, `lookUp: true` (written only when true; absent in files from before it, which are read as owing none), and, for an unnamed place the user said needs no name ([photo-import.md](features/photo-import.md), "No name needed"), `noNameNeeded: true` (written only when true; such a place is not looked up, whatever else it carries; ignored once the place has a name, and dropped when the place is named or its name is cleared), and, for a place shown as area only in a shared file, `approximate: true`: its coordinates are rounded to about 1 km (written only when true; dropped when its point is moved) |
+| `logs` | Each log: identifier, time, creation time, place identifier if any, the place to find if it has no place (`toFind`: its name, and its area if any; a log with both a place and a place to find, as an older app can write by giving it a place, is read as having the place only, and an empty name as no place to find), its own title if any, description if any, why it is on the to-do list, if the import left it there, and what the user set by hand: its time, its place (set or confirmed), its photos (moved in or out), each written only when true, and `private: true` for a log the user marked private ([timeline.md](features/timeline.md), "Editing a log"; written only when true) |
 | `groups` | Each group of logs ([concepts.md](concepts.md), "Group"): identifier, name, and its stops as the user last set them (`logs`: log identifiers, in time order when written). Absent when the trip has none |
-| `photos` | Each photo: identifier, content hash, log identifier, time (with the clock correction of its camera applied), where the time came from, the camera that took it if its metadata named one, coordinates as read (`present` with values, `absent`, `stripped`), and how its place was estimated, if it was (`neighbours`, `history` for location history, or `set-time` for a log placed from the time the user set, [photo-import.md](features/photo-import.md), "A time the user sets on a log with no place") |
+| `photos` | Each photo: identifier, content hash, log identifier, time (with the clock correction of its camera applied), where the time came from, the camera that took it if its metadata named one, coordinates as read (`present` with values, `absent`, `stripped`; `present` ones rounded for a place shown as area only carry `approximate: true`), `private: true` for a photo the user marked private (written only when true), and how its place was estimated, if it was (`neighbours`, `history` for location history, or `set-time` for a log placed from the time the user set, [photo-import.md](features/photo-import.md), "A time the user sets on a log with no place") |
 | `changedAt` | On `trip`, on each entry of `cameraClocks`, and on each place, log, group and photo: when it was last changed, an instant ([sync.md](features/sync.md), "Conflicts"). Absent in older files, which reads as never changed |
-| `removed` | What was deleted from the trip, for sync: each record's `kind` (`place`, `log`, `photo`, `group`), `id` and `at`, the instant. A record of a kind the app does not know is kept as it is. Absent when nothing was |
+| `removed` | What was deleted from the trip, for sync: each record's `kind` (`place`, `log`, `photo`, `group`), `id` and `at`, the instant. A record of a kind the app does not know is kept as it is. Absent when nothing was, and in a partial file |
+| `sharedBy` | Only in a shared file: the name the user gave as "Your name (optional)", at most 100 characters. Absent when none was given |
+| `partial` | Only in a shared file: `true` when something was left out ([trips.md](features/trips.md), "Exporting a trip"). Absent otherwise |
 
 The fields follow [concepts.md](concepts.md); the code's types are the precise definition.
 
@@ -149,6 +153,11 @@ that cannot be read can be deleted all the same.
   The app upgrades an older trip when it opens it and writes the new version back. It does not
   read a newer version than it knows, even partly: it shows an error saying the app needs
   updating, and never rewrites the file.
+- **Version 2** (decided December 2026) changed what coordinates mean: a place's or a photo's
+  may be rounded, marked `approximate`, and an older app would show the rough point as exact. A
+  version 1 file holds nothing approximate, so it upgrades with no other change. The app reads
+  both and writes 2 on every save, so an older app on another device that syncs the trip cannot
+  open it until it is updated, and says so.
 - **Every `trip.json` read is checked** against the format before the app uses it, wherever it
   came from ([implementation-guidelines.md](implementation-guidelines.md), "Static checks"). A
   file that fails the check is reported as an error naming the field at fault, never partly
@@ -173,8 +182,8 @@ that cannot be read can be deleted all the same.
   recorded positions within them, and is checked when read, as `trip.json` is; one that fails the
   check is an error, never read as nothing kept.
 - **In Drive**, in the app's hidden space, one folder per trip, named by the trip's identifier, with
-  `trip.json`, `deleted.json` and `photos/` as the device keeps them; a shared trip's folder is
-  copied to a visible folder ([sync.md](features/sync.md), "Read-only sharing"). Photo files are
+  `trip.json`, `deleted.json` and `photos/` as the device keeps them; a trip shared by a link, once
+  that is built, is copied to a visible folder ([sync.md](features/sync.md), "Read-only sharing"). Photo files are
   matched by the hash in their names: one whose name differs is renamed, never uploaded again. A
   device that writes a `trip.json` to Drive also uploads the copy of each photo whose time or
   coordinates changed from the one there. Two folders for one trip, as two first uploads at once can
@@ -184,9 +193,26 @@ that cannot be read can be deleted all the same.
   its file names alone: never uploaded or downloaded, and reported. Kept location history is never
   uploaded.
 - **Out of the app**, a trip can be exported as a single archive of its folder, and an archive
-  exported this way can be imported again. It takes a trip out of the app whole, to keep or to
-  move to another device or browser, with no Drive ([trips.md](features/trips.md), "Exporting a
-  trip"). Keeping trips safe from a lost device is Drive's job, not this.
+  exported this way can be imported again, to keep, to move to another device or browser with no
+  Drive, or to give to someone else. Keeping trips safe from a lost device is Drive's job, not
+  this. There are two kinds, laid out the same way:
+  - **The full archive**, from "Export first" ([trips.md](features/trips.md), "Deleting a trip"),
+    takes the trip out of the app whole: its `trip.json` as the device keeps it, private marks
+    and `importedFrom` included.
+  - **The share export**, from Export trip ([trips.md](features/trips.md), "Exporting a trip"),
+    holds what its sheet chose. Its `trip.json` has no `importedFrom` and no private marks, and
+    carries `sharedBy` and `partial` at its top level ("trip.json"). With private items left out,
+    it has neither them nor their unknown fields, nor the photo files of photos it leaves out,
+    and when partial it has no `removed`, so it records no deletion of what it left out.
+  - **A place shown as area only** has, in a share export, its point snapped to the centre of a
+    grid cell about 1 km across (0.01° of latitude, and as wide in longitude, by distance), the
+    same for every point in the cell, with `approximate: true`. It keeps its name and loses its
+    provider identifier, candidates and unknown fields. Each photo of a log at it has its present
+    coordinates snapped the same way, marked `approximate`, and no unknown fields. Its reduced
+    copy has its location removed and the rounded point written in when its coordinates are
+    present, whatever its record said before; its pixels are not encoded again. A copy that
+    cannot be rewritten fails the export, so no exact position is ever in the file. Every other
+    copy is the device's, byte for byte.
   - The archive is a zip holding one folder, named by the trip's identifier, with the trip's
     files as the device keeps them, but only the photo files a record in `trip.json` names: a
     file left by a delete or a replace that stopped halfway is not taken. Entries are stored, not compressed, since JPEG does
@@ -201,6 +227,11 @@ that cannot be read can be deleted all the same.
     copies of the trip's photos, found by the hash in their names, are taken from it. A path
     leaving the folder fails the whole archive. A photo with no file in the archive opens
     without its copy, as one whose copy is missing on the device.
+  - `sharedBy` and `partial` are read on import, to preview the file and warn before a replace
+    ([trips.md](features/trips.md), "Exporting a trip"), and never written to the device, Drive or
+    a later export. Importing a share export as a new trip, a kept copy or a replace sets
+    `trip.importedFrom`, which is not an edit: it changes no change time. A full archive never
+    sets it, and a merge leaves it as it was.
   - Importing writes the photos first and `trip.json` last, and removes what it wrote if anything
     fails, so a trip is never partly imported. A folder without `trip.json`, or with an empty one,
     is what the app leaves when it stops during an import, a trip's first save or a delete. It is
@@ -216,7 +247,14 @@ that cannot be read can be deleted all the same.
     For a trip in Recently deleted, `restoredAt` is written after `trip.json`; a stop between the
     two leaves the new trip whole, still in Recently deleted.
   - **Keeping both** writes the archive's trip under a new identifier and folder: only `trip.id`
-    and the name change; everything else, unknown fields and photo files included, is kept.
+    and the name change, besides `importedFrom` for a share export; everything else, unknown
+    fields and photo files included, is kept.
+  - **Merging** writes in the device's folder: first the archive's photo files the device does
+    not have, by hash, then the merged `trip.json` in one write ([trips.md](features/trips.md),
+    "Exporting a trip"; [sync.md](features/sync.md), "Conflicts"). It removes no photo file and
+    records nothing in `removed`. A photo whose time the archive's version changed later is
+    renamed and its copy rewritten, as an edit does ("Layout"). A stop before `trip.json` leaves
+    the device's version whole.
   - **Deleting** a trip first moves it to Recently deleted, which keeps its folder and its kept
     location history as they are and writes only `deleted.json`. "Delete now" and the removal
     after 30 days ([sync.md](features/sync.md), "Deleting a trip") remove it for good: its kept
