@@ -423,6 +423,8 @@ describe("TripStore.readArchive and importArchive, of a trip the device does not
     if (result.ok) throw new Error("opened an archive it should refuse");
     expect(reasons).toContain(result.reason);
     for (const detail of details) expect(result.detail).toMatch(detail);
+    // A damaged file's cause is shown under the headline, as a sentence.
+    if (result.reason === "damaged") expect(result.cause).toMatch(/^[A-Z].*\.$/);
     expect(writes).toEqual([]);
     expect(await folder.list("")).toEqual([]);
   });
@@ -449,7 +451,9 @@ describe("TripStore.readArchive and importArchive, of a trip the device does not
 
     if (result.ok) throw new Error("opened a zip cut short");
     expect(result.reason).toBe("damaged");
-    expect(result.detail.length).toBeGreaterThan(0);
+    // In plain words, the library's own message staying in the detail.
+    expect(result.cause).toBe("The zip can't be opened.");
+    expect(result.detail).toContain("(");
     expect(writes).toEqual([]);
   });
 
@@ -1039,6 +1043,21 @@ describe("TripStore.exportEstimate", () => {
 });
 
 // ---- importing a shared file ----
+
+// trip-format.md, "trip.json": `sharedBy` is "the name the user gave ..., at most 100 characters".
+describe("TripStore.exportShared, the sharer's name", () => {
+  it.each([
+    ["spaces around it", "  Mina  ", "Mina"],
+    ["150 characters", ` ${"m".repeat(150)} `, "m".repeat(100)],
+  ])("writes a name with %s as the importer accepts it", async (_, typed, written) => {
+    const { store } = await sharingTrip();
+
+    const zipped = await store.exportShared(tripId, { choices: choose(true), sharedBy: typed, rewrite: recorder().rewrite });
+
+    expect(jsonIn(await unzipped(zipped)).sharedBy).toBe(written);
+    expect(await store.readArchive(zipped)).toMatchObject({ ok: true });
+  });
+});
 
 // trip-format.md, "Where the folders live": "sharedBy and partial are read on import ... and never
 // written to the device, Drive or a later export. Importing a share export as a new trip, a kept

@@ -5,7 +5,7 @@
 import { unzipSync, zipSync } from "fflate";
 import { shareContents, sharedPhotos, type Photo, type ShareChoices, type TripContents, type TripId } from "../domain";
 import { findPhotoFile, findPhotoFiles } from "./photo-names";
-import { SHARED_BY_LIMIT, UNKNOWN_REMOVAL, readTripIn, writeTripFile, type TripFile } from "./trip-file";
+import { SHARED_BY_LIMIT, UNKNOWN_REMOVAL, readTripFile, readTripIn, writeTripFile, type TripFile } from "./trip-file";
 import type { Folder } from "./folder";
 
 /** Why an archive cannot be imported, decided before anything is written. */
@@ -14,6 +14,8 @@ export interface Refusal {
   /** Each has its own words (spec/features/trips.md, "Import a trip"). */
   reason: "not-trip-file" | "damaged" | "newer-version";
   detail: string;
+  /** For a damaged file, what is wrong as a sentence for the user. `detail` may be a raw message. */
+  cause?: string;
 }
 
 const bytesOf = async (blob: Blob) => new Uint8Array(await blob.arrayBuffer());
@@ -164,7 +166,7 @@ export async function readArchive(zip: Blob): Promise<{ ok: true; archive: Check
   try {
     raw = unzipSync(data);
   } catch (e) {
-    return { ok: false, reason: "damaged", detail: `the zip cannot be opened (${e instanceof Error ? e.message : String(e)})` };
+    return { ok: false, reason: "damaged", detail: `the zip cannot be opened (${e instanceof Error ? e.message : String(e)})`, cause: "The zip can't be opened." };
   }
   // Some Windows tools write \ between folders. Read as / before any check, so "..\x" still leaves.
   const all = Object.fromEntries(Object.entries(raw).map(([name, data]) => [name.replaceAll("\\", "/"), data]));
@@ -172,7 +174,7 @@ export async function readArchive(zip: Blob): Promise<{ ok: true; archive: Check
   const names = Object.keys(all);
   // Checked before anything is ignored, since ".." would otherwise pass as a dot-name.
   const leaving = names.find((n) => n.startsWith("/") || n.split("/").includes(".."));
-  if (leaving !== undefined) return { ok: false, reason: "damaged", detail: `"${leaving}" leaves the trip's folder` };
+  if (leaving !== undefined) return { ok: false, reason: "damaged", detail: `"${leaving}" leaves the trip's folder`, cause: `The file "${leaving}" leaves the trip's folder.` };
 
   // Folder entries, and what zip tools add (__MACOSX/, .DS_Store and other dot-names), are not the trip's.
   const files = names.filter((n) => !n.endsWith("/") && !n.startsWith("__MACOSX/") && !n.split("/").some((part) => part.startsWith(".")));
@@ -181,8 +183,14 @@ export async function readArchive(zip: Blob): Promise<{ ok: true; archive: Check
   const top = layout;
 
   const json = entry(all, `${top}/trip.json`);
-  const read = readTripIn(top, new TextDecoder().decode(json));
-  if (!read.ok) return { ok: false, reason: read.reason === "invalid" ? "damaged" : read.reason, detail: read.detail };
+  const text = new TextDecoder().decode(json);
+  const read = readTripIn(top, text);
+  if (!read.ok) {
+    if (read.reason !== "invalid") return { ok: false, reason: read.reason, detail: read.detail };
+    // A file that reads on its own was refused for the folder it is in.
+    const cause = readTripFile(text).ok ? "The folder's name doesn't match the trip inside it." : "The trip's record, trip.json, can't be read.";
+    return { ok: false, reason: "damaged", detail: read.detail, cause };
+  }
   const { contents, shared } = read.file;
 
   // Only the copies of the trip's own photos, found by hash, as photo-names.ts finds them on the device.
@@ -232,15 +240,18 @@ export async function writeOverTrip(folder: Folder, archive: CheckedArchive, jso
 
 /** The one top-level folder holding trip.json, or why the zip is not laid out as a trip's folder. */
 function checkLayout(files: string[]): string | Refusal {
-  const refuse = (detail: string): Refusal => ({ ok: false, reason: "damaged", detail });
-  if (files.includes("trip.json")) return refuse("trip.json is at the top of the zip, not inside the trip's folder");
+  const refuse = (detail: string, cause: string): Refusal => ({ ok: false, reason: "damaged", detail, cause });
+  if (files.includes("trip.json")) return refuse("trip.json is at the top of the zip, not inside the trip's folder", "The zip has trip.json at the top, not inside the trip's folder.");
   const loose = files.find((n) => !n.includes("/"));
-  if (loose !== undefined) return refuse(`"${loose}" is outside the trip's folder`);
+  if (loose !== undefined) return refuse(`"${loose}" is outside the trip's folder`, `The file "${loose}" is outside the trip's folder.`);
   const tops = [...new Set(files.map((n) => n.split("/")[0] ?? ""))];
   const [top] = tops;
-  if (top === undefined) return refuse("the zip holds no trip folder");
-  if (tops.length > 1) return refuse(`the zip holds ${String(tops.length)} folders (${tops.map((t) => `"${t}"`).join(", ")}), and an exported trip holds one trip's folder`);
-  if (!files.includes(`${top}/trip.json`)) return refuse(`the folder "${top}" holds no trip.json`);
+  if (top === undefined) return refuse("the zip holds no trip folder", "The zip holds no trip folder.");
+  if (tops.length > 1) {
+    const many = `zip holds ${String(tops.length)} folders (${tops.map((t) => `"${t}"`).join(", ")}), and an exported trip holds one trip's folder`;
+    return refuse(`the ${many}`, `The ${many}.`);
+  }
+  if (!files.includes(`${top}/trip.json`)) return refuse(`the folder "${top}" holds no trip.json`, `The folder "${top}" holds no trip.json.`);
   return top;
 }
 

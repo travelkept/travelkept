@@ -1,7 +1,7 @@
 import { errorReport, type ErrorReport } from "./ErrorNotice";
 
 type Refused = { reason: string; detail: string };
-type Refusal = { reason: keyof typeof importWords; detail: string };
+type Refusal = { reason: keyof typeof importWords; detail: string; cause?: string };
 
 /**
  * Why a trip file was refused. One from a newer app says what to do (spec/trip-format.md,
@@ -28,9 +28,12 @@ const importWords = {
   "newer-version": "This trip file was made by a newer version of TravelKept. Update the app to import it.",
 };
 
-/** As `refusal`, for a picked file: plain words, and for a damaged one the cause on a second line. */
-export function importRefusal({ reason, detail }: Refusal, checkForUpdate: () => void): ErrorReport {
+/**
+ * As `refusal`, for a picked file: plain words, and for a damaged one the cause as a sentence on a
+ * second line. The raw message stays behind "View details".
+ */
+export function importRefusal({ reason, detail, cause }: Refusal, checkForUpdate: () => void): ErrorReport {
   if (reason === "newer-version") checkForUpdate();
   const report = errorReport("Couldn't import the trip", detail, importWords[reason]);
-  return reason === "damaged" ? { ...report, cause: detail } : report;
+  return cause === undefined ? report : { ...report, cause };
 }

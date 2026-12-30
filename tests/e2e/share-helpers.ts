@@ -229,8 +229,8 @@ const photo = (id: string, logId: string, c: string, instant: string, coords: ob
  * - silver, 13:00, Ginkaku-ji, a private log: p4. Ginkaku-ji has no other log;
  * - rest, 14:00, an unnamed bench with points of interest offered: p5;
  * - a group "Temples" of stone and silver, and a deleted log recorded in `removed`.
- * Private: 1 log and 2 photos (p3, p4). Left out with "Leave out private": silver, p3, p4,
- * Ginkaku-ji and the group.
+ * Private: 1 log and 2 photos (p3, p4). Left out with "Leave out private": silver, p3, p4, stone
+ * (all its photos are private), Ginkaku-ji, Ryoan-ji and the group.
  */
 export const shareTripJson = {
   schemaVersion: 2,

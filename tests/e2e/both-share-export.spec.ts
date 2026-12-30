@@ -288,10 +288,10 @@ test("leaves out private logs and photos and what only they need, and marks the 
   const path = await savedPath(page);
 
   const { text, json } = zipTripJson(path);
-  expect(json.logs.map((l) => l.id)).toEqual(["gold", "tea", "stone", "rest"]);
+  expect(json.logs.map((l) => l.id)).toEqual(["gold", "tea", "rest"]);
   expect(json.photos.map((p) => p.id)).toEqual(["p1", "p2", "p5"]);
-  // Ginkaku-ji had only the private log; Ryoan-ji keeps stone, whose only photo was private.
-  expect(json.places.map((p) => p.id).sort()).toEqual(["bench", "kinkakuji", "ryoanji"]);
+  // Ginkaku-ji had only the private log, and Ryoan-ji only stone, whose only photo is private.
+  expect(json.places.map((p) => p.id).sort()).toEqual(["bench", "kinkakuji"]);
   // "a group left with fewer than two stops is not in it".
   expect(json.groups ?? []).toEqual([]);
   expect(json.partial).toBe(true);

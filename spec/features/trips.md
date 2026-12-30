@@ -207,8 +207,9 @@ so a device whose trips are all there has none.
   so, quietly, on its row in the list and as the first line of the trip menu, which does nothing
   when tapped: "Imported from a file · Mina", or "Imported from a file" when the file names no
   one. It is an ordinary trip otherwise: it can be edited, and syncs to the user's Drive like any
-  other when signed in. A place shown as area only keeps its pin, and wherever its name is shown
-  (its cards, rows, pin card and the forms that offer it) it says "Approximate area".
+  other when signed in. A place shown as area only keeps its pin, and its cards, the phone's sheet,
+  its pin card, the log's edit form, "Choose a place" and the to-do list's name rows say
+  "Approximate area" beside its name.
 - **A trip the device already holds** is one with the same identifier: an earlier or later
   version of the same journey. A trip with the same name and another identifier is simply
   another trip. Importing one asks, showing both versions side by side (name, span of logs,

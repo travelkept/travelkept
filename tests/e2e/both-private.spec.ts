@@ -72,7 +72,12 @@ test("marks one photo private with the lock on its tile, kept after a reload", a
   expect(((await savedLog(page, "morning")) as unknown as { private?: boolean }).private).toBeUndefined();
   // A photo's mark is not the log's.
   await expect(logLock(logById(page, "morning"))).toHaveCount(0);
-  await expect(photoLocks(await tilesOf(page, "morning", "Temple"))).toHaveCount(1);
+  const tiles = await tilesOf(page, "morning", "Temple");
+  await expect(photoLocks(tiles)).toHaveCount(1);
+  // The shot is evidence of the lock, so the marked card, or the lock in the sheet, is brought whole into view.
+  if (onPhone()) await photoLocks(tiles).evaluate((el) => { el.scrollIntoView({ block: "nearest" }); });
+  else await tiles.evaluate((el) => { el.scrollIntoView({ block: "center" }); });
+  await expect(onPhone() ? photoLocks(tiles) : tiles).toBeInViewport({ ratio: 1 });
   await page.screenshot({ path: test.info().outputPath("private-marks.png"), animations: "disabled" });
 
   await reopen(page);

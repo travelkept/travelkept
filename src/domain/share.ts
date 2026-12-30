@@ -44,6 +44,17 @@ export function approximatePoint({ lat, lng }: { lat: number; lng: number }): { 
 
 const privateLogs = (logs: readonly Log[]) => new Set(logs.filter((l) => l.private).map((l) => l.id));
 
+/**
+ * The logs a share export leaves out with private things: the private ones, and those whose photos
+ * are all private, since a log's place and time come from them (spec/features/trips.md, "What is
+ * left out").
+ */
+function leftOutLogs({ logs, photos }: TripContents): Set<LogId> {
+  const withPublic = new Set(photos.filter((p) => !p.private).map((p) => p.logId));
+  const withPhotos = new Set(photos.map((p) => p.logId));
+  return new Set(logs.filter((l) => l.private || (withPhotos.has(l.id) && !withPublic.has(l.id))).map((l) => l.id));
+}
+
 /** A private log's photos count as private. */
 export function privateCount({ logs, photos }: TripContents): { logs: number; photos: number } {
   const hidden = privateLogs(logs);
@@ -53,6 +64,7 @@ export function privateCount({ logs, photos }: TripContents): { logs: number; ph
 /** The photos the file will hold. */
 export function sharedPhotos({ logs, photos }: TripContents, { leaveOutPrivate }: ShareChoices): Photo[] {
   if (!leaveOutPrivate) return photos;
+  // A log left out only for its photos has none that are not private.
   const hidden = privateLogs(logs);
   return photos.filter((p) => !p.private && !hidden.has(p.logId));
 }
@@ -84,7 +96,7 @@ function areaOnlyPhoto(photo: Photo): Photo {
  * as area only rounded. A partial trip records no deletions, so nothing left out reads as deleted.
  */
 export function shareContents(contents: TripContents, choices: ShareChoices): Shared {
-  const hidden = choices.leaveOutPrivate ? privateLogs(contents.logs) : new Set<LogId>();
+  const hidden = choices.leaveOutPrivate ? leftOutLogs(contents) : new Set<LogId>();
   const logs = contents.logs.filter((l) => !hidden.has(l.id));
   const photos = sharedPhotos(contents, choices);
   const partial = logs.length < contents.logs.length || photos.length < contents.photos.length;

@@ -192,6 +192,26 @@ describe("shareContents, with Leave out private off", () => {
   });
 });
 
+// trips.md, "What is left out": "no log whose photos are all private (its place and time come from
+// them)".
+describe("shareContents, a log whose photos are all private", () => {
+  const allPrivate: TripContents = { ...owner, photos: owner.photos.map((p) => (p.logId === "b" || p.id === "e1" ? { ...p, private: true as const } : p)) };
+
+  it("is left out as a private log is, with a place only such logs were at, and as a stop of a group", () => {
+    const { contents, partial } = shareContents(allPrivate, choices(true));
+    expect(ids(contents.logs)).toEqual(["a", "d"]);
+    expect(ids(contents.places)).toEqual(["inn"]);
+    expect(contents.groups ?? []).toEqual([]);
+    expect(partial).toBe(true);
+  });
+
+  it("is kept with Leave out private off, and a log with no photos is never left out for them", () => {
+    expect(ids(shareContents(allPrivate, choices(false)).contents.logs)).toEqual(ids(owner.logs));
+    const noPhotos: TripContents = { ...owner, logs: [...owner.logs, log("note", 16)] };
+    expect(ids(shareContents(noPhotos, choices(true)).contents.logs)).toContain("note");
+  });
+});
+
 // trip-format.md, "Where the folders live", "A place shown as area only".
 describe("shareContents, showing a place as area only", () => {
   const shared = shareContents(owner, choices(true, ["inn", "shrine"]));
@@ -403,9 +423,11 @@ describe("mergeShared", () => {
   });
 
   it("keeps a private first stop the file left out of a group it renamed", () => {
+    // c's only photo loses its mark too, or c would be left out for it.
     const first: TripContents = {
       ...owner,
       logs: owner.logs.map((l) => (l.id === "a" ? { ...l, private: true as const } : l.id === "c" ? unmarked(l) : l)),
+      photos: owner.photos.map((p) => (p.id === "c1" ? unmarked(p) : p)),
     };
     const file = shareContents(first, choices(true)).contents;
     expect(find(file.groups ?? [], "G1").logIds).toEqual(["b", "c"]);
@@ -450,6 +472,58 @@ describe("mergeShared", () => {
     const result = mergeShared(owner, added, true);
     expect(find(result.logs, "g").placeId).toBe("cafe");
     expect(find(result.photos, "g1").logId).toBe("g");
+  });
+});
+
+// spec/features/sync.md, "Conflicts" and "Deleting": what was deleted after a change stays deleted,
+// and what was changed after the deletion comes back.
+describe("mergeShared, with what the device deleted", () => {
+  const without = (kind: "log" | "place", id: string, at: number): TripContents => ({
+    ...owner,
+    logs: owner.logs.filter((l) => !(kind === "log" && l.id === id)),
+    places: owner.places.filter((p) => !(kind === "place" && p.id === id)),
+    photos: owner.photos.filter((p) => !(kind === "log" && p.logId === id)),
+    removed: [{ kind, id, at: t(at) }],
+  });
+  const file = shareContents(owner, choices(false)).contents;
+
+  it.each([
+    ["after the file's version", LATER],
+    ["at the time of the file's version", T0],
+  ])("keeps deleted an item deleted %s", (_, when) => {
+    const result = mergeShared(without("log", "e", when), file, false);
+    expect(ids(result.logs)).not.toContain("e");
+    expect(ids(result.photos)).not.toContain("e1");
+  });
+
+  it("brings back an item the file changed after the deletion", () => {
+    const edited: TripContents = { ...file, logs: file.logs.map((l) => (l.id === "e" ? { ...l, description: "Again", changedAt: t(LATER) } : l)) };
+    expect(find(mergeShared(without("log", "e", T0), edited, false).logs, "e").description).toBe("Again");
+  });
+
+  it("brings back a place a log of the file points at, though the device deleted it", () => {
+    const device = without("place", "cafe", LATER);
+    const own: TripContents = { ...device, logs: device.logs.filter((l) => l.placeId !== "cafe"), photos: device.photos.filter((p) => p.logId !== "e" && p.logId !== "f") };
+    const added: TripContents = { ...file, logs: [...file.logs, log("g", 15, { placeId: cafe.id, changedAt: t(LATER) })] };
+    const result = mergeShared(own, added, false);
+    expect(find(result.logs, "g").placeId).toBe("cafe");
+    expect(ids(result.places)).toContain("cafe");
+  });
+
+  it("drops a photo of the file whose log is not in the result", () => {
+    // The log stays deleted, and the photo the file adds to it goes with it.
+    const added: TripContents = { ...file, photos: [...file.photos, photo("e2", "e", 13, { changedAt: t(LATER) })] };
+    const result = mergeShared(without("log", "e", T0), added, false);
+    expect(ids(result.logs)).not.toContain("e");
+    expect(ids(result.photos)).not.toContain("e2");
+  });
+
+  it("keeps the device's photo where the file's later version of it is in a log that is not in the result", () => {
+    // The device deleted log e after moving its photo to d, and the file changed the photo since.
+    const deleted = without("log", "e", LATER);
+    const device: TripContents = { ...deleted, photos: [...deleted.photos, photo("e1", "d", 13)] };
+    const newer: TripContents = { ...file, photos: file.photos.map((p) => (p.id === "e1" ? { ...p, changedAt: t(LATER) } : p)) };
+    expect(find(mergeShared(device, newer, false).photos, "e1").logId).toBe("d");
   });
 });
 

@@ -102,7 +102,7 @@ test("a later change in the file still never puts its rough point over the exact
     const walk = json.groups?.find((g) => g.id === "walk");
     if (walk) Object.assign(walk, { name: "Morning walk", changedAt: later });
   });
-  expect(zipTripJson(path).json.groups?.find((g) => g.id === "walk")?.logs).toEqual(["gold", "tea", "stone"]);
+  expect(zipTripJson(path).json.groups?.find((g) => g.id === "walk")?.logs).toEqual(["gold", "tea"]);
   const before = await photoFiles(page);
 
   const merged = await mergeIn(page, path);

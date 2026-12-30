@@ -22,6 +22,7 @@ import {
   tripHeading,
   type StoredTrip,
 } from "./trip-list-shared";
+import { mapArea, pinCard } from "./map-helpers";
 import { confirmPreview, exact, importedLine, preview, writeTripZip } from "./share-helpers";
 
 // Importing a shared trip file: spec/features/trips.md, "Exporting a trip" ("Import a trip", "A
@@ -344,6 +345,10 @@ test("shows Approximate area on the logs at a place the file shows as area only"
   await expect(tripHeading(page, "Kyoto weekend")).toBeVisible();
   await expect(page.locator('[data-log-id="gold"]')).toContainText("Approximate area");
   await expect(page.locator('[data-log-id="tea"]')).toContainText("Approximate area");
+
+  // "wherever its name is shown", the pin's card too.
+  await mapArea(page).getByRole("button", { name: /^Kinkaku-ji/ }).click();
+  await expect(pinCard(page, "Kinkaku-ji")).toContainText("Approximate area");
 });
 
 // ---- Files that cannot be imported.
@@ -361,7 +366,7 @@ const newer = "This trip file was made by a newer version of TravelKept. Update 
 // [what, the file, the headline, the cause shown on the second line, the screenshot]
 const refused: [string, () => string, string, RegExp | undefined, string | undefined][] = [
   ["a file that is not a zip", () => writeRaw("notes.zip", "just some text"), notTrip, undefined, "error-not-trip.png"],
-  ["a zip cut short", () => writeRaw("cut.zip", whole.subarray(0, Math.floor(whole.length / 2))), damaged, undefined, "error-damaged.png"],
+  ["a zip cut short", () => writeRaw("cut.zip", whole.subarray(0, Math.floor(whole.length / 2))), damaged, /^.*The zip can't be opened\./m, "error-damaged.png"],
   ["a trip.json that is not JSON", () => writeRaw("broken.zip", zipSync({ "kyoto/trip.json": strToU8("{ half a file") }, { level: 0 })), damaged, undefined, undefined],
   ["a trip.json at the top of the zip", () => writeRaw("rootless.zip", zipSync({ "trip.json": strToU8(JSON.stringify(fromMina)) }, { level: 0 })), damaged, /trip\.json/, undefined],
   ["two folders", () => writeRaw("two.zip", zipSync({ "kyoto/trip.json": strToU8(JSON.stringify(fromMina)), "lisbon/trip.json": strToU8(JSON.stringify(lisbon.json)) }, { level: 0 })), damaged, /folder/i, undefined],
