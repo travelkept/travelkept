@@ -133,11 +133,20 @@ export function paintShareImage(canvas: HTMLCanvasElement, model: ShareImageMode
   }
 }
 
+/**
+ * The image as a file. Made at once rather than with toBlob, which Chromium runs only when the page
+ * is idle and so can keep waiting for seconds while the map behind the dialog keeps drawing.
+ */
 export function canvasBlob(canvas: HTMLCanvasElement, type: "image/jpeg" | "image/png"): Promise<Blob> {
-  return new Promise((resolve, reject) => {
-    canvas.toBlob((blob) => {
-      if (blob) resolve(blob);
-      else reject(new Error(`The browser could not make a ${type} image`));
-    }, type, 0.92);
-  });
+  try {
+    const url = canvas.toDataURL(type, 0.92);
+    const prefix = `data:${type};base64,`;
+    if (!url.startsWith(prefix)) throw new Error(`The browser could not make a ${type} image`);
+    const text = atob(url.slice(prefix.length));
+    const bytes = new Uint8Array(text.length);
+    for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
+    return Promise.resolve(new Blob([bytes], { type }));
+  } catch (error) {
+    return Promise.reject(error instanceof Error ? error : new Error(String(error)));
+  }
 }

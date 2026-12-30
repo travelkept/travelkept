@@ -26,6 +26,7 @@ export function canCopyImage(): boolean {
   return typeof ClipboardItem !== "undefined" && typeof clipboard?.write === "function";
 }
 
-export async function copyImage(png: Blob): Promise<void> {
+/** Takes the image still being made, so the copy starts straight from the tap, as Safari requires. */
+export async function copyImage(png: Promise<Blob>): Promise<void> {
   await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
 }

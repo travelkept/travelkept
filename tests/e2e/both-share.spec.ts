@@ -9,7 +9,12 @@ import { cityFromStart, logBox, openShare, openTaiwan, photoBox, preview, settle
 // one-share.spec.ts; the rules with many cases in src/domain/share-*.test.ts.
 test.use({ timezoneId: "Asia/Taipei" });
 
-const shot = (page: Page, name: string) => page.screenshot({ path: test.info().outputPath(name), animations: "disabled" });
+/** A screenshot once the image is ready, so it shows the buttons as a user can use them. */
+async function shot(page: Page, name: string): Promise<void> {
+  const ready = page.getByRole("dialog").getByRole("button", { name: /^(Share|Download)$/ });
+  if (await ready.count()) await expect(ready.first()).toBeEnabled();
+  await page.screenshot({ path: test.info().outputPath(name), animations: "disabled" });
+}
 
 test.beforeEach(async ({ page }) => {
   await cityFromStart(page);
@@ -177,13 +182,15 @@ test("goes back to step 1 with what was ticked kept", async ({ page }) => {
 
 test("shows a log at an unnamed place with no place, in exact mode, never its coordinates", async ({ page }) => {
   const one = await openShare(page);
-  await photoBox(one, 1, "Taipei 101").click();
-  // The unnamed point's log, ticked through its one photo whatever its row is called.
+  // Only the unnamed point's log, ticked through its one photo whatever its row is called.
   await one.getByRole("checkbox", { name: /^Photo 1 of 25\.04/ }).click();
   await one.getByRole("button", { name: "Next", exact: true }).click();
   const two = stepTwo(page);
+  await expect(two.getByRole("radio", { name: "Postcard", exact: true })).toBeChecked();
   await two.getByRole("radio", { name: "Exact name", exact: true }).click();
-  await expect.poll(async () => (await settledModel(page)).texts.map((t) => t.text).join("\n")).toContain("Taipei 101");
-  expect((await settledModel(page)).texts.map((t) => t.text).join("\n")).not.toMatch(/\d[.,]\d/);
+  await expect.poll(async () => (await settledModel(page)).texts.some((t) => t.role === "date")).toBe(true);
+  const texts = (await settledModel(page)).texts;
+  expect(texts.filter((t) => t.role === "place")).toEqual([]);
+  expect(texts.map((t) => t.text).join("\n")).not.toMatch(/\d[.,]\d|25\.04|121\.50/);
   await shot(page, "share-exact-unnamed.png");
 });

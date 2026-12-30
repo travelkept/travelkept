@@ -323,19 +323,21 @@ test.describe("what the image never shows", () => {
     await cityFromStart(page);
     await openTaiwan(page);
     const one = await openShare(page);
-    await logBox(one, "Taipei 101").click();
+    // Only the unnamed point's log: a postcard, and nothing to name its place by.
     await one.getByRole("checkbox", { name: /^Photo 1 of 25\.04/ }).click();
     await one.getByRole("button", { name: "Next", exact: true }).click();
     const two = stepTwo(page);
-
-    // Both in 臺北市, three photos: a postcard, its place the first photo's log's.
     await expect(two.getByRole("radio", { name: "Postcard", exact: true })).toBeChecked();
-    await two.getByRole("radio", { name: "Exact name", exact: true }).click();
-    await expect.poll(() => modelText(page)).toContain("Taipei 101");
-    const text = await modelText(page);
-    expect(text).not.toMatch(/\d[.,]\d/);
-    expect(text).not.toContain("25.04");
-    expect(text).not.toContain("121.50");
+    for (const place of ["Exact name", "Hidden"]) {
+      await two.getByRole("radio", { name: place, exact: true }).click();
+      await expect.poll(async () => (await settledModel(page)).texts.some((t) => t.role === "date")).toBe(true);
+      const texts = (await settledModel(page)).texts;
+      expect(texts.filter((t) => t.role === "place")).toEqual([]);
+      const text = texts.map((t) => t.text).join("\n");
+      expect(text).not.toMatch(/\d[.,]\d/);
+      expect(text).not.toContain("25.04");
+      expect(text).not.toContain("121.50");
+    }
   });
 
   test("never shows a log's description", async ({ page }) => {

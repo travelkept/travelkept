@@ -248,7 +248,8 @@ const COPIED_MS = 3000;
 interface Built {
   model: ReturnType<typeof shareImageModel>;
   jpeg: Blob;
-  png: Blob;
+  /** Kept to make the PNG only when Copy image is tapped. */
+  canvas: HTMLCanvasElement;
 }
 
 function LayoutStep({ trip, urls, selection, known, pending, step, options, setup, onStep, onOptions, onError, onClose }: {
@@ -288,9 +289,9 @@ function LayoutStep({ trip, urls, selection, known, pending, step, options, setu
       shown.height = canvas.height;
       shown.getContext("2d")?.drawImage(canvas, 0, 0);
       setup.onPreview?.(model);
-      // Encoding takes far longer than painting, so the preview does not wait for it.
-      const [jpeg, png] = await Promise.all([canvasBlob(canvas, "image/jpeg"), canvasBlob(canvas, "image/png")]);
-      setBuilt({ model, jpeg, png });
+      // The preview shows first; the JPEG follows, and the buttons wait for it.
+      const jpeg = await canvasBlob(canvas, "image/jpeg");
+      setBuilt({ model, jpeg, canvas });
     };
     build().catch((e: unknown) => {
       if (!superseded) onError(errorReport("Couldn't draw the image", e));
@@ -333,7 +334,7 @@ function LayoutStep({ trip, urls, selection, known, pending, step, options, setu
           <button type="button" className="secondary" onClick={() => { onStep(undefined); }}>Back</button>
           <button type="button" className="secondary" onClick={onClose}>Close</button>
           {canCopyImage() && (
-            <button type="button" className="secondary" disabled={!ready} onClick={() => { if (ready) copyImage(ready.png).then(() => { setCopied(ready); }, failed("Couldn't copy the image")); }}>
+            <button type="button" className="secondary" disabled={!ready} onClick={() => { if (ready) copyImage(canvasBlob(ready.canvas, "image/png")).then(() => { setCopied(ready); }, failed("Couldn't copy the image")); }}>
               <span aria-live="polite">{ready && copied === ready ? "Copied" : "Copy image"}</span>
             </button>
           )}

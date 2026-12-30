@@ -87,6 +87,8 @@ room for are counted at its end, "+5 more". Their dots stay on the map.
 - "Share" hands a JPEG to the system's share sheet where it takes files. Elsewhere "Download" saves
   the JPEG. In a browser whose clipboard takes images, "Copy image" copies a PNG, and reads "Copied"
   for a few seconds once it has. The Android app does not offer it.
+- The JPEG is made as soon as the preview is drawn, since a share sheet opens only straight from a
+  tap; "Share" and "Download" wait for it. The PNG is made only when "Copy image" is tapped.
 - The file is named by the trip and its first day, "Japan 2026-10-20.jpg".
 - In the Android app "Download" saves to Downloads ([platform.md](../platform.md), "Its
   capabilities"). A native share sheet there comes later.
