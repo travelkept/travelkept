@@ -101,8 +101,9 @@ export function selectAllToShare(trip: ShareTrip): ShareSelection {
   return { logs: new Set(trip.logs.map((l) => l.id)), photos: new Set(trip.photos.filter((p) => p.onDevice).map((p) => p.id)) };
 }
 
-export function shareCounts(_trip: ShareTrip, selection: ShareSelection): { logs: number; photos: number } {
-  return { logs: selection.logs.size, photos: selection.photos.size };
+export function shareCounts(trip: ShareTrip, selection: ShareSelection): { logs: number; photos: number } {
+  // A photo ticked while it was still being read, that turned out not to be here, is not counted.
+  return { logs: selection.logs.size, photos: trip.photos.filter((p) => p.onDevice && selection.photos.has(p.id)).length };
 }
 
 const tickedLogs = (trip: ShareTrip, selection: ShareSelection): Log[] => trip.logs.filter((l) => selection.logs.has(l.id)).sort(byTime);
