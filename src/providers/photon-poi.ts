@@ -18,12 +18,18 @@ const KIND_FILTERS = [...KIND_KEYS, ...KIND_TAGS.map(([key, value]) => `${key}:$
 /** Photon's most results for one point; the ones that matter are near. */
 const LIMIT = 20;
 
-interface Pace {
+export interface Pace {
   /** Most requests out at once, and how many may start together after a quiet spell. */
   most: number;
   /** How long it takes for one more request to be allowed to start. */
   gapMs: number;
 }
+
+/** Waits for a turn to send one request; resolves with the function to call when it has ended. */
+export type Acquire = (signal: AbortSignal) => Promise<() => void>;
+
+/** The app's pace for Photon's one-point requests (map.md, "Asking for many places at once"). */
+export const photonPacer = (): Acquire => pacer({ most: 3, gapMs: 1000 });
 
 const abortError = () => new DOMException("The request was aborted.", "AbortError");
 
@@ -33,7 +39,7 @@ const abortError = () => new DOMException("The request was aborted.", "AbortErro
  * more than `most` are out at once. One pacer is shared by every ask, so the app's lookups together
  * stay within it.
  */
-function pacer({ most, gapMs }: Pace) {
+function pacer({ most, gapMs }: Pace): Acquire {
   let tokens = most, out = 0, refilledAt = Date.now();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const queue: { go: () => void; cancelled: boolean }[] = [];
@@ -137,8 +143,8 @@ function candidatesIn(body: unknown, point: Point): PoiCandidate[] {
  * goes to Overpass. Nothing Photon wrote on failure is kept. `send` is the browser's fetch, given
  * so tests can answer for it.
  */
-export function photonPointsOfInterest(send: typeof globalThis.fetch = fetch, timeoutMs = SERVICE_TIMEOUT_MS, pace: Pace = { most: 3, gapMs: 1000 }): PointsOfInterest {
-  const acquire = pacer(pace);
+export function photonPointsOfInterest(send: typeof globalThis.fetch = fetch, timeoutMs = SERVICE_TIMEOUT_MS, pace: Pace | Acquire = photonPacer()): PointsOfInterest {
+  const acquire = typeof pace === "function" ? pace : pacer(pace);
 
   async function one(point: Point, options: PoiOptions, signal: AbortSignal): Promise<PoiCandidate[]> {
     const release = await acquire(signal);

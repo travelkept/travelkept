@@ -5,7 +5,7 @@ import type { ReadArchive } from "../storage";
 import { formatTripSpan, plural } from "./format";
 
 /** A sheet from the bottom on a phone and a box in the middle on a desktop, as the import summary is. */
-export function Dialog({ title, children, actions, onClose }: { title: string; children?: ReactNode; actions: ReactNode; onClose: () => void }) {
+export function Dialog({ title, className, children, actions, onClose }: { title: string; className?: string; children?: ReactNode; actions: ReactNode; onClose: () => void }) {
   const titleId = useId();
 
   useEffect(() => {
@@ -16,7 +16,7 @@ export function Dialog({ title, children, actions, onClose }: { title: string; c
 
   return (
     <div className="scrim">
-      <section className="summary" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+      <section className={className ? `summary ${className}` : "summary"} role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <div className="sheet-handle" aria-hidden="true" />
         <h2 id={titleId}>{title}</h2>
         {children}

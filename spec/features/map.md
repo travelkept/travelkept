@@ -621,7 +621,11 @@ never depends on which service drew it.
   Overpass, several places to an ask, without the language ("Points of interest need no key"). Whichever answers learns where those photos were
   taken. Looking up names on the to-do list sends the same for the places it asks about, and
   "Nearby places" in a log's edit form the same for that one place, and naming a group
-  ([timeline.md](timeline.md), "Groups") the same for the middle of its stops' places. Nothing
+  ([timeline.md](timeline.md), "Groups") the same for the middle of its stops' places.
+  Sharing a trip as an image ([sharing.md](sharing.md), "Cities") looks up the city of each place
+  ticked to be shared: that sends the place's point and the language asked for, one point to a
+  request, to Photon, at the pace of the other one-point lookups ("Asking for many places at
+  once"), with no names and no photos. Nothing
   else about the trip is sent by the app itself; the lists copied for an assistant leave only
   through the user's own paste ("Finding points with an assistant";
   [photo-import.md](photo-import.md), "Naming places with an assistant", whose list holds
@@ -665,8 +669,9 @@ never depends on which service drew it.
 - **Asking for many places at once.** Looking up names for several places, after an import or on
   the to-do list, takes up to 5 places in one ask. Photon takes one point to a request, so the ask
   sends one request per place, no more than 3 out at once, and, past the first 3, no more than
-  about one a second across all the app's lookups of points of interest (the app's own choice:
-  Photon asks for fair use and gives no rate). One that fails fails the ask, the rest are not
+  about one a second across all the app's lookups of points of interest and of cities
+  ([sharing.md](sharing.md), "Cities"), which share both limits (the app's own choice: Photon asks
+  for fair use and gives no rate). One that fails fails the ask, the rest are not
   sent, and the ask then goes to Overpass whole. Overpass takes the up to 5 places in one query, holding each place's
   search around its point, and reads the answer back place by place, so each place gets only
   what is near it. Each place costs one search around its point, whose kinds are then picked

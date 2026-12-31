@@ -36,8 +36,9 @@ and stored **only in places the user controls**, with no server for the project 
 These are out of scope. Proposals that need them should be declined or reshaped.
 
 - **Collaboration.** One user edits their own trips. No shared editing, no comments, no social
-  features. A trip can be shared read-only through the user's own Drive
-  ([sync.md](features/sync.md), "Read-only sharing"); that is the whole extent of sharing.
+  features. Sharing is read-only: images of a trip that the user sends themselves
+  ([sharing.md](features/sharing.md)), and, deferred, a link served by the user's own Drive
+  ([sync.md](features/sync.md), "Read-only sharing"). That is the whole extent of sharing.
 - **Trip planning.** No itineraries, bookings, checklists or budgets. The app records what
   happened, not what will.
 - **Navigation.** Lines between places show the order of a journey, not a route to drive.
@@ -55,7 +56,8 @@ These are out of scope. Proposals that need them should be declined or reshaped.
 
 Data exists in exactly two places: the user's device and the user's Google Drive. The project runs
 no backend and never sees user data. Any feature that needs a server the project would run is out
-of scope, however convenient it would be.
+of scope, however convenient it would be. A file made from a trip, an export or an image, does not
+leave the device until the user shares or saves it.
 
 Example: sync conflict resolution is decided on the device with simple rules ([sync.md](features/sync.md)),
 not by a coordinating service.

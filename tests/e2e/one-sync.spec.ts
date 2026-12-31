@@ -737,6 +737,30 @@ test("leaves a trip alone while a log's edit form is open, and syncs it on a lat
   await expect(tripHeading(page, "Kyoto elsewhere")).toBeVisible();
 });
 
+// sync.md, "Failure": the share dialog saves cities to the trip, so sync leaves it alone meanwhile.
+test("leaves a trip alone while the share dialog is open on it, and syncs it on a later run", async ({ context, page }) => {
+  const shared = sharedDrive();
+  await attachDrive(context, shared);
+  await seed(page, { kyoto, taipei });
+  await signInAndUpload(page, ana);
+  await closePanel(page);
+  await openFromList(page, "Kyoto weekend");
+  await page.getByRole("button", { name: "Share", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+
+  const rename = (json: { trip: { name: string } }, name: string) =>
+    JSON.stringify({ ...json, trip: { ...json.trip, name, changedAt: new Date().toISOString() } }, null, 2);
+  shared.drive.put("kyoto/trip.json", rename(kyotoJson, "Kyoto elsewhere"));
+  shared.drive.put("taipei/trip.json", rename(taipei.json as { trip: { name: string } }, "Taipei elsewhere"));
+  const tripName = async (id: string) => ((await storedJson(page, id)).trip as { name: string }).name;
+  await untilSynced(page, () => tripName("taipei")).toBe("Taipei elsewhere");
+  expect(await tripName("kyoto")).toBe("Kyoto weekend");
+
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  await untilSynced(page, () => tripName("kyoto")).toBe("Kyoto elsewhere");
+});
+
 // spec/features/sync.md, "Failure": a trip saved by a newer version offers the app-update check.
 test("asks for a new version of the app on Check for update", async ({ context, page }) => {
   const shared = sharedDrive();

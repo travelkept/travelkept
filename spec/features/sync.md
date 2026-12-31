@@ -184,7 +184,9 @@ Edits change only the items they are about: renaming a place changes the place, 
 it; moving photos changes those photos and the logs they leave and join, and an import that adds
 photos to a log changes that log, so photos just imported are never lost to a delete made before
 the import; the to-do list's gap changes the trip. What the app fills in by itself, a place's offered names and the lookup it
-owes, is not an edit.
+owes, is not an edit, and neither is a place's city ([sharing.md](sharing.md), "Cities"). The
+whole-item rule decides which copy of the place is kept, its city with it, and a city lost that way
+is looked up again. Between two copies that differ in nothing else, the one with a city is kept.
 
 A merge then keeps the trip whole, which is not an edit either:
 
@@ -234,8 +236,9 @@ is built.
   can't be read", with "Try again". "Check for update" is offered only when every one of them is
   from a newer version.
 
-- A trip with work running or a form open on it, or changed while the sync read it, is left for the
-  next run.
+- A trip with work running, a form or the share dialog open on it, or changed while the sync read
+  it, is left for the next run. The share dialog holds sync because the cities it finds are saved to
+  the trip ([sharing.md](sharing.md), "Cities").
 - Signing out stops sync and keeps the local copy. Signing in on a new device pulls everything. A
   first sign-in on a device with trips of its own asks before anything syncs ("Signing in").
 - Drive quota or permission errors are shown as such, with the action the user can take
@@ -296,6 +299,10 @@ sync, and in Drive. It is not gone at once.
   the trip shows it.
 
 ## Read-only sharing
+
+Sharing moments of a trip as an image is built ([sharing.md](sharing.md)). Sharing a link, below,
+is deferred. Until then, exporting a trip and importing it elsewhere sends the whole trip
+([trips.md](trips.md), "Exporting a trip").
 
 A user can let someone else view a trip, read-only, without the project hosting anything. The
 user's Drive serves it; the app only reads.
