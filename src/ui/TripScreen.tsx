@@ -2,7 +2,7 @@ import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import { canMerge, countsForNaming, groupCheck, groupMarks, groupsWithStops, localDate, makeGroup, removeFromGroup, renameGroup, ungroup, mergeCheck, mergeDefaultTime, mergeLogs, mergeOffered, mergePlaces, mergeSpread, mergeTimes, placeAtPoint, placesOwedLookup, placesToName, routeSegments, timeline, type Group, type GroupCheck, type GroupId, type GroupStops, type ImportFrame, type Log, type LogEdit, type LogId, type MapView, type Place, type PlaceId, type TripContents, type PoiCandidate } from "../domain";
 import type { ReadPhoto } from "../providers";
 import type { CardSize } from "../storage";
-import { DesktopCard, LargePhoto } from "./DesktopCard";
+import { DesktopCard, LargePhoto, useShownPhoto } from "./DesktopCard";
 import type { DroppedItem } from "./dropped-files";
 import { draftPlaceholder, hasChanges as draftHasChanges, pickedChoice, pixelsToWrite, startDraft, logEditOf, withPlace, type Draft } from "./edit-draft";
 import type { ErrorReport } from "./ErrorNotice";
@@ -25,7 +25,8 @@ import { cardTimes, ChoiceBox, coverOf, dayAndDate, EstimateRing, EstimateTag, e
 import type { LatLng, MapPin, Picked, Preview } from "./map-parts";
 import { PhotoViewer, type PhotoRun } from "./PhotoViewer";
 import type { MoveTarget } from "./PlaceDialogs";
-import { coverIndex, type ShownPhoto } from "./shown-photos";
+import { usePreferredPhotos } from "./preferred-photos";
+import { coversFirst, type ShownPhoto } from "./shown-photos";
 import { Dialog } from "./TripDialogs";
 import { TripMap, type MapFrame } from "./TripMap";
 import type { MapGroup } from "./group-layer";
@@ -879,6 +880,13 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
       ?.scrollIntoView(isList ? { behavior: "smooth", block: "center" } : { behavior: "smooth", inline: "center", block: "nearest" });
   }, [scrollTo, isList, hiddenIn, expand, hold]);
 
+  // The current log's photos load first, and on a phone its neighbours', nearest first.
+  usePreferredPhotos(currentId === undefined ? "" : `${arrangement} ${currentId}`, () => {
+    const at = cards.findIndex((c) => c.entry.log.id === currentId);
+    const near = isList ? [0] : [0, 1, -1, 2, -2, 3, -3];
+    return at < 0 ? [] : coversFirst(near.map((d) => cards[at + d]?.photos ?? []));
+  });
+
   // The first log is current when the trip gains its first, as when a trip is opened with logs.
   const firstId = cards[0]?.entry.log.id;
   useEffect(() => {
@@ -1703,7 +1711,8 @@ const LogCard = memo(function LogCard({ card, current, choice, onToggle, onOpen 
   return (
     <Tag
       {...(choice === undefined ? { type: "button" as const } : {})}
-      className={`card${current ? " current" : ""}${cover?.url ? "" : " plain"}${choice === undefined ? "" : " choosing"}`}
+      // A cover still loading keeps the words' look over a photo, so they do not change when it arrives.
+      className={`card${current ? " current" : ""}${cover?.url || cover?.loading ? "" : " plain"}${choice === undefined ? "" : " choosing"}`}
       data-log-id={card.entry.log.id}
       style={{ backgroundImage: cover?.url ? `url("${cover.url}")` : undefined, borderColor: current ? dayColor(card.day.number) : undefined }}
       // A tap on the card ticks it; the checkbox itself does its own toggling.
@@ -1744,8 +1753,7 @@ function LogSheet({ card, edit, onEdit, form, viewedIndex, onView, onClose }: {
   onClose: () => void;
 }) {
   // It opens on the cover, the photo the card showed.
-  const [shown, setShown] = useState(() => coverIndex(card.photos));
-  if (viewedIndex !== undefined && viewedIndex !== shown) setShown(viewedIndex);
+  const [shown, setShown] = useShownPhoto(card.photos, viewedIndex);
   const titleId = `log-${card.entry.log.id}`;
   const sheet = useRef<HTMLElement>(null);
 
@@ -1802,7 +1810,7 @@ function LogSheet({ card, edit, onEdit, form, viewedIndex, onView, onClose }: {
           <div className="thumbs">
             {card.photos.map((p, i) => (
               <button
-                key={`${p.url ?? "missing"}-${String(i)}`}
+                key={p.id}
                 type="button"
                 className={i === shown ? "thumb on" : "thumb"}
                 style={{ backgroundImage: p.url ? `url("${p.url}")` : undefined }}
