@@ -55,6 +55,8 @@ export function GroupCard({ view, list, current, expanded, choosing, onExpand, o
 }) {
   const { group, cards, counts, mosaic } = view;
   const color = dayColor(cards[0]?.day.number ?? 1);
+  // Only one card of the row is lifted: of an open group it is the current stop's own, not this one.
+  const lifted = current && !expanded && !list;
   const onClick = (e: MouseEvent) => {
     if (e.target instanceof Element && e.target.closest("button:not(.card-title), .log-photos, .group-menu")) return;
     if (choosing) onExpand();
@@ -81,7 +83,7 @@ export function GroupCard({ view, list, current, expanded, choosing, onExpand, o
   );
   return (
     <article
-      className={`group-card${current ? " current" : ""}`}
+      className={`group-card${current ? " current" : ""}${lifted ? " lifted" : ""}`}
       data-group-id={group.id}
       tabIndex={-1}
       aria-label={group.name}

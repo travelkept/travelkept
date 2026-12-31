@@ -62,6 +62,22 @@ On a phone:
   this device" and its details. It changes nothing in the trip, so it never waits: not while logs
   are chosen, a form is open or work runs. It is offered only while the timeline is a row, in the
   demo and the read-only view too; a desktop's list of cards has no size to choose.
+- **The current card is lifted** (the user's decision, December 2026, from a prototype: while
+  swiping, which card the map would show was not clear). In the row, the current log's card (its
+  group's card while the group is collapsed; an expanded group's card stays marked current, as
+  "Groups" says, but only its current stop is lifted) is lifted: about 2.5% larger than the others, with a
+  soft shadow under it and a thin ring in its day's color. The other cards are unchanged: not
+  dimmed, not resized, and marked by no arrow, dot or bar. The lift follows the current log, so
+  while the row is swiped it moves from card to card as they pass the middle, always on the
+  card the map would show if the row stopped there; where the current log is not the card at the
+  middle (a marker's log that cannot reach it, a to-do row's log, the first log a drawn loop ticks), the lift stays on the current
+  log's card ("Following the map"). It reads at every card
+  size, and the row leaves room above and below the cards so that neither the lifted card, its
+  ring nor its shadow is cut off. Where the device reduces motion the card is neither enlarged
+  nor shadowed: the ring alone marks it. While a group's "⋯" menu is open over the row (at Small
+  and Medium, where it floats just above the cards), its card is not lifted, so the menu is not cut
+  off; it is lifted again once the menu closes. A desktop's list has no lift: its current card is
+  outlined ("On a desktop").
 - Each day starts with a divider in the row: a thin line and a heading with the day number and
   date ("Days"). The divider does the job a day heading does in a list. The heading stays at the
   row's left edge while its day's cards scroll by, and the next day's heading takes its place when
