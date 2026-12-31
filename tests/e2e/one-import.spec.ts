@@ -3,6 +3,7 @@ import { shownImage } from "./card-helpers";
 import { openEditTrip } from "./edit-helpers";
 import { copyName, count, createTrip, createTripAndImport, expectCardMeta, expectedLogs, fixture, fixtureBytes, fixturePaths, imported, importFiles, logCard, logOf, spots, storedTripIds } from "./import-helpers";
 import { summary, tripTodo, logs, unnamed, group, todoList } from "./import-shared";
+import { tripDates } from "./trip-header-helpers";
 
 // Importing the fixture set (tests/fixtures/photos/manifest.json) through the file picker, as a
 // user would: spec/features/photo-import.md, "After import", "When something fails", "Duplicates".
@@ -245,7 +246,8 @@ test("says 1 photo, not 1 photos, and a one-day trip's date once", async ({ page
   await createTripAndImport(page);
   await summary(page).getByRole("button", { name: "Close" }).click();
 
-  await expect(page.locator(".trip-bar span")).toHaveText(/^Thu 1 Oct · \d+ logs$/);
+  // At phone size, the header gives the date without its weekday.
+  await expect(tripDates(page)).toHaveText(/^1 Oct · \d+ logs$/, { useInnerText: true });
   await expect(logCard(page, logOf("gps-zeroed.jpg")).locator(".photo-count")).toHaveText("1 photo");
   await expect(page.getByText(/\b1 photos\b/)).toHaveCount(0);
 });

@@ -1,7 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import type { Log, LogId, TripId } from "../domain";
-import { exportFileName, dayColor, formatDate, formatDistance, formatKeptDays, formatTime, formatTimes, formatTripSpan, withAlpha } from "./format";
+import { exportFileName, dayColor, formatDate, formatDistance, formatKeptDays, formatTime, formatShortSpan, formatTimes, formatTripSpan, withAlpha } from "./format";
 
 describe("formatDate", () => {
   it("names the weekday, day and month", () => {
@@ -210,5 +210,16 @@ describe("formatDistance", () => {
     [1432, "1.4 km"],
   ])("says %s metres as %s", (meters, text) => {
     expect(formatDistance(meters)).toBe(text);
+  });
+});
+
+describe("formatShortSpan", () => {
+  it.each([
+    ["2026-03-05", "2026-03-05", "5 Mar"],
+    ["2026-12-12", "2026-12-19", "12 – 19 Dec"],
+    ["2026-10-28", "2026-11-02", "28 Oct – 2 Nov"],
+    ["2026-12-28", "2027-01-02", "28 Dec – 2 Jan"],
+  ])("gives %s to %s as %s", (first, last, shown) => {
+    expect(formatShortSpan(first, last)).toBe(shown);
   });
 });
