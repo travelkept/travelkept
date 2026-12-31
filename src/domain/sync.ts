@@ -4,7 +4,7 @@
  * (`mergeTrip`).
  */
 import { earliest, markedForTime } from "./edit";
-import { changeTime, onCameraClock, type CameraClock, type ChangeTime, type Group, type Log, type LogId, type Photo, type Place, type Removal, type Trip, type TripContents } from "./model";
+import { changeTime, onCameraClock, type CameraClock, type ChangeTime, type Group, type Log, type LogId, type Photo, type PhotoId, type Place, type Removal, type Trip, type TripContents } from "./model";
 
 type Kind = Removal["kind"];
 interface Item {
@@ -151,7 +151,7 @@ export function stampChanges(base: TripContents | undefined, after: TripContents
     base?.groups ?? [],
     after.groups ?? [],
     // Dropping a group, and pruning a listed log that was already gone, are not edits of it.
-    (was, is) => fallsApart(is, logsAfter) || (was.name === is.name && listedText(was, logsBefore) === listedText(is, logsAfter)),
+    (was, is) => fallsApart(is, logsAfter) || (was.name === is.name && was.cover === is.cover && listedText(was, logsBefore) === listedText(is, logsAfter)),
   );
 
   const remove = (kind: Kind, before: readonly Item[], items: readonly Item[]) => {
@@ -268,17 +268,28 @@ export function mergeTrip(a: TripContents, b: TripContents): TripContents {
   const corrections = new Map(clocks.map((c) => [c.camera, c.offsetMinutes]));
   const photos = [...byHash.values()].map((p) => atCorrection(p, corrections)).sort((x, y) => compareText(x.id, y.id));
 
+  // A chosen cover naming a duplicate dropped names the copy kept (spec/features/sync.md,
+  // "Conflicts"). Where that one is in another log or group, it is read as no choice.
+  const keptCopy = new Map(union(a.photos, b.photos).flatMap((p): [PhotoId, PhotoId][] => {
+    const kept = byHash.get(p.contentHash);
+    return kept && kept.id !== p.id ? [[p.id, kept.id]] : [];
+  }));
+  const followCopy = <T extends Log | Group>(item: T): T => {
+    const cover = item.cover && keptCopy.get(item.cover);
+    return cover === undefined ? item : { ...item, cover };
+  };
+
   const groups = union(a.groups ?? [], b.groups ?? []).filter((g) => !removedSince("group", g));
 
   return assemble(
     {
       trip: withClocks(compareVersions(a.trip, b.trip) >= 0 ? a.trip : b.trip, clocks),
       places,
-      logs: logs.map((l) => followPhotos(l, photos)),
+      logs: logs.map((l) => followCopy(followPhotos(l, photos))),
       photos,
       // Listed logs that are gone stay listed: every reader ignores them, and another copy may still
       // bring such a log back.
-      groups,
+      groups: groups.map(followCopy),
     },
     new Map([...removals].sort(([x], [y]) => compareText(x, y))),
   );

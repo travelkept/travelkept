@@ -175,6 +175,9 @@ export function mergeLogs(contents: TripContents, ids: readonly LogId[], keep?: 
   }
   if (doubted) todo.unshift("time-from-file");
 
+  // Only the kept log's chosen cover lasts (spec/features/timeline.md, "The merged log").
+  const cover = contents.photos.some((p) => p.id === earliest.cover && chosen.some((l) => l.id === p.logId)) ? earliest.cover : undefined;
+
   const log: Log = {
     id: earliest.id,
     tripId: earliest.tripId,
@@ -183,6 +186,7 @@ export function mergeLogs(contents: TripContents, ids: readonly LogId[], keep?: 
     time: kept.time,
     ...(title !== undefined ? { title } : {}),
     ...(description !== "" ? { description } : {}),
+    ...(cover !== undefined ? { cover } : {}),
     ...(todo.length > 0 ? { todo } : {}),
     ...(setByUser ? { timeSetByUser: true as const } : {}),
     ...(offered.length > 1 || chosen.some((l) => l.placeSetByUser === true || l.placeId === undefined) ? { placeSetByUser: true as const } : {}),
