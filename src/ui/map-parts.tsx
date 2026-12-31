@@ -124,6 +124,8 @@ export function GroupTag({ name, stops, onSelect }: { name: string; stops: numbe
       className="group-tag"
       aria-hidden="true"
       onClick={(event) => {
+        // Dealt with here: the map below would take the click as a tap on the map, which closes a pin's card.
+        event.stopPropagation();
         const under = document.elementsFromPoint(event.clientX, event.clientY).find((el): el is HTMLElement => el instanceof HTMLElement && el.classList.contains("pin"));
         if (under) under.click();
         else onSelect();

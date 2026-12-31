@@ -88,9 +88,10 @@ test("a tap on the demo's group marker opens the group and frames its stops, tho
   await tapAt(page, middle);
 
   await expect(todaiji(page)).toHaveAttribute("aria-current", "true");
-  // Its card stays collapsed, its first stop current; the map shows the stops.
-  await expect(showStops(todaiji(page))).toBeVisible();
-  await expect(stop(page, "Tōdai-ji Nandaimon")).toBeHidden();
+  // Its card expands to its stops, the first one's card scrolled to; the map shows the stops.
+  await expect(hideStops(todaiji(page))).toBeVisible();
+  await expect(stop(page, "Tōdai-ji Nandaimon")).toBeVisible();
+  await expect(stop(page, "Tōdai-ji Nandaimon")).toBeInViewport();
   await expect(marker).toHaveCount(0);
   for (const name of ["Tōdai-ji Nandaimon", "Tōdai-ji Great Buddha Hall"]) await expect(pin(page, name)).toBeVisible();
   const after = await zoomBetween(pin(page, "Tōdai-ji Nandaimon"), 34.686, pin(page, "Tōdai-ji Great Buddha Hall"), 34.689);
@@ -98,6 +99,25 @@ test("a tap on the demo's group marker opens the group and frames its stops, tho
   // Not Nara Park's card, as when its pin took the tap.
   await expect(mapArea(page).getByText(/^Day \d+ · /)).toHaveCount(0);
   await shot(page, "group-demo-marker-opened.png");
+});
+
+// "A tap on the tag opens the group as the marker does": under the demo's tag, from the whole trip,
+// lies only the map.
+test("a tap on the demo's group tag opens the group, expanded, and frames its stops", async ({ page }) => {
+  await page.goto("/?demo");
+  const label = mapArea(page).getByText("Tōdai-ji · 2", { exact: true });
+  await expect(label).toBeVisible();
+  const box = await label.boundingBox();
+  if (!box) throw new Error("the group's tag has no box");
+
+  await tapAt(page, { x: box.x + box.width / 2, y: box.y + box.height / 2 });
+
+  await expect(todaiji(page)).toHaveAttribute("aria-current", "true");
+  await expect(hideStops(todaiji(page))).toBeVisible();
+  await expect(stop(page, "Tōdai-ji Nandaimon")).toBeInViewport();
+  await expect(mapArea(page).getByRole("button", { name: "Tōdai-ji, 2 stops", exact: true })).toHaveCount(0);
+  for (const name of ["Tōdai-ji Nandaimon", "Tōdai-ji Great Buddha Hall"]) await expect(pin(page, name)).toBeVisible();
+  await shot(page, "group-demo-tag-opened.png");
 });
 
 /** The map's zoom, from the screen distance between the pins of two places north and south of each other. */
