@@ -1,5 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
-import { makeCurrent, mapArea, pin } from "./map-helpers";
+import { expect, test } from "@playwright/test";
+import { kyotoDay, makeCurrent, mapArea, openStoredTrip, pin } from "./map-helpers";
 import { demoPlaces } from "./map-shared";
 
 // spec/features/map.md, "Overview"; "The current log's marker stands out: a thicker ring and a
@@ -36,16 +36,17 @@ test("pulses the marker once the map arrives at the current place", async ({ pag
 // the place's name. The card closes when the marker is selected again, another is selected, or the
 // map is tapped."
 test.describe("the card a selected pin shows", () => {
-  const card = (page: Page, when: string) => mapArea(page).getByText(when, { exact: true });
-
   test("moves to another pin when it is selected", async ({ page }) => {
-    await page.goto("/?demo");
-    await pin(page, "Waimea Bay").click();
-    await expect(card(page, "Day 6 · Sat 24 Oct")).toBeVisible();
+    // A day in Kyoto, its places a few kilometres apart: each a pin of its own to tap.
+    await openStoredTrip(page, kyotoDay);
+    const named = (name: string) => mapArea(page).getByText(name, { exact: true });
+    await pin(page, "Temple").click();
+    await expect(named("Temple")).toBeVisible();
+    await expect(mapArea(page).getByText(/^Day \d+ · /)).toHaveCount(1);
 
-    await pin(page, "Uji").click();
-    await expect(card(page, "Day 2 · Wed 21 Oct")).toBeVisible();
-    await expect(mapArea(page).getByText("Uji", { exact: true })).toBeVisible();
-    await expect(card(page, "Day 6 · Sat 24 Oct")).toHaveCount(0);
+    await pin(page, "Garden").click();
+    await expect(named("Garden")).toBeVisible();
+    await expect(named("Temple")).toHaveCount(0);
+    await expect(mapArea(page).getByText(/^Day \d+ · /)).toHaveCount(1);
   });
 });

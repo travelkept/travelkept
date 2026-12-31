@@ -557,7 +557,7 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
   // once it is there.
   const [cardToShow, setCardToShow] = useState<GroupId>();
   // The group whose card the row is to scroll to, after its marker was selected on the map.
-  const [groupToScroll, setGroupToScroll] = useState<GroupId>();
+  const [stopToScroll, setStopToScroll] = useState<LogId>();
   // Choosing logs to merge: only the ones that can still be merged count, so a trip that changed
   // under the choice never leaves a log chosen that cannot be.
   const mergeContents = merge?.contents;
@@ -1108,6 +1108,8 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
       case "todo":
       case "clock":
       case "assistant":
+      case "share":
+      case "share-layout":
         return pageLayers?.close(layer) ?? true;
       case "draw":
         lasso.stop();
@@ -1290,25 +1292,31 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
     }
   };
   /**
-   * A group's marker opens it as its card does, and brings the card into view. It does nothing
-   * where the card cannot be tapped to open: while editing or choosing, or behind a panel.
+   * A group's marker, or its tag, opens it as its card does, and also expands its card so its
+   * stops' cards show, bringing the current stop's card into view (spec/features/map.md, "Selecting
+   * a group's marker"). It does nothing where the card cannot be tapped to open: while editing or
+   * choosing, or behind a panel.
    */
   const openGroupFromMap = (id: GroupId) => {
     const view = sections.flatMap((s) => s.items).flatMap((i) => (i.kind === "group" && i.view.group.id === id ? [i.view] : []))[0];
     if (!view || editingNow.current || merging || panelNode) return;
+    const stops = view.cards.map((c) => c.entry.log.id);
+    // The stop that is current once it opens: one already current, else its first.
+    const shown = currentId !== undefined && stops.includes(currentId) ? currentId : stops[0];
     openGroupView(view, true);
+    expand(id);
     // The row's scrolling past other cards leaves the current log alone, as after a pin.
     holding.current = true;
-    setGroupToScroll(id);
+    setStopToScroll(shown);
   };
-  // After the render, since the card that becomes current can grow.
+  // After the render, since the group's stops' cards appear only once it has expanded.
   useEffect(() => {
-    if (groupToScroll === undefined) return;
-    setGroupToScroll(undefined);
+    if (stopToScroll === undefined) return;
+    setStopToScroll(undefined);
     strip.current
-      ?.querySelector(`[data-group-id="${groupToScroll}"]`)
+      ?.querySelector(`[data-log-id="${stopToScroll}"]`)
       ?.scrollIntoView(isList ? { behavior: "smooth", block: "center" } : { behavior: "smooth", inline: "center", block: "nearest" });
-  }, [groupToScroll, isList]);
+  }, [stopToScroll, isList]);
   const viewGroup = (view: GroupView, index: number) => {
     const { id } = view.group;
     // Back to the open group's large photo, in the sheet or on its card.

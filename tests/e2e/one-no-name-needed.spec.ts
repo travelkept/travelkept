@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { type StoredTripJson } from "./card-helpers";
 import { backToTrip, cancelButton, choice, chooser, formPlace, nameInBox, openTodo, renameButton, renameInForm, renameTo, placeButton, saveButton, timeMayBeWrong, todoButton, todoHeading } from "./edit-helpers";
 import { mapArea, pinCard } from "./map-helpers";
-import { busyFailure, busyLine, carried, expectAsks, foundNote, lookAgainNow, lookUpAgain, namePlaces, placeRows, poiAsks, poiFromStart, setPoi, statusLine, type Candidate } from "./poi-helpers";
+import { busyFailure, busyLine, carried, expectAsks, foundNote, lookAgainNow, lookUpAgain, namePlaces, placeRows, poiAsks, poiFromStart, releasePoiAnswers, setPoi, statusLine, type Candidate } from "./poi-helpers";
 import { at, dec3, dec4, stamp, noNameNeeded, lane, corner, alley, bund, photo, shanghaiTrip, openTrip, savedPlace, undo, removedNote, namePlacesHeading, leftLine, rowAt, laneRow, cornerRow, alleyRow, openInMaps, chips, card, laneCoords, openForm, todoBox, seeAll, expectMarkedBox } from "./no-name-needed-shared";
 
 // "No name needed" on the to-do list's "Name places" rows and in a log's edit form:
@@ -542,14 +542,17 @@ test("the marked box goes when a name is given in its 'Type a name', before Save
 
 // photo-import.md, "No name needed": "it waits while the trip has work running, as the row's other
 // buttons do"; timeline.md, "To do": the box's actions wait as its candidates do. The work here is
-// a lookup's answer for the alley being saved, and held.
+// a lookup's answer for the alley being saved, and held. The answer is held until the form is
+// open, so the test's own steps set the order rather than a timer racing them.
 test("while the trip saves other work, the box's 'No name needed' waits, disabled, until it is saved", async ({ page }) => {
   await installSaveControl(page);
-  await poiFromStart(page, { byPoint: [{ at: alley, found: [] }], afterMs: 2500 });
+  await poiFromStart(page, { byPoint: [{ at: alley, found: [] }], held: true });
   await openTrip(page, shanghaiTrip({ places: { alley: { lookUp: true } } }));
-  await holdSaving(page);
   const box = todoBox(await openForm(page, "corner-1"));
   await expect(noNameNeeded(box)).toBeVisible();
+  await expect(noNameNeeded(box)).toBeEnabled();
+  await holdSaving(page);
+  await releasePoiAnswers(page);
 
   await expect.poll(() => page.evaluate(() => typeof (window as unknown as { releaseSaving?: unknown }).releaseSaving === "function")).toBe(true);
   await expect(noNameNeeded(box)).toBeDisabled();
@@ -562,11 +565,13 @@ test("while the trip saves other work, the box's 'No name needed' waits, disable
 
 test("while the trip saves other work, the box's 'Undo' waits, disabled, until it is saved", async ({ page }) => {
   await installSaveControl(page);
-  await poiFromStart(page, { byPoint: [{ at: alley, found: [] }], afterMs: 2500 });
+  await poiFromStart(page, { byPoint: [{ at: alley, found: [] }], held: true });
   await openTrip(page, shanghaiTrip({ places: { alley: { lookUp: true }, lane: { noNameNeeded: true } } }));
-  await holdSaving(page);
   const box = todoBox(await openForm(page, "lane-1"));
   await expectMarkedBox(box, 3);
+  await expect(undo(box)).toBeEnabled();
+  await holdSaving(page);
+  await releasePoiAnswers(page);
 
   await expect.poll(() => page.evaluate(() => typeof (window as unknown as { releaseSaving?: unknown }).releaseSaving === "function")).toBe(true);
   await expect(undo(box)).toBeDisabled();

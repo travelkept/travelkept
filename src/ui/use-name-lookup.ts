@@ -34,6 +34,8 @@ export interface LookupDeps {
   /** The trip has an import or other work running, which a lookup waits for. */
   working: boolean;
   track: Track;
+  /** Runs a write of the trip after any other of the app's own has finished. */
+  inTurn: <T>(write: () => Promise<T>) => Promise<T>;
   onError: (report: ErrorReport) => void;
 }
 
@@ -96,7 +98,7 @@ export function useNameLookup(deps: LookupDeps, contents: TripContents): { statu
     };
 
     /** Applies one ask's answers to the trip as it is now and saves them; returns how many places got a name. */
-    const apply = async (places: readonly Place[], answers: readonly PoiCandidate[][]): Promise<number> => {
+    const apply = (places: readonly Place[], answers: readonly PoiCandidate[][]): Promise<number> => d.current.inTurn(async () => {
       const current = latest();
       const before = current.file.contents;
       const next = applyLookups(before, new Map(places.map((p, i) => [p.id, answers[i] ?? []])));
@@ -108,7 +110,7 @@ export function useNameLookup(deps: LookupDeps, contents: TripContents): { statu
       d.current.latest.current = saved;
       d.current.setTrip(saved);
       return named;
-    };
+    });
 
     const attempt = async () => {
       // The places asked about in this run: a place owed since the run began (an Undo, a point saved

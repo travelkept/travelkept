@@ -1,6 +1,6 @@
 import { expect, test, type Locator } from "@playwright/test";
 import { expectButtonsOnOwnLine, onPhone, openTodo, shot, todoHeading } from "./edit-helpers";
-import { mapArea } from "./map-helpers";
+import { makeCurrent, mapArea, zoomInAt } from "./map-helpers";
 import { boxesNow } from "./layout-helpers";
 import { lane, corner, alley, openShanghai, tripNow, amapHref, stubMaps, followToNewTab, openInMaps, placeRows, laneRow, cornerRow, alleyRow, typeANameIn, candidateButtons, pinStarting, renameOnCard, expectAmapLink } from "./open-in-maps-shared";
 
@@ -148,4 +148,26 @@ test("on a desktop, each Name places row has its buttons on their own line, each
   for (const row of [laneRow(page), cornerRow(page), alleyRow(page)]) {
     await expectButtonsOnOwnLine(row, ["Open in maps", "Type a name"]);
   }
+});
+
+// The demo's place with no name, a back street in Nara, lies under Tōdai-ji's marker from the whole
+// trip, which is drawn above place pins (spec/features/map.md, "Groups on the map"): zoomed in
+// until its pin is its own to tap.
+test("the demo's pin card of its place with no name does not offer 'Open in maps'", async ({ page }) => {
+  await page.goto("/?demo");
+  await expect(page.locator("[data-log-id]").first()).toBeVisible();
+  const current = mapArea(page).locator('button[aria-current="location"]');
+  await expect(async () => {
+    await makeCurrent(page, "back-street");
+    await expect(current).toHaveAttribute("aria-label", /^34\.684, 135\.830/, { timeout: 1000 });
+  }).toPass();
+  const name = ((await current.getAttribute("aria-label")) ?? "").replace(/, \d+ visits$/, "");
+  const tappable = () => current.evaluate((el) => {
+    const b = el.getBoundingClientRect();
+    return document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2) === el;
+  });
+  await zoomInAt(page, name, tappable);
+  await current.click();
+  await expect(mapArea(page).getByText(name, { exact: true })).toBeVisible();
+  await expect(openInMaps(mapArea(page))).toHaveCount(0);
 });

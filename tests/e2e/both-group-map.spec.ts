@@ -176,8 +176,9 @@ test("zoomed out, a group shows as one rounded marker with its cover and a tag, 
   await shot(page, "group-map-zoomed-out.png");
 });
 
-// "The tag is drawn above place pins, so a pin beside the group never covers it, and a tap on the
-// tag goes to whatever is under it, so those pins stay tappable".
+// "The tag is drawn above place pins, so a pin beside the group never covers it. A tap on the tag
+// opens the group as the marker does, unless a place's pin lies under that very point: that pin
+// gets the tap, so those pins stay tappable".
 test("the tag is drawn over a pin beside the group, and a tap on it there still reaches the pin", async ({ page }) => {
   await openGroupTrip(page, beijingTrip([palaceGroup]));
   const marker = palaceMarker(page);
@@ -197,15 +198,8 @@ test("the tag is drawn over a pin beside the group, and a tap on it there still 
   const point = await overlap();
   if (!point) throw new Error("the pin and the tag never overlapped");
 
-  // A tap goes through the tag, so hit testing skips it: let it be hit for this one look, which
-  // then tells what is painted on top.
-  const onTop = await label.evaluate((el: HTMLElement, { x, y }) => {
-    const before = el.style.pointerEvents;
-    el.style.pointerEvents = "auto";
-    const hit = document.elementFromPoint(x, y);
-    el.style.pointerEvents = before;
-    return el.contains(hit);
-  }, point);
+  // What is painted on top at that point.
+  const onTop = await label.evaluate((el: HTMLElement, { x, y }) => el.contains(document.elementFromPoint(x, y)), point);
   expect(onTop, "the tag is drawn over the pin").toBe(true);
   await shot(page, "group-map-tag-over-pin.png");
 
@@ -263,11 +257,12 @@ test("zooming in shows the stops and zooming out again shows the group as one", 
 
 // ---- Selecting the group's marker
 
-// "Selecting a group's marker opens the group, as tapping its card does: its first stop becomes
-// current, unless one already is, the timeline scrolls to the group's card, and the map frames its
-// stops' places, clear of what overlaps the map, so its stops and its outline show ... The group's
-// card is scrolled to and stays collapsed ... It opens no pin card."
-test("selecting the group's marker opens the group, scrolls to its card and frames its stops", async ({ page }) => {
+// "Selecting a group's marker, or its tag, opens the group, as tapping its card does, and also
+// expands the group's card in the timeline, so its stops' cards show: its first stop becomes
+// current, unless one already is, the timeline scrolls to that stop's card, and the map frames its
+// stops' places, clear of what overlaps the map, so its stops and its outline show ... It opens no
+// pin card."
+test("selecting the group's marker opens the group, expands its card to its first stop and frames its stops", async ({ page }) => {
   await openGroupTrip(page, beijingTrip([palaceGroup]));
   await makeCurrent(page, "heaven");
   await expect(pin(page, "Temple of Heaven")).toHaveAttribute("aria-current", "location");
@@ -279,12 +274,12 @@ test("selecting the group's marker opens the group, scrolls to its card and fram
   await expect(palaceMarker(page)).toHaveCount(0);
   for (const p of stopPoints) await expect.poll(() => clearInMap(page, pinAt(page, p)), { message: "each stop is in view", timeout: 10_000 }).toBe(true);
   await expect(outlineName(page, "Forbidden City")).toBeVisible();
-  // Its first stop is current, without the group being expanded.
+  // Its card expands, its first stop current and that stop's card scrolled to.
   await expect(pinAt(page, ptA)).toHaveAttribute("aria-current", "location");
   await expect(palaceCard(page)).toHaveAttribute("aria-current", "true");
-  await expect(palaceCard(page)).toBeInViewport();
-  await expect(showStops(palaceCard(page))).toBeVisible();
-  await expect(logById(page, "a")).toBeHidden();
+  await expect(hideStops(palaceCard(page))).toBeVisible();
+  await expect(logById(page, "a")).toBeVisible();
+  await expect(logById(page, "a")).toBeInViewport();
   // No pin card.
   await expect(mapArea(page).getByText(/^Day \d+ · /)).toHaveCount(0);
   // "the frame goes no closer than street level".

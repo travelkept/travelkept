@@ -28,7 +28,8 @@ On a phone:
 - The map fills the upper part of the screen. The timeline is a row of cards along the bottom,
   scrolled sideways, oldest on the left.
 - Over the top of the map, the trip's name floats between a round back button on the left and a
-  round trip menu button on the right, with no bar behind it; the to-do count sits under the menu
+  round trip menu button on the right, with a round Share button beside it
+  ([sharing.md](sharing.md)), with no bar behind it; the to-do count sits under the menu
   button, except while photos import ("Adding to a trip"). The name and its dates sit on a light
   frosted backing the size of the text, as does each day's heading in the row of cards, so they
   stay readable over the map's own labels while the map still fills the screen. The map's
@@ -142,7 +143,9 @@ What is open over the trip page closes one layer at a time with the back button,
 the browser's alike ([platform.md](../platform.md), "The Android app"): a pin's card on the map
 first ([map.md](map.md), "Map and timeline together"), then a point being picked (as Escape stops it), then drawing around places ("Drawing around places"), then an assistant's sheet ([map.md](map.md), "Finding points with an
 assistant"; [photo-import.md](photo-import.md), "Naming places with an assistant") or a camera
-clock's dialog ([photo-import.md](photo-import.md), "Correcting a camera's clock"), then the photo
+clock's dialog ([photo-import.md](photo-import.md), "Correcting a camera's clock") or sharing as
+an image ([sharing.md](sharing.md), where step 2 goes back to step 1 before the dialog closes),
+then the photo
 viewer, then a delete's confirmation, then an open edit form (asking first when it has changes, "Editing a log"), a merge's
 confirmation or a group's dialog or its Rename ("Groups"), then a phone's sheet
 or choosing logs ("Choosing logs"; starting it closes the sheet), then the to-do list (or its step
@@ -792,7 +795,9 @@ which logs are its stops, is in [concepts.md](../concepts.md), "Group".
   mouse button, starts choosing logs with none ticked and expands the group, so its stops can be
   chosen; while choosing, the card has no checkbox and a tap on it expands the group. Choosing
   otherwise starts as it always does ("Choosing logs").
-- **Expanding.** The chevron is the only way to see the stops one by one. On a phone, where the
+- **Expanding.** The chevron shows the stops one by one, and so does opening the group from its
+  marker or tag on the map, which expands it ([map.md](map.md), "Selecting a group's marker"; the
+  user's decision, December 2026). On a phone, where the
   timeline is a row, it points right ("▸"): its stops slide out to the right of the card in the
   same row, in time order, as their own cards, with a thin line under them, and the chevron, now
   "◂", pulls them back. On a desktop it points down ("▾") on the card's title row, and up ("▴")
@@ -821,7 +826,9 @@ which logs are its stops, is in [concepts.md](../concepts.md), "Group".
   photos in its own order, shown as a log shows its photos (the one shown large with its stop's
   title, its own time and its position, "Hall of Supreme Harmony · 11:42 · 3 / 20", and the
   thumbnails under it). It has no edit control and no stops of its own to tap: the chevron is
-  for those. Opening it makes its first stop current, unless a stop of it already is, and the map
+  for those. Opened from its card it stays as it was; opened from its marker or tag on the map, its
+  card also expands, its current stop's card in view (the user's decision, December 2026). Opening
+  it makes its first stop current, unless a stop of it already is, and the map
   frames the places of its stops, clear of what overlaps the map, as opening a trip fits its
   places ([map.md](map.md), "Map and timeline together"); a group none of whose stops has a place
   moves the map no more than opening a log without a place does. The map keeps that frame, fitting it again when the map's space
@@ -975,6 +982,8 @@ does nothing of the app's own), so no merging, deleting or grouping logs, no cha
 list, where shown, only for reading. The demo trip is the same. A log still opens to be read on
 a phone, and on a desktop the cards and the photo viewer work as usual. Groups show as in the
 trip, and expanding and opening them work as usual.
+The Share button stays, since sharing a trip as an image saves nothing
+([sharing.md](sharing.md)).
 Everything else, including the map following the current log, the back button on the to-do list
 and a log shown from one of its rows ("Layout"), behaves the same.
 
