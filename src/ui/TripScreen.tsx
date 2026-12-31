@@ -1108,6 +1108,8 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
       case "todo":
       case "clock":
       case "assistant":
+      case "share":
+      case "share-layout":
         return pageLayers?.close(layer) ?? true;
       case "draw":
         lasso.stop();

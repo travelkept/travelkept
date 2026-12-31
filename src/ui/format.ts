@@ -105,13 +105,18 @@ const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
  * trip"), from the trip's name and its first day, the name alone when it has no logs.
  */
 export function exportFileName(tripName: string, firstDay: LocalDate | undefined): string {
+  return tripFileName(tripName, firstDay, "zip");
+}
+
+/** The name of a file made from a trip: its zip, or the image it is shared as. */
+export function tripFileName(tripName: string, firstDay: LocalDate | undefined, extension: "zip" | "jpg"): string {
   const full = firstDay === undefined ? tripName : `${tripName} ${firstDay}`;
   // Leading dots hide a file, and leading spaces are easily lost.
   const safe = full.replace(unsafeInFileName, "-").replace(/^[. ]+/, "");
   // Cut by characters as a person counts them, so an accented letter or an emoji is never split.
   const kept = Array.from(graphemes.segment(safe), (s) => s.segment).slice(0, 100);
   // A name that leaves nothing still needs a file name to save under.
-  return `${kept.join("") || "trip"}.zip`;
+  return `${kept.join("") || "trip"}.${extension}`;
 }
 
 const zoneOffsets = new Map<string, Intl.DateTimeFormat>();

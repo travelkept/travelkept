@@ -652,6 +652,8 @@ button.todo-photos { padding: 0; border: 0; background: none; cursor: pointer; }
      buttons by auto margins, so the map still fills the screen. */
   .trip-title { flex: 0 1 auto; min-width: 0; margin: 0 auto; padding: 4px 12px; text-align: center; border-radius: 14px; background: rgba(255, 255, 255, 0.86); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12); }
   .trip-title h1 { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  /* As much room left of the name as Share takes on its right, so the name stays in the middle. */
+  .trip-bar:has(.share-button) .back-button { margin-right: 52px; }
   .trip-bar .back-button, .trip-bar .trip-menu-button { width: 44px; height: 44px; border-radius: 22px; background: var(--surface); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18); }
   .trip-tools { top: 68px; }
   .map:not(.compact) .maplibregl-ctrl-bottom-right { right: auto; left: 0; }
@@ -970,4 +972,56 @@ textarea.find-box[readonly] { font-family: ui-monospace, monospace; background: 
   /* Under the day's heading, which stays in view, and under a group's line where there is one. */
   .strip.loop-pinned .log-card { scroll-margin-top: 48px; }
   .strip.loop-pinned .group-stops .log-card { scroll-margin-top: 80px; }
+}
+
+/* Sharing a trip as an image (spec/features/sharing.md). */
+.share-button { display: grid; place-items: center; flex: none; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 18px; background: transparent; cursor: pointer; }
+.share-button:hover { background: #f4f4f1; }
+.share-button svg { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* The list or the options scroll between the title and the buttons, which stay in place. */
+.summary.share-dialog { gap: 12px; height: 90%; overflow: hidden; }
+.share-dialog > h2, .share-dialog .summary-actions, .share-tools, .share-dialog > .share-note { flex: none; }
+.share-scroll { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+.share-tools { display: flex; align-items: center; gap: 16px; font-size: 14px; }
+.share-tools span { margin-right: auto; font-weight: 600; }
+.share-note { margin: 0; font-size: 13px; color: var(--muted); }
+.share-day { display: flex; flex-direction: column; gap: 8px; }
+.share-day h3 { margin: 4px 0 0; font-size: 14px; color: var(--muted); }
+.share-log { display: flex; flex-direction: column; gap: 8px; flex: none; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; }
+.share-log-row { display: flex; align-items: center; gap: 10px; min-height: 28px; cursor: pointer; }
+.share-log-title { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 600; font-size: 15px; }
+.share-log-time { font-size: 13px; color: var(--muted); }
+.share-dialog input[type="checkbox"], .share-dialog input[type="radio"] { width: 18px; height: 18px; margin: 0; accent-color: var(--current); }
+.share-photos { display: flex; flex-wrap: wrap; gap: 8px; }
+.share-photo { position: relative; width: 72px; height: 72px; overflow: hidden; border-radius: 8px; cursor: pointer; }
+.share-photo img { width: 100%; height: 100%; object-fit: cover; }
+.share-photo.loading { background: #e8e8e4; }
+.share-photo input { position: absolute; z-index: 1; top: 4px; left: 4px; }
+.share-photo.missing { display: grid; place-items: center; box-sizing: border-box; padding: 16px 2px 2px; background: #eeeeea; color: var(--muted); font-size: 10px; text-align: center; cursor: default; }
+.share-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
+.share-preview { flex: none; align-self: center; max-width: 100%; max-height: 36vh; border: 1px solid var(--line); border-radius: 8px; }
+.share-choices { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 16px; flex: none; margin: 0; padding: 0; border: 0; }
+.share-choices legend { margin-bottom: 4px; padding: 0; font-size: 13px; font-weight: 600; color: var(--muted); }
+.share-choice { display: flex; flex-direction: column; gap: 2px; }
+.share-choice label, .share-toggle { display: flex; align-items: center; gap: 6px; min-height: 32px; cursor: pointer; }
+.share-choice label:has(:disabled) { color: var(--muted); cursor: default; }
+.share-unfit { max-width: 140px; font-size: 12px; color: var(--muted); }
+.share-toggles { display: flex; flex-wrap: wrap; gap: 4px 16px; flex: none; }
+.share-caption { display: flex; flex-direction: column; gap: 4px; flex: none; font-size: 13px; font-weight: 600; color: var(--muted); }
+.share-caption input { min-height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; font: inherit; color: var(--ink); }
+.share-layout .summary-actions { flex-wrap: wrap; }
+.share-layout .summary-actions button { padding: 0 16px; }
+
+@media (max-width: 899px) {
+  .trip-bar .share-button { width: 44px; height: 44px; border-radius: 22px; background: var(--surface); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18); }
+}
+@media (min-width: 900px) {
+  /* At the screen's top right, over the map, where the header of the list beside it does not reach. */
+  .trip-bar .share-button { position: absolute; top: 16px; right: 16px; width: 44px; height: 44px; border-radius: 22px; background: var(--surface); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18); }
+  .trip:has(.share-button) .trip-tools { right: 68px; }
+  .summary.share-dialog { width: 560px; height: 90vh; }
+  .summary.share-dialog.share-layout { width: 880px; }
+  .share-layout .share-body { flex-direction: row; }
+  .share-layout .share-preview { max-width: 440px; max-height: 100%; }
+  .share-layout .share-scroll { padding-right: 4px; }
 }

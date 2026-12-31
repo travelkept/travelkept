@@ -23,6 +23,7 @@ import {
   type PhotoId,
   type PlaceToFind,
   type Place,
+  type PlaceCity,
   type PlaceId,
   type PlaceSource,
   type PoiCandidate,
@@ -98,6 +99,7 @@ export function writeTripFile({ contents, unknown }: TripFile): string {
       source: p.source,
       ...(p.lookUp === true && { lookUp: true }),
       ...(p.noNameNeeded === true && { noNameNeeded: true }),
+      ...(p.city && { city: { ...extra(`place:${p.id}.city`), name: p.city.name, lat: p.city.lat, lng: p.city.lng } }),
       // Unknown fields of a candidate are kept by its position; candidates are only ever dropped
       // all at once (when the place is named), never reordered, so a position keeps its meaning.
       ...(p.candidates && p.candidates.length > 0 && {
@@ -307,12 +309,13 @@ class Reader {
 
     const places = list(file.places, "places", (o, at): Place => {
       const placeId = id(o, at);
-      this.keep(`place:${placeId}`, o, ["id", "changedAt", "lat", "lng", "name", "providerId", "source", "candidates", "lookUp", "noNameNeeded"]);
+      this.keep(`place:${placeId}`, o, ["id", "changedAt", "lat", "lng", "name", "providerId", "source", "candidates", "lookUp", "noNameNeeded", "city"]);
       const name = text(o, "name", at);
       const providerId = text(o, "providerId", at);
       const candidates = this.candidates(o.candidates, `${at}.candidates`, `place:${placeId}`);
       const lookUp = setByUser(o, "lookUp", at);
       const noNameNeeded = setByUser(o, "noNameNeeded", at);
+      const city = this.city(o.city, `${at}.city`, `place:${placeId}.city`);
       return {
         id: placeId as PlaceId,
         tripId,
@@ -325,6 +328,7 @@ class Reader {
         ...(candidates.length > 0 && { candidates }),
         ...(lookUp && { lookUp }),
         ...(noNameNeeded && { noNameNeeded }),
+        ...(city && { city }),
       };
     });
     const placeIds = new Set<string>(places.map((p) => p.id));
@@ -467,6 +471,14 @@ class Reader {
       if (typeof distance !== "number" || !Number.isFinite(distance) || distance < 0) throw new Invalid(`${itemAt}.distanceMeters: expected a number of metres, 0 or more`);
       return { name: required(o, "name", itemAt), tag: required(o, "tag", itemAt), distanceMeters: distance, providerId: required(o, "providerId", itemAt) };
     });
+  }
+
+  /** The city looked up for a place, with the point it was looked up for, which may no longer be the place's. */
+  private city(v: unknown, at: string, key: string): PlaceCity | undefined {
+    if (v === undefined) return undefined;
+    const o = object(v, at);
+    this.keep(key, o, ["name", "lat", "lng"]);
+    return { name: required(o, "name", at), lat: number(o, "lat", at, 90), lng: number(o, "lng", at, 180) };
   }
 
   /** Keeps a value this app does not know, to write back as it was. */

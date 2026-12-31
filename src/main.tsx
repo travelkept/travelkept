@@ -6,9 +6,9 @@ import type { GroupId, LogId, NameLanguage, PlaceId, TripId } from "./domain";
 import {
   appAuthorize, appSignOut, browserUpdates, canDrawMap, canWorkInBackground, deviceStorageTop, deviceZone, howToSignIn, isOnline, keepStorage, noUpdates, onOnline, photoLocations, readyUpdates, saveDownload, watchInstallOffers,
 } from "./platform";
-import { appSignIn, fakePlaceSearch, fakePointsOfInterest, fakeRemoteTrips, fakeReverseGeocoder, fakeSignIn, firstThenFallback, googleDrive, googleSignIn, openFreeMap, overpass, photon, photonPointsOfInterest, photonReverse, photoWorkers, plainMap, rankedSearch, zoneAt, type RemoteTrips, type SignIn } from "./providers";
+import { appSignIn, fakeCityLookup, photonCity, photonPacer, fakePlaceSearch, fakePointsOfInterest, fakeRemoteTrips, fakeReverseGeocoder, fakeSignIn, firstThenFallback, googleDrive, googleSignIn, openFreeMap, overpass, photon, photonPointsOfInterest, photonReverse, photoWorkers, plainMap, rankedSearch, zoneAt, type RemoteTrips, type SignIn } from "./providers";
 import { addRemoval, isUploaded, readSyncState, saveSyncState, TripStore, deviceFolder } from "./storage";
-import { App, errorReport, type MapSetup, type Start } from "./ui";
+import { App, errorReport, type MapSetup, type ShareSetup, type Start } from "./ui";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("index.html has no #root element");
@@ -62,10 +62,21 @@ const searchService = e2e ? fakePlaceSearch([], E2E_TIMEOUT_MS) : photon();
 // What the user is shown: the other Chinese script searched too, and results near the bias first.
 const placeSearch = rankedSearch(searchService);
 const reverseGeocoder = e2e ? fakeReverseGeocoder(undefined, E2E_TIMEOUT_MS) : photonReverse();
+// Photon's one-point requests, for points of interest and for cities, keep one pace between them.
+const photonPace = photonPacer();
 // Points of interest, which name the places an import makes, come from Photon first and from
 // Overpass only when Photon fails or is busy, and in e2e mode from a fake.
-const pointsOfInterest = e2e ? fakePointsOfInterest(E2E_TIMEOUT_MS, E2E_TIMEOUT_MS) : firstThenFallback(photonPointsOfInterest(), overpass());
-if (e2e) Object.assign(window, { placeSearch: searchService, reverseGeocoder, pointsOfInterest });
+const pointsOfInterest = e2e ? fakePointsOfInterest(E2E_TIMEOUT_MS, E2E_TIMEOUT_MS) : firstThenFallback(photonPointsOfInterest(undefined, undefined, photonPace), overpass());
+// The city of each place, for the image a trip is shared as (spec/features/sharing.md).
+const cityLookup = e2e ? fakeCityLookup(undefined, E2E_TIMEOUT_MS) : photonCity(undefined, undefined, photonPace);
+if (e2e) Object.assign(window, { placeSearch: searchService, reverseGeocoder, pointsOfInterest, cityLookup });
+const share: ShareSetup = {
+  cityLookup,
+  names,
+  saveDownload,
+  // The end-to-end tests read what the preview shows.
+  ...(e2e && { onPreview: (model) => { Object.assign(window, { shareModel: model }); } }),
+};
 
 // Google sign-in (spec/features/sync.md, "Signing in"), where the platform and this copy's client
 // allow it. The Android app signs in through its bridge, with a client of its own, in development
@@ -154,7 +165,7 @@ async function load(): Promise<Start> {
 function render(start: Start) {
   createRoot(container).render(
     <StrictMode>
-      <App start={start} updates={updates} map={map} />
+      <App start={start} updates={updates} map={map} share={share} />
     </StrictMode>,
   );
 }

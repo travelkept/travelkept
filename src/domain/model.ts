@@ -96,6 +96,18 @@ export interface Place {
    * the place is named or its name is cleared.
    */
   noNameNeeded?: true;
+  /**
+   * The city the app looked up for the image a trip is shared as (spec/features/sharing.md). Like
+   * the offered names it is filled in by the app, so it is no edit. Kept with the point it was looked
+   * up for, so that moving the place makes it stale (`validCity`).
+   */
+  city?: PlaceCity;
+}
+
+export interface PlaceCity {
+  name: string;
+  lat: number;
+  lng: number;
 }
 
 /** A named point of interest near a place, as a provider found it. */
