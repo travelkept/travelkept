@@ -899,12 +899,24 @@ textarea.find-box[readonly] { font-family: ui-monospace, monospace; background: 
   .trip.cards-medium { --card-w: 147px; --card-h: 140px; }
   .trip.cards-small { --card-w: 110px; --card-h: 105px; }
   .card { flex-basis: var(--card-w); height: var(--card-h); }
+
+  /* The current card is lifted (spec/features/timeline.md, "Layout", "On a phone"). The row clips
+     what leaves it, so it has room below the cards for the larger card and its shadow, taken from
+     its distance to the screen's bottom so the cards stay where they were; above them the day's
+     heading is room enough. */
+  .trip { --lift-room: 10px; }
+  .strip { bottom: calc(16px - var(--lift-room)); padding-bottom: var(--lift-room); }
+  @media (prefers-reduced-motion: no-preference) {
+    .card, .group-card { transition: transform 0.15s, box-shadow 0.15s; }
+    /* Above its neighbours, which would otherwise cover its shadow. */
+    .strip .lifted { z-index: 1; transform: scale(1.025); box-shadow: 0 2px 5px rgba(0, 0, 0, 0.35); }
+  }
   /* A smaller card at an end of the row would stop well short of its middle, with its neighbour
      nearer to it, and could never be the current one by scrolling; so the ends are padded until the
      first and last cards reach the middle (spec/features/timeline.md, "Following the map" and
      "Card size"). The 11px is a day's line and space before its cards. Large is as it was. */
   .trip:is(.cards-medium, .cards-small) { --row-pad: calc(50vw - var(--card-w) / 2 - 11px); }
-  .trip:is(.cards-medium, .cards-small) .strip { padding: 0 var(--row-pad); }
+  .trip:is(.cards-medium, .cards-small) .strip { padding: 0 var(--row-pad) var(--lift-room); }
   /* A sticky heading rests inside the row's padding, so it is told to go back out to where it
      rests in a row of Large cards: the row's left edge. */
   .trip:is(.cards-medium, .cards-small) .strip .day-head { left: calc(16px - var(--row-pad)); }
@@ -946,6 +958,8 @@ textarea.find-box[readonly] { font-family: ui-monospace, monospace; background: 
   /* A narrow card would clip the group's menu, so it floats just above the row instead, over the
      notes that float there too. */
   .trip:is(.cards-medium, .cards-small) .group-card .add-menu.group-menu-items { position: fixed; z-index: 7; left: 50%; right: auto; bottom: calc(var(--strip-height, 240px) + 28px); transform: translateX(-50%); }
+  /* A transformed card would hold that menu to itself and clip it, so it is not lifted meanwhile. */
+  .trip:is(.cards-medium, .cards-small) .strip .group-card.lifted:has(.group-menu-items) { z-index: auto; transform: none; box-shadow: none; transition: none; }
 }
 
 /* Drawing around places (spec/features/timeline.md, "Drawing around places"). */

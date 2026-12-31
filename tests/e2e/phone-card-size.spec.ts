@@ -65,12 +65,15 @@ async function expectMarked(page: Page, size: Size): Promise<void> {
   await closeMenu(page);
 }
 
-/** The card measures the size, border included, within 3 px. */
+/**
+ * The card measures the size, border included, within 3 px: its own size in the layout, since the
+ * current card is drawn a little larger ("The current card is lifted", both-card-lift.spec.ts).
+ */
 async function expectSize(card: Locator, size: Size, what = "the card"): Promise<void> {
   const want = sizes[size];
   await expect
     .poll(async () => {
-      const b = await box(card);
+      const b = await card.evaluate((el: HTMLElement) => ({ width: el.offsetWidth, height: el.offsetHeight }));
       return Math.abs(b.width - want.width) <= 3 && Math.abs(b.height - want.height) <= 3 ? "fits" : `${b.width.toFixed(0)} × ${b.height.toFixed(0)}`;
     }, { message: `${what} is ${size}, ${String(want.width)} × ${String(want.height)}` })
     .toBe("fits");
@@ -208,7 +211,9 @@ test("the row is lower at a smaller size, and the + and the attribution stay jus
     for (const [what, el] of [["the +", addControl(page)], ["the attribution", page.getByLabel("Toggle attribution")]] as const) {
       const b = await box(el);
       const gap = strip.y - (b.y + b.height);
-      expect(gap, `${what} just above the cards at ${size}`).toBeLessThan(40);
+      // Within the +'s 12px of the cards' top: the room the row leaves below its cards for the
+      // lifted one ("The current card is lifted") must not raise what floats above them.
+      expect(gap, `${what} just above the cards at ${size}`).toBeLessThanOrEqual(14);
       expect(gap, `${what} not under the cards at ${size}`).toBeGreaterThanOrEqual(0);
     }
   }
