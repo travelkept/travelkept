@@ -75,6 +75,10 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 .group-pin { display: block; width: 44px; height: 44px; padding: 0; border: 3px solid #fff; border-radius: 12px; background: #fff center / cover; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3); cursor: pointer; pointer-events: auto; transition: box-shadow 0.2s; }
 .group-pin.current { border-width: 5px; }
 .group-pin.arrived { animation: pin-pulse 0.6s ease-out 1; }
+/* The group's marker is drawn above every place's pin, the current one too, so a pin lying on it
+   never takes a tap meant for the group (the user's decision, December 2026); below the preview and
+   the card. */
+.maplibregl-marker.marker.group-marker { z-index: 2; }
 /* Its name and count, a marker of its own under it: above every pin, so a pin beside the group never
    covers it, and below the preview and the card. A tap goes through it, so that pin stays tappable. */
 .maplibregl-marker.group-tag-marker { z-index: 2; pointer-events: none; }
@@ -599,9 +603,9 @@ button.todo-photos { padding: 0; border: 0; background: none; cursor: pointer; }
    round photo pin so it is not taken for one, and above every pin so none hides it. The white dot
    is drawn by the pin itself, so the pin is what a tap at its middle reaches. */
 .preview-mark { display: block; width: 30px; height: 30px; box-sizing: border-box; margin-bottom: 6px; border: 3px solid #fff; border-radius: 50% 50% 50% 0; background: radial-gradient(circle, #fff 0 4px, #dc2626 5px); transform: rotate(-45deg); box-shadow: -2px 2px 6px rgba(0, 0, 0, 0.35); }
-.marker.preview { z-index: 2; }
+.marker.preview { z-index: 3; }
 /* A pin's card is a marker of its own, the size of a pin so the card's offsets hold, above every other marker. */
-.marker.card-marker { z-index: 3; width: 36px; height: 36px; }
+.marker.card-marker { z-index: 4; width: 36px; height: 36px; }
 .map > .preview-mark { position: absolute; z-index: 2; margin: 0; transform: translate(-50%, calc(-100% - 6px)) rotate(-45deg); }
 /* The sheet holds the bottom, with its buttons, so the notices move to the top. */
 @media (max-width: 899px) {

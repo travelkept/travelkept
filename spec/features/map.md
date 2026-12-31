@@ -448,6 +448,9 @@ prototype).
   "故宫博物院 · 12", counted as its card counts them, stops without a place included. The tag is drawn above place pins, so a pin
   beside the group never covers it, and a tap on the tag goes to whatever is under it, so those
   pins stay tappable; the marker itself is tapped as before (the user's decision, December 2026).
+  The marker is drawn above place pins, the current one too, so a pin lying on it never takes a
+  tap meant for the group; a place under it is reached by zooming in or from its card (the user's
+  decision, December 2026).
   Its middle is
   the middle of the box around the places it stands for, taken across the date line as the map
   fits places ("Map and timeline together"). It is told apart from a place's visit count, a small round badge on a round pin, by its
