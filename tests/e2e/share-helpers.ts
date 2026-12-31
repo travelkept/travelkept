@@ -260,7 +260,17 @@ export const pngStart = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 export const storedTripJson = (page: Page, id = "taiwan"): Promise<{ places: Record<string, unknown>[] }> =>
   page.evaluate(async (id) => {
     const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle(id);
-    return JSON.parse(await (await (await dir.getFileHandle("trip.json")).getFile()).text()) as { places: Record<string, unknown>[] };
+    // A save swaps a new file in when it closes, and a read that began before the swap then fails
+    // with NotFoundError or NotReadableError, so it reads again, as import-helpers.ts does.
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return JSON.parse(await (await (await dir.getFileHandle("trip.json")).getFile()).text()) as { places: Record<string, unknown>[] };
+      } catch (e) {
+        const busy = e instanceof DOMException && (e.name === "NotFoundError" || e.name === "NotReadableError");
+        if (!busy || attempt >= 20) throw e;
+        await new Promise((go) => setTimeout(go, 25));
+      }
+    }
   }, id);
 
 /** The names at the top of the browser's file storage. */
