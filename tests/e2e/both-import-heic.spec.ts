@@ -78,7 +78,9 @@ test("imports an iPhone HEIC: placed at its spot and time, on the timeline, and 
   await expect(card).toContainText("12:00");
   await expect(card).toContainText(unnamedA);
   await expect(card.locator(".photo-count")).toHaveText("1 photo");
-  await expect(page.locator(".trip-bar span")).toHaveText(/^Thu 1 Oct · 1 log$/);
+  // Without the weekday on a phone, where the header has little room (timeline.md).
+  const phone = test.info().project.name === "phone";
+  await expect(page.locator(".trip-title > span")).toHaveText(phone ? /^1 Oct · 1 log$/ : /^Thu 1 Oct · 1 log$/, { useInnerText: true });
   await expect.poll(async () => (await shownImage(card)) !== "", { message: "the card shows the photo" }).toBe(true);
   await shot(page, "heic-timeline.png");
 

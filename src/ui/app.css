@@ -28,6 +28,8 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 .trip-bar { position: absolute; z-index: 2; top: 12px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 16px; border-radius: 16px; background: rgba(255, 255, 255, 0.92); white-space: nowrap; }
 .trip-bar h1 { font-size: 17px; }
 .trip-bar span { font-size: 12px; color: var(--muted); }
+.trip-title .span-short { display: none; }
+.trip-title .span-long, .trip-title .span-short { font-size: inherit; }
 /* The trip menu sits beside the title and holds what acts on the whole trip, such as exporting it. */
 .trip-title { display: flex; flex-direction: column; align-items: center; }
 .trip-menu { position: relative; }
@@ -645,7 +647,9 @@ button.todo-photos { padding: 0; border: 0; background: none; cursor: pointer; }
   /* The name and dates sit on a faint frosted pill the size of the text, centred between the
      buttons by auto margins, so the map still fills the screen. */
   .trip-title { flex: 0 1 auto; min-width: 0; margin: 0 auto; padding: 4px 12px; text-align: center; border-radius: 14px; background: rgba(255, 255, 255, 0.86); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12); }
-  .trip-title h1 { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .trip-title h1, .trip-title > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .trip-title .span-long { display: none; }
+  .trip-title .span-short { display: inline; }
   /* As much room left of the name as Share takes on its right, so the name stays in the middle. */
   .trip-bar:has(.share-button) .back-button { margin-right: 52px; }
   .trip-bar .back-button, .trip-bar .trip-menu-button { width: 44px; height: 44px; border-radius: 22px; background: var(--surface); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18); }

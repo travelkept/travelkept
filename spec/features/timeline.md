@@ -32,9 +32,11 @@ On a phone:
   ([sharing.md](sharing.md)), with no bar behind it; the to-do count sits under the menu
   button, except while photos import ("Adding to a trip"). The name and its dates sit on a light
   frosted backing the size of the text, as does each day's heading in the row of cards, so they
-  stay readable over the map's own labels while the map still fills the screen. The map's
-  attribution, folded to a faint button from the start, sits at the map's bottom
-  left, just above the cards ([map.md](map.md), "Map provider").
+  stay readable over the map's own labels while the map still fills the screen. On a phone the
+  dates are given without weekdays ("22 – 23 Oct · 6 logs"); the name, and then the line under it,
+  end in "…" where they do not fit, so both stay inside the backing and clear of the buttons.
+  The map's attribution, folded to a faint button from the start, sits at the map's bottom left,
+  just above the cards ([map.md](map.md), "Map provider").
 - Each log is a card: its cover photo fills the card, with the title, time (from the log's time to
   its last photo, or a time the user set alone, as "Logs in the timeline" says; an end on a later date is marked
   "+1", "+2", and the log stays in the day of its own time), date shift and photo count over it. A log without photos is a plain card with the same text.

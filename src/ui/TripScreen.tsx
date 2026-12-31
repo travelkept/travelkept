@@ -20,7 +20,7 @@ import { deleteQuestion } from "./delete-words";
 import { longPress } from "./long-press";
 import { apartWords, mergeReason, namesGoWords, timeChoiceWords } from "./merge-words";
 import { Menu, menuIsOpen } from "./Menu";
-import { coordinatesText, dayColor, formatDate, formatSpan, formatTime, plural } from "./format";
+import { coordinatesText, dayColor, formatDate, formatShortSpan, formatSpan, formatTime, plural } from "./format";
 import { cardTimes, ChoiceBox, coverOf, dayAndDate, EstimateRing, EstimateTag, estimatedCount, logTitle, markedDate, Marks, NoPoint, photoPosition, placeName, SetByYou, ShiftMark, thumbLabel, titleOf, type Card, type Choice } from "./log-parts";
 import type { LatLng, MapPin, Picked, Preview } from "./map-parts";
 import { PhotoViewer, type PhotoRun } from "./PhotoViewer";
@@ -1401,7 +1401,13 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
         <div className="trip-title">
           <h1>{trip.name}</h1>
           <span>
-            {days.length > 0 ? formatSpan(days[0]?.date ?? "", days.at(-1)?.date ?? "") : "No logs yet"}
+            {/* Without weekdays on a phone, where the header has little room (timeline.md). */}
+            {days.length > 0 ? (
+              <>
+                <span className="span-long">{formatSpan(days[0]?.date ?? "", days.at(-1)?.date ?? "")}</span>
+                <span className="span-short">{formatShortSpan(days[0]?.date ?? "", days.at(-1)?.date ?? "")}</span>
+              </>
+            ) : "No logs yet"}
             {` · ${String(trip.logs.length)} ${plural(trip.logs.length, "log", "logs")}`}
           </span>
         </div>
