@@ -6,6 +6,8 @@ import {
 } from "./recently-deleted-shared";
 import { openEdit } from "./edit-helpers";
 import { openRename } from "./rename-trip-shared";
+import { chooseCoverFor, group as coverGroup, coverLabel, coverStoredTrip, coverTrip, expectScene, groupCoverLabel, groupMarker, hall, openLogViewer, palaceCard } from "./cover-shared";
+import { palaceGroup, showStops } from "./group-helpers";
 import { ana, answerNext, answerUpload, dot, guardGoogle, openPanel, panel, signOutButton, syncNowButton } from "./sign-in-shared";
 import {
   attachDrive, binFromRow, bo, closePanel, driveForGoodWords, driveMoveWords, drivePhotos, driveTrip, expectInDrive, expectNotInDrive, expectSynced, holdAtUpload, manyPhotos,
@@ -928,3 +930,35 @@ test("sends only the photos Drive lacks when Sync now follows a reload partway t
   expect(drivePhotos(shared, "hokkaido")).toHaveLength(12);
 });
 
+
+// spec/features/sync.md, "Conflicts": "choosing a log's cover, or going back to its automatic one,
+// changes the log, and doing so for a group changes the group" (spec/features/timeline.md, "A log's
+// own cover", "A group's own cover").
+test("brings a log's and a group's cover chosen on one device to the other at its next sync", async ({ page, browser }) => {
+  const shared = sharedDrive();
+  await attachDrive(page.context(), shared);
+  await seed(page, { "beijing-groups": coverStoredTrip(coverTrip([palaceGroup])) });
+  await signInAndUpload(page, ana);
+  await closePanel(page);
+  const b = await secondDevice(browser, shared);
+  await b.goto("/");
+  await answerNext(b, { kind: "granted", email: ana });
+  await b.getByRole("link", { name: "Sign in with Google" }).or(b.getByRole("button", { name: "Sign in with Google" })).click();
+  await expect(row(b, "Beijing walk")).toBeVisible({ timeout: SYNC_MS });
+
+  await openFromList(page, "Beijing walk");
+  await showStops(palaceCard(page)).click();
+  await openLogViewer(page, "hall", hall, 3);
+  await chooseCoverFor(page, hall);
+  await expect(coverLabel(page)).toBeVisible();
+  await chooseCoverFor(page, coverGroup);
+  await expect(groupCoverLabel(page)).toBeVisible();
+
+  type Covered = { logs: { id: string; cover?: string }[]; groups?: { id: string; cover?: string }[] };
+  const covers = (trip: Covered) => [trip.logs.find((l) => l.id === "hall")?.cover, trip.groups?.find((g) => g.id === palaceGroup.id)?.cover];
+  await expect.poll(async () => covers(((await driveTrip(shared, "beijing-groups")) ?? { logs: [] }) as unknown as Covered), { timeout: SYNC_MS }).toEqual(["h3", "h3"]);
+  await untilSynced(b, async () => covers((await storedJson(b, "beijing-groups")) as unknown as Covered)).toEqual(["h3", "h3"]);
+  await openFromList(b, "Beijing walk");
+  await expectScene(groupMarker(b), "hill");
+  await b.context().close();
+});

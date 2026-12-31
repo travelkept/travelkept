@@ -169,8 +169,8 @@ Two devices can edit the same trip while apart. The rule is **last edit wins, pe
 - Deletions win over edits made before the deletion and lose to edits made after it; at the same
   time, the delete wins.
 - A group ([concepts.md](../concepts.md), "Group") is an item like a log, with its own change
-  time: its name and its recorded stops change when the user changes the group or a recorded stop
-  leaves ([timeline.md](timeline.md), "When stops change"), and ungrouping deletes it.
+  time: its name, its recorded stops and its chosen cover change when the user changes the group
+  or a recorded stop leaves ([timeline.md](timeline.md), "When stops change"), and ungrouping deletes it.
   A log joining a group's span changes neither the log nor the group, so an import on one device
   that only adds logs never overrides a rename on another, and dropping a group whose recorded stops are gone
   ([trip-format.md](../trip-format.md), "trip.json") is not an edit either. Groups that two devices made over the same logs are kept
@@ -183,7 +183,11 @@ Two devices can edit the same trip while apart. The rule is **last edit wins, pe
 Edits change only the items they are about: renaming a place changes the place, not the logs at
 it; moving photos changes those photos and the logs they leave and join, and an import that adds
 photos to a log changes that log, so photos just imported are never lost to a delete made before
-the import; the to-do list's gap changes the trip. What the app fills in by itself, a place's offered names and the lookup it
+the import; choosing a log's cover, or going back to its automatic one, changes the log, and
+doing so for a group changes the group (the user's decision, December 2026;
+[timeline.md](timeline.md), "A log's own cover", "A group's own cover"); the to-do list's gap
+changes the trip. A cover dropped because its photo is no longer in its log or group is not an
+edit ([trip-format.md](../trip-format.md), "trip.json"). What the app fills in by itself, a place's offered names and the lookup it
 owes, is not an edit, and neither is a place's city ([sharing.md](sharing.md), "Cities"). The
 whole-item rule decides which copy of the place is kept, its city with it, and a city lost that way
 is looked up again. Between two copies that differ in nothing else, the one with a city is kept.
@@ -195,6 +199,10 @@ A merge then keeps the trip whole, which is not an edit either:
   into another and edited later on another device comes back without its photos.
 - A photo on a camera's clock takes that camera's correction: one corrected or imported on a
   device that had not seen the latest moves by the difference, before logs follow their photos.
+- When the two copies hold the same photo twice (the same content, imported on both devices,
+  [photo-import.md](photo-import.md), "Duplicates") and one copy is kept, a log's or a group's
+  chosen cover naming the copy dropped names the kept copy instead, when the kept copy is in that
+  log, or in that group's stops. Otherwise the cover is dropped and the automatic one shows.
 - A log whose time the user did not set takes the time its photos give it, and is on the to-do
   list for "time may be wrong" exactly when that time comes from a file
   ([timeline.md](timeline.md), "Editing a log").

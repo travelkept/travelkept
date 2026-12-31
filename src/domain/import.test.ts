@@ -616,6 +616,23 @@ describe("importPhotos", () => {
       expect(after.logs.find((l) => l.id === "ferry")).toEqual(trip.logs[0]);
     });
 
+    // "Logs the user has dealt with ..., or chosen a cover for (the user's decision, December
+    // 2026), are never taken photos from" (spec/concepts.md, "Invariants").
+    it("never take photos from a log with a chosen cover, even one still on the to-do list", () => {
+      const trip = tripWith(existing("ferry", 10, 20, { cover: "photo-ferry" as PhotoId, todo: ["no-place"] }, "unplaced"));
+      const after = imported(trip, [photo("a", { capturedAt: at(10) }), photo("c", { capturedAt: at(10, 40) })]);
+      expect(logOf(after, "existing-ferry")).toMatchObject({ id: "ferry", cover: "photo-ferry" });
+      expect(photosIn(after, "ferry" as LogId)).toEqual(["existing-ferry"]);
+      expect(photoOf(after, "existing-ferry").estimated).toBeUndefined();
+    });
+
+    it("never regroup a row with no place and a chosen cover into a new photo's row", () => {
+      const trip = tripWith(existing("ferry", 15, 2, { cover: "photo-ferry" as PhotoId, todo: ["no-place"] }, "unplaced"));
+      const after = imported(trip, [photo("u1", { capturedAt: at(15), coords: absent }), photo("u2", { capturedAt: at(15, 4), coords: absent })]);
+      expect(photosIn(after, "ferry" as LogId)).toEqual(["existing-ferry"]);
+      expect(after.logs.find((l) => l.id === "ferry")).toEqual(trip.logs[0]);
+    });
+
     it("leave a log alone when it is on the list only for a reason other than no place", () => {
       const trip = tripWith(existing("newer", 10, 20, { todo: ["other"] }, "unplaced"));
       const after = imported(trip, [photo("a", { capturedAt: at(10) }), photo("c", { capturedAt: at(10, 40) })]);

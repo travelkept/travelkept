@@ -203,7 +203,7 @@ point with an address is the fallback, not the goal.
     later imports never undo ("Later imports fill in, never undo").
   - A log the user wrote (with a place and no photos), or whose time the user set, never takes a
     visit this way. Any other log can, including one the user placed, confirmed, wrote a
-    description or a title on, or moved photos into or out of: the visit's photos join it and change nothing
+    description or a title on, chose a cover for, or moved photos into or out of: the visit's photos join it and change nothing
     the user wrote.
   - Adding photos never changes what the user wrote on a log or the place it is at. A log's time
     follows its earliest photo; a time the user set is kept instead ([timeline.md](timeline.md),
@@ -275,7 +275,8 @@ point with an address is the fallback, not the goal.
   undoes an earlier decision: what an earlier import placed, estimated or kept apart stays as it
   was, even where importing everything at once would have decided differently. Logs the user has
   dealt with (placed, confirmed, edited, split or moved photos in or out of), or written a
-  description or a title on, are never taken photos from. Correcting a camera's clock is the one thing that
+  description or a title on, or chosen a cover for (the user's decision, December 2026;
+  [timeline.md](timeline.md), "A log's own cover"), are never taken photos from. Correcting a camera's clock is the one thing that
   places again photos an import estimated, since their estimate rested on a wrong time
   ("Correcting a camera's clock")
   ([concepts.md](../concepts.md), "Invariants").
@@ -394,11 +395,15 @@ Import ends by saying what happened, not with a silent result.
 - **Marks in the timeline.** A log holding estimated photos shows how many on its card ("1 of 4
   estimated"); opened, its estimated photos are marked on their thumbnails, and the one shown
   carries a small "Estimated" tag that explains, when tapped, why it was placed there. The card's
-  cover, which is also what the place's map pin shows, is the log's earliest photo placed from its
-  own coordinates, or its earliest photo when it has none. Only photos whose copy loaded count
+  cover, which is also what the place's map pin shows, is the photo the user chose as the log's
+  cover while it is in the log (the user's decision, December 2026; [timeline.md](timeline.md),
+  "A log's own cover"), otherwise the log's earliest photo placed from its own coordinates, or its
+  earliest photo when it has none. Only photos whose copy loaded count
   while any did, since a cover is there to be seen, and a photo still loading counts as loaded, so
   the cover does not change while a trip's photos fill in ([timeline.md](timeline.md), "Photos at
-  both sizes"); a cover whose copy then fails to load gives way to the next. The marks of a log's estimated photos
+  both sizes"); a cover whose copy then fails to load gives way to the next. A chosen cover
+  still loading keeps its place too. One whose copy fails to load gives way to the earliest photo
+  as above and stays chosen: showing that photo writes nothing to the trip. The marks of a log's estimated photos
   clear when the user confirms or changes its place, or moves the photo to another log
   ("Dealing with the to-do list"; [timeline.md](timeline.md), "Editing a log"). Map pins carry no estimate mark: a pin is a
   place, and a log's mark is on its card (a log placed from location history too,
@@ -425,7 +430,7 @@ offered everywhere.
   chooses; the choice is the trip's, kept in it, and used by later imports too. A gap a newer app
   wrote that is none of the three shows as one more option, chosen, until the user picks another.
   Changing it regroups the rows at once, the same way an import chains them again, but only rows
-  nobody has dealt with: a row the user placed, edited or split stays as it is, since a later
+  nobody has dealt with: a row the user placed, edited, split or chose a cover for stays as it is, since a later
   choice never undoes an earlier decision ([concepts.md](../concepts.md), "Invariants").
   Regrouping only chains again; it estimates nothing. Each row has "Give it a place", which offers
   the trip's places that have a log, nearest in time first, and "Pick a point on the map", picked as
