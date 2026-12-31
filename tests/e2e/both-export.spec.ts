@@ -134,7 +134,8 @@ test.describe("on a device in another zone than the trip", () => {
       await stream.close();
     }, JSON.stringify(late));
     await page.goto("/?trip=kyoto");
-    await expect(page.getByText(/Fri 23 Oct/).first()).toBeVisible();
+    // The first shown: a phone header gives the date without its weekday, in a span kept hidden.
+    await expect(page.getByText(/Fri 23 Oct/).filter({ visible: true }).first()).toBeVisible();
 
     expect((await exportTrip(page)).name).toBe("Kyoto weekend 2026-10-23.zip");
   });
