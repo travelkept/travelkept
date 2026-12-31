@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { boxesNow } from "./layout-helpers";
 import { onPhone } from "./edit-helpers";
 import { anyViewer, closeViewer, groupCard, largePhoto, openGroup } from "./group-helpers";
@@ -16,6 +16,9 @@ import {
 test.use({ timezoneId: "Asia/Shanghai" });
 
 const shot = (page: Page, name: string) => page.screenshot({ path: test.info().outputPath(name), animations: "disabled" });
+/** Waits until every picture in `where` has loaded, so a screenshot shows none blank. */
+const photosLoaded = (where: Locator) =>
+  expect.poll(() => where.locator("img").evaluateAll((imgs) => imgs.every((i) => i instanceof HTMLImageElement && i.complete && i.naturalWidth > 0))).toBe(true);
 
 // "On the photo that is the cover by the rule it is a plain "Cover" label, with no button ... On a
 // photo that is not the log's cover it is a "Set as cover" button"; "Layout": the head shows "the
@@ -49,6 +52,7 @@ test("setting a photo as the cover shows it on the place's pin at once, then on 
   await expectScene(card(page, "hall"), "sea");
   await expectScene(hallPin(page), "sea");
   await card(page, "hall").evaluate((el) => { el.scrollIntoView({ block: "center", inline: "center" }); });
+  await photosLoaded(card(page, "hall"));
   await shot(page, "log-cover-card-before.png");
 
   await openLogViewer(page, "hall", hall, 3);
@@ -70,6 +74,10 @@ test("setting a photo as the cover shows it on the place's pin at once, then on 
   await page.reload();
   await expectScene(card(page, "hall"), "hill");
   await expectScene(hallPin(page), "hill");
+  // After the reload, nothing left over from the viewer: the card opens on its cover.
+  await card(page, "hall").evaluate((el) => { el.scrollIntoView({ block: "center", inline: "center" }); });
+  await photosLoaded(card(page, "hall"));
+  await shot(page, "log-cover-card-reloaded.png");
   // The rule's photo is now one like any other: it can be set as the cover.
   await openLogViewer(page, "hall", hall, 1);
   await expect(setAsCover(page)).toBeVisible();
