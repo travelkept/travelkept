@@ -953,7 +953,7 @@ A group's cover (the user's decision, December 2026) is the photo the user chose
 own cover"), while that photo is in one of the group's stops; otherwise it is its first stop's
 cover, chosen or by the rule. It shows as the group's marker on the map ([map.md](map.md), "Groups
 on the map"), as the first photo of its card, the one an open group starts on, and in sharing as
-an image when every ticked photo is in its stops ([sharing.md](sharing.md), "Step 2"). The other
+an image, where one photo stands for the group ([sharing.md](sharing.md), "Step 2"). The other
 tiles of its card keep each stop's own cover ("A group in the timeline"). Loading is as for a log's
 cover ([photo-import.md](photo-import.md), "Marks in the timeline"): a chosen cover still loading
 keeps its place, and one whose copy fails to load gives way to the rule and stays chosen.

@@ -3,7 +3,7 @@ import { anotherDevice, aTitle, chooseCoverFor, closeLog, coverTrip, expectScene
 import { startChoosingAt } from "./delete-helpers";
 import { importTrip } from "./export-shared";
 import { fromGroupMenu, groupNote, hideStops, palaceGroup, removeFromGroup, savedGroups, showStops, titles, undoIn } from "./group-helpers";
-import { settledModel, shareLogs } from "./share-helpers";
+import { groupBlock, logBox, next, openShare, openStops, settledModel } from "./share-helpers";
 
 // A group's own cover, the behaviour the same at either size: spec/features/timeline.md, "A group's
 // own cover" (otherwise its first stop's cover, chosen or by the rule; "When the photo leaves the
@@ -85,7 +85,11 @@ test("dividing the group leaves its cover with the part holding the photo", asyn
 // cover comes before that".
 test("a postcard of only the group's photos shows the group's cover", async ({ page }) => {
   await openCoverTrip(page, coverTrip([palaceGroup], { [`group:${palaceGroup.id}`]: "h3", a: "a2" }));
-  const two = await shareLogs(page, aTitle, hall, titles.c, titles.shop, titles.d);
+  const one = await openShare(page);
+  // A group's stops are inside its block, closed at first.
+  await openStops(groupBlock(one, palaceGroup.id)).click();
+  for (const title of [aTitle, hall, titles.c, titles.shop, titles.d]) await logBox(one, title).click();
+  const two = await next(page);
   await two.getByRole("radio", { name: "Postcard", exact: true }).click();
   await expect.poll(async () => (await settledModel(page)).photos.map((p) => p.id)).toEqual(["h3"]);
 });

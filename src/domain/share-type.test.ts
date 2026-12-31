@@ -5,8 +5,9 @@ import {
 } from "./index";
 
 // The image is mostly seen on a phone, shrunk to the screen's width (spec/features/sharing.md,
-// "Reading it on a phone"): its words are sized by the image's width, and the trip route's stop list
-// stands in a block of its own that no number of stops makes smaller.
+// "Reading it on a phone", as the PR 7 plan changes it): its words are sized by the image's width,
+// and the trip route draws at most 16 numbered tiles, 12 at 1:1, merging points past that, so no
+// number of logs makes its tiles or words smaller. (The stop list and its "+N more" are gone.)
 
 /** `n` stops, each a log with a photo at its own named place, far enough apart for a trip route. */
 function tripOf(n: number): ShareTrip {
@@ -34,45 +35,25 @@ describe.each([1, 4, 9, 40])("the image of %i stops", (n) => {
     }
   });
 
-  it("keeps the stop list inside its block, clear of the map and the photos", () => {
-    for (const { model } of models.filter((m) => m.layout === "route")) {
-      const { list, map } = model;
-      expect(list).toBeDefined();
-      if (!list) continue;
-      for (const { box } of model.texts.filter((t) => t.role === "stop")) {
-        expect(box.y).toBeGreaterThanOrEqual(list.y);
-        expect(box.y + box.height).toBeLessThanOrEqual(list.y + list.height);
-        expect(box.x + box.width).toBeLessThanOrEqual(list.x + list.width);
-      }
-      if (map) expect(map.box.y + map.box.height).toBeLessThanOrEqual(list.y);
-      for (const p of model.photos) expect(list.y + list.height).toBeLessThanOrEqual(p.box.y);
-      if (map) expect(map.box.height).toBeGreaterThan(150);
+  // One log is no trip route, so only two or more are measured.
+  it("keeps a trip route's tiles no smaller for more logs, within the cap", () => {
+    for (const { model, aspect } of models.filter((m) => m.layout === "route" && n >= 2)) {
+      expect(model.route).toBeDefined();
+      const tiles = model.route?.tiles ?? [];
+      expect(tiles.length).toBeLessThanOrEqual(aspect === "1:1" ? 12 : 16);
+      for (const t of tiles) expect(Math.min(t.box.width, t.box.height) / model.width, `tile ${String(t.number)} at ${aspect}`).toBeGreaterThanOrEqual(0.08);
     }
   });
 });
 
-describe("the map of a long trip route", () => {
-  it("keeps a dot for every stop, on the map, those left out of the list too", () => {
+describe("a long trip route", () => {
+  it("draws at most 16 numbered tiles, 12 at 1:1, and labels the merged ones '+N'", () => {
     const trip = tripOf(40);
     for (const aspect of shapes) {
-      const { map } = shareImageModel(trip, selectAllToShare(trip), "route", { ...defaultShareOptions, aspect, place: "exact" }, new Map());
-      expect(map?.dots).toHaveLength(40);
-      if (!map) continue;
-      for (const d of map.dots) {
-        expect(d.x).toBeGreaterThanOrEqual(map.box.x);
-        expect(d.x).toBeLessThanOrEqual(map.box.x + map.box.width);
-        expect(d.y).toBeGreaterThanOrEqual(map.box.y);
-        expect(d.y).toBeLessThanOrEqual(map.box.y + map.box.height);
-      }
+      const { route, texts } = shareImageModel(trip, selectAllToShare(trip), "route", { ...defaultShareOptions, aspect, place: "exact" }, new Map());
+      expect(route?.tiles).toHaveLength(aspect === "1:1" ? 12 : 16);
+      expect(route?.dots).toHaveLength(aspect === "1:1" ? 12 : 16);
+      expect(texts.some((t) => t.role === "tile-label" && / \+\d+$/.test(t.text))).toBe(true);
     }
-  });
-});
-
-describe("a stop list too long for its block", () => {
-  it("is laid out in columns and counts the stops it leaves out", () => {
-    const trip = tripOf(40);
-    const stops = shareImageModel(trip, selectAllToShare(trip), "route", { ...defaultShareOptions, place: "exact" }, new Map()).texts.filter((t) => t.role === "stop");
-    expect(new Set(stops.map((s) => s.box.x)).size).toBe(3);
-    expect(stops.at(-1)?.text).toBe(`+${String(40 - (stops.length - 1))} more`);
   });
 });
