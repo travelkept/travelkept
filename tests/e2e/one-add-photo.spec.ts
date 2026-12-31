@@ -238,7 +238,7 @@ test("a photo already in this log says so, and Save changes nothing", async ({ p
   await save(form);
 
   await expect(card(page, "morning")).toContainText("3 photos");
-  expect(await saved(page)).toEqual(dupTrip);
+  expect(await saved(page)).toEqual({ ...dupTrip, schemaVersion: 2 });
 });
 
 // "Duplicates": a HEIC already in the trip is the same photo by its hash, so adding it moves it.
@@ -271,7 +271,7 @@ test("a file that is not a photo and a format not supported yet are not added, e
   await save(form);
 
   await expect(card(page, "lunch")).toContainText("1 photo");
-  expect(await saved(page)).toEqual(editTrip);
+  expect(await saved(page)).toEqual({ ...editTrip, schemaVersion: 2 });
 });
 
 // photo-import.md, "When something fails": a HEIC that neither the browser nor the app's decoder

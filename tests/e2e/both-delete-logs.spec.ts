@@ -206,7 +206,10 @@ for (const gesture of ["long press", "right-click"] as const) {
     await expectGestureWorks(page, gesture);
     await watchContextMenus(page);
     await startHeldExport(page);
-    await press(page, logById(page, "y12"), gesture);
+    // The export sheet lies over the cards (trips.md, "Exporting a trip"): a right click reaches
+    // the card as an event, as work already running would find it.
+    if (gesture === "right-click") await logById(page, "y12").dispatchEvent("contextmenu", { button: 2 });
+    else await press(page, logById(page, "y12"), gesture);
     await page.waitForTimeout(500);
     await expect(allCheckboxes(page)).toHaveCount(0);
     await expect(deleteButton(page)).toHaveCount(0);
