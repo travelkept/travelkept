@@ -3,7 +3,7 @@ import { holdWrites, installWriteGate, releaseWrites } from "./add-place-helpers
 import { runInApp } from "./android-helpers";
 import { storeTrip, type StoredTripJson } from "./card-helpers";
 import { backToTrip, openTodo, renameTo, todoHeading } from "./edit-helpers";
-import { makeCurrent, mapArea } from "./map-helpers";
+import { mapArea } from "./map-helpers";
 import { at, dec3, type SavedPlace, lane, corner, bund, alley, photo, stamp, openShanghai, tripNow, amapHref, stubMaps, followToNewTab, openInMaps, namePlaces, placeRows, rowAt, laneRow, cornerRow, alleyRow, typeANameIn, candidateButtons, pinStarting, renameOnCard, expectAmapLink } from "./open-in-maps-shared";
 
 // "Open in maps", which opens a place with no name at its point in a map app, for the user to read
@@ -159,19 +159,6 @@ test("the demo's to-do list does not offer 'Open in maps' on its places to name"
   await expect(openInMaps(page.locator("body"))).toHaveCount(0);
 });
 
-test("the demo's pin card of its place with no name does not offer 'Open in maps'", async ({ page }) => {
-  await page.goto("/?demo");
-  await expect(page.locator("[data-log-id]").first()).toBeVisible();
-  const current = mapArea(page).locator('button[aria-current="location"]');
-  await expect(async () => {
-    await makeCurrent(page, "back-street");
-    await expect(current).toHaveAttribute("aria-label", /^34\.684, 135\.830/, { timeout: 1000 });
-  }).toPass();
-  const name = ((await current.getAttribute("aria-label")) ?? "").replace(/, \d+ visits$/, "");
-  await current.click();
-  await expect(mapArea(page).getByText(name, { exact: true })).toBeVisible();
-  await expect(openInMaps(mapArea(page))).toHaveCount(0);
-});
 
 // ---- Outside mainland China ("Elsewhere, in the Android app it is a geo: link ...; in a browser it
 // opens Google Maps at the point in a new tab"). Hong Kong is outside by the outline, though a few

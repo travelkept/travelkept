@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { openEditTrip, renameStep, renameTo, saved, withLogs } from "./edit-helpers";
 import { chooseImport, fixturePaths, holdReads, installReadGate, releaseReads } from "./import-helpers";
-import { mapArea, pin } from "./map-helpers";
+import { makeCurrent, mapArea, pin } from "./map-helpers";
 import { card, renameOnCard } from "./pin-rename-shared";
 
 // Renaming a place from the map's pin card: spec/features/map.md, "Editing a place" ("Rename",
@@ -30,8 +30,11 @@ test("an empty name leaves the place unnamed, shown by its coordinates", async (
 
 test("Rename is not on the pin card in the demo", async ({ page }) => {
   await page.goto("/?demo");
-  // The current log's pin, which the map shows.
+  // Waimea Bay's pin, made current: from the whole trip, Nara's pins lie under Tōdai-ji's marker,
+  // which is drawn above place pins, while Hawaii's stand apart.
+  await makeCurrent(page, "waimea");
   const current = mapArea(page).locator('button[aria-current="location"]');
+  await expect(current).toHaveAttribute("aria-label", /^Waimea Bay/);
   const name = ((await current.getAttribute("aria-label")) ?? "").replace(/, \d+ visits$/, "");
   await current.click();
   await expect(mapArea(page).getByText(name, { exact: true })).toBeVisible();
