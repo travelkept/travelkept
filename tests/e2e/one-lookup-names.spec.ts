@@ -310,8 +310,26 @@ test("a service that does not answer shows 'didn't answer' counting down, rows '
   for (const p of owed) expect((await savedPlace(page, p.id))?.lookUp).toBe(true);
 });
 
+/**
+ * Pauses the page's clock where it is now. Paused a tenth of a second ahead, as the page's time
+ * moves on while it is read; read again if a busy machine took longer than that.
+ */
+async function pauseNow(page: Page): Promise<void> {
+  for (let tries = 0; ; tries++) {
+    try {
+      await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 100);
+      return;
+    } catch (e) {
+      if (tries >= 4 || !String(e).includes("to the past")) throw e;
+    }
+  }
+}
+
 // "What each ask learns is saved at once, so an ask that answers is kept even when a later one fails."
 test("what an earlier ask learned is kept after a reload when a later ask was busy, and only the rest are asked about", async ({ page }) => {
+  // A clock the test holds, so the busy countdown reads what the app set rather than however long
+  // this machine takes to reload and open the list.
+  await page.clock.install();
   await poiFromStart(page, { byPoint: twelveAnswers("busy") });
   await openTrip(page, twelve);
   await expectAsks(page, 3);
@@ -320,6 +338,9 @@ test("what an earlier ask learned is kept after a reload when a later ask was bu
   await page.reload();
   await expect(card(page, "stop-1-log")).toBeVisible();
   const [ask] = await expectAsks(page, 1);
+  // Held from here, with a moment for the busy answer to arrive and start its countdown.
+  await pauseNow(page);
+  await page.clock.runFor(500);
   expect(carried(ask, stops.slice(10))).toBe(true);
   const places = await savedPlaces(page);
   stops.forEach((s, i) => {

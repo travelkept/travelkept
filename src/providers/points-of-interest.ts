@@ -320,10 +320,11 @@ interface FakePointsOfInterest extends PointsOfInterest {
   /**
    * What every later ask finds for each of its points: the same candidates for all, or a function
    * of the point; one that throws rejects the whole ask, as one Overpass query fails together.
-   * Answered `afterMs` later. Each ask keeps what was set when it was made, so a test can make an
-   * older one answer after a newer one.
+   * Answered `after` that many milliseconds later, or once `after`, a promise, settles, so a test
+   * decides when an answer arrives rather than racing a timer. Each ask keeps what was set when it
+   * was made, so a test can make an older one answer after a newer one.
    */
-  answer(found: PoiCandidate[] | ((point: Point) => PoiCandidate[]), afterMs?: number): void;
+  answer(found: PoiCandidate[] | ((point: Point) => PoiCandidate[]), after?: number | PromiseLike<unknown>): void;
   /** Every later ask rejects with it; undefined undoes that. */
   fail(error: Error | undefined): void;
 }
@@ -334,7 +335,7 @@ interface FakePointsOfInterest extends PointsOfInterest {
  * still rejects, as a real one would.
  */
 export function fakePointsOfInterest(timeoutMs = SERVICE_TIMEOUT_MS, manyTimeoutMs = MANY_TIMEOUT_MS): FakePointsOfInterest {
-  let answer: { found: PoiCandidate[] | ((point: Point) => PoiCandidate[]); afterMs: number } = { found: [], afterMs: 0 };
+  let answer: { found: PoiCandidate[] | ((point: Point) => PoiCandidate[]); after: number | PromiseLike<unknown> } = { found: [], after: 0 };
   let failure: Error | undefined;
   const calls: { points: Point[]; options: PoiOptions }[] = [];
   function askEach(points: Point[], options: PoiOptions, outer: AbortSignal, waitMs = manyTimeoutMs): Promise<PoiCandidate[][]> {
@@ -348,7 +349,12 @@ export function fakePointsOfInterest(timeoutMs = SERVICE_TIMEOUT_MS, manyTimeout
         return;
       }
       signal.addEventListener("abort", aborted, { once: true });
-      setTimeout(() => {
+      // Always on a later turn, even when a held answer is released at once.
+      const later = (then: () => void) => {
+        if (typeof given.after === "number") setTimeout(then, given.after);
+        else void Promise.resolve(given.after).then(() => { setTimeout(then, 0); });
+      };
+      later(() => {
         signal.removeEventListener("abort", aborted);
         if (signal.aborted) return;
         try {
@@ -358,13 +364,13 @@ export function fakePointsOfInterest(timeoutMs = SERVICE_TIMEOUT_MS, manyTimeout
         } catch (error) {
           reject(error instanceof Error ? error : new Error(String(error)));
         }
-      }, given.afterMs);
+      });
     }));
   }
   return {
     calls,
-    answer(found, afterMs = 0) {
-      answer = { found: typeof found === "function" ? found : [...found], afterMs };
+    answer(found, after = 0) {
+      answer = { found: typeof found === "function" ? found : [...found], after };
     },
     fail(error) {
       failure = error;
