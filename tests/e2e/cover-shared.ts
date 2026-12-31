@@ -4,6 +4,7 @@ import { onPhone, surface } from "./edit-helpers";
 import { anyViewer, beijingTrip, closeViewer, groupCard, titles, type GroupLog, type GroupTrip, type SavedGroup } from "./group-helpers";
 import { fixtureBytes } from "./import-helpers";
 import { mapArea } from "./map-helpers";
+import { storedTripJson } from "./share-helpers";
 import type { StoredTrip } from "./trip-list-shared";
 
 // Steps shared by both-log-cover.spec.ts, one-log-cover.spec.ts, both-group-cover.spec.ts,
@@ -201,11 +202,8 @@ export async function chooseCoverFor(page: Page, name?: string): Promise<void> {
  * photos' copies (one may be made to fail): each log's and each group's, by id, where written.
  */
 export async function savedCovers(page: Page, tripId = "beijing-groups"): Promise<{ logs: Record<string, unknown>; groups: Record<string, unknown> }> {
-  const text = await page.evaluate(async (id) => {
-    const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle(id);
-    return (await (await dir.getFileHandle("trip.json")).getFile()).text();
-  }, tripId);
-  const trip = JSON.parse(text) as { logs: Record<string, unknown>[]; groups?: Record<string, unknown>[] };
+  // Retries a read that a save swaps the file under.
+  const trip = (await storedTripJson(page, tripId)) as unknown as { logs: Record<string, unknown>[]; groups?: Record<string, unknown>[] };
   const covers = (rows: Record<string, unknown>[]) => Object.fromEntries(rows.filter((r) => "cover" in r).map((r) => [String(r.id), r.cover]));
   return { logs: covers(trip.logs), groups: covers(trip.groups ?? []) };
 }
