@@ -8,6 +8,7 @@ import { addControl } from "./import-helpers";
 import { openLongTrip } from "./long-trip-helpers";
 import { centre, dragMap, expectInView, mapArea, pin, settledCentre } from "./map-helpers";
 import { allCheckboxes, bar, beijingTrip as beijingMerges, checkbox, choose, mergeButton, mergeTrip, menuItem, openMergeTrip, shot, startMerging, tick, tripMenu } from "./merge-helpers";
+import { closeSheetIfOpen, saveFromSheet } from "./share-helpers";
 
 // The size of the phone's cards (spec/features/timeline.md, "Layout", "On a phone", "Card size";
 // "A group in the timeline", "Its card"; spec/features/map.md, "Map and timeline together").
@@ -322,9 +323,9 @@ function deviceFiles(page: Page): Promise<Record<string, string>> {
 /** Exports the trip from the trip menu and gives the archive's files by path, as base64. */
 async function exportedFiles(page: Page): Promise<Record<string, string>> {
   await tripMenu(page).click();
-  const download = page.waitForEvent("download");
   await page.getByText("Export trip", { exact: true }).click();
-  const saved = await download;
+  const saved = await saveFromSheet(page);
+  await closeSheetIfOpen(page);
   const path = test.info().outputPath(`${String(Date.now())}-${saved.suggestedFilename()}`);
   await saved.saveAs(path);
   const entries = unzipSync(new Uint8Array(readFileSync(path)));

@@ -5,6 +5,7 @@ import { beijingTrip, confirmGroup, dec5, dec6, dec7, forbiddenCity, groupButton
 import { bar, checkbox, installSaveControl, startMerging, tick } from "./merge-helpers";
 import { expectAsks, poiAsks, poiFromStart } from "./poi-helpers";
 import { palace, openExpanded } from "./groups-shared";
+import { startHeldShareExport } from "./share-helpers";
 
 // Groups of logs in the timeline (spec/features/timeline.md, "Groups": "Making a group", "A group
 // in the timeline", "When stops change"; "Choosing logs"; "Layout", the back button's layers: a
@@ -178,8 +179,6 @@ test("Group waits while the trip has work running", async ({ page }) => {
   await startChoosingAt(page, "a");
   await tick(page, "c");
   await expect(groupButton(page)).toBeEnabled();
-  await page.evaluate(() => { FileSystemFileHandle.prototype.getFile = () => new Promise<File>(() => undefined); });
-  await page.getByRole("button", { name: "Trip menu" }).click();
-  await page.getByText("Export trip", { exact: true }).click();
+  await startHeldShareExport(page);
   await expect(groupButton(page)).toBeDisabled();
 });

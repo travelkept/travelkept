@@ -9,8 +9,8 @@ import { unwindLayers } from "./history-layers";
 import { NewTrip } from "./NewTrip";
 import { openTrip, TripUrls, type OpenTrip } from "./open-trip";
 import { RecentlyDeleted } from "./RecentlyDeleted";
-import { refusal } from "./refusal";
-import { SameTripChoice } from "./TripDialogs";
+import { importRefusal, refusal } from "./refusal";
+import { ImportPreview, SameTripChoice } from "./TripDialogs";
 import { TripList } from "./TripList";
 import { TripPage, type TripServices } from "./TripPage";
 import type { Track } from "./UpdateNotice";
@@ -88,6 +88,8 @@ export function Device({ services, initialTrips, initialDeleted, checkForUpdate,
   const [unopened, setUnopened] = useState(start.unopened);
   const [importError, setImportError] = useState<ErrorReport | undefined>();
   const [choice, setChoice] = useState<(ReadArchive & { existing: "readable" | "broken" | "newer-version" }) | undefined>();
+  // A picked file of a trip the device does not hold, waiting for Import.
+  const [preview, setPreview] = useState<ReadArchive | undefined>();
   const [importing, setImporting] = useState(false);
   // How many pieces of work run on each trip; the ref is for reading it outside a render.
   const workRef = useRef<ReadonlyMap<TripId, number>>(new Map());
@@ -395,19 +397,21 @@ export function Device({ services, initialTrips, initialDeleted, checkForUpdate,
   const importZip = (zip: File) =>
     importStep(async () => {
       const read = await store.readArchive(zip);
-      if (!read.ok) {
-        setImportError(refusal("The exported trip", "Couldn't import the trip", read, checkForUpdate));
-        return;
-      }
+      if (!read.ok) setImportError(importRefusal(read, checkForUpdate));
+      // A folder that is not a trip is replaced without asking (spec/trip-format.md).
+      else if (read.existing === "none" || read.existing === "leftover") setPreview(read);
+      else setChoice(read);
+    });
+
+  /** Imports a previewed file, of a trip the device does not hold. */
+  const importPreviewed = (read: ReadArchive) =>
+    importStep(async () => {
       // A trip removed for good here, not yet in Drive, comes back as a new one (spec/features/sync.md,
       // "Deleting a trip").
       if (read.existing === "none" && readSyncState().removals.some((r) => r.id === read.contents.trip.id)) {
         const newId = services.newTripId();
         await opened(newId, () => store.importArchive(read, "copy", newId));
-      }
-      // A folder that is not a trip is replaced without asking (spec/trip-format.md).
-      else if (read.existing === "none" || read.existing === "leftover") await opened(read.contents.trip.id, () => store.importArchive(read, "new"));
-      else setChoice(read);
+      } else await opened(read.contents.trip.id, () => store.importArchive(read, "new"));
     });
 
   const form = (onBack?: () => void) => (
@@ -437,7 +441,16 @@ export function Device({ services, initialTrips, initialDeleted, checkForUpdate,
     />
   );
 
-  const choiceDialog = choice && (
+  const importDialog = preview ? (
+    <ImportPreview
+      read={preview}
+      onCancel={() => { setPreview(undefined); }}
+      onImport={() => {
+        setPreview(undefined);
+        void importPreviewed(preview);
+      }}
+    />
+  ) : choice && (
     <SameTripChoice
       read={choice}
       busy={work.has(choice.contents.trip.id)}
@@ -450,6 +463,10 @@ export function Device({ services, initialTrips, initialDeleted, checkForUpdate,
       onReplace={() => {
         setChoice(undefined);
         void importStep(() => opened(choice.contents.trip.id, () => store.importArchive(choice, "replace")));
+      }}
+      onMerge={() => {
+        setChoice(undefined);
+        void importStep(() => opened(choice.contents.trip.id, () => store.importArchive(choice, "merge", services.writeCopy)));
       }}
     />
   );
@@ -480,7 +497,7 @@ export function Device({ services, initialTrips, initialDeleted, checkForUpdate,
       return (
         <>
           {form(() => { show(home); })}
-          {choiceDialog}
+          {importDialog}
         </>
       );
     case "recently-deleted":
@@ -513,7 +530,7 @@ export function Device({ services, initialTrips, initialDeleted, checkForUpdate,
               busy={importing}
               busyTrip={(id) => work.has(id)}
               trackTrip={trackTrip}
-              saveDownload={services.saveDownload}
+              services={services}
               onOpen={openFromList}
               onNew={() => {
                 setUnopened(undefined);
@@ -526,7 +543,7 @@ export function Device({ services, initialTrips, initialDeleted, checkForUpdate,
               account={services.signIn === "update-app" ? services.signIn : account}
             />
           )}
-          {choiceDialog}
+          {importDialog}
         </>
       );
   }

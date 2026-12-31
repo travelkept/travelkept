@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { strToU8, zipSync } from "fflate";
 import { shownImage } from "./card-helpers";
 import { fixtureBytes } from "./import-helpers";
+import { confirmPreview } from "./share-helpers";
 
 // spec/trip-format.md, "Layout": "The name is the photo's local time, then its hash", and "Names
 // follow edits": "If a rename is interrupted, the hash still finds the files and the app corrects
@@ -114,6 +115,7 @@ test("imports a trip whose photo files are named otherwise than its record, and 
   await expect(page.getByRole("heading", { name: "New trip" })).toBeVisible();
 
   await importTrip(page, staleZip("stale-names.zip"));
+  await confirmPreview(page);
 
   await expectPhotosShown(page);
   await page.screenshot({ path: test.info().outputPath("photo-names-imported.png"), animations: "disabled" });

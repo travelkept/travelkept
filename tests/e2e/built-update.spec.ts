@@ -178,7 +178,7 @@ for (const [name, answer] of [
 // how the user updates.
 test("refuses a trip from a newer version and offers the waiting new version with Reload", async ({ page }) => {
   await openUntilControlled(page, host.url);
-  const trip = { schemaVersion: 2, trip: { id: "kyoto", name: "Kyoto weekend", homeZone: "Asia/Tokyo" }, places: [], logs: [], photos: [] };
+  const trip = { schemaVersion: 3, trip: { id: "kyoto", name: "Kyoto weekend", homeZone: "Asia/Tokyo" }, places: [], logs: [], photos: [] };
   await page.evaluate(async (text) => {
     const top = await navigator.storage.getDirectory();
     const folder = await top.getDirectoryHandle("kyoto", { create: true });

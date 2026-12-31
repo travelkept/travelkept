@@ -36,8 +36,10 @@ and stored **only in places the user controls**, with no server for the project 
 These are out of scope. Proposals that need them should be declined or reshaped.
 
 - **Collaboration.** One user edits their own trips. No shared editing, no comments, no social
-  features. A trip can be shared read-only through the user's own Drive
-  ([sync.md](features/sync.md), "Read-only sharing"); that is the whole extent of sharing.
+  features. A trip can be shared as a file, which the person receiving it imports as a trip of
+  their own, and a later file of the same trip can be merged into it
+  ([trips.md](features/trips.md), "Exporting a trip"). Sharing read-only by a link, through the
+  user's own Drive, is deferred ([sync.md](features/sync.md), "Read-only sharing").
 - **Trip planning.** No itineraries, bookings, checklists or budgets. The app records what
   happened, not what will.
 - **Navigation.** Lines between places show the order of a journey, not a route to drive.

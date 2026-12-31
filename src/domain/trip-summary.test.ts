@@ -118,6 +118,18 @@ describe("tripSummary", () => {
       }),
     );
   });
+
+  // spec/features/trips.md, "Import a trip": "Imported from a file · Mina", or "Imported from a
+  // file" when the file names no one, on the trip's row.
+  it("says who shared a trip imported from a shared file", () => {
+    const imported = (importedFrom: { sharedBy?: string; at: number }) => ({ ...contentsOf([]), trip: { ...contentsOf([]).trip, importedFrom } });
+    expect(tripSummary(imported({ sharedBy: "Mina", at: Date.UTC(2026, 11, 30) })).importedFrom).toEqual({ sharedBy: "Mina" });
+    expect(tripSummary(imported({ at: Date.UTC(2026, 11, 30) })).importedFrom).toEqual({});
+  });
+
+  it("says nothing of a file for a trip not imported from a shared one", () => {
+    expect(tripSummary(contentsOf([]))).not.toHaveProperty("importedFrom");
+  });
 });
 
 /** A summary as the list holds it; only what ordering looks at matters. */

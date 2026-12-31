@@ -63,6 +63,8 @@ visit").
 - Has an optional title of its own, shown instead of its place's name
   ([timeline.md](features/timeline.md), "Logs in the timeline"), an optional description, and
   zero or more photos.
+- May be marked private, and so may each photo, so a trip shared as a file can leave it out
+  ([trips.md](features/trips.md), "Exporting a trip").
 - Its day in the timeline is derived from its time read in its own zone, never stored
   separately. The trip's home zone only fills in a zone the log's time does not carry (see
   "Time").

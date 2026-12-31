@@ -2,12 +2,14 @@ import { readFileSync } from "node:fs";
 import { expect, test, type Browser, type BrowserContextOptions, type Page } from "@playwright/test";
 import { fixtureBytes } from "./import-helpers";
 import { appUserAgent, bridgeRecord, chunkLimit, failureMessage, postedTypes, releaseSave, runInApp, savedFile } from "./android-helpers";
+import { closeSheetIfOpen, exportSheet, fallbackNote, saveFromSheet, shareCalls, sheetButton, stubWebShare } from "./share-helpers";
 
 // Exporting a trip inside the Android app: spec/features/trips.md, "Exporting a trip" (in the app,
 // the archive is saved to Downloads), and spec/platform.md, "The Android app" (the bridge saves a
 // file to Downloads). A WebView ignores blob downloads, so the page hands the zip to the app's
-// bridge, in chunks, under the same name the browser would give it. The app exists on Android
-// phones only, so this runs at phone size.
+// bridge, in chunks, under the same name the browser would give it. Export trip goes through its
+// sheet (both-share-export.spec.ts), which in the app offers Save alone, never Share. The app
+// exists on Android phones only, so this runs at phone size.
 test.use({ timezoneId: "Asia/Taipei", userAgent: appUserAgent });
 
 /** The same instant on every page, so two exports of one trip are the same bytes. */
@@ -70,9 +72,21 @@ const openTrip = async (page: Page, query = "") => {
   await expect(page.getByRole("heading", { name: "Kyoto weekend" })).toBeVisible();
 };
 
+/** In the open export sheet: Export, then Save, which in the app is offered alone. */
+async function saveInApp(page: Page) {
+  await expect(exportSheet(page)).toBeVisible();
+  await sheetButton(page, "Export").click();
+  await expect(sheetButton(page, "Save")).toBeVisible({ timeout: 30_000 });
+  await expect(sheetButton(page, "Share")).toHaveCount(0);
+  // Saving to Downloads is how the app always exports, so nothing says sharing is missing.
+  await expect(exportSheet(page).getByText(fallbackNote)).toHaveCount(0);
+  await sheetButton(page, "Save").click();
+}
+
 async function exportFromTripMenu(page: Page) {
   await page.getByRole("button", { name: "Trip menu" }).click();
   await page.getByText("Export trip", { exact: true }).click();
+  await saveInApp(page);
 }
 
 async function exportFromRow(page: Page) {
@@ -80,7 +94,9 @@ async function exportFromRow(page: Page) {
   await expect(page.getByRole("heading", { name: "Trips" })).toBeVisible();
   await page.getByRole("button", { name: "Menu for Kyoto weekend", exact: true }).click();
   await page.getByRole("button", { name: "Export trip", exact: true }).click();
+  await saveInApp(page);
 }
+
 
 /** Counts every browser download the page starts from now on. */
 function countDownloads(page: Page): () => number {
@@ -100,9 +116,9 @@ async function browserExport(browser: Browser): Promise<{ name: string; bytes: B
   const context = await browser.newContext(options);
   const page = await context.newPage();
   await openTrip(page);
-  const download = page.waitForEvent("download");
-  await exportFromTripMenu(page);
-  const saved = await download;
+  await page.getByRole("button", { name: "Trip menu" }).click();
+  await page.getByText("Export trip", { exact: true }).click();
+  const saved = await saveFromSheet(page);
   const path = test.info().outputPath(`browser-${saved.suggestedFilename()}`);
   await saved.saveAs(path);
   await context.close();
@@ -226,6 +242,7 @@ test("does not offer Delete while the app's save is pending, and does again once
   await openTrip(page);
   await exportFromTripMenu(page);
   await savedFile(page);
+  await closeSheetIfOpen(page);
 
   await page.getByRole("button", { name: "Trip menu" }).click();
   await expect(deleteItem).toBeVisible();
@@ -240,8 +257,20 @@ test("does not offer Delete while the app's save is pending, and does again once
 // The existing browser path stays as it was: a plain page with no bridge still downloads.
 test("still downloads the export in a browser, with no bridge", async ({ page }) => {
   await openTrip(page);
-  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Trip menu" }).click();
+  await page.getByText("Export trip", { exact: true }).click();
+
+  expect((await saveFromSheet(page)).suggestedFilename()).toBe(exportName);
+});
+
+// trips.md, "Share or save": "The Android app, which cannot use a browser download, offers Save alone".
+test("offers Save alone in the app, even where its WebView says it could share the file", async ({ page }) => {
+  await stubWebShare(page, { canShare: "yes", share: "resolve" });
+  await runInApp(page);
+  await openTrip(page);
+
   await exportFromTripMenu(page);
 
-  expect((await download).suggestedFilename()).toBe(exportName);
+  expect((await savedFile(page)).name).toBe(exportName);
+  expect(await shareCalls(page)).toBe(0);
 });

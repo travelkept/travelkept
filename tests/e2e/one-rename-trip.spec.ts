@@ -6,6 +6,7 @@ import { savedTrip } from "./import-helpers";
 import { busyFailure, expectAsks, poiFromStart, setPoi } from "./poi-helpers";
 import { installSaveControl, menuItem, tripMenu } from "./merge-helpers";
 import { oldName, newName, title, renameItem, dialog, nameField, saveButton, openRename, expectUnchanged, lisbon, porto, kyoto, listHeading, rows, row, rowMenu, seedList, openRowMenu, storedJson } from "./rename-trip-shared";
+import { saveFromSheet } from "./share-helpers";
 
 // Renaming a trip: spec/features/trips.md, "Renaming a trip" (in the trip menu and the row menu,
 // before "Export trip"; a dialog as a place's rename, the name prefilled and selected; Enter saves,
@@ -49,10 +50,9 @@ test("a later export is named by the new name", async ({ page }) => {
   await expect(title(page, newName)).toBeVisible();
 
   await tripMenu(page).click();
-  const download = page.waitForEvent("download");
   await page.getByText("Export trip", { exact: true }).click();
 
-  expect((await download).suggestedFilename()).toBe(`${newName} 2026-10-01.zip`);
+  expect((await saveFromSheet(page)).suggestedFilename()).toBe(`${newName} 2026-10-01.zip`);
 });
 
 // "A save that fails says so and leaves the trip as it was saved."

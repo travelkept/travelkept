@@ -247,6 +247,9 @@ bare trip. The demo's list has the same step (["Read-only view"](#read-only-view
   user may edit them, merge them into one ("Merging logs") or delete them ("Deleting logs").
 - On a phone, tapping a log opens it (see "Layout"); on a desktop the card already shows it all.
   Either is where the user edits its title, time, place, description and photos (see "Editing a log").
+- A private log ("Editing a log", "Private") carries a small lock mark on its card and its sheet,
+  beside its other marks, and a private photo a small lock on its tile, so what a shared file
+  leaves out shows at a glance.
 - A log's time is its earliest photo's unless the user set it ("Editing a log"). The log's day
   comes from its time, as for any log.
 - A card's time, in the card, the sheet and the log's rows on the to-do list, runs from the log's time to its last photo whose time
@@ -262,7 +265,7 @@ The user's decisions on the prototype: editing is one form, photos move by selec
 log is split by moving its later photos to a new log.
 
 - **Edit** sits in the phone's sheet head beside Close, and at the top right of a desktop card. It
-  turns the sheet or the card into one form: title, time, place, description and photos. **Save** applies
+  turns the sheet or the card into one form: title, time, place, description, private and photos. **Save** applies
   all of it in one save of the trip; **Cancel** undoes all of it, including moves and a rename made
   in the form. Escape cancels, or closes the form's own dialog first when one is open, or stops a
   point being picked. The back button does the same, except where Escape would cancel a form
@@ -388,11 +391,21 @@ log is split by moving its later photos to a new log.
   wait while the trip has work running. A candidate's name, "No name needed" and its "Undo"
   are not among the form's changes: Cancel keeps them and back does not ask about them.
 - **Description**: a text area.
+- **Private** (the user's decision, December 2026, from a prototype): a switch "Private" for the
+  log, and a lock on each photo's tile to mark that photo private on its own ("Mark photo 3
+  private" to a screen reader). A private log's photos are private whatever their own marks. A
+  trip shared as a file leaves private logs and photos out while its "Leave out private" is on
+  ([trips.md](trips.md), "Exporting a trip"); nothing else changes for them, and they sync and
+  stay in "Export first" backups as any log does. Like the form's other changes, the marks apply
+  on Save and Cancel undoes them. A photo that leaves a private log by any move, not only "Move
+  to…" (a camera's clock corrected, an import placing it again, a merge from a file), is marked
+  private on its own unless the log it lands in is private.
 - **Photos**: the log's photos with their times. Tapping selects them, several at once. "Move to…"
   offers "A new log" at the same place and the logs nearest in time to this one; the moved photos
   leave the form and move on Save. A new log made this way is at the log's place, carries its "to
   do" mark for no place if it had one, its place to find if it had one, keeps that the user set or confirmed the place if they had,
-  and takes its time from its earliest photo. It has no title of its own. A log written by hand that photos move into keeps its
+  and takes its time from its earliest photo. It has no title of its own. It is private when the
+  log was. A photo moved out of a private log into another stays private, marked on its own. A log written by hand that photos move into keeps its
   time as the user's, shown "set by you", and keeps vouching for its place
   ([photo-import.md](photo-import.md), "No coordinates"). Moving never leaves a log with no
   photos: with all of its photos selected, or all of those not being removed, Move waits and says
@@ -680,6 +693,7 @@ prototype, after the Forbidden City on Day 5 of a trip to Beijing became fifteen
     a log placed from the to-do list does) or any chosen log's place was set by the user, so no later import regroups it or takes photos from it
     ([concepts.md](../concepts.md), "Invariants").
   - It is a stop of a group when any chosen log was ("Groups", "When stops change").
+  - It is private when any chosen log was ("Editing a log", "Private").
   - Photo files keep their names, which follow each photo's own time, not its log's
     ([trip-format.md](../trip-format.md), "Layout").
   - The place kept keeps its own name, candidates and marks. Each other chosen place that no log
@@ -953,14 +967,19 @@ find is on the to-do list, but its card says "No point on the map" rather than c
 
 ## Read-only view
 
-A shared trip ([sync.md](sync.md), "Read-only sharing") opens in the same timeline and map, with
+The demo trip opens in the same timeline and map, with
 editing removed: no editing a log, no choosing logs (a long press or a right click on a card
 does nothing of the app's own), so no merging, deleting or grouping logs, no changing a group ("Groups"), no renaming a place, no adding places, no import, and the to-do
-list, where shown, only for reading. The demo trip is the same. A log still opens to be read on
+list, where shown, only for reading. A log still opens to be read on
 a phone, and on a desktop the cards and the photo viewer work as usual. Groups show as in the
 trip, and expanding and opening them work as usual.
 Everything else, including the map following the current log, the back button on the to-do list
 and a log shown from one of its rows ("Layout"), behaves the same.
+
+Viewing a trip shared by a link ([sync.md](sync.md), "Read-only sharing") is deferred (the
+user's decision, December 2026). A trip is shared as a file, which the person receiving it
+imports as a trip of their own ([trips.md](trips.md), "Exporting a trip"), or as an image
+([sharing.md](sharing.md), "Sharing as an image").
 
 ## Not in scope
 

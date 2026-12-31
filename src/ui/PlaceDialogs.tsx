@@ -2,7 +2,7 @@ import { useId, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { LogId, Place, PlaceId } from "../domain";
 import { plural } from "./format";
-import { placeName } from "./log-parts";
+import { AreaNote, placeName } from "./log-parts";
 import { Dialog } from "./TripDialogs";
 
 // The steps that choose or name a place and move photos (spec/features/timeline.md, "Editing a
@@ -40,6 +40,7 @@ export function ChoosePlace({ choices, current, onChoose, onPick, onClose }: {
             <button key={place.id} type="button" className="choice" aria-current={isCurrent ? "true" : undefined} onClick={() => { onChoose(place.id); }}>
               <span className="choice-title">{placeName(place)}</span>{" "}
               <span className="choice-meta">{`${String(logs)} ${plural(logs, "log", "logs")}${isCurrent ? " · current" : ""}`}</span>
+              <AreaNote place={place} />
             </button>
           );
         })}

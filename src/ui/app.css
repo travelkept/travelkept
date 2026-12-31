@@ -965,3 +965,24 @@ textarea.find-box[readonly] { font-family: ui-monospace, monospace; background: 
   .strip.loop-pinned .log-card { scroll-margin-top: 48px; }
   .strip.loop-pinned .group-stops .log-card { scroll-margin-top: 80px; }
 }
+
+/* Sharing a trip as a file (spec/features/trips.md, "Exporting a trip"). */
+.export-choices { display: flex; flex-direction: column; gap: 14px; }
+.export-choices p { margin: 0 0 4px; }
+.check-row { display: flex; align-items: center; gap: 10px; min-height: 36px; overflow-wrap: anywhere; cursor: pointer; }
+.check-row input { flex: none; width: 18px; height: 18px; min-height: 0; margin: 0; accent-color: var(--current); }
+.area-only { margin: 0; padding: 4px 12px 8px; border: 1px solid var(--line); border-radius: 12px; min-width: 0; }
+.area-only legend { padding: 0 4px; font-size: 14px; font-weight: 600; }
+.export-name { display: flex; flex-direction: column; gap: 4px; }
+/* Share comes first, at either size. */
+.summary-actions .primary.share-first { order: 0; }
+.menu-note { margin: 0; padding: 8px 12px; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+
+/* What is private, and a place a shared file shows only as an area (spec/features/timeline.md). */
+.mark-private { display: inline-flex; align-items: center; background: #ececea; color: var(--ink); }
+.lock-icon { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2.4; }
+.thumb-lock { position: absolute; bottom: 4px; left: 4px; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 9px; background: rgba(255, 255, 255, 0.92); color: var(--ink); }
+.area-note { font-weight: 600; }
+.edit-form .private-switch input { min-height: 0; padding: 0; }
+.lock-photo { position: absolute; left: 4px; bottom: 4px; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 14px; background: rgba(255, 255, 255, 0.92); color: var(--ink); cursor: pointer; }
+.lock-photo[aria-pressed="true"] { background: var(--ink); color: #fff; }

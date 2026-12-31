@@ -2,11 +2,11 @@ import { useId, useLayoutEffect, useRef, useState } from "react";
 import { photoOf, placeChoices, timeline, type PhotoId, type PoiCandidate, type TripContents } from "../domain";
 import type { ReadPhoto } from "../providers";
 import { addedLine } from "./added-lines";
-import { draftPlace, draftPlaceholder, followingPhotos, photosKept, photosLeft, timeIsSet, withAdded, withCandidate, withPlace, withRenameApplied, withRenameOpen, withRemoval, withTimeInputs, type AddedPhoto, type Draft, type RejectedFile } from "./edit-draft";
+import { draftPlace, draftPlaceholder, followingPhotos, photoIsPrivate, photosKept, photosLeft, timeIsSet, withAdded, withCandidate, withPhotoPrivate, withPlace, withRenameApplied, withRenameOpen, withRemoval, withTimeInputs, type AddedPhoto, type Draft, type RejectedFile } from "./edit-draft";
 import { errorReport, type ErrorReport } from "./ErrorNotice";
 import { removeNote } from "./delete-words";
 import { formatTime } from "./format";
-import type { Card } from "./log-parts";
+import { AreaNote, LockIcon, type Card } from "./log-parts";
 import { NearbyPlaces } from "./NearbyPlaces";
 import { ChoosePlace, MovePhotos, type MoveTarget } from "./PlaceDialogs";
 import { TodoBox, type TodoBoxProps } from "./TodoBox";
@@ -164,6 +164,7 @@ export function LogEditForm({ card, contents, draft, update, picking, asking, sa
             <span className="place-text">
               <span className="place-name">{place.name ?? place.toFind?.name ?? "No place"}</span>
               {place.toFind && <span className="no-point">No point on the map</span>}
+              <AreaNote place={contents.places.find((p) => p.id === place.id)} />
             </span>
             {place.name !== undefined && (
               <button type="button" className="secondary place-action" onClick={() => { update((d) => withRenameOpen(d, place.own ?? "")); }}>Rename</button>
@@ -194,6 +195,14 @@ export function LogEditForm({ card, contents, draft, update, picking, asking, sa
       <div className="field">
         <label className="field-label" htmlFor={descriptionId}>Description</label>
         <textarea id={descriptionId} rows={3} value={draft.description} onChange={(e) => { const description = e.target.value; update((d) => ({ ...d, description })); }} />
+      </div>
+
+      <div className="field private-switch">
+        <label className="check-row">
+          <input type="checkbox" role="switch" checked={draft.private} onChange={(e) => { const on = e.target.checked; update((d) => ({ ...d, private: on })); }} />
+          Private
+        </label>
+        <p className="field-note">Left out of a shared file unless you choose to keep private things.</p>
       </div>
 
       <div className="field">
@@ -231,6 +240,7 @@ export function LogEditForm({ card, contents, draft, update, picking, asking, sa
                   </div>
                 );
               }
+              const locked = photoIsPrivate(draft, p.id, p.private === true);
               return (
                 <div key={p.id} className="pick-photo">
                   <div className="pick-photo-box">
@@ -246,6 +256,7 @@ export function LogEditForm({ card, contents, draft, update, picking, asking, sa
                     </button>
                     {/* After a move, the last photo left stays: a log keeps at least one photo. */}
                     <button type="button" className="remove-photo" aria-label={`Remove photo ${String(i + 1)}`} disabled={draft.moves.length > 0 && left.length === 1} onClick={() => { mark(p.id, true); }}>×</button>
+                    <button type="button" className="lock-photo" aria-label={`Mark photo ${String(i + 1)} private`} aria-pressed={locked} onClick={() => { update((d) => withPhotoPrivate(d, p.id, p.private === true, !locked)); }}><LockIcon /></button>
                   </div>
                   <span className="pick-time">{time}</span>
                 </div>

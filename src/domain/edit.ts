@@ -27,6 +27,10 @@ export interface LogEdit {
   /** The log's own title as typed; blank, or none typed, leaves the log without one. Left alone when absent. */
   title?: string;
   description?: string;
+  /** The "Private" switch (spec/features/timeline.md, "Editing a log"). Left alone when absent. */
+  private?: boolean;
+  /** Photos of this log whose own lock was closed or opened. */
+  privatePhotos?: { set: PhotoId[]; clear: PhotoId[] };
   /** Photos of this log to move, each group to an existing log or to a new one at the log's place. */
   moves: { photoIds: PhotoId[]; to: { kind: "log"; id: LogId } | { kind: "new" } }[];
   /**
@@ -143,6 +147,9 @@ export function editLog(contents: TripContents, edit: LogEdit, ids: { newPlace: 
       next = title === "" ? rest : { ...rest, title };
     }
   }
+  if (edit.private !== undefined && edit.private !== (source.private === true)) {
+    next = edit.private ? { ...next, private: true } : omit(next, "private");
+  }
   if (edit.time.kind === "user") next = { ...withoutReason(next, "time-from-file"), time: edit.time.time, timeSetByUser: true };
   if (edit.time.kind === "photos") {
     next = omit(next, "timeSetByUser");
@@ -173,6 +180,7 @@ export function editLog(contents: TripContents, edit: LogEdit, ids: { newPlace: 
         ...(placeId !== undefined && next.placeSetByUser && { placeSetByUser: true as const }),
         ...(placeId === undefined && (source.todo ?? []).includes("no-place") && { todo: ["no-place" as const] }),
         photosSetByUser: true,
+        ...(next.private && { private: true as const }),
       });
     }
     for (const id of move.photoIds) destination.set(id, to);
@@ -189,8 +197,26 @@ export function editLog(contents: TripContents, edit: LogEdit, ids: { newPlace: 
     next = { ...next, timeSetByUser: true, ...(next.placeId !== undefined && { placeSetByUser: true as const }) };
   }
 
+  const lock = new Set(edit.privatePhotos?.set);
+  const unlock = new Set(edit.privatePhotos?.clear);
+  for (const id of [...lock, ...unlock]) if (!own.some((p) => p.id === id)) throw new Error(`photo ${id} is not in log ${source.id}`);
+  // A photo moved out of a private log into another stays private, marked on its own
+  // (spec/features/timeline.md, "Editing a log"). A new log split off is private itself.
+  const fromPrivate = new Set(
+    [...destination.keys()].filter((id) => {
+      const from = taken.get(id);
+      if (from !== undefined) return find(contents.logs, from, "log").private === true;
+      return next.private === true && !made.some((l) => l.id === destination.get(id));
+    }),
+  );
+  const marked = contents.photos.map((p): Photo => {
+    if (fromPrivate.has(p.id)) return p.private ? p : { ...p, private: true };
+    if (lock.has(p.id)) return p.private ? p : { ...p, private: true };
+    return unlock.has(p.id) && p.private ? omit(p, "private") : p;
+  });
+
   // A photo moved, or one whose log changed place, is no longer a guess.
-  const photos = contents.photos.map((p) => {
+  const photos = marked.map((p) => {
     const to = destination.get(p.id);
     if (to === undefined && !(placeChanged && p.logId === source.id)) return p;
     const rest = omit(p, "estimated");

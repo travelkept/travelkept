@@ -17,6 +17,8 @@ export interface TripSummary {
   logCount: number;
   /** The first photo of the first log; absent when that log has none, and the list shows a plain tile. */
   coverPhotoId?: PhotoId;
+  /** For the row's "Imported from a file" line (spec/features/trips.md, "Import a trip"). */
+  importedFrom?: { sharedBy?: string };
 }
 
 /** Sums a trip up for its row. The span is the timeline's, so the list never disagrees with the trip screen. */
@@ -35,6 +37,7 @@ export function tripSummary({ trip, logs, photos }: TripContents): TripSummary {
     photoCount: photos.length,
     logCount: logs.length,
     ...(cover && { coverPhotoId: cover.id }),
+    ...(trip.importedFrom && { importedFrom: trip.importedFrom.sharedBy === undefined ? {} : { sharedBy: trip.importedFrom.sharedBy } }),
   };
 }
 

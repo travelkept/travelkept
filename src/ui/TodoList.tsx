@@ -4,7 +4,7 @@ import { cardTimeRange, countsForNaming, estimateRowPlaceToName, nameRowsByGroup
 import type { CameraRow } from "./camera-rows";
 import { dayColor, formatDate, formatTime, formatTimes, plural } from "./format";
 import { gapHint, gapOptions } from "./gap-options";
-import { placeName, titleOf } from "./log-parts";
+import { AreaNote, placeName, titleOf } from "./log-parts";
 import { CandidateChips } from "./CandidateChips";
 import { LookupLine } from "./LookupLine";
 import type { LookupStatus } from "./lookup-schedule";
@@ -466,6 +466,7 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
                       ))}
                       {/* Shown by its coordinates, as on its card, until it has a name (spec/features/photo-import.md, "After import"). */}
                       <span className="todo-why todo-where">{placeName(place)}</span>
+                      <AreaNote place={place} />
                       <span className="todo-why">{nameStateWords(place, lookup)}</span>
                       {showOver(`name:${place.id}`, first.log.id, placeName(place), true)}
                     </span>

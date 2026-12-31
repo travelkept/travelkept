@@ -2,6 +2,7 @@ import { writeFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { strToU8, zipSync } from "fflate";
 import { createTrip } from "./import-helpers";
+import { confirmPreview } from "./share-helpers";
 
 // Asking the browser to keep the app's storage: spec/platform.md, "Installing", "Asking to keep
 // data", and spec/features/trips.md, "Creating a trip". Nothing is shown whatever the answer, so
@@ -42,6 +43,7 @@ async function importTrip(page: Page, path: string) {
   const chooser = page.waitForEvent("filechooser");
   await page.getByRole("button", { name: "Import a trip" }).click();
   await (await chooser).setFiles(path);
+  await confirmPreview(page);
 }
 
 // "Not at first load: Firefox shows a prompt for it, which reads as noise before there is anything to keep."

@@ -22,13 +22,16 @@ const ptC = { lat: 39.917, lng: 116.397 };
  * Checks that the card's "⋯" item waits: the "⋯" button is disabled, or its menu holds the item
  * disabled or not at all. Closes the menu.
  */
-async function expectGroupItemWaits(card: Locator, item: (page: Page) => Locator): Promise<void> {
+async function expectGroupItemWaits(card: Locator, item: (page: Page) => Locator, { behind = false }: { behind?: boolean } = {}): Promise<void> {
   const page = card.page();
   const more = moreButton(card);
   if ((await more.count()) === 0 || (await more.isDisabled())) return;
-  await more.click();
+  // Under the export sheet of a held export, the menu is opened and closed by events.
+  if (behind) await more.dispatchEvent("click");
+  else await more.click();
   await expect.poll(async () => (await item(page).count()) === 0 || (await item(page).first().isDisabled()), { message: "the menu item waits" }).toBe(true);
-  await page.keyboard.press("Escape");
+  if (behind) await more.dispatchEvent("click");
+  else await page.keyboard.press("Escape");
 }
 
 /** The log whose card is nearest the middle of the phone's row: the current one there. */
@@ -62,8 +65,8 @@ test("Rename and Ungroup wait while the trip has work running", async ({ page })
   await page.keyboard.press("Escape");
 
   await startHeldExport(page);
-  await expectGroupItemWaits(palace(page), renameGroup);
-  await expectGroupItemWaits(palace(page), ungroupButton);
+  await expectGroupItemWaits(palace(page), renameGroup, { behind: true });
+  await expectGroupItemWaits(palace(page), ungroupButton, { behind: true });
   expect(await groupCards(page).count()).toBe(1);
 });
 

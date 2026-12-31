@@ -147,7 +147,7 @@ describe("TripStore.list", () => {
     const store = new TripStore(folder);
     await store.save({ contents, unknown: new Map() }, undefined);
     const text = await (await folder.read("trip-1/trip.json"))?.text();
-    await folder.write("trip-1/trip.json", new Blob([JSON.stringify({ ...(JSON.parse(text ?? "{}") as object), schemaVersion: 2 })]));
+    await folder.write("trip-1/trip.json", new Blob([JSON.stringify({ ...(JSON.parse(text ?? "{}") as object), schemaVersion: 3 })]));
 
     expect(await store.list()).toEqual([{ id: tripId, error: { reason: "newer-version", detail: expect.any(String) as string } }]);
   });
@@ -742,11 +742,30 @@ describe("TripStore.rename", () => {
     const { folder, ops } = recorded();
     const store = new TripStore(folder);
     await store.save({ contents, unknown: new Map() }, undefined);
-    const text = JSON.stringify({ ...(JSON.parse((await (await folder.read("trip-1/trip.json"))?.text()) ?? "{}") as object), schemaVersion: 2 });
+    const text = JSON.stringify({ ...(JSON.parse((await (await folder.read("trip-1/trip.json"))?.text()) ?? "{}") as object), schemaVersion: 3 });
     await folder.write("trip-1/trip.json", new Blob([text]));
     ops.length = 0;
     await expect(store.rename(tripId, "Kyoto")).rejects.toThrow();
     expect(ops).toEqual([]);
     expect(await (await folder.read("trip-1/trip.json"))?.text()).toBe(text);
+  });
+});
+
+// spec/features/timeline.md, "Editing a log", "Private": "A photo that leaves a private log by any
+// move ... is marked private on its own". Saving is where every such path ends.
+describe("TripStore.save, of a photo moved out of a private log by any path", () => {
+  it("marks the photo private", async () => {
+    const store = new TripStore(fakeFolder());
+    const log = contents.logs[0];
+    const photo = contents.photos[0];
+    if (!log || !photo) throw new Error("fixture");
+    const open = { ...log, id: "log-open" as LogId };
+    const base = { ...contents, logs: [{ ...log, private: true as const }, open], photos: [{ ...photo, logId: log.id }] };
+    await store.save({ contents: base, unknown: new Map() }, undefined);
+
+    // As a camera's clock correction or an import's regrouping moves it: the record alone.
+    const saved = await store.save({ contents: { ...base, photos: [{ ...photo, logId: open.id }] }, unknown: new Map() }, base);
+
+    expect(saved.photos[0]).toMatchObject({ logId: "log-open", private: true });
   });
 });

@@ -1,8 +1,9 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { tripSummary, type TripSummary } from "../domain";
+import { missingFrom, tripSummary, type TripSummary } from "../domain";
 import type { ReadArchive } from "../storage";
 import { formatTripSpan, plural } from "./format";
+import { replaceLosses } from "./share-words";
 
 /** A sheet from the bottom on a phone and a box in the middle on a desktop, as the import summary is. */
 export function Dialog({ title, children, actions, onClose }: { title: string; children?: ReactNode; actions: ReactNode; onClose: () => void }) {
@@ -149,39 +150,74 @@ export function RenameTripDialog({ name, busy, onSave, onCancel }: {
 }
 
 /** One version of a trip, as the choice shows it side by side with the other. */
-function Version({ label, summary, problem }: { label: string; summary?: TripSummary | undefined; problem?: string | undefined }) {
+function Version({ label, summary, sharedBy, problem }: { label: string; summary?: TripSummary | undefined; sharedBy?: string | undefined; problem?: string | undefined }) {
   return (
     <div className="version">
       <span className="version-label">{label}</span>
       {summary && (
         <>
           <span className="summary-title">{summary.name}</span>
-          <span className="summary-detail">{summary.firstDay !== undefined && summary.lastDay !== undefined ? formatTripSpan(summary.firstDay, summary.lastDay) : "No logs yet"}</span>
+          <span className="summary-detail">{spanWords(summary)}</span>
           <span className="summary-detail">{`${String(summary.photoCount)} ${plural(summary.photoCount, "photo", "photos")}`}</span>
           <span className="summary-detail">{`${String(summary.logCount)} ${plural(summary.logCount, "log", "logs")}`}</span>
         </>
       )}
+      {sharedBy !== undefined && <span className="summary-detail">{`Shared by ${sharedBy}`}</span>}
       {problem !== undefined && <span className="summary-detail">{problem}</span>}
     </div>
   );
 }
 
+const spanWords = ({ firstDay, lastDay }: TripSummary) => (firstDay !== undefined && lastDay !== undefined ? formatTripSpan(firstDay, lastDay) : "No logs yet");
+
+/**
+ * What a picked file holds, for a trip the device does not have (spec/features/trips.md, "Import a
+ * trip"): nothing is written until Import.
+ */
+export function ImportPreview({ read, onImport, onCancel }: { read: ReadArchive; onImport: () => void; onCancel: () => void }) {
+  const summary = tripSummary(read.contents);
+  const sharedBy = read.archive.shared?.sharedBy;
+  return (
+    <Dialog
+      title="Import this trip?"
+      onClose={onCancel}
+      actions={
+        <>
+          <button type="button" className="secondary" onClick={onCancel}>Cancel</button>
+          <button type="button" className="primary" onClick={onImport}>Import</button>
+        </>
+      }
+    >
+      <div className="version">
+        <span className="summary-title">{summary.name}</span>
+        <span className="summary-detail">{spanWords(summary)}</span>
+        <span className="summary-detail">{`${String(summary.logCount)} ${plural(summary.logCount, "log", "logs")} · ${String(summary.photoCount)} ${plural(summary.photoCount, "photo", "photos")}`}</span>
+        {sharedBy !== undefined && <span className="summary-detail">{`Shared by ${sharedBy}`}</span>}
+      </div>
+    </Dialog>
+  );
+}
+
 /**
  * Importing a trip the device already holds (spec/features/trips.md, "Exporting a trip"): both
- * versions, then Replace (after a confirm), Keep both, or Cancel. A device version from a newer app
- * cannot be replaced, since the app never rewrites a file it cannot read, and one with work running
- * is not replaced until that work ends.
+ * versions, then Replace (after a confirm), Keep both, Merge, or Cancel. A device version from a
+ * newer app cannot be replaced or merged into, since the app never rewrites a file it cannot read,
+ * and one with work running is not until that work ends. A broken version has nothing to merge
+ * into, and Merge is not offered into a trip in Recently deleted.
  */
-export function SameTripChoice({ read, busy, onReplace, onKeepBoth, onCancel }: {
+export function SameTripChoice({ read, busy, onReplace, onKeepBoth, onMerge, onCancel }: {
   read: ReadArchive & { existing: "readable" | "broken" | "newer-version" };
   /** The device's version has photos, an export or an import being processed. */
   busy: boolean;
   onReplace: () => void;
   onKeepBoth: () => void;
+  onMerge: () => void;
   onCancel: () => void;
 }) {
   const [confirming, setConfirming] = useState(false);
   const device = read.existing === "readable" ? read.existingSummary : undefined;
+  const mergeable = read.existing === "readable" && !read.recentlyDeleted && !busy;
+  const losses = read.existing === "readable" ? replaceLosses(missingFrom(read.existingContents, read.contents), read.archive.shared?.partial === true) : undefined;
 
   if (confirming) {
     return (
@@ -198,6 +234,7 @@ export function SameTripChoice({ read, busy, onReplace, onKeepBoth, onCancel }: 
         <p className="summary-aside">
           {`The version on this device${device ? `, ${device.name},` : ""} is removed with its photos, and the zip's version takes its place. This cannot be undone.`}
         </p>
+        {losses !== undefined && <p className="summary-note">{losses}</p>}
       </Dialog>
     );
   }
@@ -208,20 +245,22 @@ export function SameTripChoice({ read, busy, onReplace, onKeepBoth, onCancel }: 
       onClose={onCancel}
       actions={
         <>
-          <button type="button" className="secondary" onClick={onCancel}>Cancel</button>
+          {/* Four answers do not fit a phone's row, so with Merge the way out goes under them. */}
+          <button type="button" className={mergeable ? "quiet" : "secondary"} onClick={onCancel}>Cancel</button>
           <button type="button" className="secondary" onClick={onKeepBoth}>Keep both</button>
-          {read.existing !== "newer-version" && !busy && <button type="button" className="primary" onClick={() => { setConfirming(true); }}>Replace</button>}
+          {read.existing !== "newer-version" && !busy && <button type="button" className={mergeable ? "secondary" : "primary"} onClick={() => { setConfirming(true); }}>Replace</button>}
+          {mergeable && <button type="button" className="primary" onClick={onMerge}>Merge</button>}
         </>
       }
     >
-      <p className="summary-aside">The zip holds a version of a trip this device has. Replace the device's version with it, or keep both as two trips.</p>
+      <p className="summary-aside">{`The zip holds a version of a trip this device has. Replace the device's version with it, keep both as two trips${mergeable ? ", or merge it into the device's version" : ""}.`}</p>
       <div className="versions">
         <Version
           label="On this device"
           summary={device}
           problem={{ readable: undefined, broken: "This version can't be read", "newer-version": "Saved by a newer version of the app" }[read.existing]}
         />
-        <Version label="In the zip" summary={tripSummary(read.contents)} />
+        <Version label="In the zip" summary={tripSummary(read.contents)} sharedBy={read.archive.shared?.sharedBy} />
       </div>
       {busy && read.existing !== "newer-version" && (
         <p className="summary-note">The trip on this device is still being worked on. Wait for that to finish to replace it, or keep both.</p>

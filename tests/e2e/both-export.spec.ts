@@ -4,11 +4,14 @@ import { shownImage } from "./card-helpers";
 import { isPhone } from "./map-helpers";
 import { strToU8, unzipSync } from "fflate";
 import { count, createTrip, createTripAndImport, expectCardMeta, imported, logCard, logOf, storedTripIds, tripName } from "./import-helpers";
-import { deviceFiles, importTrip, writeZip, time, kyoto, logs, kyotoPhotos, kyotoEntries } from "./export-shared";
+import { deviceFiles, importTrip, pickTripFile, writeZip, time, kyoto, logs, kyotoPhotos, kyotoEntries } from "./export-shared";
+import { exportSheet, saveFromSheet } from "./share-helpers";
 
 // Exporting a trip as one zip, and importing it on a device with none: spec/features/trips.md,
 // "Exporting a trip", and spec/trip-format.md, "Where the folders live". The many ways an
-// archive can be wrong are in src/storage/trip-archive.test.ts; here is what a user meets.
+// archive can be wrong are in src/storage/trip-archive.test.ts; here is what a user meets. Export
+// trip goes through its sheet and Save, with its choices as they are; what the sheet offers is in
+// both-share-export.spec.ts, and the preview on import in both-share-import.spec.ts.
 test.use({ timezoneId: "Asia/Taipei" });
 const onList = imported.filter((f) => (f.todo ?? []).length > 0);
 // The trip page's count also holds estimated photos still marked.
@@ -16,15 +19,15 @@ const onList = imported.filter((f) => (f.todo ?? []).length > 0);
 const tripTodo = onList.length + count("estimated") + count("placed");
 const summary = (page: Page) => page.getByRole("dialog", { name: /photos? imported$/ });
 
-/** Opens the trip menu beside the title and saves the export; gives the file's name and path. */
+/** Opens the trip menu beside the title and saves the export through its sheet; gives the file's name and path. */
 async function exportTrip(page: Page, screenshot?: string): Promise<{ name: string; path: string }> {
   await page.getByRole("button", { name: "Trip menu" }).click();
   const item = page.getByText("Export trip", { exact: true });
   await expect(item).toBeVisible();
   if (screenshot) await page.screenshot({ path: test.info().outputPath(screenshot), animations: "disabled" });
-  const download = page.waitForEvent("download");
   await item.click();
-  const saved = await download;
+  await expect(exportSheet(page)).toBeVisible();
+  const saved = await saveFromSheet(page);
   const path = test.info().outputPath(saved.suggestedFilename());
   await saved.saveAs(path);
   return { name: saved.suggestedFilename(), path };
@@ -37,6 +40,22 @@ function zipFiles(path: string): Record<string, string> {
     Object.entries(entries)
       .filter(([name]) => !name.endsWith("/"))
       .map(([name, bytes]) => [name, Buffer.from(bytes).toString("base64")]),
+  );
+}
+
+/**
+ * Files by path with trip.json read as JSON, without what only sharing adds: `partial`, which every
+ * shared file says (spec/trip-format.md, "trip.json"), and `trip.importedFrom`, set by importing one.
+ */
+function comparable(files: Record<string, string>): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(files).map(([name, base64]): [string, unknown] => {
+      if (!name.endsWith("/trip.json")) return [name, base64];
+      const json = JSON.parse(Buffer.from(base64, "base64").toString("utf8")) as { partial?: boolean; trip: Record<string, unknown> };
+      Reflect.deleteProperty(json.trip, "importedFrom");
+      if (json.partial === false) delete json.partial;
+      return [name, json];
+    }),
   );
 }
 
@@ -58,11 +77,12 @@ test("exports a trip as one zip, named by the trip and its first day, holding it
   // The first log's local date, as the timeline shows it.
   const firstDay = (logs[0]?.files[0]?.localTime ?? "").slice(0, 10);
   expect(exported.name).toBe(`${tripName} ${firstDay}.zip`);
-  // Unzipped, it is the trip's folder: the files the device keeps, byte for byte.
+  // Unzipped, it is the trip's folder: the files the device keeps, the photos byte for byte, and,
+  // with nothing private and no place shown as area only, the same trip.json.
   const [tripId] = await storedTripIds(page);
   const files = zipFiles(exported.path);
   expect(Object.keys(files).every((name) => name.startsWith(`${tripId ?? "?"}/`))).toBe(true);
-  expect(files).toEqual(await deviceFiles(page));
+  expect(comparable(files)).toEqual(comparable(await deviceFiles(page)));
   expect(Object.keys(files).filter((name) => name.includes("/photos/"))).toHaveLength(imported.length);
 });
 
@@ -100,7 +120,7 @@ test("imports an exported trip on a device with no trip, as it was saved", async
   }
   await expect.poll(() => shownImage(logCard(other, logOf("no-gps.jpg")))).toMatch(/^blob:/);
   await expect(other.getByRole("button", { name: `To do · ${String(tripTodo)}` })).toBeVisible();
-  expect(await deviceFiles(other)).toEqual(await deviceFiles(page));
+  expect(comparable(await deviceFiles(other))).toEqual(comparable(await deviceFiles(page)));
   await other.screenshot({ path: test.info().outputPath("imported-trip.png"), animations: "disabled" });
 
   // It is kept, not only shown.
@@ -164,32 +184,35 @@ test("imports an export missing a photo's file, with that photo not loaded", asy
   }
 });
 
-// "An archive that cannot be imported shows the error naming what is wrong, above the form, which
-// stays as it was"; nothing of it is stored.
-const broken: [string, () => string, RegExp][] = [
-  ["a trip file with a field at fault", () => writeZip("broken.zip", kyotoEntries({ ...kyoto, logs: [{ ...kyoto.logs[0], placeId: "nowhere" }, kyoto.logs[1]] })), /logs\[0\]\.placeId/],
-  // Text people read has no semicolons: two short sentences.
-  ["a trip file from a newer version", () => writeZip("newer.zip", kyotoEntries({ ...kyoto, schemaVersion: 2 })), /The exported trip was saved by a newer version of the app\. To open it, update the app/],
-  ["a trip file at the top of the zip, not in a folder", () => writeZip("rootless.zip", { "trip.json": strToU8(JSON.stringify(kyoto)) }), /trip\.json/],
-  ["a path leaving the trip's folder", () => writeZip("escape.zip", { ...kyotoEntries(), "kyoto/photos/../../escape.jpg": strToU8("x") }), /\.\./],
+// "A file that cannot be imported says why in plain words, above the list or the form, which stays
+// as it was, with the error a click away"; nothing of it is stored. The same on the list, with the
+// screenshots, is in both-share-import.spec.ts.
+const damaged = "This trip file is damaged or incomplete.";
+// [what, the file, the plain words, what the error says once its details are open]
+const broken: [string, () => string, string, RegExp][] = [
+  ["a trip file with a field at fault", () => writeZip("broken.zip", kyotoEntries({ ...kyoto, logs: [{ ...kyoto.logs[0], placeId: "nowhere" }, kyoto.logs[1]] })), damaged, /logs\[0\]\.placeId/],
+  ["a trip file from a newer version", () => writeZip("newer.zip", kyotoEntries({ ...kyoto, schemaVersion: 3 })), "This trip file was made by a newer version of TravelKept. Update the app to import it.", /newer version/],
+  ["a trip file at the top of the zip, not in a folder", () => writeZip("rootless.zip", { "trip.json": strToU8(JSON.stringify(kyoto)) }), damaged, /trip\.json/],
+  ["a path leaving the trip's folder", () => writeZip("escape.zip", { ...kyotoEntries(), "kyoto/photos/../../escape.jpg": strToU8("x") }), damaged, /\.\./],
   ["a file that is not a zip", () => {
     const path = test.info().outputPath("not-a-zip.zip");
     writeFileSync(path, "just some text");
     return path;
-  }, /not a zip/],
+  }, "This isn't a TravelKept trip file.", /not a zip/],
 ];
 
-for (const [what, make, says] of broken) {
+for (const [what, make, words, details] of broken) {
   test(`shows why an export with ${what} cannot be imported, keeping the form and storing nothing`, async ({ page }) => {
     const path = make();
     await page.goto("/");
     await page.getByLabel("Name", { exact: true }).fill("Half typed");
 
-    await importTrip(page, path);
+    await pickTripFile(page, path);
 
     const notice = page.getByRole("alert");
-    await expect(notice).toContainText(says);
-    await expect(notice.getByRole("button", { name: "View details" })).toBeVisible();
+    await expect(notice).toContainText(words);
+    await notice.getByRole("button", { name: "View details" }).click();
+    await expect(notice).toContainText(details);
     await expect(page.getByRole("heading", { name: "New trip" })).toBeVisible();
     await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Half typed");
     expect(await storedTripIds(page)).toEqual([]);

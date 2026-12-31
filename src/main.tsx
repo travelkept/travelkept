@@ -4,7 +4,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import type { GroupId, LogId, NameLanguage, PlaceId, TripId } from "./domain";
 import {
-  appAuthorize, appSignOut, browserUpdates, canDrawMap, canWorkInBackground, deviceStorageTop, deviceZone, howToSignIn, isOnline, keepStorage, noUpdates, onOnline, photoLocations, readyUpdates, saveDownload, watchInstallOffers,
+  appAuthorize, appSignOut, browserUpdates, canDrawMap, canShareFile, canWorkInBackground, deviceStorageTop, deviceZone, howToSignIn, isOnline, keepStorage, noUpdates, onOnline, photoLocations, readyUpdates, saveDownload, savesByDesign, shareFile, watchInstallOffers,
 } from "./platform";
 import { appSignIn, fakePlaceSearch, fakePointsOfInterest, fakeRemoteTrips, fakeReverseGeocoder, fakeSignIn, firstThenFallback, googleDrive, googleSignIn, openFreeMap, overpass, photon, photonPointsOfInterest, photonReverse, photoWorkers, plainMap, rankedSearch, zoneAt, type RemoteTrips, type SignIn } from "./providers";
 import { addRemoval, isUploaded, readSyncState, saveSyncState, TripStore, deviceFolder } from "./storage";
@@ -130,6 +130,9 @@ async function load(): Promise<Start> {
       writeCopy: photos.writeCopy,
       photoStartError: photos.startError,
       saveDownload,
+      canShareFile,
+      shareFile,
+      savesByDesign,
       photoLocations,
       deviceZone: deviceZone(),
       newTripId: () => crypto.randomUUID() as TripId,

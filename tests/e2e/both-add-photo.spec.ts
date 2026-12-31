@@ -121,7 +121,7 @@ test("the only photo of another log is not added, and its line says to move it f
 
   await expect(card(page, "lunch")).toContainText("1 photo");
   await expect(card(page, "morning")).toContainText("3 photos");
-  expect(await saved(page)).toEqual(dupTrip);
+  expect(await saved(page)).toEqual({ ...dupTrip, schemaVersion: 2 });
 });
 
 // photo-import.md, "Reading metadata": a HEIC is imported like any other photo, and adding a photo

@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   addLogToFind, addPlaceLog, applyFoundPoints, applyNames, cameraTodos, cameras, clearNoNameNeeded, confirmEstimates, correctClock, deleteLogs, importFrame, confirmTime, editLog, logsAtPlace, markGroupNoNameNeeded, markNoNameNeeded, markPickedPoints, markToLookUpAgain, mergeLogs, mergeOffered, nameFromCandidate, placeLog, placeRow, placesToFind, placesToName, regroupUnplaced, renamePlace, renameTrip, restoreGroups, runTap, timeline,
-  type Group, type GroupId, type ImportFrame, type LogEdit, type LogId, type Photo, type PhotoId, type PlaceChoice, type PlaceId, type TripContents, type Zone,
+  type Group, type GroupId, type ImportFrame, type LogEdit, type LogId, type PhotoId, type PlaceChoice, type PlaceId, type TripContents, type Zone,
 } from "../domain";
 import { promptInstall, type PhotoLocations } from "../platform";
 import type { PointsOfInterest, ReadPhoto } from "../providers";
-import type { KeptRead, TripStore } from "../storage";
+import type { KeptRead } from "../storage";
 import { AddPlace, type AddedPlace, type AddedToFind, type PlaceServices } from "./AddPlace";
 import { CameraClocksDialog, CorrectClockDialog } from "./CameraClock";
 import { cameraRows } from "./camera-rows";
@@ -14,6 +14,7 @@ import { deletedNote } from "./delete-words";
 import { createDropFlow } from "./drop-flow";
 import type { DroppedFiles } from "./dropped-files";
 import { errorReport, type ErrorReport } from "./ErrorNotice";
+import { ExportSheet, type ShareServices } from "./ExportSheet";
 import { FindPoints, type AcceptedName, type AcceptedPoint } from "./FindPoints";
 import { exportFileName, plural } from "./format";
 import type { PageLayer } from "./history-layers";
@@ -23,11 +24,12 @@ import { InstallDialog, useInstallHint } from "./Install";
 import { KeptHistoryDialog, keptLabel, type Forget } from "./KeptHistory";
 import type { LatLng } from "./map-parts";
 import { Menu, MoreIcon } from "./Menu";
-import { downloadTrip, type OpenTrip, type SaveDownload, type TripUrls } from "./open-trip";
+import { downloadTrip, type OpenTrip, type TripUrls } from "./open-trip";
 import { runHistoryImport, type HistoryOutcome } from "./run-history-import";
 import { runImport, type ImportOutcome } from "./run-import";
 import { photosByLog } from "./shown-photos";
 import { RenamePlace } from "./PlaceDialogs";
+import { importedLine } from "./share-words";
 import { ImportProgress, type ImportStage } from "./ImportProgress";
 import { TodoList, addsTodo, todoCount } from "./TodoList";
 import { DeleteTripDialog, RenameTripDialog } from "./TripDialogs";
@@ -43,16 +45,12 @@ const DELETED_NOTE_MS = 5000;
 const REMOVED_NOTE_MS = 6000;
 
 /** What working on a stored trip needs from the rest of the app; the composition root supplies it. */
-export interface TripServices extends PlaceServices {
+export interface TripServices extends PlaceServices, ShareServices {
   /** New identifiers for a place and a log added by hand, and for a group. */
   newIds: () => { place: PlaceId; log: LogId; group: GroupId };
-  store: TripStore;
   readPhoto: (file: File) => Promise<ReadPhoto>;
-  writeCopy: (pixels: Blob, photo: Photo) => Promise<Blob>;
   /** Why the background photo reader could not start, if it could not (spec/platform.md, "Work in the background"). */
   photoStartError: () => unknown;
-  /** Saves an export where this device keeps downloads. */
-  saveDownload: SaveDownload;
   /** What this device lets photo imports know of locations, for the summary's note. */
   photoLocations: () => Promise<PhotoLocations>;
   /** Names the places an import makes (spec/features/photo-import.md, "Placing photos"). */
@@ -115,6 +113,8 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
   const installHint = useInstallHint();
   const [installSteps, setInstallSteps] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  // The export sheet is open.
+  const [sharing, setSharing] = useState(false);
   // A drop's folders are being walked: work running, so adding waits as it does for an import.
   const [reading, setReading] = useState(false);
   // "Add a place" while open, and the point it opened on when chosen on the map.
@@ -400,9 +400,12 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
     if (await persist((c) => correctClock(c, camera, offsetMinutes, Date.now()), "Couldn't save the correction", moved)) setClocks(undefined);
   };
 
-  const exportTrip = async () => {
+  const fileName = () => exportFileName(contents.trip.name, timeline(contents.logs)[0]?.date);
+
+  // "Export first", a backup of the whole trip (spec/features/trips.md, "Deleting a trip").
+  const backUp = async () => {
     try {
-      await downloadTrip(services.store, contents.trip.id, exportFileName(contents.trip.name, timeline(contents.logs)[0]?.date), services.saveDownload);
+      await downloadTrip(services.store, contents.trip.id, fileName(), services.saveDownload);
     } catch (e) {
       onError(errorReport("Couldn't export the trip", e));
     }
@@ -506,7 +509,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
   const { away, setAway, memory } = useTodoAway(
     showTodo || todoBehind,
     todo === 0 || progress !== undefined || addingPlace !== undefined || renamingTrip || renaming !== undefined
-      || confirmDelete || showKept || installSteps || outcome !== undefined || historyOutcome !== undefined,
+      || confirmDelete || sharing || showKept || installSteps || outcome !== undefined || historyOutcome !== undefined,
   );
   // Also how the list comes back from a log it showed, in the step it kept.
   const openTodoList = () => {
@@ -523,13 +526,14 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
       buttonClassName="trip-menu-button"
       itemsClassName="add-menu trip-menu-items"
       items={[
+        ...(contents.trip.importedFrom ? [{ note: importedLine(contents.trip.importedFrom.sharedBy) }] : []),
         { label: "Merge logs…", disabled: waiting || showTodo || !mergeOffered(contents), onChoose: () => { startChoosing(); } },
         { label: "Camera clocks…", disabled: choosing, onChoose: () => { setClocks({ kind: "list" }); } },
         { label: "Import location history…", disabled: waiting, onChoose: () => { historyPicker.current?.click(); } },
         ...(kept ? [{ label: keptLabel(kept), onChoose: () => { setShowKept(true); } }] : []),
         ...cardSize.items(arrangement),
         { label: "Rename trip", disabled: waiting || showTodo, onChoose: () => { setRenamingTrip(true); } },
-        { label: "Export trip", onChoose: () => { void track(exportTrip()); } },
+        { label: "Export trip", onChoose: () => { setSharing(true); } },
         { label: "Delete trip", disabled: busy || choosing, onChoose: () => { setConfirmDelete(true); } },
         ...(installHint
           ? [{ label: installHint === "get-android-app" ? "Get the Android app" : "Install app", onChoose: () => { if (installHint === "prompt") void promptInstall(); else setInstallSteps(true); } }]
@@ -572,7 +576,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
   );
 
   // Nothing is dropped while work runs, "Add a place" is open or a dialog covers the screen.
-  const dialogOpen = outcome !== undefined || historyOutcome !== undefined || confirmDelete || renamingTrip || showKept || installSteps || clocks !== undefined;
+  const dialogOpen = outcome !== undefined || historyOutcome !== undefined || confirmDelete || sharing || renamingTrip || showKept || installSteps || clocks !== undefined;
   // Asked again once a drop's folders are read, by when the screen may have changed.
   const accepting = useRef(false);
   accepting.current = !(busy || progress !== undefined || addingPlace !== undefined || editing || finding || choosing || dialogOpen);
@@ -832,9 +836,12 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
           from={keptFrom}
           busy={busy}
           onCancel={() => { setConfirmDelete(false); }}
-          onExport={() => { void track(exportTrip()); }}
+          onExport={() => { void track(backUp()); }}
           onDelete={() => { void onDelete(); }}
         />
+      )}
+      {sharing && (
+        <ExportSheet id={tripId} contents={contents} fileName={fileName()} services={services} track={track} onError={onError} onClose={() => { setSharing(false); }} />
       )}
       {showKept && kept && <KeptHistoryDialog kept={kept} busy={working} onForget={forgetHistory} onClose={() => { setShowKept(false); }} />}
       {installSteps && installHint && installHint !== "prompt" && <InstallDialog hint={installHint} onClose={() => { setInstallSteps(false); }} />}

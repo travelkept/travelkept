@@ -33,7 +33,11 @@ import {
   type ZoneSource,
 } from "../domain";
 
-const SCHEMA_VERSION = 1;
+/** 2 since a point may be approximate; 1 holds nothing that is, so it reads as it is (spec/trip-format.md, "Changing the format"). */
+const SCHEMA_VERSION = 2;
+const READ_VERSIONS: readonly unknown[] = [1, SCHEMA_VERSION];
+/** The most characters of "Your name (optional)" (spec/trip-format.md, "trip.json"). */
+export const SHARED_BY_LIMIT = 100;
 /** The version of deleted.json, which changes apart from trip.json's. */
 const DELETED_VERSION = 1;
 /** Where `TripFile.unknown` keeps a removal record of a kind this app does not know. */
@@ -54,13 +58,18 @@ type Json = Record<string, unknown>;
 export interface TripFile {
   contents: TripContents;
   unknown: Map<string, Json>;
+  /**
+   * Only in a share export (spec/trip-format.md, "trip.json"). Read to preview the file, and never
+   * written to the device, Drive or a later export.
+   */
+  shared?: { sharedBy?: string; partial: boolean };
 }
 
 export type ReadResult = { ok: true; file: TripFile } | { ok: false; reason: "newer-version" | "invalid"; detail: string };
 
 // ---- writing ----
 
-export function writeTripFile({ contents, unknown }: TripFile): string {
+export function writeTripFile({ contents, unknown, shared }: TripFile): string {
   const extra = (key: string) => unknown.get(key) ?? {};
   // Empty text is no text (spec/trip-format.md, "trip.json").
   const text = (key: string, value: string | undefined) => (value ? { [key]: value } : {});
@@ -77,6 +86,7 @@ export function writeTripFile({ contents, unknown }: TripFile): string {
   const file = {
     ...extra("file"),
     schemaVersion: SCHEMA_VERSION,
+    ...(shared && { ...text("sharedBy", shared.sharedBy), partial: shared.partial }),
     trip: {
       ...extra("trip"),
       id: trip.id,
@@ -86,6 +96,7 @@ export function writeTripFile({ contents, unknown }: TripFile): string {
       ...(trip.unplacedGapMinutes !== undefined && { unplacedGapMinutes: trip.unplacedGapMinutes }),
       // Unknown fields of a clock are kept by its camera, since corrections are replaced and added, never reordered by us.
       ...(trip.cameraClocks && trip.cameraClocks.length > 0 && { cameraClocks: trip.cameraClocks.map((c) => ({ ...extra(`trip.cameraClock:${c.camera}`), camera: c.camera, offsetMinutes: c.offsetMinutes, ...stamp(c.changedAt) })) }),
+      ...(trip.importedFrom && { importedFrom: { ...extra("trip.importedFrom"), ...text("sharedBy", trip.importedFrom.sharedBy), at: instantText(trip.importedFrom.at) } }),
     },
     places: contents.places.map((p) => ({
       ...extra(`place:${p.id}`),
@@ -98,6 +109,7 @@ export function writeTripFile({ contents, unknown }: TripFile): string {
       source: p.source,
       ...(p.lookUp === true && { lookUp: true }),
       ...(p.noNameNeeded === true && { noNameNeeded: true }),
+      ...(p.approximate && { approximate: true }),
       // Unknown fields of a candidate are kept by its position; candidates are only ever dropped
       // all at once (when the place is named), never reordered, so a position keeps its meaning.
       ...(p.candidates && p.candidates.length > 0 && {
@@ -118,6 +130,7 @@ export function writeTripFile({ contents, unknown }: TripFile): string {
       ...(l.timeSetByUser && { timeSetByUser: true }),
       ...(l.placeSetByUser && { placeSetByUser: true }),
       ...(l.photosSetByUser && { photosSetByUser: true }),
+      ...(l.private && { private: true }),
       ...grownTodo(unknown.get(`log:${l.id}.values`), l),
     })),
     photos: contents.photos.map((p) => ({
@@ -131,6 +144,7 @@ export function writeTripFile({ contents, unknown }: TripFile): string {
       coords: { ...extra(`photo:${p.id}.coords`), ...p.coords },
       ...text("camera", p.camera),
       ...grownEstimate(unknown.get(`photo:${p.id}.values`), p),
+      ...(p.private && { private: true }),
     })),
     ...(groups && { groups: groups.map((g) => ({ ...extra(`group:${g.id}`), id: g.id, ...stamp(g.changedAt), name: g.name, logs: g.logIds })) }),
     ...(removed.length > 0 && { removed }),
@@ -184,7 +198,7 @@ export function readTripFile(text: string): ReadResult {
     if (typeof version === "number" && version > SCHEMA_VERSION) {
       return { ok: false, reason: "newer-version", detail: `schemaVersion ${String(version)}, but this app reads ${String(SCHEMA_VERSION)}` };
     }
-    if (version !== SCHEMA_VERSION) throw new Invalid(`schemaVersion: expected ${String(SCHEMA_VERSION)}`);
+    if (!READ_VERSIONS.includes(version)) throw new Invalid(`schemaVersion: expected ${READ_VERSIONS.join(" or ")}`);
     return { ok: true, file: new Reader().trip(file) };
   } catch (e) {
     if (e instanceof Invalid) return { ok: false, reason: "invalid", detail: e.message };
@@ -287,15 +301,16 @@ class Reader {
   }
 
   trip(file: Json): TripFile {
-    this.keep("file", file, ["schemaVersion", "trip", "places", "logs", "photos", "groups", "removed"]);
+    this.keep("file", file, ["schemaVersion", "sharedBy", "partial", "trip", "places", "logs", "photos", "groups", "removed"]);
 
     const t = object(file.trip, "trip");
-    this.keep("trip", t, ["id", "changedAt", "name", "homeZone", "unplacedGapMinutes", "cameraClocks"]);
+    this.keep("trip", t, ["id", "changedAt", "name", "homeZone", "unplacedGapMinutes", "cameraClocks", "importedFrom"]);
     const tripId = id(t, "trip") as TripId;
     const gap = t.unplacedGapMinutes;
     // Any whole number of minutes is kept, since a newer app may offer other gaps.
     if (gap !== undefined && (typeof gap !== "number" || !Number.isInteger(gap) || gap < 0)) throw new Invalid("trip.unplacedGapMinutes: expected a whole number of minutes, 0 or more");
     const cameraClocks = this.cameraClocks(t.cameraClocks);
+    const importedFrom = this.importedFrom(t.importedFrom);
     const trip = {
       id: tripId,
       ...changedAt(t, "trip"),
@@ -303,16 +318,18 @@ class Reader {
       homeZone: zone(t.homeZone, "trip.homeZone"),
       ...(gap !== undefined && { unplacedGapMinutes: gap }),
       ...(cameraClocks.length > 0 && { cameraClocks }),
+      ...(importedFrom && { importedFrom }),
     };
 
     const places = list(file.places, "places", (o, at): Place => {
       const placeId = id(o, at);
-      this.keep(`place:${placeId}`, o, ["id", "changedAt", "lat", "lng", "name", "providerId", "source", "candidates", "lookUp", "noNameNeeded"]);
+      this.keep(`place:${placeId}`, o, ["id", "changedAt", "lat", "lng", "name", "providerId", "source", "candidates", "lookUp", "noNameNeeded", "approximate"]);
       const name = text(o, "name", at);
       const providerId = text(o, "providerId", at);
       const candidates = this.candidates(o.candidates, `${at}.candidates`, `place:${placeId}`);
       const lookUp = setByUser(o, "lookUp", at);
       const noNameNeeded = setByUser(o, "noNameNeeded", at);
+      const approximate = setByUser(o, "approximate", at);
       return {
         id: placeId as PlaceId,
         tripId,
@@ -325,13 +342,14 @@ class Reader {
         ...(candidates.length > 0 && { candidates }),
         ...(lookUp && { lookUp }),
         ...(noNameNeeded && { noNameNeeded }),
+        ...(approximate && { approximate }),
       };
     });
     const placeIds = new Set<string>(places.map((p) => p.id));
 
     const logs = list(file.logs, "logs", (o, at): Log => {
       const logId = id(o, at);
-      this.keep(`log:${logId}`, o, ["id", "changedAt", "time", "createdAt", "placeId", "toFind", "title", "description", "todo", "timeSetByUser", "placeSetByUser", "photosSetByUser"]);
+      this.keep(`log:${logId}`, o, ["id", "changedAt", "time", "createdAt", "placeId", "toFind", "title", "description", "todo", "timeSetByUser", "placeSetByUser", "photosSetByUser", "private"]);
       const placeId = o.placeId === undefined ? undefined : id(o, at, "placeId");
       if (placeId !== undefined && !placeIds.has(placeId)) throw new Invalid(`${at}.placeId: no place "${placeId}"`);
       const toFind = this.toFind(o.toFind, `${at}.toFind`, `log:${logId}.toFind`, placeId !== undefined);
@@ -341,6 +359,7 @@ class Reader {
       const description = text(o, "description", at);
       const todo = this.todo(o, at, `log:${logId}.values`);
       const [timeSetByUser, placeSetByUser, photosSetByUser] = ["timeSetByUser", "placeSetByUser", "photosSetByUser"].map((k) => setByUser(o, k, at));
+      const hidden = setByUser(o, "private", at);
       return {
         id: logId as LogId,
         tripId,
@@ -355,6 +374,7 @@ class Reader {
         ...(timeSetByUser && { timeSetByUser }),
         ...(placeSetByUser && { placeSetByUser }),
         ...(photosSetByUser && { photosSetByUser }),
+        ...(hidden && { private: hidden }),
       };
     });
     const logIds = new Set<string>(logs.map((l) => l.id));
@@ -363,7 +383,7 @@ class Reader {
     const photos = list(file.photos, "photos", (o, at): Photo => {
       const photoId = id(o, at);
       // `clockApplied` is listed so that one found in a file is dropped, not kept: it could be stale.
-      this.keep(`photo:${photoId}`, o, ["id", "changedAt", "logId", "contentHash", "time", "timeSource", "coords", "estimated", "camera", "clockApplied"]);
+      this.keep(`photo:${photoId}`, o, ["id", "changedAt", "logId", "contentHash", "time", "timeSource", "coords", "estimated", "camera", "clockApplied", "private"]);
       const logId = id(o, at, "logId");
       if (!logIds.has(logId)) throw new Invalid(`${at}.logId: no log "${logId}"`);
       const contentHash = o.contentHash;
@@ -374,6 +394,7 @@ class Reader {
       hashes.add(contentHash);
       const estimated = this.estimated(o, at, `photo:${photoId}.values`);
       const camera = text(o, "camera", at);
+      const hidden = setByUser(o, "private", at);
       const timeSource = oneOf(o, "timeSource", at, ["metadata", "file"]);
       // Every photo on a camera's clock has the file's own correction of that camera: worked out,
       // never stored, so that an app that does not know of it cannot leave it stale.
@@ -390,6 +411,7 @@ class Reader {
         ...(estimated !== undefined && { estimated }),
         ...(camera !== undefined && { camera }),
         ...(clockApplied !== undefined && { clockApplied }),
+        ...(hidden && { private: hidden }),
       };
     });
 
@@ -403,7 +425,17 @@ class Reader {
     });
 
     const removed = this.removals(file.removed);
-    return { contents: { trip, places, logs, photos, ...(groups.length > 0 && { groups }), ...(removed.length > 0 && { removed }) }, unknown: this.unknown };
+    const shared = sharedFields(file);
+    return { contents: { trip, places, logs, photos, ...(groups.length > 0 && { groups }), ...(removed.length > 0 && { removed }) }, unknown: this.unknown, ...(shared && { shared }) };
+  }
+
+  private importedFrom(v: unknown): { sharedBy?: string; at: number } | undefined {
+    if (v === undefined) return undefined;
+    const at = "trip.importedFrom";
+    const o = object(v, at);
+    this.keep(at, o, ["sharedBy", "at"]);
+    const sharedBy = text(o, "sharedBy", at);
+    return { ...(sharedBy !== undefined && { sharedBy }), at: instant(o.at, `${at}.at`) };
   }
 
   /** The removal records of the kinds this app knows; the others are kept to be written back. */
@@ -504,16 +536,28 @@ class Reader {
 
   private coords(v: unknown, at: string, key: string): PhotoCoords {
     const o = object(v, at);
-    this.keep(key, o, ["kind", "lat", "lng"]);
+    this.keep(key, o, ["kind", "lat", "lng", "approximate"]);
     const kind = oneOf(o, "kind", at, ["present", "absent", "stripped"]);
     switch (kind) {
-      case "present":
-        return { kind, lat: number(o, "lat", at, 90), lng: number(o, "lng", at, 180) };
+      case "present": {
+        const approximate = setByUser(o, "approximate", at);
+        return { kind, lat: number(o, "lat", at, 90), lng: number(o, "lng", at, 180), ...(approximate && { approximate }) };
+      }
       case "absent":
       case "stripped":
         return { kind };
     }
   }
+}
+
+/** A share export's own two fields; either one marks the file as shared (spec/trip-format.md, "trip.json"). */
+function sharedFields({ sharedBy, partial }: Json): TripFile["shared"] {
+  if (sharedBy !== undefined && (typeof sharedBy !== "string" || sharedBy === "" || sharedBy.length > SHARED_BY_LIMIT)) {
+    throw new Invalid(`sharedBy: expected a name of 1 to ${String(SHARED_BY_LIMIT)} characters`);
+  }
+  if (partial !== undefined && typeof partial !== "boolean") throw new Invalid("partial: expected true or false");
+  if (sharedBy === undefined && partial === undefined) return undefined;
+  return { ...(sharedBy !== undefined && { sharedBy }), partial: partial === true };
 }
 
 /** A clock correction, of either sign. */

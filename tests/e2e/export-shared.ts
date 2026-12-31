@@ -2,6 +2,7 @@ import { writeFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { strToU8, zipSync } from "fflate";
 import { expectedLogs, fixtureBytes } from "./import-helpers";
+import { confirmPreview } from "./share-helpers";
 
 // Steps shared by both-export.spec.ts and one-export.spec.ts.
 
@@ -27,12 +28,18 @@ export function deviceFiles(page: Page): Promise<Record<string, string>> {
   });
 }
 
-/** Picks `path` through "Import a trip" on the new-trip form. */
-export async function importTrip(page: Page, path: string) {
+/** Picks `path` through "Import a trip" on the new-trip form, and nothing more. */
+export async function pickTripFile(page: Page, path: string) {
   await expect(page.getByRole("heading", { name: "New trip" })).toBeVisible();
   const chooser = page.waitForEvent("filechooser");
   await page.getByRole("button", { name: "Import a trip" }).click();
   await (await chooser).setFiles(path);
+}
+
+/** Picks `path` through "Import a trip" on the new-trip form and imports it from its preview. */
+export async function importTrip(page: Page, path: string) {
+  await pickTripFile(page, path);
+  await confirmPreview(page);
 }
 
 /** Writes a zip of `entries` (stored, or deflated as other tools do) and gives its path. */

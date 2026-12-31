@@ -4,7 +4,8 @@
  * media-location permission, leaving the fields in place (spec/platform.md).
  */
 export type PhotoCoords =
-  | { kind: "present"; lat: number; lng: number }
+  /** `approximate` marks a point rounded for a place shown as area only (spec/trip-format.md). */
+  | { kind: "present"; lat: number; lng: number; approximate?: true }
   | { kind: "absent" }
   | { kind: "stripped" };
 

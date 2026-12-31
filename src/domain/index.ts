@@ -32,3 +32,5 @@ export { groupMarks, hull, routeThroughGroups, showsAsOne, STREET_ZOOM, type Gro
 export { justGranted, skippedFailure, syncStatus, waitingTrips, TOKEN_MARGIN_MS, type Account, type AccountStatus, type PhotoProgress, type SyncActivity, type SyncErrorKind, type SyncFailure } from "./account";
 export { daysLeft, expired, inRecentlyDeleted, markDeleted, markRestored, mergeDeleted, type Deleted } from "./recently-deleted";
 export { onCameraClock } from "./model";
+export { keepPrivate } from "./private";
+export { approximatePoint, mergeShared, missingFrom, privateCount, shareContents, sharedPhotos, type ShareChoices } from "./share";
