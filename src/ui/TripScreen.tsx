@@ -927,7 +927,10 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
     measured.current = undefined;
     if (!row) return;
     const measure = () => {
-      root.style.setProperty("--strip-height", `${String(row.offsetHeight)}px`);
+      // The room the row leaves below its cards for the lifted one is not cards: what floats above
+      // the cards stays just above them (spec/features/timeline.md, "The current card is lifted").
+      const liftRoom = row.classList.contains("strip") ? parseFloat(getComputedStyle(root).getPropertyValue("--lift-room")) || 0 : 0;
+      root.style.setProperty("--strip-height", `${String(row.offsetHeight - liftRoom)}px`);
       readSpace();
     };
     measure();
@@ -1726,7 +1729,7 @@ const LogCard = memo(function LogCard({ card, current, choice, onToggle, onOpen 
     <Tag
       {...(choice === undefined ? { type: "button" as const } : {})}
       // A cover still loading keeps the words' look over a photo, so they do not change when it arrives.
-      className={`card${current ? " current" : ""}${cover?.url || cover?.loading ? "" : " plain"}${choice === undefined ? "" : " choosing"}`}
+      className={`card${current ? " current lifted" : ""}${cover?.url || cover?.loading ? "" : " plain"}${choice === undefined ? "" : " choosing"}`}
       data-log-id={card.entry.log.id}
       style={{ backgroundImage: cover?.url ? `url("${cover.url}")` : undefined, borderColor: current ? dayColor(card.day.number) : undefined }}
       // A tap on the card ticks it; the checkbox itself does its own toggling.

@@ -125,6 +125,9 @@ describe("choosing what to share", () => {
     expect(shareCounts(trip, selectAllToShare(trip))).toEqual({ logs: 4, photos: 4 });
     const some = toggleSharePhoto(trip, toggleShareLog(trip, noSelection, L("b")), P("a1"));
     expect(shareCounts(trip, some)).toEqual({ logs: 2, photos: 2 });
+    // Ticked while it was still being read, then found not to be here: not counted.
+    const gone: ShareTrip = { ...trip, photos: trip.photos.map((p) => (p.id === P("a1") ? { ...p, onDevice: false } : p)) };
+    expect(shareCounts(gone, selectAllToShare(trip))).toEqual({ logs: 4, photos: 3 });
   });
 });
 
