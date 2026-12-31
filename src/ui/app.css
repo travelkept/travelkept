@@ -942,7 +942,7 @@ textarea.find-box[readonly] { font-family: ui-monospace, monospace; background: 
      notes that float there too. */
   .trip:is(.cards-medium, .cards-small) .group-card .add-menu.group-menu-items { position: fixed; z-index: 7; left: 50%; right: auto; bottom: calc(var(--strip-height, 240px) + 28px); transform: translateX(-50%); }
   /* A transformed card would hold that menu to itself and clip it, so it is not lifted meanwhile. */
-  .trip:is(.cards-medium, .cards-small) .strip .group-card.lifted:has(.group-menu-items) { z-index: auto; transform: none; transition: none; }
+  .trip:is(.cards-medium, .cards-small) .strip .group-card.lifted:has(.group-menu-items) { z-index: auto; transform: none; box-shadow: none; transition: none; }
 }
 
 /* Drawing around places (spec/features/timeline.md, "Drawing around places"). */

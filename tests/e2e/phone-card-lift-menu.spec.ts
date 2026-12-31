@@ -29,7 +29,7 @@ for (const size of ["Small", "Medium"] as const) {
       const own = el.closest("[data-group-id]")?.getBoundingClientRect();
       return el.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)) && own !== undefined && b.bottom <= own.top;
     })).toBe(true);
-    await expect.poll(() => card.evaluate((el) => getComputedStyle(el).transform), { message: "not lifted while the menu is open" }).toBe("none");
+    await expect.poll(() => card.evaluate((el) => { const st = getComputedStyle(el); return [st.transform, st.boxShadow]; }), { message: "not lifted while the menu is open: neither enlarged nor shadowed" }).toEqual(["none", "none"]);
 
     await page.keyboard.press("Escape");
     await expect(rename).toBeHidden();
