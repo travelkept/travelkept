@@ -13,9 +13,11 @@ import {
   shareImageModel,
   stopRuns,
   toggleShareLog,
+  toggleSharePhoto,
   noSelection,
   unknownCityCount,
   validCity,
+  type GroupId,
   type KnownCities,
   type Log,
   type LogId,
@@ -428,6 +430,68 @@ describe("which photos fill each layout", () => {
 
   it("fills a trip route with what there is when fewer than four photos are ticked", () => {
     expect([...layoutPhotos(trip, pick("l7", "l4"), "route", 4)].sort()).toEqual(["c1", "c2", "s3"]);
+  });
+});
+
+// sharing.md, "Step 2": "A cover the user chose wins where a layout picks one photo for a log or a
+// group, as long as that photo is ticked (the user's decision, December 2026)".
+describe("which photos fill each layout, with covers the user chose", () => {
+  const covered = (covers: Record<string, string>, base: ShareTrip = trip): ShareTrip => ({
+    ...base,
+    logs: base.logs.map((l) => (l.id in covers ? { ...l, cover: covers[l.id] as PhotoId } : l)),
+  });
+  const pickIn = (t: ShareTrip, ...ids: string[]): ShareSelection => ids.reduce((s, id) => toggleShareLog(t, s, id as LogId), noSelection);
+
+  // "The postcard shows the chosen cover of the first ticked log instead of the first ticked photo."
+  it("fills a postcard with the first ticked log's chosen cover", () => {
+    const t = covered({ l2: "i3" });
+    expect(layoutPhotos(t, pickIn(t, "l4", "l2"), "postcard", 4)).toEqual(["i3"]);
+  });
+
+  it("fills a postcard with the first ticked photo when the first ticked log's chosen cover is not ticked", () => {
+    const t = covered({ l2: "i3" });
+    const unticked = toggleSharePhoto(t, pickIn(t, "l2", "l4"), "i3" as PhotoId);
+    expect(layoutPhotos(t, unticked, "postcard", 4)).toEqual(["i1"]);
+  });
+
+  it("passes over a later ticked log's chosen cover for the postcard", () => {
+    const t = covered({ l4: "c2" });
+    expect(layoutPhotos(t, pickIn(t, "l2", "l4"), "postcard", 4)).toEqual(["i1"]);
+  });
+
+  // trip-format.md, "A cover is read from its photos": one naming a photo not in its log is ignored.
+  it("ignores a chosen cover that names a photo of another log", () => {
+    const t = covered({ l2: "c1" });
+    expect(layoutPhotos(t, pickIn(t, "l2", "l4"), "postcard", 4)).toEqual(["i1"]);
+  });
+
+  // "When every ticked photo is in the stops of one group, the group's chosen cover comes before that."
+  it("fills a postcard with a group's chosen cover when every ticked photo is in its stops", () => {
+    const grouped = { ...covered({ l2: "i2" }), groups: [{ id: "g" as GroupId, tripId, name: "Fushimi Inari", logIds: ["l2", "l3"] as LogId[], cover: "i4" as PhotoId }] };
+    expect(layoutPhotos(grouped, pickIn(grouped, "l2", "l3"), "postcard", 4)).toEqual(["i4"]);
+    // A photo ticked outside the group: the first ticked log's chosen cover again.
+    expect(layoutPhotos(grouped, pickIn(grouped, "l2", "l3", "l4"), "postcard", 4)).toEqual(["i2"]);
+  });
+
+  // "The trip route takes, for each of its first four stops, its first log's chosen cover instead
+  // of its first ticked photo".
+  it("fills a trip route with each stop's first log's chosen cover", () => {
+    const t = covered({ l2: "i3", l3: "i4", l4: "c2" });
+    expect([...layoutPhotos(t, pickIn(t, "l1", "l2", "l3", "l4", "l5", "l7"), "route", 4)].sort()).toEqual(["c2", "i3", "s1", "u1"]);
+  });
+
+  // "and fills with the next ticked photos, skipping one already used".
+  it("fills a trip route of fewer than four stops with the next ticked photos, never one used twice", () => {
+    const t = covered({ l2: "i3" });
+    const photos = layoutPhotos(t, pickIn(t, "l1", "l2"), "route", 4);
+    expect([...photos].sort()).toEqual(["i1", "i3", "s1", "s2"]);
+    expect(new Set(photos).size).toBe(photos.length);
+  });
+
+  // "The collage is unchanged."
+  it("fills a collage as before, whatever covers are chosen", () => {
+    const t = covered({ l2: "i3", l4: "c2" });
+    expect(layoutPhotos(t, pickIn(t, "l1", "l2", "l4"), "collage", 4)).toEqual(["s1", "s2", "i1", "i2"]);
   });
 });
 

@@ -96,8 +96,9 @@ On a phone:
   quarter of the sheet's height, or flicked down, it closes; otherwise it springs back. (Dragging
   it up for more room to read is for later.)
 - Tapping the sheet's large photo opens the photo viewer on that photo, full screen on black. Its
-  head shows only the photo's time and position ("16:19 · 1 / 3") and Close; the log's title
-  names it for assistive technology. There are no previous and next buttons: swiping left or right
+  head shows only the photo's time and position ("16:19 · 1 / 3"), the log's cover control where
+  it is offered ("A log's own cover", below) and Close; the log's title names it for assistive
+  technology. There are no previous and next buttons: swiping left or right
   moves through the photos and does nothing past the first or the last. Pinching zooms the photo
   in, up to four times, and double-tapping zooms in where it was tapped, or back out; while zoomed
   in, a finger moves the photo, kept within its edges, and a swipe does not change the photo.
@@ -106,8 +107,8 @@ On a phone:
   work as on a desktop. The sheet's photo follows the viewer, so closing it returns to the sheet on
   the last photo shown, with focus on that photo.
 - The to-do list opens the same viewer on a row's photos, which may come from several logs: its
-  head shows the photo's time and position as here, and its gestures are as here, except that
-  closing it returns to the list, with focus on the row's photos. When the row leaves the list
+  head shows the photo's time and position as here, with no cover control, and its gestures are
+  as here, except that closing it returns to the list, with focus on the row's photos. When the row leaves the list
   while the viewer is open (a lookup named its place), the viewer keeps its photos, and closing
   it returns focus to the list's heading.
 
@@ -129,7 +130,8 @@ On a desktop:
   marked as current for assistive technology.
 - Clicking the main photo opens the photo viewer over the whole window: the log's title, its day
   number and date (with its date shift), the photo's time and position, previous and next (the
-  arrow keys too), and Close (Escape, or a click on the dark area around the photo, too). It opens on the photo the card shows, moves the card's
+  arrow keys too), the log's cover control where it is offered ("A log's own cover", below), and
+  Close (Escape, or a click on the dark area around the photo, too). It opens on the photo the card shows, moves the card's
   photo with it, keeps focus inside while open, and returns focus to the card's title. Notices
   stay above it. Touch gestures are the phone's: a desktop's viewer moves with its buttons, the
   arrow keys and its thumbnails' card. If the window narrows to a phone's width with the viewer
@@ -138,8 +140,42 @@ On a desktop:
   or coordinates for a place to name, the log's title for a log, the place to find's name for a
   place to find, the camera for a camera; under
   it the row's day and date, where the row has one. The previous and next buttons move through
-  the row's photos, and closing it returns focus to the row's photos.
+  the row's photos, and closing it returns focus to the row's photos. It has no cover control.
 - Editing lives in the card on a desktop and in the sheet on a phone (see "Editing a log").
+
+A log's own cover (the user's decision, December 2026):
+
+- A log's cover is the photo its card starts on and its place's map pin shows. The app picks it
+  by a rule ([photo-import.md](photo-import.md), "Marks in the timeline"), and the user can choose
+  another photo of the log instead. A chosen cover wins over the rule wherever the log's cover
+  shows: its card, its place's pin, its tile in its group's card when it is a stop, its group's
+  cover when it is the first stop and the group has no cover of its own ("A group's own cover")
+  and sharing as an image ([sharing.md](sharing.md), "Step 2").
+- The control is in the photo viewer opened from a log's card on a desktop or its sheet on a
+  phone, on a trip that can be edited. On a photo that is not the log's cover it is a "Set as
+  cover" button. On the photo that is the cover by the rule it is a plain "Cover" label, with no
+  button, since setting it would change nothing. On the chosen cover it is the label "Cover" and a
+  "Use automatic cover" button, which returns the log to the rule. A chosen cover whose copy did
+  not load still shows "Cover" and "Use automatic cover" there, while the card shows the rule's
+  photo; that photo is standing in, not the cover, so it offers "Set as cover".
+- When the log is a stop of a group, and in the viewer opened from a group ("A group in the
+  timeline", "The photo viewer"), the control covers the group too: "Set as cover" offers two
+  choices, named with the log's title as its card shows it and the group's name, "Cover of 坤宁宫"
+  and "Cover of 故宫博物院", leaving out one the photo already is; even with one left it is
+  named, so it says whose cover it sets. The labels say "Cover", "Group
+  cover" or both, and each chosen cover has its own "Use automatic cover", named the same way
+  when both show ("Use automatic cover of 坤宁宫"). A group's cover is in "A group's own cover".
+- Choosing a cover, or going back to the automatic one, is saved at once as an edit of the log,
+  or of the group for a group's cover ([sync.md](sync.md), "Conflicts"). The card, the pin and
+  the group's marker and card follow without the viewer closing.
+- The control is not shown while that log's edit form is open or while logs are being chosen
+  ("Choosing logs"). While the trip has work running, its buttons wait, as Edit does ("Editing a
+  log").
+- The viewer opened from the to-do list shows photos of several logs and has no cover control.
+- A chosen cover stays chosen only while its photo is in the log. When the photo leaves (removed
+  in the edit form, moved to another log, moved into a new log by "Move to…",
+  or taken into another log by "Add photo"), the log goes back to the rule ("Editing a log"). A
+  merge keeps only the kept log's chosen cover ("Merging logs", "The merged log").
 
 Photos at both sizes:
 
@@ -429,7 +465,8 @@ log is split by moving its later photos to a new log.
   offers "A new log" at the same place and the logs nearest in time to this one; the moved photos
   leave the form and move on Save. A new log made this way is at the log's place, carries its "to
   do" mark for no place if it had one, its place to find if it had one, keeps that the user set or confirmed the place if they had,
-  and takes its time from its earliest photo. It has no title of its own. A log written by hand that photos move into keeps its
+  and takes its time from its earliest photo. It has no title of its own and no chosen cover,
+  even when a moved photo was the log's chosen cover. A log written by hand that photos move into keeps its
   time as the user's, shown "set by you", and keeps vouching for its place
   ([photo-import.md](photo-import.md), "No coordinates"). Moving never leaves a log with no
   photos: with all of its photos selected, or all of those not being removed, Move waits and says
@@ -458,6 +495,8 @@ log is split by moving its later photos to a new log.
   - Adding a photo that is in this log and marked to be removed unmarks it.
   - Once photos are moved in the form, the × of the last photo left waits, as moving never leaves
     a log with no photos; Cancel undoes the move.
+  - When a removed photo was the log's chosen cover, the log's cover follows the rule again ("A
+    log's own cover").
   - The log counts as one whose photos the user set, so no later import takes photos from it or
     regroups it ([concepts.md](../concepts.md), "Invariants").
 - **Adding photos** (the user's decision on the prototype): "Add photo" sits beside the Photos
@@ -491,7 +530,8 @@ log is split by moving its later photos to a new log.
     Nara Park on Day 2. It will move to Kasuga-taisha" ("in a log without a place" for one with
     none), and Save moves it as "Move to…" does: its estimated mark clears, the log it leaves
     counts as one whose photos the user moved and its time follows its earliest photo left unless
-    the user set it. When it would leave its log with no photos (it is that log's only photo, or
+    the user set it, and when it was that log's chosen cover, that log's cover follows the rule
+    again ("A log's own cover"). When it would leave its log with no photos (it is that log's only photo, or
     every photo of that log is chosen), it is not added and shows no tile, and its line, the same
     for either case, says "IMG_2231.jpg would leave its log at Nara Park on Day 2 with no photos.
     A log keeps at least one photo, so move it from there" ("its log without a place on Day 2" for
@@ -508,6 +548,8 @@ log is split by moving its later photos to a new log.
   to-do list"): giving a log a place clears its "no place" reason, setting its time clears "time may
   be wrong" (as does adding a photo with a time of its own that the log's time then follows), and choosing a different place, or moving a photo to another log, clears the estimated
   marks of the photos concerned.
+- A log whose chosen cover Save moves out, to another log or to a new one, follows the rule
+  again, and the log the photo joins keeps its own cover ("A log's own cover").
 - A log the user has edited this way is never regrouped or taken photos from by a later import or
   by a change of the to-do list's gap ([concepts.md](../concepts.md), "Invariants").
 - While the trip has work running, Edit and Save wait.
@@ -716,6 +758,9 @@ prototype, after the Forbidden City on Day 5 of a trip to Beijing became fifteen
     user said where its photos were, so the merged log vouches for the place at its own time, as
     a log placed from the to-do list does) or any chosen log's place was set by the user, so no later import regroups it or takes photos from it
     ([concepts.md](../concepts.md), "Invariants").
+  - Its cover is the kept log's chosen cover, when it had one whose photo is among the merged
+    log's photos. Any other chosen log's chosen cover is dropped, so without the kept log's the
+    merged log's cover follows the rule ("A log's own cover").
   - It is a stop of a group when any chosen log was ("Groups", "When stops change").
   - Photo files keep their names, which follow each photo's own time, not its log's
     ([trip-format.md](../trip-format.md), "Layout").
@@ -803,9 +848,11 @@ which logs are its stops, is in [concepts.md](../concepts.md), "Group".
   the timeline"), "故宫博物院 · 11:18–13:27", how many stops and photos it has ("12 stops · 20
   photos"; "2 stops" without photos), a chevron, and a "⋯" button whose menu holds Rename and
   Ungroup (not offered in the read-only view and the demo, where the card has no "⋯"). On a phone
-  the card is the size of a log's card, at the card size chosen ("Layout"), its picture a mosaic of up to four photos, the covers of
-  stops spread from its first to its last; on a desktop it is a card in the list shown like a
-  log's, with every photo of the group (see "Opening a group"). A group without photos has no
+  the card is the size of a log's card, at the card size chosen ("Layout"), its picture a mosaic of up to four photos: first the group's cover ("A group's own cover"), then
+  the covers of stops spread from its first to its last, each stop's cover as its own card would
+  show it, the one the user chose or else the rule's ("A log's own cover"), a photo already shown
+  skipped; on a desktop it is a card in the list shown like a
+  log's, with every photo of the group (see "Opening a group"), starting on the group's cover. A group without photos has no
   picture. There is no row of buttons on the card (the user's decision, December 2026, from a
   prototype).
 - **What a tap does.** The chevron expands or collapses the group. A tap anywhere else on the
@@ -843,7 +890,7 @@ which logs are its stops, is in [concepts.md](../concepts.md), "Group".
   · 11:18–13:27", and holds every photo of its stops, in time order of its stops and each stop's
   photos in its own order, shown as a log shows its photos (the one shown large with its stop's
   title, its own time and its position, "Hall of Supreme Harmony · 11:42 · 3 / 20", and the
-  thumbnails under it). It has no edit control and no stops of its own to tap: the chevron is
+  thumbnails under it), starting on the group's cover. It has no edit control and no stops of its own to tap: the chevron is
   for those. Opened from its card it stays as it was; opened from its marker or tag on the map, its
   card also expands, its current stop's card in view (the user's decision, December 2026). Opening
   it makes its first stop current, unless a stop of it already is, and the map
@@ -858,7 +905,8 @@ which logs are its stops, is in [concepts.md](../concepts.md), "Group".
   viewer is titled with the group's name, and the line under it names the stop, its day and date,
   and the photo's time and position. The open group's photo follows the viewer, as a log's does;
   the current log does not. Closing it returns to the open group on the last photo shown, with
-  focus on that photo.
+  focus on that photo. Its cover control, for the photo's stop and for the group, is in "A log's
+  own cover".
 - **A stop's marker while a group is open.** Selecting on the map the marker of a place one of
   its stops is at expands the group in the timeline and goes to that stop: the stop becomes
   current and is in view, and on a phone the sheet shows that stop instead of the group.
@@ -879,16 +927,17 @@ which logs are its stops, is in [concepts.md](../concepts.md), "Group".
   close it. Focus returns to the "⋯" button.
 - **Ungroup.** "Ungroup" in the card's "⋯" menu removes the group at once, leaving its stops as
   they were and in view, with focus on the first stop's card, and a note shows for a few seconds
-  over the map, "Ungrouped 故宫博物院", with "Undo".
+  over the map, "Ungrouped 故宫博物院", with "Undo". Its chosen cover goes with it.
 - **Removing stops.** While choosing, when every chosen log is a stop of one group, the bar offers
   "Remove from group" in Group's place, for one stop or more. It saves at once and shows the note
   "Removed 2 stops from 故宫博物院" with "Undo"; choosing ends, with focus on the first removed
   stop's card. The group's stops either side of each removed stop stay groups, each with the same
   name: removing a stop from the middle leaves two groups called 故宫博物院, and a side left with
   one stop leaves that stop ungrouped. Each part records the stops it holds then ("When stops
-  change"). Groups left from an expanded group stay expanded.
-- **The note and Undo.** Undo puts the groups back as they were before, their names and their
-  stops, expanded or collapsed as they were. The note is the trip page's note, as "Removed from to
+  change"). A chosen cover stays with the part whose stops hold its photo, and the other part's
+  cover follows the rule ("A group's own cover"). Groups left from an expanded group stay expanded.
+- **The note and Undo.** Undo puts the groups back as they were before, their names, their
+  stops and their chosen covers, expanded or collapsed as they were. The note is the trip page's note, as "Removed from to
   do" is ([photo-import.md](photo-import.md), "No name needed"): a newer note of any kind replaces
   it, and only the latest can be undone. It goes when choosing logs starts, so a stop cannot be
   grouped again before Undo. Undo waits while the trip has work running, and the note stays
@@ -897,6 +946,33 @@ which logs are its stops, is in [concepts.md](../concepts.md), "Group".
   Ungroup also wait while logs are being chosen, a log is being edited or a place added. While a
   stop's edit form is open, its group's chevron does not collapse the group, and while any log's
   edit form is open a tap on a group's card does not open it; on a phone, an open group's sheet steps aside while logs are being chosen.
+
+### A group's own cover
+
+A group's cover (the user's decision, December 2026) is the photo the user chose for it ("A log's
+own cover"), while that photo is in one of the group's stops; otherwise it is its first stop's
+cover, chosen or by the rule. It shows as the group's marker on the map ([map.md](map.md), "Groups
+on the map"), as the first photo of its card, the one an open group starts on, and in sharing as
+an image when every ticked photo is in its stops ([sharing.md](sharing.md), "Step 2"). The other
+tiles of its card keep each stop's own cover ("A group in the timeline"). Loading is as for a log's
+cover ([photo-import.md](photo-import.md), "Marks in the timeline"): a chosen cover still loading
+keeps its place, and one whose copy fails to load gives way to the rule and stays chosen.
+
+- **When the photo leaves the group** the group's cover follows the rule again: the photo removed
+  in its log's edit form or moved to a log that is not a stop, or its log deleted, removed from the
+  group, merged into a log of another group, or moved out of the span by its time
+  ("When stops change"). Moving the photo to another stop of the same group keeps it. Ungroup
+  removes the group with its cover ("A group in the timeline", "Ungroup").
+- **When a group divides**, as removing stops from its middle does ("A group in the timeline",
+  "Removing stops"), the part whose stops hold the cover photo keeps it, and the other part's cover
+  follows the rule.
+- **Groups never combine.** A group cannot be made over a stop of another group, and merging logs
+  from two groups makes a stop of only one of them ("Making a group"; "When stops change",
+  "Merging"), so no group takes another's cover. Spans kept apart because they would overlap are
+  worked out each time ("When stops change"): a cover whose photo counts, for now, only for the
+  other group is read as the rule, and dropped as below.
+- A group's cover naming a photo not in its stops is ignored and dropped at the next save, which
+  is not an edit of the group ([trip-format.md](../trip-format.md), "trip.json").
 
 ### When stops change
 
@@ -995,7 +1071,7 @@ find is on the to-do list, but its card says "No point on the map" rather than c
 ## Read-only view
 
 A shared trip ([sync.md](sync.md), "Read-only sharing") opens in the same timeline and map, with
-editing removed: no editing a log, no choosing logs (a long press or a right click on a card
+editing removed: no editing a log, no choosing a cover of a log or a group ("A log's own cover"), no choosing logs (a long press or a right click on a card
 does nothing of the app's own), so no merging, deleting or grouping logs, no changing a group ("Groups"), no renaming a place, no adding places, no import, and the to-do
 list, where shown, only for reading. The demo trip is the same. A log still opens to be read on
 a phone, and on a desktop the cards and the photo viewer work as usual. Groups show as in the

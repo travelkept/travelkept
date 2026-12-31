@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { importPhotos, type Group, type GroupId, type LogId, type Photo, type PhotoId, type PlaceId, type TripContents, type TripId, type Zone } from "../domain";
+import { changeTime, groupCover, importPhotos, logCover, type Group, type GroupId, type LogId, type Photo, type PhotoId, type PlaceId, type TripContents, type TripId, type Zone } from "../domain";
 import { findPhotoFile, photoBaseName } from "./photo-names";
 import { readTripFile, writeTripFile, type TripFile } from "./trip-file";
 
@@ -993,3 +993,83 @@ const tripContents: fc.Arbitrary<TripContents> = fc
             ...(estimated !== undefined && { estimated }),
           })),
   }));
+
+// spec/trip-format.md, "trip.json": a log's and a group's `cover`, "that photo's identifier, written
+// only when set"; "A cover is read from its photos": one naming no photo of that log, or of the
+// group's stops, "is ignored, so the cover follows the automatic rule, and it is dropped at the next
+// save". What a cover is is in src/domain/cover.test.ts.
+describe("covers the user chose", () => {
+  type LogRow = TripContents["logs"][number];
+  const [log1, log3] = contents.logs as [LogRow, LogRow];
+  const nara: Group = { id: "group-1" as GroupId, tripId, name: "Nara", logIds: ["log-1", "log-3"] as LogId[] };
+  const covered: TripFile = {
+    contents: { ...contents, logs: [{ ...log1, cover: "photo-2" as PhotoId }, log3], groups: [{ ...nara, cover: "photo-2" as PhotoId }] },
+    unknown: new Map(),
+  };
+  const written = (f: TripFile) => JSON.parse(writeTripFile(f)) as Json;
+  function rewritten(f: TripFile, edit: (json: Json) => void): { json: Json; read: TripFile } {
+    const json = written(f);
+    edit(json);
+    const read = readTripFile(JSON.stringify(json));
+    if (!read.ok) throw new Error(read.detail);
+    return { json: written(read.file), read: read.file };
+  }
+
+  it("are written with the log and the group, and read back", () => {
+    const json = written(covered);
+    expect(first(json, "logs").cover).toBe("photo-2");
+    expect(first(json, "groups").cover).toBe("photo-2");
+    expect(readTripFile(writeTripFile(covered))).toEqual({ ok: true, file: covered });
+  });
+
+  it("are not written for a log or a group without one", () => {
+    const json = written(covered);
+    expect((json.logs as Json[])[1]).not.toHaveProperty("cover");
+    const plain = written({ contents: { ...contents, groups: [nara] }, unknown: new Map() });
+    expect((plain.logs as Json[]).some((l) => "cover" in l)).toBe(false);
+    expect(first(plain, "groups")).not.toHaveProperty("cover");
+  });
+
+  // "`cover` is an optional field, so adding it did not change the version".
+  it("leave the format's version as it was", () => {
+    expect(written(covered).schemaVersion).toBe(1);
+  });
+
+  it("read a file written before them as having none", () => {
+    const read = roundTrip();
+    if (!read.ok) throw new Error(read.detail);
+    for (const log of read.file.contents.logs) expect(log).not.toHaveProperty("cover");
+  });
+
+  it("ignore a log's cover naming no photo of that log, and drop it at the next save", () => {
+    const { json, read } = rewritten(covered, (j) => {
+      Object.assign(first(j, "logs"), { cover: "photo-gone" });
+      Object.assign((j.logs as Json[])[1] ?? {}, { cover: "photo-1" });
+    });
+    expect(logCover(read.contents, "log-1" as LogId)).toBe("photo-1");
+    expect(logCover(read.contents, "log-3" as LogId)).toBeUndefined();
+    expect((json.logs as Json[]).some((l) => "cover" in l)).toBe(false);
+  });
+
+  it("ignore a group's cover naming no photo of its stops, and drop it at the next save", () => {
+    const { json, read } = rewritten(covered, (j) => Object.assign(first(j, "groups"), { cover: "photo-gone" }));
+    expect(groupCover(read.contents, "group-1" as GroupId)).toBe("photo-2");
+    expect(first(json, "groups")).not.toHaveProperty("cover");
+  });
+
+  // "Dropping it is not an edit of the log or the group".
+  it("leave the change time of a log or a group whose cover they drop as it was", () => {
+    const stamped: TripFile = {
+      contents: { ...covered.contents, logs: [{ ...log1, cover: "photo-2" as PhotoId, changedAt: changeTime(5_000) }, log3], groups: [{ ...nara, cover: "photo-2" as PhotoId, changedAt: changeTime(6_000) }] },
+      unknown: new Map(),
+    };
+    const { json } = rewritten(stamped, (j) => {
+      Object.assign(first(j, "logs"), { cover: "photo-gone" });
+      Object.assign(first(j, "groups"), { cover: "photo-gone" });
+    });
+    const again = readTripFile(JSON.stringify(json));
+    if (!again.ok) throw new Error(again.detail);
+    expect(again.file.contents.logs[0]?.changedAt).toBe(5_000);
+    expect(again.file.contents.groups?.[0]?.changedAt).toBe(6_000);
+  });
+});

@@ -10,6 +10,7 @@ import {
   type ChangeTime,
   type Deleted,
   type Removal,
+  keepCovers,
   keepGroups,
   type EstimateKind,
   type Group,
@@ -73,8 +74,9 @@ export function writeTripFile({ contents, unknown }: TripFile): string {
     ...[...unknown].filter(([key]) => key.startsWith(UNKNOWN_REMOVAL)).map(([, record]) => record),
   ];
   const { trip } = contents;
-  // A save drops what is left of groups that no longer hold together (spec/trip-format.md, "A group is read from its stops").
-  const groups = keepGroups(contents, contents);
+  // A save drops what is left of groups that no longer hold together, and covers that name a photo
+  // gone elsewhere (spec/trip-format.md, "A group is read from its stops", "A cover is read from its photos").
+  const { logs, groups } = keepCovers({ ...contents, groups: keepGroups(contents, contents) });
   const file = {
     ...extra("file"),
     schemaVersion: SCHEMA_VERSION,
@@ -106,7 +108,7 @@ export function writeTripFile({ contents, unknown }: TripFile): string {
         candidates: p.candidates.map((c, i) => ({ ...extra(`place:${p.id}.candidate:${String(i)}`), name: c.name, tag: c.tag, distanceMeters: c.distanceMeters, providerId: c.providerId })),
       }),
     })),
-    logs: contents.logs.map((l) => ({
+    logs: logs.map((l) => ({
       ...extra(`log:${l.id}`),
       id: l.id,
       ...stamp(l.changedAt),
@@ -117,6 +119,7 @@ export function writeTripFile({ contents, unknown }: TripFile): string {
       ...(l.placeId === undefined && l.toFind && { toFind: { ...extra(`log:${l.id}.toFind`), name: l.toFind.name, ...text("area", l.toFind.area) } }),
       ...text("title", l.title?.trim() ? l.title : undefined),
       ...text("description", l.description),
+      ...text("cover", l.cover),
       ...(l.timeSetByUser && { timeSetByUser: true }),
       ...(l.placeSetByUser && { placeSetByUser: true }),
       ...(l.photosSetByUser && { photosSetByUser: true }),
@@ -134,7 +137,7 @@ export function writeTripFile({ contents, unknown }: TripFile): string {
       ...text("camera", p.camera),
       ...grownEstimate(unknown.get(`photo:${p.id}.values`), p),
     })),
-    ...(groups && { groups: groups.map((g) => ({ ...extra(`group:${g.id}`), id: g.id, ...stamp(g.changedAt), name: g.name, logs: g.logIds })) }),
+    ...(groups && { groups: groups.map((g) => ({ ...extra(`group:${g.id}`), id: g.id, ...stamp(g.changedAt), name: g.name, logs: g.logIds, ...text("cover", g.cover) })) }),
     ...(removed.length > 0 && { removed }),
   };
   return `${JSON.stringify(file, null, 2)}\n`;
@@ -335,7 +338,7 @@ class Reader {
 
     const logs = list(file.logs, "logs", (o, at): Log => {
       const logId = id(o, at);
-      this.keep(`log:${logId}`, o, ["id", "changedAt", "time", "createdAt", "placeId", "toFind", "title", "description", "todo", "timeSetByUser", "placeSetByUser", "photosSetByUser"]);
+      this.keep(`log:${logId}`, o, ["id", "changedAt", "time", "createdAt", "placeId", "toFind", "title", "description", "cover", "todo", "timeSetByUser", "placeSetByUser", "photosSetByUser"]);
       const placeId = o.placeId === undefined ? undefined : id(o, at, "placeId");
       if (placeId !== undefined && !placeIds.has(placeId)) throw new Invalid(`${at}.placeId: no place "${placeId}"`);
       const toFind = this.toFind(o.toFind, `${at}.toFind`, `log:${logId}.toFind`, placeId !== undefined);
@@ -343,6 +346,7 @@ class Reader {
       // A title of spaces only is no title (spec/trip-format.md, "Empty text is no text").
       const title = rawTitle?.trim() ? rawTitle : undefined;
       const description = text(o, "description", at);
+      const cover = text(o, "cover", at) as PhotoId | undefined;
       const todo = this.todo(o, at, `log:${logId}.values`);
       const [timeSetByUser, placeSetByUser, photosSetByUser] = ["timeSetByUser", "placeSetByUser", "photosSetByUser"].map((k) => setByUser(o, k, at));
       return {
@@ -355,6 +359,7 @@ class Reader {
         ...(toFind !== undefined && { toFind }),
         ...(title !== undefined && { title }),
         ...(description !== undefined && { description }),
+        ...(cover && { cover }),
         ...(todo !== undefined && { todo }),
         ...(timeSetByUser && { timeSetByUser }),
         ...(placeSetByUser && { placeSetByUser }),
@@ -399,11 +404,12 @@ class Reader {
 
     const groups = file.groups === undefined ? [] : list(file.groups, "groups", (o, at): Group => {
       const groupId = id(o, at);
-      this.keep(`group:${groupId}`, o, ["id", "changedAt", "name", "logs"]);
+      this.keep(`group:${groupId}`, o, ["id", "changedAt", "name", "logs", "cover"]);
       if (!Array.isArray(o.logs) || !o.logs.every((l) => typeof l === "string")) throw new Invalid(`${at}.logs: expected a list of log identifiers`);
       // A listed log the trip no longer has is ignored.
       const listed = o.logs.filter((l) => logIds.has(l)) as LogId[];
-      return { id: groupId as GroupId, tripId, ...changedAt(o, at), name: text(o, "name", at) ?? "", logIds: listed };
+      const cover = text(o, "cover", at) as PhotoId | undefined;
+      return { id: groupId as GroupId, tripId, ...changedAt(o, at), name: text(o, "name", at) ?? "", logIds: listed, ...(cover && { cover }) };
     });
 
     const removed = this.removals(file.removed);

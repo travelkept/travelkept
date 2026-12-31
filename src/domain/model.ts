@@ -139,6 +139,11 @@ export interface Log {
   /** The log's own title, shown instead of its place's name (spec/features/timeline.md, "Logs in the timeline"); absent when empty. */
   title?: string;
   description?: string;
+  /**
+   * The photo the user chose as its cover; read as none once the photo leaves the log
+   * (spec/features/timeline.md, "A log's own cover").
+   */
+  cover?: PhotoId;
   /** Why the import left the log for the user to look at; absent when nothing is left. */
   todo?: TodoReason[];
   /**
@@ -223,4 +228,6 @@ export interface Group {
   name: string;
   /** Its recorded stops (spec/features/timeline.md, "When stops change"), in time order when written. */
   logIds: LogId[];
+  /** The photo the user chose as its cover; read as none while no stop holds it. */
+  cover?: PhotoId;
 }

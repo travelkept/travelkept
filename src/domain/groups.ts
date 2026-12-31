@@ -4,7 +4,8 @@
  * so a log that comes to lie inside the span joins without anything being written. The record itself
  * changes only as stops leave, and every rule for that is here.
  */
-import type { Group, GroupId, Log, LogId, Photo, PoiCandidate, TripContents } from "./model";
+import { groupCovers, type CoverCandidate } from "./cover-rule";
+import type { Group, GroupId, Log, LogId, Photo, PhotoId, PoiCandidate, TripContents } from "./model";
 import type { LocalTime } from "./time";
 import { byTime, cardTimeRange, timeline } from "./timeline";
 
@@ -225,12 +226,14 @@ export function groupNameChoices(contents: TripContents, stops: readonly Log[], 
 }
 
 /**
- * What a group's card shows: its time, its counts and the photos of its mosaic. It asks only for
- * what it reads of a photo, so the screens can give the photos they show.
+ * What a group's card shows: its time, its counts and the photos of its mosaic, the group's cover
+ * first (`chosen` is the one the user picked for the group). It asks only for what it reads of a
+ * photo, so the screens can give the photos they show.
  */
-export function groupSummary<P extends Pick<Photo, "logId" | "time" | "timeSource" | "contentHash">>(
+export function groupSummary<P extends CoverCandidate & Pick<Photo, "logId" | "time" | "timeSource" | "contentHash">>(
   contents: { photos: readonly P[] },
   stops: readonly Log[],
+  chosen?: PhotoId,
 ): { start: LocalTime; end?: LocalTime; stops: number; photos: number; mosaic: P[] } {
   const [first] = stops;
   if (!first) throw new Error("A group has stops");
@@ -243,10 +246,11 @@ export function groupSummary<P extends Pick<Photo, "logId" | "time" | "timeSourc
     const latest = range.end ?? range.start;
     if (latest.instant > end.instant) end = latest;
   });
-  const covers = photosOf.flatMap((photos) => photos.slice(0, 1));
-  const count = Math.min(MOSAIC, covers.length);
-  // Evenly from the first stop with photos to the last.
-  const mosaic = Array.from({ length: count }, (_, i) => covers[count === 1 ? 0 : Math.round((i * (covers.length - 1)) / (count - 1))]).filter((p) => p !== undefined);
+  const { lead, covers } = groupCovers(contents.photos, stops, chosen);
+  const shown = lead ? [lead, ...covers.filter((p) => p.id !== lead.id)] : [];
+  const count = Math.min(MOSAIC, shown.length);
+  // Evenly from the group's cover to the last stop's.
+  const mosaic = Array.from({ length: count }, (_, i) => shown[count === 1 ? 0 : Math.round((i * (shown.length - 1)) / (count - 1))]).filter((p) => p !== undefined);
   return {
     start: first.time,
     ...(end.instant > first.time.instant && { end }),

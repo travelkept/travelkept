@@ -108,6 +108,7 @@ function ShareDialog({ trip: view, onCity, onError, setup, step2, onStep, onClos
     name: view.name,
     places: view.places,
     logs: view.logs,
+    groups: view.groups,
     photos: Object.entries(view.photos).flatMap(([logId, shown]) => (shown ?? []).map((p) => ({ id: p.id, logId: logId as LogId, time: p.time, onDevice: p.url !== undefined || p.loading }))),
   }), [view]);
   const urls = useMemo(() => new Map(Object.values(view.photos).flatMap((shown) => (shown ?? []).flatMap((p) => (p.url === undefined ? [] : [[p.id, p.url] as const])))), [view]);

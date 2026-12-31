@@ -17,7 +17,7 @@ export function GroupSheet({ view, viewedIndex, onView, onClose }: {
   onClose: () => void;
 }) {
   const { photos } = view;
-  const [shown, setShown] = useShownPhoto(photos, viewedIndex);
+  const [shown, setShown] = useShownPhoto(photos, viewedIndex, view.mosaic[0]?.id);
   const titleId = useId();
   const sheet = useRef<HTMLElement>(null);
   useSheetDrag(sheet, true, onClose);

@@ -1,6 +1,8 @@
 export { importPhotos, photoOf, regroupUnplaced, type ImportResult, type PhotoReading, type TripContents } from "./import";
 export { addedPhotoFate, confirmEstimates, confirmTime, editLog, logsAtPlace, placeAtPoint, placeChoices, placeLog, renamePlace, type AddedFate, type LogEdit, type PlaceChoice } from "./edit";
 export { renameTrip } from "./rename-trip";
+export { chooseCover, chosenCover, groupCover, keepCovers, logCover, type CoverTarget } from "./cover";
+export { coverAt, type CoverCandidate } from "./cover-rule";
 export { insideLoop, lassoRun, loopIsTooSmall, runTap } from "./lasso";
 export { classifyCoords, type PhotoCoords } from "./photo-coords";
 export { changeTime } from "./model";

@@ -3,9 +3,11 @@
  * layouts it fits, and everything the image holds. The screen only paints what comes from here, so
  * what can never appear on an image (coordinates, descriptions, an email) is settled in one place.
  */
+import { chosenCover } from "./cover";
 import { distanceMeters } from "./distance";
+import { groupsWithStops } from "./groups";
 import { unwrapLongitudes } from "./longitudes";
-import type { Log, LogId, PhotoId, Place, PlaceCity, PlaceId } from "./model";
+import type { Group, Log, LogId, PhotoId, Place, PlaceCity, PlaceId } from "./model";
 import { localDate, wallClockAt, type LocalDate, type LocalTime } from "./time";
 import { byTime } from "./timeline";
 
@@ -45,6 +47,7 @@ export interface ShareTrip {
   places: readonly Place[];
   logs: readonly Log[];
   photos: readonly SharePhoto[];
+  groups?: readonly Group[] | undefined;
 }
 
 export interface ShareSelection {
@@ -236,11 +239,18 @@ export function stopRuns(stops: readonly RouteStop[], mode: PlaceMode): StopRun[
 
 export function layoutPhotos(trip: ShareTrip, selection: ShareSelection, layout: ShareLayoutKind, collageCount: CollageCount): PhotoId[] {
   const photos = tickedPhotos(trip, selection);
-  if (layout === "postcard") return photos.slice(0, 1).map((p) => p.id);
+  /** A cover the user chose, while it is ticked. */
+  const ticked = (id: PhotoId | undefined) => photos.find((p) => p.id === id);
+  const logCoverOf = (id: LogId | undefined) => (id === undefined ? undefined : ticked(chosenCover(trip, { log: id })));
+  if (layout === "postcard") {
+    const group = groupsWithStops(trip.groups ?? [], trip.logs).find((g) => photos.every((p) => g.stops.some((s) => s.id === p.logId)));
+    const chosen = (group && ticked(chosenCover(trip, { group: group.group.id }))) ?? logCoverOf(tickedLogs(trip, selection)[0]?.id) ?? photos[0];
+    return chosen ? [chosen.id] : [];
+  }
   if (layout === "collage") return photos.slice(0, collageCount).map((p) => p.id);
   const picked = new Set<SharePhoto>();
   for (const stop of routeStops(trip, selection, "hidden", new Map()).slice(0, ROUTE_PHOTOS)) {
-    const first = photos.find((p) => stop.logIds.includes(p.logId));
+    const first = logCoverOf(stop.logIds[0]) ?? photos.find((p) => stop.logIds.includes(p.logId));
     if (first) picked.add(first);
   }
   for (const p of photos) {

@@ -47,6 +47,14 @@ A live preview, and three layouts. One that does not fit is disabled with its re
 - Photos are the first ticked ones in time order: the postcard's the first, the collage's the first
   4, 6 or 9. The trip route takes the first ticked photo of each of the first four stops, and with
   fewer stops the next ticked photos.
+- A cover the user chose wins where a layout picks one photo for a log or a group, as long as
+  that photo is ticked (the user's decision, December 2026; [timeline.md](timeline.md), "A log's
+  own cover", "A group's own cover"). The postcard shows the chosen cover of the first ticked log instead of the first
+  ticked photo. When every ticked photo is in the stops of one group, the group's chosen cover
+  comes before that. The trip route takes, for each of its first four stops, its first log's
+  chosen cover instead of its first ticked photo, and fills with the next ticked photos, skipping
+  one already used. The collage is unchanged. No layout shows a whole group as one point, so a
+  group's cover is used only by the postcard.
 - A stop is a run of ticked logs at one place, numbered in time order. A stop with no point is
   listed and has no dot.
 - The map is a plain drawing of the stops' points joined in order, with no map tiles, so it needs no
