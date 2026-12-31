@@ -77,7 +77,8 @@ A live preview, and three layouts. One that does not fit is disabled with its re
 - Places in clusters more than 150 km apart each get a part of the drawing with its own tiles, in
   the order of their first points: stacked top to bottom on a 4:5 or 9:16 image, side by side on a
   1:1 one, wrapping into a grid when there are too many for that. Wherever two points that follow each
-  other in time are in different parts, a dashed line joins them, and the line through a part's dots
+  other in time are in different parts, a dashed line joins them, going round through the gaps between
+  parts and along the image's margin so that it crosses no tile, and the line through a part's dots
   breaks there: a trip that leaves a part and comes back draws no line across the time away. A log with no
   point is in the part of the one before it. Each part is framed, with a gap between the frames.
 - The header is the trip's title, then "5 – 9 Dec · Beijing · Shanghai · 26 stops": the dates of the

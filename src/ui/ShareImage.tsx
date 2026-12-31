@@ -8,7 +8,7 @@ import { useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode
 import { createPortal } from "react-dom";
 import {
   canTickPhoto, defaultLayout, defaultPlace, defaultShareOptions, groupState, groupsWithStops, knownCities, layoutFits, noSelection, placesToLookUpCity, postcardChoices, postcardPhoto, selectAllToShare, shareCounts, shareGroupMosaic, shareImageModel, sharePickList, timeline, toggleShareGroup, toggleShareLog, toggleSharePhoto, unknownCityCount,
-  type LayoutFit, type Log, type LogId, type Place, type PlaceMode, type PhotoId, type PlaceCity, type PlaceId, type ShareGroup, type ShareLayoutKind, type ShareOptions, type ShareSelection, type ShareTrip,
+  type LayoutFit, type Log, type LogId, type Place, type PlaceMode, type PhotoId, type PlaceCity, type PlaceId, type ShareGroup, type ShareImageModel, type ShareLayoutKind, type ShareOptions, type ShareSelection, type ShareTrip,
 } from "../domain";
 import { canCopyImage, canShareImages, copyImage, shareImage } from "../platform";
 import { errorReport, type ErrorReport } from "./ErrorNotice";
@@ -394,7 +394,10 @@ function LayoutStep({ trip, urls, selection, known, pending, step, options, setu
 }) {
   const { layout } = step;
   const fits = layoutFits(trip, selection);
-  const model = useMemo(() => shareImageModel(trip, selection, layout, options, known), [trip, selection, layout, options, known]);
+  // The same object for as long as the image is the same: a rebuild greys Share while the file is
+  // made again, and much changes around the dialog, such as cities arriving, that draws nothing new.
+  const drawn = JSON.stringify(shareImageModel(trip, selection, layout, options, known));
+  const model = useMemo(() => JSON.parse(drawn) as ShareImageModel, [drawn]);
   const preview = useRef<HTMLCanvasElement>(null);
   const images = useRef(new Map<string, Promise<HTMLImageElement>>());
   // The files are made before any tap, since a share sheet opens only straight from one.

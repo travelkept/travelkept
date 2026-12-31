@@ -157,7 +157,8 @@ export interface RouteDrawing {
   leaders: { number: number; from: XY; to: XY }[];
   /** One for each unbroken run of the route within a part, so a part revisited has several. */
   lines: { part: number; points: XY[] }[];
-  connectors: { from: XY; to: XY }[];
+  /** From dot to dot, round through the clear space, so none crosses a tile. */
+  connectors: { points: XY[] }[];
 }
 
 /** Places further apart than this would squash each other into a spot on one drawing. */
@@ -201,47 +202,42 @@ const columnsIn = (tiles: number, width: number) => (tiles >= 2 && width >= TWO_
 const sum = (n: readonly number[]) => n.reduce((a, b) => a + b, 0);
 const chunks = <T>(items: readonly T[], size: number): T[][] => Array.from({ length: Math.ceil(items.length / size) }, (_, i) => items.slice(i * size, (i + 1) * size));
 
-/** Parts stacked top to bottom, wrapping into columns only when there are too many to stack. */
-function stacked(area: ShareBox, counts: readonly number[]): ShareBox[] {
-  const widthOf = (across: number) => (area.width - (across - 1) * PART_GAP) / across;
-  let grid: { across: number; units: number[] } = { across: 1, units: [] };
-  for (let across = 1; widthOf(across) >= PART_MIN; across++) {
-    const units = chunks(counts, across).map((row) => Math.max(...row.map((n) => Math.ceil(n / columnsIn(n, widthOf(across))))));
-    grid = { across, units };
-    if (sum(units) * ROW_MIN + (units.length - 1) * PART_GAP <= area.height) break;
-  }
-  const { across, units } = grid;
-  const width = widthOf(across);
-  const each = (area.height - (units.length - 1) * PART_GAP) / sum(units);
-  return counts.map((_, i) => {
-    const row = Math.floor(i / across);
-    return { x: area.x + (i % across) * (width + PART_GAP), y: area.y + sum(units.slice(0, row)) * each + row * PART_GAP, width, height: (units[row] ?? 0) * each };
+/**
+ * A cell for each part, `across` to a row. A part is as wide as its share of its row's tiles, and a
+ * row as high as its fullest column asks. `needs` is the height at which every tile is readable.
+ */
+function grid(area: ShareBox, counts: readonly number[], across: number): { cells: ShareBox[]; needs: number } {
+  const rows = chunks(counts, across).map((row) => {
+    const spare = area.width - (row.length - 1) * PART_GAP - row.length * PART_MIN;
+    const widths = row.map((n) => PART_MIN + (spare * n) / sum(row));
+    return { widths, units: Math.max(...row.map((n, i) => Math.ceil(n / columnsIn(n, widths[i] ?? PART_MIN)))) };
   });
+  const gaps = (rows.length - 1) * PART_GAP;
+  const units = sum(rows.map((r) => r.units));
+  const each = (area.height - gaps) / units;
+  let y = area.y;
+  const cells = rows.flatMap((row) => {
+    let x = area.x;
+    const height = row.units * each;
+    const inRow = row.widths.map((width) => {
+      const cell = { x, y, width, height };
+      x += width + PART_GAP;
+      return cell;
+    });
+    y += height + PART_GAP;
+    return inRow;
+  });
+  return { cells, needs: units * ROW_MIN + gaps };
 }
 
-/** Parts side by side, each as wide as its tiles ask, wrapping into rows when they do not fit. */
-function sideBySide(area: ShareBox, counts: readonly number[]): ShareBox[] {
-  for (let rows = 1; ; rows++) {
-    const height = (area.height - (rows - 1) * PART_GAP) / rows;
-    const holds = Math.max(1, Math.floor(height / ROW_MIN));
-    const grid = chunks(counts, Math.ceil(counts.length / rows));
-    const least = grid.map((row) => row.map((n) => (n > 2 * holds ? Infinity : n > holds ? TWO_COLUMNS_MIN : PART_MIN)));
-    const between = (row: readonly unknown[]) => (row.length - 1) * PART_GAP;
-    // Past one part a row there is no narrower way, so that is taken whatever it holds.
-    if (rows < counts.length && least.some((row) => sum(row) + between(row) > area.width)) continue;
-    return grid.flatMap((row, r) => {
-      const across = area.width - between(row);
-      const mins = (least[r] ?? []).map((w) => Math.min(w, across / row.length));
-      const spare = across - sum(mins);
-      let x = area.x;
-      return row.map((n, i) => {
-        const width = (mins[i] ?? 0) + (spare * n) / sum(row);
-        const box = { x, y: area.y + r * (height + PART_GAP), width, height };
-        x += width + PART_GAP;
-        return box;
-      });
-    });
-  }
+/**
+ * The parts' cells: stacked top to bottom, or side by side, wrapping into a grid only when there
+ * are too many for that. Should no grid give every tile its height, the one that comes nearest.
+ */
+function arrange(area: ShareBox, counts: readonly number[], side: "stacked" | "side by side"): ShareBox[] {
+  const most = Math.min(counts.length, Math.floor((area.width + PART_GAP) / (PART_MIN + PART_GAP)));
+  const tries = Array.from({ length: most }, (_, i) => grid(area, counts, side === "stacked" ? i + 1 : most - i));
+  return (tries.find((t) => t.needs <= area.height) ?? tries.reduce((a, b) => (b.needs < a.needs ? b : a))).cells;
 }
 
 /** Web Mercator, as the app's map draws, in turns of the world from its west and north edges. */
@@ -279,9 +275,14 @@ function project(points: readonly LatLng[], area: ShareBox): XY[] {
   return points.map((_, i) => ({ x: x[i] ?? 0, y: y[i] ?? 0 }));
 }
 
-/** Each dot where it falls, or at the nearest spot in the area that is clear of those before it. */
+/**
+ * Each dot where it falls, or at the nearest spot in the area that is clear of those placed before
+ * it. The outermost are placed first, so the drawing keeps its whole spread and the inner ones move.
+ */
 function apart(targets: readonly XY[], area: ShareBox): XY[] {
   const GAP = 2 * DOT + 4, STEP = 4;
+  const centre = { x: area.x + area.width / 2, y: area.y + area.height / 2 };
+  const out = (p: XY) => Math.max(Math.abs(p.x - centre.x) / Math.max(1, area.width), Math.abs(p.y - centre.y) / Math.max(1, area.height));
   const placed: XY[] = [];
   const free = (p: XY) =>
     p.x >= area.x && p.x <= area.x + area.width && p.y >= area.y && p.y <= area.y + area.height && placed.every((q) => Math.hypot(p.x - q.x, p.y - q.y) >= GAP);
@@ -297,8 +298,15 @@ function apart(targets: readonly XY[], area: ShareBox): XY[] {
     }
     return to;
   };
-  for (const target of targets) placed.push(nearest(target));
-  return placed;
+  // A target on the edge can fall outside it by a rounding error, which must not move it.
+  const inside = ({ x, y }: XY) => ({ x: Math.min(area.x + area.width, Math.max(area.x, x)), y: Math.min(area.y + area.height, Math.max(area.y, y)) });
+  const spots = new Map<number, XY>();
+  for (const { target, i } of targets.map((t, i) => ({ target: inside(t), i })).sort((a, b) => out(b.target) - out(a.target) || a.i - b.i)) {
+    const spot = nearest(target);
+    placed.push(spot);
+    spots.set(i, spot);
+  }
+  return targets.map((t, i) => spots.get(i) ?? t);
 }
 
 const turn = (a: XY, b: XY, c: XY) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
@@ -370,11 +378,28 @@ function drawPart(box: ShareBox, points: readonly RoutePoint[], part: number) {
   return { box, dots, tiles, leaders };
 }
 
+/**
+ * The way from a dot in one part to a dot in another that crosses no tile. Straight up or down from
+ * a dot is clear, as is all the gap between two rows of parts, and the margin beside them all.
+ */
+function detour(from: XY, to: XY, a: ShareBox, b: ShareBox, area: ShareBox): XY[] {
+  const down = b.y > a.y;
+  const beside = (cell: ShareBox, below: boolean) => (below ? cell.y + cell.height + PART_GAP / 2 : cell.y - PART_GAP / 2);
+  // Parts in one row are joined over the top of it.
+  const out = beside(a, down);
+  const into = a.y === b.y ? out : beside(b, !down);
+  const along = (y: number) => [{ x: from.x, y }, { x: to.x, y }];
+  if (Math.abs(out - into) < 1) return [from, ...along(out), to];
+  // Rows with others between them: along the nearer margin past those.
+  const margin = (from.x + to.x) / 2 < area.x + area.width / 2 ? area.x / 2 : area.x + area.width + area.x / 2;
+  return [from, { x: from.x, y: out }, { x: margin, y: out }, { x: margin, y: into }, { x: to.x, y: into }, to];
+}
+
 export function drawRoute(points: readonly RoutePoint[], area: ShareBox, side: "stacked" | "side by side"): RouteDrawing {
   const partOf = clusters(points);
   const groups = Array.from({ length: Math.max(0, ...partOf) + 1 }, (_, part) => points.filter((_p, i) => partOf[i] === part));
   const counts = groups.map((g) => g.length);
-  const cells = (side === "stacked" ? stacked : sideBySide)(area, counts);
+  const cells = arrange(area, counts, side);
   const parts = groups.map((group, i) => drawPart(cells[i] ?? area, group, i));
   const inOrder = <T extends { number: number }>(items: T[]) => items.sort((a, b) => a.number - b.number);
   // The route follows time, so it leaves a part by a connector whenever the next point is elsewhere.
@@ -385,7 +410,8 @@ export function drawRoute(points: readonly RoutePoint[], area: ShareBox, side: "
     const before = dots[i - 1], run = lines.at(-1);
     if (run?.part === part) run.points.push({ x, y });
     else lines.push({ part, points: [{ x, y }] });
-    if (before && before.part !== part) connectors.push({ from: { x: before.x, y: before.y }, to: { x, y } });
+    const a = before && cells[before.part], b = cells[part];
+    if (before && before.part !== part && a && b) connectors.push({ points: detour({ x: before.x, y: before.y }, { x, y }, a, b, area) });
   });
   return {
     decoration: true,

@@ -168,7 +168,7 @@ function drawRoute(context: CanvasRenderingContext2D, model: ShareImageModel, ro
     }
   }
   context.setLineDash([14, 14]);
-  for (const { from, to } of route.connectors) stroke(context, [from, to], ACCENT, 4);
+  for (const { points } of route.connectors) stroke(context, points, ACCENT, 4);
   context.setLineDash([]);
   // A rim of paper keeps the decoration off the line.
   for (const { points } of route.lines) stroke(context, points, theme.paper, 14);

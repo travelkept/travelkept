@@ -91,7 +91,8 @@ import {
 //       tiles: { number: number; box: ShareBox; photo?: PhotoId; label?: string; part: number }[];
 //       leaders: { number: number; from: XY; to: XY }[];      // from its dot to its tile's edge
 //       lines: { part: number; points: XY[] }[];              // one per unbroken run within a part
-//       connectors: { from: XY; to: XY }[];                   // where time passes from one part to another
+//       connectors: { points: XY[] }[];                       // where time passes from one part to another,
+//                                                             // from dot to dot round the tiles
 //     };
 //   }
 
@@ -669,7 +670,7 @@ describe("a trip route over places far apart", () => {
         const d = route?.dots.find((x) => x.number === n);
         return { x: d?.x, y: d?.y };
       };
-      expect(route?.connectors).toEqual([{ from: at(2), to: at(3) }, { from: at(4), to: at(5) }]);
+      expect(route?.connectors.map((c) => [c.points[0], c.points.at(-1)])).toEqual([[at(2), at(3)], [at(4), at(5)]]);
       expect(route?.lines).toEqual([
         { part: 0, points: [at(1), at(2)] },
         { part: 1, points: [at(3), at(4)] },
@@ -731,6 +732,14 @@ function checkGeometry(m: ShareImageModel, pointed: Set<number>): void {
     expect(dot !== undefined && Math.hypot(leader.from.x - dot.x, leader.from.y - dot.y) <= dot.radius + tol, `leader ${String(leader.number)} starts at its dot`).toBe(true);
     expect(own !== undefined && onEdge(leader.to, own.box), `leader ${String(leader.number)} ends on its tile's edge`).toBe(true);
     for (const tile of route.tiles) expect(crosses(leader.from, leader.to, tile.box), `leader ${String(leader.number)} crosses tile ${String(tile.number)}`).toBe(false);
+  }
+  // No line crosses a tile: the dashed ones between parts neither, and they stay on the image.
+  for (const { points } of route.connectors) {
+    points.slice(1).forEach((to, i) => {
+      const from = points[i] ?? to;
+      expect(within({ x: to.x, y: to.y, width: 0, height: 0 }, image), "connector inside the image").toBe(true);
+      for (const tile of route.tiles) expect(crosses(from, to, tile.box), `a connector crosses tile ${String(tile.number)}`).toBe(false);
+    });
   }
 }
 
@@ -876,6 +885,15 @@ describe("a readable trip route, for every route", () => {
     );
   });
 
+  // Found by the property above: in a narrow part, the outermost dots gave up the edges.
+  it("leaves a narrow part's outermost dots at its edges", () => {
+    const bj = { lat: 39.9, lng: 116.4 };
+    const none2 = { toFind: "Stall" };
+    const t = build([bj, bj, { lat: 31.23, lng: 121.47 }, none2, none2, { lat: 39.9, lng: 116.41547098010685 }, { lat: 34.26, lng: 108.94 }, none2]);
+    const route = shareImageModel(t, all(t), "route", options({ aspect: "1:1" }), new Map()).route;
+    expect(route ? filled(route, 0) : 0).toBeGreaterThanOrEqual(0.6);
+  });
+
   // One far stop must not squeeze the near ones into a spot.
   it("keeps the near places apart when one is far off", () => {
     const near = Array.from({ length: 11 }, (_, i) => ({ lat: 39.9 + ((i * 7) % 11) * 0.001, lng: 116.39 + ((i * 3) % 11) * 0.001 }));
@@ -959,6 +977,41 @@ describe("a trip route with many places far apart", () => {
   });
 });
 
+// Parts of very unequal sizes: each a place far from the others, then logs with no point, which
+// stay with it.
+describe("a trip route whose parts differ much in size", () => {
+  const partsOf = (sizes: readonly number[]) =>
+    build(sizes.flatMap((n, i) => [{ lat: -40 + i * 5, lng: 10 }, ...Array.from({ length: n - 1 }, () => ({ toFind: "Stall" }))]));
+  const check = (sizes: readonly number[], aspect: ShareOptions["aspect"]) => {
+    const t = partsOf(sizes);
+    const m = shareImageModel(t, all(t), "route", options({ aspect }), none);
+    checkGeometry(m, new Set(routePoints(t, all(t), "city", none, routeCap(aspect)).filter((p) => p.point).map((p) => p.number)));
+    for (const x of m.route?.tiles ?? []) expect(Math.min(x.box.width, x.box.height) / m.width, `tile ${String(x.number)} of ${sizes.join(",")} at ${aspect}`).toBeGreaterThanOrEqual(0.08);
+  };
+
+  // Found by the property above: the second part's eight tiles were squeezed into a quarter's height.
+  it("keeps a large part's tiles readable when the parts wrap into rows", () => {
+    check([1, 8, 1, 1], "1:1");
+  });
+
+  it("does so for any sizes within the cap", () => {
+    fc.assert(
+      fc.property(fc.constantFrom("1:1" as const, "4:5" as const, "9:16" as const), fc.array(fc.integer({ min: 1, max: 14 }), { minLength: 2, maxLength: 16 }), (aspect, raw) => {
+        // Cut the sizes off at the cap, so nothing is merged.
+        let left = routeCap(aspect);
+        const sizes = raw.flatMap((n) => {
+          const take = Math.min(n, left);
+          left -= take;
+          return take > 0 ? [take] : [];
+        });
+        fc.pre(sizes.length >= 2);
+        check(sizes, aspect);
+      }),
+      { numRuns: 300 },
+    );
+  });
+});
+
 describe("which side and which way round", () => {
   it("stands a tile on its dot's side while that column has room", () => {
     fc.assert(
@@ -975,8 +1028,9 @@ describe("which side and which way round", () => {
           for (const d of route.dots.filter((x) => x.part === part)) {
             const tile = tiles.find((x) => x.number === d.number);
             if (!tile) continue;
-            if (d.x < centre && !onLeft(tile.box)) expect(left, `tile ${String(d.number)} crossed over to the right`).toBe(full);
-            if (d.x > centre && onLeft(tile.box)) expect(tiles.length - left, `tile ${String(d.number)} crossed over to the left`).toBe(full);
+            // A dot on the middle line, but for rounding, has no side.
+            if (d.x < centre - tol && !onLeft(tile.box)) expect(left, `tile ${String(d.number)} crossed over to the right`).toBe(full);
+            if (d.x > centre + tol && onLeft(tile.box)) expect(tiles.length - left, `tile ${String(d.number)} crossed over to the left`).toBe(full);
           }
         });
       }),

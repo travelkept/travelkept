@@ -13,6 +13,7 @@ import {
   settledModel,
   shareLogs,
   stepTwo,
+  storedTripJson,
 } from "./share-helpers";
 
 // Step 2 after the PR 7 plan (spec/features/sharing.md, "Step 2", "Options"; the plan's items 2 to
@@ -79,6 +80,21 @@ test.describe("the trip route", () => {
     await placeRadio(page, "9:16").click();
     await expect.poll(async () => (await settledModel(page)).route?.tiles.length).toBe(16);
   });
+});
+
+// A rebuild greys Share and Copy image while the file is made again, so cities that change nothing
+// drawn must cause none.
+test("leaves a collage as it is while the cities of its logs arrive", async ({ page }) => {
+  await cityFromStart(page, { split: chinaCities, afterMs: 1500 });
+  await openChina(page);
+  await shareLogs(page, "Temple of Heaven", "Lama Temple", "Nanluoguxiang");
+  await layoutRadio(page, "Collage").click();
+  await expect.poll(async () => (await settledModel(page)).photos.length).toBe(3);
+  await page.evaluate(() => { const w = window as unknown as { shareModel: unknown; drawn: unknown }; w.drawn = w.shareModel; });
+
+  await expect.poll(async () => (await storedTripJson(page, "china")).places.filter((p) => p.city !== undefined).length).toBe(3);
+  await expect(stepTwo(page).getByRole("button", { name: /^(Share|Download)$/ })).toBeEnabled();
+  expect(await page.evaluate(() => { const w = window as unknown as { shareModel: unknown; drawn: unknown }; return w.drawn === w.shareModel; })).toBe(true);
 });
 
 test.describe("what fits", () => {
