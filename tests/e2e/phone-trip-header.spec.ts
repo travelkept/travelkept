@@ -1,5 +1,6 @@
 import { expect, test, type Locator } from "@playwright/test";
 import { openTaiwan, taiwanTrip } from "./share-helpers";
+import { tripDates } from "./trip-header-helpers";
 
 // spec/features/timeline.md, the phone's trip header: the trip's name and its dates and log count
 // sit in one pill between the back button and the Share and menu buttons, and stay inside it.
@@ -23,7 +24,7 @@ for (const width of [412, 360]) test(`keeps a long name and its dates inside the
   const name = page.getByRole("heading", { level: 1, name: /^202612/ });
   await expect(name).toBeVisible();
   const pill = name.locator("..");
-  const dates = pill.locator(":scope > span");
+  const dates = tripDates(page);
   const pillBox = await box(pill);
   await page.screenshot({ path: test.info().outputPath(`trip-header-long-${String(width)}.png`), clip: { x: 0, y: 0, width, height: 120 } });
 

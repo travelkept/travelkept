@@ -3,6 +3,7 @@ import { mainPhoto, shownImage } from "./card-helpers";
 import { createTrip, fixturePaths, importFiles, savedTrip, sha256, spots } from "./import-helpers";
 import { shot } from "./pick-helpers";
 import { summary, decoderWasm } from "./import-heic-shared";
+import { tripDates } from "./trip-header-helpers";
 
 // Importing a HEIC, the format iPhones save photos in: spec/features/photo-import.md, "Choosing
 // photos", "Reading metadata" (HEIC bullet), "When something fails", "Duplicates"; spec/platform.md,
@@ -80,7 +81,7 @@ test("imports an iPhone HEIC: placed at its spot and time, on the timeline, and 
   await expect(card.locator(".photo-count")).toHaveText("1 photo");
   // Without the weekday on a phone, where the header has little room (timeline.md).
   const phone = test.info().project.name === "phone";
-  await expect(page.locator(".trip-title > span")).toHaveText(phone ? /^1 Oct · 1 log$/ : /^Thu 1 Oct · 1 log$/, { useInnerText: true });
+  await expect(tripDates(page)).toHaveText(phone ? /^1 Oct · 1 log$/ : /^Thu 1 Oct · 1 log$/, { useInnerText: true });
   await expect.poll(async () => (await shownImage(card)) !== "", { message: "the card shows the photo" }).toBe(true);
   await shot(page, "heic-timeline.png");
 
