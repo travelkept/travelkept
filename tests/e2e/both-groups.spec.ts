@@ -150,7 +150,7 @@ test("the group's card shows its name, time and counts, expands to its stops in 
   await expect(card).toContainText("6 stops · 9 photos");
   await expect(card).toContainText("Forbidden City · 11:18–13:27");
   // On a phone its picture is a mosaic of covers; on a desktop it shows the group's photos.
-  expect(await shownImage(card), "the card shows a picture").not.toBe("");
+  await expect.poll(() => shownImage(card), { message: "the card shows a picture" }).toMatch(/^blob:/);
   // No row of buttons: Rename and Ungroup are in the "⋯" menu, and there is no "All photos".
   await expect(moreButton(card)).toHaveAccessibleName("More for Forbidden City");
   await expect(renameGroup(page)).toHaveCount(0);

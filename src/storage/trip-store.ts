@@ -288,6 +288,24 @@ export class TripStore {
   }
 
   /**
+   * As `photo`, for reading many of one trip's copies: listing the folder once per photo makes
+   * opening a trip quadratic in its photos. It lists once, and once more at its first miss, since a
+   * copy can be renamed or written meanwhile (a clock correction, a sync); later misses use that
+   * second list, so a trip with many missing copies is not listed for each.
+   */
+  photoReader(tripId: TripId): (photo: Photo) => Promise<Blob | undefined> {
+    const dir = `${tripId}/photos`;
+    let first: Promise<string[]> | undefined;
+    let second: Promise<string[]> | undefined;
+    const copyIn = async (names: string[], photo: Photo) => {
+      const name = findPhotoFile(names, photo);
+      return name === undefined ? undefined : this.folder.read(`${dir}/${name}`);
+    };
+    return async (photo) =>
+      (await copyIn(await (first ??= this.folder.list(dir)), photo)) ?? copyIn(await (second ??= this.folder.list(dir)), photo);
+  }
+
+  /**
    * Gives each photo's reduced copy the name its record asks for (spec/trip-format.md, "Names
    * follow edits"): an interrupted rename, or an archive imported with its own names, leaves names
    * that disagree with trip.json, and the hash still finds the files. A stale twin of a correctly

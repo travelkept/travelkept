@@ -13,6 +13,7 @@ import { pickedChoice } from "./edit-draft";
 import { OpenInMaps } from "./OpenInMaps";
 import { ChoosePlace } from "./PlaceDialogs";
 import type { PhotoRun } from "./PhotoViewer";
+import { usePreferredPhotos } from "./preferred-photos";
 import type { ShownPhoto } from "./shown-photos";
 import { leftWords, type TodoLeft } from "./todo-words";
 import type { TodoMemory } from "./use-todo-away";
@@ -233,6 +234,16 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
     if (!item) listed.push({ row });
     else if (!listed.some((l) => l.group === item.group)) listed.push({ group: item.group, logs: item.logs, places: item.rows.map((r) => r.id) });
   }
+  const rowsIn = (key: (typeof groups)[number]["key"]) => rows.filter((r) => (key === "estimated" ? estimatedIn(photos[r.log.id] ?? []).length > 0 : onList(r.log) && r.log.todo?.includes(key)));
+  // While the list is open its photos load first: every row's tiles, then what the tiles stand for.
+  usePreferredPhotos("open", () => {
+    const runs = [
+      ...groups.flatMap(({ key }) => rowsIn(key).map((r) => (key === "estimated" ? estimatedIn(photos[r.log.id] ?? []) : photos[r.log.id] ?? []))),
+      ...nameRows.map((r) => r.shown),
+      ...cameraRows.map((r) => r.photos),
+    ];
+    return [...runs.flatMap((run) => run.slice(0, 4)), ...runs.flat()].map((p) => p.id);
+  });
   // The log, or the row of a place to find, a place is being chosen for, from "Give it a place".
   // Where focus goes when the viewer closes over a row that has left the list.
   const heading = useRef<HTMLHeadingElement>(null);
@@ -303,7 +314,7 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
       </div>
       <div ref={groupsBox} className="todo-groups" onScroll={(e) => { memory.current.scrollTop = e.currentTarget.scrollTop; }}>
         {groups.map(({ key, title }) => {
-          const inGroup = rows.filter((r) => (key === "estimated" ? estimatedIn(photos[r.log.id] ?? []).length > 0 : onList(r.log) && r.log.todo?.includes(key)));
+          const inGroup = rowsIn(key);
           if (inGroup.length === 0) return null;
           const count = key === "estimated"
             ? inGroup.reduce((n, r) => n + estimatedIn(photos[r.log.id] ?? []).length, 0)

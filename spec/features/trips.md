@@ -42,7 +42,9 @@ so a device whose trips are all there has none.
   ([sync.md](sync.md), "Signing in"), and a way to "Recently deleted" when it holds a trip
   ("Deleting a trip"). Until the app is installed, the install steps
   show above the list ([platform.md](../platform.md), "Installing").
-- **Opening**: tapping a row opens the trip. The trip screen has a way back to the list.
+- **Opening**: tapping a row opens the trip. The trip screen has a way back to the list. A trip
+  opens without waiting for its photos: they fill in afterwards, those in view first
+  ([timeline.md](timeline.md), "Photos at both sizes").
 - **A menu on each row** of a trip that can be read offers "Rename trip", "Export trip" and
   "Delete trip", as the trip menu does, so a trip can be renamed, exported or deleted without
   opening it. While a trip is

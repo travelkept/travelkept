@@ -135,7 +135,7 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 .close { min-height: 40px; padding: 0 14px; border: 1px solid var(--line); border-radius: 20px; background: var(--surface); cursor: pointer; }
 .note { margin: 0; font-size: 15px; line-height: 1.55; color: #35352f; }
 .thumbs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
-.thumb { position: relative; height: 72px; padding: 0; border: 3px solid #fff; border-radius: 8px; background: center / cover; cursor: pointer; }
+.thumb { position: relative; height: 72px; padding: 0; border: 3px solid #fff; border-radius: 8px; background: #e8e8e4 center / cover; cursor: pointer; }
 .thumb-mark { position: absolute; top: 4px; right: 4px; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 9px; background: rgba(255, 255, 255, 0.92); }
 /* On the shown photo when it was placed by estimate; pressing it says why. */
 .estimate-tag { position: absolute; left: 10px; top: 10px; display: flex; align-items: center; gap: 4px; min-height: 32px; padding: 0 10px; border: 0; border-radius: 16px; background: rgba(255, 255, 255, 0.92); color: #0f766e; font-size: 12px; font-weight: 600; cursor: pointer; }

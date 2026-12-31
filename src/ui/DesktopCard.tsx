@@ -2,7 +2,11 @@ import { memo, useEffect, useRef, useState, type MouseEvent, type ReactNode, typ
 import type { LogId } from "../domain";
 import { dayColor, plural } from "./format";
 import { cardTimes, ChoiceBox, EstimateRing, EstimateTag, Marks, photoLabel, logTitle, NoPoint, photoPosition, SetByYou, ShiftMark, thumbLabel, type Card, type Choice } from "./log-parts";
-import { coverIndex, type ShownPhoto } from "./shown-photos";
+import { usePreferredPhotos } from "./preferred-photos";
+import { coverIndex, coversFirst, type ShownPhoto } from "./shown-photos";
+
+/** One transparent pixel. An image with no source would show its text alternative instead. */
+const CLEAR_PICTURE = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
 
 /** A photo shown large, or a plain tile saying so when its copy did not load; it still counts. */
 export function LargePhoto({ photos, index, near = true, onOpen }: { photos: readonly ShownPhoto[]; index: number; near?: boolean; onOpen?: () => void }) {
@@ -19,30 +23,54 @@ export function LargePhoto({ photos, index, near = true, onOpen }: { photos: rea
       onOpen();
     },
   };
-  if (!photo?.url) {
+  if (!photo?.url && photo?.loading !== true) {
     return <div className="large-photo photo-missing" role="img" aria-label={label} {...open}>Photo not loaded</div>;
   }
-  return <img className="large-photo" src={near ? photo.url : undefined} alt={label} loading="lazy" decoding="async" {...open} />;
+  // Still loading, it is the same image with a clear picture, so the plain background behind it
+  // shows with no words, and focus or a press on it is not lost when the photo arrives.
+  return <img className="large-photo" src={near ? photo.url ?? CLEAR_PICTURE : undefined} alt={label} loading="lazy" decoding="async" {...open} />;
 }
 
 /**
  * Whether the element has come near the view of the list it scrolls in, and stays so once it has.
  * The browser's own lazy loading was found to load the local copies of cards far down the list
  * all the same, and decoding dozens of large photos at once would stall it, so a card only hands
- * its photos to the browser as it comes within a few screens of being seen.
+ * its photos to the browser as it comes within a few screens of being seen. `margin` is how far
+ * that is, above and below.
  */
-export function useNear(el: RefObject<HTMLElement | null>): boolean {
+export function useNear(el: RefObject<HTMLElement | null>, margin = "1500px"): boolean {
   const [near, setNear] = useState(false);
   useEffect(() => {
     const target = el.current;
     if (!target || near) return;
     const watch = new IntersectionObserver((seen) => {
       if (seen.some((s) => s.isIntersecting)) setNear(true);
-    }, { root: target.closest(".strip"), rootMargin: "1500px 0px" });
+    }, { root: target.closest(".strip"), rootMargin: `${margin} 0px` });
     watch.observe(target);
     return () => { watch.disconnect(); };
-  }, [el, near]);
+  }, [el, near, margin]);
   return near;
+}
+
+/** How close to the view a desktop's card is when its photos are loaded ahead of the others. */
+export const IN_VIEW = "200px";
+
+/**
+ * The photo a card or sheet shows: the cover, also as it changes while photos load, until the user
+ * moves through the photos, here or in the viewer open on them.
+ */
+export function useShownPhoto(photos: readonly ShownPhoto[], viewedIndex: number | undefined): [number, (i: number) => void] {
+  // Mounted under an open viewer, as when the window changes size, it has been moved through if
+  // the viewer is not on the cover.
+  const [chosen, setChosen] = useState(() => (viewedIndex === coverIndex(photos) ? undefined : viewedIndex));
+  const [viewed, setViewed] = useState(viewedIndex);
+  if (viewedIndex !== viewed) {
+    setViewed(viewedIndex);
+    // Opening the viewer is no move; a step inside it is.
+    if (viewed !== undefined && viewedIndex !== undefined) setChosen(viewedIndex);
+  }
+  // An import can take photos away from the log, so the chosen one may be past the end now.
+  return [Math.max(0, Math.min(viewedIndex ?? chosen ?? coverIndex(photos), photos.length - 1)), setChosen];
 }
 
 /**
@@ -92,7 +120,7 @@ export function CardPhotos({ photos, index, near, position, onShow, onOpen }: {
         <div className="log-thumbs">
           {photos.map((p, i) => (
             <button
-              key={`${p.url ?? "missing"}-${String(i)}`}
+              key={p.id}
               type="button"
               className={i === index ? "thumb on" : "thumb"}
               aria-label={thumbLabel(p, i)}
@@ -140,10 +168,8 @@ export const DesktopCard = memo(function DesktopCard({ card, current, viewedInde
   const photos = card.photos;
   const self = useRef<HTMLElement>(null);
   const near = useNear(self);
-  const [chosen, setChosen] = useState(() => coverIndex(photos));
-  if (viewedIndex !== undefined && viewedIndex !== chosen) setChosen(viewedIndex);
-  // An import can take photos away from the log, so the chosen one may be past the end now.
-  const shown = Math.max(0, Math.min(chosen, photos.length - 1));
+  usePreferredPhotos(useNear(self, IN_VIEW) ? "in view" : "", () => coversFirst([photos]));
+  const [shown, setShown] = useShownPhoto(photos, viewedIndex);
   const photo = photos[shown];
 
   // A click anywhere on the card makes it current, except on its photo controls, which act on the
@@ -183,7 +209,7 @@ export const DesktopCard = memo(function DesktopCard({ card, current, viewedInde
       )}
       {form}
       {!form && card.entry.log.description && <p className="log-note">{card.entry.log.description}</p>}
-      {!form && photo && <CardPhotos photos={photos} index={shown} near={near} position={photoPosition(photos, shown)} onShow={setChosen} onOpen={() => { onView(id, shown); }} />}
+      {!form && photo && <CardPhotos photos={photos} index={shown} near={near} position={photoPosition(photos, shown)} onShow={setShown} onOpen={() => { onView(id, shown); }} />}
     </article>
   );
 });

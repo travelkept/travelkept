@@ -161,7 +161,7 @@ test("zoomed out, a group shows as one rounded marker with its cover and a tag, 
   expect(radius, "a square's corner, not a circle's").toBeLessThan(box.width * 0.35);
   expect(await style(pin(page, "Tiananmen"), "border-top-left-radius"), "a place's pin stays round").toBe("50%");
   // Its cover, ringed in day 1's color.
-  expect(await showsPhoto(marker), "shows the group's cover").toBe(true);
+  await expect.poll(() => showsPhoto(marker), { message: "shows the group's cover" }).toBe(true);
   expect(await style(marker, "border-top-color")).toBe(day1);
   // The tag is under it.
   const tagBox = await tag(page, "Forbidden City", 6).boundingBox();
@@ -538,7 +538,8 @@ test("a group without photos has a blank marker", async ({ page }) => {
   const stops = new Set(["a", "hall", "c", "tea", "shop", "d"]);
   await openGroupTrip(page, { ...trip, photos: trip.photos.filter((p) => !stops.has(p.logId)) });
   await expect(palaceMarker(page)).toBeVisible();
+  // Photos fill in after the trip opens: once a place's photo shows, the group's would have too.
+  await expect.poll(() => showsPhoto(pin(page, "Tiananmen")), { message: "a place with photos shows one" }).toBe(true);
   expect(await showsPhoto(palaceMarker(page)), "no photo on the group's marker").toBe(false);
-  expect(await showsPhoto(pin(page, "Tiananmen")), "a place with photos shows one").toBe(true);
   await shot(page, "group-map-no-photos.png");
 });

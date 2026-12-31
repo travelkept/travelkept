@@ -104,7 +104,7 @@ On a desktop:
   move through the photos and are hidden at the first and the last. Clicking a thumbnail shows
   that photo. A row longer than the card scrolls sideways. A log with one photo shows it with no
   thumbnails or arrows; a log without photos has no photo area. A photo whose copy did not load
-  shows a plain tile saying so and still counts.
+  shows a plain tile saying so and still counts ("Photos at both sizes").
 - The card's title is a button that makes the log current, and a click anywhere on the card
   outside its photo controls does too. The current card is outlined in its day's color and is
   marked as current for assistive technology.
@@ -121,6 +121,22 @@ On a desktop:
   it the row's day and date, where the row has one. The previous and next buttons move through
   the row's photos, and closing it returns focus to the row's photos.
 - Editing lives in the card on a desktop and in the sheet on a phone (see "Editing a log").
+
+Photos at both sizes:
+
+- **Photos fill in after the trip shows.** The trip, its map, cards and pins show as soon as its
+  `trip.json` is read, without waiting for its photos ([trips.md](trips.md), "Several trips").
+  Photos load afterwards, a few at a time, those in view first: the current log and its
+  neighbours on a phone, the cards scrolled near the view on a desktop, the photo the viewer shows,
+  the to-do list's photos while it is open, then the covers of the other logs, then the rest.
+- **A photo still loading holds its place.** Its card, thumbnail, tile or pin shows its plain
+  background, with no words, and keeps its size, so nothing moves when the photo arrives; a phone
+  card's words keep their look over a photo. The viewer shows its dark stage, and takes the
+  photo's own size when it arrives, since a trip records no photo's size.
+- **A photo whose copy did not load** shows a plain tile saying "Photo not loaded" and still
+  counts, at both sizes. A copy that could not be read, rather than one the device lacks, is also
+  an error: the first in an opening of the trip shows "Couldn't load some of this trip's photos",
+  with its details, and the trip's other photos still load.
 
 What is open over the trip page closes one layer at a time with the back button, the phone's and
 the browser's alike ([platform.md](../platform.md), "The Android app"): a pin's card on the map

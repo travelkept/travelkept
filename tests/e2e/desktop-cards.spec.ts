@@ -125,12 +125,15 @@ test("shows the photo of a clicked thumbnail, with its time and position", async
   await openTempleDay(page);
   const visit = logById(page, "visit");
   await expect(visit).toContainText("10:10 · 2 / 3");
+  // Photos fill in after the trip shows (timeline.md, "Photos at both sizes").
+  await expect.poll(() => shownImage(visit)).toMatch(/^blob:/);
   const before = await shownImage(visit);
 
   await button(visit, "Show photo 3, 10:20").click();
 
   await expect(visit).toContainText("10:20 · 3 / 3");
   await expect(mainPhoto(visit)).toHaveAccessibleName(/^Photo 3 of 3, 10:20/);
+  await expect.poll(() => shownImage(visit)).toMatch(/^blob:/);
   expect(await shownImage(visit)).not.toBe(before);
   expect(await isMarkedShown(button(visit, "Show photo 3, 10:20"))).toBe(true);
   expect(await isMarkedShown(button(visit, "Show photo 2, 10:10"))).toBe(false);
