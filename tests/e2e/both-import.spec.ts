@@ -179,8 +179,10 @@ test("draws the To do mark as the same small badge as the Estimated one", async 
   const todo = page.getByText("To do", { exact: true }).first();
   const estimated = page.getByText("1 of 5 estimated", { exact: true }).first();
   await expect(todo).toHaveCSS("padding", "3px 8px");
-  const height = async (l: Locator) => (await l.boundingBox())?.height;
-  expect(await height(todo)).toBe(await height(estimated));
+  const height = async (l: Locator) => (await l.boundingBox())?.height ?? 0;
+  // Drawn sizes: the current card is lifted, a little larger ("The current card is lifted"), and
+  // its scale leaves the two heights a rounding error apart even when they are the same badge.
+  expect(await height(todo)).toBeCloseTo(await height(estimated), 1);
 });
 
 // Nothing the trip page floats over the map or a card may hide what it covers.
