@@ -5,7 +5,10 @@ import { cityFromStart, logBox, openShare, openTaiwan, photoBox, preview, settle
 // change from the PR 6 plan, as the user approved it): the Share button at the top right of the
 // trip screen; step 1 "Choose what to share", logs by day with their photos; step 2 "Layout" with a
 // live preview of A Postcard, D Trip route and C Collage, a layout that doesn't fit disabled with
-// its reason, and the options. What is shared, saved and looked up, the same at either size, is in
+// its reason, and the options (as the PR 7 plan changes them: the route needs 2 logs with a place,
+// the collage 3 photos and has no count, the place starts at Exact name for a route, no Map).
+// Groups, the postcard's photo, the route and the collage after PR 7 are in both-share-groups,
+// both-share-postcard, both-share-route and both-share-collage.spec.ts. What is shared, saved and looked up, the same at either size, is in
 // one-share.spec.ts; the rules with many cases in src/domain/share-*.test.ts.
 test.use({ timezoneId: "Asia/Taipei" });
 
@@ -99,11 +102,11 @@ test("shows one log as a postcard, chosen at first, previewed at 4:5", async ({ 
   await shot(page, "share-postcard.png");
 });
 
-test("shows logs in two cities as a trip route, chosen at first, previewed at 4:5", async ({ page }) => {
+test("shows two logs as a trip route, chosen at first, previewed at 4:5", async ({ page }) => {
   const dialog = await shareLogs(page, "Taipei 101", "Pier-2 Art Center");
   await expect(dialog.getByRole("radio", { name: "Trip route", exact: true })).toBeChecked();
   await expectPreviewAt45(page, dialog);
-  await expect.poll(async () => (await shareModel(page))?.map?.dots.map((d) => d.number)).toEqual([1, 2]);
+  await expect.poll(async () => (await shareModel(page))?.route?.dots.map((d) => d.number)).toEqual([1, 2]);
   await shot(page, "share-route.png");
 });
 
@@ -112,24 +115,27 @@ test("shows many photos as a collage when chosen, previewed at 4:5", async ({ pa
   await one.getByRole("button", { name: "Select all", exact: true }).click();
   await one.getByRole("button", { name: "Next", exact: true }).click();
   const dialog = stepTwo(page);
-  // Two cities: a trip route at first.
+  // Logs with places: a trip route at first.
   await expect(dialog.getByRole("radio", { name: "Trip route", exact: true })).toBeChecked();
   await dialog.getByRole("radio", { name: "Collage", exact: true }).click();
   await expect(dialog.getByRole("radio", { name: "Collage", exact: true })).toBeChecked();
   await expectPreviewAt45(page, dialog);
-  await dialog.getByRole("radio", { name: "6", exact: true }).click();
-  await expect.poll(async () => (await shareModel(page))?.photos.length).toBe(6);
+  // Every photo here, 8, with no count to choose.
+  await expect(dialog.getByRole("radio", { name: "6", exact: true })).toHaveCount(0);
+  await expect.poll(async () => (await shareModel(page))?.photos.length).toBe(8);
   await dialog.getByRole("textbox", { name: "Caption" }).fill("Two days in Taiwan");
   await expect.poll(async () => (await shareModel(page))?.texts.map((t) => t.text)).toContain("Two days in Taiwan");
   await shot(page, "share-collage.png");
 });
 
-test("offers the options, starting with the city, time, title, map and mark on, light", async ({ page }) => {
+test("offers the options, starting with the exact name for a route, title and mark on, light, and no Map", async ({ page }) => {
   const dialog = await shareLogs(page, "Taipei 101", "Pier-2 Art Center");
   for (const name of ["1:1", "4:5", "9:16", "City only", "Exact name", "Hidden", "Light", "Dark"]) await expect(dialog.getByRole("radio", { name, exact: true })).toBeAttached();
-  await expect(dialog.getByRole("radio", { name: "City only", exact: true })).toBeChecked();
+  await expect(dialog.getByRole("radio", { name: "Exact name", exact: true })).toBeChecked();
   await expect(dialog.getByRole("radio", { name: "Light", exact: true })).toBeChecked();
-  for (const name of ["Trip title", "Map", "TravelKept mark"]) await expect(dialog.getByRole("checkbox", { name, exact: true })).toBeChecked();
+  for (const name of ["Trip title", "TravelKept mark"]) await expect(dialog.getByRole("checkbox", { name, exact: true })).toBeChecked();
+  // The drawing is the route: no Map toggle.
+  await expect(dialog.getByRole("checkbox", { name: "Map", exact: true })).toHaveCount(0);
 
   await dialog.getByRole("radio", { name: "Dark", exact: true }).click();
   await expect.poll(async () => (await shareModel(page))?.theme).toBe("dark");
@@ -140,8 +146,6 @@ test("offers the options, starting with the city, time, title, map and mark on, 
   }).toBeCloseTo(16 / 9, 1);
   await shot(page, "share-options-dark.png");
 
-  await dialog.getByRole("checkbox", { name: "Map", exact: true }).click();
-  await expect.poll(async () => (await shareModel(page))?.map).toBeUndefined();
   await dialog.getByRole("checkbox", { name: "Trip title", exact: true }).click();
   await expect.poll(async () => (await shareModel(page))?.texts.map((t) => t.text)).not.toContain("Taiwan");
 });
@@ -166,8 +170,8 @@ test("disables a layout that doesn't fit, with its reason", async ({ page }) => 
   const collage = dialog.getByRole("radio", { name: "Collage", exact: true });
   await expect(route).toBeDisabled();
   await expect(collage).toBeDisabled();
-  await expect(dialog.getByText(/2 (different )?cities/i)).toBeVisible();
-  await expect(dialog.getByText(/4 photos/i)).toBeVisible();
+  await expect(dialog.getByText("Needs 2 logs with a place")).toBeVisible();
+  await expect(dialog.getByText(/3 photos/i)).toBeVisible();
   await shot(page, "share-layout-disabled.png");
 });
 

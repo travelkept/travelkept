@@ -1002,6 +1002,20 @@ textarea.find-box[readonly] { font-family: ui-monospace, monospace; background: 
 .share-photo.loading { background: #e8e8e4; }
 .share-photo input { position: absolute; z-index: 1; top: 4px; left: 4px; }
 .share-photo.missing { display: grid; place-items: center; box-sizing: border-box; padding: 16px 2px 2px; background: #eeeeea; color: var(--muted); font-size: 10px; text-align: center; cursor: default; }
+.share-group { display: flex; flex-direction: column; gap: 8px; flex: none; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; }
+.share-group-row { display: flex; align-items: center; gap: 10px; }
+.share-group-row .share-log-row { flex: 1; min-width: 0; }
+.share-mosaic { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; gap: 2px; flex: none; width: 48px; height: 48px; overflow: hidden; border-radius: 8px; }
+.share-mosaic > * { width: 100%; height: 100%; min-height: 0; object-fit: cover; background: #e8e8e4; }
+.share-mosaic > :only-child { grid-column: span 2; grid-row: span 2; }
+.share-mosaic > :first-child:nth-last-child(2), .share-mosaic > :last-child:nth-child(2) { grid-row: span 2; }
+.share-mosaic > :first-child:nth-last-child(3) { grid-row: span 2; }
+.share-chevron { display: grid; place-items: center; flex: none; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 18px; background: transparent; cursor: pointer; }
+.share-chevron svg { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.share-chevron.open svg { transform: rotate(180deg); }
+.share-photo-row .share-photos { width: 100%; max-height: 168px; overflow-y: auto; }
+button.share-photo { box-sizing: border-box; padding: 0; border: 3px solid transparent; background: #e8e8e4; }
+button.share-photo[aria-pressed="true"] { border-color: var(--current); }
 .share-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
 .share-preview { flex: none; align-self: center; max-width: 100%; max-height: 36vh; border: 1px solid var(--line); border-radius: 8px; }
 .share-choices { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 16px; flex: none; margin: 0; padding: 0; border: 0; }

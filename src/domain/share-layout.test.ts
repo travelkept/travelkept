@@ -1,17 +1,13 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
-  collageCounts,
   defaultLayout,
   defaultShareOptions,
   knownCities,
   layoutFits,
-  layoutPhotos,
   placesToLookUpCity,
-  routeStops,
   selectAllToShare,
   shareImageModel,
-  stopRuns,
   toggleShareLog,
   noSelection,
   unknownCityCount,
@@ -22,6 +18,7 @@ import {
   type PhotoId,
   type Place,
   type PlaceId,
+  type GroupId,
   type ShareImageModel,
   type ShareLayoutKind,
   type ShareOptions,
@@ -32,18 +29,18 @@ import {
   type Zone,
 } from "./index";
 
-// Step 2 of sharing a trip as an image, "Layout" (spec/features/sharing.md, written in this change
-// from the PR 6 plan, revisions 2 to 5): A Postcard (one photo, place and date over it), D Trip
-// route (title, dates, numbered route map, stop list, 4 photos; needs logs in 2 different cities,
-// or two places 10 km apart while any city is unknown), C Collage (4, 6 or 9 photos, optional
-// caption; needs 4). A layout that doesn't fit gives its reason. The defaults, the stops of D, which
-// photos fill each layout, and every text on the image come from here; the screen only paints them.
-// The image never shows coordinates, a log's description or an email (sharing.md, "Privacy").
+// Step 2 of sharing a trip as an image, "Layout" (spec/features/sharing.md; the PR 6 plan, as the
+// PR 7 plan and its revisions 1 to 3 change it): A Postcard (one photo, place and date over it; needs
+// 1), the Trip route (needs 2 logs with a place; its rules in share-route.test.ts), the Collage (3 to
+// 9 photos, optional caption; needs 3; share-collage.test.ts). A layout that doesn't fit gives its
+// reason. The defaults, the cities, and every text on the image come from here; the screen only
+// paints them. The image never shows coordinates, a log's description or an email (sharing.md,
+// "Privacy"), merged route labels and the route's header included.
 //
 // Signatures, exported from src/domain/index.ts (ShareTrip, SharePhoto, ShareSelection as in
-// share-selection.test.ts):
+// share-selection.test.ts and share-groups.test.ts):
 //
-//   // Place gains `city?: { name: string; lat: number; lng: number }`: the city looked up for the
+//   // Place has `city?: { name: string; lat: number; lng: number }`: the city looked up for the
 //   // point it holds. It is valid only while that point is the place's own.
 //   function validCity(place: Place): string | undefined
 //   type KnownCities = ReadonlyMap<PlaceId, string>
@@ -55,31 +52,21 @@ import {
 //
 //   type ShareLayoutKind = "postcard" | "route" | "collage"
 //   type LayoutFit = { fits: true }
-//     | { fits: false; why: "photos"; need: number; have: number }   // A needs 1, C needs 4
-//     | { fits: false; why: "cities" }                               // D
-//   function layoutFits(trip, selection, known): Record<ShareLayoutKind, LayoutFit>
-//   function defaultLayout(trip, selection, known): ShareLayoutKind | undefined   // undefined: none fits
-//   function collageCounts(trip, selection): (4 | 6 | 9)[]                         // those within what is ticked
-//
-//   type PlaceMode = "city" | "exact" | "hidden"
-//   interface RouteStop { number: number; logIds: LogId[]; placeId?: PlaceId; point?: { lat: number; lng: number }; label?: string; date: LocalDate }
-//   function routeStops(trip, selection, mode: PlaceMode, known): RouteStop[]
-//   interface StopRun { from: number; to: number; label?: string }   // what the stop list and the map label
-//   function stopRuns(stops: readonly RouteStop[], mode: PlaceMode): StopRun[]
-//   function layoutPhotos(trip, selection, layout: ShareLayoutKind, collageCount: 4 | 6 | 9): PhotoId[]
+//     | { fits: false; why: "photos"; need: number; have: number }   // postcard needs 1, collage 3
+//     | { fits: false; why: "places"; need: 2; have: number }        // trip route
+//   function layoutFits(trip, selection): Record<ShareLayoutKind, LayoutFit>
+//   function defaultLayout(trip, selection): ShareLayoutKind | undefined   // undefined: none fits
 //
 //   interface ShareOptions {
-//     aspect: "1:1" | "4:5" | "9:16"; place: PlaceMode; time: boolean; title: boolean; map: boolean;
-//     mark: boolean; theme: "light" | "dark"; collageCount: 4 | 6 | 9; caption: string;
+//     aspect: "1:1" | "4:5" | "9:16"; place: "city" | "exact" | "hidden"; time: boolean; title: boolean;
+//     mark: boolean; theme: "light" | "dark"; caption: string; postcardPhoto?: PhotoId;
 //   }
 //   const defaultShareOptions: ShareOptions
-//   interface ShareBox { x: number; y: number; width: number; height: number }
 //   interface ShareImageModel {
 //     width: number; height: number; theme: "light" | "dark";
-//     // Every text drawn on the image, the map's labels included.
-//     texts: { role: "title" | "dates" | "place" | "date" | "time" | "stop" | "map-label" | "caption" | "mark"; text: string; box: ShareBox }[];
+//     texts: { role: string; text: string; box: ShareBox }[];   // every text drawn on the image
 //     photos: { id: PhotoId; box: ShareBox }[];
-//     map?: { box: ShareBox; dots: { number: number; x: number; y: number }[] };   // D only, when the map option is on
+//     route?: ...                                               // share-route.test.ts
 //   }
 //   function shareImageModel(trip, selection, layout: ShareLayoutKind, options: ShareOptions, known: KnownCities): ShareImageModel
 
@@ -191,243 +178,61 @@ describe("a place's city", () => {
 
 describe("which layouts fit", () => {
   it("fits a postcard with one photo ticked, and says a photo is needed without one", () => {
-    expect(layoutFits(trip, pick("l7"), kyotoOsaka).postcard).toEqual({ fits: true });
-    expect(layoutFits(trip, pick("l8"), kyotoOsaka).postcard).toEqual({ fits: false, why: "photos", need: 1, have: 0 });
+    expect(layoutFits(trip, pick("l7")).postcard).toEqual({ fits: true });
+    expect(layoutFits(trip, pick("l8")).postcard).toEqual({ fits: false, why: "photos", need: 1, have: 0 });
   });
 
-  it("fits a collage with 4 photos ticked, and says how many are needed with fewer", () => {
-    expect(layoutFits(trip, pick("l1", "l7"), kyotoOsaka).collage).toEqual({ fits: false, why: "photos", need: 4, have: 3 });
-    expect(layoutFits(trip, pick("l1", "l3", "l7", "l4"), kyotoOsaka).collage).toEqual({ fits: true });
+  it("fits a collage with 3 photos ticked, and says how many are needed with fewer", () => {
+    expect(layoutFits(trip, pick("l1")).collage).toEqual({ fits: false, why: "photos", need: 3, have: 2 });
+    expect(layoutFits(trip, pick("l1", "l7")).collage).toEqual({ fits: true });
   });
 
-  // Revision 3, C: photos with no copy here don't count toward a layout's need.
-  it("counts no photo that is not on this device toward a collage's four", () => {
-    // l4 has c1, c2 here and cx elsewhere: with l1's two, four here.
-    expect(layoutFits(trip, pick("l4", "l1"), kyotoOsaka).collage).toEqual({ fits: true });
-    expect(layoutFits(trip, pick("l4", "l7"), kyotoOsaka).collage).toEqual({ fits: false, why: "photos", need: 4, have: 3 });
+  // PR 6 revision 3, C: photos with no copy here don't count toward a layout's need.
+  it("counts no photo that is not on this device toward a collage's three", () => {
+    // l4 has c1, c2 here and cx elsewhere.
+    expect(layoutFits(trip, pick("l4")).collage).toEqual({ fits: false, why: "photos", need: 3, have: 2 });
+    expect(layoutFits(trip, pick("l4", "l7")).collage).toEqual({ fits: true });
   });
 
-  it("fits a trip route over logs in two different known cities", () => {
-    expect(layoutFits(trip, pick("l1", "l4"), kyotoOsaka).route).toEqual({ fits: true });
+  it("fits a trip route over two logs in one city, and says it needs 2 logs with a place otherwise", () => {
+    expect(layoutFits(trip, pick("l1", "l2")).route).toEqual({ fits: true });
+    expect(layoutFits(trip, pick("l1", "l6", "l8")).route).toEqual({ fits: false, why: "places", need: 2, have: 1 });
   });
 
-  it("does not fit a trip route over logs all in one known city, however far apart", () => {
-    expect(layoutFits(trip, pick("l1", "l2", "l7"), kyotoOsaka).route).toEqual({ fits: false, why: "cities" });
-    // 40 km apart, but both known to be in Kyoto: the known cities decide.
-    const sameCity = new Map([[station.id, "Kyoto"], [castle.id, "Kyoto"]]);
-    expect(layoutFits(trip, pick("l1", "l4"), sameCity).route).toEqual({ fits: false, why: "cities" });
-  });
-
-  // Revision 2, item 6 (PM-approved fallback): with any ticked place's city unknown, two places at
-  // least 10 km apart, so D works offline.
-  it("fits a trip route over two places 10 km apart or more while a city is unknown", () => {
-    expect(layoutFits(trip, pick("l1", "l4"), none).route).toEqual({ fits: true });
-    expect(layoutFits(trip, pick("l1", "l4"), new Map([[station.id, "Kyoto"]])).route).toEqual({ fits: true });
-  });
-
-  it("does not fit a trip route over places all within 10 km while a city is unknown", () => {
-    expect(layoutFits(trip, pick("l1", "l2"), none).route).toEqual({ fits: false, why: "cities" });
-    expect(layoutFits(trip, pick("l1", "l2", "l5"), new Map([[station.id, "Kyoto"]])).route).toEqual({ fits: false, why: "cities" });
-  });
-
-  it("does not count a log with no point toward a trip route's two cities", () => {
-    expect(layoutFits(trip, pick("l1", "l6", "l8"), kyotoOsaka).route).toEqual({ fits: false, why: "cities" });
+  it("does not depend on the cities known", () => {
+    expect(layoutFits(trip, pick("l1", "l2"))).toEqual(layoutFits(trip, pick("l1", "l2")));
+    expect(layoutFits(trip, pick("l1", "l2")).route).toEqual({ fits: true });
   });
 
   it("fits nothing with nothing ticked", () => {
-    const fits = layoutFits(trip, noSelection, kyotoOsaka);
+    const fits = layoutFits(trip, noSelection);
     expect([fits.postcard.fits, fits.route.fits, fits.collage.fits]).toEqual([false, false, false]);
   });
 });
 
 describe("the layout chosen at first", () => {
   it("is a postcard for one log", () => {
-    expect(defaultLayout(trip, pick("l2"), kyotoOsaka)).toBe("postcard");
+    expect(defaultLayout(trip, pick("l2"))).toBe("postcard");
   });
 
   it("is a postcard for one log even with photos enough for a collage", () => {
     const many: ShareTrip = { ...trip, logs: [log("x", t1, { placeId: station.id })], photos: Array.from({ length: 6 }, (_, i) => photo(`x${String(i)}`, "x", t1 + i * min)) };
-    expect(defaultLayout(many, selectAllToShare(many), kyotoOsaka)).toBe("postcard");
+    expect(defaultLayout(many, selectAllToShare(many))).toBe("postcard");
   });
 
-  it("is a trip route for two logs or more when it fits", () => {
-    expect(defaultLayout(trip, pick("l1", "l4"), kyotoOsaka)).toBe("route");
+  it("is a trip route for two logs or more when it fits, in one city too", () => {
+    expect(defaultLayout(trip, pick("l1", "l4"))).toBe("route");
+    expect(defaultLayout(trip, pick("l2", "l3"))).toBe("route");
   });
 
   it("is the first that fits, in the order postcard, route, collage, when a trip route does not", () => {
-    expect(defaultLayout(trip, pick("l1", "l2", "l3", "l7"), kyotoOsaka)).toBe("postcard");
+    // A place to find and a note: no point, so no trip route.
+    expect(defaultLayout(trip, pick("l6", "l8"))).toBe("postcard");
   });
 
   it("is none when no layout fits", () => {
-    expect(defaultLayout(trip, pick("l8"), kyotoOsaka)).toBeUndefined();
-    expect(defaultLayout(trip, noSelection, kyotoOsaka)).toBeUndefined();
-  });
-
-  // Revision 3, A: decided with the cities known when step 2 is entered.
-  it("follows the cities known when it is decided", () => {
-    expect(defaultLayout(trip, pick("l1", "l2"), none)).toBe("postcard");
-    const farApartOneCity = new Map([[station.id, "Kyoto"], [castle.id, "Kyoto"]]);
-    expect(defaultLayout(trip, pick("l1", "l4"), none)).toBe("route");
-    expect(defaultLayout(trip, pick("l1", "l4"), farApartOneCity)).toBe("postcard");
-  });
-});
-
-describe("how many photos a collage can hold", () => {
-  const withPhotos = (n: number): ShareTrip => ({
-    ...trip,
-    logs: [log("x", t1)],
-    photos: Array.from({ length: n }, (_, i) => photo(`x${String(i)}`, "x", t1 + i * min)),
-  });
-  it.each<[number, number[]]>([
-    [3, []],
-    [4, [4]],
-    [5, [4]],
-    [6, [4, 6]],
-    [8, [4, 6]],
-    [9, [4, 6, 9]],
-    [12, [4, 6, 9]],
-  ])("offers, with %i photos ticked, %j", (n, counts) => {
-    const t = withPhotos(n);
-    expect(collageCounts(t, selectAllToShare(t))).toEqual(counts);
-  });
-});
-
-describe("the stops of a trip route", () => {
-  const all = () => pick("l1", "l2", "l3", "l4", "l5", "l6", "l7");
-
-  // Revision 4, item 2: consecutive ticked logs at the same place are one stop, in every place mode.
-  it("makes consecutive logs at the same place one stop, numbered in time order", () => {
-    const stops = routeStops(trip, all(), "city", kyotoOsaka);
-    expect(stops.map((s) => s.number)).toEqual([1, 2, 3, 4, 5, 6]);
-    expect(stops.map((s) => s.logIds)).toEqual([["l1"], ["l2", "l3"], ["l4"], ["l5"], ["l6"], ["l7"]]);
-  });
-
-  it("groups by place in every place mode, so a city never merges stops", () => {
-    for (const mode of ["city", "exact", "hidden"] as const) expect(routeStops(trip, all(), mode, kyotoOsaka)).toHaveLength(6);
-  });
-
-  it("keeps a place visited again later a stop of its own", () => {
-    const stops = routeStops(trip, all(), "exact", kyotoOsaka);
-    expect(stops[0]?.placeId).toBe(station.id);
-    expect(stops[5]?.placeId).toBe(station.id);
-  });
-
-  it("lists a log with no point, with no dot", () => {
-    const stops = routeStops(trip, all(), "exact", kyotoOsaka);
-    expect(stops[4]?.point).toBeUndefined();
-    expect(stops[0]?.point).toEqual({ lat: station.lat, lng: station.lng });
-  });
-
-  it("labels each stop by its city in city mode", () => {
-    expect(routeStops(trip, all(), "city", kyotoOsaka).map((s) => s.label)).toEqual(["Kyoto", "Kyoto", "Osaka", "Kyoto", undefined, "Kyoto"]);
-  });
-
-  it("leaves a stop whose city is not known with no label in city mode", () => {
-    const known = new Map([[station.id, "Kyoto"]]);
-    expect(routeStops(trip, pick("l1", "l4"), "city", known).map((s) => s.label)).toEqual(["Kyoto", undefined]);
-  });
-
-  // Revision 3, B: the log's own title, else its place's name, else its place to find's name.
-  it("labels a stop in exact mode by its log's own title, its place's name or its place to find", () => {
-    expect(routeStops(trip, all(), "exact", kyotoOsaka).map((s) => s.label)).toEqual(["Kyoto Station", "Fushimi Inari", "Castle picnic", undefined, "Ramen stall", "Kyoto Station"]);
-  });
-
-  it("leaves a stop at an unnamed place with no label, never its coordinates", () => {
-    const [stop] = routeStops(trip, pick("l5"), "exact", kyotoOsaka);
-    expect(stop?.label).toBeUndefined();
-  });
-
-  it("labels no stop in hidden mode", () => {
-    expect(routeStops(trip, all(), "hidden", kyotoOsaka).every((s) => s.label === undefined)).toBe(true);
-  });
-
-  it("dates each stop by its first log's date read in its own zone", () => {
-    expect(routeStops(trip, all(), "city", kyotoOsaka).map((s) => s.date)).toEqual(["2026-10-22", "2026-10-22", "2026-10-23", "2026-10-23", "2026-10-23", "2026-10-23"]);
-  });
-});
-
-// Revision 5: in city mode, consecutive stops in the same known city share one label, on the map
-// and in the stop list ("1–2 Kyoto · 3 Osaka"); display only, each stop keeps its dot and number.
-describe("the labels of a trip route's stops", () => {
-  const noNote = () => pick("l1", "l2", "l3", "l4", "l5", "l7");
-
-  it("shares one label over consecutive stops in the same known city", () => {
-    const stops = routeStops(trip, noNote(), "city", kyotoOsaka);
-    expect(stopRuns(stops, "city")).toEqual([
-      { from: 1, to: 2, label: "Kyoto" },
-      { from: 3, to: 3, label: "Osaka" },
-      { from: 4, to: 5, label: "Kyoto" },
-    ]);
-  });
-
-  it("never runs stops whose city is unknown together", () => {
-    // The station and Fushimi Inari unknown, Osaka known.
-    const stops = routeStops(trip, pick("l1", "l2", "l4"), "city", new Map([[castle.id, "Osaka"]]));
-    expect(stopRuns(stops, "city")).toEqual([
-      { from: 1, to: 1 },
-      { from: 2, to: 2 },
-      { from: 3, to: 3, label: "Osaka" },
-    ]);
-  });
-
-  it("keeps one entry per stop in exact and hidden modes", () => {
-    const stops = routeStops(trip, noNote(), "exact", kyotoOsaka);
-    expect(stopRuns(stops, "exact").map((r) => [r.from, r.to])).toEqual([[1, 1], [2, 2], [3, 3], [4, 4], [5, 5]]);
-    expect(stopRuns(routeStops(trip, noNote(), "hidden", kyotoOsaka), "hidden").every((r) => r.label === undefined && r.from === r.to)).toBe(true);
-  });
-
-  it("writes the stop list in city mode as runs, '1–2 Kyoto · 3 Osaka'", () => {
-    const model = shareImageModel(trip, noNote(), "route", options({ place: "city" }), kyotoOsaka);
-    expect(ofRole(model, "stop").join(" · ")).toBe("1–2 Kyoto · 3 Osaka · 4–5 Kyoto");
-  });
-
-  it("puts one map label next to each run, and keeps every stop's own dot and number", () => {
-    const model = shareImageModel(trip, noNote(), "route", options({ place: "city", map: true }), kyotoOsaka);
-    expect(ofRole(model, "map-label")).toEqual(["Kyoto", "Osaka", "Kyoto"]);
-    expect(model.map?.dots.map((d) => d.number)).toEqual([1, 2, 3, 4, 5]);
-  });
-
-  it("never gives the same label to two consecutive entries, for any trip", () => {
-    fc.assert(
-      fc.property(shareCase, ({ trip: t, selection, known }) => {
-        const runs = stopRuns(routeStops(t, selection, "city", known), "city");
-        for (let i = 1; i < runs.length; i++) {
-          const [a, b] = [runs[i - 1], runs[i]];
-          if (a?.label !== undefined) expect(b?.label).not.toBe(a.label);
-          // The runs cover the stops in order, with no gap.
-          expect(b?.from).toBe((a?.to ?? 0) + 1);
-        }
-      }),
-    );
-  });
-});
-
-describe("which photos fill each layout", () => {
-  it("fills a postcard with the first ticked photo in time order", () => {
-    expect(layoutPhotos(trip, pick("l4", "l2"), "postcard", 4)).toEqual(["i1"]);
-  });
-
-  it("fills a collage with the first ticked photos in time order, as many as chosen", () => {
-    expect(layoutPhotos(trip, pick("l1", "l2", "l4"), "collage", 6)).toEqual(["s1", "s2", "i1", "i2", "i3", "c1"]);
-    expect(layoutPhotos(trip, pick("l1", "l2", "l4"), "collage", 4)).toEqual(["s1", "s2", "i1", "i2"]);
-  });
-
-  it("leaves out photos that are not on this device", () => {
-    expect(layoutPhotos(trip, pick("l4"), "postcard", 4)).toEqual(["c1"]);
-    expect(layoutPhotos(trip, pick("l4", "l1"), "collage", 4)).not.toContain("cx");
-  });
-
-  // Revision 2, item 7: the first ticked photo of each of the first 4 stops.
-  it("fills a trip route with the first ticked photo of each of the first four stops", () => {
-    expect([...layoutPhotos(trip, pick("l1", "l2", "l3", "l4", "l5", "l7"), "route", 4)].sort()).toEqual(["c1", "i1", "s1", "u1"]);
-  });
-
-  it("fills a trip route of fewer than four stops with the next ticked photos in time order", () => {
-    expect([...layoutPhotos(trip, pick("l1", "l4"), "route", 4)].sort()).toEqual(["c1", "c2", "s1", "s2"]);
-  });
-
-  it("fills a trip route with what there is when fewer than four photos are ticked", () => {
-    expect([...layoutPhotos(trip, pick("l7", "l4"), "route", 4)].sort()).toEqual(["c1", "c2", "s3"]);
+    expect(defaultLayout(trip, pick("l8"))).toBeUndefined();
+    expect(defaultLayout(trip, noSelection)).toBeUndefined();
   });
 });
 
@@ -443,8 +248,9 @@ describe("the image's layout", () => {
     }
   });
 
-  it("starts with the place as its city, time, title, map and mark on, light", () => {
-    expect(defaultShareOptions).toMatchObject({ place: "city", time: true, title: true, map: true, mark: true, theme: "light" });
+  it("starts with the place as its city, time, title and mark on, light, with no map option", () => {
+    expect(defaultShareOptions).toMatchObject({ place: "city", time: true, title: true, mark: true, theme: "light" });
+    expect(defaultShareOptions).not.toHaveProperty("map");
   });
 
   it("shows a postcard's place as its city in city mode", () => {
@@ -501,28 +307,6 @@ describe("the image's layout", () => {
     expect(textsOf(shareImageModel(trip, pick("l1", "l4"), "route", options({ title: false }), kyotoOsaka))).not.toContain("Japan");
   });
 
-  it("draws a trip route's map with one numbered dot per stop with a point, when map is on", () => {
-    const model = shareImageModel(trip, pick("l1", "l2", "l3", "l4", "l5", "l6", "l7"), "route", options({ map: true }), kyotoOsaka);
-    expect(model.map?.dots.map((d) => d.number)).toEqual([1, 2, 3, 4, 6]);
-  });
-
-  it("draws no map when map is off, and none on a postcard or a collage", () => {
-    expect(shareImageModel(trip, pick("l1", "l4"), "route", options({ map: false }), kyotoOsaka).map).toBeUndefined();
-    expect(shareImageModel(trip, pick("l1", "l4"), "postcard", options({ map: true }), kyotoOsaka).map).toBeUndefined();
-    expect(shareImageModel(trip, pick("l1", "l2", "l4"), "collage", options({ map: true }), kyotoOsaka).map).toBeUndefined();
-  });
-
-  it("lists stops as 'Stop 1 · 22 Oct' in hidden mode", () => {
-    const model = shareImageModel(trip, pick("l1", "l4"), "route", options({ place: "hidden" }), kyotoOsaka);
-    expect(ofRole(model, "stop")).toEqual(expect.arrayContaining(["Stop 1 · 22 Oct", "Stop 2 · 23 Oct"]));
-    expect(textsOf(model).join("\n")).not.toMatch(/Kyoto|Osaka|Castle/);
-  });
-
-  it("labels the map in exact mode by each stop's label, and an unnamed place not at all", () => {
-    const model = shareImageModel(trip, pick("l1", "l2", "l4", "l5"), "route", options({ place: "exact", map: true }), kyotoOsaka);
-    expect(ofRole(model, "map-label")).toEqual(["Kyoto Station", "Fushimi Inari", "Castle picnic"]);
-  });
-
   it("shows the TravelKept mark when on, and not when off", () => {
     expect(textsOf(shareImageModel(trip, pick("l1"), "postcard", options({ mark: true }), kyotoOsaka))).toContain("TravelKept");
     expect(textsOf(shareImageModel(trip, pick("l1"), "postcard", options({ mark: false }), kyotoOsaka))).not.toContain("TravelKept");
@@ -533,12 +317,11 @@ describe("the image's layout", () => {
     expect(ofRole(shareImageModel(trip, pick("l1", "l2"), "collage", options({ caption: "" }), kyotoOsaka), "caption")).toEqual([]);
   });
 
-  it("holds one photo on a postcard, up to four on a trip route and the chosen count on a collage", () => {
+  it("holds one photo on a postcard, and the ticked photos up to 9 on a collage", () => {
     const s = pick("l1", "l2", "l3", "l4", "l5", "l7");
     expect(shareImageModel(trip, s, "postcard", options(), kyotoOsaka).photos).toHaveLength(1);
-    expect(shareImageModel(trip, s, "route", options(), kyotoOsaka).photos).toHaveLength(4);
-    expect(shareImageModel(trip, s, "collage", options({ collageCount: 9 }), kyotoOsaka).photos).toHaveLength(9);
-    expect(shareImageModel(trip, s, "collage", options({ collageCount: 6 }), kyotoOsaka).photos.map((p) => p.id)).toEqual(layoutPhotos(trip, s, "collage", 6));
+    expect(shareImageModel(trip, s, "collage", options(), kyotoOsaka).photos).toHaveLength(9);
+    expect(shareImageModel(trip, pick("l1", "l7"), "collage", options(), kyotoOsaka).photos.map((p) => p.id)).toEqual(["s1", "s2", "s3"]);
   });
 
   it("follows the theme chosen", () => {
@@ -562,14 +345,6 @@ describe("a collage's texts", () => {
     expect(model.texts.map((t) => t.role)).toEqual(["caption", "mark"]);
     const bare = shareImageModel(trip, pick("l1", "l4"), "collage", options({ mark: false }), kyotoOsaka);
     expect(bare.texts).toEqual([]);
-  });
-});
-
-describe("a trip route with a city unknown", () => {
-  it("fits over two different known cities, however close", () => {
-    // All within 3 km, and the unnamed point's city not known.
-    const known = new Map([[station.id, "Kyoto"], [inari.id, "Uji"]]);
-    expect(layoutFits(trip, pick("l1", "l2", "l5"), known).route).toEqual({ fits: true });
   });
 });
 
@@ -600,11 +375,13 @@ const shareCase = fc
         photos: fc.array(fc.record({ offset: fc.integer({ min: 0, max: 120 }), onDevice: fc.boolean() }), { maxLength: 4 }),
         ticked: fc.boolean(),
       }),
-      { minLength: 1, maxLength: 8 },
+      // Up to 22, so a trip route merges points past its cap.
+      { minLength: 1, maxLength: 22 },
     ),
+    group: fc.option(fc.record({ name: letters, from: fc.nat(), length: fc.integer({ min: 2, max: 10 }) }), { nil: undefined }),
     tripName: letters,
   })
-  .map(({ places: ps, logs: ls, tripName }) => {
+  .map(({ places: ps, logs: ls, group, tripName }) => {
     const places: Place[] = ps.map((p, i) => ({
       id: `p${String(i)}` as PlaceId,
       tripId,
@@ -635,7 +412,14 @@ const shareCase = fc
         onDevice: p.onDevice,
       })),
     );
-    const t: ShareTrip = { name: tripName, places, logs, photos };
+    // The covers as the timeline would give them: here, each log's last photo.
+    const covers = new Map(ls.flatMap((l, i) => (l.photos.length > 0 ? [[`l${String(i)}` as LogId, `ph${String(i)}-${String(l.photos.length - 1)}` as PhotoId] as const] : [])));
+    // A group over a run of logs in time order, as groupsWithStops gives it.
+    const ordered = [...logs].sort((a, b) => a.time.instant - b.time.instant || a.createdAt - b.createdAt);
+    const from = group ? group.from % ordered.length : 0;
+    const run = ordered.slice(from, from + (group?.length ?? 0));
+    const groups = group && run.length >= 2 ? [{ id: "grp" as GroupId, name: group.name, logIds: run.map((l) => l.id) }] : [];
+    const t: ShareTrip = { name: tripName, places, logs, photos, covers, groups };
     const selection = ls.reduce<ShareSelection>((s, l, i) => (l.ticked ? toggleShareLog(t, s, `l${String(i)}` as LogId) : s), noSelection);
     return { trip: t, selection, known };
   });
@@ -645,18 +429,23 @@ const shareOptions: fc.Arbitrary<ShareOptions> = fc.record({
   place: fc.constantFrom("city" as const, "exact" as const, "hidden" as const),
   time: fc.boolean(),
   title: fc.boolean(),
-  map: fc.boolean(),
   mark: fc.boolean(),
   theme: fc.constantFrom("light" as const, "dark" as const),
-  collageCount: fc.constantFrom(4 as const, 6 as const, 9 as const),
   caption: fc.oneof(fc.constant(""), letters),
 });
+/** The options, with a postcard photo chosen among the trip's photos, ticked or not, or none. */
+const optionsFor = (t: ShareTrip) =>
+  fc.tuple(shareOptions, fc.option(fc.nat(), { nil: undefined })).map(([o, n]) => {
+    const chosen = n === undefined ? undefined : t.photos[n % Math.max(1, t.photos.length)]?.id;
+    return chosen ? { ...o, postcardPhoto: chosen } : o;
+  });
+const withOptions = shareCase.chain((c) => fc.tuple(fc.constant(c), layoutKind, optionsFor(c.trip)));
 const layoutKind = fc.constantFrom<ShareLayoutKind>("postcard", "route", "collage");
 
 describe("the image's texts, for every trip and every choice", () => {
   it("never hold coordinates or a log's description", () => {
     fc.assert(
-      fc.property(shareCase, layoutKind, shareOptions, ({ trip: t, selection, known }, layout, opts) => {
+      fc.property(withOptions, ([{ trip: t, selection, known }, layout, opts]) => {
         const text = textsOf(shareImageModel(t, selection, layout, opts, known)).join("\n");
         // Any decimal number, as a latitude or longitude is written, and any degree sign.
         expect(text).not.toMatch(/\d[.,]\d/);
@@ -672,11 +461,28 @@ describe("the image's texts, for every trip and every choice", () => {
 
   it("show only photos that were ticked and are on this device", () => {
     fc.assert(
-      fc.property(shareCase, layoutKind, shareOptions, ({ trip: t, selection, known }, layout, opts) => {
+      fc.property(withOptions, ([{ trip: t, selection, known }, layout, opts]) => {
         for (const p of shareImageModel(t, selection, layout, opts, known).photos) {
           expect(selection.photos.has(p.id)).toBe(true);
           expect(t.photos.find((x) => x.id === p.id)?.onDevice).toBe(true);
         }
+      }),
+    );
+  });
+
+  // PR 7: merged labels ("<first label> +N") and the route's header ("<dates> · <cities> · N stops").
+  it("never hold coordinates or a description in a trip route's merged labels and header", () => {
+    fc.assert(
+      fc.property(shareCase, shareOptions, ({ trip: t, known }, opts) => {
+        const all = selectAllToShare(t);
+        if (!layoutFits(t, all).route.fits) return;
+        const model = shareImageModel(t, all, "route", opts, known);
+        for (const x of model.texts.filter((x) => x.role === "tile-label" || x.role === "summary" || x.role === "title")) {
+          expect(x.text).not.toMatch(/\d[.,]\d/);
+          expect(x.text).not.toContain("°");
+          expect(x.text).not.toContain("Secret-");
+        }
+        for (const tile of model.route?.tiles ?? []) expect(tile.label ?? "").not.toMatch(/\d[.,]\d|Secret-/);
       }),
     );
   });

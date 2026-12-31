@@ -18,9 +18,17 @@ merge, like To do.
 
 - Logs grouped by day, headed as the timeline's days are, each with a checkbox, its title and its
   photos. Nothing is ticked at first.
+- A group ([concepts.md](../concepts.md), "Group") is one block, in the day of its first stop, with
+  the mosaic of its card ([timeline.md](timeline.md), "A group in the timeline"), its name and count
+  of stops, "故宫博物院 · 11", and a checkbox. It is closed at first; its chevron opens it to its
+  stops, each a log as below. Opening ticks nothing.
+- A group's checkbox is ticked while every stop is, empty while none is, and shows "−" otherwise,
+  whichever photos are ticked. Tapping it empty or on "−" ticks every stop with all its photos;
+  tapping it ticked unticks them all. "Select all" and "Clear" take groups in.
 - Tapping a log ticks or unticks it with all its photos. Tapping a photo ticks or unticks that
   photo. A log is ticked while any of its photos is, so unticking its last photo unticks it. A log
   with no photos is ticked on its own.
+- A group left open is still open on coming back from step 2.
 - "Select all", "Clear" and a count, "3 logs · 8 photos".
 - A photo with no copy on this device is dimmed, says "Not on this device", can't be ticked and is
   not counted. A photo still being read ([timeline.md](timeline.md), "Photos at both sizes") is a
@@ -32,50 +40,90 @@ merge, like To do.
 
 A live preview, and three layouts. One that does not fit is disabled with its reason.
 
-| Layout | Holds | Needs |
-|---|---|---|
-| Postcard | One photo, nearly to the edges, with the place and date over it | 1 photo |
-| Trip route | Title, dates, a numbered route map, a list of the stops and 4 photos | Logs in 2 different cities |
-| Collage | 4, 6 or 9 photos, and a caption if the user writes one | 4 photos |
+| Layout | Holds | Needs | Reason when it does not fit |
+|---|---|---|---|
+| Postcard | One photo, nearly to the edges, with the place and date over it | 1 photo | "Needs a photo" |
+| Trip route | Title, a line of dates, cities and stops, and a numbered drawing of the route with a photo tile for each point | 2 logs with a place | "Needs 2 logs with a place" |
+| Collage | 3 to 9 photos filling the image, and a caption if the user writes one | 3 photos | "Needs 3 photos" |
 
 - Chosen at first: the postcard for one log, the trip route for two or more when it fits, else the
   first that fits.
-- While the city of any ticked place is not known, two places at least 10 km apart also count as
-  two cities, so the trip route works offline.
-- What fits and what is chosen are decided as step 2 opens, with the cities known then, and again
-  only when it is opened again.
-- Photos are the first ticked ones in time order: the postcard's the first, the collage's the first
-  4, 6 or 9. The trip route takes the first ticked photo of each of the first four stops, and with
-  fewer stops the next ticked photos.
-- A stop is a run of ticked logs at one place, numbered in time order. A stop with no point is
-  listed and has no dot.
-- The map is a plain drawing of the stops' points joined in order, with no map tiles, so it needs no
-  network and carries no attribution.
+- What fits does not depend on cities, so it works offline.
+
+#### Postcard
+
+- With more than one photo ticked, a "Photo" row shows the ticked photos, and the one tapped is the
+  postcard's.
+- At first it is the first ticked log's cover (the timeline's cover,
+  [photo-import.md](photo-import.md), "Marks in the timeline") if that is ticked, else the first
+  ticked photo. A postcard made only from one group's stops starts on the group's cover if that is
+  ticked. A group's cover is, for now, the cover of its first stop that has a photo here.
+- A chosen photo that is unticked gives way to the one at first.
+- The place, date and time over it are those of the photo's log.
+
+#### Trip route
+
+- One point for each ticked log, numbered in time order, two logs at one place included. A log with
+  no point has its tile and number, and no dot.
+- The route is a drawing, with no map tiles, so it needs no network and carries no attribution: a
+  line through the dots in order. It is not to scale: north stays up and east right, but crowded
+  places are spread out over the drawing, and dots are moved apart so that none overlap.
+- Behind it lies a pale pattern of road-like lines and a band like water. It is decoration only: it
+  is made up, not taken from where the trip went, and has no labels.
+- Each point has a tile with its number, its label and a photo: the log's cover if ticked, else its
+  first ticked photo, else none. Tiles stand in columns at the sides, each joined to its dot by a
+  thin line that crosses no tile. A tile stands on its dot's side while the columns have room, and
+  no two lines to one column cross.
+- Places in clusters more than 150 km apart each get a part of the drawing with its own tiles, in
+  the order of their first points: stacked top to bottom on a 4:5 or 9:16 image, side by side on a
+  1:1 one, wrapping into a grid when there are too many for that. Wherever two points that follow each
+  other in time are in different parts, a dashed line joins them, and the line through a part's dots
+  breaks there: a trip that leaves a part and comes back draws no line across the time away. A log with no
+  point is in the part of the one before it. Each part is framed, with a gap between the frames.
+- The header is the trip's title, then "5 – 9 Dec · Beijing · Shanghai · 26 stops": the dates of the
+  ticked logs; the two cities most of them are in, a tie going to the earlier one, with "+1" and so
+  on for more; and the number of ticked logs. Cities are left out while none is known and when the
+  place is hidden.
+
+#### Collage
+
+- The first 9 ticked photos in time order, or all of them from 3 to 9. They fill the image, with no
+  margins or empty places, at every shape. The caption and the mark lie over them.
 
 ### Reading it on a phone
 
 The image is mostly seen on a phone, shrunk to the screen's width, so its words are sized by the
-image's width: everything but the TravelKept mark is large enough to read there. The trip route's
-stop list stands in a block of its own, in two or three columns when it is long. Stops it has no
-room for are counted at its end, "+5 more". Their dots stay on the map.
+image's width: everything but the TravelKept mark is large enough to read there. So that tiles stay
+large enough, a trip route has at most 16 points, 12 on a 1:1 image. Past that:
+
+1. Each group whose stops are all ticked becomes one point, the largest first, until the route fits.
+   It stands at the middle of its stops' places, with the group's cover (the group's first ticked
+   photo in time order if the cover is not ticked), labelled with the group's name, or in "City only" its first stop's city.
+2. Then, again and again, the two neighbours in time that are nearest to each other become one
+   point, the earlier pair on a tie. It keeps the first one's tile and position, labelled "Meridian
+   Gate +2": the logs merged in are counted, and with no label it reads "+2". A log with no point is
+   merged into the one before it, else the one after, only when no two neighbours have a point.
+
+A label too long for its tile is cut short, keeping its "+2".
 
 ### Options
 
 - Shape: 1:1, 4:5 (the first) or 9:16.
-- Place:
-  - City only (the first): each place's city. Stops in a row in one city share one label, "1–2
-    Kyoto · 3 Osaka". Each keeps its own dot and number.
+- Place. Until the user picks one, the trip route shows "Exact name" and the others "City only"; one
+  picked stays for every layout.
+  - City only: each place's city, on a trip route on each tile.
   - Exact name: the log's own title, else its place's name, else its place to find's name. An
     unnamed place shows nothing.
-  - Hidden: no places. The stop list reads "Stop 1 · 22 Oct".
-- On or off, all on at first: the time (offered for one log only), the trip title, the map (trip
-  route only) and the TravelKept mark.
-- A collage writes no place, time or trip title, so it offers none of those, only the shape, the
-  mark and the theme.
+  - Hidden: no places.
+- On or off, all on at first: the time (offered for one log only), the trip title and the
+  TravelKept mark.
+- A collage writes no place, time or trip title, so it offers none of those, only the caption, the
+  shape, the mark and the theme.
 - Theme: light (the first) or dark.
 
 ### Cities
 
+- Cities are used only to label places and in the trip route's header.
 - A place's city is looked up as its log is ticked, at the pace of the app's other lookups
   ([map.md](map.md), "Asking for many places at once"), in the app's choice of names.
 - A city found is kept with its place and the point it was looked up for, and looked up again once

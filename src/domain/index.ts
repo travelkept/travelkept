@@ -33,6 +33,8 @@ export { justGranted, skippedFailure, syncStatus, waitingTrips, TOKEN_MARGIN_MS,
 export { daysLeft, expired, inRecentlyDeleted, markDeleted, markRestored, mergeDeleted, type Deleted } from "./recently-deleted";
 export { onCameraClock } from "./model";
 export {
-  canTickPhoto, collageCounts, defaultLayout, defaultShareOptions, DOT_RADIUS, knownCities, layoutFits, layoutPhotos, noSelection, placesToLookUpCity, routeStops, selectAllToShare, setPlaceCity, shareCounts, shareImageModel, sharePickList, stopRuns, toggleShareLog, toggleSharePhoto, unknownCityCount, validCity,
-  type KnownCities, type LayoutFit, type ShareImageModel, type ShareLayoutKind, type ShareOptions, type SharePhoto, type ShareSelection, type ShareText, type ShareTrip,
+  canTickPhoto, collagePhotos, defaultLayout, defaultPlace, groupState, knownCities, layoutFits, noSelection, placesToLookUpCity, postcardChoices, postcardPhoto, selectAllToShare, setPlaceCity, shareCounts, shareGroupCover, shareGroupMosaic, sharePickList, toggleShareGroup, toggleShareLog, toggleSharePhoto, unknownCityCount, validCity,
+  type KnownCities, type LayoutFit, type PlaceMode, type ShareGroup, type ShareLayoutKind, type SharePhoto, type ShareSelection, type ShareTrip,
 } from "./share";
+export { defaultShareOptions, shareImageModel, type ShareImageModel, type ShareOptions, type ShareText } from "./share-image";
+export { routeCap, routeCities, routePoints } from "./share-route";
