@@ -770,7 +770,18 @@ function LibreMap({ pins, space, segments, groups, onOpenGroup, current, follow,
       })}
       {tagAnchors.map(([id, el]) => {
         const g = closed.markers.find((m) => m.id === id)?.group;
-        return g && createPortal(<GroupTag name={g.group.name} stops={g.stops} />, el, id);
+        return g && createPortal(
+          <GroupTag
+            name={g.group.name}
+            stops={g.stops}
+            onSelect={() => {
+              onCard?.(undefined);
+              onOpenGroup(id);
+            }}
+          />,
+          el,
+          id,
+        );
       })}
       {nameAnchors.map(([id, el]) => {
         const outline = layout.outlines.find((o) => o.id === id);

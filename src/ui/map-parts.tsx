@@ -114,11 +114,24 @@ export function GroupPin({ name, stops, day, cover, current, pulse, onSelect }: 
 
 /**
  * The tag under a group's marker. It is apart from the marker so it can be drawn above place pins
- * (spec/features/map.md, "Groups on the map"). It only repeats the marker's name, so a screen
- * reader is not told it twice.
+ * (spec/features/map.md, "Groups on the map"). A tap on it opens the group, as the marker does,
+ * unless a place's pin lies under that very point: that pin gets the tap, so it stays in reach.
+ * It only repeats the marker's name, so a screen reader is not told it twice.
  */
-export function GroupTag({ name, stops }: { name: string; stops: number }) {
-  return <span className="group-tag" aria-hidden="true">{`${name} · ${String(stops)}`}</span>;
+export function GroupTag({ name, stops, onSelect }: { name: string; stops: number; onSelect: () => void }) {
+  return (
+    <span
+      className="group-tag"
+      aria-hidden="true"
+      onClick={(event) => {
+        const under = document.elementsFromPoint(event.clientX, event.clientY).find((el): el is HTMLElement => el instanceof HTMLElement && el.classList.contains("pin"));
+        if (under) under.click();
+        else onSelect();
+      }}
+    >
+      {`${name} · ${String(stops)}`}
+    </span>
+  );
 }
 
 /**
