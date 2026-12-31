@@ -1,4 +1,4 @@
-import type { EstimateKind, LocalTime, LogId, Photo, PhotoCoords, PhotoId } from "../domain";
+import { coverAt, type CoverCandidate, type EstimateKind, type LocalTime, type LogId, type Photo, type PhotoCoords, type PhotoId } from "../domain";
 
 /** Image URLs of the stored copies, per photo. */
 export type PhotoUrls = Partial<Record<PhotoId, string>>;
@@ -32,22 +32,23 @@ export function photosByLog(photos: readonly Photo[], urls: PhotoUrls, loading: 
   return byLog;
 }
 
+/** A shown photo as the cover rule reads it: one still loading is not said to have failed. */
+export const asCandidate = (p: ShownPhoto): CoverCandidate => ({ id: p.id, coords: { kind: p.coords }, notLoaded: p.url === undefined && !p.loading });
+
 /**
- * Which of a log's photos (in time order) is its cover, on its card and on its place's pin: the
- * earliest placed from its own coordinates, else the earliest (spec/features/photo-import.md,
- * "Marks in the timeline"). A guessed photo would make a poor picture of where the log is. Only
- * photos whose copy loaded are considered while any did, since a cover is there to be seen; one
- * still loading counts as loaded, so the cover does not change while photos fill in.
+ * Which of a log's photos (in time order) is its cover, on its card and on its place's pin: the one
+ * `chosen`, else the rule's (spec/features/photo-import.md, "Marks in the timeline"). Only photos
+ * whose copy loaded are considered while any did, since a cover is there to be seen; one still
+ * loading counts as loaded, so the cover does not change while photos fill in.
  */
-export function coverIndex(photos: readonly ShownPhoto[]): number {
-  const loaded = (p: ShownPhoto) => p.url !== undefined || p.loading;
-  const anyLoaded = photos.some(loaded);
-  const seen = (p: ShownPhoto) => loaded(p) || !anyLoaded;
-  const located = photos.findIndex((p) => seen(p) && p.coords === "present");
-  return located >= 0 ? located : Math.max(0, photos.findIndex(seen));
+export function coverIndex(photos: readonly ShownPhoto[], chosen?: PhotoId): number {
+  return Math.max(0, coverAt(photos.map(asCandidate), chosen));
 }
 
-/** The order to load some logs' photos in: each one's cover first, then all of them in turn. */
-export function coversFirst(logs: readonly (readonly ShownPhoto[])[]): PhotoId[] {
-  return [...logs.flatMap((photos) => photos[coverIndex(photos)] ?? []), ...logs.flat()].map((p) => p.id);
+/**
+ * The order to load some logs' photos in: each one's cover first, then all of them in turn.
+ * `chosen` holds the covers the user chose.
+ */
+export function coversFirst(logs: readonly (readonly ShownPhoto[])[], chosen: ReadonlySet<PhotoId> = new Set()): PhotoId[] {
+  return [...logs.flatMap((photos) => photos[coverIndex(photos, photos.find((p) => chosen.has(p.id))?.id)] ?? []), ...logs.flat()].map((p) => p.id);
 }

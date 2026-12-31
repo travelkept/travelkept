@@ -1,5 +1,5 @@
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
-import { canMerge, countsForNaming, groupCheck, groupMarks, groupsWithStops, localDate, makeGroup, removeFromGroup, renameGroup, ungroup, mergeCheck, mergeDefaultTime, mergeLogs, mergeOffered, mergePlaces, mergeSpread, mergeTimes, placeAtPoint, placesOwedLookup, placesToName, routeSegments, timeline, type Group, type GroupCheck, type GroupId, type GroupStops, type ImportFrame, type Log, type LogEdit, type LogId, type MapView, type Place, type PlaceId, type TripContents, type PoiCandidate } from "../domain";
+import { canMerge, chosenCover, countsForNaming, groupCheck, groupMarks, groupsWithStops, localDate, makeGroup, removeFromGroup, renameGroup, ungroup, mergeCheck, mergeDefaultTime, mergeLogs, mergeOffered, mergePlaces, mergeSpread, mergeTimes, placeAtPoint, placesOwedLookup, placesToName, routeSegments, timeline, type Group, type GroupCheck, type GroupId, type CoverTarget, type GroupStops, type ImportFrame, type Log, type LogEdit, type LogId, type MapView, type Place, type PhotoId, type PlaceId, type TripContents, type PoiCandidate } from "../domain";
 import type { ReadPhoto } from "../providers";
 import type { CardSize } from "../storage";
 import { DesktopCard, LargePhoto, useShownPhoto } from "./DesktopCard";
@@ -11,7 +11,7 @@ import { cardInMiddle, GroupHeadingControls, useNamedGroups } from "./GroupHeadi
 import { GroupNameDialog } from "./GroupNameDialog";
 import { GroupSheet } from "./GroupSheet";
 import { GroupStops as ExpandedStops } from "./GroupStops";
-import { daysWithGroups, groupRun, type GroupView } from "./group-views";
+import { daysWithGroups, groupRun, photosToSummarize, type GroupView } from "./group-views";
 import { useBackLayers, type Layer, type PageLayer } from "./history-layers";
 import { LogEditForm } from "./LogEditForm";
 import type { LookupStatus } from "./lookup-schedule";
@@ -26,7 +26,8 @@ import type { LatLng, MapPin, Picked, Preview } from "./map-parts";
 import { PhotoViewer, type PhotoRun } from "./PhotoViewer";
 import type { MoveTarget } from "./PlaceDialogs";
 import { usePreferredPhotos } from "./preferred-photos";
-import { coversFirst, type ShownPhoto } from "./shown-photos";
+import { coverIndex, coversFirst, type ShownPhoto } from "./shown-photos";
+import { CoverControl, type CoverOffer } from "./CoverControl";
 import { Dialog } from "./TripDialogs";
 import { TripMap, type MapFrame } from "./TripMap";
 import type { MapGroup } from "./group-layer";
@@ -141,6 +142,8 @@ export interface EditActions {
   makeUrl: (blob: Blob) => string;
   /** Reports a file that could not be read, as itself. */
   onError: (report: ErrorReport) => void;
+  /** Saves the choice of a cover, or with no photo the return to the automatic one. */
+  onCover: (target: CoverTarget, photo: PhotoId | undefined) => void;
   /** Told when a form opens or closes, so the page can make what must wait wait. */
   onEditing: (editing: boolean) => void;
   /** What is near a point, for "Nearby places" in the form. */
@@ -322,7 +325,7 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
   // The groups as the map draws them, each with its card's first photo for its marker.
   const mapGroups = useMemo((): MapGroup[] => {
     // As the cards count photos (group-views.ts), so the marker's cover is the card's first.
-    const photos = cards.flatMap((c) => c.photos.map((p) => ({ ...p, logId: c.entry.log.id, contentHash: p.id })));
+    const photos = photosToSummarize(cards);
     return groupMarks({ places: trip.places, logs: trip.logs, photos }, shownGroups)
       .map((mark) => ({ ...mark, logs: shownGroups.find((g) => g.group.id === mark.group.id)?.stops ?? [] }));
   }, [cards, trip.places, trip.logs, shownGroups]);
@@ -884,7 +887,8 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
   usePreferredPhotos(currentId === undefined ? "" : `${arrangement} ${currentId}`, () => {
     const at = cards.findIndex((c) => c.entry.log.id === currentId);
     const near = isList ? [0] : [0, 1, -1, 2, -2, 3, -3];
-    return at < 0 ? [] : coversFirst(near.map((d) => cards[at + d]?.photos ?? []));
+    const shown = near.flatMap((d) => cards[at + d] ?? []);
+    return at < 0 ? [] : coversFirst(shown.map((c) => c.photos), new Set(shown.flatMap((c) => c.entry.log.cover ?? [])));
   });
 
   // The first log is current when the trip gains its first, as when a trip is opened with logs.
@@ -927,7 +931,10 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
     measured.current = undefined;
     if (!row) return;
     const measure = () => {
-      root.style.setProperty("--strip-height", `${String(row.offsetHeight)}px`);
+      // The room the row leaves below its cards for the lifted one is not cards: what floats above
+      // the cards stays just above them (spec/features/timeline.md, "The current card is lifted").
+      const liftRoom = row.classList.contains("strip") ? parseFloat(getComputedStyle(root).getPropertyValue("--lift-room")) || 0 : 0;
+      root.style.setProperty("--strip-height", `${String(row.offsetHeight - liftRoom)}px`);
       readSpace();
     };
     measure();
@@ -1074,6 +1081,22 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
 
   const viewed = cards.find((c) => c.entry.log.id === viewing?.id);
   const viewedRun: PhotoRun | undefined = viewed && { title: logTitle(viewed), subtitle: <>{dayAndDate(viewed)}<ShiftMark card={viewed} long /></>, photos: viewed.photos };
+  // The viewer's cover control for one photo (spec/features/timeline.md, "A log's own cover"): not
+  // while its log's form is open or while logs are being chosen.
+  const coverControlFor = (photo: ShownPhoto | undefined): ReactNode => {
+    if (!edit || !photo || merging) return undefined;
+    const item = sections.flatMap((s) => s.items).find((i) => (i.kind === "log" ? [i.card] : i.view.cards).some((c) => c.photos.some((p) => p.id === photo.id)));
+    const own = item && (item.kind === "log" ? item.card : item.view.cards.find((c) => c.photos.some((p) => p.id === photo.id)));
+    if (!item || !own || own.entry.log.id === editing?.id) return undefined;
+    const offer = (target: CoverTarget, name: string, automatic: PhotoId | undefined): CoverOffer => {
+      const chosen = chosenCover(edit.contents, target);
+      return { target, name, isCover: photo.id === (chosen ?? automatic), chosen: photo.id === chosen };
+    };
+    const offers = [offer({ log: own.entry.log.id }, logTitle(own), own.photos[coverIndex(own.photos)]?.id)];
+    // With nothing chosen for the group, the card's first photo is its first stop's cover.
+    if (item.kind === "group") offers.push(offer({ group: item.view.group.id }, item.view.group.name, item.view.mosaic[0]?.id));
+    return <CoverControl key={photo.id} photo={photo.id} offers={offers} waiting={edit.waiting} onChoose={edit.onCover} />;
+  };
   // An import can take photos away from the viewed log while the viewer is open.
   const viewedIndex = viewed && viewing ? Math.min(viewing.index, viewed.photos.length - 1) : undefined;
 
@@ -1564,8 +1587,8 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
           onClose={() => { setOpenGroupId(undefined); }}
         />
       )}
-      {viewedRun && viewedIndex !== undefined && viewedIndex >= 0 && <PhotoViewer run={viewedRun} index={viewedIndex} phone={!isList} onShow={showInViewer} onClose={closeViewer} />}
-      {runViewing && <PhotoViewer run={runViewing.run} index={runViewing.index} phone={!isList} onShow={showInRunViewer} onClose={closeRunViewer} />}
+      {viewedRun && viewedIndex !== undefined && viewedIndex >= 0 && <PhotoViewer run={viewedRun} index={viewedIndex} phone={!isList} onShow={showInViewer} onClose={closeViewer} coverControl={coverControlFor(viewedRun.photos[viewedIndex])} />}
+      {runViewing && <PhotoViewer run={runViewing.run} index={runViewing.index} phone={!isList} onShow={showInRunViewer} onClose={closeRunViewer} coverControl={runViewing.group === undefined ? undefined : coverControlFor(runViewing.run.photos[runViewing.index])} />}
       {grouping && merge && groups && (
         <GroupNameDialog
           title={`Group ${String(toGroup.stops.length)} logs`}
@@ -1726,7 +1749,7 @@ const LogCard = memo(function LogCard({ card, current, choice, onToggle, onOpen 
     <Tag
       {...(choice === undefined ? { type: "button" as const } : {})}
       // A cover still loading keeps the words' look over a photo, so they do not change when it arrives.
-      className={`card${current ? " current" : ""}${cover?.url || cover?.loading ? "" : " plain"}${choice === undefined ? "" : " choosing"}`}
+      className={`card${current ? " current lifted" : ""}${cover?.url || cover?.loading ? "" : " plain"}${choice === undefined ? "" : " choosing"}`}
       data-log-id={card.entry.log.id}
       style={{ backgroundImage: cover?.url ? `url("${cover.url}")` : undefined, borderColor: current ? dayColor(card.day.number) : undefined }}
       // A tap on the card ticks it; the checkbox itself does its own toggling.
@@ -1767,7 +1790,7 @@ function LogSheet({ card, edit, onEdit, form, viewedIndex, onView, onClose }: {
   onClose: () => void;
 }) {
   // It opens on the cover, the photo the card showed.
-  const [shown, setShown] = useShownPhoto(card.photos, viewedIndex);
+  const [shown, setShown] = useShownPhoto(card.photos, viewedIndex, card.entry.log.cover);
   const titleId = `log-${card.entry.log.id}`;
   const sheet = useRef<HTMLElement>(null);
 

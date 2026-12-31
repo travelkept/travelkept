@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   groupState,
   noSelection,
+  postcardPhoto,
   selectAllToShare,
   shareCounts,
   shareGroupCover,
@@ -50,8 +51,8 @@ import {
 //   // cover when that is on this device, else its first photo that is; a stop with none is skipped.
 //   function shareGroupMosaic(trip, groupId: GroupId): PhotoId[]
 //   // Revision 3: the group's cover, the one function every use goes through (a whole group's route
-//   // tile, a postcard made only from a group's stops). Until the group-cover pull request lands,
-//   // its first stop's cover (that log's cover when on this device, else its first photo here).
+//   // tile, a postcard made only from a group's stops): the group's `cover`, chosen or not, when it
+//   // is a stop's photo here; else its first stop's cover.
 //   function shareGroupCover(trip, groupId: GroupId): PhotoId | undefined
 //   // sharePickList(trip, isHidden) as before; a hidden log leaves its group's stops, and a group
 //   // left with fewer than two stops is not in the list (its logs show as plain logs).
@@ -211,8 +212,7 @@ describe("a group's mosaic", () => {
   });
 });
 
-// Revision 3 as corrected: one function for the group's cover; until the group-cover pull request
-// lands, its first stop's cover.
+// Revision 3: one function for the group's cover; with none given, its first stop's cover.
 describe("a group's cover", () => {
   it("is its first stop's cover", () => {
     expect(shareGroupCover(trip, palace)).toBe("g1b");
@@ -316,5 +316,31 @@ describe("a group's checkbox, for every sequence of taps", () => {
         }
       }),
     );
+  });
+});
+
+// sharing.md, "Step 2", "Covers": the cover the user chose for the group stands for it.
+describe("a group with a chosen cover", () => {
+  const chosen = (cover: string): ShareTrip => ({ ...trip, groups: trip.groups?.map((g) => ({ ...g, cover: P(cover) })) ?? [] });
+
+  it("gives that photo as its cover, and shows it first in its mosaic, once", () => {
+    const t = chosen("g4a");
+    expect(shareGroupCover(t, palace)).toBe("g4a");
+    const mosaic = shareGroupMosaic(t, palace);
+    expect(mosaic[0]).toBe("g4a");
+    expect(mosaic.filter((p) => p === "g4a")).toHaveLength(1);
+    expect(mosaic).toHaveLength(4);
+  });
+
+  it("falls back to its first stop's cover when the chosen photo is not here or not in its stops", () => {
+    expect(shareGroupCover(chosen("g5x"), palace)).toBe("g1b");
+    expect(shareGroupCover(chosen("o1a"), palace)).toBe("g1b");
+  });
+
+  it("is the default of a postcard of its stops alone, while ticked", () => {
+    const t = chosen("g4a");
+    const all = toggleShareGroup(t, noSelection, palace);
+    expect(postcardPhoto(t, all)).toBe("g4a");
+    expect(postcardPhoto(t, toggleSharePhoto(t, all, P("g4a")))).toBe("g1b");
   });
 });

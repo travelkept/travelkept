@@ -4,7 +4,7 @@ import { chinaCities, cityFromStart, groupBox, logBox, next, openChina, openShar
 // The postcard's photo, at phone and desktop sizes (spec/features/sharing.md, "Step 2", as the PR 7
 // plan, item 2, and its revisions 1 and 3 change it): with more than one photo ticked, a "Photo" row
 // of the ticked photos; the one tapped is the postcard's. At first the first ticked log's cover;
-// made only from a group's stops, the group's cover (its first stop's cover for now). A chosen
+// made only from a group's stops, the group's cover (chosen for it, else its first stop's). A chosen
 // photo unticked falls back. The place and date follow the chosen photo's log. The rules are in
 // src/domain/share-postcard.test.ts.
 test.use({ timezoneId: "Asia/Shanghai" });
@@ -71,7 +71,7 @@ test("writes the chosen photo's place and date over the postcard", async ({ page
   expect(await photoIds(page)).toEqual(["duck-1"]);
 });
 
-// Revision 3, as corrected: made only from a group's stops, the group's cover, its first stop's.
+// Revision 3: made only from a group's stops, the group's cover; none chosen, its first stop's.
 test("starts a postcard of a group's stops on the group's cover", async ({ page }) => {
   const one = await openShare(page);
   await groupBox(one, "故宫博物院").click();

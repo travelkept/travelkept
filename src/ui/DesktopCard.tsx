@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
-import type { LogId } from "../domain";
+import type { LogId, PhotoId } from "../domain";
 import { dayColor, plural } from "./format";
 import { cardTimes, ChoiceBox, EstimateRing, EstimateTag, Marks, photoLabel, logTitle, NoPoint, photoPosition, SetByYou, ShiftMark, thumbLabel, type Card, type Choice } from "./log-parts";
 import { usePreferredPhotos } from "./preferred-photos";
@@ -59,10 +59,10 @@ export const IN_VIEW = "200px";
  * The photo a card or sheet shows: the cover, also as it changes while photos load, until the user
  * moves through the photos, here or in the viewer open on them.
  */
-export function useShownPhoto(photos: readonly ShownPhoto[], viewedIndex: number | undefined): [number, (i: number) => void] {
+export function useShownPhoto(photos: readonly ShownPhoto[], viewedIndex: number | undefined, cover: PhotoId | undefined): [number, (i: number) => void] {
   // Mounted under an open viewer, as when the window changes size, it has been moved through if
   // the viewer is not on the cover.
-  const [chosen, setChosen] = useState(() => (viewedIndex === coverIndex(photos) ? undefined : viewedIndex));
+  const [chosen, setChosen] = useState(() => (viewedIndex === coverIndex(photos, cover) ? undefined : viewedIndex));
   const [viewed, setViewed] = useState(viewedIndex);
   if (viewedIndex !== viewed) {
     setViewed(viewedIndex);
@@ -70,7 +70,7 @@ export function useShownPhoto(photos: readonly ShownPhoto[], viewedIndex: number
     if (viewed !== undefined && viewedIndex !== undefined) setChosen(viewedIndex);
   }
   // An import can take photos away from the log, so the chosen one may be past the end now.
-  return [Math.max(0, Math.min(viewedIndex ?? chosen ?? coverIndex(photos), photos.length - 1)), setChosen];
+  return [Math.max(0, Math.min(viewedIndex ?? chosen ?? coverIndex(photos, cover), photos.length - 1)), setChosen];
 }
 
 /**
@@ -168,8 +168,8 @@ export const DesktopCard = memo(function DesktopCard({ card, current, viewedInde
   const photos = card.photos;
   const self = useRef<HTMLElement>(null);
   const near = useNear(self);
-  usePreferredPhotos(useNear(self, IN_VIEW) ? "in view" : "", () => coversFirst([photos]));
-  const [shown, setShown] = useShownPhoto(photos, viewedIndex);
+  usePreferredPhotos(useNear(self, IN_VIEW) ? "in view" : "", () => coversFirst([photos], new Set(card.entry.log.cover === undefined ? [] : [card.entry.log.cover])));
+  const [shown, setShown] = useShownPhoto(photos, viewedIndex, card.entry.log.cover);
   const photo = photos[shown];
 
   // A click anywhere on the card makes it current, except on its photo controls, which act on the

@@ -42,6 +42,8 @@ export interface ShareGroup {
   id: GroupId;
   name: string;
   logIds: readonly LogId[];
+  /** The group's cover by the timeline's rule: the one chosen for it, else its first stop's. */
+  cover?: PhotoId;
 }
 
 export interface ShareTrip {
@@ -50,7 +52,10 @@ export interface ShareTrip {
   logs: readonly Log[];
   photos: readonly SharePhoto[];
   groups?: readonly ShareGroup[];
-  /** Each log's cover by the timeline's rule, which needs what only the screen knows of a photo. */
+  /**
+   * Each log's cover, chosen or by the timeline's rule, which needs what only the screen knows of a
+   * photo.
+   */
   covers?: ReadonlyMap<LogId, PhotoId>;
 }
 
@@ -110,8 +115,9 @@ export function selectAllToShare(trip: ShareTrip): ShareSelection {
   return { logs: new Set(trip.logs.map((l) => l.id)), photos: new Set(trip.photos.filter((p) => p.onDevice).map((p) => p.id)) };
 }
 
-export function shareCounts(_trip: ShareTrip, selection: ShareSelection): { logs: number; photos: number } {
-  return { logs: selection.logs.size, photos: selection.photos.size };
+export function shareCounts(trip: ShareTrip, selection: ShareSelection): { logs: number; photos: number } {
+  // A photo ticked while it was still being read, that turned out not to be here, is not counted.
+  return { logs: selection.logs.size, photos: trip.photos.filter((p) => p.onDevice && selection.photos.has(p.id)).length };
 }
 
 export const tickedLogs = (trip: ShareTrip, selection: ShareSelection): Log[] => trip.logs.filter((l) => selection.logs.has(l.id)).sort(byTime);
@@ -179,16 +185,22 @@ const stopCovers = (trip: ShareTrip, id: GroupId): PhotoId[] => groupOfTrip(trip
 /** How many photos a group's block shows, as its card in the timeline does. */
 const MOSAIC = 4;
 
-/** Covers spread evenly from the first stop with a photo to the last, as `groupSummary` picks them. */
+/** The group's cover, then the stops' covers, spread evenly to the last, as its card picks them. */
 export function shareGroupMosaic(trip: ShareTrip, id: GroupId): PhotoId[] {
-  const covers = stopCovers(trip, id);
+  const lead = shareGroupCover(trip, id);
+  const covers = lead === undefined ? [] : [lead, ...stopCovers(trip, id).filter((p) => p !== lead)];
   const count = Math.min(MOSAIC, covers.length);
   return Array.from({ length: count }, (_, i) => covers[count === 1 ? 0 : Math.round((i * (covers.length - 1)) / (count - 1))]).filter((p) => p !== undefined);
 }
 
-/** The one photo that stands for a whole group, so a cover chosen for it later is used everywhere. */
+/**
+ * The one photo that stands for a whole group, wherever a layout picks one: its cover while that is
+ * a photo of a stop offered here, else the first stop's.
+ */
 export function shareGroupCover(trip: ShareTrip, id: GroupId): PhotoId | undefined {
-  return stopCovers(trip, id)[0];
+  const { cover, logIds } = groupOfTrip(trip, id);
+  const offered = trip.photos.some((p) => p.id === cover && p.onDevice && logIds.includes(p.logId));
+  return offered ? cover : stopCovers(trip, id)[0];
 }
 
 // ---- layouts ----
@@ -233,7 +245,9 @@ export function postcardPhoto(trip: ShareTrip, selection: ShareSelection, chosen
   const groups = group && logs.length > 0 ? shareGroupCover(trip, group.id) : undefined;
   if (has(groups)) return groups;
   const first = logs[0] && trip.covers?.get(logs[0].id);
-  return has(first) ? first : ticked[0];
+  // A cover is a photo of its own log or none at all.
+  const own = trip.photos.some((p) => p.id === first && p.logId === logs[0]?.id);
+  return own && has(first) ? first : ticked[0];
 }
 
 export function collagePhotos(trip: ShareTrip, selection: ShareSelection): PhotoId[] {

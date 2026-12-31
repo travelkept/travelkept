@@ -7,7 +7,7 @@
 import { useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
-  canTickPhoto, defaultLayout, defaultPlace, defaultShareOptions, groupState, groupsWithStops, knownCities, layoutFits, noSelection, placesToLookUpCity, postcardChoices, postcardPhoto, selectAllToShare, shareCounts, shareGroupMosaic, shareImageModel, sharePickList, timeline, toggleShareGroup, toggleShareLog, toggleSharePhoto, unknownCityCount,
+  canTickPhoto, defaultLayout, defaultPlace, defaultShareOptions, groupCovers, groupState, groupsWithStops, knownCities, layoutFits, noSelection, placesToLookUpCity, postcardChoices, postcardPhoto, selectAllToShare, shareCounts, shareGroupMosaic, shareImageModel, sharePickList, timeline, toggleShareGroup, toggleShareLog, toggleSharePhoto, unknownCityCount,
   type LayoutFit, type Log, type LogId, type Place, type PlaceMode, type PhotoId, type PlaceCity, type PlaceId, type ShareGroup, type ShareImageModel, type ShareLayoutKind, type ShareOptions, type ShareSelection, type ShareTrip,
 } from "../domain";
 import { canCopyImage, canShareImages, copyImage, shareImage } from "../platform";
@@ -16,7 +16,7 @@ import { formatDate, formatTime, plural, tripFileName } from "./format";
 import { titleOf } from "./log-parts";
 import { ShareContext, type ShareSetup } from "./share-context";
 import { canvasBlob, loadImage, paintShareImage } from "./share-paint";
-import { coverIndex } from "./shown-photos";
+import { asCandidate, coverIndex } from "./shown-photos";
 import { usePreferredPhotos } from "./preferred-photos";
 import { Dialog } from "./TripDialogs";
 import type { TripView } from "./TripScreen";
@@ -108,10 +108,15 @@ function ShareDialog({ trip: view, onCity, onError, setup, step2, onStep, onClos
     name: view.name,
     places: view.places,
     logs: view.logs,
-    groups: groupsWithStops(view.groups ?? [], view.logs).map(({ group, stops }) => ({ id: group.id, name: group.name, logIds: stops.map((s) => s.id) })),
+    groups: groupsWithStops(view.groups ?? [], view.logs).map(({ group, stops }) => {
+      // The same rule as the group's card: the cover chosen for it, else its first stop's.
+      const shown = stops.flatMap((s) => (view.photos[s.id] ?? []).map((p) => ({ ...asCandidate(p), logId: s.id, time: p.time })));
+      const cover = groupCovers(shown, stops, group.cover).lead?.id;
+      return { id: group.id, name: group.name, logIds: stops.map((s) => s.id), ...(cover !== undefined && { cover }) };
+    }),
     covers: new Map(view.logs.flatMap((log) => {
       const shown = view.photos[log.id] ?? [];
-      const cover = shown[coverIndex(shown)];
+      const cover = shown[coverIndex(shown, log.cover)];
       return cover ? [[log.id, cover.id] as const] : [];
     })),
     photos: Object.entries(view.photos).flatMap(([logId, shown]) => (shown ?? []).map((p) => ({ id: p.id, logId: logId as LogId, time: p.time, onDevice: p.url !== undefined || p.loading }))),

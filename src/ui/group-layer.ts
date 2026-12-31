@@ -7,10 +7,10 @@ import type { Map as MapLibre } from "maplibre-gl";
 import { hull, showsAsOne, type GroupId, type GroupMark, type Log, type PlaceId, type ScreenPoint } from "../domain";
 import { dayColor } from "./format";
 import type { Spot } from "./map-drawing";
-import type { ShownPhoto } from "./shown-photos";
+import type { photosToSummarize } from "./group-views";
 
 /** A group as the screens give it to the map: what it draws, and the stops that are current with it. */
-export type MapGroup = GroupMark<ShownPhoto & { logId: Log["id"]; contentHash: string }> & { logs: readonly Log[] };
+export type MapGroup = GroupMark<ReturnType<typeof photosToSummarize>[number]> & { logs: readonly Log[] };
 
 /** The width of a group's marker, in pixels (app.css). */
 export const MARKER_WIDTH = 44;

@@ -412,7 +412,7 @@ const chinaStops: ChinaStop[] = [
  * 1,070 km away: The Bund, Yu Garden, Nanjing Road, Shanghai Tower. Day 5: Tianzifang, Jing'an
  * Temple, Zhujiajiao. 29 photos, every one with a copy on the device.
  */
-function chinaTrip(): StoredTripJson & { groups: { id: string; name: string; logs: string[] }[] } {
+export function chinaTrip(): StoredTripJson & { groups: { id: string; name: string; logs: string[]; cover?: string }[] } {
   chinaHashes = 0;
   const photos = chinaStops.flatMap((s) => {
     if (s.id === "duck") return [chinaPhoto("duck-1", "duck", s.date, "19:00"), chinaPhoto("duck-2", "duck", s.date, "19:10", s), chinaPhoto("duck-3", "duck", s.date, "19:20", s)];

@@ -1,6 +1,8 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
+  chosenCover,
+  deleteLogs,
   groupCheck,
   groupNameChoices,
   groupOf,
@@ -753,5 +755,110 @@ describe("for every choice of logs to group or remove", () => {
         },
       ),
     );
+  });
+});
+
+// spec/features/timeline.md, "A group's own cover": it is "the photo the user chose for it ...,
+// while that photo is in one of the group's stops". A cover is read as chosenCover reads it: one
+// naming a photo not in the stops is ignored (spec/trip-format.md, "A cover is read from its photos").
+describe("a group's own cover", () => {
+  const P = (id: string) => id as PhotoId;
+  const G = (id: string) => id as GroupId;
+  const covered = (cover: string, ...logIds: string[]): Group => ({ ...group("fc", FC, ...logIds), cover: P(cover) });
+
+  // "Ungroup removes the group with its cover"; "The note and Undo": "Undo puts the groups back as
+  // they were before, their names, their stops and their chosen covers".
+  it("goes with the group on Ungroup and comes back with Undo", () => {
+    const contents = withGroups(covered("a1", "gate", "s6"));
+    const gone = ungroup(contents, G("fc"));
+    expect(gone.groups ?? []).toEqual([]);
+    const undone = restoreGroups(gone, contents.groups);
+    expect(undone.groups).toEqual(contents.groups);
+    expect(chosenCover(undone, { group: G("fc") })).toBe("a1");
+  });
+
+  // "Removing stops": "A chosen cover stays with the part whose stops hold its photo, and the other
+  // part's cover follows the rule".
+  it("stays with the earlier part when a group divides and its photo is there", () => {
+    const after = removeFromGroup(withGroups(covered("a1", "gate", "s6")), L("s3"), newIds());
+    expect(chosenCover(after, { group: G("fc") })).toBe("a1");
+    expect(chosenCover(after, { group: G("new-1") })).toBeUndefined();
+  });
+
+  it("stays with the later part when a group divides and its photo is there", () => {
+    const after = removeFromGroup(withGroups(covered("d2", "gate", "s6")), L("s3"), newIds());
+    expect(chosenCover(after, { group: G("new-1") })).toBe("d2");
+    expect(chosenCover(after, { group: G("fc") })).toBeUndefined();
+  });
+
+  it("follows the rule when the stop holding its photo is removed from the group", () => {
+    const after = removeFromGroup(withGroups(covered("c1", "gate", "s6")), L("s3"), newIds());
+    for (const g of after.groups ?? []) expect(chosenCover(after, { group: g.id }), g.id).toBeUndefined();
+  });
+
+  it("is put back by Undo after a division", () => {
+    const contents = withGroups(covered("d2", "gate", "s6"));
+    const undone = restoreGroups(removeFromGroup(contents, L("s3"), newIds()), contents.groups);
+    expect(undone.groups).toEqual(contents.groups);
+  });
+
+  // "When the photo leaves the group": "its log deleted ... or moved out of the span by its time".
+  it("follows the rule when the log holding its photo is deleted", () => {
+    const { contents } = deleteLogs(withGroups(covered("a1", "gate", "s6")), L("hall"));
+    expect(chosenCover(contents, { group: G("fc") })).toBeUndefined();
+  });
+
+  it("follows the rule when the log holding its photo moves out of the span by its time", () => {
+    const contents = retimed(withGroups(covered("a1", "gate", "s6")), "hall", at(17));
+    expect(stopsOf(contents, "fc").map((s) => s.id)).not.toContain("hall");
+    expect(chosenCover(contents, { group: G("fc") })).toBeUndefined();
+  });
+
+  it("is kept when another stop is deleted", () => {
+    const { contents } = deleteLogs(withGroups(covered("a1", "gate", "s6")), L("s3"));
+    expect(chosenCover(contents, { group: G("fc") })).toBe("a1");
+  });
+});
+
+// "A group in the timeline": the mosaic is "first the group's cover, then the covers of stops spread
+// from its first to its last, each stop's cover as its own card would show it, the one the user chose
+// or else the rule's ..., a photo already shown skipped".
+describe("groupSummary's mosaic and the stops' covers", () => {
+  const P = (id: string) => id as PhotoId;
+  const own = { kind: "present" as const, lat: 39.92, lng: 116.39 };
+  const base = withGroups(group("fc", FC, "gate", "s6"));
+  const contents: TripContents = {
+    ...base,
+    logs: base.logs.map((l) => (l.id === "gate" ? { ...l, cover: P("g2") } : l.id === "s4" ? { ...l, cover: P("d2") } : l)),
+    // n2 is placed from its own coordinates and n1 is not: s6's cover by the rule is n2.
+    photos: base.photos.map((p) => (p.id === "n2" ? { ...p, coords: own } : p)),
+  };
+  const mosaic = () => groupSummary(contents, stopsOf(contents, "fc")).mosaic;
+
+  it("starts on the first stop's chosen cover when the group has none of its own", () => {
+    expect(mosaic()[0]?.contentHash).toBe("g2".padEnd(64, "0"));
+  });
+
+  it("shows each stop by its own cover, the chosen one or the rule's, not its earliest photo", () => {
+    const tiles = mosaic();
+    expect(tiles.at(-1)?.contentHash).toBe("n2".padEnd(64, "0"));
+    for (const tile of tiles) {
+      if (tile.logId === "s4") expect(tile.contentHash).toBe("d2".padEnd(64, "0"));
+      if (tile.logId === "gate") expect(tile.contentHash).toBe("g2".padEnd(64, "0"));
+    }
+  });
+
+  it("shows no photo twice", () => {
+    const hashes = mosaic().map((p) => p.contentHash);
+    expect(new Set(hashes).size).toBe(hashes.length);
+  });
+
+  // "first the group's cover": a photo that is no stop's cover, and one that is a later stop's.
+  it.each(["a1", "d2"])("starts on the group's chosen cover, %s, and shows it once", (chosen) => {
+    const tiles = groupSummary(contents, stopsOf(contents, "fc"), P(chosen)).mosaic.map((p) => p.id);
+    expect(tiles).toHaveLength(4);
+    expect(tiles[0]).toBe(chosen);
+    expect(new Set(tiles).size).toBe(4);
+    expect(tiles.at(-1)).toBe("n2");
   });
 });

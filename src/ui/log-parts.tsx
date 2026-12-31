@@ -15,7 +15,7 @@ export interface Card {
 }
 
 /** The card's cover photo, if it has any. */
-export const coverOf = (card: Card): ShownPhoto | undefined => card.photos[coverIndex(card.photos)];
+export const coverOf = (card: Card): ShownPhoto | undefined => card.photos[coverIndex(card.photos, card.entry.log.cover)];
 
 /** "12:12 – 12:25", or the log's time alone, as `cardTimeRange` decides. */
 export function cardTimes(card: Card): string {

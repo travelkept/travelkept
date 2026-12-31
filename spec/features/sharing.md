@@ -50,14 +50,24 @@ A live preview, and three layouts. One that does not fit is disabled with its re
   first that fits.
 - What fits does not depend on cities, so it works offline.
 
+#### Covers
+
+A cover the user chose wins wherever a layout picks one photo for a log or a group, as long as that
+photo is ticked (the user's decision, December 2026; [timeline.md](timeline.md), "A log's own
+cover", "A group's own cover").
+
+- A log's cover here is the one its card shows: the one chosen for it, else the rule's
+  ([photo-import.md](photo-import.md), "Marks in the timeline").
+- A group's cover is the one chosen for it, else its first stop's cover, chosen or by the rule. A
+  group's block in step 1 shows it first, as its card does.
+- The collage picks by time alone, so covers do not change it.
+
 #### Postcard
 
 - With more than one photo ticked, a "Photo" row shows the ticked photos, and the one tapped is the
   postcard's.
-- At first it is the first ticked log's cover (the timeline's cover,
-  [photo-import.md](photo-import.md), "Marks in the timeline") if that is ticked, else the first
-  ticked photo. A postcard made only from one group's stops starts on the group's cover if that is
-  ticked. A group's cover is, for now, the cover of its first stop that has a photo here.
+- At first it is the first ticked log's cover if that is ticked, else the first ticked photo. A
+  postcard made only from one group's stops starts on the group's cover if that is ticked.
 - A chosen photo that is unticked gives way to the one at first.
 - The place, date and time over it are those of the photo's log.
 

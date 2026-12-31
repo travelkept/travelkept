@@ -15,7 +15,8 @@ function loadingOrder(contents: TripContents, photos: readonly Photo[]): Photo[]
   const byLog = photosByLog(contents.photos, {}, new Set(contents.photos.map((p) => p.id)));
   const logs = timeline(contents.logs).flatMap((day) => day.entries.map((e) => byLog[e.log.id] ?? []));
   const wanted = new Map(photos.map((p) => [p.id, p]));
-  return [...new Set(coversFirst(logs))].flatMap((id) => wanted.get(id) ?? []);
+  const chosen = new Set([...contents.logs, ...(contents.groups ?? [])].flatMap((i) => i.cover ?? []));
+  return [...new Set(coversFirst(logs, chosen))].flatMap((id) => wanted.get(id) ?? []);
 }
 
 /**

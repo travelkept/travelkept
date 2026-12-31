@@ -9,16 +9,17 @@ import {
   selectAllToShare,
   shareImageModel,
   toggleShareLog,
+  toggleSharePhoto,
   noSelection,
   unknownCityCount,
   validCity,
+  type GroupId,
   type KnownCities,
   type Log,
   type LogId,
   type PhotoId,
   type Place,
   type PlaceId,
-  type GroupId,
   type ShareImageModel,
   type ShareLayoutKind,
   type ShareOptions,
@@ -233,6 +234,63 @@ describe("the layout chosen at first", () => {
   it("is none when no layout fits", () => {
     expect(defaultLayout(trip, pick("l8"))).toBeUndefined();
     expect(defaultLayout(trip, noSelection)).toBeUndefined();
+  });
+});
+
+// sharing.md, "Step 2", "Covers": a cover the user chose wins wherever a layout picks one photo for
+// a log or a group, while that photo is ticked. `covers` and a group's `cover` are what the screen
+// works out by the timeline's rule, so a chosen cover arrives in them.
+describe("which photos fill each layout, with covers the user chose", () => {
+  const covered = (covers: Record<string, string>): ShareTrip => ({ ...trip, covers: new Map(Object.entries(covers).map(([l, p]) => [l as LogId, p as PhotoId])) });
+  const pickIn = (t: ShareTrip, ...ids: string[]): ShareSelection => ids.reduce((s, id) => toggleShareLog(t, s, id as LogId), noSelection);
+  const drawn = (t: ShareTrip, s: ShareSelection, layout: ShareLayoutKind) => shareImageModel(t, s, layout, options(), none).photos.map((p) => p.id);
+
+  it("fills a postcard with the first ticked log's chosen cover", () => {
+    const t = covered({ l2: "i3" });
+    expect(drawn(t, pickIn(t, "l4", "l2"), "postcard")).toEqual(["i3"]);
+  });
+
+  it("fills a postcard with the first ticked photo when the first ticked log's chosen cover is not ticked", () => {
+    const t = covered({ l2: "i3" });
+    expect(drawn(t, toggleSharePhoto(t, pickIn(t, "l2", "l4"), "i3" as PhotoId), "postcard")).toEqual(["i1"]);
+  });
+
+  it("passes over a later ticked log's chosen cover for the postcard", () => {
+    const t = covered({ l4: "c2" });
+    expect(drawn(t, pickIn(t, "l2", "l4"), "postcard")).toEqual(["i1"]);
+  });
+
+  it("ignores a cover that names a photo of another log", () => {
+    const t = covered({ l2: "c1" });
+    expect(drawn(t, pickIn(t, "l2", "l4"), "postcard")).toEqual(["i1"]);
+  });
+
+  const grouped = (cover: string): ShareTrip => ({
+    ...covered({ l2: "i2" }),
+    groups: [{ id: "g" as GroupId, name: "Fushimi Inari", logIds: ["l2", "l3"] as LogId[], cover: cover as PhotoId }],
+  });
+
+  it("fills a postcard with a group's chosen cover when every ticked log is one of its stops", () => {
+    const t = grouped("i4");
+    expect(drawn(t, pickIn(t, "l2", "l3"), "postcard")).toEqual(["i4"]);
+    // A log ticked outside the group: the first ticked log's chosen cover again.
+    expect(drawn(t, pickIn(t, "l2", "l3", "l4"), "postcard")).toEqual(["i2"]);
+  });
+
+  it("ignores a group's cover that names a photo outside its stops", () => {
+    const t = grouped("c1");
+    expect(drawn(t, pickIn(t, "l2", "l3"), "postcard")).toEqual(["i2"]);
+  });
+
+  it("shows each log's chosen cover on its trip route tile", () => {
+    const t = covered({ l2: "i3", l4: "c2" });
+    const route = shareImageModel(t, pickIn(t, "l1", "l2", "l4"), "route", options(), none).route;
+    expect(route?.tiles.map((x) => x.photo)).toEqual(["s1", "i3", "c2"]);
+  });
+
+  it("fills a collage as before, whatever covers are chosen", () => {
+    const t = covered({ l2: "i3", l4: "c2" });
+    expect(drawn(t, pickIn(t, "l1", "l2", "l4"), "collage")).toEqual(drawn(trip, pickIn(trip, "l1", "l2", "l4"), "collage"));
   });
 });
 

@@ -29,7 +29,8 @@ import {
 // item 2, and its revisions 1 and 3 change it): with more than one photo ticked, step 2 shows a
 // "Photo" row of the ticked photos; the one tapped is the postcard's photo. At first it is the first
 // ticked log's cover, if that is ticked, else the first ticked photo; made only from a group's stops,
-// it is the group's cover (revision 3, as corrected: its first stop's cover for now). A chosen photo that gets unticked falls back to the default. The place,
+// it is the group's cover (chosen for it, else its first stop's). A chosen photo that gets unticked
+// falls back to the default. The place,
 // date and time over it follow the chosen photo's log. The screen is in
 // tests/e2e/both-share-postcard.spec.ts.
 //
@@ -124,8 +125,7 @@ describe("the postcard's photo for a group's stops only", () => {
   const grouped: ShareTrip = {
     ...trip,
     groups: [{ id: palace, name: "Castle grounds", logIds: ["l2" as LogId, "l3" as LogId] }],
-    // l2's cover is its second photo, so the group's cover (its first stop's cover, until the
-    // group-cover pull request lands) is c2, not the first ticked photo c1. These tests pin the
+    // l2's cover is its second photo, so the group's cover (none chosen: its first stop's) is c2, not the first ticked photo c1. These tests pin the
     // postcard to the group-cover function, so it follows when that function changes.
     covers: new Map([
       ["l1" as LogId, "s2" as PhotoId],

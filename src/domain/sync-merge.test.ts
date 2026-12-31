@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { canonical, correctionOf, deviceRun, onCameraClock, runDevices, tripCopy } from "../../tests/sync-copies";
 import {
   changeTime,
+  chosenCover,
   correctClock,
   importPhotos,
   mergeTrip,
@@ -940,5 +941,121 @@ describe("mergeTrip and cameras' corrections, for every pair of copies", () => {
       }),
       { numRuns: 200 },
     );
+  });
+});
+
+// spec/features/sync.md, "Conflicts": "choosing a log's cover, or going back to its automatic one,
+// changes the log, and doing so for a group changes the group"; "A merge then keeps the trip whole":
+// a cover naming a duplicate dropped follows the kept copy when it is in that log or group's stops.
+describe("covers the user chose, merged", () => {
+  const edited = (edit: (c: TripContents) => TripContents, now: number, from: TripContents = base) => stampChanges(from, edit(from), now);
+  const coveredLog = (id: string, cover: string | undefined) => (c: TripContents): TripContents => ({
+    ...c,
+    logs: c.logs.map((l) => {
+      if (l.id !== id) return l;
+      const next = { ...l };
+      if (cover === undefined) delete next.cover;
+      else next.cover = cover as PhotoId;
+      return next;
+    }),
+  });
+  const coveredGroup = (id: string, cover: string) => (c: TripContents): TripContents => ({ ...c, groups: (c.groups ?? []).map((g) => (g.id === id ? { ...g, cover: cover as PhotoId } : g)) });
+
+  it("stamps the log whose cover is chosen, and nothing else", () => {
+    const stamped = edited(coveredLog("a", "p2"), NOW);
+    expect(logOf(stamped, "a")).toMatchObject({ cover: "p2", changedAt: NOW });
+    expect(stamped.logs.filter((l) => l.id !== "a").map((l) => l.changedAt)).toEqual(base.logs.filter((l) => l.id !== "a").map(() => T0));
+    expect(stamped.photos.map((p) => p.changedAt)).toEqual(base.photos.map(() => T0));
+    expect((stamped.groups ?? []).map((g) => g.changedAt)).toEqual([T0, T0]);
+  });
+
+  it("stamps the group whose cover is chosen, and no log", () => {
+    const stamped = edited(coveredGroup("G", "p3"), NOW);
+    expect(groupOf(stamped, "G")).toMatchObject({ cover: "p3", changedAt: NOW });
+    expect(stamped.logs.map((l) => l.changedAt)).toEqual(base.logs.map(() => T0));
+  });
+
+  // Whole-item rule: the later edit of the log wins, its cover with it.
+  it("keeps the cover of the later edit of a log, whichever copy is first", () => {
+    const chosen = edited(coveredLog("a", "p2"), NOW + 1000);
+    const described = edited((c) => describedLog(c, "a", "Deer bowing"), NOW);
+    for (const merged of [mergeTrip(chosen, described), mergeTrip(described, chosen)]) {
+      expect(logOf(merged, "a")?.cover).toBe("p2");
+      expect(logOf(merged, "a")?.description).toBeUndefined();
+    }
+    const laterDescribed = edited((c) => describedLog(c, "a", "Deer bowing"), NOW + 2000);
+    for (const merged of [mergeTrip(chosen, laterDescribed), mergeTrip(laterDescribed, chosen)]) {
+      expect(logOf(merged, "a")?.cover).toBeUndefined();
+    }
+  });
+
+  it("keeps going back to the automatic cover when it is the later edit", () => {
+    const chosen = edited(coveredLog("a", "p2"), NOW);
+    const automatic = edited(coveredLog("a", undefined), NOW + 1000, chosen);
+    for (const merged of [mergeTrip(chosen, automatic), mergeTrip(automatic, chosen)]) expect(logOf(merged, "a")?.cover).toBeUndefined();
+  });
+
+  it("keeps a cover chosen on one device beside another device's edit of another item", () => {
+    const x = edited(coveredLog("a", "p2"), NOW);
+    const y = edited(coveredGroup("G", "p3"), NOW + 1000);
+    const z = edited((c) => renamedPlace(c, "park", "Deer Park"), NOW + 2000);
+    const merged = mergeTrip(mergeTrip(x, y), z);
+    expect(chosenCover(merged, { log: "a" as LogId })).toBe("p2");
+    expect(chosenCover(merged, { group: "G" as GroupId })).toBe("p3");
+    expect(placeOf(merged, "park")?.name).toBe("Deer Park");
+  });
+
+  // sync.md, "Conflicts": "A cover dropped because its photo is no longer in its log or group is not an edit".
+  it("reads a cover whose photo another device moved to another log as the automatic one", () => {
+    const moved = edited((c) => movedPhoto(c, "p2", "b"), NOW);
+    const chosen = edited(coveredLog("a", "p2"), NOW + 1000);
+    for (const merged of [mergeTrip(moved, chosen), mergeTrip(chosen, moved)]) {
+      expect(photoOf(merged, "p2")?.logId).toBe("b");
+      expect(chosenCover(merged, { log: "a" as LogId })).toBeUndefined();
+    }
+  });
+
+  describe("when both copies imported the same photo", () => {
+    /** Log d, written by hand, gets the file of hash 8 as `photoId`. */
+    const addCopy = (logId: string, photoId: string) => (c: TripContents): TripContents => ({ ...c, photos: [...c.photos, fresh(photo(photoId, logId, 300, "8"))] });
+
+    it("makes a log's cover naming the copy dropped name the copy kept, in the same log, without an edit", () => {
+      const xAdded = edited(addCopy("d", "px"), NOW);
+      const x = edited(coveredLog("d", "px"), NOW + 2000, xAdded);
+      const y = edited(addCopy("d", "py"), NOW + 1000);
+      for (const merged of [mergeTrip(x, y), mergeTrip(y, x)]) {
+        expect(merged.photos.filter((p) => p.contentHash === "8".repeat(64)).map((p) => p.id)).toEqual(["py"]);
+        expect(logOf(merged, "d")?.cover).toBe("py");
+        expect(logOf(merged, "d")?.changedAt).toBe(NOW + 2000);
+      }
+    });
+
+    it("drops a log's cover naming the copy dropped when the copy kept is in another log", () => {
+      const xAdded = edited(addCopy("d", "px"), NOW);
+      const x = edited(coveredLog("d", "px"), NOW + 2000, xAdded);
+      const y = edited(addCopy("e", "py"), NOW + 1000);
+      for (const merged of [mergeTrip(x, y), mergeTrip(y, x)]) {
+        expect(chosenCover(merged, { log: "d" as LogId })).toBeUndefined();
+      }
+    });
+
+    it("makes a group's cover naming the copy dropped name the copy kept, in one of its stops", () => {
+      const xAdded = edited(addCopy("d", "px"), NOW);
+      const x = edited(coveredGroup("H", "px"), NOW + 2000, xAdded);
+      const y = edited(addCopy("e", "py"), NOW + 1000);
+      for (const merged of [mergeTrip(x, y), mergeTrip(y, x)]) {
+        expect(groupOf(merged, "H")?.cover).toBe("py");
+        expect(groupOf(merged, "H")?.changedAt).toBe(NOW + 2000);
+      }
+    });
+
+    it("drops a group's cover naming the copy dropped when the copy kept is not in its stops", () => {
+      const xAdded = edited(addCopy("d", "px"), NOW);
+      const x = edited(coveredGroup("H", "px"), NOW + 2000, xAdded);
+      const y = edited(addCopy("a", "py"), NOW + 1000);
+      for (const merged of [mergeTrip(x, y), mergeTrip(y, x)]) {
+        expect(chosenCover(merged, { group: "H" as GroupId })).toBeUndefined();
+      }
+    });
   });
 });

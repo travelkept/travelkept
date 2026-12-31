@@ -234,7 +234,9 @@ export function editLog(contents: TripContents, edit: LogEdit, ids: { newPlace: 
     return first.time.instant === marked.time.instant ? marked : { ...marked, time: first.time };
   };
   const retimes = (id: LogId) => destination.size > 0 || addedAny || (removing.size > 0 && id === source.id) || (edit.time.kind === "photos" && id === source.id);
-  const logs = [...contents.logs.map((l) => changes.get(l.id) ?? l), ...made].map((l) => (changes.has(l.id) || made.includes(l)) && retimes(l.id) ? followed(l) : l);
+  // A log whose chosen cover left it goes back to the rule (spec/features/timeline.md, "A log's own cover").
+  const uncovered = (l: Log): Log => (changes.has(l.id) && l.cover !== undefined && !allPhotos.some((p) => p.id === l.cover && p.logId === l.id) ? omit(l, "cover") : l);
+  const logs = [...contents.logs.map((l) => changes.get(l.id) ?? l), ...made].map((l) => uncovered((changes.has(l.id) || made.includes(l)) && retimes(l.id) ? followed(l) : l));
 
   const unchanged = logs.every((l, i) => l === contents.logs[i] || i >= contents.logs.length) && places === contents.places && allPhotos.length === contents.photos.length && allPhotos.every((p, i) => p === contents.photos[i]);
   if (unchanged && made.length === 0) return contents;

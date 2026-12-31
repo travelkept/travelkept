@@ -351,7 +351,7 @@ describe("a whole-ticked group in a trip route over the cap", () => {
     expect(point?.lng).toBeCloseTo(116.397, 6);
   });
 
-  // Revision 3 as corrected: through the one group-cover function, its first stop's cover for now.
+  // Revision 3: through the one group-cover function; with none chosen, its first stop's cover.
   it("shows the group's cover on its tile", () => {
     const t = groupTrip();
     const point = routePoints(t, all(t), "exact", none, 16)[7];
@@ -1101,6 +1101,14 @@ describe("a group made one point", () => {
     const [hidden] = routePoints(t, all(t), "hidden", known, 2);
     expect(hidden?.groupId).toBe(palace);
     expect(hidden?.label).toBeUndefined();
+  });
+
+  it("shows the cover chosen for it on its tile, while ticked", () => {
+    // The first stop's other photo: neither that stop's cover nor what the group would show unchosen.
+    const chosen: ShareTrip = { ...t, groups: t.groups?.map((g) => ({ ...g, cover: "ph1-1" as PhotoId })) ?? [] };
+    expect(routePoints(chosen, all(chosen), "exact", none, 2)[0]?.photo).toBe("ph1-1");
+    const [unticked] = routePoints(chosen, toggleSharePhoto(chosen, all(chosen), "ph1-1" as PhotoId), "exact", none, 2);
+    expect(unticked).toMatchObject({ groupId: palace, photo: "ph1-2" });
   });
 
   it("shows its first ticked photo in time order when its cover is not ticked", () => {

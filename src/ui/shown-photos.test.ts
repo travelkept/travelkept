@@ -84,3 +84,45 @@ describe("coversFirst", () => {
     expect(new Set(order.slice(3))).toEqual(new Set(["a1", "a2", "b1", "b2", "b3", "c1"]));
   });
 });
+
+// spec/features/photo-import.md, "Marks in the timeline": the cover is "the photo the user chose as
+// the log's cover while it is in the log"; "A chosen cover still loading keeps its place too. One
+// whose copy fails to load gives way to the earliest photo as above and stays chosen".
+describe("coverIndex with a cover the user chose", () => {
+  const named = (id: string, url: string | undefined, coords: ShownPhoto["coords"], loading = false): ShownPhoto => ({ ...shown(url, coords, loading), id: id as PhotoId });
+  const chosen = "c" as PhotoId;
+
+  it("is the chosen photo once its copy loaded, over the rule's", () => {
+    expect(coverIndex([named("a", "blob:a", "present"), named("b", "blob:b", "present"), named("c", "blob:c", "absent")], chosen)).toBe(2);
+  });
+
+  it("is the chosen photo while its copy is still loading", () => {
+    expect(coverIndex([named("a", "blob:a", "present"), named("c", undefined, "absent", true)], chosen)).toBe(1);
+    expect(coverIndex([named("a", undefined, "present", true), named("c", undefined, "absent", true)], chosen)).toBe(1);
+  });
+
+  it("gives way to the rule when the chosen photo's copy did not load", () => {
+    expect(coverIndex([named("a", "blob:a", "absent"), named("b", "blob:b", "present"), named("c", undefined, "present")], chosen)).toBe(1);
+  });
+
+  it("follows the rule when the chosen photo is not among the log's photos", () => {
+    expect(coverIndex([named("a", "blob:a", "absent"), named("b", "blob:b", "present")], chosen)).toBe(1);
+  });
+
+  it("follows the rule with no chosen cover", () => {
+    expect(coverIndex([named("a", "blob:a", "absent"), named("c", "blob:c", "present")], undefined)).toBe(1);
+  });
+
+  // "a photo still loading counts as loaded, so the cover does not change while a trip's photos fill in".
+  it("chooses the same cover while photos load as once they all loaded", () => {
+    const kinds = fc.array(fc.record({ coords: fc.constantFrom<ShownPhoto["coords"]>("present", "absent"), loading: fc.boolean() }), { minLength: 1, maxLength: 8 });
+    fc.assert(
+      fc.property(kinds, fc.nat(9), (photos, pick) => {
+        const chosenId = `p${String(pick)}` as PhotoId;
+        const now = photos.map((p, i) => named(`p${String(i)}`, p.loading ? undefined : `blob:${String(i)}`, p.coords, p.loading));
+        const loaded = photos.map((p, i) => named(`p${String(i)}`, `blob:${String(i)}`, p.coords));
+        expect(coverIndex(now, chosenId)).toBe(coverIndex(loaded, chosenId));
+      }),
+    );
+  });
+});
