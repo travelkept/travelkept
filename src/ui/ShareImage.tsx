@@ -16,6 +16,7 @@ import { formatDate, formatTime, plural, tripFileName } from "./format";
 import { titleOf } from "./log-parts";
 import { ShareContext, type ShareSetup } from "./share-context";
 import { canvasBlob, loadImage, paintShareImage } from "./share-paint";
+import { usePreferredPhotos } from "./preferred-photos";
 import { Dialog } from "./TripDialogs";
 import type { TripView } from "./TripScreen";
 
@@ -107,11 +108,13 @@ function ShareDialog({ trip: view, onCity, onError, setup, step2, onStep, onClos
     name: view.name,
     places: view.places,
     logs: view.logs,
-    photos: Object.entries(view.photos).flatMap(([logId, shown]) => (shown ?? []).map((p) => ({ id: p.id, logId: logId as LogId, time: p.time, onDevice: p.url !== undefined }))),
+    photos: Object.entries(view.photos).flatMap(([logId, shown]) => (shown ?? []).map((p) => ({ id: p.id, logId: logId as LogId, time: p.time, onDevice: p.url !== undefined || p.loading }))),
   }), [view]);
   const urls = useMemo(() => new Map(Object.values(view.photos).flatMap((shown) => (shown ?? []).flatMap((p) => (p.url === undefined ? [] : [[p.id, p.url] as const])))), [view]);
   const [selection, setSelection] = useState<ShareSelection>(noSelection);
   const [options, setOptions] = useState<ShareOptions>(defaultShareOptions);
+  // Photos still being read come first while the dialog is open (timeline.md, "Photos at both sizes").
+  usePreferredPhotos(step2 ? "" : "share", () => trip.photos.map((p) => p.id));
   const { known, pending, lookUp } = useCities(trip, setup, onCity);
   const select = (next: ShareSelection) => {
     setSelection(next);
@@ -187,8 +190,10 @@ function PickList({ trip, urls, selection, onSelect }: { trip: ShareTrip; urls: 
                   <div className="share-photos">
                     {photos.map((photo, i) => {
                       const url = urls.get(photo.id);
+                      // Still being read: a plain tile, as on the cards, that can be ticked.
+                      const missing = url === undefined && !photo.onDevice;
                       return (
-                        <label key={photo.id} className={url === undefined ? "share-photo missing" : "share-photo"}>
+                        <label key={photo.id} className={missing ? "share-photo missing" : url === undefined ? "share-photo loading" : "share-photo"}>
                           <input
                             type="checkbox"
                             aria-label={`Photo ${String(i + 1)} of ${title}`}
@@ -196,7 +201,7 @@ function PickList({ trip, urls, selection, onSelect }: { trip: ShareTrip; urls: 
                             disabled={!canTickPhoto(trip, photo.id)}
                             onChange={() => { onSelect(toggleSharePhoto(trip, selection, photo.id)); }}
                           />
-                          {url === undefined ? <span>Not on this device</span> : <img src={url} alt="" />}
+                          {missing ? <span>Not on this device</span> : url !== undefined && <img src={url} alt="" />}
                         </label>
                       );
                     })}
@@ -272,7 +277,12 @@ function LayoutStep({ trip, urls, selection, known, pending, step, options, setu
   const images = useRef(new Map<string, Promise<HTMLImageElement>>());
   // The files are made before any tap, since a share sheet opens only straight from one.
   const [built, setBuilt] = useState<Built>();
+  // The image's photos come first; it is drawn once all of them are read.
+  const needed = model.photos.map((p) => p.id);
+  usePreferredPhotos(needed.join(" "), () => needed);
+  const waiting = needed.some((id) => !urls.has(id));
   useEffect(() => {
+    if (waiting) return;
     let superseded = false;
     const build = async () => {
       const loaded = await Promise.all(model.photos.map(async ({ id }) => {
@@ -297,7 +307,7 @@ function LayoutStep({ trip, urls, selection, known, pending, step, options, setu
       if (!superseded) onError(errorReport("Couldn't draw the image", e));
     });
     return () => { superseded = true; };
-  }, [model, layout, urls, setup]);
+  }, [model, layout, urls, setup, waiting]);
 
   // The image last copied, said on the button for a few seconds.
   const [copied, setCopied] = useState<Built>();
@@ -345,6 +355,7 @@ function LayoutStep({ trip, urls, selection, known, pending, step, options, setu
       <div className="share-body">
         <canvas ref={preview} className="share-preview" role="img" aria-label="Preview" />
         <div className="share-scroll">
+          {waiting && <p className="share-note">Loading photos…</p>}
           <Choices
             legend="Layout"
             value={layout}

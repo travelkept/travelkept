@@ -23,7 +23,9 @@ merge, like To do.
   with no photos is ticked on its own.
 - "Select all", "Clear" and a count, "3 logs · 8 photos".
 - A photo with no copy on this device is dimmed, says "Not on this device", can't be ticked and is
-  not counted.
+  not counted. A photo still being read ([timeline.md](timeline.md), "Photos at both sizes") is a
+  plain tile that can be ticked; the dialog's photos are read first, and step 2 says "Loading
+  photos…" and draws the image once the photos it needs are read.
 - "Next" waits until some layout fits what is ticked, and says why none does.
 
 ### Step 2: Layout

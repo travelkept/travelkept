@@ -27,7 +27,8 @@ import { downloadTrip, type OpenTrip, type SaveDownload, type TripUrls } from ".
 import { runHistoryImport, type HistoryOutcome } from "./run-history-import";
 import { runImport, type ImportOutcome } from "./run-import";
 import { ShareButton, sharingLayers, type Sharing } from "./ShareImage";
-import { photosByLog } from "./shown-photos";
+import { PreferPhotos } from "./preferred-photos";
+import { photosByLog, type PhotoUrls } from "./shown-photos";
 import { RenamePlace } from "./PlaceDialogs";
 import { ImportProgress, type ImportStage } from "./ImportProgress";
 import { TodoList, addsTodo, todoCount } from "./TodoList";
@@ -37,6 +38,7 @@ import type { Track } from "./UpdateNotice";
 import type { DrawnLoop, Refused } from "./use-lasso";
 import { useNameLookup } from "./use-name-lookup";
 import { closesDialogFirst, escape, useTodoAway } from "./use-todo-away";
+import { useTripPhotos } from "./use-trip-photos";
 
 /** How long the note after a delete stays, as the note after finding names does. */
 const DELETED_NOTE_MS = 5000;
@@ -97,7 +99,13 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
   const [seen, setSeen] = useState(opened);
   if (seen !== opened) {
     setSeen(opened);
-    setTrip(opened);
+    // What was imported or added in this visit keeps showing, without being read again.
+    const photos: PhotoUrls = {};
+    for (const { id } of opened.file.contents.photos) {
+      const url = opened.photos[id] ?? trip.photos[id];
+      if (url !== undefined) photos[id] = url;
+    }
+    setTrip({ file: opened.file, photos });
   }
   const [progress, setProgress] = useState<ImportStage | undefined>();
   const [outcome, setOutcome] = useState<ImportOutcome | undefined>();
@@ -195,7 +203,8 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
   const { contents } = trip.file;
   // Built from the trip's photo records each time, since an import can move photos between logs.
   // Every record is in it, loaded or not, so counts are of the trip's photos.
-  const shown = useMemo(() => photosByLog(contents.photos, trip.photos), [contents.photos, trip.photos]);
+  const photos = useTripPhotos(services.store, contents, trip.photos, urls, onError);
+  const shown = useMemo(() => photosByLog(contents.photos, photos.urls, photos.loading), [contents.photos, photos.urls, photos.loading]);
   const view = useMemo(() => ({ name: contents.trip.name, places: contents.places, logs: contents.logs, groups: contents.groups, photos: shown }), [contents, shown]);
   const toName = useMemo(() => placesToName(contents), [contents]);
   const toFind = useMemo(() => placesToFind(contents), [contents]);
@@ -730,7 +739,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
     (await services.pointsOfInterest.nearEach([point], { names: services.names }, signal))[0] ?? [];
 
   return (
-    <>
+    <PreferPhotos.Provider value={photos.prefer}>
       <TripScreen
         trip={view}
         cardSize={cardSize.size}
@@ -897,7 +906,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
           }}
         />
       )}
-    </>
+    </PreferPhotos.Provider>
   );
 }
 

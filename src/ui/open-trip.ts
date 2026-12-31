@@ -35,17 +35,13 @@ export class TripUrls {
 }
 
 /** A stored trip with its photos; why its file was refused; or undefined when there is no such trip. */
-export async function openTrip(store: TripStore, id: TripId, urls: TripUrls): Promise<{ trip: OpenTrip } | { refused: { reason: string; detail: string } } | undefined> {
+export async function openTrip(store: TripStore, id: TripId): Promise<{ trip: OpenTrip } | { refused: { reason: string; detail: string } } | undefined> {
   const result = await store.load(id);
   if (!result) return undefined;
   if (!result.ok) return { refused: result };
   await store.correctNames(result.file.contents);
-  const photos: PhotoUrls = {};
-  for (const photo of result.file.contents.photos) {
-    const blob = await store.photo(photo);
-    if (blob) photos[photo.id] = urls.make(blob);
-  }
-  return { trip: { file: result.file, photos } };
+  // No photos yet: the trip shows at once and they fill in afterwards (use-trip-photos.ts).
+  return { trip: { file: result.file, photos: {} } };
 }
 
 /**

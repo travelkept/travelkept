@@ -1,13 +1,14 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { LogId, Photo, PhotoId, TripContents, TripId } from "../src/domain";
 import { TripStore } from "../src/storage";
 import { fakeFolder, type Folder } from "../src/storage/trip-store";
-import { openTrip, TripUrls } from "../src/ui/open-trip";
+import { openTrip } from "../src/ui/open-trip";
 
 // spec/trip-format.md, "Names follow edits": "If a rename is interrupted, the hash still finds the
 // files and the app corrects the name the next time it opens the trip." Opening a trip joins the
 // storage area and the screen's photo URLs, so this runs here, over the in-memory folder, which
 // src/ui may not import. What a user sees of it is in tests/e2e/both-photo-names.spec.ts.
+// Opening reads no copy: the photos fill in afterwards (spec/features/trips.md, "Opening").
 
 const tripId = "trip-1" as TripId;
 const photo: Photo = {
@@ -28,12 +29,6 @@ const contents: TripContents = {
 const right = "trip-1/photos/2026-10-22_13-21-19_3f9a1c2e04d7.jpg";
 const stale = "trip-1/photos/2026-10-22_12-21-19_3f9a1c2e04d7.jpg";
 
-let urls = new TripUrls();
-afterEach(() => {
-  urls.revokeAll();
-  urls = new TripUrls();
-});
-
 /** A folder holding the trip saved, with its photo under the stale name. */
 async function staleTrip(folder: Folder = fakeFolder()): Promise<Folder> {
   await new TripStore(folder).save({ contents, unknown: new Map() }, undefined);
@@ -41,21 +36,21 @@ async function staleTrip(folder: Folder = fakeFolder()): Promise<Folder> {
   return folder;
 }
 
-/** The text of the blob behind a URL `openTrip` made. */
-const textAt = async (url: string | undefined) => (url === undefined ? undefined : (await fetch(url)).text());
+/** The text of the photo's copy, as the screens read it once the trip has opened. */
+const copyText = async (folder: Folder) => (await new TripStore(folder).photoReader(tripId)(photo))?.text();
 
 describe("openTrip", () => {
-  it("renames a photo file whose name disagrees with its record, and opens with the photo", async () => {
+  it("renames a photo file whose name disagrees with its record, and the photo is still found", async () => {
     const folder = await staleTrip();
 
-    const opened = await openTrip(new TripStore(folder), tripId, urls);
+    const opened = await openTrip(new TripStore(folder), tripId);
 
     if (!opened || !("trip" in opened)) throw new Error(`not opened: ${JSON.stringify(opened)}`);
-    expect(await textAt(opened.trip.photos[photo.id])).toBe("jpeg");
+    expect(await copyText(folder)).toBe("jpeg");
     expect(await folder.list("trip-1/photos")).toEqual(["2026-10-22_13-21-19_3f9a1c2e04d7.jpg"]);
   });
 
-  it("corrects the names before reading the photos, so it reads the photo under its corrected name", async () => {
+  it("reads no photo's copy, so the trip does not wait for its photos", async () => {
     const inner = await staleTrip();
     const reads: string[] = [];
     const folder: Folder = {
@@ -69,14 +64,14 @@ describe("openTrip", () => {
       rename: (from, to) => inner.rename(from, to),
     };
 
-    await openTrip(new TripStore(folder), tripId, urls);
+    await openTrip(new TripStore(folder), tripId);
 
-    expect(reads).toContain(right);
+    expect(reads).not.toContain(right);
     expect(reads).not.toContain(stale);
   });
 
   // A rename the device refuses is left for the next open; the photo is found by its hash.
-  it("still opens with the photo when renaming its file fails", async () => {
+  it("still opens, and finds the photo, when renaming its file fails", async () => {
     const inner = await staleTrip();
     const folder: Folder = {
       list: (dir) => inner.list(dir),
@@ -86,10 +81,10 @@ describe("openTrip", () => {
       rename: () => Promise.reject(new DOMException("The file could not be renamed (test)", "NoModificationAllowedError")),
     };
 
-    const opened = await openTrip(new TripStore(folder), tripId, urls);
+    const opened = await openTrip(new TripStore(folder), tripId);
 
     if (!opened || !("trip" in opened)) throw new Error(`not opened: ${JSON.stringify(opened)}`);
-    expect(await textAt(opened.trip.photos[photo.id])).toBe("jpeg");
+    expect(await copyText(folder)).toBe("jpeg");
     expect(await inner.list("trip-1/photos")).toEqual(["2026-10-22_12-21-19_3f9a1c2e04d7.jpg"]);
   });
 
@@ -105,7 +100,7 @@ describe("openTrip", () => {
       const json = JSON.parse((await (await folder.read("trip-1/trip.json"))?.text()) ?? "{}") as Record<string, unknown>;
       await folder.write("trip-1/trip.json", new Blob([JSON.stringify(change(json))]));
 
-      const opened = await openTrip(new TripStore(folder), tripId, urls);
+      const opened = await openTrip(new TripStore(folder), tripId);
 
       expect(opened).toMatchObject({ refused: {} });
       expect(await folder.list("trip-1/photos")).toEqual(["2026-10-22_12-21-19_3f9a1c2e04d7.jpg"]);

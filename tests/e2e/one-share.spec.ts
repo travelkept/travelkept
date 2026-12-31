@@ -27,6 +27,7 @@ import {
   taiwanTrip,
 } from "./share-helpers";
 import { poiFromStart } from "./poi-helpers";
+import { gatePhotoReads, releasePhotos } from "./photos-fill-in-shared";
 
 // Sharing a trip as an image, what is shared, saved and looked up (spec/features/sharing.md, written
 // in this change from the PR 6 plan; spec/features/map.md, "What is sent"; spec/features/sync.md,
@@ -157,6 +158,29 @@ test("goes back from step 2 to step 1 with the back button, then closes the dial
   await stepTwo(page).getByRole("button", { name: "Close", exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => (history.state as { layer?: number } | null)?.layer ?? 0)).toBe(0);
+});
+
+test("lets photos still being read be ticked, and draws the image once they are read", async ({ page }) => {
+  await cityFromStart(page);
+  await gatePhotoReads(page);
+  await openTaiwan(page);
+  const one = await openShare(page);
+
+  // Still being read: a plain tile that can be ticked, not "Not on this device".
+  await expect(photoBox(one, 1, "Taipei 101")).toBeEnabled();
+  await expect(one.getByText("Not on this device")).toHaveCount(0);
+  await logBox(one, "Taipei 101").click();
+  await expect(one.getByText("1 log · 2 photos")).toBeVisible();
+  await one.getByRole("button", { name: "Next", exact: true }).click();
+
+  const two = stepTwo(page);
+  await expect(two.getByText("Loading photos…")).toBeVisible();
+  await expect(two.getByRole("button", { name: /^(Share|Download)$/ })).toBeDisabled();
+
+  await releasePhotos(page);
+  await expect(two.getByText("Loading photos…")).toHaveCount(0);
+  await expect(two.getByRole("button", { name: /^(Share|Download)$/ })).toBeEnabled();
+  expect((await settledModel(page)).photos.map((p) => p.id)).toEqual(["a1"]);
 });
 
 test("keeps Next disabled, saying why, when no layout fits what is ticked", async ({ page }) => {

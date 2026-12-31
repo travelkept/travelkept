@@ -165,7 +165,7 @@ export function Device({ services, initialTrips, initialDeleted, checkForUpdate,
       await goHome();
       return;
     }
-    const opened = await openTrip(store, id, now.urls);
+    const opened = await openTrip(store, id);
     if (shown.current === now && opened && "trip" in opened) show({ ...now, trip: opened.trip });
   };
 
@@ -248,7 +248,7 @@ export function Device({ services, initialTrips, initialDeleted, checkForUpdate,
     show(home);
   };
 
-  // Reads the chosen trip with its photos. A run left behind by a newer choice, or by strict mode's
+  // Reads the chosen trip. A run left behind by a newer choice, or by strict mode's
   // second effect, lets go of what it read.
   useEffect(() => {
     if (screen.kind !== "opening") return;
@@ -256,7 +256,7 @@ export function Device({ services, initialTrips, initialDeleted, checkForUpdate,
     let live = true;
     const urls = new TripUrls();
     const stale = workRef.current.has(id);
-    openTrip(store, id, urls).then(
+    openTrip(store, id).then(
       (opened) => {
         if (!live) {
           urls.revokeAll();
