@@ -446,8 +446,12 @@ prototype).
   markers: a rounded square, not a round pin, showing the group's cover (its card's first photo)
   and ringed in its first stop's day's color, with a tag under it giving its name and its stops,
   "故宫博物院 · 12", counted as its card counts them, stops without a place included. The tag is drawn above place pins, so a pin
-  beside the group never covers it, and a tap on the tag goes to whatever is under it, so those
-  pins stay tappable; the marker itself is tapped as before (the user's decision, December 2026).
+  beside the group never covers it. A tap on the tag opens the group as the marker does, unless a
+  place's pin lies under that very point: that pin gets the tap, so those pins stay tappable (the
+  user's decision, December 2026).
+  The marker is drawn above place pins, the current one too, so a pin lying on it never takes a
+  tap meant for the group; a place under it is reached by zooming in or from its card (the user's
+  decision, December 2026).
   Its middle is
   the middle of the box around the places it stands for, taken across the date line as the map
   fits places ("Map and timeline together"). It is told apart from a place's visit count, a small round badge on a round pin, by its
@@ -461,17 +465,18 @@ prototype).
   places do, and around them a soft shaded outline, the smallest shape that wraps the places of
   its stops with room for their markers inside, in its first stop's day's color, its name written along
   its top. Two stops at one place make a round outline.
-- **Selecting a group's marker** opens the group, as tapping its card does
-  ([timeline.md](timeline.md), "Opening a group"): its first stop becomes current, unless one
-  already is, the timeline scrolls to the group's card, and the map frames its stops' places,
+- **Selecting a group's marker**, or its tag, opens the group, as tapping its card does
+  ([timeline.md](timeline.md), "Opening a group"), and also expands the group's card in the
+  timeline, so its stops' cards show (the user's decision, December 2026, replacing the card
+  staying collapsed): its first stop becomes current, unless one already is, the timeline scrolls
+  to that stop's card, and the map frames its stops' places,
   clear of what overlaps the map, so its stops and its outline show: the frame goes no closer
   than street level, where a group always shows its stops. A group opened from its marker shows
   its stops while it is open, however close together they are on screen, and shows as one marker
   again once the user goes to a log outside it or zooms out (the user's decision, December 2026):
   on a phone the map strip above the sheet is about a third of the screen, too short on a short
-  phone to frame the outline at a zoom where the stops spread apart. The group's card is scrolled to and
-  stays collapsed; its first stop is current without the group being expanded. It opens no pin
-  card. This is the one time the map zooms in for a tap: the user asked to see inside. While a
+  phone to frame the outline at a zoom where the stops spread apart. The group collapses again as
+  any expanded group does, by its chevron. It opens no pin card. This is the one time the map zooms in for a tap: the user asked to see inside. While a
   log's edit form is open or logs are being chosen, selecting the marker does nothing, as a tap on
   the card does then ([timeline.md](timeline.md), "A group in the timeline"), and it does nothing
   while a panel (adding a place, the to-do list) stands in for the timeline, where the group's card

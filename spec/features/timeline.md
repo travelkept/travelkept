@@ -795,7 +795,9 @@ which logs are its stops, is in [concepts.md](../concepts.md), "Group".
   mouse button, starts choosing logs with none ticked and expands the group, so its stops can be
   chosen; while choosing, the card has no checkbox and a tap on it expands the group. Choosing
   otherwise starts as it always does ("Choosing logs").
-- **Expanding.** The chevron is the only way to see the stops one by one. On a phone, where the
+- **Expanding.** The chevron shows the stops one by one, and so does opening the group from its
+  marker or tag on the map, which expands it ([map.md](map.md), "Selecting a group's marker"; the
+  user's decision, December 2026). On a phone, where the
   timeline is a row, it points right ("▸"): its stops slide out to the right of the card in the
   same row, in time order, as their own cards, with a thin line under them, and the chevron, now
   "◂", pulls them back. On a desktop it points down ("▾") on the card's title row, and up ("▴")
@@ -824,7 +826,9 @@ which logs are its stops, is in [concepts.md](../concepts.md), "Group".
   photos in its own order, shown as a log shows its photos (the one shown large with its stop's
   title, its own time and its position, "Hall of Supreme Harmony · 11:42 · 3 / 20", and the
   thumbnails under it). It has no edit control and no stops of its own to tap: the chevron is
-  for those. Opening it makes its first stop current, unless a stop of it already is, and the map
+  for those. Opened from its card it stays as it was; opened from its marker or tag on the map, its
+  card also expands, its current stop's card in view (the user's decision, December 2026). Opening
+  it makes its first stop current, unless a stop of it already is, and the map
   frames the places of its stops, clear of what overlaps the map, as opening a trip fits its
   places ([map.md](map.md), "Map and timeline together"); a group none of whose stops has a place
   moves the map no more than opening a log without a place does. The map keeps that frame, fitting it again when the map's space

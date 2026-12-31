@@ -43,12 +43,14 @@ export interface PoiSetup {
   byPoint?: PointAnswer[];
   otherwise?: Candidate[];
   afterMs?: number;
+  /** Every answer waits until the test calls `releasePoiAnswers(page)`, in place of `afterMs`. */
+  held?: boolean;
   fail?: Failure;
 }
 
 interface FakePoi {
   calls: PoiAsk[];
-  answer(found: Candidate[] | ((point: Point) => Candidate[]), afterMs?: number): void;
+  answer(found: Candidate[] | ((point: Point) => Candidate[]), after?: number | PromiseLike<unknown>): void;
   fail(error: Error | undefined): void;
 }
 type FakeWindow = Window & { pointsOfInterest?: FakePoi };
@@ -76,7 +78,7 @@ export async function poiFromStart(page: Page, setup: PoiSetup): Promise<void> {
         const hit = (setup.byPoint ?? []).find((a) => same(a.at, point));
         if (hit && "fails" in hit) throw Object.assign(new Error(hit.fails.message), { name: hit.fails.name });
         return hit ? hit.found : (setup.otherwise ?? []);
-      }, setup.afterMs ?? 0);
+      }, setup.held ? new Promise<void>((resolve) => { Object.assign(window, { releasePoiAnswers: resolve }); }) : (setup.afterMs ?? 0));
     };
     let fake: FakePoi | undefined;
     // src/main.tsx assigns the fake to the window; it is set up the moment it is.
@@ -94,6 +96,15 @@ export async function poiFromStart(page: Page, setup: PoiSetup): Promise<void> {
       },
     });
   }, setup);
+}
+
+/** Lets the answers `poiFromStart` was told to hold arrive. */
+export async function releasePoiAnswers(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const release = (window as unknown as { releasePoiAnswers?: () => void }).releasePoiAnswers;
+    if (!release) throw new Error("no held answers: poiFromStart was not told `held`");
+    release();
+  });
 }
 
 /** Sets the fake up from now on, on the page as it is. */

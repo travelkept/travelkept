@@ -608,6 +608,21 @@ describe("fakePointsOfInterest", () => {
     expect(order).toEqual([cafe.name, station.name]);
   });
 
+  it("holds an answer until the promise it was told to wait for settles", async () => {
+    const fake = fakePointsOfInterest();
+    let release = () => {};
+    fake.answer([station], new Promise<void>((resolve) => { release = resolve; }));
+    let answered = false;
+    const ask = fake.near(arashiyamaPoint, { names: "local" }, signal()).then((found) => {
+      answered = true;
+      return found;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(answered).toBe(false);
+    release();
+    await expect(ask).resolves.toEqual([station]);
+  });
+
   it("stops failing once told to", async () => {
     const fake = fakePointsOfInterest();
     fake.answer([station]);

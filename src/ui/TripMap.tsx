@@ -616,7 +616,8 @@ function LibreMap({ pins, space, segments, groups, onOpenGroup, current, follow,
     void map?.getSource<GeoJSONSource>("groups")?.setData(outlines);
   }, [map, outlines]);
 
-  const groupAnchors = useGroupMarkers(map, closed.markers, "marker", "center");
+  // Drawn above every place's pin (app.css), so a pin lying on a group's marker never takes a tap meant for it.
+  const groupAnchors = useGroupMarkers(map, closed.markers, "marker group-marker", "center");
   // A tag has its marker's point and comes and goes with it.
   const tagAnchors = useGroupMarkers(map, closed.markers, "group-tag-marker", "top");
   const nameAnchors = useGroupMarkers(map, layout.outlines.map((o) => ({ id: o.id, at: o.top })), "outline-name", "bottom");
@@ -769,7 +770,18 @@ function LibreMap({ pins, space, segments, groups, onOpenGroup, current, follow,
       })}
       {tagAnchors.map(([id, el]) => {
         const g = closed.markers.find((m) => m.id === id)?.group;
-        return g && createPortal(<GroupTag name={g.group.name} stops={g.stops} />, el, id);
+        return g && createPortal(
+          <GroupTag
+            name={g.group.name}
+            stops={g.stops}
+            onSelect={() => {
+              onCard?.(undefined);
+              onOpenGroup(id);
+            }}
+          />,
+          el,
+          id,
+        );
       })}
       {nameAnchors.map(([id, el]) => {
         const outline = layout.outlines.find((o) => o.id === id);
@@ -795,9 +807,10 @@ const GROUP_OFFSETS: Record<"center" | "bottom" | "top", [number, number]> = { c
 
 /**
  * A MapLibre marker's element for each group given, made as the groups change and moved as their
- * points do. It is kept right after the map's drawing, so every place's pin lies over it: a place
- * with its own marker stays in reach beside a group's larger one. Names, anchored at their bottom,
- * go back there after every render, under any group's marker made since.
+ * points do. It is kept right after the map's drawing, so among markers without a z-index of their
+ * own it is drawn first; a group's marker and tag have one, above every place's pin (app.css).
+ * Names, anchored at their bottom, go back there after every render, under any group's marker made
+ * since.
  */
 function useGroupMarkers(map: MapLibre | undefined, items: readonly { id: GroupId; at: Spot }[], className: string, anchor: keyof typeof GROUP_OFFSETS): [GroupId, HTMLElement][] {
   const markers = useRef(new Map<GroupId, Marker>());
