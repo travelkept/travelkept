@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { answerSearches, searchCalls, type FakeResult } from "./add-place-helpers";
 import { backToTrip, chooser, editTrip, noPlace, openEditTrip, openTodo, pickPoint, saved, savedLog, shot } from "./edit-helpers";
+import { findGroup, findRows, openFindTrip, type FindLog } from "./places-to-find-shared";
 import { card, rows } from "./todo-actions-shared";
 
 // The to-do list's "Give it a place" with the search field: spec/features/photo-import.md,
@@ -106,4 +107,28 @@ test("pasted coordinates are offered, not chosen; picking them saves a new unnam
   const place = trip.places.find((p) => p.id === trip.logs.find((l) => l.id === "burst")?.placeId);
   expect(place).toMatchObject({ lat: 25.0421, lng: 121.508, source: "manual", lookUp: true });
   expect(place).not.toHaveProperty("name");
+});
+
+// map.md, "Places without a point": a place to find's row offers "Give it a place" "as the 'No place'
+// group's rows do ... the choice applies to every log of the row and drops their place to find".
+test("a search result on a place to find's row gives every log of the row the new place and drops its place to find", async ({ page }) => {
+  await openFindTrip(page);
+  await openTodo(page);
+  await findRows(page).filter({ hasText: "Kissa Master" }).getByRole("button", { name: "Give it a place", exact: true }).click();
+  await expect(chooser(page)).toBeVisible();
+  const kissaFound: FakeResult = { id: "osm:N5000005", name: "Kissa Master", line: "中京区, 京都市, 日本", lat: 34.99, lng: 135.62 };
+  await answerSearches(page, [kissaFound]);
+  await field(page).fill("Kissa Master");
+  await suggestion(page, kissaFound.line).click();
+
+  await expect(chooser(page)).toHaveCount(0);
+  await expect(findGroup(page)).not.toContainText("Kissa Master");
+  await expect.poll(async () => (await saved(page)).places.some((p) => p.name === "Kissa Master")).toBe(true);
+  const place = (await saved(page)).places.find((p) => p.name === "Kissa Master");
+  expect(place).toMatchObject({ providerId: kissaFound.id, source: "search" });
+  for (const id of ["kissa", "kissa-again"]) {
+    const log = (await savedLog(page, id)) as FindLog | undefined;
+    expect(log).toMatchObject({ placeId: place?.id, placeSetByUser: true });
+    expect(log).not.toHaveProperty("toFind");
+  }
 });
