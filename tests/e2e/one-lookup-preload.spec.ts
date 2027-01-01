@@ -89,15 +89,15 @@ async function anotherTrip(page: Page, name: string): Promise<void> {
 }
 
 interface SavedPlace { lat: number; lng: number; name?: string; candidates?: Candidate[] }
-const savedPlaces = async (page: Page) => (await savedTrip(page)).tripJson.places as SavedPlace[];
+const savedPlaces = async (page: Page, trip?: string) => (await savedTrip(page, trip)).tripJson.places as SavedPlace[];
 /** The names offered, as saved, for the place at each stop. */
-async function offeredAt(page: Page, at: Stop[]): Promise<(string[] | undefined)[]> {
-  const places = await savedPlaces(page);
+async function offeredAt(page: Page, at: Stop[], trip?: string): Promise<(string[] | undefined)[]> {
+  const places = await savedPlaces(page, trip);
   return at.map((s) => places.find((p) => close(p, s.at))?.candidates?.map((c) => c.name));
 }
 /** The name, as saved, of the place at each stop. */
-async function namedAt(page: Page, at: Stop[]): Promise<(string | undefined)[]> {
-  const places = await savedPlaces(page);
+async function namedAt(page: Page, at: Stop[], trip?: string): Promise<(string | undefined)[]> {
+  const places = await savedPlaces(page, trip);
   return at.map((s) => places.find((p) => close(p, s.at))?.name);
 }
 
@@ -192,7 +192,7 @@ test("when the preload's second chunk is busy, its stops and the rest of a run i
   expect(carriesAny(asked, [cafe]), "the café answered from what the device kept").toBe(false);
   expect(asked).toHaveLength(4);
   await expect(summary(page)).not.toContainText(failureWords);
-  expect(await offeredAt(page, [a, kaohsiung, cafe, shrine])).toEqual([[preloaded(a).name], [fromPhoton(kaohsiung).name], [fromPhoton(cafe).name], [fromPhoton(shrine).name]]);
+  expect(await offeredAt(page, [a, kaohsiung, cafe, shrine], "Preload partly")).toEqual([[preloaded(a).name], [fromPhoton(kaohsiung).name], [fromPhoton(cafe).name], [fromPhoton(shrine).name]]);
 });
 
 test("'Look up again' asks Photon and sends nothing to the preload", async ({ page }) => {

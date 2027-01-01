@@ -290,8 +290,12 @@ export interface TripJson {
 }
 
 /** Reads the only trip's folder straight from the browser's file storage, not through the app. */
-export async function savedTrip(page: Page): Promise<Saved> {
-  const raw = await page.evaluate(async () => {
+/**
+ * The saved trip, read straight from the browser. With more than one trip stored, `name` says which
+ * (its trip.json's name); without it that is an error, as the browser lists folders in no set order.
+ */
+export async function savedTrip(page: Page, name?: string): Promise<Saved> {
+  const raw = await page.evaluate(async (name) => {
     type Dir = FileSystemDirectoryHandle & { keys(): AsyncIterable<string> };
     const names = async (dir: FileSystemDirectoryHandle) => {
       const all: string[] = [];
@@ -301,7 +305,13 @@ export async function savedTrip(page: Page): Promise<Saved> {
     const top = await navigator.storage.getDirectory();
     // A name starting with a dot, as the kept location history's ".history", is never a trip.
     const tripIds = (await names(top)).filter((name) => !name.startsWith("."));
-    const [id] = tripIds;
+    if (name === undefined && tripIds.length > 1) return { tripIds, text: "", photos: {}, several: true };
+    let id: string | undefined;
+    for (const candidate of tripIds) {
+      if (name === undefined) { id = candidate; break; }
+      const json = await (await (await (await top.getDirectoryHandle(candidate)).getFileHandle("trip.json")).getFile()).text().catch(() => "");
+      if (json !== "" && (JSON.parse(json) as { trip?: { name?: string } }).trip?.name === name) { id = candidate; break; }
+    }
     if (id === undefined) return { tripIds, text: "", photos: {} };
     const folder = await top.getDirectoryHandle(id);
     // A read that lands during the app's write of trip.json fails; the next one sees the written file.
@@ -332,8 +342,9 @@ export async function savedTrip(page: Page): Promise<Saved> {
       photos[name] = btoa(binary);
     }
     return { tripIds, text, photos };
-  });
-  if (raw.text === "") throw new Error("no trip saved in the browser's file storage");
+  }, name);
+  if ("several" in raw) throw new Error(`${String(raw.tripIds.length)} trips are stored: name the one to read`);
+  if (raw.text === "") throw new Error(name === undefined ? "no trip saved in the browser's file storage" : `no trip named ${name} in the browser's file storage`);
   return { tripIds: raw.tripIds, tripJson: unstamped(JSON.parse(raw.text) as TripJson), asWritten: JSON.parse(raw.text) as unknown, photos: raw.photos };
 }
 
