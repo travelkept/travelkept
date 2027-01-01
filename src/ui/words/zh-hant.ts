@@ -31,7 +31,7 @@ export const zhHant: Words = {
     label: "語言",
     automatic: "自動（裝置語言）",
     close: "關閉",
-    keepFailed: "無法在這台裝置上保留語言設定",
+    keepFailed: "無法在這台裝置上保留語言設定，下次打開會跟隨裝置語言。",
   },
   list: {
     title: "行程",
@@ -148,5 +148,11 @@ export const zhHant: Words = {
     plain: "這個瀏覽器無法繪製地圖，因此地點顯示在空白背景上。",
     visits: (place, n) => `${place}，造訪 ${String(n)} 次`,
     stops: (group, n) => `${group}，${String(n)} 個停留點`,
+  },
+  samePlace: {
+    title: "是同一個地點嗎？",
+    cancel: "取消",
+    confirm: "是同一個地點",
+    keepWhich: "要保留哪個名稱？",
   },
 };

@@ -342,7 +342,8 @@ test("choosing a language during a ?lang visit applies at once and ends the addr
 });
 
 // "a choice that could not be kept still applies until the app is closed, with the error
-// 'Couldn't keep the language on this device' and its details"; "the words of errors and notices"
+// 'Couldn't keep the language on this device: it will follow the device's language next time the
+// app opens.' ..., the browser's own error only in its details"; "the words of errors and notices"
 // follow the interface language, so the notice is in the language just chosen. The notice's frame
 // (its details and copy buttons, ErrorNotice) gets its Chinese later: only its message is checked.
 test("where saving the choice fails, says so in the language just chosen: in Chinese, then in English", async ({ page }) => {
@@ -355,8 +356,8 @@ test("where saving the choice fails, says so in the language just chosen: in Chi
   const zhNotice = page.getByRole("alert").filter({ hasText: zhHant.language.keepFailed });
   await expect(zhNotice).toBeVisible();
   const zhMessage = zhNotice.locator(".error-summary");
-  await expect(zhMessage).toHaveText(new RegExp(`^${zhHant.language.keepFailed}`));
-  await expectNoEnglish(page, { allow: [quotaReason] }, zhMessage);
+  await expect(zhMessage).toHaveText("無法在這台裝置上保留語言設定，下次打開會跟隨裝置語言。");
+  await expectNoEnglish(page, {}, zhMessage);
   await expectFits(zhMessage, "the notice's message");
   await shot(page, "zh-language-keep-failed.png");
 
@@ -364,8 +365,13 @@ test("where saving the choice fails, says so in the language just chosen: in Chi
   await expectEnglishList(page);
   const enNotice = page.getByRole("alert").filter({ hasText: "Couldn't keep the language on this device" });
   await expect(enNotice).toBeVisible();
-  await expect(enNotice.locator(".error-summary")).toHaveText(/^Couldn't keep the language on this device/);
+  const enMessage = enNotice.locator(".error-summary");
+  await expect(enMessage).toHaveText("Couldn't keep the language on this device: it will follow the device's language next time the app opens.");
   await expect(enNotice).not.toContainText(zhHant.language.keepFailed);
+  // The browser's own error is only in the details.
+  await expect(enMessage).not.toContainText(quotaReason);
+  await enNotice.getByRole("button", { name: "View details" }).click();
+  await expect(enNotice).toContainText(quotaReason);
 });
 
 // "'?lang=zh-TW' ... is kept for the rest of that visit in that tab": kept, so the address need

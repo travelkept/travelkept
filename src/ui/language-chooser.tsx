@@ -30,8 +30,10 @@ export function useLanguageChooser(onError: (report: ErrorReport) => void) {
     try {
       saveLanguageChoice(next);
     } catch (e) {
-      // In the language just chosen, which the screen's own words are still catching up with.
-      onError(errorReport(wordsFor(language).language.keepFailed, e));
+      // In the language just chosen, which the screen's own words are still catching up with. The
+      // browser's own error is kept for its details, not said in the message.
+      const said = wordsFor(language).language.keepFailed;
+      onError(errorReport(said, e, said));
     }
   };
 

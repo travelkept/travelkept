@@ -22,7 +22,7 @@ export const en = {
     label: "Language",
     automatic: "Automatic (device language)",
     close: "Close",
-    keepFailed: "Couldn't keep the language on this device",
+    keepFailed: "Couldn't keep the language on this device: it will follow the device's language next time the app opens.",
   },
   list: {
     title: "Trips",
@@ -140,6 +140,12 @@ export const en = {
     plain: "This browser can't draw the map, so places are shown on a plain background.",
     visits: (place: string, n: number) => `${place}, ${String(n)} visits`,
     stops: (group: string, n: number) => `${group}, ${String(n)} stops`,
+  },
+  samePlace: {
+    title: "Same place?",
+    cancel: "Cancel",
+    confirm: "Same place",
+    keepWhich: "Keep which name?",
   },
 };
 

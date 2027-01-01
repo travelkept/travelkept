@@ -55,7 +55,9 @@ of preference: the first of them the app speaks decides.
   kept on this device for every trip, never synced or exported, as the card size is
   ([timeline.md](features/timeline.md), "Card size"); where the device keeps nothing, it is
   Automatic each time the app opens, and a choice that could not be kept still applies until the
-  app is closed, with the error "Couldn't keep the language on this device" and its details.
+  app is closed, with the error "Couldn't keep the language on this device: it will follow the
+  device's language next time the app opens." ("無法在這台裝置上保留語言設定，下次打開會跟隨裝置語言。"),
+  the browser's own error only in its details.
 
 What follows the interface language: every word the app itself shows (buttons, labels, headings,
 empty states, the words of errors and notices, confirmations, names for assistive technology,
