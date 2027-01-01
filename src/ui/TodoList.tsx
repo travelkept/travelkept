@@ -252,6 +252,7 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
   // Each row's two places, the earlier first, with their first three photos and first log.
   const checkRows = checks.map((check) => ({
     ...check,
+    pair: earlierFirst(check, logs),
     sides: earlierFirst(check, logs).map((place) => {
       const visits = rows.filter((r) => r.log.placeId === place.id);
       const shown = visits.flatMap((r) => photos[r.log.id] ?? []).sort((a, b) => a.time.instant - b.time.instant);
@@ -545,9 +546,9 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
             {/* Counts its rows, which are pairs of places (spec/features/photo-import.md, "Places to check"). */}
             <h3>{words.placesToCheck(checkRows.length)}</h3>
             <ul>
-              {checkRows.map(({ place, meters, sides }) => (
+              {checkRows.map(({ place, meters, pair, sides }) => (
                 <li key={place.id} className="todo-row">
-                  <span className="todo-find-name todo-pair-words">{words.pairApart(sides.map((s) => nameOf(s.place)), meters)}</span>
+                  <span className="todo-find-name todo-pair-words">{words.pairApart(nameOf(pair[0]), nameOf(pair[1]), meters)}</span>
                   <div className="todo-pair">
                     {sides.map((side) => (
                       <div key={side.place.id} className="todo-side">

@@ -220,7 +220,7 @@ export const en = {
     noNameNeeded: "No name needed",
     cameraClocks: (n: number) => `Camera clock may be wrong · ${String(n)}`,
     placesToCheck: (n: number) => `Places to check · ${String(n)}`,
-    pairApart: (places: readonly string[], meters: number) => `${places.join(" and ")} · ${String(Math.round(meters))} m apart`,
+    pairApart: (first: string, second: string, meters: number) => `${first} and ${second} · ${String(Math.round(meters))} m apart`,
     keepApart: "Keep apart",
     samePlace: "Same place",
     correctClock: "Correct clock…",

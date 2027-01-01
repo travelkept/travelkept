@@ -231,7 +231,7 @@ export const zhHant: Words = {
     noNameNeeded: "不需要名稱",
     cameraClocks: (n) => `相機時間可能有誤 · ${String(n)}`,
     placesToCheck: (n) => `待確認的地點 · ${String(n)}`,
-    pairApart: (places, meters) => `${places.join("和")} · 相距 ${String(Math.round(meters))} 公尺`,
+    pairApart: (first, second, meters) => `${first}和${second} · 相距 ${String(Math.round(meters))} 公尺`,
     keepApart: "分開保留",
     samePlace: "是同一個地點",
     correctClock: "校正時間…",
