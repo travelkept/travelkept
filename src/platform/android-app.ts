@@ -159,6 +159,20 @@ const toBase64 = (bytes: Uint8Array): string => {
   return btoa(binary);
 };
 
+/** The types a page saves, by the name's extension, for a file whose Blob says none. */
+const TYPES_BY_EXTENSION: Record<string, string> = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", zip: "application/zip" };
+
+/**
+ * The file's type as the app is told it: the Blob's own, or else the one its name's extension
+ * says. Android adds the extension of the type it is given to a name without it, so a wrong type
+ * would rename the file (spec/platform.md, "The Android app").
+ */
+function saveType(name: string, blob: Blob): string {
+  if (blob.type) return blob.type;
+  const dot = name.lastIndexOf(".");
+  return (dot < 0 ? undefined : TYPES_BY_EXTENSION[name.slice(dot + 1).toLowerCase()]) ?? "application/octet-stream";
+}
+
 /**
  * Hands the file to the app in chunks, and resolves when the app says it is saved. When the page
  * itself fails while sending, the app is told to throw the partial file away, and the failure is
@@ -170,7 +184,7 @@ async function saveThroughApp(app: Bridge, name: string, blob: Blob): Promise<vo
   // Never left unhandled if sending fails before anything awaits it.
   saved.catch(() => undefined);
   try {
-    app.postMessage(JSON.stringify({ type: "save-start", name, size: blob.size }));
+    app.postMessage(JSON.stringify({ type: "save-start", name, size: blob.size, mime: saveType(name, blob) }));
     for (let at = 0; at < blob.size; at += CHUNK_LIMIT) {
       const chunk = await blob.slice(at, at + CHUNK_LIMIT).arrayBuffer();
       if (arrayBuffers) app.postMessage(chunk);

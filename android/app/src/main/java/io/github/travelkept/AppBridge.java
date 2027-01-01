@@ -31,8 +31,9 @@ import java.util.concurrent.Executors;
  * except file bytes, which are ArrayBuffers where the WebView takes them.
  *
  * The page says {"type":"hello"} and is told {"type":"photo-access","state":...,"arrayBuffers":...}.
- * To save a file it sends save-start (name, size), the bytes in chunks (an ArrayBuffer each, or
- * {"type":"save-chunk","base64":...}), then save-end, and is told save-done or
+ * To save a file it sends save-start (name, size, and mime, the file's type, which a page older
+ * than this app leaves out, so SaveTypes reads it from the name), the bytes in chunks (an
+ * ArrayBuffer each, or {"type":"save-chunk","base64":...}), then save-end, and is told save-done or
  * {"type":"save-failed","message":...}. If the page fails while sending it says
  * {"type":"save-abort"} instead of save-end, and the partial file is deleted.
  *
@@ -104,7 +105,8 @@ final class AppBridge implements WebViewCompat.WebMessageListener {
             case "save-start": {
                 final String name = json.optString("name", "TravelKept.zip");
                 final long size = json.optLong("size", -1);
-                io.execute(() -> start(name, size));
+                final String type = SaveTypes.of(name, nullable(json, "mime"));
+                io.execute(() -> start(name, size, type));
                 break;
             }
             case "save-chunk": {
@@ -181,7 +183,7 @@ final class AppBridge implements WebViewCompat.WebMessageListener {
         return json.isNull(key) ? null : json.optString(key, null);
     }
 
-    private void start(String name, long size) {
+    private void start(String name, long size, String type) {
         abandon();
         Session s = new Session();
         s.size = size;
@@ -191,7 +193,8 @@ final class AppBridge implements WebViewCompat.WebMessageListener {
             ContentValues values = new ContentValues();
             // A name with a slash would put the file in a folder of its own.
             values.put(MediaStore.Downloads.DISPLAY_NAME, name.replace('/', '_'));
-            values.put(MediaStore.Downloads.MIME_TYPE, "application/zip");
+            // A type that does not match the name makes Android add its own extension to the name.
+            values.put(MediaStore.Downloads.MIME_TYPE, type);
             values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
             // Hidden from other apps until it is whole.
             values.put(MediaStore.Downloads.IS_PENDING, 1);

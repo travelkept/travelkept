@@ -29,6 +29,7 @@ test("saves the image to Downloads through the app, named as the browser's downl
 
   const file = await savedFile(page);
   expect(file.name).toBe(imageName);
+  expect(file.mime, "saved as a JPEG, so Android adds no .zip to its name").toBe("image/jpeg");
   const bytes = Buffer.from(file.base64, "base64");
   expect(file.size).toBe(bytes.length);
   expect([...bytes.subarray(0, 3)]).toEqual(jpegStart);
