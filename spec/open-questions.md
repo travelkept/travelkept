@@ -175,6 +175,11 @@ When an item is settled, remove it from here and record the outcome in that spec
   trip viewed before going offline shows its streets offline ([map.md](features/map.md), "Map
   provider").
 
+- [ ] **Keeping Overpass's answers.** The device keeps them up to 30 days
+  ([map.md](features/map.md), "Lookups kept on the device"). ODbL allows keeping and Overpass's
+  usage policy is about load, but its policy page could not be reached (January 2027). Re-check
+  it.
+
 ## To decide
 
 - [ ] **Another language for place names.** Labels and looked-up names are the place's own today

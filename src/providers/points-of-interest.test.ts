@@ -404,13 +404,13 @@ describe("overpass", () => {
 
   // "What is sent": the point and how far to look, nothing else about the trip; asked twice, the
   // query is the same.
-  it("asks within 75 m of the point and for the areas it lies in, the same query each time", async () => {
+  it("asks within 100 m of the point and for the areas it lies in, the same query each time", async () => {
     const { fetch, asked } = recordingFetch(json(arashiyamaAnswer));
     const poi = overpass(fetch);
     await poi.near(arashiyamaPoint, { names: "local" }, signal());
     await poi.near(arashiyamaPoint, { names: "local" }, signal());
     const [first, second] = asked;
-    expect(first?.query).toMatch(/around:\s*75\s*,/);
+    expect(first?.query).toMatch(/around:\s*100\s*,/);
     expect(first?.query).toMatch(/is_in/);
     expect(second?.query).toBe(first?.query);
     // A form body carries the query alone.
@@ -838,7 +838,7 @@ describe("overpass asking about many places at once", () => {
   /** Where the marker of place `k` is in the query, or -1. */
   const markerAt = (query: string, k: number) => query.search(new RegExp(`make\\s+sep\\s+i\\s*=\\s*"?${String(k)}"?\\s*;\\s*out\\s*;`));
 
-  it("posts one query holding, after each place's marker, the search within 75 m of that place and what it lies in", async () => {
+  it("posts one query holding, after each place's marker, the search within 100 m of that place and what it lies in", async () => {
     const { fetch, asked } = recordingFetch(json(threePointsAnswer));
     await overpass(fetch).nearEach(threePoints, { names: "local" }, signal());
     expect(asked).toHaveLength(1);
@@ -853,9 +853,9 @@ describe("overpass asking about many places at once", () => {
       const start = markers[k] ?? -1;
       const end = markers[k + 1] ?? query.length;
       const own = arounds.filter((a) => a.at > start && a.at < end);
-      // One search around the place: every clause of it at the place's point, 75 m out.
+      // One search around the place: every clause of it at the place's point, 100 m out.
       expect(own.length).toBeGreaterThan(0);
-      for (const a of own) expect(a).toMatchObject({ meters: 75, lat: p.lat, lng: p.lng });
+      for (const a of own) expect(a).toMatchObject({ meters: 100, lat: p.lat, lng: p.lng });
       expect(query.slice(start, end)).toMatch(new RegExp(`is_in\\(\\s*${String(p.lat)}\\s*,\\s*${String(p.lng)}\\s*\\)`));
     });
     // No search around anything but the places asked about.

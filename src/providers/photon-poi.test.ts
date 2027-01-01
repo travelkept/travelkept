@@ -155,16 +155,20 @@ describe("photonPointsOfInterest: what is sent", () => {
     expect(sent[0]?.body ?? undefined).toBeUndefined();
   });
 
-  it("sends only the point, 75 m as 0.075 km, at most 20 results, the place's own names and the kinds looked for", async () => {
+  // The plan's "PR B FINAL design (PM 09:08)": Photon is asked a 100 m circle, so an answer of at
+  // most 15 results can be kept and answer later points within 25 m of it; dedupe=0 where Photon
+  // honours it.
+  it("sends only the point, 100 m as 0.1 km, at most 20 results, the place's own names and the kinds looked for", async () => {
     const { fetch, sent } = serving(() => json(arashiyamaAnswer));
     await photonPointsOfInterest(fetch).near(arashiyamaPoint, { names: "local" }, signal());
     const params = sent[0]?.url.searchParams ?? new URLSearchParams();
-    expect([...new Set(params.keys())].sort()).toEqual(["lang", "lat", "limit", "lon", "osm_tag", "radius"]);
+    expect([...new Set(params.keys())].filter((k) => k !== "dedupe").sort()).toEqual(["lang", "lat", "limit", "lon", "osm_tag", "radius"]);
+    expect(params.getAll("dedupe").every((d) => d === "0")).toBe(true);
     expect(Number(params.get("lat"))).toBeCloseTo(arashiyamaPoint.lat, 5);
     expect(Number(params.get("lon"))).toBeCloseTo(arashiyamaPoint.lng, 5);
     expect(params.getAll("lat")).toHaveLength(1);
     expect(params.getAll("lon")).toHaveLength(1);
-    expect(Number(params.get("radius"))).toBe(0.075);
+    expect(Number(params.get("radius"))).toBe(0.1);
     expect(Number(params.get("limit"))).toBe(20);
     expect(params.getAll("lang")).toEqual(["default"]);
     expect(params.getAll("osm_tag").sort()).toEqual([...KINDS].sort());

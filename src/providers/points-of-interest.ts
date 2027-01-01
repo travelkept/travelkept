@@ -27,6 +27,25 @@ export interface PoiOptions {
   waiting?: true;
 }
 
+/** A thing found near a point, with where it is when the service says, so it can be measured from another. */
+export type Found = PoiCandidate & {
+  at?: Point;
+  /** An area's box, `[minLon, maxLat, maxLon, minLat]`. */
+  extent?: [number, number, number, number];
+};
+
+/** A service's answer for the circle around one point. */
+export interface PoiCircle {
+  centre: Point;
+  radiusMeters: number;
+  /** The service gave all it holds there. */
+  complete: boolean;
+  /** Everything that counts in the circle, kinds left out already dropped. */
+  found: Found[];
+  /** What the ask answers for the centre: what was found, cut to 75 m. */
+  answer: PoiCandidate[];
+}
+
 export interface PointsOfInterest {
   /**
    * Named points of interest within 75 m of `point`; an empty list when there are none. An area the
@@ -43,13 +62,21 @@ export interface PointsOfInterest {
   nearEach(points: { lat: number; lng: number }[], options: PoiOptions, signal: AbortSignal): Promise<PoiCandidate[][]>;
 }
 
+/** A service that can also give its whole answers, which is what can be kept on the device. */
+export interface CirclePointsOfInterest extends PointsOfInterest {
+  /** `nearEach`'s ask, answering with each circle the service was asked for. */
+  circles(points: { lat: number; lng: number }[], options: PoiOptions, signal: AbortSignal): Promise<PoiCircle[]>;
+}
+
 type Point = { lat: number; lng: number };
 
 const OVERPASS = "https://overpass-api.de/api/interpreter";
 /** The answers of a service too busy just now, worth asking again a little later. */
 export const BUSY = new Set([429, 502, 503, 504]);
-/** How far from the point to look, in metres. */
-export const RADIUS_METERS = 75;
+/** How far from the point a thing can be and still be a candidate, in metres. */
+const RADIUS_METERS = 75;
+/** How far a service is asked to look: further than a candidate, so its answer can serve points near by. */
+export const CIRCLE_METERS = 100;
 /** Tag keys that make a named thing a point of interest, in the order its kind is read from them. */
 export const KIND_KEYS = ["amenity", "tourism", "shop", "leisure", "historic"] as const;
 /**
@@ -83,7 +110,7 @@ function statements({ lat, lng }: Point, key: string): string[] {
   const filters = [...KIND_KEYS.map((k) => `["${k}"]`), ...KIND_TAGS.map(([k, v]) => `["${k}"="${v}"]`)];
   const near = `near${key}`, within = `inside${key}`;
   return [
-    `nwr(around:${String(RADIUS_METERS)},${String(lat)},${String(lng)})["name"]->.${near};`,
+    `nwr(around:${String(CIRCLE_METERS)},${String(lat)},${String(lng)})["name"]->.${near};`,
     "(", ...filters.map((f) => `  nwr.${near}${f};`), ");",
     // `out tags geom` gives the shape of each way and relation, which the distance is measured to.
     "out tags geom;",
@@ -196,9 +223,20 @@ function elementsIn(body: unknown): unknown[] {
   return body.elements as unknown[];
 }
 
-/** The candidates among `elements`, measured from `point`. */
-function candidatesIn(elements: unknown[], point: Point, names: NameLanguage): PoiCandidate[] {
-  const found = new Map<string, PoiCandidate>();
+/** The candidates among what was found: within 75 m, each thing once, at its nearer distance. */
+export function candidates(found: readonly Found[]): PoiCandidate[] {
+  const once = new Map<string, PoiCandidate>();
+  for (const { name, tag, distanceMeters, providerId } of found) {
+    if (distanceMeters > RADIUS_METERS) continue;
+    const seen = once.get(providerId);
+    if (!seen || distanceMeters < seen.distanceMeters) once.set(providerId, { name, tag, distanceMeters, providerId });
+  }
+  return [...once.values()];
+}
+
+/** What counts among `elements`, measured from `point`. */
+function foundIn(elements: unknown[], point: Point, names: NameLanguage): Found[] {
+  const found: Found[] = [];
   for (const element of elements) {
     if (!isObject(element) || !isObject(element.tags) || !finite(element.id)) continue;
     const kind = kindOf(element.tags);
@@ -208,12 +246,13 @@ function candidatesIn(elements: unknown[], point: Point, names: NameLanguage): P
     const owner = element.type === "area" ? areaOwner(element.id) : objectId(element.type, element.id);
     const meters = element.type === "area" ? 0 : distanceTo(point, linesOf(element));
     if (owner === undefined || meters === undefined) continue;
-    const providerId = `osm:${owner}`;
-    // A way the point lies in comes twice, as itself and as its area: the nearer, which is 0, stands.
-    const seen = found.get(providerId);
-    if (!seen || meters < seen.distanceMeters) found.set(providerId, { name, tag: kind, distanceMeters: meters, providerId });
+    // Only a node is one point. The device cannot measure a way, a relation or an area from another
+    // point as Overpass does, so a circle holding one is not reused.
+    const at = element.type === "node" && finite(element.lat) && finite(element.lon) ? { lat: element.lat, lng: element.lon } : undefined;
+    // A way the point lies in comes twice, as itself and as its area: `candidates` keeps the nearer, 0.
+    found.push({ name, tag: kind, distanceMeters: meters, providerId: `osm:${owner}`, ...(at && { at }) });
   }
-  return [...found.values()];
+  return found;
 }
 
 /** The elements after each marker `make sep i=<k>`, up to the next: one list per point. */
@@ -276,7 +315,7 @@ function retryAfterMs(response: Response): number | undefined {
  * on as any ask is; any other failure fails at once. `send` is the browser's fetch, given so tests
  * can answer for it.
  */
-export function overpass(send: typeof globalThis.fetch = fetch, timeoutMs = SERVICE_TIMEOUT_MS, retry: Retry = RETRY, manyTimeoutMs = MANY_TIMEOUT_MS): PointsOfInterest {
+export function overpass(send: typeof globalThis.fetch = fetch, timeoutMs = SERVICE_TIMEOUT_MS, retry: Retry = RETRY, manyTimeoutMs = MANY_TIMEOUT_MS): CirclePointsOfInterest {
   /** Asks `data` until it is answered or given up on after `waitMs` each time, and returns the answer's elements. */
   async function ask(data: string, waitMs: number, signal: AbortSignal): Promise<unknown[]> {
     for (let attempt = 0; ; attempt++) {
@@ -303,18 +342,25 @@ export function overpass(send: typeof globalThis.fetch = fetch, timeoutMs = SERV
       await wait(pause, signal);
     }
   }
+  async function circles(points: Point[], options: PoiOptions, signal: AbortSignal): Promise<PoiCircle[]> {
+    const parts = splitByMarker(await ask(queryEach(points), options.waiting ? timeoutMs : manyTimeoutMs, signal), points.length);
+    return points.map((centre, k) => {
+      const found = foundIn(parts[k] ?? [], centre, options.names);
+      return { centre, radiusMeters: CIRCLE_METERS, complete: true, found, answer: candidates(found) };
+    });
+  }
   return {
     async near(point, options, signal) {
-      return candidatesIn(await ask(query(point), timeoutMs, signal), point, options.names);
+      return candidates(foundIn(await ask(query(point), timeoutMs, signal), point, options.names));
     },
     async nearEach(points, options, signal) {
-      const parts = splitByMarker(await ask(queryEach(points), options.waiting ? timeoutMs : manyTimeoutMs, signal), points.length);
-      return points.map((point, k) => candidatesIn(parts[k] ?? [], point, options.names));
+      return (await circles(points, options, signal)).map((c) => c.answer);
     },
+    circles,
   };
 }
 
-interface FakePointsOfInterest extends PointsOfInterest {
+interface FakePointsOfInterest extends CirclePointsOfInterest {
   /** Every ask made, in order, with all the points it carried. */
   readonly calls: readonly { points: Point[]; options: PoiOptions }[];
   /**
@@ -324,7 +370,7 @@ interface FakePointsOfInterest extends PointsOfInterest {
    * decides when an answer arrives rather than racing a timer. Each ask keeps what was set when it
    * was made, so a test can make an older one answer after a newer one.
    */
-  answer(found: PoiCandidate[] | ((point: Point) => PoiCandidate[]), after?: number | PromiseLike<unknown>): void;
+  answer(found: Found[] | ((point: Point) => Found[]), after?: number | PromiseLike<unknown>): void;
   /** Every later ask rejects with it; undefined undoes that. */
   fail(error: Error | undefined): void;
 }
@@ -332,17 +378,22 @@ interface FakePointsOfInterest extends PointsOfInterest {
 /**
  * Points of interest with no network, answering what they were told; they find nothing until told
  * otherwise. They answer on a later turn, never at once, so an ask aborted just after it is made
- * still rejects, as a real one would.
+ * still rejects, as a real one would. Their circles are complete up to `completeUpTo` things, as
+ * Photon's are; Infinity stands in for Overpass's.
  */
-export function fakePointsOfInterest(timeoutMs = SERVICE_TIMEOUT_MS, manyTimeoutMs = MANY_TIMEOUT_MS): FakePointsOfInterest {
-  let answer: { found: PoiCandidate[] | ((point: Point) => PoiCandidate[]); after: number | PromiseLike<unknown> } = { found: [], after: 0 };
+export function fakePointsOfInterest(
+  timeoutMs = SERVICE_TIMEOUT_MS,
+  manyTimeoutMs = MANY_TIMEOUT_MS,
+  { radiusMeters = CIRCLE_METERS, completeUpTo = 15 }: { radiusMeters?: number; completeUpTo?: number } = {},
+): FakePointsOfInterest {
+  let answer: { found: Found[] | ((point: Point) => Found[]); after: number | PromiseLike<unknown> } = { found: [], after: 0 };
   let failure: Error | undefined;
   const calls: { points: Point[]; options: PoiOptions }[] = [];
-  function askEach(points: Point[], options: PoiOptions, outer: AbortSignal, waitMs = manyTimeoutMs): Promise<PoiCandidate[][]> {
+  function askEach(points: Point[], options: PoiOptions, outer: AbortSignal, waitMs: number): Promise<PoiCircle[]> {
     calls.push({ points: points.map((p) => ({ lat: p.lat, lng: p.lng })), options });
     const given = answer, failing = failure;
     // Given up on as the real one is, so a test can make the service seem not to answer.
-    return giveUpAfter("The lookup", waitMs, outer, (signal) => new Promise<PoiCandidate[][]>((resolve, reject) => {
+    return giveUpAfter("The lookup", waitMs, outer, (signal) => new Promise<PoiCircle[]>((resolve, reject) => {
       const aborted = () => { reject(new DOMException("The lookup was aborted.", "AbortError")); };
       if (signal.aborted) {
         aborted();
@@ -360,7 +411,12 @@ export function fakePointsOfInterest(timeoutMs = SERVICE_TIMEOUT_MS, manyTimeout
         try {
           if (failing) throw failing;
           const { found } = given;
-          resolve(points.map((p) => (typeof found === "function" ? found(p) : found).map((c) => ({ ...c }))));
+          resolve(points.map((centre) => {
+            const there = (typeof found === "function" ? found(centre) : found).map((c) => ({ ...c }));
+            // A thing told without a point is answered as told, its distance being the test's word.
+            const answer = there.flatMap(({ at, extent: _extent, ...candidate }) => (at ? candidates([candidate]) : [candidate]));
+            return { centre, radiusMeters, complete: there.length <= completeUpTo, found: there, answer };
+          }));
         } catch (error) {
           reject(error instanceof Error ? error : new Error(String(error)));
         }
@@ -376,8 +432,11 @@ export function fakePointsOfInterest(timeoutMs = SERVICE_TIMEOUT_MS, manyTimeout
       failure = error;
     },
     async near(point, options, signal) {
-      return (await askEach([point], options, signal, timeoutMs))[0] ?? [];
+      return (await askEach([point], options, signal, timeoutMs))[0]?.answer ?? [];
     },
-    nearEach: (points, options, signal) => askEach(points, options, signal, options.waiting ? timeoutMs : manyTimeoutMs),
+    async nearEach(points, options, signal) {
+      return (await askEach(points, options, signal, options.waiting ? timeoutMs : manyTimeoutMs)).map((c) => c.answer);
+    },
+    circles: (points, options, signal) => askEach(points, options, signal, options.waiting ? timeoutMs : manyTimeoutMs),
   };
 }

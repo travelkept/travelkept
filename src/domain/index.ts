@@ -40,3 +40,4 @@ export {
 } from "./share";
 export { defaultShareOptions, shareImageModel, type ShareImageModel, type ShareOptions, type ShareText } from "./share-image";
 export { routeCap, routeCities, routePoints } from "./share-route";
+export { cellKey, covers, KEPT_FOR_MS, pointKey, type LookupKind, type LookupMemory } from "./lookup-memory";

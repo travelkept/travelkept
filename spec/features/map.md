@@ -617,6 +617,36 @@ never depends on which service drew it.
 - **Kept for offline.** The base map already seen is kept up to a bounded amount, which
   OpenFreeMap's terms allow (checked December 2026) ([platform.md](../platform.md), "Working
   offline"). A service with a stricter policy is not cached this way.
+- **Lookups kept on the device** (the user's decision, January 2027, after a survey of how apps
+  on free OpenStreetMap services go easy on them: StreetComplete, Nominatim's usage policy and
+  Photon's fair use are the models). The app keeps what the points-of-interest and city lookups
+  answered, and answers from it before it asks again, so the same photos imported into another
+  trip ask nothing. Kept answers are used by any trip on the device.
+  - **Nearby places** are kept for 30 days: each answer for its exact point (to about 0.1 m), and,
+    when the answer holds everything in its 100 m circle, the circle too. Such a circle answers any
+    point within 25 m of its centre, distances and the 75 m cut worked out on the device as a
+    service asked at that point would. Photon's circle holds everything when Photon returned at
+    most 15 things, under its 20 by a margin. Overpass's holds everything, but the device can
+    measure only single points from another place, so its circle is used only when it holds no
+    outline or area. Places asked about together that one circle would answer are asked about once.
+  - **Cities** ([sharing.md](sharing.md), "Cities") are kept 60 days for each cell of about 11 m.
+    "No city there" is an answer too, as "nothing nearby" is.
+  - Searches and "what is there" at a point are not kept. A busy service, one that does not
+    answer and any failure are never kept.
+  - **Asking afresh.** "Look up again" ([photo-import.md](photo-import.md), "Look up again") and a
+    second tap on "Nearby places" ([timeline.md](timeline.md), "Help with the name") forget what is
+    kept for the point, and any circle holding it, and ask the service.
+  - A kept answer sends nothing and takes no turn in the pace of asks ("Asking for many places at
+    once"). While "Look up names automatically" is Off the app makes no lookup on its own, so
+    nothing kept is read for one.
+  - It is a cache on this device only, at most 1000 answers of each kind, the oldest dropped
+    first: never synced or exported ([trip-format.md](../trip-format.md), "Where the folders
+    live"). Each answer records the trips that asked, and goes when the last of them is removed
+    for good ([trips.md](trips.md), "Deleting a trip"). One that cannot be read or written is
+    passed by and the service asked, with no error, since nothing of the user's is lost: the one
+    exception to "An error is shown as itself"
+    ([implementation-guidelines.md](../implementation-guidelines.md), "Errors"). Clearing it as a
+    trip is removed does fail aloud. The read-only view and the demo neither read nor write it.
 - **What is sent.** Drawing the map asks the base-map service for the area in view: opening a
   trip shows its region, so the service learns that region, the device's IP address and the
   app's address. A search sends the text typed, at each pause in typing so partial text too, and its form in
@@ -640,6 +670,9 @@ never depends on which service drew it.
   decision, January 2027) the app sends no point for the names of new places or of places on the
   to-do list unless the user asks with "Look up again"; searches, "what is there" at a point
   picked, "Nearby places", a group's name and a shared image's cities send what they did.
+  A lookup of points of interest sends the point and asks for everything within 100 m of it,
+  whichever service answers. A lookup answered from what the device keeps sends nothing ("Lookups
+  kept on the device").
   Sharing a trip as an image ([sharing.md](sharing.md), "Cities") looks up the city of each place
   ticked to be shared: that sends the place's point and the language asked for, one point to a
   request, to Photon, at the pace of the other one-point lookups ("Asking for many places at
@@ -682,10 +715,11 @@ never depends on which service drew it.
   busy (429, 502, 503, 504, or an answer the browser cannot read) or does not answer, the ask goes
   to Overpass, which is asked again as above; the ask is busy, didn't answer or failed as
   Overpass's last answer was. A lookup the user or the to-do list makes again starts at Photon
-  again. No third service is asked ([open-questions.md](../open-questions.md), "A third
+  again. A busy answer, like any failure, is never kept ("Lookups kept on the device"). No third service is asked ([open-questions.md](../open-questions.md), "A third
   points-of-interest service").
 - **Asking for many places at once.** Looking up names for several places, after an import or on
-  the to-do list, takes up to 5 places in one ask. Photon takes one point to a request, so the ask
+  the to-do list, takes up to 5 places in one ask. Only the places nothing is kept for are sent,
+  and one that another of them would answer waits for that answer ("Lookups kept on the device"). Photon takes one point to a request, so the ask
   sends one request per place, no more than 3 out at once, and, past the first 3, no more than
   about one a second across all the app's lookups of points of interest and of cities
   ([sharing.md](sharing.md), "Cities"), which share both limits (the app's own choice: Photon asks
@@ -713,6 +747,8 @@ never depends on which service drew it.
   stations (OpenStreetMap's `amenity`, `tourism`, `shop`, `leisure` and `historic` tags, and
   `railway=station`, `public_transport=station` and `building=train_station`, since Photon gives
   some stations, such as the Eizan ropeway's, only as their building) within 75 m of a point.
+  Each is asked for everything within 100 m, so that its answer can serve points near by
+  ("Lookups kept on the device"), and the answer is cut to 75 m before anything is offered or saved.
   Information boards, maps and guideposts (`tourism=information`; Photon's `information`) name no
   place anyone visits and are not offered; nor is land use (`landuse=recreation_ground`), while
   `leisure` areas such as parks are. Nor is street furniture and the small amenities found on
@@ -729,8 +765,8 @@ never depends on which service drew it.
   things for a point, so many left-out things near it could crowd out one that counts
   ([open-questions.md](../open-questions.md), "Photon's answers crowded out"). Photon knows each
   thing by one point and, for an area, its bounding box, so its distance is to the nearer of the
-  two, zero when the point lies inside the box, and an area whose own point is further than 75 m
-  away may not be found, since Photon looks within 75 m of what it holds for it; Overpass measures to the area's outline and also finds the areas the point
+  two, zero when the point lies inside the box, and an area whose own point is further than 100 m
+  away may not be found, since Photon looks within 100 m of what it holds for it; Overpass measures to the area's outline and also finds the areas the point
   lies in, however large. Both give each thing's own name, as place search does ("By name"):
   Photon is asked for the place's own names, and Overpass's are OpenStreetMap's `name`. Both public services
   ask for fair use and promise nothing about staying. A point of interest's kind is kept as
@@ -743,6 +779,13 @@ never depends on which service drew it.
   then ([open-questions.md](../open-questions.md), "A third points-of-interest service").
   Google's Places is deferred ([open-questions.md](../open-questions.md), "Google Maps terms of
   use").
+
+What the device keeps of lookups ("Lookups kept on the device") is limited by each provider's
+terms too. Photon's page (checked January 2027) asks for fair use and says nothing on keeping
+answers, which lowers the load. Overpass serves OpenStreetMap's data, whose licence (ODbL) allows
+keeping; its usage policy is about load; re-check the policy page
+([open-questions.md](../open-questions.md), "Keeping Overpass's answers"). A provider whose terms
+forbid storing its answers is never kept.
 
 What a place keeps from a provider is limited by the provider's terms. Google's Places policies
 (checked November 2026) allow its place identifiers to be kept indefinitely, allow its

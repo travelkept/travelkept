@@ -10,6 +10,7 @@ export { readLocationHistory } from "./location-history";
 export { heicExif } from "./heic";
 export { firstThenFallback, photonPacer, photonPointsOfInterest } from "./photon-poi";
 export { fakeCityLookup, photonCity, type CityLookup } from "./city-lookup";
+export { keptCity, keptPointsOfInterest, type KeptPointsOfInterest } from "./kept-lookups";
 export { fakeSignIn, googleSignIn, SIGN_IN_SCOPES, type FakeSignIn, type GoogleAccountsLike, type SignIn, type SignInAnswer, type TokenResponseLike } from "./sign-in";
 export { fakeRemoteTrips, type FakeRemoteTrips, type RemoteTrips } from "./remote-trips";
 export { googleDrive } from "./google-drive";

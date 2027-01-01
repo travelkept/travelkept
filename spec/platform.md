@@ -235,7 +235,8 @@ the map needs none beyond the base map it was picked on ([map.md](features/map.m
   amount, the map background already seen ([map.md](features/map.md), "Map provider"), so a trip
   viewed online shows its map offline. Trips and photos never go through it; they are already in
   the device's storage. None in development, so nothing is served stale while working on the
-  app.
+  app. Answers to nearby-places and city lookups are kept apart, in the app's own storage beside
+  the trips ([map.md](features/map.md), "Lookups kept on the device").
 - **When a new version arrives.** The app checks for one when it starts and every hour while it
   is open. A new version downloads in the background and then waits. A notice says "A new version
   is ready" with "Reload". It starts only when the user presses Reload, or once every window of

@@ -140,6 +140,10 @@ A label too long for its tile is cut short, keeping its "+2".
 - A city found is kept with its place and the point it was looked up for, and looked up again once
   the place has moved ([trip-format.md](../trip-format.md), "trip.json"). In the demo and the
   read-only view it is kept only while the dialog is open.
+- For the device's own trips, what the lookup answered is also kept for 60 days for the cell of
+  about 11 m around the point, "no city" included, so a place there in any trip is not looked up
+  again ([map.md](map.md), "Lookups kept on the device"). The demo and the read-only view neither
+  read nor keep it.
 - A place whose lookup failed, offline included, or found no city shows with no place in "City
   only". In "City only" the options also say how lookups stand: "Looking up cities…" while one is
   out, then "City not known for 2 places" if any is left.

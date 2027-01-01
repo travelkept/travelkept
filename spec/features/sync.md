@@ -151,7 +151,8 @@ device.
 - The originals, only when the user has chosen a mode that keeps them
   ([photo-import.md](photo-import.md), "Keeping originals"). They upload in the background after
   the reduced copies, so a trip is usable on other devices before its originals arrive.
-- Nothing else: no account data, no app settings, no keys. Settings are per device.
+- Nothing else: no account data, no app settings, no keys, no kept place lookups
+  ([map.md](map.md), "Lookups kept on the device"). Settings are per device.
 
 The data lives in a space Drive sets aside for the app, invisible in the user's normal Drive
 browsing, so it cannot be moved or edited by accident. The user can still see its size and delete

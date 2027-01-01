@@ -10,3 +10,4 @@ export {
   type SyncState,
 } from "./sync-state";
 export { syncTrips, type SyncOptions, type SyncRemote, type SyncResult } from "./sync-run";
+export { lookupStore } from "./lookup-store";

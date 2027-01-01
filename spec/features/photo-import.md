@@ -127,7 +127,8 @@ point with an address is the fallback, not the goal.
   need no key"). A candidate's distance is from the place's point to
   the nearest edge of the point of interest, and zero when the point lies inside its area, such as
   a temple's grounds, as nearly as the service can tell ([map.md](map.md), "Points of interest
-  need no key"). Candidates are looked for within 75 m. What the app learns is saved as a
+  need no key"). Candidates are looked for within 75 m, and a place the device already keeps an
+  answer for is not asked about again ([map.md](map.md), "Lookups kept on the device"). What the app learns is saved as a
   second change, so an import cut short while names are looked up is kept, its places unnamed.
   - **Turned off by the user** (the user's decision, January 2027). While the trip menu's "Look up
     names automatically" is Off ([timeline.md](timeline.md), "Looking up names automatically"), an import asks nothing
@@ -621,7 +622,9 @@ offered everywhere.
     user asked, each answer is applied by the usual rule: the candidates become the row's choices,
     and with none the row stays, "No suggested names", no longer owed, so the button shows
     again. A place with candidates is not asked about
-    again: its row already offers them.
+    again: its row already offers them. "Look up again", here or in a log's edit form, asks
+    afresh: what the device keeps for the places it asks about is forgotten first, so the service
+    answers, not what it said before ([map.md](map.md), "Lookups kept on the device").
     - A place from location history made from a point while moving is asked about too. At first
       such places were left out of every lookup but this one, since a point on a railway would take
       the name of whatever is beside it, and the user accepted that risk here, since they asked

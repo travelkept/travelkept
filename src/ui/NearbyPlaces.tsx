@@ -15,7 +15,8 @@ type Lookup =
   /** `report` only for a failure that is an error: a busy or silent service is not one. */
   | { kind: "trouble"; line: string; report?: ErrorReport };
 
-type Nearby = (point: { lat: number; lng: number }, signal: AbortSignal) => Promise<PoiCandidate[]>;
+/** What is near a point; `afresh` asks the service again rather than take what the device keeps. */
+export type Nearby = (point: { lat: number; lng: number }, signal: AbortSignal, afresh?: boolean) => Promise<PoiCandidate[]>;
 
 /**
  * One ask at a time of what is near a point, and where it stands. An ask on its way is given up
@@ -26,7 +27,7 @@ export function useNearbyLookup(nearby: Nearby) {
   const asking = useRef<AbortController>(undefined);
   useEffect(() => () => { asking.current?.abort(); }, []);
 
-  const look = useCallback(async (point: { lat: number; lng: number }) => {
+  const look = useCallback(async (point: { lat: number; lng: number }, afresh?: boolean) => {
     if (!isOnline()) {
       setLookup({ kind: "offline" });
       return;
@@ -35,7 +36,7 @@ export function useNearbyLookup(nearby: Nearby) {
     asking.current = ask;
     setLookup({ kind: "looking" });
     try {
-      const candidates = await nearby(point, ask.signal);
+      const candidates = await nearby(point, ask.signal, afresh);
       if (!ask.signal.aborted) setLookup({ kind: "found", candidates });
     } catch (error) {
       if (ask.signal.aborted) return;
@@ -82,7 +83,7 @@ export function NearbyPlaces({ point, nearby, onChoose }: {
   return (
     <div className="rename-helpers">
       <div className="todo-actions rename-helper-buttons">
-        <button type="button" className="secondary" disabled={lookup.kind === "looking"} onClick={() => { void look(point); }}>Nearby places</button>
+        <button type="button" className="secondary" disabled={lookup.kind === "looking"} onClick={() => { void look(point, lookup.kind === "found"); }}>Nearby places</button>
         <OpenInMaps point={point} className="secondary" />
       </div>
       <NearbyStatus lookup={lookup} saysNone />

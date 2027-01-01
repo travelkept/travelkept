@@ -6,8 +6,8 @@ import type { GroupId, LogId, NameLanguage, PlaceId, TripId } from "./domain";
 import {
   appAuthorize, appSignOut, browserUpdates, canDrawMap, canWorkInBackground, deviceStorageTop, deviceZone, howToSignIn, isOnline, keepStorage, noUpdates, onOnline, photoLocations, readyUpdates, saveDownload, watchInstallOffers,
 } from "./platform";
-import { appSignIn, fakeCityLookup, photonCity, photonPacer, fakePlaceSearch, fakePointsOfInterest, fakeRemoteTrips, fakeReverseGeocoder, fakeSignIn, firstThenFallback, googleDrive, googleSignIn, openFreeMap, overpass, photon, photonPointsOfInterest, photonReverse, photoWorkers, plainMap, rankedSearch, zoneAt, type RemoteTrips, type SignIn } from "./providers";
-import { addRemoval, isUploaded, readSyncState, saveSyncState, TripStore, deviceFolder } from "./storage";
+import { appSignIn, fakeCityLookup, photonCity, photonPacer, fakePlaceSearch, fakePointsOfInterest, fakeRemoteTrips, fakeReverseGeocoder, fakeSignIn, firstThenFallback, googleDrive, googleSignIn, keptCity, keptPointsOfInterest, openFreeMap, overpass, photon, photonPointsOfInterest, photonReverse, photoWorkers, plainMap, rankedSearch, zoneAt, type RemoteTrips, type SignIn } from "./providers";
+import { addRemoval, isUploaded, lookupStore, readSyncState, saveSyncState, TripStore, deviceFolder } from "./storage";
 import { App, errorReport, type MapSetup, type ShareSetup, type Start } from "./ui";
 
 const root = document.getElementById("root");
@@ -127,8 +127,13 @@ async function load(): Promise<Start> {
   }
   // Without file storage nothing would survive a reload, so the app does not pretend to work.
   if (!top) return { kind: "no-storage" };
-  const store = new TripStore(deviceFolder(top), {
+  const folder = deviceFolder(top);
+  // The place lookups kept on the device, which only the device's own trips read and add to.
+  const env = { now: () => Date.now() };
+  const lookups = lookupStore(folder, env);
+  const store = new TripStore(folder, {
     now: Date.now,
+    lookups,
     inDrive: (id) => isUploaded(readSyncState(), id),
     recordRemoval: (id, at) => { saveSyncState(addRemoval(readSyncState(), id, at)); },
   });
@@ -147,7 +152,10 @@ async function load(): Promise<Start> {
       newIds: () => ({ place: crypto.randomUUID() as PlaceId, log: crypto.randomUUID() as LogId, group: crypto.randomUUID() as GroupId }),
       placeSearch,
       reverseGeocoder,
-      pointsOfInterest,
+      lookups: (trip) => ({
+        pointsOfInterest: keptPointsOfInterest(pointsOfInterest, lookups, trip, env),
+        cityLookup: keptCity(cityLookup, lookups, trip, env),
+      }),
       names,
       isOnline,
       onOnline,
