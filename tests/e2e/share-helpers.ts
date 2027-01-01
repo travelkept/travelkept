@@ -15,7 +15,8 @@ import { storeTrip, type StoredTripJson } from "./card-helpers";
 //                       shows, replaced each time the preview is rebuilt (the `ShareModel` below:
 //                       texts with their roles, photos with their boxes, and on a trip route
 //                       `route`, its parts, dots, tiles, leader lines and decoration flag; see
-//                       src/domain/share-route.test.ts). No `map` any more.
+//                       src/domain/share-route.test.ts), each part with its map's view when the
+//                       route lies on the map. No `map` option any more.
 //
 // The screen's words: the trip header's button "Share"; a dialog whose heading is "Choose what to
 // share" (step 1) then "Layout" (step 2); in step 1 the timeline's day headings, a checkbox per log
@@ -158,7 +159,7 @@ export const cityAsks = (page: Page): Promise<{ lat: number; lng: number }[]> =>
 
 export const near = (a: { lat: number; lng: number }, b: { lat: number; lng: number }) => Math.abs(a.lat - b.lat) < 1e-6 && Math.abs(a.lng - b.lng) < 1e-6;
 
-interface ShareBox {
+export interface ShareBox {
   x: number;
   y: number;
   width: number;
@@ -173,7 +174,8 @@ export interface ShareModel {
   photos: { id: string; box: ShareBox }[];
   route?: {
     decoration: boolean;
-    parts: { box: ShareBox }[];
+    /** `map`: the view of the part's map, on a map background (src/domain, share-route.ts). */
+    parts: { box: ShareBox; map?: { center: { lat: number; lng: number }; zoom: number } }[];
     dots: { number: number; x: number; y: number; radius: number; part: number }[];
     tiles: { number: number; box: ShareBox; photo?: string; label?: string; part: number }[];
     leaders: { number: number }[];

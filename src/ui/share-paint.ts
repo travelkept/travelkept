@@ -7,8 +7,8 @@ import type { PhotoId, ShareImageModel, ShareLayoutKind, ShareText } from "../do
 const FONT = 'Inter, system-ui, -apple-system, "Segoe UI", sans-serif';
 const ACCENT = "#0d9488";
 const THEMES = {
-  light: { paper: "#ffffff", ink: "#1c1c1a", muted: "#5c5c57", tile: "#e6eef1", road: "#f0efea", water: "#e8f1f5", leader: "#8a8a84" },
-  dark: { paper: "#17191b", ink: "#f2f2ee", muted: "#a9a9a2", tile: "#252b30", road: "#22262a", water: "#1c2429", leader: "#77776f" },
+  light: { wash: 0.3, paper: "#ffffff", ink: "#1c1c1a", muted: "#5c5c57", tile: "#e6eef1", road: "#f0efea", water: "#e8f1f5", leader: "#8a8a84" },
+  dark: { wash: 0.55, paper: "#17191b", ink: "#f2f2ee", muted: "#a9a9a2", tile: "#252b30", road: "#22262a", water: "#1c2429", leader: "#77776f" },
 };
 type Theme = (typeof THEMES)["light"];
 type Box = ShareImageModel["photos"][number]["box"];
@@ -153,12 +153,34 @@ function numbered(context: CanvasRenderingContext2D, number: number, x: number, 
   context.fillText(String(number), x, y);
 }
 
+/**
+ * A part's map, muted so the tiles and the route stand out. It fills the part's box exactly, as the
+ * dots are placed for it. A browser without canvas filters keeps its colors, under the same wash.
+ */
+function drawMap(context: CanvasRenderingContext2D, map: CanvasImageSource, { x, y, width, height }: Box, theme: Theme) {
+  context.save();
+  context.beginPath();
+  context.roundRect(x, y, width, height, 20 - PART_PAD);
+  context.clip();
+  context.filter = "saturate(0.6)";
+  context.drawImage(map, x, y, width, height);
+  context.filter = "none";
+  context.globalAlpha = theme.wash;
+  context.fillStyle = theme.paper;
+  context.fillRect(x, y, width, height);
+  context.restore();
+}
+
 /** The route: dashed between parts, the line through each part's dots, leaders, then dots and tiles. */
-function drawRoute(context: CanvasRenderingContext2D, model: ShareImageModel, route: NonNullable<ShareImageModel["route"]>, images: ReadonlyMap<PhotoId, HTMLImageElement>) {
+function drawRoute(context: CanvasRenderingContext2D, model: ShareImageModel, route: NonNullable<ShareImageModel["route"]>, images: ReadonlyMap<PhotoId, HTMLImageElement>, maps: PartMaps) {
   const theme = THEMES[model.theme];
   if (route.decoration) drawDecoration(context, model, Math.min(...route.parts.map((p) => p.box.y)), theme);
-  // Places far apart are drawings of their own, each in a frame.
-  if (route.parts.length > 1) {
+  route.parts.forEach(({ box }, i) => {
+    const map = maps[i];
+    if (map) drawMap(context, map, box, theme);
+  });
+  // Places far apart are drawings of their own, each in a frame, as is any map.
+  if (route.parts.length > 1 || route.parts.some((p) => p.map)) {
     context.strokeStyle = theme.leader;
     context.lineWidth = 2;
     for (const { box } of route.parts) {
@@ -196,7 +218,10 @@ function drawRoute(context: CanvasRenderingContext2D, model: ShareImageModel, ro
   }
 }
 
-export function paintShareImage(canvas: HTMLCanvasElement, model: ShareImageModel, layout: ShareLayoutKind, images: ReadonlyMap<PhotoId, HTMLImageElement>): void {
+/** The map drawn for each part of a route, in the parts' order. */
+type PartMaps = readonly (CanvasImageSource | undefined)[];
+
+export function paintShareImage(canvas: HTMLCanvasElement, model: ShareImageModel, layout: ShareLayoutKind, images: ReadonlyMap<PhotoId, HTMLImageElement>, maps: PartMaps = []): void {
   canvas.width = model.width;
   canvas.height = model.height;
   const context = canvas.getContext("2d");
@@ -204,7 +229,7 @@ export function paintShareImage(canvas: HTMLCanvasElement, model: ShareImageMode
   const theme = THEMES[model.theme];
   context.fillStyle = theme.paper;
   context.fillRect(0, 0, model.width, model.height);
-  if (model.route) drawRoute(context, model, model.route, images);
+  if (model.route) drawRoute(context, model, model.route, images, maps);
   else {
     // A collage's photos meet each other and the image's edges, so they have square corners.
     for (const photo of model.photos) {
@@ -231,7 +256,7 @@ export function paintShareImage(canvas: HTMLCanvasElement, model: ShareImageMode
   }
   for (const text of model.texts) {
     const colors = over || text.role === "tile-label" ? WHITE : theme;
-    const quiet = text.role === "summary" || text.role === "date" || text.role === "time" || text.role === "mark";
+    const quiet = text.role === "summary" || text.role === "date" || text.role === "time" || text.role === "mark" || text.role === "credit";
     write(context, text, quiet ? colors.muted : colors.ink);
   }
 }

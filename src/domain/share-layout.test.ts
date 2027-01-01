@@ -69,7 +69,7 @@ import {
 //     photos: { id: PhotoId; box: ShareBox }[];
 //     route?: ...                                               // share-route.test.ts
 //   }
-//   function shareImageModel(trip, selection, layout: ShareLayoutKind, options: ShareOptions, known: KnownCities): ShareImageModel
+//   function shareImageModel(trip, selection, layout: ShareLayoutKind, options: ShareOptions, known: KnownCities, background: ShareBackground): ShareImageModel   // share-route.test.ts
 
 const tripId = "trip-1" as TripId;
 const tokyo: Zone = { kind: "iana", name: "Asia/Tokyo" };
@@ -243,7 +243,7 @@ describe("the layout chosen at first", () => {
 describe("which photos fill each layout, with covers the user chose", () => {
   const covered = (covers: Record<string, string>): ShareTrip => ({ ...trip, covers: new Map(Object.entries(covers).map(([l, p]) => [l as LogId, p as PhotoId])) });
   const pickIn = (t: ShareTrip, ...ids: string[]): ShareSelection => ids.reduce((s, id) => toggleShareLog(t, s, id as LogId), noSelection);
-  const drawn = (t: ShareTrip, s: ShareSelection, layout: ShareLayoutKind) => shareImageModel(t, s, layout, options(), none).photos.map((p) => p.id);
+  const drawn = (t: ShareTrip, s: ShareSelection, layout: ShareLayoutKind) => shareImageModel(t, s, layout, options(), none, { kind: "drawn" }).photos.map((p) => p.id);
 
   it("fills a postcard with the first ticked log's chosen cover", () => {
     const t = covered({ l2: "i3" });
@@ -284,7 +284,7 @@ describe("which photos fill each layout, with covers the user chose", () => {
 
   it("shows each log's chosen cover on its trip route tile", () => {
     const t = covered({ l2: "i3", l4: "c2" });
-    const route = shareImageModel(t, pickIn(t, "l1", "l2", "l4"), "route", options(), none).route;
+    const route = shareImageModel(t, pickIn(t, "l1", "l2", "l4"), "route", options(), none, { kind: "drawn" }).route;
     expect(route?.tiles.map((x) => x.photo)).toEqual(["s1", "i3", "c2"]);
   });
 
@@ -301,7 +301,7 @@ describe("the image's layout", () => {
     ["9:16", 16 / 9],
   ])("is %s", (aspect, ratio) => {
     for (const layout of ["postcard", "route", "collage"] as const) {
-      const model = shareImageModel(trip, pick("l1", "l2", "l4"), layout, options({ aspect }), kyotoOsaka);
+      const model = shareImageModel(trip, pick("l1", "l2", "l4"), layout, options({ aspect }), kyotoOsaka, { kind: "drawn" });
       expect(model.height / model.width).toBeCloseTo(ratio, 2);
     }
   });
@@ -312,84 +312,84 @@ describe("the image's layout", () => {
   });
 
   it("shows a postcard's place as its city in city mode", () => {
-    const model = shareImageModel(trip, pick("l1"), "postcard", options({ place: "city" }), kyotoOsaka);
+    const model = shareImageModel(trip, pick("l1"), "postcard", options({ place: "city" }), kyotoOsaka, { kind: "drawn" });
     expect(textsOf(model)).toContain("Kyoto");
     expect(textsOf(model).join("\n")).not.toContain("Kyoto Station");
   });
 
   it("shows no place on a postcard whose city is not known in city mode", () => {
-    const model = shareImageModel(trip, pick("l1"), "postcard", options({ place: "city" }), none);
+    const model = shareImageModel(trip, pick("l1"), "postcard", options({ place: "city" }), none, { kind: "drawn" });
     expect(ofRole(model, "place")).toEqual([]);
     expect(textsOf(model).join("\n")).not.toContain("Kyoto");
   });
 
   it("shows a postcard's place by its exact name in exact mode, or its log's own title", () => {
-    expect(textsOf(shareImageModel(trip, pick("l1"), "postcard", options({ place: "exact" }), kyotoOsaka))).toContain("Kyoto Station");
-    expect(textsOf(shareImageModel(trip, pick("l4"), "postcard", options({ place: "exact" }), kyotoOsaka))).toContain("Castle picnic");
+    expect(textsOf(shareImageModel(trip, pick("l1"), "postcard", options({ place: "exact" }), kyotoOsaka, { kind: "drawn" }))).toContain("Kyoto Station");
+    expect(textsOf(shareImageModel(trip, pick("l4"), "postcard", options({ place: "exact" }), kyotoOsaka, { kind: "drawn" }))).toContain("Castle picnic");
   });
 
   it("shows no place for a log at an unnamed place in exact mode, never its coordinates", () => {
-    const model = shareImageModel(trip, pick("l5"), "postcard", options({ place: "exact" }), kyotoOsaka);
+    const model = shareImageModel(trip, pick("l5"), "postcard", options({ place: "exact" }), kyotoOsaka, { kind: "drawn" });
     expect(ofRole(model, "place")).toEqual([]);
     expect(textsOf(model).join("\n")).not.toMatch(/\d[.,]\d/);
   });
 
   it("shows no place at all in hidden mode", () => {
-    const model = shareImageModel(trip, pick("l1"), "postcard", options({ place: "hidden" }), kyotoOsaka);
+    const model = shareImageModel(trip, pick("l1"), "postcard", options({ place: "hidden" }), kyotoOsaka, { kind: "drawn" });
     expect(textsOf(model).join("\n")).not.toMatch(/Kyoto/);
   });
 
   it("dates a postcard by its log's date read in the log's own zone", () => {
-    const text = textsOf(shareImageModel(trip, pick("l1"), "postcard", options(), kyotoOsaka)).join("\n");
+    const text = textsOf(shareImageModel(trip, pick("l1"), "postcard", options(), kyotoOsaka, { kind: "drawn" })).join("\n");
     expect(text).toContain("22 Oct");
     expect(text).not.toContain("21 Oct");
   });
 
   it("shows the time, in the log's own zone, when one log is shared and time is on", () => {
-    expect(textsOf(shareImageModel(trip, pick("l1"), "postcard", options({ time: true }), kyotoOsaka)).join("\n")).toMatch(/\b0?8:30\b/);
+    expect(textsOf(shareImageModel(trip, pick("l1"), "postcard", options({ time: true }), kyotoOsaka, { kind: "drawn" })).join("\n")).toMatch(/\b0?8:30\b/);
   });
 
   it("shows no time when time is off", () => {
-    expect(textsOf(shareImageModel(trip, pick("l1"), "postcard", options({ time: false }), kyotoOsaka)).join("\n")).not.toMatch(/\d:\d\d/);
+    expect(textsOf(shareImageModel(trip, pick("l1"), "postcard", options({ time: false }), kyotoOsaka, { kind: "drawn" })).join("\n")).not.toMatch(/\d:\d\d/);
   });
 
   it("shows no time when more than one log is shared, even with time on", () => {
     for (const layout of ["postcard", "route", "collage"] as const) {
-      const model = shareImageModel(trip, pick("l1", "l2", "l4"), layout, options({ time: true }), kyotoOsaka);
+      const model = shareImageModel(trip, pick("l1", "l2", "l4"), layout, options({ time: true }), kyotoOsaka, { kind: "drawn" });
       expect(textsOf(model).join("\n")).not.toMatch(/\d:\d\d/);
     }
   });
 
   it("shows the trip's title when title is on, and not when off", () => {
-    expect(ofRole(shareImageModel(trip, pick("l1", "l4"), "route", options({ title: true }), kyotoOsaka), "title")).toEqual(["Japan"]);
-    expect(textsOf(shareImageModel(trip, pick("l1", "l4"), "route", options({ title: false }), kyotoOsaka))).not.toContain("Japan");
+    expect(ofRole(shareImageModel(trip, pick("l1", "l4"), "route", options({ title: true }), kyotoOsaka, { kind: "drawn" }), "title")).toEqual(["Japan"]);
+    expect(textsOf(shareImageModel(trip, pick("l1", "l4"), "route", options({ title: false }), kyotoOsaka, { kind: "drawn" }))).not.toContain("Japan");
   });
 
   it("shows the TravelKept mark when on, and not when off", () => {
-    expect(textsOf(shareImageModel(trip, pick("l1"), "postcard", options({ mark: true }), kyotoOsaka))).toContain("TravelKept");
-    expect(textsOf(shareImageModel(trip, pick("l1"), "postcard", options({ mark: false }), kyotoOsaka))).not.toContain("TravelKept");
+    expect(textsOf(shareImageModel(trip, pick("l1"), "postcard", options({ mark: true }), kyotoOsaka, { kind: "drawn" }))).toContain("TravelKept");
+    expect(textsOf(shareImageModel(trip, pick("l1"), "postcard", options({ mark: false }), kyotoOsaka, { kind: "drawn" }))).not.toContain("TravelKept");
   });
 
   it("shows a collage's caption when one is written, and none when empty", () => {
-    expect(ofRole(shareImageModel(trip, pick("l1", "l2"), "collage", options({ caption: "Autumn in Kansai" }), kyotoOsaka), "caption")).toEqual(["Autumn in Kansai"]);
-    expect(ofRole(shareImageModel(trip, pick("l1", "l2"), "collage", options({ caption: "" }), kyotoOsaka), "caption")).toEqual([]);
+    expect(ofRole(shareImageModel(trip, pick("l1", "l2"), "collage", options({ caption: "Autumn in Kansai" }), kyotoOsaka, { kind: "drawn" }), "caption")).toEqual(["Autumn in Kansai"]);
+    expect(ofRole(shareImageModel(trip, pick("l1", "l2"), "collage", options({ caption: "" }), kyotoOsaka, { kind: "drawn" }), "caption")).toEqual([]);
   });
 
   it("holds one photo on a postcard, and the ticked photos up to 9 on a collage", () => {
     const s = pick("l1", "l2", "l3", "l4", "l5", "l7");
-    expect(shareImageModel(trip, s, "postcard", options(), kyotoOsaka).photos).toHaveLength(1);
-    expect(shareImageModel(trip, s, "collage", options(), kyotoOsaka).photos).toHaveLength(9);
-    expect(shareImageModel(trip, pick("l1", "l7"), "collage", options(), kyotoOsaka).photos.map((p) => p.id)).toEqual(["s1", "s2", "s3"]);
+    expect(shareImageModel(trip, s, "postcard", options(), kyotoOsaka, { kind: "drawn" }).photos).toHaveLength(1);
+    expect(shareImageModel(trip, s, "collage", options(), kyotoOsaka, { kind: "drawn" }).photos).toHaveLength(9);
+    expect(shareImageModel(trip, pick("l1", "l7"), "collage", options(), kyotoOsaka, { kind: "drawn" }).photos.map((p) => p.id)).toEqual(["s1", "s2", "s3"]);
   });
 
   it("follows the theme chosen", () => {
-    expect(shareImageModel(trip, pick("l1"), "postcard", options({ theme: "dark" }), kyotoOsaka).theme).toBe("dark");
+    expect(shareImageModel(trip, pick("l1"), "postcard", options({ theme: "dark" }), kyotoOsaka, { kind: "drawn" }).theme).toBe("dark");
   });
 
   it("never writes a log's description", () => {
     for (const layout of ["postcard", "route", "collage"] as const) {
       for (const place of ["city", "exact", "hidden"] as const) {
-        const model = shareImageModel(trip, pick("l1", "l2", "l4", "l5"), layout, options({ place }), kyotoOsaka);
+        const model = shareImageModel(trip, pick("l1", "l2", "l4", "l5"), layout, options({ place }), kyotoOsaka, { kind: "drawn" });
         expect(textsOf(model).join("\n")).not.toContain("door code");
       }
     }
@@ -399,9 +399,9 @@ describe("the image's layout", () => {
 // Only the approved: the photos and, if written, the caption; the mark when on.
 describe("a collage's texts", () => {
   it("are the caption and the mark alone, whatever the other options", () => {
-    const model = shareImageModel(trip, pick("l1", "l4"), "collage", options({ place: "exact", time: true, title: true, caption: "Kansai" }), kyotoOsaka);
+    const model = shareImageModel(trip, pick("l1", "l4"), "collage", options({ place: "exact", time: true, title: true, caption: "Kansai" }), kyotoOsaka, { kind: "drawn" });
     expect(model.texts.map((t) => t.role)).toEqual(["caption", "mark"]);
-    const bare = shareImageModel(trip, pick("l1", "l4"), "collage", options({ mark: false }), kyotoOsaka);
+    const bare = shareImageModel(trip, pick("l1", "l4"), "collage", options({ mark: false }), kyotoOsaka, { kind: "drawn" });
     expect(bare.texts).toEqual([]);
   });
 });
@@ -504,7 +504,7 @@ describe("the image's texts, for every trip and every choice", () => {
   it("never hold coordinates or a log's description", () => {
     fc.assert(
       fc.property(withOptions, ([{ trip: t, selection, known }, layout, opts]) => {
-        const text = textsOf(shareImageModel(t, selection, layout, opts, known)).join("\n");
+        const text = textsOf(shareImageModel(t, selection, layout, opts, known, { kind: "drawn" })).join("\n");
         // Any decimal number, as a latitude or longitude is written, and any degree sign.
         expect(text).not.toMatch(/\d[.,]\d/);
         expect(text).not.toContain("°");
@@ -520,7 +520,7 @@ describe("the image's texts, for every trip and every choice", () => {
   it("show only photos that were ticked and are on this device", () => {
     fc.assert(
       fc.property(withOptions, ([{ trip: t, selection, known }, layout, opts]) => {
-        for (const p of shareImageModel(t, selection, layout, opts, known).photos) {
+        for (const p of shareImageModel(t, selection, layout, opts, known, { kind: "drawn" }).photos) {
           expect(selection.photos.has(p.id)).toBe(true);
           expect(t.photos.find((x) => x.id === p.id)?.onDevice).toBe(true);
         }
@@ -534,7 +534,7 @@ describe("the image's texts, for every trip and every choice", () => {
       fc.property(shareCase, shareOptions, ({ trip: t, known }, opts) => {
         const all = selectAllToShare(t);
         if (!layoutFits(t, all).route.fits) return;
-        const model = shareImageModel(t, all, "route", opts, known);
+        const model = shareImageModel(t, all, "route", opts, known, { kind: "drawn" });
         for (const x of model.texts.filter((x) => x.role === "tile-label" || x.role === "summary" || x.role === "title")) {
           expect(x.text).not.toMatch(/\d[.,]\d/);
           expect(x.text).not.toContain("°");

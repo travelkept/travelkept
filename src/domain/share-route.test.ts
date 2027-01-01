@@ -5,6 +5,8 @@ import {
   defaultPlace,
   defaultShareOptions,
   layoutFits,
+  MAP_PIXEL_RATIO,
+  mapPoint,
   noSelection,
   routeCap,
   routeCities,
@@ -22,6 +24,7 @@ import {
   type PhotoId,
   type Place,
   type PlaceId,
+  type ShareBackground,
   type ShareImageModel,
   type ShareOptions,
   type SharePhoto,
@@ -56,6 +59,20 @@ import {
 //   labelled, the same for the same image; the model carries only a flag for it;
 // - the place option starts at "Exact name" for the route and "City only" for the others.
 // The screens are in tests/e2e/both-share-route.spec.ts and one-share-route.spec.ts.
+//
+// A real map behind the route (sharing.md, "Trip route", as the route-map plan and its revisions 1
+// and 2 change it): the tests above are of the drawn background, the one used offline, when the map
+// cannot be drawn and with the place hidden; the map's own are at the end of this file, and its
+// screens in tests/e2e/both-share-route-map.spec.ts. New surface, exported from src/domain/index.ts:
+//
+//   type ShareBackground = { kind: "map"; credit: string } | { kind: "drawn" }
+//   function shareImageModel(trip, selection, layout, options, known, background: ShareBackground): ShareImageModel
+//   const MAP_PIXEL_RATIO: number                       // 2.5: the map is drawn at 2.5 times its CSS pixels
+//   // Where a lat/lng falls, in image pixels, on a part's map: a Web Mercator map of the part's
+//   // whole box at MAP_PIXEL_RATIO, `view.center` at the box's centre.
+//   function mapPoint(view: { center: LatLng; zoom: number }, box: ShareBox, at: LatLng): { x: number; y: number }
+//   route.parts[i].map?: { center: LatLng; zoom: number }   // set for every part on the map
+//   ShareText role "credit": the map's credit, small, at the image's bottom left
 //
 // New surface, exported from src/domain/index.ts (ShareTrip with `groups` and `covers`, and
 // shareGroupCover, as in share-groups.test.ts):
@@ -477,41 +494,41 @@ describe("a trip route's header", () => {
   const summary = (m: ShareImageModel) => ofRole(m, "summary")[0] ?? "";
 
   it("is the trip's title, then the dates, the cities and the logs ticked", () => {
-    const m = shareImageModel(t, all(t), "route", options({ place: "exact" }), known);
+    const m = shareImageModel(t, all(t), "route", options({ place: "exact" }), known, { kind: "drawn" });
     expect(ofRole(m, "title")).toEqual(["China"]);
     expect(summary(m)).toMatch(/^[^·]*5[^·]*9 Dec · Beijing · Shanghai · 4 stops$/);
   });
 
   it("counts a log with no point among the stops", () => {
-    const m = shareImageModel(t, pickIn(t, 1, 2, 3), "route", options({ place: "exact" }), known);
+    const m = shareImageModel(t, pickIn(t, 1, 2, 3), "route", options({ place: "exact" }), known, { kind: "drawn" });
     expect(summary(m)).toMatch(/ · Beijing · 3 stops$/);
   });
 
   it("counts the logs ticked, not the points left after merging", () => {
     const line = lineTrip(20, { 3: 1, 7: 2, 11: 3, 15: 4 });
-    const m = shareImageModel(line, all(line), "route", options({ place: "exact" }), none);
+    const m = shareImageModel(line, all(line), "route", options({ place: "exact" }), none, { kind: "drawn" });
     expect(m.route?.tiles).toHaveLength(16);
     expect(summary(m)).toMatch(/ · 20 stops$/);
   });
 
   it("leaves the cities out when none is known", () => {
-    const m = shareImageModel(t, all(t), "route", options({ place: "exact" }), none);
+    const m = shareImageModel(t, all(t), "route", options({ place: "exact" }), none, { kind: "drawn" });
     expect(summary(m)).toMatch(/^[^·]*Dec · 4 stops$/);
   });
 
   it("leaves the cities out when the place is hidden", () => {
-    const m = shareImageModel(t, all(t), "route", options({ place: "hidden" }), known);
+    const m = shareImageModel(t, all(t), "route", options({ place: "hidden" }), known, { kind: "drawn" });
     expect(summary(m)).not.toMatch(/Beijing|Shanghai/);
     expect(summary(m)).toMatch(/ · 4 stops$/);
   });
 
   it("dates one day as that day", () => {
-    const m = shareImageModel(t, pickIn(t, 1, 2), "route", options({ place: "exact" }), known);
+    const m = shareImageModel(t, pickIn(t, 1, 2), "route", options({ place: "exact" }), known, { kind: "drawn" });
     expect(summary(m)).toMatch(/^[^·]*5 Dec · Beijing · 2 stops$/);
   });
 
   it("has no title when the title is off", () => {
-    const m = shareImageModel(t, all(t), "route", options({ title: false }), known);
+    const m = shareImageModel(t, all(t), "route", options({ title: false }), known, { kind: "drawn" });
     expect(ofRole(m, "title")).toEqual([]);
     expect(summary(m)).toMatch(/4 stops$/);
   });
@@ -520,20 +537,20 @@ describe("a trip route's header", () => {
 describe("a trip route's tiles on the image", () => {
   it("are labelled by the points' labels, merged ones too", () => {
     const t = lineTrip(17, { 5: 1 });
-    const m = shareImageModel(t, all(t), "route", options({ place: "exact" }), none);
+    const m = shareImageModel(t, all(t), "route", options({ place: "exact" }), none, { kind: "drawn" });
     expect(m.route?.tiles.map((x) => x.label)).toEqual(routePoints(t, all(t), "exact", none, 16).map((p) => p.label));
     expect(ofRole(m, "tile-label")).toContain("Temple 5 +1");
   });
 
   it("are numbered 1..n, at most 12 at 1:1", () => {
     const t = lineTrip(20);
-    const m = shareImageModel(t, all(t), "route", options({ aspect: "1:1" }), none);
+    const m = shareImageModel(t, all(t), "route", options({ aspect: "1:1" }), none, { kind: "drawn" });
     expect(m.route?.tiles.map((x) => x.number)).toEqual(Array.from({ length: 12 }, (_, i) => i + 1));
   });
 
   it("carry their photos among the image's photos", () => {
     const t = lineTrip(5);
-    const m = shareImageModel(t, all(t), "route", options(), none);
+    const m = shareImageModel(t, all(t), "route", options(), none, { kind: "drawn" });
     const photos = new Set(m.photos.map((p) => p.id));
     for (const tile of m.route?.tiles ?? []) if (tile.photo) expect(photos.has(tile.photo)).toBe(true);
     expect(m.route?.tiles.every((x) => x.photo !== undefined)).toBe(true);
@@ -541,7 +558,7 @@ describe("a trip route's tiles on the image", () => {
 
   it("give a log with no point a tile, and no dot or leader line", () => {
     const t = build([{ lat: 39.91, lng: 116.39 }, { toFind: "Ramen stall" }, { lat: 39.92, lng: 116.39 }]);
-    const route = shareImageModel(t, all(t), "route", options({ place: "exact" }), none).route;
+    const route = shareImageModel(t, all(t), "route", options({ place: "exact" }), none, { kind: "drawn" }).route;
     expect(route?.tiles.map((x) => x.number)).toEqual([1, 2, 3]);
     expect(route?.dots.map((d) => d.number)).toEqual([1, 3]);
     expect(route?.leaders.map((l) => l.number)).toEqual([1, 3]);
@@ -549,8 +566,8 @@ describe("a trip route's tiles on the image", () => {
 
   it("are drawn on no postcard or collage", () => {
     const t = lineTrip(5);
-    expect(shareImageModel(t, all(t), "postcard", options(), none).route).toBeUndefined();
-    expect(shareImageModel(t, all(t), "collage", options(), none).route).toBeUndefined();
+    expect(shareImageModel(t, all(t), "postcard", options(), none, { kind: "drawn" }).route).toBeUndefined();
+    expect(shareImageModel(t, all(t), "collage", options(), none, { kind: "drawn" }).route).toBeUndefined();
   });
 });
 
@@ -558,7 +575,7 @@ describe("a trip route's tiles on the image", () => {
 describe("a trip route's decoration", () => {
   it("is on, and labelled by no text", () => {
     const t = lineTrip(6);
-    const m = shareImageModel(t, all(t), "route", options({ place: "exact" }), none);
+    const m = shareImageModel(t, all(t), "route", options({ place: "exact" }), none, { kind: "drawn" });
     expect(m.route?.decoration).toBe(true);
     expect(new Set(m.texts.map((x) => x.role))).toEqual(new Set(["title", "summary", "tile-label", "mark"]));
     expect(ofRole(m, "tile-label")).toEqual(m.route?.tiles.flatMap((x) => (x.label ? [x.label] : [])));
@@ -567,7 +584,7 @@ describe("a trip route's decoration", () => {
   it("leaves the image the same for the same choices", () => {
     const t = lineTrip(6);
     for (const aspect of ["1:1", "4:5", "9:16"] as const) {
-      expect(shareImageModel(t, all(t), "route", options({ aspect }), none)).toEqual(shareImageModel(t, all(t), "route", options({ aspect }), none));
+      expect(shareImageModel(t, all(t), "route", options({ aspect }), none, { kind: "drawn" })).toEqual(shareImageModel(t, all(t), "route", options({ aspect }), none, { kind: "drawn" }));
     }
   });
 });
@@ -620,17 +637,17 @@ describe("a trip route over places far apart", () => {
   it("draws one part for places within 150 km of each other, through a chain of them", () => {
     // Each about 100 km from the next, 200 km from end to end.
     const t = build([{ lat: 39.9, lng: 116.4 }, { lat: 40.8, lng: 116.4 }, { lat: 41.7, lng: 116.4 }]);
-    expect(shareImageModel(t, all(t), "route", options(), none).route?.parts).toHaveLength(1);
+    expect(shareImageModel(t, all(t), "route", options(), none, { kind: "drawn" }).route?.parts).toHaveLength(1);
   });
 
   it("draws a part for each cluster more than 150 km from the others", () => {
     const t = build([{ lat: 39.9, lng: 116.4 }, { lat: 41.3, lng: 116.4 }]);
-    expect(shareImageModel(t, all(t), "route", options(), none).route?.parts).toHaveLength(2);
+    expect(shareImageModel(t, all(t), "route", options(), none, { kind: "drawn" }).route?.parts).toHaveLength(2);
   });
 
   it.each(["4:5", "9:16"] as const)("stacks the parts top to bottom at %s", (aspect) => {
     const t = build([beijing(0), beijing(0.01), shanghai(0), shanghai(0.01)]);
-    const parts = shareImageModel(t, all(t), "route", options({ aspect }), none).route?.parts ?? [];
+    const parts = shareImageModel(t, all(t), "route", options({ aspect }), none, { kind: "drawn" }).route?.parts ?? [];
     expect(parts).toHaveLength(2);
     const [a, b] = parts.map((p) => p.box);
     expect((a?.y ?? 0) + (a?.height ?? 0)).toBeLessThanOrEqual((b?.y ?? 0) + tol);
@@ -638,7 +655,7 @@ describe("a trip route over places far apart", () => {
 
   it("sets the parts side by side at 1:1", () => {
     const t = build([beijing(0), beijing(0.01), shanghai(0), shanghai(0.01)]);
-    const [a, b] = (shareImageModel(t, all(t), "route", options({ aspect: "1:1" }), none).route?.parts ?? []).map((p) => p.box);
+    const [a, b] = (shareImageModel(t, all(t), "route", options({ aspect: "1:1" }), none, { kind: "drawn" }).route?.parts ?? []).map((p) => p.box);
     expect((a?.x ?? 0) + (a?.width ?? 0)).toBeLessThanOrEqual((b?.x ?? 0) + tol);
   });
 
@@ -646,7 +663,7 @@ describe("a trip route over places far apart", () => {
     // Beijing, Beijing, Shanghai, Shanghai, then Beijing again.
     const t = build([beijing(0), beijing(0.01), shanghai(0), shanghai(0.01), beijing(0.02)]);
     for (const aspect of ["1:1", "4:5", "9:16"] as const) {
-      const route = shareImageModel(t, all(t), "route", options({ aspect }), none).route;
+      const route = shareImageModel(t, all(t), "route", options({ aspect }), none, { kind: "drawn" }).route;
       expect(route?.dots.map((d) => [d.number, d.part])).toEqual([[1, 0], [2, 0], [3, 1], [4, 1], [5, 0]]);
       for (const tile of route?.tiles ?? []) {
         expect(tile.part).toBe(route?.dots.find((d) => d.number === tile.number)?.part);
@@ -665,7 +682,7 @@ describe("a trip route over places far apart", () => {
     // Beijing 1, 2, Shanghai 3, 4, Beijing 5.
     const t = build([beijing(0), beijing(0.01), shanghai(0), shanghai(0.01), beijing(0.02)]);
     for (const aspect of ["1:1", "4:5", "9:16"] as const) {
-      const route = shareImageModel(t, all(t), "route", options({ aspect }), none).route;
+      const route = shareImageModel(t, all(t), "route", options({ aspect }), none, { kind: "drawn" }).route;
       const at = (n: number) => {
         const d = route?.dots.find((x) => x.number === n);
         return { x: d?.x, y: d?.y };
@@ -681,21 +698,21 @@ describe("a trip route over places far apart", () => {
 
   it("puts a log with no point in the part of the pointed log before it, else the first part", () => {
     const t = build([{ toFind: "Early" }, beijing(0), shanghai(0), { toFind: "Late" }, beijing(0.01)]);
-    const route = shareImageModel(t, all(t), "route", options(), none).route;
+    const route = shareImageModel(t, all(t), "route", options(), none, { kind: "drawn" }).route;
     expect(route?.tiles.map((x) => x.part)).toEqual([0, 0, 1, 1, 0]);
   });
 
   it("gives every part at least one tile column of its own, a lone far point too", () => {
     const t = build([...Array.from({ length: 12 }, (_, i) => beijing(i * 0.01)), shanghai(0)]);
     for (const aspect of ["1:1", "4:5", "9:16"] as const) {
-      const route = shareImageModel(t, all(t), "route", options({ aspect }), none).route;
+      const route = shareImageModel(t, all(t), "route", options({ aspect }), none, { kind: "drawn" }).route;
       expect(route?.tiles.filter((x) => x.part === 1)).toHaveLength(1);
     }
   });
 
   it("draws no connector for one part", () => {
     const t = lineTrip(5);
-    expect(shareImageModel(t, all(t), "route", options(), none).route?.connectors).toEqual([]);
+    expect(shareImageModel(t, all(t), "route", options(), none, { kind: "drawn" }).route?.connectors).toEqual([]);
   });
 });
 
@@ -795,7 +812,7 @@ describe("a trip route's drawing, for every route", () => {
       fc.assert(
         fc.property(routeCase(clusters), ({ trip: t, aspect, place }) => {
           const s = selectAllToShare(t);
-          const m = shareImageModel(t, s, "route", options({ aspect, place }), none);
+          const m = shareImageModel(t, s, "route", options({ aspect, place }), none, { kind: "drawn" });
           const points = routePoints(t, s, place, none, routeCap(aspect));
           expect(m.route?.tiles.map((x) => x.number)).toEqual(points.map((p) => p.number));
           checkGeometry(m, new Set(points.filter((p) => p.point).map((p) => p.number)));
@@ -808,7 +825,7 @@ describe("a trip route's drawing, for every route", () => {
   it("never draws more numbered tiles than the cap", () => {
     fc.assert(
       fc.property(routeCase(3), ({ trip: t, aspect, place }) => {
-        expect(shareImageModel(t, selectAllToShare(t), "route", options({ aspect, place }), none).route?.tiles.length).toBeLessThanOrEqual(routeCap(aspect));
+        expect(shareImageModel(t, selectAllToShare(t), "route", options({ aspect, place }), none, { kind: "drawn" }).route?.tiles.length).toBeLessThanOrEqual(routeCap(aspect));
       }),
       { numRuns: 60 },
     );
@@ -830,7 +847,7 @@ describe("a trip route's drawing, for every route", () => {
       for (const aspect of ["1:1", "4:5", "9:16"] as const) {
         const s = selectAllToShare(t);
         const points = routePoints(t, s, "exact", none, routeCap(aspect));
-        checkGeometry(shareImageModel(t, s, "route", options({ aspect, place: "exact" }), none), new Set(points.map((p) => p.number)));
+        checkGeometry(shareImageModel(t, s, "route", options({ aspect, place: "exact" }), none, { kind: "drawn" }), new Set(points.map((p) => p.number)));
       }
     }
   });
@@ -866,7 +883,7 @@ function intersect(a: XY, b: XY, c: XY, d: XY): boolean {
 describe("a readable trip route, for every route", () => {
   const drawn = fc.integer({ min: 1, max: 3 }).chain(routeCase).map(({ trip: t, aspect, place }) => {
     const s = selectAllToShare(t);
-    const route = shareImageModel(t, s, "route", options({ aspect, place }), none).route;
+    const route = shareImageModel(t, s, "route", options({ aspect, place }), none, { kind: "drawn" }).route;
     return { route, points: routePoints(t, s, place, none, routeCap(aspect)) };
   });
 
@@ -890,7 +907,7 @@ describe("a readable trip route, for every route", () => {
     const bj = { lat: 39.9, lng: 116.4 };
     const none2 = { toFind: "Stall" };
     const t = build([bj, bj, { lat: 31.23, lng: 121.47 }, none2, none2, { lat: 39.9, lng: 116.41547098010685 }, { lat: 34.26, lng: 108.94 }, none2]);
-    const route = shareImageModel(t, all(t), "route", options({ aspect: "1:1" }), new Map()).route;
+    const route = shareImageModel(t, all(t), "route", options({ aspect: "1:1" }), new Map(), { kind: "drawn" }).route;
     expect(route ? filled(route, 0) : 0).toBeGreaterThanOrEqual(0.6);
   });
 
@@ -899,7 +916,7 @@ describe("a readable trip route, for every route", () => {
     const near = Array.from({ length: 11 }, (_, i) => ({ lat: 39.9 + ((i * 7) % 11) * 0.001, lng: 116.39 + ((i * 3) % 11) * 0.001 }));
     const t = build([...near, { lat: 40.43, lng: 116.57 }]);
     for (const aspect of ["1:1", "4:5", "9:16"] as const) {
-      const route = shareImageModel(t, all(t), "route", options({ aspect }), none).route;
+      const route = shareImageModel(t, all(t), "route", options({ aspect }), none, { kind: "drawn" }).route;
       const dots = route?.dots.filter((d) => d.number <= 11) ?? [];
       const area = route ? between(route, 0) : { width: 1, height: 1 };
       expect(Math.max(extent(dots.map((d) => d.x)) / area.width, extent(dots.map((d) => d.y)) / area.height), aspect).toBeGreaterThanOrEqual(0.5);
@@ -954,7 +971,7 @@ describe("a trip route with many places far apart", () => {
     fc.assert(
       fc.property(fc.integer({ min: 4, max: 8 }).chain(routeCase), ({ trip: t, aspect, place }) => {
         const s = selectAllToShare(t);
-        const m = shareImageModel(t, s, "route", options({ aspect, place }), none);
+        const m = shareImageModel(t, s, "route", options({ aspect, place }), none, { kind: "drawn" });
         checkGeometry(m, new Set(routePoints(t, s, place, none, routeCap(aspect)).filter((p) => p.point).map((p) => p.number)));
         floor(m);
       }),
@@ -966,7 +983,7 @@ describe("a trip route with many places far apart", () => {
     for (let n = 4; n <= 16; n++) {
       const t = build(Array.from({ length: n }, (_, i) => ({ lat: -40 + i * 5, lng: 10, name: `City ${String(i + 1)}` })));
       for (const aspect of ["1:1", "4:5", "9:16"] as const) {
-        const m = shareImageModel(t, all(t), "route", options({ aspect }), none);
+        const m = shareImageModel(t, all(t), "route", options({ aspect }), none, { kind: "drawn" });
         const drawn = Math.min(n, routeCap(aspect));
         // Merging moves no point, so each one left is still far from the others.
         expect(m.route?.parts).toHaveLength(drawn);
@@ -984,7 +1001,7 @@ describe("a trip route whose parts differ much in size", () => {
     build(sizes.flatMap((n, i) => [{ lat: -40 + i * 5, lng: 10 }, ...Array.from({ length: n - 1 }, () => ({ toFind: "Stall" }))]));
   const check = (sizes: readonly number[], aspect: ShareOptions["aspect"]) => {
     const t = partsOf(sizes);
-    const m = shareImageModel(t, all(t), "route", options({ aspect }), none);
+    const m = shareImageModel(t, all(t), "route", options({ aspect }), none, { kind: "drawn" });
     checkGeometry(m, new Set(routePoints(t, all(t), "city", none, routeCap(aspect)).filter((p) => p.point).map((p) => p.number)));
     for (const x of m.route?.tiles ?? []) expect(Math.min(x.box.width, x.box.height) / m.width, `tile ${String(x.number)} of ${sizes.join(",")} at ${aspect}`).toBeGreaterThanOrEqual(0.08);
   };
@@ -1016,7 +1033,7 @@ describe("which side and which way round", () => {
   it("stands a tile on its dot's side while that column has room", () => {
     fc.assert(
       fc.property(fc.integer({ min: 1, max: 3 }).chain(routeCase), ({ trip: t, aspect, place }) => {
-        const route = shareImageModel(t, selectAllToShare(t), "route", options({ aspect, place }), none).route;
+        const route = shareImageModel(t, selectAllToShare(t), "route", options({ aspect, place }), none, { kind: "drawn" }).route;
         route?.parts.forEach(({ box }, part) => {
           const tiles = route.tiles.filter((x) => x.part === part);
           const centre = box.x + box.width / 2;
@@ -1044,7 +1061,7 @@ describe("which side and which way round", () => {
       fc.property(fc.shuffledSubarray(steps, { minLength: 8 }), fc.constantFrom("1:1" as const, "4:5" as const, "9:16" as const), (order, aspect) => {
         const places = order.map((east, north) => ({ lat: 39.6 + north * 0.05, lng: 116.2 + east * 0.05 }));
         const t = build(places);
-        const dots = shareImageModel(t, all(t), "route", options({ aspect }), none).route?.dots ?? [];
+        const dots = shareImageModel(t, all(t), "route", options({ aspect }), none, { kind: "drawn" }).route?.dots ?? [];
         const numbersBy = (value: (i: number) => number) => places.map((_, i) => i).sort((a, b) => value(a) - value(b)).map((i) => i + 1);
         const dotsBy = (value: (d: XY) => number) => [...dots].sort((a, b) => value(a) - value(b)).map((d) => d.number);
         expect(dotsBy((d) => d.x)).toEqual(numbersBy((i) => places[i]?.lng ?? 0));
@@ -1126,6 +1143,373 @@ describe("a header over two months", () => {
     const day = 24 * 60;
     // The logs count from 5 Dec: 38 days before is 28 Oct, 33 days before 2 Nov.
     const t = build([{ lat: 39.91, lng: 116.39, at: -38 * day }, { lat: 39.92, lng: 116.39, at: -33 * day }]);
-    expect(ofRole(shareImageModel(t, all(t), "route", options(), none), "summary")).toEqual(["28 Oct – 2 Nov · 2 stops"]);
+    expect(ofRole(shareImageModel(t, all(t), "route", options(), none, { kind: "drawn" }), "summary")).toEqual(["28 Oct – 2 Nov · 2 stops"]);
+  });
+});
+
+// ---- A real map behind the route (sharing.md, "Trip route"; the route-map plan, revisions 1 and 2).
+
+const credit = "OpenFreeMap © OpenMapTiles Data from OpenStreetMap";
+const onMap: ShareBackground = { kind: "map", credit };
+const drawnBackground: ShareBackground = { kind: "drawn" };
+const onMapModel = (t: ShareTrip, extra: Partial<ShareOptions> = {}) => shareImageModel(t, all(t), "route", options({ place: "exact", ...extra }), none, onMap);
+const aspects = ["1:1", "4:5", "9:16"] as const;
+
+/** Web Mercator, as the map draws it: a whole world is 512 CSS px wide at zoom 0, drawn at MAP_PIXEL_RATIO. */
+const worldX = (lng: number) => (lng + 180) / 360;
+const worldY = (lat: number) => {
+  const r = (lat * Math.PI) / 180;
+  return (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2;
+};
+const turn = (zoom: number) => 512 * 2.5 * 2 ** zoom;
+
+/** Each dot with the place it stands for. */
+function dotsWithPlaces(t: ShareTrip, route: Route, extra: Partial<ShareOptions> = {}) {
+  const o = options({ place: "exact", ...extra });
+  const points = routePoints(t, all(t), o.place, none, routeCap(o.aspect));
+  return route.dots.map((d) => {
+    const at = points.find((p) => p.number === d.number)?.point;
+    if (!at) throw new Error(`dot ${String(d.number)} has no place`);
+    return { dot: d, at };
+  });
+}
+
+/** Where a dot's place lies on its part's map. */
+function onItsMap(route: Route, part: number, at: { lat: number; lng: number }): XY {
+  const p = route.parts[part];
+  if (!p?.map) throw new Error(`part ${String(part)} has no map`);
+  return mapPoint(p.map, p.box, at);
+}
+
+/** Every dot's centre at least a dot's width inside the space between its part's tile columns. */
+function expectMargin(route: Route): void {
+  for (const d of route.dots) {
+    const area = between(route, d.part);
+    const inside = Math.min(d.x - area.x, area.x + area.width - d.x, d.y - area.y, area.y + area.height - d.y);
+    expect(inside, `dot ${String(d.number)} a dot's width inside the space between the columns`).toBeGreaterThanOrEqual(2 * d.radius - tol);
+  }
+}
+
+/** Six stops a few km apart in Beijing. */
+const beijingStops = [
+  { lat: 39.9163, lng: 116.3972, name: "Palace" },
+  { lat: 39.9055, lng: 116.3976, name: "Square" },
+  { lat: 39.9255, lng: 116.3966, name: "Jingshan" },
+  { lat: 39.947, lng: 116.417, name: "Lama Temple" },
+  { lat: 39.8822, lng: 116.4066, name: "Temple of Heaven" },
+  { lat: 39.94, lng: 116.383, name: "Houhai" },
+];
+
+describe("where a place lies on a part's map", () => {
+  const box = { x: 32, y: 300, width: 1016, height: 700 };
+
+  it("is drawn at 2.5 times the map's pixels", () => {
+    expect(MAP_PIXEL_RATIO).toBe(2.5);
+  });
+
+  it("puts the map's centre at the middle of the part", () => {
+    const at = mapPoint({ center: { lat: 39.9, lng: 116.4 }, zoom: 13 }, box, { lat: 39.9, lng: 116.4 });
+    expect(at.x).toBeCloseTo(box.x + box.width / 2, 6);
+    expect(at.y).toBeCloseTo(box.y + box.height / 2, 6);
+  });
+
+  it("is Web Mercator at the map's zoom, north up and east right", () => {
+    fc.assert(
+      fc.property(
+        fc.double({ min: -70, max: 70, noNaN: true }),
+        fc.double({ min: -179, max: 179, noNaN: true }),
+        fc.double({ min: 2, max: 16, noNaN: true }),
+        fc.double({ min: -0.2, max: 0.2, noNaN: true }),
+        fc.double({ min: -0.2, max: 0.2, noNaN: true }),
+        (lat, lng, zoom, dLat, dLng) => {
+          const center = { lat, lng };
+          const at = { lat: lat + dLat, lng: lng + dLng };
+          const got = mapPoint({ center, zoom }, box, at);
+          const scale = turn(zoom);
+          expect(got.x).toBeCloseTo(box.x + box.width / 2 + (worldX(at.lng) - worldX(lng)) * scale, 3);
+          expect(got.y).toBeCloseTo(box.y + box.height / 2 + (worldY(at.lat) - worldY(lat)) * scale, 3);
+        },
+      ),
+    );
+  });
+
+  it("takes the short way across the 180th meridian", () => {
+    const view = { center: { lat: -16.8, lng: 179.99 }, zoom: 10 };
+    const east = mapPoint(view, box, { lat: -16.8, lng: -179.99 });
+    expect(east.x).toBeGreaterThan(box.x + box.width / 2);
+    expect(east.x).toBeCloseTo(box.x + box.width / 2 + (0.02 / 360) * turn(10), 3);
+  });
+});
+
+describe("a trip route on the map", () => {
+  it("draws the map, not the made-up pattern, with a map for every part", () => {
+    const t = build([...beijingStops, { lat: 31.23, lng: 121.47, name: "Bund" }]);
+    const route = onMapModel(t).route;
+    expect(route?.decoration).toBe(false);
+    expect(route?.parts).toHaveLength(2);
+    for (const part of route?.parts ?? []) expect(part.map).toBeDefined();
+  });
+
+  it("stands every dot at its place's true position on its part's map", () => {
+    const t = build(beijingStops);
+    for (const aspect of aspects) {
+      const route = onMapModel(t, { aspect }).route;
+      if (!route) throw new Error("no route");
+      for (const { dot, at } of dotsWithPlaces(t, route, { aspect })) {
+        const spot = onItsMap(route, dot.part, at);
+        expect(Math.hypot(dot.x - spot.x, dot.y - spot.y), `dot ${String(dot.number)} at ${aspect}`).toBeLessThanOrEqual(1);
+      }
+    }
+  });
+
+  it("draws places far enough apart to scale, as on the map", () => {
+    const t = build(beijingStops);
+    for (const aspect of aspects) {
+      const route = onMapModel(t, { aspect }).route;
+      if (!route) throw new Error("no route");
+      const placed = dotsWithPlaces(t, route, { aspect });
+      const ratios = placed.flatMap((a, i) =>
+        placed.slice(i + 1).map((b) => Math.hypot(a.dot.x - b.dot.x, a.dot.y - b.dot.y) / Math.hypot(worldX(a.at.lng) - worldX(b.at.lng), worldY(a.at.lat) - worldY(b.at.lat))),
+      );
+      // One scale for every pair: image pixels per world turn.
+      // Within a pixel or two on the shortest pair.
+      for (const r of ratios) expect(Math.abs(r / (ratios[0] ?? 1) - 1), aspect).toBeLessThan(0.05);
+      expect(Math.abs((ratios[0] ?? 0) / turn(route.parts[0]?.map?.zoom ?? 0) - 1), aspect).toBeLessThan(0.05);
+    }
+  });
+
+  it("fits the map to the dots, every one a dot's width inside the space between the tile columns", () => {
+    const t = build(beijingStops);
+    for (const aspect of aspects) {
+      const route = onMapModel(t, { aspect }).route;
+      if (!route) throw new Error("no route");
+      expectMargin(route);
+      // Fitted: the dots reach across most of the room left inside that margin, one way or the other.
+      const area = between(route, 0);
+      const margin = 2 * (route.dots[0]?.radius ?? 0);
+      const reach = Math.max(extent(route.dots.map((d) => d.x)) / (area.width - 2 * margin), extent(route.dots.map((d) => d.y)) / (area.height - 2 * margin));
+      expect(reach, aspect).toBeGreaterThanOrEqual(0.85);
+      expect(route.parts[0]?.map?.zoom, aspect).toBeLessThan(16);
+    }
+  });
+
+  it("sets two logs at one place side by side, 4 px clear, one of them at the place", () => {
+    const hall = { lat: 39.9163, lng: 116.3972, name: "Hall" };
+    const t = build([hall, hall]);
+    for (const aspect of aspects) {
+      const route = onMapModel(t, { aspect }).route;
+      if (!route) throw new Error("no route");
+      const [a, b] = route.dots;
+      if (!a || !b) throw new Error("two dots expected");
+      expect(Math.hypot(a.x - b.x, a.y - b.y), aspect).toBeGreaterThanOrEqual(a.radius + b.radius + 4 - tol);
+      expect(Math.hypot(a.x - b.x, a.y - b.y), aspect).toBeLessThanOrEqual(a.radius + b.radius + 4 + 4);
+      const spot = onItsMap(route, 0, hall);
+      expect(Math.min(...route.dots.map((d) => Math.hypot(d.x - spot.x, d.y - spot.y))), aspect).toBeLessThanOrEqual(1);
+      expectMargin(route);
+    }
+  });
+
+  it("moves crowded dots only as far as overlapping needs, with no cap, and keeps them inside the margin", () => {
+    // Eight logs within a couple of metres: at most six fit round the first, so one must go further.
+    const t = build(Array.from({ length: 8 }, (_, i) => ({ lat: 39.9163 + i * 0.000002, lng: 116.3972 + (i % 3) * 0.000002, name: `Hall ${String(i + 1)}` })));
+    for (const aspect of aspects) {
+      const route = onMapModel(t, { aspect }).route;
+      if (!route) throw new Error("no route");
+      for (let i = 0; i < route.dots.length; i++) {
+        for (let j = i + 1; j < route.dots.length; j++) {
+          const [a, b] = [route.dots[i], route.dots[j]];
+          if (a && b) expect(Math.hypot(a.x - b.x, a.y - b.y), `dots ${String(a.number)} and ${String(b.number)} at ${aspect}`).toBeGreaterThanOrEqual(a.radius + b.radius + 4 - tol);
+        }
+      }
+      const moved = dotsWithPlaces(t, route, { aspect }).map(({ dot, at }) => {
+        const spot = onItsMap(route, dot.part, at);
+        return Math.hypot(dot.x - spot.x, dot.y - spot.y);
+      });
+      expect(Math.max(...moved), aspect).toBeGreaterThan(2 * (route.dots[0]?.radius ?? 0));
+      expect(Math.min(...moved), aspect).toBeLessThanOrEqual(1);
+      expectMargin(route);
+    }
+  });
+
+  it("shows a part with one place no closer than zoom 16, the dot in the middle", () => {
+    // Beijing's stops, then one in Shanghai: a part of its own with one place.
+    const t = build([...beijingStops, { lat: 31.2397, lng: 121.4998, name: "Bund" }]);
+    for (const aspect of aspects) {
+      const route = onMapModel(t, { aspect }).route;
+      if (!route) throw new Error("no route");
+      expect(route.parts[1]?.map?.zoom, aspect).toBeCloseTo(16, 6);
+      const dot = route.dots.find((d) => d.part === 1);
+      const area = between(route, 1);
+      expect(dot?.x, aspect).toBeCloseTo(area.x + area.width / 2, 0);
+      expect(dot?.y, aspect).toBeCloseTo(area.y + area.height / 2, 0);
+      const spot = onItsMap(route, 1, { lat: 31.2397, lng: 121.4998 });
+      expect(Math.hypot((dot?.x ?? 0) - spot.x, (dot?.y ?? 0) - spot.y), aspect).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it("gives places more than 150 km apart a map each, every dot on its own part's map", () => {
+    // Spread north to south: side by side at 1:1 a part is too narrow for stops a few km apart east
+    // to west, whose dots would overlap and so, as sharing.md has it, not stay at their places.
+    const shanghai = [
+      { lat: 31.2993, lng: 121.5146, name: "Wujiaochang" },
+      { lat: 31.2397, lng: 121.4998, name: "Bund" },
+      { lat: 31.1686, lng: 121.4737, name: "Longhua" },
+    ];
+    const t = build([...beijingStops.slice(0, 3), ...shanghai]);
+    for (const aspect of aspects) {
+      const route = onMapModel(t, { aspect }).route;
+      if (!route) throw new Error("no route");
+      expect(route.parts, aspect).toHaveLength(2);
+      expect(route.parts[0]?.map?.center.lat, aspect).toBeCloseTo(39.9, 0);
+      expect(route.parts[1]?.map?.center.lat, aspect).toBeCloseTo(31.2, 0);
+      for (const { dot, at } of dotsWithPlaces(t, route, { aspect })) {
+        const spot = onItsMap(route, dot.part, at);
+        expect(Math.hypot(dot.x - spot.x, dot.y - spot.y), `dot ${String(dot.number)} at ${aspect}`).toBeLessThanOrEqual(1);
+      }
+      expectMargin(route);
+    }
+  });
+
+  it("draws places either side of the 180th meridian as neighbours", () => {
+    // Taveuni, Fiji, and the sea just east of it: a few km apart, either side of 180°.
+    const t = build([
+      { lat: -16.8, lng: 179.96, name: "West" },
+      { lat: -16.75, lng: -179.97, name: "East" },
+      { lat: -16.85, lng: 179.9, name: "Further west" },
+    ]);
+    for (const aspect of aspects) {
+      const route = onMapModel(t, { aspect }).route;
+      if (!route) throw new Error("no route");
+      expect(route.parts, aspect).toHaveLength(1);
+      const center = route.parts[0]?.map?.center.lng ?? NaN;
+      expect(center >= -180 && center < 180, `centre ${String(center)} at ${aspect}`).toBe(true);
+      for (const { dot, at } of dotsWithPlaces(t, route, { aspect })) {
+        const spot = onItsMap(route, dot.part, at);
+        expect(Math.hypot(dot.x - spot.x, dot.y - spot.y), `dot ${String(dot.number)} at ${aspect}`).toBeLessThanOrEqual(1);
+      }
+      const [west, east] = [route.dots.find((d) => d.number === 1), route.dots.find((d) => d.number === 2)];
+      expect((east?.x ?? 0) > (west?.x ?? 0), aspect).toBe(true);
+      expect(route.parts[0]?.map?.zoom ?? 0, aspect).toBeGreaterThan(8);
+    }
+  });
+
+  it("is the same image for the same choices", () => {
+    const t = build(beijingStops);
+    expect(onMapModel(t)).toEqual(onMapModel(t));
+  });
+});
+
+describe("the map's credit", () => {
+  const t = build(beijingStops);
+  const creditOf = (m: ShareImageModel) => m.texts.filter((x) => x.role === "credit");
+
+  it.each([true, false])("is written at the image's bottom left, under the route, with the mark %s", (mark) => {
+    for (const aspect of aspects) {
+      const m = onMapModel(t, { aspect, mark });
+      const [c, ...more] = creditOf(m);
+      expect(more, aspect).toEqual([]);
+      expect(c?.text, aspect).toBe(credit);
+      if (!c) continue;
+      const title = m.texts.find((x) => x.role === "title");
+      expect(c.box.x, aspect).toBeCloseTo(title?.box.x ?? -1, 6);
+      expect(c.align ?? "left", aspect).toBe("left");
+      expect(c.box.y + c.box.height, aspect).toBeLessThanOrEqual(m.height);
+      expect(c.box.y + c.box.height, aspect).toBeGreaterThan(m.height * 0.9);
+      for (const part of m.route?.parts ?? []) expect(c.box.y, aspect).toBeGreaterThanOrEqual(part.box.y + part.box.height);
+      for (const tile of m.route?.tiles ?? []) expect(overlaps(c.box, tile.box), aspect).toBe(false);
+      const markText = m.texts.find((x) => x.role === "mark");
+      if (mark) {
+        expect(markText, aspect).toBeDefined();
+        if (markText) {
+          expect(overlaps(c.box, markText.box), aspect).toBe(false);
+          // In the one footer row.
+          expect(c.box.y < markText.box.y + markText.box.height && markText.box.y < c.box.y + c.box.height, aspect).toBe(true);
+        }
+      } else {
+        expect(markText, aspect).toBeUndefined();
+      }
+    }
+  });
+
+  it("is not there on the drawn background", () => {
+    for (const mark of [true, false]) {
+      const m = shareImageModel(t, all(t), "route", options({ place: "exact", mark }), none, drawnBackground);
+      expect(creditOf(m)).toEqual([]);
+      expect(m.route?.decoration).toBe(true);
+      for (const part of m.route?.parts ?? []) expect(part.map).toBeUndefined();
+    }
+  });
+});
+
+// Revision 1, item 1: with the place hidden, the drawn background, no map and no credit
+// (open-questions.md, "A map with hidden places").
+describe("a trip route with the place hidden", () => {
+  it("is drawn on the drawn background, with no map and no credit, even when the map is offered", () => {
+    const t = build([...beijingStops, { lat: 31.2397, lng: 121.4998, name: "Bund" }]);
+    for (const aspect of aspects) {
+      const m = onMapModel(t, { aspect, place: "hidden" });
+      expect(m.route?.decoration, aspect).toBe(true);
+      expect(m.texts.filter((x) => x.role === "credit"), aspect).toEqual([]);
+      for (const part of m.route?.parts ?? []) expect(part.map, aspect).toBeUndefined();
+      expect(m, aspect).toEqual(shareImageModel(t, all(t), "route", options({ aspect, place: "hidden" }), none, drawnBackground));
+    }
+  });
+});
+
+describe("a postcard or a collage with the map offered", () => {
+  it("is the same as without it", () => {
+    const t = build(beijingStops);
+    for (const layout of ["postcard", "collage"] as const) {
+      for (const aspect of aspects) {
+        expect(shareImageModel(t, all(t), layout, options({ aspect }), none, onMap), `${layout} at ${aspect}`).toEqual(shareImageModel(t, all(t), layout, options({ aspect }), none, drawnBackground));
+      }
+    }
+  });
+});
+
+describe("a trip route on the map, for every route", () => {
+  it("stands dots on their map or only as far off as overlapping needs, keeps the margin, and its tiles and lines as on the drawn background", () => {
+    fc.assert(
+      fc.property(fc.integer({ min: 1, max: 3 }).chain(routeCase), ({ trip: t, aspect, place }) => {
+        const s = selectAllToShare(t);
+        const m = shareImageModel(t, s, "route", options({ aspect, place }), none, onMap);
+        const points = routePoints(t, s, place, none, routeCap(aspect));
+        checkGeometry(m, new Set(points.filter((p) => p.point).map((p) => p.number)));
+        const route = m.route;
+        if (!route) throw new Error("no route");
+        if (place === "hidden") {
+          expect(route.decoration).toBe(true);
+          expect(route.parts.every((p) => p.map === undefined)).toBe(true);
+          return;
+        }
+        expect(route.decoration).toBe(false);
+        expect(m.texts.filter((x) => x.role === "credit").map((x) => x.text)).toEqual([credit]);
+        for (const part of route.parts) {
+          expect(part.map).toBeDefined();
+          expect(part.map?.zoom ?? Infinity).toBeLessThanOrEqual(16 + 1e-9);
+          const lng = part.map?.center.lng ?? NaN;
+          expect(lng >= -180 && lng < 180).toBe(true);
+        }
+        for (let i = 0; i < route.dots.length; i++) {
+          for (let j = i + 1; j < route.dots.length; j++) {
+            const [a, b] = [route.dots[i], route.dots[j]];
+            if (a && b) expect(Math.hypot(a.x - b.x, a.y - b.y), `dots ${String(a.number)} and ${String(b.number)}`).toBeGreaterThanOrEqual(a.radius + b.radius + 4 - tol);
+          }
+        }
+        expectMargin(route);
+        // The first dot placed in a part has nothing to clear, so stands at its place.
+        route.parts.forEach((_, part) => {
+          const here = route.dots.filter((d) => d.part === part);
+          if (here.length === 0) return;
+          const off = here.map((d) => {
+            const at = points.find((p) => p.number === d.number)?.point;
+            const spot = at ? onItsMap(route, part, at) : { x: Infinity, y: Infinity };
+            return Math.hypot(d.x - spot.x, d.y - spot.y);
+          });
+          expect(Math.min(...off), `part ${String(part)}`).toBeLessThanOrEqual(1);
+        });
+      }),
+      { numRuns: 80 },
+    );
   });
 });

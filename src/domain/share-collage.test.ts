@@ -86,7 +86,7 @@ describe("a collage's photos", () => {
 
   it("are the photos the image draws", () => {
     const t = tripOf(12);
-    expect(shareImageModel(t, selectAllToShare(t), "collage", options(), new Map()).photos.map((p) => p.id)).toEqual(collagePhotos(t, selectAllToShare(t)));
+    expect(shareImageModel(t, selectAllToShare(t), "collage", options(), new Map(), { kind: "drawn" }).photos.map((p) => p.id)).toEqual(collagePhotos(t, selectAllToShare(t)));
   });
 });
 
@@ -120,7 +120,7 @@ describe("a collage's tiles", () => {
     it(`cover the whole ${aspect} image with no gap or overlap, for 3 to 9 photos`, () => {
       for (let n = 3; n <= 9; n++) {
         const t = tripOf(n);
-        expectTiled(shareImageModel(t, selectAllToShare(t), "collage", options({ aspect }), new Map()), n);
+        expectTiled(shareImageModel(t, selectAllToShare(t), "collage", options({ aspect }), new Map(), { kind: "drawn" }), n);
       }
     });
   }
@@ -135,7 +135,7 @@ describe("a collage's tiles", () => {
         fc.constantFrom("light" as const, "dark" as const),
         (n, aspect, mark, caption, theme) => {
           const t = tripOf(n);
-          expectTiled(shareImageModel(t, selectAllToShare(t), "collage", options({ aspect, mark, caption, theme }), new Map()), Math.min(n, 9));
+          expectTiled(shareImageModel(t, selectAllToShare(t), "collage", options({ aspect, mark, caption, theme }), new Map(), { kind: "drawn" }), Math.min(n, 9));
         },
       ),
     );
@@ -143,7 +143,7 @@ describe("a collage's tiles", () => {
 
   it("carry the caption and the mark over the photos, inside the image", () => {
     const t = tripOf(5);
-    const m = shareImageModel(t, selectAllToShare(t), "collage", options({ caption: "Autumn in Beijing" }), new Map());
+    const m = shareImageModel(t, selectAllToShare(t), "collage", options({ caption: "Autumn in Beijing" }), new Map(), { kind: "drawn" });
     expect(m.texts.map((x) => x.role)).toEqual(["caption", "mark"]);
     for (const { box } of m.texts) {
       expect(box.x).toBeGreaterThanOrEqual(0);

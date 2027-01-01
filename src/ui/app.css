@@ -579,6 +579,9 @@ button.todo-photos { padding: 0; border: 0; background: none; cursor: pointer; }
 /* On a desktop the notices sit in the bottom-right corner, over the map, clear of the list. */
 @media (min-width: 900px) {
   .error-stack { left: auto; right: 16px; bottom: 16px; width: 420px; }
+  /* The share dialog's buttons are at its bottom right, and an error can arrive while it is open, as
+     when its map cannot load, so the notices keep to the other corner. */
+  body:has(.share-dialog) .error-stack { left: 16px; right: auto; }
 }
 
 /* A new version is waiting (spec/platform.md, "Working offline"), in the notices' place, styled
