@@ -3,6 +3,9 @@
 
 export type Language = "en" | "zh-Hant";
 
+/** What the user chose in "Language": a language, or Automatic, which follows the device's. */
+export type LanguageChoice = "auto" | Language;
+
 /** What <html lang> says, so a screen reader and the device's fonts treat the text as it is. */
 export const htmlLang: Record<Language, string> = { en: "en", "zh-Hant": "zh-Hant-TW" };
 
@@ -31,9 +34,11 @@ export function previewFromAddress(search: string): Language | undefined {
 }
 
 /**
- * The language asked for, else the device's once every screen has its Chinese (`chineseLive`),
- * else English.
+ * The language asked for in the address, else the one the user chose; Automatic follows the device's
+ * once every screen has its Chinese (`chineseLive`), and is English until then.
  */
-export function chosenLanguage({ device, preview, chineseLive }: { device: readonly string[]; preview: Language | undefined; chineseLive: boolean }): Language {
-  return preview ?? (chineseLive ? interfaceLanguage(device) : "en");
+export function chosenLanguage({ device, preview, chosen, chineseLive }: { device: readonly string[]; preview: Language | undefined; chosen: LanguageChoice; chineseLive: boolean }): Language {
+  if (preview !== undefined) return preview;
+  if (chosen !== "auto") return chosen;
+  return chineseLive ? interfaceLanguage(device) : "en";
 }

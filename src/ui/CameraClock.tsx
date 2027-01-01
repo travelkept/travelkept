@@ -4,7 +4,7 @@ import { amountText, beforeAfterLine, clockMoveLine, clockStatus, formatCorrecti
 import { changeWords } from "./camera-rows";
 import { formatDate, formatTime, plural } from "./format";
 import { useWords } from "./language-context";
-import { Menu, MoreIcon, type MenuChoices } from "./Menu";
+import { Menu, MoreIcon, type MenuChoices, type MenuItem } from "./Menu";
 import { Dialog } from "./TripDialogs";
 import { inputsAt, instantOf } from "./wall-clock-inputs";
 
@@ -46,7 +46,7 @@ export function CameraClocksDialog({ cameras: listed, onChoose, onClose }: { cam
  * The trip menu where nothing can be saved (the demo): the list of cameras, for reading, and `more`,
  * what changes nothing in the trip.
  */
-export function ReadOnlyCameraClocks({ cameras: listed, more }: { cameras: readonly CameraSummary[]; more: MenuChoices[] }) {
+export function ReadOnlyCameraClocks({ cameras: listed, more }: { cameras: readonly CameraSummary[]; more: (MenuItem | MenuChoices)[] }) {
   const words = useWords();
   const [open, setOpen] = useState(false);
   return (

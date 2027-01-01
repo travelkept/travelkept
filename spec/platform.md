@@ -53,7 +53,8 @@ of preference: the first of them the app speaks decides.
   follows the device's languages as above. A choice applies at once, without reloading, and is
   kept on this device for every trip, never synced or exported, as the card size is
   ([timeline.md](features/timeline.md), "Card size"); where the device keeps nothing, it is
-  Automatic each time the app opens.
+  Automatic each time the app opens, and a choice that could not be kept still applies until the
+  app is closed, with the error "Couldn't keep the language on this device" and its details.
 
 What follows the interface language: every word the app itself shows (buttons, labels, headings,
 empty states, the words of errors and notices, confirmations, names for assistive technology,
@@ -81,7 +82,8 @@ trip, 紀錄 for a log, 地點 for a place), and its dates follow the examples a
 Until every screen has its Chinese, Automatic gives English even on a device set to Chinese, and
 Chinese is shown only to someone who chooses "繁體中文", or opens the app with "?lang=zh-TW" in its
 address (with "?demo" too, for the demo trip, in development), which is kept for the rest of that
-visit in that tab and wins over the choice ("?lang=en" likewise gives English). Screens whose
+visit in that tab and wins over the choice ("?lang=en" likewise gives English) until a language
+is chosen in the app, which ends it. Screens whose
 Chinese is not written yet show English meanwhile. Once every screen has it, Automatic follows
 the device's language as above.
 

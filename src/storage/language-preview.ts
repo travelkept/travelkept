@@ -22,3 +22,12 @@ export function visitLanguage(asked: Kept | undefined, store?: Pick<Storage, "ge
     return asked;
   }
 }
+
+/** Ends the visit's language, as when the user chooses one (spec/platform.md, "The interface language"). */
+export function endVisitLanguage(store?: Pick<Storage, "removeItem">): void {
+  try {
+    (store ?? sessionStorage).removeItem(KEY);
+  } catch {
+    // Nothing was kept where the tab's storage cannot be used.
+  }
+}

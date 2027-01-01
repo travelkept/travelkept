@@ -7,18 +7,23 @@ import {
   appAuthorize, appSignOut, browserUpdates, canDrawMap, canWorkInBackground, deviceLanguages, deviceStorageTop, deviceZone, howToSignIn, isOnline, keepStorage, noUpdates, onOnline, photoLocations, readyUpdates, saveDownload, watchInstallOffers,
 } from "./platform";
 import { appSignIn, fakeCityLookup, photonCity, photonPacer, fakePlaceSearch, fakePointsOfInterest, fakeRemoteTrips, fakeReverseGeocoder, fakeSignIn, firstThenFallback, googleDrive, googleSignIn, openFreeMap, overpass, photon, photonPointsOfInterest, photonReverse, photoWorkers, plainMap, rankedSearch, zoneAt, type RemoteTrips, type SignIn } from "./providers";
-import { addRemoval, isUploaded, readSyncState, saveSyncState, TripStore, deviceFolder, visitLanguage } from "./storage";
-import { App, chosenLanguage, errorReport, htmlLang, LanguageContext, previewFromAddress, type MapSetup, type ShareSetup, type Start } from "./ui";
+import { addRemoval, isUploaded, readSyncState, saveSyncState, TripStore, deviceFolder, readLanguageChoice, visitLanguage, endVisitLanguage } from "./storage";
+import { App, chosenLanguage, errorReport, htmlLang, LanguageProvider, previewFromAddress, type MapSetup, type ShareSetup, type Start } from "./ui";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("index.html has no #root element");
 const container = root;
 
-// The interface's language, chosen once as the app opens and marked on the page before anything is
-// drawn (spec/platform.md, "The interface language"). The device's languages are not followed until
-// every screen has its Chinese; until then it is only asked for in the address.
-const language = chosenLanguage({ device: deviceLanguages(), preview: visitLanguage(previewFromAddress(location.search)), chineseLive: false });
-document.documentElement.lang = htmlLang[language];
+// The interface's language as the app opens, marked on the page before anything is drawn
+// (spec/platform.md, "The interface language"). The device's languages are not followed until every
+// screen has its Chinese; until then Chinese is only chosen, or asked for in the address.
+const opening = {
+  device: deviceLanguages(),
+  preview: visitLanguage(previewFromAddress(location.search)),
+  chineseLive: false,
+};
+const keptLanguage = readLanguageChoice();
+document.documentElement.lang = htmlLang[chosenLanguage({ ...opening, chosen: keptLanguage })];
 
 // Before anything else, since the browser can offer install as soon as the page loads.
 // In development, "/?served-at=<address>" says where the site is served, so the Android app's
@@ -168,12 +173,21 @@ async function load(): Promise<Start> {
   };
 }
 
+// A language chosen in the app ends the one the address asked for: it is forgotten for the visit
+// and taken out of the address, so a reload keeps the choice (spec/platform.md, "The interface language").
+function endPreview() {
+  endVisitLanguage();
+  const address = new URL(location.href);
+  address.searchParams.delete("lang");
+  history.replaceState(history.state, "", address);
+}
+
 function render(start: Start) {
   createRoot(container).render(
     <StrictMode>
-      <LanguageContext value={language}>
+      <LanguageProvider {...opening} kept={keptLanguage} onEndPreview={endPreview}>
         <App start={start} updates={updates} map={map} share={share} />
-      </LanguageContext>
+      </LanguageProvider>
     </StrictMode>,
   );
 }

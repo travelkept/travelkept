@@ -7,6 +7,7 @@
 //   share 分享         export 匯出        import 匯入        stop (of a group) 停留點
 //   location history 位置歷程 (not 紀錄, which is a log)      estimated 推估
 //   app 應用程式       home zone 主要時區  note 筆記          card 卡片
+//   menu 選單          language 語言       device 裝置        setting 設定
 // Counting words: 張 for photos (and cards), 筆 for logs, 個 for places and stops. No plural forms.
 import type { Words } from "./en";
 
@@ -22,6 +23,15 @@ export const zhHant: Words = {
   account: {
     button: "帳戶",
     signInWith: (provider) => `使用 ${provider} 登入`,
+  },
+  menu: {
+    button: "選單",
+  },
+  language: {
+    label: "語言",
+    automatic: "自動（裝置語言）",
+    close: "關閉",
+    keepFailed: "無法在這台裝置上保留語言設定",
   },
   list: {
     title: "行程",

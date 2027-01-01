@@ -15,6 +15,15 @@ export const en = {
     button: "Account",
     signInWith: (provider: string) => `Sign in with ${provider}`,
   },
+  menu: {
+    button: "Menu",
+  },
+  language: {
+    label: "Language",
+    automatic: "Automatic (device language)",
+    close: "Close",
+    keepFailed: "Couldn't keep the language on this device",
+  },
   list: {
     title: "Trips",
     import: "Import a trip",

@@ -8,7 +8,7 @@ import type { BaseMap } from "../providers";
 import type { CardSize } from "../storage";
 import type { ErrorReport } from "./ErrorNotice";
 import { layoutGroups, MARKER_WIDTH, type GroupLayout, type MapGroup } from "./group-layer";
-import { useWords } from "./language-context";
+import { useLanguage, useWords } from "./language-context";
 import { LassoLayer, type LassoOnMap } from "./LassoLayer";
 import { loadBaseMap, outlineData, routeData, type Spot } from "./map-drawing";
 import { hasRoom } from "./map-fit";
@@ -115,11 +115,14 @@ interface MapProps {
 export function TripMap({ pins, cardSize, space, segments, groups, onOpenGroup, current, follow, wait, compact, onSelect, onChooseVisit, preview, onView, onAddHere, picking, onDrawn, empty, onHandMove, rename, frame, card, onCard, lasso }: MapProps) {
   const setup = useContext(MapContext);
   if (!setup) throw new Error("TripMap is used outside a MapContext");
+  const language = useLanguage();
   // A log whose place is not among the pins, such as one pointing at a deleted place, has none.
   const currentPlace = pins.find((p) => p.place.id === current?.placeId)?.place.id;
   return setup.canDraw
     ? (
       <LibreMap
+        // MapLibre takes its controls' names only as it is made, so a new language makes it again.
+        key={language}
         pins={pins}
         cardSize={cardSize}
         space={space}
@@ -328,7 +331,6 @@ function LibreMap({ pins, space, segments, groups, onOpenGroup, current, follow,
       container: el,
       attributionControl: false,
       // MapLibre names its canvas "Map", which would make two; the region around it is the map.
-      // The language does not change while the app is open, so the map is not made again for it.
       locale: { "Map.Title": words.map.title, "AttributionControl.ToggleAttribution": words.map.attribution, "Marker.Title": words.map.marker },
     });
     // The map never turns: a right-drag would otherwise rotate it and could be taken for the

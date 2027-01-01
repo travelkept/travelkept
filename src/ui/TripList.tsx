@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import { orderTrips, type TripId } from "../domain";
 import type { ListedTrip, TripStore } from "../storage";
 import { AccountButton } from "./Account";
+import { AppMenu } from "./AppMenu";
 import type { AccountSession } from "./account-session";
 import type { Unopened } from "./address";
 import { ErrorDetails, ErrorNotice, errorReport, type ErrorReport } from "./ErrorNotice";
@@ -84,7 +85,10 @@ export function TripList({ trips, store, importError, unopened, busy, busyTrip, 
           <button type="button" className="secondary" disabled={busy} onClick={() => picker.current?.click()}>{words.list.import}</button>
           <button type="button" className="primary" disabled={busy} onClick={onNew}>{words.list.new}</button>
         </div>
-        {account && <AccountButton account={account} />}
+        <div className="trip-list-corner">
+          <AppMenu onError={onError} />
+          {account && <AccountButton account={account} />}
+        </div>
         <input
           ref={picker}
           type="file"

@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { Zone } from "../domain";
 import { AccountButton } from "./Account";
 import type { AccountSession } from "./account-session";
+import { AppMenu } from "./AppMenu";
 import type { Unopened } from "./address";
 import { ErrorNotice, type ErrorReport } from "./ErrorNotice";
 import { InstallNote, useInstallHint } from "./Install";
@@ -16,7 +17,7 @@ import { brands } from "./words";
  * is installed, how to install it shows between that error and the form (spec/platform.md, "Installing").
  * Opened from the trip list, `onBack` is the way back to it.
  */
-export function NewTrip({ deviceZone, error, unopened, onCreate, onImport, onBack, onRecentlyDeleted, account }: {
+export function NewTrip({ deviceZone, error, unopened, onCreate, onImport, onBack, onRecentlyDeleted, account, onError }: {
   deviceZone: Zone;
   error: ErrorReport | undefined;
   /** The address named a trip that could not be opened. */
@@ -31,6 +32,7 @@ export function NewTrip({ deviceZone, error, unopened, onCreate, onImport, onBac
    * sign-in, so the trips can be brought back, and signed in it has the list's account button.
    */
   account?: AccountSession | undefined;
+  onError: (report: ErrorReport) => void;
 }) {
   const words = useWords();
   const [name, setName] = useState("");
@@ -57,7 +59,13 @@ export function NewTrip({ deviceZone, error, unopened, onCreate, onImport, onBac
   return (
     <main className="new-trip">
       {onBack && <button type="button" className="back-to-list" onClick={onBack}>{words.newTrip.back}</button>}
-      {account?.email !== undefined && <div className="new-trip-account"><AccountButton account={account} /></div>}
+      {/* Standing in for the list, on a device with no trip, it has the list's menu too. */}
+      {!onBack && (
+        <div className="new-trip-corner">
+          <AppMenu onError={onError} />
+          {account?.email !== undefined && <AccountButton account={account} />}
+        </div>
+      )}
       {error && <ErrorNotice report={error} />}
       {unopened && <p className="list-notice" role="status">{words.unopened[unopened]}</p>}
       {installHint && <InstallNote hint={installHint} />}

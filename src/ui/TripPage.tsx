@@ -17,6 +17,7 @@ import { errorReport, type ErrorReport } from "./ErrorNotice";
 import { FindPoints, type AcceptedName, type AcceptedPoint } from "./FindPoints";
 import { exportFileName, plural } from "./format";
 import type { PageLayer } from "./history-layers";
+import { useLanguageChooser } from "./language-chooser";
 import { useLanguage, useWords } from "./language-context";
 import { brands } from "./words";
 import { HistorySummary } from "./HistorySummary";
@@ -537,12 +538,14 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
     return undefined;
   };
 
+  const languageChooser = useLanguageChooser(onError);
+
   // The list closed to show a row's log. Its step goes when nothing is left on it, when an import
   // starts, and when something that is not a layer opens (spec/features/timeline.md, "Layout").
   const { away, setAway, memory } = useTodoAway(
     showTodo || todoBehind,
     todo === 0 || progress !== undefined || addingPlace !== undefined || renamingTrip || renaming !== undefined
-      || confirmDelete || showKept || installSteps || outcome !== undefined || historyOutcome !== undefined,
+      || confirmDelete || showKept || installSteps || languageChooser.open || outcome !== undefined || historyOutcome !== undefined,
   );
   // Also how the list comes back from a log it showed, in the step it kept.
   const openTodoList = () => {
@@ -565,6 +568,8 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
         { label: words.trip.cameraClocks, disabled: choosing, onChoose: () => { setClocks({ kind: "list" }); } },
         { label: words.trip.importHistory, disabled: waiting, onChoose: () => { historyPicker.current?.click(); } },
         ...(kept ? [{ label: keptLabel(kept, language), onChoose: () => { setShowKept(true); } }] : []),
+        // Beside the card size row, which stays just before "Rename trip".
+        languageChooser.item,
         ...cardSize.items(arrangement),
         { label: words.trip.rename, disabled: waiting || showTodo, onChoose: () => { setRenamingTrip(true); } },
         { label: words.trip.export, onChoose: () => { void track(exportTrip()); } },
@@ -574,6 +579,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
           : []),
       ]}
     />
+    {languageChooser.dialog}
   </>);
 
   const tools = (
@@ -610,7 +616,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
   );
 
   // Nothing is dropped while work runs, "Add a place" is open or a dialog covers the screen.
-  const dialogOpen = sharing || outcome !== undefined || historyOutcome !== undefined || confirmDelete || renamingTrip || showKept || installSteps || clocks !== undefined;
+  const dialogOpen = sharing || outcome !== undefined || historyOutcome !== undefined || confirmDelete || renamingTrip || showKept || installSteps || languageChooser.open || clocks !== undefined;
   // Asked again once a drop's folders are read, by when the screen may have changed.
   const accepting = useRef(false);
   accepting.current = !(busy || progress !== undefined || addingPlace !== undefined || editing || finding || choosing || dialogOpen);
