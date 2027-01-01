@@ -390,10 +390,10 @@ test("says in Chinese why Group waits", async ({ page }) => {
   await page.locator("[data-group-id] .group-chevron").click();
   await tick(page, "y11");
   await tick(page, "y12");
-  await expect(bar(page)).toContainText(zh.choosing.inGroup("Yu Garden", "11:00", "Old Town"));
+  await expect(bar(page)).toContainText(zh.groups.alreadyIn("Yu Garden", "11:00", "Old Town"));
   await scanAndShoot(page, bar(page), "choosing-grouped");
   await tick(page, "y12");
-  await expect(bar(page).getByRole("button", { name: zh.choosing.removeFromGroup, exact: true })).toBeVisible();
+  await expect(bar(page).getByRole("button", { name: zh.groups.removeFromGroup, exact: true })).toBeVisible();
   await scanAndShoot(page, bar(page), "choosing-remove-from-group");
 });
 
