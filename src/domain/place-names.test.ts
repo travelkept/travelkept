@@ -786,7 +786,7 @@ describe("placesToLookUpAgain and markToLookUpAgain", () => {
     expect(markToLookUpAgain(empty)).toBe(empty);
   });
 
-  // "with none the row stays, "No nearby place found", no longer owed, so the button shows again."
+  // "with none the row stays, "No suggested names", no longer owed, so the button shows again."
   it("a place answered with nothing after being marked is no longer owed and can be looked up again", () => {
     const marked = markToLookUpAgain(contents);
     const answered = applyLookups(marked, new Map(toAsk.map((id) => [id as PlaceId, []])));

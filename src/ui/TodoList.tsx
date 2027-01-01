@@ -42,6 +42,8 @@ export interface TodoActions {
   onEditLog: (logId: LogId) => void;
   /** "Look again now": looks up every place owed a lookup at once and starts the schedule again. */
   onLookAgain: () => void;
+  /** Automatic lookups are Off and none is running, so "Look up again" is offered also while places are owed one. */
+  lookUpWhileOwed: boolean;
   /** Marks every place with no candidates as owed a lookup, then looks them up. */
   onLookUpAgain: () => void;
   /** Closes the list and opens "Name places with an assistant". */
@@ -421,8 +423,8 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
             {/* Counts its rows, which are places; their photos count in the to-do count (spec/features/photo-import.md, "Name places"). */}
             <h3>{`Name places · ${String(nameRows.length)}`}</h3>
             <LookupLine status={lookup} {...(actions && { onLookAgain: actions.onLookAgain, disabled: actions.waiting })} />
-            {/* Only when nothing is owed a lookup: otherwise a lookup is already on its way. */}
-            {actions && placesToLookUpAgain(actions.contents).length > 0 && placesOwedLookup(actions.contents).length === 0 && (
+            {/* With automatic lookups on, only when nothing is owed one: otherwise a lookup is already on its way. */}
+            {actions && placesToLookUpAgain(actions.contents).length > 0 && (actions.lookUpWhileOwed || placesOwedLookup(actions.contents).length === 0) && (
               <button type="button" className="secondary group-button" disabled={actions.waiting} onClick={actions.onLookUpAgain}>Look up again</button>
             )}
             {actions && <button type="button" className="secondary find-points" disabled={actions.waiting} onClick={actions.onNamePlaces}>Name places with an assistant</button>}

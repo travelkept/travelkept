@@ -111,7 +111,10 @@ without a place, its summary offers importing the history again.
   an import names its new places ([photo-import.md](photo-import.md), "Otherwise a new place"):
   for now only with candidates to choose from, as the app names no place on its own; offline or
   when the lookup fails, the place is owed a lookup and the result says so, as an import's
-  summary does ([photo-import.md](photo-import.md), "Looking up names").
+  summary does ([photo-import.md](photo-import.md), "Looking up names"). While "Look up names
+  automatically" is Off they are not asked about or owed a lookup, and the result says so in the
+  same words as an import's summary (the user's decision, January 2027;
+  [photo-import.md](photo-import.md), "Turned off by the user").
   - A place made from a point while moving was at first not looked up (the user's decision,
     December 2026): while the app named a place after one close candidate on its own, a point on a
     railway would have taken the name of whatever was beside it. Since the app only offers
@@ -162,7 +165,8 @@ photos imported later can be placed from it (the user's decision, December 2026)
   and from neighbours ([photo-import.md](photo-import.md), "Placing photos"), the photos an import
   may place again that are still without a place, earlier imports' included, are placed from the
   kept part by the rules of "What the app does", with the same marks ("Marks"), places and naming
-  (every new place looked up, from a stay or a point while moving). Photos outside the kept days, as when
+  (every new place looked up, from a stay or a point while moving, unless looking up names
+  automatically is Off). Photos outside the kept days, as when
   the trip's dates have moved since, are simply not placed from it.
 - **A kept part that cannot be read** is an error, never taken as nothing kept
   ([implementation-guidelines.md](../implementation-guidelines.md), "Errors"): "Couldn't read the

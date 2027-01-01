@@ -885,8 +885,10 @@ textarea.find-box[readonly] { font-family: ui-monospace, monospace; background: 
 /* A menu's segmented control, "Card size  S · M · L": its label, then its buttons side by side. */
 .trip-menu-items:has(.menu-choices) { width: 232px; }
 .menu-choices { display: flex; align-items: center; padding-left: 12px; font-size: 14px; font-weight: 500; }
-.add-menu .menu-choices span { flex: 1; font-size: 14px; color: var(--ink); white-space: nowrap; }
-.add-menu .menu-choices button { width: 44px; padding: 0; border: 1px solid var(--line); border-radius: 0; text-align: center; }
+/* A long label wraps rather than push the buttons off a phone's screen. */
+.add-menu .menu-choices span { flex: 1; font-size: 14px; color: var(--ink); white-space: normal; }
+.add-menu .menu-choices + .menu-choices { margin-top: 6px; }
+.add-menu .menu-choices button { flex: none; width: 44px; padding: 0; border: 1px solid var(--line); border-radius: 0; text-align: center; }
 .add-menu .menu-choices button + button { border-left: 0; }
 .add-menu .menu-choices button:first-of-type { border-radius: 8px 0 0 8px; }
 .add-menu .menu-choices button:last-of-type { border-radius: 0 8px 8px 0; }

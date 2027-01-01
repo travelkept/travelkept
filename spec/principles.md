@@ -56,7 +56,8 @@ These are out of scope. Proposals that need them should be declined or reshaped.
 
 Data exists in exactly two places: the user's device and the user's Google Drive. The project runs
 no backend and never sees user data. Any feature that needs a server the project would run is out
-of scope, however convenient it would be. A file made from a trip, an export or an image, does not
+of scope, however convenient it would be. The user can turn off the place names the app looks up
+on its own after an import and in the to-do list. A file made from a trip, an export or an image, does not
 leave the device until the user shares or saves it.
 
 Example: sync conflict resolution is decided on the device with simple rules ([sync.md](features/sync.md)),

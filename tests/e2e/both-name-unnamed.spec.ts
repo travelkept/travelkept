@@ -22,7 +22,7 @@ import { type Candidate, answerPoi, poiCalls, lane, corner, alley, shanghai, ope
 //
 // What the screens are expected to offer, by role and name, so the implementation follows them
 // (beside what tests/e2e/both-place-names.spec.ts and both-places-to-find.spec.ts list):
-// - a "Name places · N" row without candidates says "No nearby place found" and has the button
+// - a "Name places · N" row without candidates says "No suggested names" and has the button
 //   "Type a name", and no "Look up again"; a row owed a lookup says what looking up says of it
 //   ("Waiting for network" offline), as both-lookup-names.spec.ts lists;
 // - the group has a button "Name places with an assistant", which opens a dialog of that name: a
@@ -82,7 +82,7 @@ test("every unnamed place with photos is a row, with candidates or without, its 
   await expect(cornerRow(page)).toContainText("31.216, 121.456");
   await expect(alleyRow(page)).toContainText("31.224, 121.446");
 
-  // Without candidates: no nearby place found, or type a name; the app looks up names itself, so
+  // Without candidates: no suggested names, or type a name; the app looks up names itself, so
   // no row has "Look up again" ("Looking up names").
   await expect(laneRow(page)).toContainText(noneFound);
   await expect(lookUpAgain(laneRow(page))).toHaveCount(0);

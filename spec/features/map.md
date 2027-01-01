@@ -403,7 +403,9 @@ that searches the web (the user's decisions on the prototype, December 2026).
   that has no name (an import only a place it made), so it never overwrites the user's. Naming a
   place takes it off the to-do list and drops its candidates ([photo-import.md](photo-import.md),
   "Dealing with the to-do list"); moving the place drops the candidates too, since their
-  distances were from where it was, and leaves it on the list without them, to be looked up again. Not
+  distances were from where it was, and leaves it on the list without them, to be looked up again
+  (by the app only while "Look up names automatically" is On, [timeline.md](timeline.md), "Card
+  size"). Not
   offered in the read-only view or the demo, while the trip has work running, or while a log's edit
   form is open.
 - The pin card of a place with no name offers "Open in maps" beside "Rename", which opens the
@@ -628,6 +630,10 @@ never depends on which service drew it.
   taken. Looking up names on the to-do list sends the same for the places it asks about, and
   "Nearby places" in a log's edit form the same for that one place, and naming a group
   ([timeline.md](timeline.md), "Groups") the same for the middle of its stops' places.
+  While "Look up names automatically" is Off ([timeline.md](timeline.md), "Card size"; the user's
+  decision, January 2027) the app sends no point for the names of new places or of places on the
+  to-do list unless the user asks with "Look up again"; searches, "what is there" at a point
+  picked, "Nearby places", a group's name and a shared image's cities send what they did.
   Sharing a trip as an image ([sharing.md](sharing.md), "Cities") looks up the city of each place
   ticked to be shared: that sends the place's point and the language asked for, one point to a
   request, to Photon, at the pace of the other one-point lookups ("Asking for many places at

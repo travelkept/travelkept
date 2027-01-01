@@ -31,7 +31,7 @@ import { type FakeWindow, missing, answerPoi, poiCalls, ximen, several, buttonNa
 //   place with no name. A row with candidates says "Several places nearby" (or, with a single one,
 //   "A place nearby" within 30 m and, farther than that, "A place nearby, not close enough to be sure"), with one button per candidate,
 //   nearest first, named "<name> · <Kind> · <distance> m" ("Ximen Station · Station · 18 m"), and
-//   a button "Type a name". A row without candidates says "No nearby place found", with the
+//   a button "Type a name". A row without candidates says "No suggested names", with the
 //   button "Type a name", or, while the app owes it a lookup, what looking up says of it
 //   (tests/e2e/both-lookup-names.spec.ts). The group has a button "Name places with an
 //   assistant" (tests/e2e/both-name-unnamed.spec.ts);

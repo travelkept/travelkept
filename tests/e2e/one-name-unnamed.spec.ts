@@ -21,7 +21,7 @@ import { type FakeWindow, missing, answerPoi, poiCalls, type SavedPlace, shangha
 //
 // What the screens are expected to offer, by role and name, so the implementation follows them
 // (beside what tests/e2e/both-place-names.spec.ts and both-places-to-find.spec.ts list):
-// - a "Name places · N" row without candidates says "No nearby place found" and has the button
+// - a "Name places · N" row without candidates says "No suggested names" and has the button
 //   "Type a name", and no "Look up again"; a row owed a lookup says what looking up says of it
 //   ("Waiting for network" offline), as both-lookup-names.spec.ts lists;
 // - the group has a button "Name places with an assistant", which opens a dialog of that name: a
@@ -135,7 +135,7 @@ test("'Type a name' on a row without candidates opens the first visit's edit for
 });
 
 // "No place": "A picked point is a new place with no name, so its row moves to "Name places" ("No
-// nearby place found"), and the to-do count stays the same until it is named." "Looking up names":
+// suggested names"), and the to-do count stays the same until it is named." "Looking up names":
 // "a point picked on the map and saved without a name" is owed a lookup, saved with the place.
 test("giving a row with no place a point picked on the map moves it to 'Name places', the count unchanged, owed a lookup", async ({ page }) => {
   await openEditTrip(page);

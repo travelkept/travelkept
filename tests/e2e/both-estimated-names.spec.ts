@@ -22,7 +22,7 @@ import { hall, noNameNeeded, palace, palaceWords, beijing, openTrip, savedPlace,
 // import does about it is in tests/e2e/both-location-history.spec.ts.
 //
 // What the screens are expected to offer, by role and name: on an "Estimated place" row that offers
-// the naming, the place's state words ("Several places nearby", "No nearby place found", "Looking
+// the naming, the place's state words ("Several places nearby", "No suggested names", "Looking
 // up" ...), one button per candidate named "<name> · <kind> · <N> m", a link "Open in maps" and the
 // button "Confirm <place>"; no "Type a name", no "No name needed" and no status line there.
 test.use({ timezoneId: "Asia/Shanghai" });

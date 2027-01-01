@@ -5,6 +5,10 @@
  * a lookup that did not get an answer (1 minute, then 3, then 10, then every 10), and on "Look
  * again now", and it stops when the trip closes. One lookup runs at a time, never while the trip
  * has other work running, and each ask's answer is applied to the trip as it is by then.
+ *
+ * With "Look up names automatically" Off none of that starts by itself: a lookup already running
+ * applies the answer of the ask it has sent and asks nothing more, and the user's "Look up again"
+ * is one attempt with no retries.
  */
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { applyLookups, placesOwedLookup, type NameLanguage, type Place, type PlaceId, type PoiCandidate, type TripContents } from "../domain";
@@ -31,6 +35,8 @@ export interface LookupDeps {
     isOnline: () => boolean;
     onOnline: (callback: () => void) => () => void;
   };
+  /** Whether the app looks names up on its own, read before each ask. */
+  lookUpAutomatically: () => boolean;
   /** The trip has an import or other work running, which a lookup waits for. */
   working: boolean;
   track: Track;
@@ -39,15 +45,25 @@ export interface LookupDeps {
   onError: (report: ErrorReport) => void;
 }
 
-type Phase = { kind: "idle" } | { kind: "looking" } | { kind: "waiting"; why: "busy" | "timeout" | "failed"; found: number; at: number } | { kind: "offline" };
+type Why = "busy" | "timeout" | "failed";
+// `only` is set for the user's own lookup while automatic lookups are Off: the places it asks about.
+type Phase =
+  | { kind: "idle" }
+  | { kind: "looking"; only?: ReadonlySet<PlaceId> }
+  | { kind: "waiting"; why: Why; found: number; at: number }
+  | { kind: "offline" }
+  | { kind: "stopped"; why: Why }
+  | { kind: "no-network" };
 
 interface Controls {
-  lookAgain: () => void;
+  /** The user's own lookup; `only` are the places asked about if automatic lookups are Off. */
+  lookAgain: (only?: ReadonlySet<PlaceId>) => void;
+  settingChanged: () => void;
   afterNaming: (naming: NamingOutcome, contents: TripContents) => void;
 }
 
 /** The status to show, the number of names the schedule found once it ended, and what the trip page can ask of the lookup. */
-export function useNameLookup(deps: LookupDeps, contents: TripContents): { status: LookupStatus; foundNote: number | undefined; lookAgain: () => void; afterNaming: Controls["afterNaming"] } {
+export function useNameLookup(deps: LookupDeps, contents: TripContents): { status: LookupStatus; foundNote: number | undefined; offersWhileOwed: boolean; lookAgain: Controls["lookAgain"]; afterNaming: Controls["afterNaming"] } {
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
   const [foundNote, setFoundNote] = useState<number>();
   const d = useRef(deps);
@@ -77,6 +93,7 @@ export function useNameLookup(deps: LookupDeps, contents: TripContents): { statu
     const idle = (): Promise<void> => (d.current.working ? new Promise((resolve) => { idleWaiters.current.push(resolve); }) : Promise.resolve());
     const latest = () => d.current.latest.current;
     const owed = () => placesOwedLookup(latest().file.contents);
+    const automatic = () => d.current.lookUpAutomatically();
 
     const finish = () => {
       setPhase({ kind: "idle" });
@@ -89,12 +106,17 @@ export function useNameLookup(deps: LookupDeps, contents: TripContents): { statu
       found = 0;
     };
 
-    const waitThenLook = (why: "busy" | "timeout" | "failed") => {
+    const waitThenLook = (why: Why) => {
       failures += 1;
       const delay = retryDelayMs(failures);
       clearTimeout(timer);
       setPhase({ kind: "waiting", why, found, at: Date.now() + delay });
       timer = setTimeout(() => { void run(); }, delay);
+    };
+
+    const offline = () => {
+      clearTimeout(timer);
+      setPhase({ kind: automatic() ? "offline" : "no-network" });
     };
 
     /** Applies one ask's answers to the trip as it is now and saves them; returns how many places got a name. */
@@ -112,30 +134,42 @@ export function useNameLookup(deps: LookupDeps, contents: TripContents): { statu
       return named;
     });
 
-    const attempt = async () => {
+    /** `only` makes it the user's own lookup while automatic lookups are Off, which being Off does not stop. */
+    const attempt = async (only?: ReadonlySet<PlaceId>) => {
+      const wanted = () => owed().filter((p) => only?.has(p.id) ?? true);
+      // Turned Off since an automatic run began: it ends once the ask already sent is dealt with.
+      const halted = () => only === undefined && !automatic();
+      const failed = (why: Why) => {
+        if (halted()) finish();
+        else if (automatic()) waitThenLook(why);
+        else setPhase({ kind: "stopped", why });
+      };
       // The places asked about in this run: a place owed since the run began (an Undo, a point saved
       // meanwhile) is asked in the same run, but never one twice, so a run always ends.
       const asked = new Set<PlaceId>();
       for (;;) {
         await idle();
         if (closed()) return;
-        const all = owed().filter((p) => !asked.has(p.id));
-        if (all.length === 0) {
+        const all = wanted().filter((p) => !asked.has(p.id));
+        if (all.length === 0 || halted()) {
           finish();
           return;
         }
         if (!d.current.services.isOnline()) {
-          clearTimeout(timer);
-          setPhase({ kind: "offline" });
+          offline();
           return;
         }
-        setPhase({ kind: "looking" });
+        setPhase({ kind: "looking", ...(only && { only }) });
         for (const p of all) asked.add(p.id);
         for (let i = 0; i < all.length; i += PLACES_PER_ASK) {
           // Whatever was named meanwhile is not asked about.
           const stillOwed = new Set(owed().map((p) => p.id));
           const places = all.slice(i, i + PLACES_PER_ASK).filter((p) => stillOwed.has(p.id));
           if (places.length === 0) continue;
+          if (halted()) {
+            finish();
+            return;
+          }
           let answers: PoiCandidate[][];
           try {
             answers = await d.current.services.pointsOfInterest.nearEach(places.map((p) => ({ lat: p.lat, lng: p.lng })), { names: d.current.services.names }, signal);
@@ -143,13 +177,13 @@ export function useNameLookup(deps: LookupDeps, contents: TripContents): { statu
             if (closed()) return;
             // A network lost while the ask was out is no failure of the service: wait for it to come back.
             if (!d.current.services.isOnline()) {
-              clearTimeout(timer);
-              setPhase({ kind: "offline" });
+              if (halted()) finish();
+              else offline();
               return;
             }
             const stopped = whyStopped(error);
             if ("busy" in stopped) {
-              waitThenLook(stopped.busy);
+              failed(stopped.busy);
               return;
             }
             // Said once for the schedule, in plain words, with the service's own words a click away.
@@ -157,7 +191,7 @@ export function useNameLookup(deps: LookupDeps, contents: TripContents): { statu
               said = true;
               d.current.onError(errorReport("Couldn't look up names", error, `Couldn't look up names: ${lookupTrouble(error)}.`));
             }
-            waitThenLook("failed");
+            failed("failed");
             return;
           }
           await idle();
@@ -167,38 +201,47 @@ export function useNameLookup(deps: LookupDeps, contents: TripContents): { statu
           } catch (error) {
             d.current.onError(errorReport("Couldn't save the names", error));
             said = true;
-            waitThenLook("failed");
+            failed("failed");
             return;
           }
         }
       }
     };
 
-    const run = async () => {
+    const run = async (only?: ReadonlySet<PlaceId>) => {
       if (running || closed()) return;
       running = true;
       try {
-        await attempt();
+        await attempt(only);
       } finally {
         running = false;
       }
     };
 
     /** A schedule from the start: nothing counted yet, the first wait 1 minute. */
-    const start = () => {
-      // Safe for "Look up again" too: its button shows only when nothing is owed, so none is running.
+    const begin = (only?: ReadonlySet<PlaceId>) => {
+      // "Look up again" is not offered while a lookup is on its way, so nothing the user asks is dropped here.
       if (running || closed()) return;
       clearTimeout(timer);
       failures = 0;
       found = 0;
       said = false;
-      void run();
+      void run(only);
+    };
+    const start = () => {
+      if (automatic()) begin();
     };
 
     controls.current = {
-      lookAgain: start,
+      // The places are fixed as it begins while Off, so one owed since, as by an Undo, is not asked about.
+      lookAgain: (only) => { begin(automatic() ? undefined : only ?? new Set(owed().map((p) => p.id))); },
+      // A wait to look again is given up, and a line about the setting as it was goes.
+      settingChanged: () => {
+        clearTimeout(timer);
+        setPhase((now) => (now.kind === "looking" ? now : { kind: "idle" }));
+      },
       afterNaming: (naming, contents) => {
-        if (running || closed() || placesOwedLookup(contents).length === 0) return;
+        if (!automatic() || running || closed() || placesOwedLookup(contents).length === 0) return;
         if (naming.offline === true) {
           clearTimeout(timer);
           setPhase({ kind: "offline" });
@@ -212,7 +255,11 @@ export function useNameLookup(deps: LookupDeps, contents: TripContents): { statu
       },
     };
 
-    const stopListening = d.current.services.onOnline(start);
+    const stopListening = d.current.services.onOnline(() => {
+      // Nothing starts by itself while Off, but "No network" is no longer true.
+      setPhase((now) => (now.kind === "no-network" ? { kind: "idle" } : now));
+      start();
+    });
     // Not at once: a development build mounts, unmounts and mounts again, and one ask is enough.
     let cancelled = false;
     void Promise.resolve().then(() => { if (!cancelled) start(); });
@@ -226,15 +273,24 @@ export function useNameLookup(deps: LookupDeps, contents: TripContents): { statu
     };
   }, []);
 
-  const left = placesOwedLookup(contents).length;
+  const automatic = deps.lookUpAutomatically();
+  useEffect(() => { controls.current?.settingChanged(); }, [automatic]);
+
+  const only = phase.kind === "looking" ? phase.only : undefined;
+  const left = placesOwedLookup(contents).filter((p) => only?.has(p.id) ?? true).length;
   // Nothing owed is nothing to say, whatever the schedule last said: the user may have named the rest.
   // While looking, the bar counts the places owed now, the rows that say "Looking up": one dismissed or
-  // named meanwhile leaves the count, and one put back joins it.
-  const status: LookupStatus = left === 0 || phase.kind === "idle" ? { kind: "idle" } : phase.kind === "waiting" ? { ...phase, left } : phase.kind === "looking" ? { kind: "looking", places: left } : phase;
+  // named meanwhile leaves the count, and one put back joins it. An automatic lookup finishing its ask
+  // after being turned Off says nothing.
+  const status: LookupStatus = left === 0 || phase.kind === "idle" || (phase.kind === "looking" && !only && !automatic) ? { kind: "idle" }
+    : phase.kind === "waiting" ? { ...phase, left }
+    : phase.kind === "looking" ? { kind: "looking", places: left, ...(only && { only }) }
+    : phase;
   return {
     status,
     foundNote,
-    lookAgain: () => { controls.current?.lookAgain(); },
+    offersWhileOwed: !automatic && phase.kind !== "looking",
+    lookAgain: (places) => { controls.current?.lookAgain(places); },
     afterNaming: (naming, owedContents) => { controls.current?.afterNaming(naming, owedContents); },
   };
 }
