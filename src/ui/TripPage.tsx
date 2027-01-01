@@ -149,6 +149,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
   };
   // A form for editing a log is open on the screen: adding and the to-do list wait for it.
   const [editing, setEditing] = useState(false);
+  const [covering, setCovering] = useState(false);
   // The logs ticked while choosing logs to merge, with the loop drawn to tick them; undefined when
   // not choosing.
   const [merging, setMerging] = useState<{ chosen: ReadonlySet<LogId>; drawn?: DrawnLoop | undefined } | undefined>();
@@ -439,7 +440,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
   // Work is running on the trip: what saves it waits.
   const working = busy || progress !== undefined || reading;
   const waiting = working || addingPlace !== undefined || editing || finding || choosing;
-  const held = sharing || addingPlace !== undefined || editing || finding || choosing || renamingTrip || renaming !== undefined || clocks !== undefined;
+  const held = sharing || covering || addingPlace !== undefined || editing || finding || choosing || renamingTrip || renaming !== undefined || clocks !== undefined;
   useEffect(() => {
     onHeld(held);
     return () => { onHeld(false); };
@@ -768,7 +769,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
           onBackClosed: () => { closedByBack.current = true; },
         }}
         add={add}
-        edit={{ contents, waiting: working || addingPlace !== undefined || finding, onSave: saveEdit, onCover: (target, photo) => { void persisted((c) => chooseCover(c, target, photo, Date.now()), "Couldn't save the cover"); }, readPhoto: services.readPhoto, makeUrl: (blob) => urls.make(blob), onError, onEditing: setEditing, nearby, todo: todoInEdit, places: services }}
+        edit={{ contents, waiting: working || addingPlace !== undefined || finding, onSave: saveEdit, onCover: (target, photo) => { void persisted((c) => chooseCover(c, target, photo, Date.now()), "Couldn't save the cover"); }, readPhoto: services.readPhoto, makeUrl: (blob) => urls.make(blob), onError, onEditing: setEditing, onCovering: setCovering, nearby, todo: todoInEdit, places: services }}
         rename={{ onRename: setRenaming, waiting: working || finding }}
         merge={{
           contents,

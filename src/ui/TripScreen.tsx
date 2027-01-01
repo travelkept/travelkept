@@ -147,6 +147,8 @@ export interface EditActions {
   onCover: (target: CoverTarget, photo: PhotoId | undefined) => void;
   /** Told when a form opens or closes, so the page can make what must wait wait. */
   onEditing: (editing: boolean) => void;
+  /** Whether the cover picker is open, which holds sync as a form does (spec/features/sync.md, "Failure"). */
+  onCovering: (open: boolean) => void;
   /** What is near a point, for "Nearby places" in the form. */
   nearby: (point: { lat: number; lng: number }, signal: AbortSignal) => Promise<PoiCandidate[]>;
   /** What the form's "To do" box does; absent where nothing can be saved or looked up. */
@@ -1124,6 +1126,9 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
   };
   const covering = coverChoices();
   if (coverAsk && !covering) setCoverAsk(undefined);
+  const isCovering = covering !== undefined;
+  const onCovering = edit?.onCovering;
+  useEffect(() => { onCovering?.(isCovering); }, [isCovering, onCovering]);
   const closeCover = useCallback(() => { setCoverAsk(undefined); }, []);
   const pickCover = (photo: PhotoId | undefined) => {
     if (!edit || !coverAsk) return;
