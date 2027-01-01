@@ -147,6 +147,15 @@ export function mergeDefaultTime(contents: TripContents, ids: readonly LogId[]):
  */
 export function mergeLogs(contents: TripContents, ids: readonly LogId[], keep?: PlaceId, time?: number): { contents: TripContents; log: Log } {
   if (mergeCheck(contents, ids).kind !== "ok") throw new Error("These logs cannot be merged");
+  return mergeChosen(contents, ids, keep, time);
+}
+
+/**
+ * `mergeLogs` without asking whether the logs are next to each other in the timeline, for a join
+ * with its own rule for what may lie between them ("Same place", places-apart.ts). Each log must
+ * be one `canMerge` accepts.
+ */
+export function mergeChosen(contents: TripContents, ids: readonly LogId[], keep?: PlaceId, time?: number): { contents: TripContents; log: Log } {
   const { chosen } = inTimelineOrder(contents, ids);
   const [earliest, ...others] = chosen;
   if (!earliest) throw new Error("No logs to merge");

@@ -98,7 +98,7 @@ test("a service that does not answer is given up on, the place left unnamed, and
 
 // "Only places the import made are named. A place the import reuses is never renamed, so a name
 // the user gave is never overwritten."
-test("a later import at a place the user named asks nothing and keeps the name", async ({ page }) => {
+test("a later import at a place the user named keeps the name", async ({ page }) => {
   await createTrip(page);
   await importFiles(page, fixturePaths(["gps-and-zone.jpg"]));
   await closeSummary(page);
@@ -112,7 +112,9 @@ test("a later import at a place the user named asks nothing and keeps the name",
   await importFiles(page, fixturePaths(["visit-a-second.jpg"]));
 
   await expect(summary(page)).not.toContainText("Named");
-  expect(await poiCalls(page)).toHaveLength(1);
+  // A typed name says nothing of what is nearest, so the place's point is asked about, only to tell
+  // whether the visit is a place of its own ("Places a short walk apart").
+  expect(await poiCalls(page)).toHaveLength(2);
   await closeSummary(page);
   await expect(cardAt(page, "10:00")).toContainText("Our hotel");
   await expect(cardAt(page, "10:00").locator(".photo-count")).toHaveText("2 photos");

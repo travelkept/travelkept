@@ -2,7 +2,7 @@
  * Importing selected photos into a trip, from reading to saving (spec/features/photo-import.md):
  * read each file, place the photos, write their reduced copies, then `trip.json` last.
  */
-import { applyLookups, awaitsName, chooseName, importPhotos, placeFromHistory, placesMadeBy, type ImportResult, type NameLanguage, type Photo, type Place, type PhotoId, type PhotoReading, type PlaceId, type PoiCandidate, type TripContents } from "../domain";
+import { applyLookups, awaitsName, chooseName, importPhotos, knownNearest, placeFromHistory, placesMadeBy, splitApart, type ImportResult, type LogId, type NameLanguage, type Photo, type Place, type PhotoId, type PhotoReading, type PlaceId, type PoiCandidate, type TripContents } from "../domain";
 import type { PointsOfInterest, ReadPhoto } from "../providers";
 import type { KeptRead, TripFile, TripStore } from "../storage";
 
@@ -15,6 +15,8 @@ import type { KeptRead, TripFile, TripStore } from "../storage";
 export interface NamingOutcome {
   named: number;
   toName: number;
+  /** How many places were kept apart from a place a short walk away, on "Places to check"; absent is none. */
+  toCheck?: number;
   /** How many photos are at the places left to name; written only when there are places to name. */
   toNamePhotos?: number;
   offline?: true;
@@ -222,7 +224,7 @@ export async function runImport(files: File[], deps: ImportDeps): Promise<Import
 
   // Names are what the app learns afterwards and saves as a second change, so an import cut short
   // while they are looked up is kept, its places unnamed.
-  const { contents: named, naming } = await nameAndSave(contents, first, deps, unknown);
+  const { contents: named, naming } = await nameAndSave(contents, first, deps, unknown, result.joins);
   return outcome(naming, named);
 }
 
@@ -267,14 +269,15 @@ export async function nameAndSave(
   saved: TripContents,
   deps: NamingDeps & { store: TripStore },
   unknown: TripFile["unknown"],
+  joins: ImportResult["joins"] = [],
 ): Promise<{ contents: TripContents; naming: NamingOutcome }> {
-  const { contents: named, naming } = await nameNewPlaces(before, saved, deps);
+  const { contents: named, naming } = await nameNewPlaces(before, saved, joins, deps);
   if (named === saved) return { contents: saved, naming };
   try {
     return { contents: await deps.store.save({ contents: named, unknown }, saved), naming };
   } catch (error) {
     const made = placesMadeBy(before, saved);
-    return { contents: saved, naming: { named: 0, ...leftToName(saved, made), saveError: error } };
+    return { contents: saved, naming: { named: 0, toCheck: 0, ...leftToName(saved, made), saveError: error } };
   }
 }
 
@@ -290,55 +293,127 @@ export function whyStopped(error: unknown): { busy: "busy" | "timeout" } | { err
 }
 
 /**
- * Asks for points of interest near the places the import made, up to 5 to an ask, in time order,
- * and stops at the first ask that fails, since the next would most likely fail too. Offline nothing
- * is asked. Only places the import made are asked about, so a place the user named is never
- * renamed. A place that was not asked
- * about is saved as owed a lookup, which the open trip makes later ("Looking up names").
+ * Asks for points of interest near the places the import made, and near the points that tell
+ * whether a visit it put at an existing place is to be kept apart, up to 5 to an ask, in time
+ * order, and stops at the first ask that fails, since the next would most likely fail too. Offline
+ * nothing is asked. Only places the import made take a name from the answers, so a place the user
+ * named is never renamed. A new place that was not asked about is saved as owed a lookup, which the
+ * open trip makes later ("Looking up names").
  */
-async function nameNewPlaces(before: TripContents, after: TripContents, deps: NamingDeps): Promise<{ contents: TripContents; naming: NamingOutcome }> {
+async function nameNewPlaces(before: TripContents, after: TripContents, joins: ImportResult["joins"], deps: NamingDeps): Promise<{ contents: TripContents; naming: NamingOutcome }> {
   const made = placesMadeBy(before, after);
-  if (made.length === 0) return { contents: after, naming: { named: 0, toName: 0 } };
+  const naming: NamingOutcome = { named: 0, toName: 0, toCheck: 0 };
+  const asks = pointsToAsk(after, made, joins);
+  if (asks.length === 0) return { contents: after, naming };
+  // With no new place there is nothing the summary's lines about names could be about.
+  const about = made.length > 0;
   // Before the network: with it Off nothing would be asked back online either, and no place is owed.
-  if (!looksUp(deps)) return { contents: after, naming: { named: 0, ...leftToName(after, made), off: true } };
+  if (!looksUp(deps)) return { contents: after, naming: { ...naming, ...leftToName(after, made), ...(about && { off: true }) } };
   if (!deps.isOnline()) {
     const owed = withOwed(after, made.map((p) => p.id));
-    return { contents: owed, naming: { named: 0, ...leftToName(owed, made), offline: true } };
+    return { contents: owed, naming: { ...naming, ...leftToName(owed, made), ...(about && { offline: true }) } };
   }
   deps.onNaming?.();
-  const found = new Map<PlaceId, PoiCandidate[]>();
-  const naming: NamingOutcome = { named: 0, toName: 0 };
+  const nearPlaces = new Map<PlaceId, PoiCandidate[]>();
+  const nearJoins = new Map<number, PoiCandidate[]>();
   const signal = new AbortController().signal;
-  for (let i = 0; i < made.length; i += PLACES_PER_ASK) {
-    const chunk = made.slice(i, i + PLACES_PER_ASK);
+  for (let i = 0; i < asks.length; i += PLACES_PER_ASK) {
+    const chunk = asks.slice(i, i + PLACES_PER_ASK);
     // The places not yet asked about keep the mark they were saved with, for when it is On again.
     if (!looksUp(deps)) {
-      naming.off = true;
+      if (about) naming.off = true;
       break;
     }
     try {
-      const answers = await deps.pointsOfInterest.nearEach(chunk.map((p) => ({ lat: p.lat, lng: p.lng })), { names: deps.names, waiting: true }, signal);
-      chunk.forEach((place, k) => found.set(place.id, answers[k] ?? []));
+      const answers = await deps.pointsOfInterest.nearEach(chunk.map((a) => ({ lat: a.lat, lng: a.lng })), { names: deps.names, waiting: true }, signal);
+      chunk.forEach((ask, k) => {
+        for (const id of ask.places) nearPlaces.set(id, answers[k] ?? []);
+        for (const join of ask.joins) nearJoins.set(join, answers[k] ?? []);
+      });
     } catch (error) {
       // A network lost while the ask was out is no failure of the service, whatever the provider
       // made of it (spec/features/photo-import.md, "Placing photos").
       const stopped = whyStopped(error);
       // Turned Off while the ask was out: the app will not look again, so it must not say it will.
       if (!looksUp(deps)) {
-        naming.off = true;
+        if (about) naming.off = true;
         // A network lost meanwhile is still no error.
         if ("error" in stopped && deps.isOnline()) naming.error = stopped.error;
-      } else if (!deps.isOnline()) naming.offline = true;
-      else Object.assign(naming, stopped);
+      } else if (!deps.isOnline()) {
+        if (about) naming.offline = true;
+      } else if ("error" in stopped || about) Object.assign(naming, stopped);
       break;
     }
   }
-  const looked = applyLookups(after, found);
-  const contents = withOwed(looked, made.filter((p) => !found.has(p.id)).map((p) => p.id));
-  const changed = contents.places.some((p, i) => p !== after.places[i]);
+  const forMade = new Map(made.flatMap((p) => {
+    const found = nearPlaces.get(p.id);
+    return found ? [[p.id, found] as const] : [];
+  }));
+  const looked = applyLookups(after, forMade);
+  const newId = apartIds(after, joins);
+  const apart = splitApart(looked, joins, { joins: nearJoins, places: nearPlaces }, () => newId("place") as PlaceId, () => newId("log") as LogId);
+  const contents = withOwed(apart, made.filter((p) => !forMade.has(p.id)).map((p) => p.id));
+  const changed = contents.places.length !== after.places.length || contents.places.some((p, i) => p !== after.places[i]);
   const saved = changed ? contents : after;
-  for (const candidates of found.values()) if (chooseName(candidates).kind === "named") naming.named += 1;
-  return { contents: saved, naming: { ...naming, ...leftToName(saved, made) } };
+  for (const candidates of forMade.values()) if (chooseName(candidates).kind === "named") naming.named += 1;
+  return { contents: saved, naming: { ...naming, ...leftToName(saved, made), toCheck: apart.places.length - looked.places.length } };
+}
+
+/** One point to ask about, and what its answer is for: places at it, and visits by their index. */
+interface PointToAsk {
+  lat: number;
+  lng: number;
+  places: PlaceId[];
+  joins: number[];
+}
+
+/**
+ * The points an import asks about, in time order, each once: its new places, the visits it put at an
+ * existing place, and those existing places whose nearest point of interest is not yet known. A
+ * place known to have no clear one keeps its visits whatever is near them, so their points are not
+ * sent.
+ */
+function pointsToAsk(contents: TripContents, made: readonly Place[], joins: ImportResult["joins"]): PointToAsk[] {
+  const logTime = (id: PlaceId) => Math.min(...contents.logs.filter((l) => l.placeId === id).map((l) => l.time.instant));
+  const photoTime = new Map(contents.photos.map((p) => [p.id, p.time.instant]));
+  const wanted: { at: number; lat: number; lng: number; place?: PlaceId; join?: number }[] = made.map((p) => ({ at: logTime(p.id), lat: p.lat, lng: p.lng, place: p.id }));
+  const covered = new Set(made.map((p) => p.id));
+  joins.forEach((join, i) => {
+    const at = Math.min(...join.photoIds.map((id) => photoTime.get(id) ?? Infinity));
+    const existing = contents.places.find((p) => p.id === join.placeId);
+    if (!existing) return;
+    const known = covered.has(existing.id) ? undefined : knownNearest(existing).kind;
+    if (known === "none") return;
+    if (known === "ask") {
+      covered.add(existing.id);
+      wanted.push({ at, lat: existing.lat, lng: existing.lng, place: existing.id });
+    }
+    wanted.push({ at, lat: join.lat, lng: join.lng, join: i });
+  });
+  const points = new Map<string, PointToAsk>();
+  for (const w of wanted.sort((a, b) => a.at - b.at)) {
+    const key = `${String(w.lat)},${String(w.lng)}`;
+    const point = points.get(key) ?? { lat: w.lat, lng: w.lng, places: [], joins: [] };
+    points.set(key, point);
+    if (w.place !== undefined) point.places.push(w.place);
+    if (w.join !== undefined) point.joins.push(w.join);
+  }
+  return [...points.values()];
+}
+
+/**
+ * Identifiers for the places and logs a split makes, from the photos that caused it, so that the
+ * same import gives the same trip, as the import's own identifiers do.
+ */
+function apartIds(contents: TripContents, joins: ImportResult["joins"]): (kind: "place" | "log") => string {
+  const taken = new Set<string>([...contents.places, ...contents.logs].map((x) => x.id));
+  let n = 0;
+  return (kind) => {
+    let id: string;
+    do id = `${kind}-apart-${joins[0]?.photoIds[0] ?? ""}-${String(++n)}`;
+    while (taken.has(id));
+    return id;
+  };
 }
 
 const looksUp = (deps: NamingDeps): boolean => deps.lookUpAutomatically?.() ?? true;

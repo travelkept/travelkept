@@ -44,7 +44,7 @@ const kibune: Candidate = { name: "Kibune Shrine", tag: "amenity=place_of_worshi
 
 /** The café the one point of interest within 30 m of the café's photos, the station of the station's. */
 export const cafeSide = [arabica(6), ekimae(61)];
-export const arashiyamaAnswers: PointAnswer[] = [
+const arashiyamaAnswers: PointAnswer[] = [
   { at: cafe, found: cafeSide },
   { at: station, found: [ekimae(4), arabica(63)] },
 ];
@@ -71,7 +71,7 @@ export const summary = (page: Page) => page.getByRole("dialog", { name: /photos?
 export const closeSummary = (page: Page) => summary(page).getByRole("button", { name: "Close" }).click();
 /** The "Places to check · N" group: the nearest block around its heading that holds its rows. */
 export const checkHeading = (page: Page) => page.getByRole("heading", { name: /^Places to check · \d+$/ });
-export const placesToCheck = (page: Page) => checkHeading(page).locator("xpath=ancestor::*[.//li][1]");
+const placesToCheck = (page: Page) => checkHeading(page).locator("xpath=ancestor::*[.//li][1]");
 export const checkRows = (page: Page) => placesToCheck(page).getByRole("listitem");
 export const keepApart = (row: Locator) => row.getByRole("button", { name: "Keep apart", exact: true });
 export const samePlace = (row: Locator) => row.getByRole("button", { name: "Same place", exact: true });

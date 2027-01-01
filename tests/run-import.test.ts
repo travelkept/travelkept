@@ -440,7 +440,7 @@ describe("runImport naming the places it made", () => {
 
     const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => true, names: "local" });
 
-    expect(outcome.naming).toEqual({ named: 0, toName: 2, toNamePhotos: 2 });
+    expect(outcome.naming).toEqual({ named: 0, toCheck: 0, toName: 2, toNamePhotos: 2 });
     const likely = placeAt(outcome.contents, spotA);
     expect(likely).toMatchObject({ source: "inferred", ...spotA, candidates: [ximen, market] });
     expect(likely?.name).toBeUndefined();
@@ -460,7 +460,7 @@ describe("runImport naming the places it made", () => {
 
     const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => true, names: "local" });
 
-    expect(outcome.naming).toEqual({ named: 0, toName: 2, toNamePhotos: 2 });
+    expect(outcome.naming).toEqual({ named: 0, toCheck: 0, toName: 2, toNamePhotos: 2 });
     for (const p of (await savedContents()).places) {
       expect(p.name).toBeUndefined();
       expect(p.candidates ?? []).toEqual([]);
@@ -477,7 +477,7 @@ describe("runImport naming the places it made", () => {
     const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => true, names: "local" });
 
     expect(outcome.contents.places).toHaveLength(2);
-    expect(outcome.naming).toEqual({ named: 0, toName: 2, toNamePhotos: 3 });
+    expect(outcome.naming).toEqual({ named: 0, toCheck: 0, toName: 2, toNamePhotos: 3 });
   });
 
   // "Choosing photos": "then "Naming places…" while names are looked up for the new places".
@@ -508,7 +508,7 @@ describe("runImport naming the places it made", () => {
     expect(calls).toEqual([]);
     expect(naming).toBe(0);
     // Not asked about, the new places still count to name.
-    expect(outcome.naming).toEqual({ named: 0, toName: 2, toNamePhotos: 2, offline: true });
+    expect(outcome.naming).toEqual({ named: 0, toCheck: 0, toName: 2, toNamePhotos: 2, offline: true });
     expect((await savedContents()).places.map((p) => p.name)).toEqual([undefined, undefined]);
     expect((await savedContents()).photos).toHaveLength(2);
     // Not asked about, both are owed a lookup ("Name places", "Looking up names"), as saved.
@@ -526,7 +526,7 @@ describe("runImport naming the places it made", () => {
     const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => true, names: "local" });
 
     expect(calls).toHaveLength(1);
-    expect(outcome.naming).toEqual({ named: 0, toName: 2, toNamePhotos: 2, error: down });
+    expect(outcome.naming).toEqual({ named: 0, toCheck: 0, toName: 2, toNamePhotos: 2, error: down });
     const saved = await savedContents();
     expect(saved.photos).toHaveLength(2);
     expect(saved.places.map((p) => p.name)).toEqual([undefined, undefined]);
@@ -588,7 +588,7 @@ describe("runImport naming the places it made", () => {
     const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: slow, isOnline: () => true, names: "local" });
 
     expect(slow.calls).toHaveLength(1);
-    expect(outcome.naming).toEqual({ named: 0, toName: 2, toNamePhotos: 2, busy: "timeout" });
+    expect(outcome.naming).toEqual({ named: 0, toCheck: 0, toName: 2, toNamePhotos: 2, busy: "timeout" });
     const saved = await savedContents();
     expect(saved.places.map((p) => p.name)).toEqual([undefined, undefined]);
     expect(saved.places.map((p) => p.lookUp)).toEqual([true, true]);
@@ -607,7 +607,7 @@ describe("runImport naming the places it made", () => {
 
     expect(Date.now() - started).toBeLessThan(900);
     expect(slow.calls[0]?.options).toEqual({ names: "local", waiting: true });
-    expect(outcome.naming).toEqual({ named: 0, toName: 2, toNamePhotos: 2, busy: "timeout" });
+    expect(outcome.naming).toEqual({ named: 0, toCheck: 0, toName: 2, toNamePhotos: 2, busy: "timeout" });
     const saved = await savedContents();
     expect(saved.places.map((p) => p.lookUp)).toEqual([true, true]);
   });
@@ -622,7 +622,7 @@ describe("runImport naming the places it made", () => {
 
     const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => online, names: "local" });
 
-    expect(outcome.naming).toEqual({ named: 0, toName: 2, toNamePhotos: 2, offline: true });
+    expect(outcome.naming).toEqual({ named: 0, toCheck: 0, toName: 2, toNamePhotos: 2, offline: true });
     const saved = await savedContents();
     expect(saved.places.map((p) => p.lookUp)).toEqual([true, true]);
   });
@@ -635,7 +635,7 @@ describe("runImport naming the places it made", () => {
 
     const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => true, names: "local" });
 
-    expect(outcome.naming).toEqual({ named: 0, toName: 2, toNamePhotos: 2, busy: "busy" });
+    expect(outcome.naming).toEqual({ named: 0, toCheck: 0, toName: 2, toNamePhotos: 2, busy: "busy" });
     expect((await savedContents()).places.map((p) => p.lookUp)).toEqual([true, true]);
   });
 
@@ -666,7 +666,7 @@ describe("runImport naming the places it made", () => {
 
   // "Only places the import made are named. A place the import reuses is never renamed, so a name
   // the user gave is never overwritten."
-  it("asks nothing about a place the import reused, named by the user or still unnamed", async () => {
+  it("names no place the import reused, named by the user or still unnamed", async () => {
     const first = await seededStore();
     const quiet = answeringByPoint([]);
     const once = photoFiles({ "a.jpg": readingAt("a", 10, spotA), "b.jpg": readingAt("b", 16, spotB) });
@@ -682,10 +682,12 @@ describe("runImport naming the places it made", () => {
     const outcome = await runImport(again.files, { contents: named, store, readPhoto: again.readPhoto, writeCopy, now: 2_000, pointsOfInterest: poi, isOnline: () => true, names: "local" });
 
     expect(outcome.contents.places).toHaveLength(2);
-    expect(calls).toEqual([]);
+    // The hotel's name was typed, so what is nearest to it is not known: its point is asked about
+    // only to tell whether the visit is a place of its own ("Places a short walk apart").
+    expect(calls).toEqual([{ points: [spotA], names: "local" }]);
     // The reused place at spot B is still unnamed, but the import did not make it, so the summary
     // does not count it ("After import"); its new photo counts on the to-do list.
-    expect(outcome.naming).toEqual({ named: 0, toName: 0 });
+    expect(outcome.naming).toEqual({ named: 0, toCheck: 0, toName: 0 });
     expect(placeAt(outcome.contents, spotA)?.name).toBe("Our hotel");
     expect(placeAt(outcome.contents, spotB)?.name).toBeUndefined();
   });
@@ -726,7 +728,7 @@ describe("runImport naming the places it made", () => {
     const second = await runImport(files, { contents: first.contents, ...deps, now: 2_000 });
 
     expect(calls).toHaveLength(1);
-    expect(second.naming).toEqual({ named: 0, toName: 0 });
+    expect(second.naming).toEqual({ named: 0, toCheck: 0, toName: 0 });
     expect(second.contents).toEqual(first.contents);
   });
 
@@ -743,7 +745,7 @@ describe("runImport naming the places it made", () => {
     const expected = await once(Object.keys(byName));
     expect(expected.asked).toEqual([[spotA, spotB, spotC]]);
     // A and B have candidates and C none: all are left to name.
-    expect(expected.naming).toEqual({ named: 0, toName: 3, toNamePhotos: 3 });
+    expect(expected.naming).toEqual({ named: 0, toCheck: 0, toName: 3, toNamePhotos: 3 });
 
     await fc.assert(
       fc.asyncProperty(fc.shuffledSubarray(Object.keys(byName), { minLength: 3, maxLength: 3 }), async (order) => {
@@ -793,7 +795,7 @@ describe("runImport naming many new places", () => {
     expect(outcome.contents.places).toHaveLength(n);
     expect(calls.map((c) => c.points.length)).toEqual(sizes);
     expect(calls.flatMap((c) => c.points)).toEqual(spots);
-    expect(outcome.naming).toEqual({ named: 0, toName: n, toNamePhotos: n });
+    expect(outcome.naming).toEqual({ named: 0, toCheck: 0, toName: n, toNamePhotos: n });
   });
 
   it("keeps what an earlier ask found when a later one is busy, asks nothing after it, and leaves the rest owed a lookup", async () => {
@@ -812,7 +814,7 @@ describe("runImport naming many new places", () => {
     const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => true, names: "local" });
 
     expect(calls.map((c) => c.points.length)).toEqual([5, 5, 5]);
-    expect(outcome.naming).toEqual({ named: 0, toName: 23, toNamePhotos: 23, busy: "busy" });
+    expect(outcome.naming).toEqual({ named: 0, toCheck: 0, toName: 23, toNamePhotos: 23, busy: "busy" });
     const saved = await savedContents();
     expect(saved).toEqual(outcome.contents);
     spots.forEach((spot, i) => {
@@ -834,7 +836,7 @@ describe("runImport naming many new places", () => {
 
     const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => true, names: "local" });
 
-    expect(outcome.naming).toEqual({ named: 0, toName: 12, toNamePhotos: 12, busy: "timeout" });
+    expect(outcome.naming).toEqual({ named: 0, toCheck: 0, toName: 12, toNamePhotos: 12, busy: "timeout" });
     const saved = await savedContents();
     expect(placeAt(saved, spots[0] ?? spotA)?.candidates).toEqual([clear(0)]);
     expect(saved.places.filter((p) => p.lookUp === true)).toHaveLength(2);
@@ -851,7 +853,7 @@ describe("runImport naming many new places", () => {
 
     // Asks of 5: the sixteenth place is in the fourth ask, and nothing is asked after it.
     expect(calls).toHaveLength(4);
-    expect(outcome.naming).toEqual({ named: 0, toName: 25, toNamePhotos: 25, error: down });
+    expect(outcome.naming).toEqual({ named: 0, toCheck: 0, toName: 25, toNamePhotos: 25, error: down });
     const saved = await savedContents();
     spots.forEach((spot, i) => {
       expect([i, placeAt(saved, spot)?.lookUp]).toEqual([i, i < 15 ? undefined : true]);
@@ -914,7 +916,7 @@ describe("runImport with looking up names automatically turned off", () => {
 
     expect(calls).toEqual([]);
     expect(naming).toBe(0);
-    expect(outcome.naming).toEqual({ named: 0, toName: 2, toNamePhotos: 2, off: true });
+    expect(outcome.naming).toEqual({ named: 0, toCheck: 0, toName: 2, toNamePhotos: 2, off: true });
     const saved = await savedContents();
     expect(saved).toEqual(outcome.contents);
     expect(saved.photos).toHaveLength(2);
@@ -933,7 +935,7 @@ describe("runImport with looking up names automatically turned off", () => {
     const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => false, names: "local", lookUpAutomatically: () => false });
 
     expect(calls).toEqual([]);
-    expect(outcome.naming).toEqual({ named: 0, toName: 2, toNamePhotos: 2, off: true });
+    expect(outcome.naming).toEqual({ named: 0, toCheck: 0, toName: 2, toNamePhotos: 2, off: true });
     expect(outcome.naming.offline).toBeUndefined();
     expect((await savedContents()).places.map((p) => p.lookUp)).toEqual([undefined, undefined]);
   });
@@ -946,7 +948,7 @@ describe("runImport with looking up names automatically turned off", () => {
     const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => true, names: "local", lookUpAutomatically: () => true });
 
     expect(calls).toEqual([{ points: [spotA, spotB], names: "local" }]);
-    expect(outcome.naming).toEqual({ named: 0, toName: 2, toNamePhotos: 2 });
+    expect(outcome.naming).toEqual({ named: 0, toCheck: 0, toName: 2, toNamePhotos: 2 });
   });
 
   // Revision 1, "Changing while something runs": "an import's naming stops before its next chunk;
@@ -964,7 +966,7 @@ describe("runImport with looking up names automatically turned off", () => {
     const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => true, names: "local", lookUpAutomatically: () => on });
 
     expect(calls.map((c) => c.points.length)).toEqual([5]);
-    expect(outcome.naming).toEqual({ named: 0, toName: 12, toNamePhotos: 12, off: true });
+    expect(outcome.naming).toEqual({ named: 0, toCheck: 0, toName: 12, toNamePhotos: 12, off: true });
     const saved = await savedContents();
     expect(saved).toEqual(outcome.contents);
     spots.forEach((spot, i) => {
@@ -1014,7 +1016,7 @@ describe("runImport with looking up names automatically turned off", () => {
         const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => online, names: "local", lookUpAutomatically: () => false });
 
         expect(calls).toEqual([]);
-        expect(outcome.naming).toEqual({ named: 0, toName: n, toNamePhotos: n, off: true });
+        expect(outcome.naming).toEqual({ named: 0, toCheck: 0, toName: n, toNamePhotos: n, off: true });
         expect((await savedContents()).places.filter((p) => p.lookUp === true)).toEqual([]);
       }),
       { numRuns: 15 },

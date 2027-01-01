@@ -763,6 +763,9 @@ button.todo-photos { padding: 0; border: 0; background: none; cursor: pointer; }
    their words on one line, moving to the next line when there is no room; only a candidate, a
    place's name, may wrap. */
 .todo-actions { display: flex; flex: 1 0 100%; flex-wrap: wrap; gap: 8px; }
+.todo-pair-words { flex: 1 0 100%; }
+.todo-pair { display: grid; flex: 1 0 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.todo-side { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
 .todo-actions .primary, .todo-actions .secondary { flex: 0 0 auto; max-width: 100%; height: auto; white-space: nowrap; text-align: left; min-height: 36px; padding: 6px 14px; font-size: 13px; }
 .todo-actions .todo-candidate { flex-shrink: 1; white-space: normal; overflow-wrap: anywhere; }
 /* Quiet beside the row's buttons: the muted grey of the row's words, not the link teal. */
