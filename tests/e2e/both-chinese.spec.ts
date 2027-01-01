@@ -161,6 +161,12 @@ test("shows a log in Chinese, its date shift included: the sheet on a phone, the
   await expect(log).toContainText("Landed the evening before we left Tokyo.");
   await expectNoEnglish(page, arriveWords, log);
   await expectFits(log, isPhone() ? "the sheet" : "the card");
+  // The whole card in view on a desktop, as the sheet is on a phone.
+  if (!isPhone()) {
+    await log.evaluate((el) => { el.scrollIntoView({ block: "center", inline: "center" }); });
+    // Its photo drawn, not its name standing in while it loads.
+    await expect.poll(() => log.locator("img.large-photo").first().evaluate((img) => img instanceof HTMLImageElement && img.complete && img.naturalWidth > 0)).toBe(true);
+  }
   await shot(page, isPhone() ? "zh-sheet.png" : "zh-log-card.png");
 });
 

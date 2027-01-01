@@ -202,6 +202,34 @@ test("the trip menu holds Language, next to the card size row on a phone", async
   expect(between, "no item between Language and the card size row").toBe(0);
 });
 
+/** The open menu of the list's header (or of the first-trip form), by its Chinese name, with its items. */
+async function openListMenuZh(page: Page): Promise<Locator> {
+  await listMenu(page, "zh").click();
+  await expect(listMenu(page, "zh")).toHaveAttribute("aria-expanded", "true");
+  await expect(menuEntry(page, words.zh.language)).toBeVisible();
+  return page.locator(".app-menu");
+}
+
+test("the trip list's menu in Chinese offers 語言", async ({ page }) => {
+  await seed(page, four);
+  await page.goto("/?lang=zh-TW");
+  await expect(rows(page)).toHaveCount(4);
+  await expectChineseList(page);
+  const menu = await openListMenuZh(page);
+  await expectNoEnglish(page, {}, menu);
+  await expectFits(menu.locator(".trip-menu-items"), "the list's menu");
+  await shot(page, "zh-list-menu.png");
+});
+
+test("the first-trip form's menu in Chinese offers 語言", async ({ page }) => {
+  await page.goto("/?lang=zh-TW");
+  await expect(page.getByRole("heading", { name: words.zh.newTrip, exact: true })).toBeVisible();
+  const menu = await openListMenuZh(page);
+  await expectNoEnglish(page, {}, menu);
+  await expectFits(menu.locator(".trip-menu-items"), "the form's menu");
+  await shot(page, "zh-new-trip-menu.png");
+});
+
 // trips.md, "Several trips": "With none, the app opens to the new-trip form."
 test("the new-trip form a device with no trip opens to has the menu too, and choosing 繁體中文 there switches it at once", async ({ page }) => {
   await page.goto("/");

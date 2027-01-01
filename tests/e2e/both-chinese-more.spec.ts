@@ -52,11 +52,11 @@ const tripMenuItems = (page: Page) => zhTripBar(page).locator(".trip-menu-items"
 const zhMap = (page: Page) => page.getByLabel(zh.map.label, { exact: true });
 
 /**
- * Writes group-helpers.ts's Beijing trip, each photo with its own scene, with `groups`, and opens
- * it, waiting for the map by its Chinese name.
+ * Writes group-helpers.ts's Beijing trip, each photo with its own scene, with `groups` and the
+ * `covers` chosen (cover-shared.ts's coverTrip), and opens it, waiting for the map by its Chinese name.
  */
-async function openBeijingZh(page: Page, groups: SavedGroup[] = []): Promise<void> {
-  const trip = coverTrip(groups);
+async function openBeijingZh(page: Page, groups: SavedGroup[] = [], covers: Record<string, string> = {}): Promise<void> {
+  const trip = coverTrip(groups, covers);
   await seed(page, { [trip.trip.id]: coverStoredTrip(trip) });
   await page.goto(`/?trip=${trip.trip.id}`);
   await expect(page.getByRole("heading", { name: trip.trip.name, exact: true })).toBeVisible();
@@ -287,6 +287,7 @@ test("shows the demo's to-do button, to-do mark, no-point mark and estimated cou
   await expect(taiyaki).toContainText(zh.card.noPoint);
   await expectNoEnglish(page, demoWords, taiyaki);
   await expectFits(taiyaki, "the card with no point");
+  await shot(page, "zh-card-no-point.png");
 
   const backStreet = logById(page, "back-street");
   await backStreet.scrollIntoViewIfNeeded();
@@ -295,6 +296,31 @@ test("shows the demo's to-do button, to-do mark, no-point mark and estimated cou
   await expectNoEnglish(page, demoWords, backStreet);
   await expectFits(backStreet, "the card with a to-do and an estimated photo");
   await shot(page, "zh-card-marks.png");
+});
+
+// photo-import.md, "Marks in the timeline": the shown photo, when estimated, carries the
+// "Estimated" mark, which explains when tapped why the photo was placed there; on a phone in the
+// opened log, on a desktop in the card. The demo's back street has two photos, the second
+// estimated from its neighbours (tests/demo-trip.ts).
+test("explains in Chinese why a photo marked Estimated was placed there", async ({ page }) => {
+  await page.goto(inChinese("/?demo"));
+  const card = logById(page, "back-street");
+  await card.scrollIntoViewIfNeeded();
+  let where: Locator = card;
+  if (isPhone()) {
+    await card.click();
+    where = page.getByRole("dialog").and(page.locator(".sheet"));
+    await expect(where).toBeVisible();
+  }
+  await where.getByRole("button", { name: /^顯示第 \d+ 張照片，\d\d:\d\d，推估$/ }).click();
+  const mark = where.getByRole("button", { name: zh.card.estimated, exact: true });
+  await expect(mark).toBeVisible();
+  await mark.click();
+  const why = where.getByText(zh.card.whyEstimated.neighbours, { exact: true });
+  await expect(why).toBeVisible();
+  await expectNoEnglish(page, demoWords, where);
+  await expectFits(why, "the explanation");
+  await shot(page, "zh-estimated-explain.png");
 });
 
 // timeline.md, "Cards": a log whose time the user set says "set by you".
@@ -392,3 +418,4 @@ test("shows the photo viewer's cover control in Chinese", async ({ page }) => {
   await expect(viewer.getByRole("button", { name: zh.cover.automatic, exact: true })).toBeVisible();
   await expectNoEnglish(page, { allow: [hall] }, viewer);
 });
+
