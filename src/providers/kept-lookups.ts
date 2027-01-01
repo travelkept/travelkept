@@ -126,14 +126,17 @@ export function keptPointsOfInterest(inner: CirclePointsOfInterest, memory: Look
   async function preload(points: readonly Point[], options: PoiOptions, signal: AbortSignal, goOn: () => boolean): Promise<void> {
     const { preloader, preloadChunk = PRELOAD_CHUNK } = env;
     if (!preloader) return;
-    const started = env.now();
     let listed: ReturnType<typeof keptCircles> | undefined;
     const circles = () => (listed ??= keptCircles(options.names));
     const answers = await Promise.all(points.map((point) => kept(point, options.names, circles)));
     const missing = points.filter((_, i) => !answers[i]);
+    // The budget is the service's: it runs from the first query, which so gets all of it however
+    // long the memory took, and the clock is read once per query.
+    let now = env.now();
+    const deadline = now + PRELOAD_BUDGET_MS;
     for (let i = 0; i < missing.length; i += preloadChunk) {
       signal.throwIfAborted();
-      const left = PRELOAD_BUDGET_MS - (env.now() - started);
+      const left = deadline - now;
       const serverSeconds = Math.min(PRELOAD_SERVER_SECONDS, Math.floor(left / 1000) - 1);
       if (serverSeconds < 1 || !goOn()) return;
       const chunk = missing.slice(i, i + preloadChunk);
@@ -150,6 +153,7 @@ export function keptPointsOfInterest(inner: CirclePointsOfInterest, memory: Look
         const circle = got[k];
         if (circle) keep(point, options.names, circle);
       }
+      now = env.now();
     }
   }
 
