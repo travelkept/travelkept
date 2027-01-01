@@ -116,6 +116,7 @@ async function expectHandedToApp(page: Page, browser: Browser, kind: "arrayBuffe
 
   expect(browserFile.name).toBe(exportName);
   expect(file.name).toBe(browserFile.name);
+  expect(file.mime, "saved as a zip, so Android keeps the name").toBe("application/zip");
   const bytes = Buffer.from(file.base64, "base64");
   expect(file.size).toBe(bytes.length);
   expect(bytes.equals(browserFile.bytes), "the app saves the bytes the browser download gives").toBe(true);

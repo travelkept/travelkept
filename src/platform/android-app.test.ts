@@ -147,12 +147,32 @@ describe("saveDownload in the app", () => {
     const platform = await load(bridge);
     const file = bytes(1000);
 
-    await platform.saveDownload("Kyoto weekend 2026-10-22.zip", new Blob([file]));
+    await platform.saveDownload("Kyoto weekend 2026-10-22.zip", new Blob([file], { type: "application/zip" }));
 
     const messages = bridge.posted.filter((m) => !(m instanceof Uint8Array) && (m as { type: string }).type !== "hello");
-    expect(messages[0]).toEqual({ type: "save-start", name: "Kyoto weekend 2026-10-22.zip", size: 1000 });
+    expect(messages[0]).toEqual({ type: "save-start", name: "Kyoto weekend 2026-10-22.zip", size: 1000, mime: "application/zip" });
     expect(messages.at(-1)).toEqual({ type: "save-end" });
     expect(joined(bridge.chunks())).toEqual(file);
+  });
+
+  // Android adds the extension of the type it is given to a name without it: an image saved as a
+  // zip became "… 2026-12-12.jpg.zip".
+  test.each([
+    ["202612 大陸行 2026-12-12.jpg", "image/jpeg", "image/jpeg"],
+    ["202612 大陸行 2026-12-12.jpg", "", "image/jpeg"],
+    ["Photo.JPEG", "", "image/jpeg"],
+    ["map.png", "", "image/png"],
+    ["Kyoto weekend 2026-10-22.zip", "application/zip", "application/zip"],
+    ["Kyoto weekend 2026-10-22.zip", "", "application/zip"],
+    ["notes", "", "application/octet-stream"],
+  ])("tells the app the type of %s (Blob type %j) as %s", async (name, blobType, mime) => {
+    const bridge = app();
+    const platform = await load(bridge);
+
+    await platform.saveDownload(name, new Blob([bytes(10)], { type: blobType }));
+
+    const start = bridge.posted.find((m) => !(m instanceof Uint8Array) && (m as { type: string }).type === "save-start");
+    expect(start).toEqual({ type: "save-start", name, size: 10, mime });
   });
 
   test.each([true, false])("sends a file larger than one chunk in order, no chunk over 512 KB (ArrayBuffers: %s)", async (arrayBuffers) => {
