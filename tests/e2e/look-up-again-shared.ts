@@ -115,7 +115,7 @@ export const candidateButtons = (where: Locator) => where.getByRole("button", { 
 
 export const button = (page: Page) => lookUpAgain(namePlaces(page));
 
-const noneFound = "No nearby place found";
+const noneFound = "No suggested names";
 
 export const savedPlaces = async (page: Page) => (await savedTrip(page)).tripJson.places as SavedPlace[];
 

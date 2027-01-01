@@ -7,7 +7,7 @@ import { nameStateWords } from "./name-state";
 // The state line of a place to name, the same words on its row of "Name places" and in a log's
 // edit form ("To do" box): spec/features/photo-import.md, "Dealing with the to-do list", "Name
 // places" (with candidates, "Several places nearby" or, with a single candidate farther than 30 m,
-// "A place nearby, not close enough to be sure"; without, "No nearby place found", or, while a
+// "A place nearby, not close enough to be sure"; without, "No suggested names", or, while a
 // lookup is owed, what looking up says about it); spec/features/timeline.md, "Editing a log",
 // "To do" ("the place's state in the words of its row in the list"). What a user sees of it is in
 // tests/e2e/both-todo-in-edit.spec.ts and both-lookup-names.spec.ts.
@@ -29,7 +29,7 @@ const statuses = [idle, looking, waiting, offline];
 const several = "Several places nearby";
 const notSure = "A place nearby, not close enough to be sure";
 const likely = "A place nearby";
-const noneFound = "No nearby place found";
+const noneFound = "No suggested names";
 
 describe("nameStateWords", () => {
   describe("a place with candidates", () => {
@@ -66,13 +66,13 @@ describe("nameStateWords", () => {
   });
 
   describe("a place without candidates", () => {
-    it("says no nearby place found when none were kept or the list is empty", () => {
+    it("says no suggested names when none were kept or the list is empty", () => {
       expect(nameStateWords(place(), idle)).toBe(noneFound);
       expect(nameStateWords(place({ candidates: [] }), idle)).toBe(noneFound);
     });
 
     // A place owed nothing says nothing of looking up, while other places are looked up.
-    it("says no nearby place found when owed no lookup, whatever looking up is doing", () => {
+    it("says no suggested names when owed no lookup, whatever looking up is doing", () => {
       for (const lookup of statuses) expect(nameStateWords(place(), lookup)).toBe(noneFound);
     });
 
@@ -87,7 +87,18 @@ describe("nameStateWords", () => {
       expect(nameStateWords(owed, offline)).toBe("Waiting for network");
     });
 
-    it("says no nearby place found when owed a lookup but looking up has nothing to say", () => {
+    // Revision 1 of the plan for turning automatic lookups off: a row without candidates and
+    // owed no lookup says "No suggested names" whether or not the place was ever asked about,
+    // since places made while lookups are off never were; "No nearby place found" claimed a
+    // search. The edit form's "Nearby places" keeps its own words, as it did look.
+    it("never says no nearby place was found, which would claim a search that may not have been made", () => {
+      for (const lookup of statuses) {
+        expect(nameStateWords(place(), lookup)).not.toMatch(/nearby place found/i);
+        expect(nameStateWords(place({ lookUp: true }), lookup)).not.toMatch(/nearby place found/i);
+      }
+    });
+
+    it("says no suggested names when owed a lookup but looking up has nothing to say", () => {
       expect(nameStateWords(place({ lookUp: true }), idle)).toBe(noneFound);
       expect(nameStateWords(place({ lookUp: true, candidates: [] }), idle)).toBe(noneFound);
     });
@@ -105,5 +116,21 @@ describe("nameStateWords", () => {
         if (!owed && candidates.length === 0) expect(words).toBe(noneFound);
       }),
     );
+  });
+});
+
+// photo-import.md, "One status line": the user's own lookup while automatic lookups are Off. Rows
+// say nothing of looking up once it got no answer, and only the places it asks about say "Looking up".
+describe("nameStateWords for the user's own lookup while automatic lookups are Off", () => {
+  const owed = place({ lookUp: true });
+
+  it("says no suggested names once it got no answer or found no network", () => {
+    for (const why of ["busy", "timeout", "failed"] as const) expect(nameStateWords(owed, { kind: "stopped", why })).toBe(noneFound);
+    expect(nameStateWords(owed, { kind: "no-network" })).toBe(noneFound);
+  });
+
+  it("says looking up only for a place it asks about", () => {
+    expect(nameStateWords(owed, { kind: "looking", places: 1, only: new Set([owed.id]) })).toBe("Looking up");
+    expect(nameStateWords(owed, { kind: "looking", places: 1, only: new Set(["another" as PlaceId]) })).toBe(noneFound);
   });
 });

@@ -33,7 +33,7 @@ import { tianzifang, dapuqiao, shikumen, xintiandi, dec3, at, stamp, type SavedP
 //   look again when connected"; while waiting
 //   it holds the button "Look again now"; no line when nothing is going on;
 // - a row owed a lookup says "Looking up", "Waiting" or "Waiting for network" by the line; a row
-//   without candidates and owed none says "No nearby place found"; no row has "Look up again";
+//   without candidates and owed none says "No suggested names"; no row has "Look up again";
 // - a non-busy failure is an alert holding "something went wrong with the map service", with
 //   "View details".
 //

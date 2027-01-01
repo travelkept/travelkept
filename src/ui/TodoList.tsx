@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { PhotoLocations } from "../platform";
-import { cardTimeRange, countsForNaming, estimateRowPlaceToName, nameRowsByGroup, placeChoices, placesOwedLookup, placesToLookUpAgain, timeline, type Group, type Log, type LogId, type NameItem, type Photo, type PhotoId, type Place, type PlaceChoice, type PlaceId, type ToFindRow, type TodoReason, type TripContents } from "../domain";
+import { cardTimeRange, countsForNaming, estimateRowPlaceToName, nameRowsByGroup, placeChoices, placesToLookUpAgain, timeline, type Group, type Log, type LogId, type NameItem, type Photo, type PhotoId, type Place, type PlaceChoice, type PlaceId, type ToFindRow, type TodoReason, type TripContents } from "../domain";
 import type { CameraRow } from "./camera-rows";
 import { dayColor, formatDate, formatTime, formatTimes, plural } from "./format";
 import { gapHint, gapOptions } from "./gap-options";
@@ -45,6 +45,8 @@ export interface TodoActions {
   onEditLog: (logId: LogId) => void;
   /** "Look again now": looks up every place owed a lookup at once and starts the schedule again. */
   onLookAgain: () => void;
+  /** No lookup of the places owed one is running or due by itself, so "Look up again" may be offered. */
+  offersLookUp: boolean;
   /** Marks every place with no candidates as owed a lookup, then looks them up. */
   onLookUpAgain: () => void;
   /** Closes the list and opens "Name places with an assistant". */
@@ -424,8 +426,8 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
             {/* Counts its rows, which are places; their photos count in the to-do count (spec/features/photo-import.md, "Name places"). */}
             <h3>{`Name places · ${String(nameRows.length)}`}</h3>
             <LookupLine status={lookup} {...(actions && { onLookAgain: actions.onLookAgain, disabled: actions.waiting })} />
-            {/* Only when nothing is owed a lookup: otherwise a lookup is already on its way. */}
-            {actions && placesToLookUpAgain(actions.contents).length > 0 && placesOwedLookup(actions.contents).length === 0 && (
+            {/* Not while a lookup is on its way; places merely owed one are reason to offer it. */}
+            {actions && placesToLookUpAgain(actions.contents).length > 0 && actions.offersLookUp && (
               <button type="button" className="secondary group-button" disabled={actions.waiting} onClick={actions.onLookUpAgain}>Look up again</button>
             )}
             {actions && <button type="button" className="secondary find-points" disabled={actions.waiting} onClick={actions.onNamePlaces}>Name places with an assistant</button>}
