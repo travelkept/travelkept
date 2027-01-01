@@ -999,7 +999,7 @@ describe("runImport with looking up names automatically turned off", () => {
     expect(outcome.naming.busy).toBeUndefined();
     expect(outcome.naming.offline).toBeUndefined();
     expect(outcome.naming.error).toBe(reported ? failure : undefined);
-    expect(namingLines(outcome.naming)).toEqual(["2 places to name · 2 photos", "Place names weren't looked up: turned off in the trip menu."]);
+    expect(namingLines("en", outcome.naming)).toEqual(["2 places to name · 2 photos", "Place names weren't looked up: turned off in the trip menu."]);
     expect(namingFailures(outcome.naming).map((f) => f.error)).toEqual(reported ? [failure] : []);
   });
 

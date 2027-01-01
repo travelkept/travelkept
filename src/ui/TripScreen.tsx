@@ -21,7 +21,7 @@ import { deleteQuestion } from "./delete-words";
 import { longPress } from "./long-press";
 import { apartWords, mergeReason, namesGoWords, timeChoiceWords } from "./merge-words";
 import { Menu, menuIsOpen } from "./Menu";
-import { coordinatesText, dayColor, formatDate, formatShortSpan, formatSpan, formatTime, plural } from "./format";
+import { coordinatesText, dayColor, formatDate, formatShortSpan, formatSpan, formatTime } from "./format";
 import { useLanguage, useWords } from "./language-context";
 import type { Words } from "./words";
 import { cardTimes, ChoiceBox, coverOf, dayAndDate, EstimateRing, EstimateTag, estimatedCount, logTitle, markedDate, Marks, NoPoint, photoLabel, photoPosition, placeName, SetByYou, ShiftMark, thumbLabel, titleOf, type Card, type Choice } from "./log-parts";
@@ -303,6 +303,8 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
 }) {
   const language = useLanguage();
   const words = useWords();
+  // Named apart from `words`, which the merge bar uses for a log's own.
+  const groupWords = words.groups;
   const days = useMemo(() => timeline(trip.logs), [trip.logs]);
   const placeById = useMemo(() => new Map(trip.places.map((p) => [p.id, p])), [trip.places]);
   const cards = useMemo(
@@ -333,7 +335,7 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
   }, [cards]);
   const segments = useMemo(() => routeSegments(days), [days]);
   const shownGroups = useMemo(() => groupsWithStops(trip.groups ?? [], trip.logs), [trip.groups, trip.logs]);
-  const sections = useMemo(() => daysWithGroups(days, cards, shownGroups), [days, cards, shownGroups]);
+  const sections = useMemo(() => daysWithGroups(language, days, cards, shownGroups), [language, days, cards, shownGroups]);
   // The groups as the map draws them, each with its card's first photo for its marker.
   const mapGroups = useMemo((): MapGroup[] => {
     // As the cards count photos (group-views.ts), so the marker's cover is the card's first.
@@ -1335,8 +1337,8 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
     if (!merge || !groups || !chosenIds) return;
     const removed = from.stops.filter((s) => chosenIds.includes(s.id));
     const next = removeFromGroup(merge.contents, removed.map((s) => s.id), groups.newId);
-    const words = `Removed ${String(removed.length)} ${plural(removed.length, "stop", "stops")} from ${from.group.name}`;
-    if (!(await saveGroups(next, { words, restoreView: restoreView() }))) return;
+    const note = groupWords.removedStops(removed.length, from.group.name);
+    if (!(await saveGroups(next, { words: note, restoreView: restoreView() }))) return;
     // Groups left from an expanded group stay expanded.
     if (expanded.has(from.group.id)) {
       const before = new Set(merge.contents.groups?.map((g) => g.id));
@@ -1347,7 +1349,7 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
   };
   const ungroupNow = async ({ group, stops }: { group: Group; stops: LogId | undefined }) => {
     if (!merge) return;
-    if (await saveGroups(ungroup(merge.contents, group.id), { words: `Ungrouped ${group.name}`, restoreView: restoreView() })) setReturnTo(stops);
+    if (await saveGroups(ungroup(merge.contents, group.id), { words: groupWords.ungrouped(group.name), restoreView: restoreView() })) setReturnTo(stops);
   };
   const confirmRename = async (name: string) => {
     if (!merge || renaming === undefined) return;
@@ -1402,7 +1404,7 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
     const { id } = view.group;
     // Back to the open group's large photo, in the sheet or on its card.
     const returnFocus = () => { screen.current?.querySelector<HTMLElement>(`.sheet .large-photo, [data-group-id="${id}"] .large-photo`)?.focus(); };
-    setRunViewing({ run: groupRun(view), index, returnFocus, group: id });
+    setRunViewing({ run: groupRun(language, view), index, returnFocus, group: id });
   };
   const viewedInGroup = (id: GroupId) => (runViewing?.group === id ? runViewing.index : undefined);
   const renamed = shownGroups.find((g) => g.group.id === renaming);
@@ -1473,11 +1475,11 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
     const taken = toGroup && !toGroup.ok && toGroup.why === "in-group" ? toGroup : undefined;
     const takenCard = taken && cardOf(taken.log.id);
     const groupAction = from
-      ? { label: "Remove from group" as const, ready: !merge.working && !mergeSaving, onClick: () => { void removeStops(from); } }
+      ? { label: groupWords.removeFromGroup, ready: !merge.working && !mergeSaving, onClick: () => { void removeStops(from); } }
       : {
-        label: "Group" as const,
+        label: groupWords.group,
         ready: toGroup?.ok === true && !merge.working,
-        reason: taken && takenCard ? `${logTitle(takenCard)} at ${formatTime("en", { time: taken.log.time })} is in ${taken.group.name} already` : undefined,
+        reason: taken && takenCard ? groupWords.alreadyIn(logTitle(takenCard, language), formatTime(language, { time: taken.log.time }), taken.group.name) : undefined,
         onClick: () => { setGroupRequested(true); },
       };
     const reason = lasso.saysChooseMore && check.kind === "too-few" ? undefined : mergeReason(check, way, days);
@@ -1659,8 +1661,8 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
       {covering && <CoverPicker choices={covering} waiting={coverState === "wait"} onPick={pickCover} onClose={closeCover} />}
       {grouping && merge && groups && (
         <GroupNameDialog
-          title={`Group ${String(toGroup.stops.length)} logs`}
-          action="Group"
+          title={groupWords.title(toGroup.stops.length)}
+          action={groupWords.group}
           contents={merge.contents}
           stops={toGroup.stops}
           nearby={groups.nearby}
@@ -1671,11 +1673,11 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
         >
           {toGroup.between.length > 0 && (
             <div className="group-between">
-              <p className="summary-aside">{`Also takes in ${String(toGroup.between.length)} ${plural(toGroup.between.length, "log", "logs")} between them`}</p>
+              <p className="summary-aside">{groupWords.alsoTakesIn(toGroup.between.length)}</p>
               <ul>
                 {toGroup.between.map((log) => {
                   const between = cards.find((c) => c.entry.log.id === log.id);
-                  return <li key={log.id}>{`${between ? logTitle(between) : ""} · ${formatTime("en", { time: log.time })}`}</li>;
+                  return <li key={log.id}>{`${between ? logTitle(between, language) : ""} · ${formatTime(language, { time: log.time })}`}</li>;
                 })}
               </ul>
             </div>
@@ -1684,8 +1686,8 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
       )}
       {renamed && merge && groups && (
         <GroupNameDialog
-          title="Rename group"
-          action="Save"
+          title={groupWords.renameTitle}
+          action={groupWords.save}
           initial={renamed.group.name}
           contents={merge.contents}
           stops={renamed.stops}
