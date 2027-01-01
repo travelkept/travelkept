@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
-  apart, attributionText, centre, dragMap, expectInView, inView, isPhone, kyotoDay, lineDrawnBetween, makeCurrent, mapArea, opacity, openStoredTrip, pin, recordPath, settledCentre, tapMap, zoomInAt,
+  apart, attributionText, centre, dragMap, expectInView, inView, isPhone, kyotoDay, lineDrawnBetween, makeCurrent, mapArea, offCentre, opacity, openStoredTrip, pin, recordPath, settledCentre, tapMap, untilStill, zoomInAt,
 } from "./map-helpers";
 import { demoPlaces } from "./map-shared";
 const japan = demoPlaces.slice(0, 5);
@@ -111,23 +111,23 @@ test("keeps the map where it was dragged until the current log changes", async (
 /** Zoomed in far enough on Nara that Uji, 23 km north, is out of view and well away. */
 const uji23kmAway = (page: Page) => async () => !(await inView(page, "Uji")) && (await apart(page, "Nara Park", "Uji")) > 600;
 
-// "Pans the map to its place at the zoom the map already has ... A place already well in view is
-// left where it is."
-test("leaves the map where it is when the current log's place is already in view", async ({ page }) => {
-  await page.goto("/?demo");
-  // Made current once first, with the log already current, so only the change of current log is
-  // watched.
-  await makeCurrent(page, "nara");
-  await expectInView(page, "Uji");
-  const before = await settledCentre(pin(page, "Uji"));
+// "Pans the map to put its place at the centre of the map's visible area, clear of what overlaps
+// the map ..., at the zoom the map already has ... This holds for a place already in view too" (the
+// user's decision, January 2027, replacing leaving a place well in view where it was).
+test("pans a place already in view to the centre of the map's visible area, at the zoom it has", async ({ page }) => {
+  await openStoredTrip(page, kyotoDay);
+  // The River, at the south-west corner of the trip, is in view when it opens, off the centre.
+  await expectInView(page, "River");
+  expect(await offCentre(page, pin(page, "River")), "how far the River starts from the centre").toBeGreaterThan(30);
+  const zoom = await apart(page, "Temple", "Shrine");
 
-  await makeCurrent(page, "uji");
-  await expect(pin(page, "Uji")).toHaveAttribute("aria-current", "location");
-  await page.waitForTimeout(1500);
+  await makeCurrent(page, "river");
+  await expect(pin(page, "River")).toHaveAttribute("aria-current", "location");
+  await untilStill(page);
 
-  const after = await settledCentre(pin(page, "Uji"));
-  expect(Math.abs(after.x - before.x)).toBeLessThan(3);
-  expect(Math.abs(after.y - before.y)).toBeLessThan(3);
+  expect(await offCentre(page, pin(page, "River")), "how far the River ends from the centre").toBeLessThan(4);
+  expect((await apart(page, "Temple", "Shrine")) / zoom, "the zoom is kept").toBeCloseTo(1, 2);
+  await expectInView(page, "River");
 });
 
 test("pans to a place out of view at the zoom the map has", async ({ page }) => {
@@ -196,6 +196,26 @@ test("still animates the pan when the device reduces motion, without the pulse",
   expect(seen.filter((p) => far(p, start) && far(p, end)).length, "frames between where Uji was and where it ends").toBeGreaterThanOrEqual(3);
   await expectInView(page, "Uji");
   expect(await pin(page, "Uji").evaluate((el) => getComputedStyle(el).animationName)).toBe("none");
+});
+
+// The same for a place already in view: the pan to the centre stays, animated, and no pulse.
+test("pans a place in view to the centre when the device reduces motion, animated and without the pulse", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openStoredTrip(page, kyotoDay);
+  await expectInView(page, "River");
+  expect(await offCentre(page, pin(page, "River")), "how far the River starts from the centre").toBeGreaterThan(30);
+
+  const path = await recordPath(pin(page, "River"));
+  await makeCurrent(page, "river");
+  await expect(pin(page, "River")).toHaveAttribute("aria-current", "location");
+  await untilStill(page);
+  const seen = await path();
+
+  expect(await offCentre(page, pin(page, "River")), "how far the River ends from the centre").toBeLessThan(4);
+  const [start, end] = [seen[0] ?? { x: 0, y: 0 }, seen.at(-1) ?? { x: 0, y: 0 }];
+  const far = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y) > 2;
+  expect(seen.filter((p) => far(p, start) && far(p, end)).length, "frames between where the River was and where it ends").toBeGreaterThanOrEqual(3);
+  expect(await pin(page, "River").evaluate((el) => getComputedStyle(el).animationName), "no pulse").toBe("none");
 });
 
 // "Selecting a marker ... shows a small card above the marker: the day and date of that log and

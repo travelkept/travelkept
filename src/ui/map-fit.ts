@@ -25,6 +25,50 @@ export interface Point {
   y: number;
 }
 
+/** A rectangle over the map, from the map's top left. */
+export interface Rect {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+/** How far a marker reaches from its point, its visit count on its upper right included (app.css). */
+const MARKER = { above: 23, below: 18, left: 18, right: 25 };
+/** Room left between a marker and a corner button it was moved clear of. */
+const CORNER_GAP = 8;
+
+/**
+ * The insets grown only as far as needed for no marker to lie under a corner button
+ * (spec/features/map.md, "Map and timeline together"): a button does not span the map, so its whole
+ * edge is kept clear only where a fit would put a marker under it. `place` gives where a fit inside
+ * the insets puts the places. The side is pushed that leaves the places spread the furthest.
+ */
+export function clearOfCorners(box: Box, corners: readonly Rect[], place: (inset: Box["inset"]) => readonly Point[]): Box["inset"] {
+  const under = (c: Rect, inset: Box["inset"]) =>
+    place(inset).some((p) => p.x - MARKER.left < c.right && c.left < p.x + MARKER.right && p.y - MARKER.above < c.bottom && c.top < p.y + MARKER.below);
+  const spread = (inset: Box["inset"]) => {
+    const points = place(inset);
+    const xs = points.map((p) => p.x), ys = points.map((p) => p.y);
+    return Math.max(...xs) - Math.min(...xs) + Math.max(...ys) - Math.min(...ys);
+  };
+  let { inset } = box;
+  let left = [...corners];
+  for (;;) {
+    const hit = left.find((c) => under(c, inset));
+    if (!hit) return inset;
+    // Dealt with once: insets only grow, so the places never return under it.
+    left = left.filter((c) => c !== hit);
+    const vertical = hit.top + hit.bottom < box.height
+      ? { ...inset, top: Math.max(inset.top, hit.bottom + MARKER.above + CORNER_GAP) }
+      : { ...inset, bottom: Math.max(inset.bottom, box.height - hit.top + MARKER.below + CORNER_GAP) };
+    const across = { ...inset, right: Math.max(inset.right, box.width - hit.left + MARKER.right + CORNER_GAP) };
+    const clear = [vertical, across].filter((i) => hasRoom({ ...box, inset: i }) && !under(hit, i));
+    // A map too small to keep a marker clear of the button keeps the fit it had.
+    if (clear.length > 0) inset = clear.reduce((a, b) => (spread(b) > spread(a) ? b : a));
+  }
+}
+
 const RAD = Math.PI / 180;
 
 function mercator(lat: number, lng: number): Point {

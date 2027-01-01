@@ -2,6 +2,7 @@ import type { CSSProperties } from "react";
 import type { LogId, Place, PlaceId } from "../domain";
 import { dayColor, withAlpha } from "./format";
 import { useWords } from "./language-context";
+import type { Rect } from "./map-fit";
 
 /** One log at a place, as its pin's card lists it, in the timeline's own words. */
 export interface PinVisit {
@@ -36,8 +37,30 @@ export interface Insets {
   left: number;
 }
 
-/** The map's insets, from the stylesheet, which knows what overlaps the map at each size. */
+/** The map's insets for fitting and centring places, from the stylesheet, which knows what spans the map at each size. */
 export function readInsets(el: Element): Insets {
+  return insetsNamed(el, "fit");
+}
+
+/** The insets a pin's card and the map's menu keep inside: clear of the corner buttons too. */
+export function readFloatInsets(el: Element): Insets {
+  return insetsNamed(el, "float");
+}
+
+/** The buttons and credit in the map's corners, as rectangles from the map's top left. */
+export function cornersOf(map: Element): Rect[] {
+  const area = map.getBoundingClientRect();
+  const found = map.closest(".trip")?.querySelectorAll(".trip-tools, .share-button, .add-fab, .lasso-button, .maplibregl-ctrl-attrib") ?? [];
+  return [...found].flatMap((el) => {
+    const b = el.getBoundingClientRect();
+    const rect = { left: b.left - area.left, top: b.top - area.top, right: b.right - area.left, bottom: b.bottom - area.top };
+    const onMap = b.width > 0 && rect.left < area.width && rect.right > 0 && rect.top < area.height && rect.bottom > 0;
+    // Only the right-hand corners hold buttons; a phone's folded credit at the left is not one.
+    return onMap && (rect.left + rect.right) / 2 > area.width / 2 ? [rect] : [];
+  });
+}
+
+function insetsNamed(el: Element, kind: "fit" | "float"): Insets {
   const style = getComputedStyle(el);
   const px = (name: string) => {
     const value = style.getPropertyValue(name).trim();
@@ -50,7 +73,7 @@ export function readInsets(el: Element): Insets {
     probe.remove();
     return height;
   };
-  return { top: px("--fit-top"), right: px("--fit-side"), bottom: px("--fit-bottom"), left: px("--fit-side") };
+  return { top: px(`--${kind}-top`), right: px("--fit-side"), bottom: px(`--${kind}-bottom`), left: px("--fit-side") };
 }
 
 /** "Day 2 · Thu 22 Oct · -1 · 19:00": a visit as a pin's card lists it. */

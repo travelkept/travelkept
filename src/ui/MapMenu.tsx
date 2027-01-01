@@ -1,7 +1,7 @@
 import type { Map as MapLibre } from "maplibre-gl";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { longPress, SLOP_PX } from "./long-press";
-import { readInsets, type LatLng } from "./map-parts";
+import { readFloatInsets, type LatLng } from "./map-parts";
 import { useMenuSlot } from "./Menu";
 
 /**
@@ -54,7 +54,7 @@ export function MapMenu({ map, onAddHere }: { map: MapLibre | undefined; onAddHe
       const at = map.unproject([x, y]).wrap();
       // Clear of what covers the map (the title, the trip's buttons, the timeline's edge), as a
       // pin's card keeps inside the map: the insets say where those are at each size.
-      const insets = readInsets(container);
+      const insets = readFloatInsets(container);
       const top = insets.top + MENU_HALF_HEIGHT, bottom = box.height - insets.bottom - MENU_HALF_HEIGHT;
       setSpot({
         x,

@@ -32,7 +32,7 @@ import { usePreferredPhotos } from "./preferred-photos";
 import { coverIndex, coversFirst, type ShownPhoto } from "./shown-photos";
 import { ChangeCover, CoverPicker, type CoverChoices, type CoverState } from "./CoverPicker";
 import { Dialog } from "./TripDialogs";
-import { TripMap, type MapFrame } from "./TripMap";
+import { TripMap, type MapFollow, type MapFrame } from "./TripMap";
 import type { MapGroup } from "./group-layer";
 import { useSheetDrag } from "./use-sheet-drag";
 import { useFileDrop } from "./use-file-drop";
@@ -369,7 +369,7 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
   const [runViewing, setRunViewing] = useState<{ run: PhotoRun; index: number; returnFocus: () => void; group?: GroupId } | undefined>();
   // Whether the current log was last chosen from a pin, which leaves the map where it is, rather
   // than from the timeline, which flies the map to it (spec/features/map.md, "Map and timeline together").
-  const [chosenOnMap, setChosenOnMap] = useState(false);
+  const [follow, setFollow] = useState<MapFollow>("keep");
   const screen = useRef<HTMLDivElement>(null);
   const strip = useRef<HTMLDivElement>(null);
   // While the row scrolls to a selected pin, the selection is the current log, not the cards
@@ -492,7 +492,7 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
     setOpenGroupId(undefined);
     setEditing({ id, draft: startDraft(log), form: forms.current });
     setCurrentId(id);
-    setChosenOnMap(false);
+    setFollow("keep");
     setScrollTo(id);
   }, [logs]);
   const updateDraft = useCallback((change: (draft: Draft) => Draft, form?: number) => {
@@ -622,7 +622,7 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
     hold();
     setPinned(false);
     setCurrentId(id);
-    setChosenOnMap(false);
+    setFollow("keep");
     setOpenId(undefined);
     setOpenGroupId(undefined);
     setScrollTo(id);
@@ -639,6 +639,8 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
   const [returnTo, setReturnTo] = useState<LogId | undefined>();
   const show = useCallback((id: LogId) => {
     goTo(id);
+    // A to-do row's words: the user's own choice of log.
+    setFollow("centre");
     setReturnTo(id);
   }, [goTo]);
   const viewRun = useCallback((run: PhotoRun, returnFocus: () => void) => { setRunViewing({ run, index: 0, returnFocus }); }, []);
@@ -736,7 +738,9 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
     const id = stops ? (stops.some((s) => s.id === currentId) ? currentId : stops[0]?.id) : (middle.dataset.logId as LogId);
     if (id !== undefined && id !== currentId) {
       setCurrentId(id);
-      setChosenOnMap(false);
+      // While logs are chosen the map stays still, so a loop is drawn over the view the user set
+      // (spec/features/map.md, "Map and timeline together").
+      setFollow(merging ? "none" : "centre");
     }
   };
 
@@ -752,7 +756,7 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
     setPinned(false);
     setScrollTo(id);
     setCurrentId(id);
-    setChosenOnMap(true);
+    setFollow("none");
     // With a log or a group open, the sheet shows the selected log, which the map highlights.
     if (openId !== undefined || openGroupId !== undefined) {
       setOpenId(id);
@@ -768,16 +772,18 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
   };
 
   // Stable, so a desktop card re-renders only when its own log or its being current changes.
-  const select = useCallback((id: LogId) => {
+  const select = useCallback((id: LogId, how: MapFollow = "centre") => {
     if (editingNow.current) return;
     tappedAt.current = strip.current?.scrollLeft;
     settle();
     setCurrentId(id);
-    setChosenOnMap(false);
+    setFollow(how);
   }, [settle]);
   const openCard = useCallback((id: LogId) => {
     setOpenId(id);
-    select(id);
+    // Opening a log is not how a phone chooses one, which scrolling does: the map moves only to
+    // keep its place in view, so a pin's card left open stays.
+    select(id, "keep");
   }, [select]);
   const lasso = useLasso({
     choice: merge,
@@ -792,7 +798,7 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
         if (group) expand(group.group.id);
       }
       setCurrentId(ticked[0]);
-      setChosenOnMap(false);
+      setFollow("keep");
       setPinned(true);
       setLoopStart(ticked[0]);
     },
@@ -934,17 +940,19 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
     goTo(frame.log);
   }, [frame, goTo]);
 
-  // What the map keeps its places clear of at the bottom: the cards, and while choosing the bar
-  // over them, by their measured heights (spec/features/map.md, "Map and timeline together"). The
-  // map fits its places again when it changes: a new card size, choosing starting or ending, the
-  // bar gaining a line. Not while a loop is drawn, which needs the map to stay where it is.
+  // What the map keeps its places clear of: at the bottom the cards, and while choosing the bar
+  // over them, by their measured heights; at the top the picking bar while a point is picked
+  // (spec/features/map.md, "Map and timeline together"). The map fits its places again when it
+  // changes: a new card size, choosing or picking starting or ending, a bar gaining a line. Not
+  // while a loop is drawn, which needs the map to stay where it is.
   // The row's own height is read by its observer, without a render, so that reads this again too.
   const [mapSpace, setMapSpace] = useState("");
   const readSpace = useCallback(() => {
     const root = screen.current;
     const area = root?.querySelector(":scope > .map");
     if (!area || root?.classList.contains("drawing")) return;
-    setMapSpace(getComputedStyle(area).getPropertyValue("--fit-bottom"));
+    const style = getComputedStyle(area);
+    setMapSpace(`${style.getPropertyValue("--fit-top")} ${style.getPropertyValue("--fit-bottom")}`);
   }, []);
   // The phone's add control and the map's attribution float just above the row of cards, or the
   // empty trip's panel or an import's progress, whatever height it has. Looked for after each
@@ -962,6 +970,9 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
       // the cards stays just above them (spec/features/timeline.md, "The current card is lifted").
       const liftRoom = row.classList.contains("strip") ? parseFloat(getComputedStyle(root).getPropertyValue("--lift-room")) || 0 : 0;
       root.style.setProperty("--strip-height", `${String(row.offsetHeight - liftRoom)}px`);
+      // What places keep clear of follows the row of cards alone: a panel in its place, such as an
+      // import's summary, leaves the map where it is (spec/features/photo-import.md, "After import").
+      if (row.classList.contains("strip")) root.style.setProperty("--cards-height", `${String(row.offsetHeight - liftRoom)}px`);
       readSpace();
     };
     measure();
@@ -1324,7 +1335,7 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
     merge.end();
     const stops = toGroup.stops.map((s) => s.id);
     if (currentId === undefined || !stops.includes(currentId)) setCurrentId(stops[0]);
-    setChosenOnMap(false);
+    setFollow("keep");
     setCardToShow(id);
   };
   useEffect(() => {
@@ -1370,7 +1381,7 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
     if (editingNow.current) return;
     const stops = view.cards.map((c) => c.entry.log.id);
     const [first] = stops;
-    if (first !== undefined && (currentId === undefined || !stops.includes(currentId))) select(first);
+    if (first !== undefined && (currentId === undefined || !stops.includes(currentId))) select(first, "keep");
     setGroupFrame({ places: view.cards.flatMap((c) => c.place?.id ?? []), held: true, group: true, ...(fromMarker && { opens: view.group.id }), over: frame });
     if (!isList) {
       setOpenId(undefined);
@@ -1533,7 +1544,7 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
         groups={mapGroups}
         onOpenGroup={openGroupFromMap}
         current={(open ?? current)?.entry.log}
-        follow={!chosenOnMap}
+        follow={follow}
         wait={rowMoving}
         compact={(open !== undefined || openedGroup !== undefined) && !prompt}
         onSelect={showPlace}

@@ -1,4 +1,4 @@
-import { AttributionControl, LngLat, Map as MapLibre, Marker, setWorkerUrl, type GeoJSONSource } from "maplibre-gl";
+import { AttributionControl, LngLat, Map as MapLibre, Marker, MercatorCoordinate, setWorkerUrl, type GeoJSONSource } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -11,9 +11,9 @@ import { layoutGroups, MARKER_WIDTH, type GroupLayout, type MapGroup } from "./g
 import { useLanguage, useWords } from "./language-context";
 import { LassoLayer, type LassoOnMap } from "./LassoLayer";
 import { loadBaseMap, outlineData, routeData, type Spot } from "./map-drawing";
-import { hasRoom } from "./map-fit";
+import { clearOfCorners, hasRoom } from "./map-fit";
 import { moveDuration } from "./map-motion";
-import { GroupPin, GroupTag, insetsClearOf, PinButton, PreviewMark, readInsets, visitText, type Insets, type LatLng, type MapPin, type Picked, type Preview } from "./map-parts";
+import { cornersOf, GroupPin, GroupTag, insetsClearOf, PinButton, PreviewMark, readFloatInsets, readInsets, visitText, type Insets, type LatLng, type MapPin, type Picked, type Preview } from "./map-parts";
 import { MapMenu } from "./MapMenu";
 import { OpenInMaps } from "./OpenInMaps";
 import { PlainMap } from "./PlainMap";
@@ -22,6 +22,13 @@ import { MapEmpty } from "./MapEmpty";
 // MapLibre looks for its worker beside its own module, where neither the development server nor
 // the build puts it, so it is told the address the build gave the file.
 setWorkerUrl(workerUrl);
+
+/**
+ * How far the map goes after a new current log: `centre` puts its place at the centre, for a log the
+ * user made current from the timeline or the to-do list; `keep` only brings it into view, for one
+ * the app made current; `none` leaves the map, for one chosen on it.
+ */
+export type MapFollow = "centre" | "keep" | "none";
 
 /** What drawing the map needs; the composition root chooses it. */
 export interface MapSetup {
@@ -62,7 +69,7 @@ interface MapProps {
   /** The current log, whose place the map shows (spec/features/timeline.md, "Following the map"). */
   current: Log | undefined;
   /** The current log was made current from the timeline, so the map flies to it; from a pin, it stays. */
-  follow: boolean;
+  follow: MapFollow;
   /** The phone's row is still scrolling: the map follows once it stops. Pins mark the current log meanwhile. */
   wait: boolean;
   /** A log is open, so the map is smaller. */
@@ -85,8 +92,8 @@ interface MapProps {
   empty?: boolean | undefined;
   /** The phone's card size, on which the space the cards leave the map depends (`--fit-bottom`, app.css). */
   cardSize: CardSize;
-  /** What the map keeps clear at the bottom, as measured (`--fit-bottom`, app.css); a change fits
-   * the map's places again, since the size of its area stays the same and no resize tells of it. */
+  /** What the map keeps clear at the top and bottom, as measured (`--fit-top`, `--fit-bottom`, app.css); a change fits
+   * the places again. */
   space: string;
   /** Told each time a style has loaded: the base map, on which a point can be picked, or the plain background standing in for it. */
   onDrawn?: ((style: "base" | "plain") => void) | undefined;
@@ -151,11 +158,14 @@ export function TripMap({ pins, cardSize, space, segments, groups, onOpenGroup, 
         setup={setup}
       />
     )
-    : <PlainMap pins={pins} cardSize={cardSize} segments={segments} currentPlace={currentPlace} compact={compact} onSelect={onSelect} preview={preview} empty={empty} />;
+    : <PlainMap pins={pins} space={space} cardSize={cardSize} segments={segments} currentPlace={currentPlace} compact={compact} onSelect={onSelect} preview={preview} empty={empty} />;
 }
 
 /** The closest the map fits places on opening, a few streets around a place. */
 const FIT_MAX_ZOOM = 15;
+
+/** How near the centre of the visible area a place counts as being at it, in pixels. */
+const CENTRED_PX = 1.5;
 
 /** The shift from the map's centre to the centre of the part clear of what overlaps it. */
 const offsetFor = (i: Insets): [number, number] => [(i.left - i.right) / 2, (i.top - i.bottom) / 2];
@@ -213,7 +223,20 @@ function fitPlaces(map: MapLibre, spots: Iterable<Spot>, padding: Insets, maxZoo
   // With exactly no room MapLibre works out a camera that is not a number, and throws.
   if (all.length === 0 || !hasRoom({ width, height, inset: padding })) return;
   const lngs = all.map(([lng]) => lng), lats = all.map(([, lat]) => lat);
-  map.fitBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]], { padding, maxZoom, animate: false });
+  const bounds: [Spot, Spot] = [[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]];
+  // Where a fit would put the places, worked out without moving the map.
+  const placed = (inset: Insets) => {
+    const camera = map.cameraForBounds(bounds, { padding: inset, maxZoom });
+    if (!camera?.center || camera.zoom === undefined) return [];
+    const centre = MercatorCoordinate.fromLngLat(camera.center);
+    const world = 512 * 2 ** camera.zoom;
+    return all.map((spot) => {
+      const at = MercatorCoordinate.fromLngLat(spot);
+      return { x: width / 2 + (at.x - centre.x) * world, y: height / 2 + (at.y - centre.y) * world };
+    });
+  };
+  const clear = clearOfCorners({ width, height, inset: padding }, cornersOf(map.getContainer()), placed);
+  map.fitBounds(bounds, { padding: clear, maxZoom, animate: false });
 }
 
 /** The space between a pin's centre and the bottom of its card, in pixels: half the pin, and the gap (app.css). */
@@ -227,10 +250,11 @@ const MIN_CARD_HEIGHT = 96;
  */
 function cardRoom(map: MapLibre, el: HTMLElement, spot: Spot): { room: number; below: boolean } {
   const at = map.project([nearCentre(map, spot[0]), spot[1]]);
-  const above = at.y - CARD_OFFSET - readInsets(el).top;
+  const insets = readFloatInsets(el);
+  const above = at.y - CARD_OFFSET - insets.top;
   // With too little room above the pin, such as a pin under the floating title, the card opens
   // below it when there is more room there.
-  const under = el.clientHeight - at.y - CARD_OFFSET - readInsets(el).bottom;
+  const under = el.clientHeight - at.y - CARD_OFFSET - insets.bottom;
   const below = above < MIN_CARD_HEIGHT && under > above;
   // NOTE: with less room than MIN_CARD_HEIGHT on either side, the card is given that height anyway
   // and reaches under what covers the map, so a list of visits stays usable at all.
@@ -683,13 +707,15 @@ function LibreMap({ pins, space, segments, groups, onOpenGroup, current, follow,
   // A flight to a log's place is under way.
   const flying = useRef(false);
 
-  // A log made current from the timeline pans the map to its place at the zoom it has, as a travel
-  // app's map does (spec/features/map.md, "Map and timeline together"): a place well in view is left
-  // where it is, one far off is reached with a flight that eases out and back to the same zoom, at a
-  // pace the eye can follow. Its pin pulses on arrival. The pan stays when the device asks to
-  // reduce motion, since it only pans. One chosen from its pin leaves the map where it is: the pin
-  // was in view where it was tapped. The log the trip opens on is not one either: opening shows
-  // every place. A log without a place leaves the map where it is.
+  // A log the user makes current from the timeline or the to-do list pans the map to put its place
+  // at the centre of the visible area, in view already or not, at the zoom it has, as a travel app's
+  // map does (spec/features/map.md, "Map and timeline together"): a place far off is reached with a
+  // flight that eases out and back to the same zoom, at a pace the eye can follow. Its pin pulses on
+  // arrival. The pan stays when the device asks to reduce motion, since it only pans. A log the app
+  // itself makes current, such as the first of a frame or those a loop ticks, moves the map only to
+  // bring its place into view. One chosen from its pin leaves the map where it is: the pin was in
+  // view where it was tapped. The log the trip opens on is not one either: opening shows every
+  // place. A log without a place leaves the map where it is.
   const shownLog = useRef(current?.id);
   useEffect(() => {
     const el = area.current;
@@ -698,7 +724,7 @@ function LibreMap({ pins, space, segments, groups, onOpenGroup, current, follow,
     setArrived(undefined);
     // A log outside a held frame is what the map is for now, not the frame.
     if (typeof framing.current !== "string" && currentPlace && !framing.current.places.includes(currentPlace)) framing.current = "moved";
-    const spot = follow && currentPlace ? spots.get(currentPlace) : undefined;
+    const spot = follow !== "none" && currentPlace ? spots.get(currentPlace) : undefined;
     if (!spot) return;
     const move = ++moves.current;
     const arrive = () => { if (move === moves.current) setArrived(currentPlace); };
@@ -714,15 +740,18 @@ function LibreMap({ pins, space, segments, groups, onOpenGroup, current, follow,
     }
     const padding = readInsets(el);
     if (framing.current === "all") fitPlaces(map, spots.values(), padding);
-    if (inView(map, el, spot, padding)) {
-      // A flight to the log current before, already left, would carry the place out of view.
+    const centre = new LngLat(nearCentre(map, spot[0]), spot[1]);
+    const [dx, dy] = offsetFor(padding);
+    const at = map.project(centre);
+    const centred = Math.hypot(at.x - el.clientWidth / 2 - dx, at.y - el.clientHeight / 2 - dy) <= CENTRED_PX;
+    if (follow === "keep" ? inView(map, el, spot, padding) : centred) {
+      // A flight to the log current before, already left, would carry the place away.
       if (flying.current) map.stop();
       arrive();
       return;
     }
     framing.current = "moved";
     latest.current.onCard?.(undefined);
-    const centre = new LngLat(nearCentre(map, spot[0]), spot[1]);
     const screens = map.project(centre).dist(map.project(map.getCenter())) / el.clientWidth;
     map.flyTo({ center: centre, zoom: map.getZoom(), offset: offsetFor(padding), duration: moveDuration(screens), essential: true });
     if (!map.isMoving()) {

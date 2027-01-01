@@ -649,7 +649,9 @@ decision, December 2026, from a prototype), with choosing started from the logs 
   Cancel, "Delete" (outlined in red), "Group" or "Remove from group" ("Groups"), and "Merge N logs", on a phone just above the cards and on a
   desktop at the foot of the list, with one line above the buttons saying why Merge waits, when
   it does. The map works as usual: a marker scrolls to its log and makes it current, and ticks
-  nothing. While drawing around places it does not ("Drawing around places"). While logs are chosen, a log's sheet does not open; Edit, adding to the trip (dropping
+  nothing. Scrolling the cards still changes the current log, but the map stays still, so a loop
+  is drawn over the view the user set (the user's decision, January 2027; [map.md](map.md), "Map
+  and timeline together"). While drawing around places it does not ("Drawing around places"). While logs are chosen, a log's sheet does not open; Edit, adding to the trip (dropping
   photos included) and the trip menu's items that change the trip ("Import location history…",
   "Camera clocks…", "Rename trip", "Delete trip") wait; and the to-do list and the pin card's
   Rename are not offered. When the window's width crosses between the arrangements, the choice is
@@ -701,8 +703,8 @@ prototype, after the Forbidden City on Day 5 of a trip to Beijing became fifteen
   between", counting every ticked log and then how many of them carry the tag, or "15 logs" when
   none does. The timeline scrolls so the first ticked card is the first in view, on a phone at the
   row's left beside the day's heading, and that log becomes current: it stays current, though
-  not in the middle, until the row is scrolled by hand ("Following the map"), and the map follows it as for any current log, which moves nothing while its place
-  is in view. A collapsed group any of whose stops a loop ticks expands, as a tap on its card does
+  not in the middle, until the row is scrolled by hand ("Following the map"), and the map follows it as for a log the app makes current, which moves nothing while its
+  place is in view ([map.md](map.md), "Map and timeline together"). A collapsed group any of whose stops a loop ticks expands, as a tap on its card does
   while choosing ("A group in the timeline", "What a tap does").
   Each place the loop caught is ringed in teal on the map while a log of it caught by the loop
   stays ticked. The loop stays drawn on the map until the choice is cleared, the next loop that
@@ -1097,7 +1099,8 @@ The map shows where the current log happened:
   each time with a card in the middle, where other apps' rows glide). It never snaps to a card:
   a fling keeps its momentum and stops wherever it stops, and nothing scrolls the row after the
   user's own scroll ends. The current log changes as cards pass the middle, without moving the
-  row; the map follows the current log once the row stops, not on every card that passes.
+  row; the map follows the current log once the row stops, not on every card that passes, except
+  while logs are chosen ("Choosing logs").
   Scrolls the app makes itself (a marker tapped, a row of the to-do list, an import's frame, the
   cards returning or changing size) still bring the log's card to the middle.
 - On a desktop the list sits beside the map with many entries in view, so scrolling the list does

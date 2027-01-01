@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { fitToBox, hasRoom, type Box, type Point } from "./map-fit";
+import { clearOfCorners, fitToBox, hasRoom, type Box, type Point } from "./map-fit";
 
 const box = (width: number, height: number, pad = 20): Box => ({ width, height, inset: { top: pad, right: pad, bottom: pad, left: pad } });
 const angle = (a: Point, b: Point) => Math.atan2(b.y - a.y, b.x - a.x);
@@ -83,5 +83,30 @@ describe("hasRoom", () => {
     for (const [width, height] of [[400, 40], [400, 39], [40, 300], [39, 300]] as const) {
       expect(hasRoom(box(width, height)), `${String(width)} by ${String(height)}`).toBe(false);
     }
+  });
+});
+
+describe("clearOfCorners", () => {
+  const corner = { left: 300, top: 0, right: 400, bottom: 80 };
+  // Two places a fit puts at opposite corners of the room inside the insets.
+  const place = (inset: Box["inset"]) => [{ x: 400 - inset.right, y: inset.top }, { x: inset.left, y: 600 - inset.bottom }];
+  const start = box(400, 600, 30);
+
+  it("keeps the fit when no marker would lie under a button", () => {
+    expect(clearOfCorners(start, [{ ...corner, bottom: 5 }], place)).toEqual(start.inset);
+  });
+
+  it("pushes one side, only as far as needed for the marker to clear the button", () => {
+    const inset = clearOfCorners(start, [corner], place);
+    const [marker] = place(inset);
+    if (!marker) throw new Error("no marker");
+    // Below the button, or left of it, by the marker's own reach and a small gap.
+    expect([marker.y - corner.bottom, corner.left - marker.x].some((gap) => gap > 0 && gap <= 40)).toBe(true);
+    expect([inset.left, inset.bottom]).toEqual([30, 30]);
+  });
+
+  it("keeps the fit on a map too small to clear the button", () => {
+    const tiny = box(100, 60, 20);
+    expect(clearOfCorners(tiny, [{ left: 0, top: 0, right: 100, bottom: 60 }], () => [{ x: 50, y: 30 }])).toEqual(tiny.inset);
   });
 });
