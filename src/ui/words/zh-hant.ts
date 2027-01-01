@@ -137,6 +137,7 @@ export const zhHant: Words = {
     groupPhoto: (n, all, stop, time) => `第 ${String(n)} 張照片，共 ${String(all)} 張，${stop}，${time}`,
   },
   importSummary: {
+    dropToImport: "放開即可匯入照片",
     stageReading: "匯入照片中",
     stagePlacing: "正在放置照片…",
     stageNaming: "正在為地點命名…",

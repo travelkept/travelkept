@@ -1770,7 +1770,7 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
           <p className="summary-aside">{words.edit.discardText}</p>
         </Dialog>
       )}
-      {dragging && <div className="drop-overlay"><span>Drop photos to import</span></div>}
+      {dragging && <div className="drop-overlay"><span>{words.importSummary.dropToImport}</span></div>}
     </div>
   );
 }

@@ -106,8 +106,6 @@ const TO_MOVE = [
   "src/ui/RecentlyDeleted.tsx",
   "src/ui/ShareImage.tsx",
   "src/ui/TripDialogs.tsx",
-  "src/ui/TripPage.tsx",
-  "src/ui/TripScreen.tsx",
   "src/ui/UpdateNotice.tsx",
 ];
 

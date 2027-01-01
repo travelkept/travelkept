@@ -124,6 +124,7 @@ export const en = {
     groupPhoto: (n: number, all: number, stop: string, time: string) => `Photo ${String(n)} of ${String(all)}, ${stop}, ${time}`,
   },
   importSummary: {
+    dropToImport: "Drop photos to import",
     stageReading: "Importing photos",
     stagePlacing: "Placing photos…",
     stageNaming: "Naming places…",
