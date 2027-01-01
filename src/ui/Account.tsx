@@ -6,6 +6,7 @@ import { accountWords, percent, type AccountAction } from "./account-words";
 import { ErrorDetails, errorReport } from "./ErrorNotice";
 import { plural } from "./format";
 import { Dialog } from "./TripDialogs";
+import { useWords } from "./language-context";
 
 /**
  * The account button and the panel it opens (spec/features/sync.md, "Signing in"). The button shows
@@ -14,6 +15,7 @@ import { Dialog } from "./TripDialogs";
  * Android app too old to sign in, the panel says to install the latest one.
  */
 export function AccountButton({ account }: { account: AccountSession | "update-app" }) {
+  const words = useWords();
   const session = account === "update-app" ? undefined : account;
   const [open, setOpen] = useState(false);
   const [later, setLater] = useState(false);
@@ -48,7 +50,7 @@ export function AccountButton({ account }: { account: AccountSession | "update-a
   };
   return (
     <div ref={root} className="account">
-      <button ref={button} type="button" className="account-button" aria-label="Account" aria-haspopup="dialog" aria-expanded={open} onClick={() => { setOpen(!open); setLater(false); }}>
+      <button ref={button} type="button" className="account-button" aria-label={words.account.button} aria-haspopup="dialog" aria-expanded={open} onClick={() => { setOpen(!open); setLater(false); }}>
         {session?.email === undefined ? <PersonIcon /> : <span aria-hidden="true">{session.email.charAt(0).toUpperCase()}</span>}
         {session && session.status.kind !== "signed-out" && <span className="account-dot" data-status={session.status.kind} data-timed={(session.status.kind === "synced" && session.status.at !== undefined) || undefined} />}
       </button>

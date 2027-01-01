@@ -156,7 +156,7 @@ function Version({ label, summary, problem }: { label: string; summary?: TripSum
       {summary && (
         <>
           <span className="summary-title">{summary.name}</span>
-          <span className="summary-detail">{summary.firstDay !== undefined && summary.lastDay !== undefined ? formatTripSpan(summary.firstDay, summary.lastDay) : "No logs yet"}</span>
+          <span className="summary-detail">{summary.firstDay !== undefined && summary.lastDay !== undefined ? formatTripSpan("en", summary.firstDay, summary.lastDay) : "No logs yet"}</span>
           <span className="summary-detail">{`${String(summary.photoCount)} ${plural(summary.photoCount, "photo", "photos")}`}</span>
           <span className="summary-detail">{`${String(summary.logCount)} ${plural(summary.logCount, "log", "logs")}`}</span>
         </>

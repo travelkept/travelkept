@@ -8,6 +8,7 @@ import type { BaseMap } from "../providers";
 import type { CardSize } from "../storage";
 import type { ErrorReport } from "./ErrorNotice";
 import { layoutGroups, MARKER_WIDTH, type GroupLayout, type MapGroup } from "./group-layer";
+import { useLanguage, useWords } from "./language-context";
 import { LassoLayer, type LassoOnMap } from "./LassoLayer";
 import { loadBaseMap, outlineData, routeData, type Spot } from "./map-drawing";
 import { hasRoom } from "./map-fit";
@@ -114,11 +115,14 @@ interface MapProps {
 export function TripMap({ pins, cardSize, space, segments, groups, onOpenGroup, current, follow, wait, compact, onSelect, onChooseVisit, preview, onView, onAddHere, picking, onDrawn, empty, onHandMove, rename, frame, card, onCard, lasso }: MapProps) {
   const setup = useContext(MapContext);
   if (!setup) throw new Error("TripMap is used outside a MapContext");
+  const language = useLanguage();
   // A log whose place is not among the pins, such as one pointing at a deleted place, has none.
   const currentPlace = pins.find((p) => p.place.id === current?.placeId)?.place.id;
   return setup.canDraw
     ? (
       <LibreMap
+        // MapLibre takes its controls' names only as it is made, so a new language makes it again.
+        key={language}
         pins={pins}
         cardSize={cardSize}
         space={space}
@@ -258,6 +262,7 @@ function LibreMap({ pins, space, segments, groups, onOpenGroup, current, follow,
   currentPlace: PlaceId | undefined;
   setup: MapEnv;
 }) {
+  const words = useWords();
   const area = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<MapLibre>();
 
@@ -326,7 +331,7 @@ function LibreMap({ pins, space, segments, groups, onOpenGroup, current, follow,
       container: el,
       attributionControl: false,
       // MapLibre names its canvas "Map", which would make two; the region around it is the map.
-      locale: { "Map.Title": "Streets and places" },
+      locale: { "Map.Title": words.map.title, "AttributionControl.ToggleAttribution": words.map.attribution, "Marker.Title": words.map.marker },
     });
     // The map never turns: a right-drag would otherwise rotate it and could be taken for the
     // right-click that opens the map's menu, and a north-up map is all a trip needs.
@@ -743,7 +748,7 @@ function LibreMap({ pins, space, segments, groups, onOpenGroup, current, follow,
   const cardPin = card ? pinById.get(card) : undefined;
   const cardRename = rename && { waiting: rename.waiting, onRename: (id: PlaceId) => { onCard?.(undefined); rename.onRename(id); } };
   return (
-    <div className={`map${compact ? " compact" : ""}${picking ? " picking" : ""}`} aria-label="Map">
+    <div className={`map${compact ? " compact" : ""}${picking ? " picking" : ""}`} aria-label={words.map.label}>
       <div ref={area} className="map-canvas" />
       {anchors.map(([id, el]) => {
         const pin = pinById.get(id);

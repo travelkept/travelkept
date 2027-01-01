@@ -6,6 +6,8 @@ import type { ErrorReport } from "./ErrorNotice";
 import { ShareButton, sharingLayers, type Sharing } from "./ShareImage";
 import { TodoList, todoCount } from "./TodoList";
 import type { PageLayer } from "./history-layers";
+import { useLanguageChooser } from "./language-chooser";
+import { useWords } from "./language-context";
 import { TripScreen, type ScreenControls, type TripView } from "./TripScreen";
 import { closesDialogFirst, useTodoAway } from "./use-todo-away";
 
@@ -17,7 +19,9 @@ import { closesDialogFirst, useTodoAway } from "./use-todo-away";
  * on a stored trip (spec/features/timeline.md, "Read-only view").
  */
 export function DemoTrip({ trip, onError }: { trip: TripView; onError: (report: ErrorReport) => void }) {
+  const words = useWords();
   const cardSize = useCardSize(onError);
+  const languageChooser = useLanguageChooser(onError);
   const [showTodo, setShowTodo] = useState(false);
   const [sharing, setSharing] = useState<Sharing>();
   const toFind = useMemo(() => placesToFind(trip), [trip]);
@@ -57,9 +61,10 @@ export function DemoTrip({ trip, onError }: { trip: TripView; onError: (report: 
       cardSize={cardSize.size}
       menu={({ arrangement }: ScreenControls) => (<>
         <ShareButton trip={trip} onError={onError} sharing={sharing} onSharing={setSharing} />
-        <ReadOnlyCameraClocks cameras={[]} more={cardSize.items(arrangement)} />
+        <ReadOnlyCameraClocks cameras={[]} more={[languageChooser.item, ...cardSize.items(arrangement)]} />
+        {languageChooser.dialog}
       </>)}
-      tools={todo > 0 && <button type="button" className="todo-button" onClick={openTodoList}>{`To do · ${String(todo)}`}</button>}
+      tools={todo > 0 && <button type="button" className="todo-button" onClick={openTodoList}>{words.trip.toDoCount(todo)}</button>}
       layers={{ below: showTodo || away ? ["todo"] : [], above: sharingLayers(sharing), close: closeLayer, onBackClosed: () => undefined }}
       panel={showTodo ? (controls: ScreenControls) => (
         <TodoList

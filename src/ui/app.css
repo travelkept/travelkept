@@ -303,6 +303,11 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 .add-menu { display: flex; flex-direction: column; width: 220px; padding: 6px; border-radius: 12px; background: var(--surface); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18); }
 .add-menu button { min-height: 44px; padding: 0 12px; border: 0; border-radius: 8px; background: var(--surface); text-align: left; font-size: 14px; font-weight: 500; cursor: pointer; }
 .add-menu button:hover { background: #f4f4f1; }
+.language-choices { display: flex; flex-direction: column; gap: 4px; }
+.language-choices button { display: flex; justify-content: space-between; align-items: center; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); font: inherit; cursor: pointer; }
+.language-choices button[aria-checked="true"] { border-color: var(--current); font-weight: 600; }
+/* The tick is drawn, so the choice's name stays the language's own. */
+.language-choices button[aria-checked="true"]::after { content: ""; width: 6px; height: 12px; margin-right: 4px; border: solid var(--current); border-width: 0 2px 2px 0; transform: rotate(45deg); }
 /* Adding to the trip (spec/features/timeline.md, "Adding to a trip"): a round "+" over the map above
    the cards on a phone; "+ Add" at the right of the title bar on a desktop. */
 .add-fab { position: absolute; z-index: 2; right: 16px; bottom: calc(var(--strip-height, 240px) + 28px); transition: opacity 0.2s, transform 0.2s, visibility 0.2s; }
@@ -471,9 +476,12 @@ button.todo-photos { padding: 0; border: 0; background: none; cursor: pointer; }
 .trip-list { display: flex; flex-direction: column; gap: 16px; max-width: 640px; min-height: 100%; margin: 0 auto; padding: 16px; box-sizing: border-box; }
 .trip-list .install-note, .trip-list .error-notice { max-width: none; }
 .list-notice { margin: 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: #f4f4f1; font-size: 14px; }
-.trip-list-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
-.trip-list-head h1 { font-size: 26px; }
-.trip-list-actions { display: flex; gap: 8px; }
+.trip-list-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "title corner" "actions actions"; align-items: center; gap: 12px; }
+.trip-list-head h1 { grid-area: title; font-size: 26px; }
+.trip-list-actions { grid-area: actions; display: flex; gap: 8px; }
+.trip-list-corner { grid-area: corner; display: flex; gap: 8px; }
+.app-menu { position: relative; }
+.app-menu .trip-menu-button { width: 44px; height: 44px; border-radius: 22px; }
 .trip-list-actions .primary { flex: none; }
 .trip-rows { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .trip-row { display: flex; align-items: flex-start; gap: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
@@ -505,8 +513,8 @@ button.todo-photos { padding: 0; border: 0; background: none; cursor: pointer; }
 .new-trip-form .sign-in-link { color: var(--current); }
 /* Where the trip list has it, at the top right of its column, not above the centred form. The form
    starts below it on a screen too short to centre in. */
-.new-trip:has(.new-trip-account) { position: relative; padding-top: 76px; }
-.new-trip-account { position: absolute; top: 16px; left: 0; right: 0; display: flex; justify-content: flex-end; max-width: 640px; margin: 0 auto; padding: 0 16px; box-sizing: border-box; }
+.new-trip:has(.new-trip-corner) { position: relative; padding-top: 76px; }
+.new-trip-corner { position: absolute; top: 16px; left: 0; right: 0; display: flex; justify-content: flex-end; gap: 8px; max-width: 640px; margin: 0 auto; padding: 0 16px; box-sizing: border-box; }
 .bin-heading { font-size: 26px; }
 /* An entry's buttons go under its text where the row is too narrow for both. */
 .trip-row.binned { flex-wrap: wrap; align-items: center; gap: 14px; padding: 10px; }
@@ -523,10 +531,7 @@ button.todo-photos { padding: 0; border: 0; background: none; cursor: pointer; }
 
 /* The account button at the list's top right (spec/features/sync.md, "Signing in"). On a narrow
    screen it stays beside the heading, with Import and New trip on a row of their own. */
-.trip-list-head:has(.account) { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "title account" "actions actions"; }
-.trip-list-head:has(.account) h1 { grid-area: title; }
-.trip-list-head:has(.account) .trip-list-actions { grid-area: actions; }
-.account { grid-area: account; position: relative; justify-self: end; }
+.account { position: relative; }
 .account-button { position: relative; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: var(--surface); font-size: 17px; font-weight: 600; cursor: pointer; }
 .account-button svg { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; }
 .account-dot { position: absolute; right: -1px; bottom: -1px; width: 12px; height: 12px; box-sizing: border-box; border: 2px solid var(--surface); border-radius: 50%; }
@@ -556,13 +561,13 @@ button.todo-photos { padding: 0; border: 0; background: none; cursor: pointer; }
   body:has(.account-scrim) .error-stack { top: 12px; bottom: auto; }
 }
 @media (min-width: 900px) {
-  .trip-list-head:has(.account) { grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "title actions account"; }
+  .trip-list-head { grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "title actions corner"; }
 }
 
 @media (min-width: 900px) {
   .trip-list { padding: 32px 16px; }
-  .new-trip:has(.new-trip-account) { padding-top: 92px; }
-  .new-trip-account { top: 34px; }
+  .new-trip:has(.new-trip-corner) { padding-top: 92px; }
+  .new-trip-corner { top: 34px; }
 }
 
 /* Errors (spec/implementation-guidelines.md, "Errors"): a short line, the whole error a click away. */
@@ -1079,3 +1084,7 @@ button.share-photo[aria-pressed="true"] { border-color: var(--current); }
   .share-layout .share-preview { max-width: 440px; max-height: 100%; }
   .share-layout .share-scroll { padding-right: 4px; }
 }
+
+/* Chinese has no capitals, and letters spaced apart read as separate words
+   (spec/platform.md, "The interface language"). */
+:lang(zh) :is(.todo-group h3, .todo-box-title, .version-label, .field-label) { letter-spacing: normal; }

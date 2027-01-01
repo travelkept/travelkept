@@ -2,6 +2,8 @@ export { deviceFolder } from "./device-folder";
 export { TripStore, type DeletedTrip, type KeptRead, type ListedTrip, type ReadArchive } from "./trip-store";
 export type { TripFile } from "./trip-file";
 export { mergeTripFiles } from "./merge-files";
+export { endVisitLanguage, visitLanguage } from "./language-preview";
+export { readLanguageChoice, saveLanguageChoice } from "./language-choice";
 export { readCardSize, saveCardSize, type CardSize } from "./card-size";
 export { readNameLookup, saveNameLookup, type NameLookup } from "./name-lookup-setting";
 export { forgetAccount, readAccount, saveAccount } from "./account";
