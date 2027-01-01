@@ -41,7 +41,7 @@ export async function runHistoryImport(file: File, deps: HistoryDeps): Promise<H
   const placement = placeFromHistory(contents, history, deps.now);
   const { summary, span } = placement;
   let saved = contents;
-  let naming: NamingOutcome = { named: 0, toName: 0 };
+  let naming: NamingOutcome = { named: 0, toName: 0, toCheck: 0 };
   if (summary.fromHistory + summary.estimated > 0) {
     const unknown = deps.unknown ?? new Map<string, never>();
     // Saved owed a lookup first, so they stay owed if their names are never saved.

@@ -101,6 +101,7 @@ export function writeTripFile({ contents, unknown }: TripFile): string {
       source: p.source,
       ...(p.lookUp === true && { lookUp: true }),
       ...(p.noNameNeeded === true && { noNameNeeded: true }),
+      ...text("apartFrom", p.apartFrom),
       ...(p.city && { city: { ...extra(`place:${p.id}.city`), name: p.city.name, lat: p.city.lat, lng: p.city.lng } }),
       // Unknown fields of a candidate are kept by its position; candidates are only ever dropped
       // all at once (when the place is named), never reordered, so a position keeps its meaning.
@@ -312,12 +313,14 @@ class Reader {
 
     const places = list(file.places, "places", (o, at): Place => {
       const placeId = id(o, at);
-      this.keep(`place:${placeId}`, o, ["id", "changedAt", "lat", "lng", "name", "providerId", "source", "candidates", "lookUp", "noNameNeeded", "city"]);
+      this.keep(`place:${placeId}`, o, ["id", "changedAt", "lat", "lng", "name", "providerId", "source", "candidates", "lookUp", "noNameNeeded", "apartFrom", "city"]);
       const name = text(o, "name", at);
       const providerId = text(o, "providerId", at);
       const candidates = this.candidates(o.candidates, `${at}.candidates`, `place:${placeId}`);
       const lookUp = setByUser(o, "lookUp", at);
       const noNameNeeded = setByUser(o, "noNameNeeded", at);
+      // Not checked against the places: a sync race may remove the one it names (spec/features/sync.md).
+      const apartFrom = o.apartFrom === undefined ? undefined : required(o, "apartFrom", at);
       const city = this.city(o.city, `${at}.city`, `place:${placeId}.city`);
       return {
         id: placeId as PlaceId,
@@ -331,6 +334,7 @@ class Reader {
         ...(candidates.length > 0 && { candidates }),
         ...(lookUp && { lookUp }),
         ...(noNameNeeded && { noNameNeeded }),
+        ...(apartFrom !== undefined && { apartFrom: apartFrom as PlaceId }),
         ...(city && { city }),
       };
     });

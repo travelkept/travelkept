@@ -27,11 +27,12 @@ export function asideLines({ summary, notImported, readErrors, skipped }: Pick<I
  * up automatically is turned off. A lookup that
  * failed for another reason is not a line: it is shown as an error, in full a click away.
  */
-export function namingLines({ named, toName, toNamePhotos = 0, offline, busy, off }: NamingOutcome): string[] {
+export function namingLines({ named, toName, toCheck = 0, toNamePhotos = 0, offline, busy, off }: NamingOutcome): string[] {
   const lines = [
     named > 0 && `Named ${String(named)} new ${plural(named, "place", "places")} from nearby points of interest`,
     // The photos too, in the unit of the to-do count beside it (spec/features/photo-import.md, "After import").
     toName > 0 && `${String(toName)} ${plural(toName, "place", "places")} to name · ${String(toNamePhotos)} ${plural(toNamePhotos, "photo", "photos")}`,
+    toCheck > 0 && `${String(toCheck)} ${plural(toCheck, "place", "places")} to check`,
     offline === true && "You were offline, so new places were left unnamed",
     // Not an error: the open trip looks again by itself ("Looking up names").
     busy !== undefined && `The place-lookup service ${busy === "busy" ? "is busy" : "didn't answer"}, so the app will look again for the places left to name`,
