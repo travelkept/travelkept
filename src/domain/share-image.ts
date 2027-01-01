@@ -60,13 +60,27 @@ const month = (date: LocalDate) => MONTHS[Number(date.slice(5, 7)) - 1] ?? "";
 /** "22 Oct". No year, as the timeline's days have none. */
 const dayMonth = (date: LocalDate) => `${day(date)} ${month(date)}`;
 
-/** "5 – 9 Dec" or "28 Oct – 2 Nov", as the phone's header writes it. */
-function dateSpan(dates: readonly LocalDate[]): string | undefined {
+/**
+ * The image's own words and dates, which the caller gives in the interface's language
+ * (spec/features/sharing.md): this area holds no catalogue.
+ */
+export interface ShareWords {
+  day: (date: LocalDate) => string;
+  span: (first: LocalDate, last: LocalDate) => string;
+  stops: (n: number) => string;
+}
+
+const ENGLISH: ShareWords = {
+  day: dayMonth,
+  // "5 – 9 Dec" or "28 Oct – 2 Nov", as the phone's header writes it.
+  span: (first, last) => (first === last ? dayMonth(first) : `${first.slice(0, 7) === last.slice(0, 7) ? day(first) : dayMonth(first)} – ${dayMonth(last)}`),
+  stops: (n) => `${String(n)} stops`,
+};
+
+function dateSpan(words: ShareWords, dates: readonly LocalDate[]): string | undefined {
   const sorted = [...dates].sort();
   const first = sorted[0], last = sorted.at(-1);
-  if (first === undefined || last === undefined) return undefined;
-  if (first === last) return dayMonth(first);
-  return `${first.slice(0, 7) === last.slice(0, 7) ? day(first) : dayMonth(first)} – ${dayMonth(last)}`;
+  return first === undefined || last === undefined ? undefined : words.span(first, last);
 }
 
 function clockText({ instant, zone }: LocalTime): string {
@@ -84,6 +98,7 @@ interface Parts {
   known: KnownCities;
   height: number;
   background: ShareBackground;
+  words: ShareWords;
   logs: Log[];
   places: Map<PlaceId, Place>;
 }
@@ -119,7 +134,7 @@ function postcard(p: Parts): Drawn {
   const logId: LogId | undefined = p.trip.photos.find((x) => x.id === chosen)?.logId;
   const log = p.logs.find((l) => l.id === logId);
   const place = log && labelOf(p, log);
-  const date = log && dayMonth(localDate(log.time));
+  const date = log && p.words.day(localDate(log.time));
   const at = time(p);
   // Stacked up from the bottom, so what is left out leaves no gap.
   const lines = [title(p) && SMALL, place && PLACE, (date || at) && SMALL].filter((h): h is number => typeof h === "number");
@@ -176,9 +191,9 @@ function route(p: Parts): Drawn {
   const head = stacker(PAD, PAD, WIDTH - 2 * PAD);
   head.add("title", title(p), HEADING);
   const summary = [
-    dateSpan(p.logs.map((l) => localDate(l.time))),
+    dateSpan(p.words, p.logs.map((l) => localDate(l.time))),
     routeCities(p.trip, p.selection, p.options.place, p.known),
-    `${String(p.logs.length)} stops`,
+    p.words.stops(p.logs.length),
   ];
   head.add("summary", summary.filter((s) => s !== undefined).join(" · "), SMALL);
   const top = head.bottom() + GAP;
@@ -199,10 +214,10 @@ function route(p: Parts): Drawn {
 
 const LAYOUTS: Record<ShareLayoutKind, (p: Parts) => Drawn> = { postcard, route, collage };
 
-export function shareImageModel(trip: ShareTrip, selection: ShareSelection, layout: ShareLayoutKind, options: ShareOptions, known: KnownCities, background: ShareBackground): ShareImageModel {
+export function shareImageModel(trip: ShareTrip, selection: ShareSelection, layout: ShareLayoutKind, options: ShareOptions, known: KnownCities, background: ShareBackground, words: ShareWords = ENGLISH): ShareImageModel {
   const height = HEIGHTS[options.aspect];
   const parts: Parts = {
-    trip, selection, options, known, height, background,
+    trip, selection, options, known, height, background, words,
     logs: tickedLogs(trip, selection),
     places: new Map(trip.places.map((p) => [p.id, p])),
   };

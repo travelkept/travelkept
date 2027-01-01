@@ -8,11 +8,11 @@ import { useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode
 import { createPortal } from "react-dom";
 import {
   canTickPhoto, defaultLayout, defaultPlace, defaultShareOptions, groupCovers, groupState, groupsWithStops, knownCities, layoutFits, noSelection, placesToLookUpCity, postcardChoices, postcardPhoto, selectAllToShare, shareCounts, shareGroupMosaic, shareImageModel, sharePickList, timeline, toggleShareGroup, toggleShareLog, toggleSharePhoto, unknownCityCount,
-  type LayoutFit, type Log, type LogId, type Place, type PlaceMode, type PhotoId, type PlaceCity, type PlaceId, type ShareGroup, type ShareImageModel, type ShareLayoutKind, type ShareOptions, type ShareSelection, type ShareTrip,
+  type LayoutFit, type Log, type LogId, type Place, type PlaceMode, type PhotoId, type PlaceCity, type PlaceId, type ShareGroup, type ShareImageModel, type ShareLayoutKind, type ShareOptions, type ShareSelection, type ShareTrip, type ShareWords,
 } from "../domain";
 import { canCopyImage, canShareImages, copyImage, shareImage } from "../platform";
 import { errorReport, type ErrorReport } from "./ErrorNotice";
-import { formatDate, formatTime, plural, tripFileName } from "./format";
+import { formatDate, formatTime, plural, tripFileName, formatShortSpan } from "./format";
 import { titleOf } from "./log-parts";
 import { ShareContext, type ShareSetup } from "./share-context";
 import { plainCredit, useShareMaps, viewKey, type ShareMaps } from "./share-map";
@@ -20,8 +20,9 @@ import { canvasBlob, loadImage, paintShareImage } from "./share-paint";
 import { asCandidate, coverIndex } from "./shown-photos";
 import { usePreferredPhotos } from "./preferred-photos";
 import { Dialog } from "./TripDialogs";
-import { useWords } from "./language-context";
+import { useLanguage, useWords } from "./language-context";
 import type { TripView } from "./TripScreen";
+import { currentWords } from "./current-words";
 
 interface ShareProps {
   trip: TripView;
@@ -405,6 +406,14 @@ function LayoutStep({ trip, urls, selection, known, pending, step, options, setu
   onClose: () => void;
 }) {
   const { layout } = step;
+  const language = useLanguage();
+  const { composed } = useWords();
+  // The words and dates the image itself writes (spec/features/sharing.md).
+  const imageWords: ShareWords = {
+    day: (date) => formatShortSpan(language, date, date),
+    span: (first, last) => formatShortSpan(language, first, last),
+    stops: composed.shareStops,
+  };
   const fits = layoutFits(trip, selection);
   // Only a trip route has a map, and none with the places hidden.
   const wantsMap = layout === "route" && options.place !== "hidden";
@@ -412,7 +421,7 @@ function LayoutStep({ trip, urls, selection, known, pending, step, options, setu
   const background = wantsMap && mapNote === undefined ? { kind: "map" as const, credit: plainCredit(setup.map.base.attribution) } : { kind: "drawn" as const };
   // The same object for as long as the image is the same: a rebuild greys Share while the file is
   // made again, and much changes around the dialog, such as cities arriving, that draws nothing new.
-  const drawn = JSON.stringify(shareImageModel(trip, selection, layout, options, known, background));
+  const drawn = JSON.stringify(shareImageModel(trip, selection, layout, options, known, background, imageWords));
   const model = useMemo(() => JSON.parse(drawn) as ShareImageModel, [drawn]);
   const preview = useRef<HTMLCanvasElement>(null);
   const images = useRef(new Map<string, Promise<HTMLImageElement>>());
@@ -455,7 +464,7 @@ function LayoutStep({ trip, urls, selection, known, pending, step, options, setu
       setBuilt({ model, jpeg, canvas });
     };
     build().catch((e: unknown) => {
-      if (!superseded) onError(errorReport("Couldn't draw the image", e));
+      if (!superseded) onError(errorReport(currentWords().errors.drawImage, e));
     });
     return () => { superseded = true; };
   }, [model, layout, urls, setup, waiting, mapsWaiting, maps.drawn]);
@@ -479,9 +488,9 @@ function LayoutStep({ trip, urls, selection, known, pending, step, options, setu
 
   let send: ReactNode;
   if (shares) {
-    send = <button type="button" className="primary" disabled={!ready} onClick={() => { if (ready) shareImage(new File([ready.jpeg], fileName, { type: "image/jpeg" })).catch(failed("Couldn't share the image")); }}>Share</button>;
+    send = <button type="button" className="primary" disabled={!ready} onClick={() => { if (ready) shareImage(new File([ready.jpeg], fileName, { type: "image/jpeg" })).catch(failed(currentWords().errors.shareImage)); }}>Share</button>;
   } else {
-    send = <button type="button" className="primary" disabled={!ready} onClick={() => { if (ready) setup.saveDownload(fileName, ready.jpeg).catch(failed("Couldn't save the image")); }}>Download</button>;
+    send = <button type="button" className="primary" disabled={!ready} onClick={() => { if (ready) setup.saveDownload(fileName, ready.jpeg).catch(failed(currentWords().errors.saveImage)); }}>Download</button>;
   }
 
   return (
@@ -494,7 +503,7 @@ function LayoutStep({ trip, urls, selection, known, pending, step, options, setu
           <button type="button" className="secondary" onClick={() => { onStep(undefined); }}>Back</button>
           <button type="button" className="secondary" onClick={onClose}>Close</button>
           {canCopyImage() && (
-            <button type="button" className="secondary" disabled={!ready} onClick={() => { if (ready) copyImage(canvasBlob(ready.canvas, "image/png")).then(() => { setCopied(ready); }, failed("Couldn't copy the image")); }}>
+            <button type="button" className="secondary" disabled={!ready} onClick={() => { if (ready) copyImage(canvasBlob(ready.canvas, "image/png")).then(() => { setCopied(ready); }, failed(currentWords().errors.copyImage)); }}>
               <span aria-live="polite">{ready && copied === ready ? "Copied" : "Copy image"}</span>
             </button>
           )}

@@ -9,7 +9,7 @@ import { formatKeptDays } from "./format";
 import type { Language } from "./language";
 import { wordsFor } from "./words";
 import { Dialog } from "./TripDialogs";
-import { KEPT_UNREADABLE } from "./summary-lines";
+import { currentWords } from "./current-words";
 
 /** Forgets the kept history; gives what to say when that failed. */
 export type Forget = () => Promise<ErrorReport | undefined>;
@@ -60,7 +60,7 @@ export function KeptHistoryDialog({ kept, busy, onForget, onClose }: {
           {`Location history kept on this device for ${formatKeptDays("en", kept.kept.days)}. Photos you import into this trip later are placed from it. It stays on this device: it is not in the trip's file, not synced to Drive and not shared.`}
         </p>
       ) : (
-        <KeptError report={errorReport(KEPT_UNREADABLE, kept.error)} />
+        <KeptError report={errorReport(currentWords().errors.keptUnreadable, kept.error)} />
       )}
       {failed && <KeptError report={failed} />}
     </Dialog>

@@ -11,6 +11,7 @@ import type { Card } from "./log-parts";
 import { NearbyPlaces } from "./NearbyPlaces";
 import { ChoosePlace, MovePhotos, type MoveTarget, type PlaceSearching } from "./PlaceDialogs";
 import { TodoBox, type TodoBoxProps } from "./TodoBox";
+import { currentWords } from "./current-words";
 
 type Dialogs = "place" | "move" | "move-place" | undefined;
 
@@ -392,7 +393,7 @@ async function readOne(file: File, reader: { read: (file: File) => Promise<ReadP
   try {
     read = await reader.read(file);
   } catch (e) {
-    reader.onError(errorReport(`Couldn't read ${file.name}`, e));
+    reader.onError(errorReport(currentWords().errors.readFile(file.name), e));
     return { kind: "failed" };
   }
   switch (read.kind) {

@@ -7,6 +7,7 @@ import { ErrorDetails, errorReport } from "./ErrorNotice";
 import { plural } from "./format";
 import { Dialog } from "./TripDialogs";
 import { useWords } from "./language-context";
+import { currentWords } from "./current-words";
 
 /**
  * The account button and the panel it opens (spec/features/sync.md, "Signing in"). The button shows
@@ -160,7 +161,7 @@ function AccountPanel({ account, onAsk }: { account: AccountSession; onAsk: () =
           <p className="account-words">{status.total > 1 ? `${syncingTrip ?? ""} · ${String(Math.min(status.done + 1, status.total))} of ${String(status.total)} trips` : syncingTrip}</p>
         </>
       )}
-      {detail !== "" && <div className="account-details"><ErrorDetails report={errorReport(words ?? "Couldn't sync", detail)} /></div>}
+      {detail !== "" && <div className="account-details"><ErrorDetails report={errorReport(words ?? currentWords().errors.sync, detail)} /></div>}
       {kept > 0 && (
         <>
           <p className="account-words">{`${String(kept)} ${plural(kept, "trip", "trips")} kept on this device only`}</p>

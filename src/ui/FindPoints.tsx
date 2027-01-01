@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type RefObject } from "react";
 import {
-  findListText, localDate, nameListText, nameRows, nearestPlace, placesToFind, readFoundPoints, readNames, timeline,
+  findListText, localDate, TAKEOUT_SOURCE, nameListText, nameRows, nearestPlace, placesToFind, readFoundPoints, readNames, timeline,
   type FoundName, type FoundPoint, type LogId, type NameRow, type PlaceId, type ToFindRow, type TripContents,
 } from "../domain";
 import { canCopyText, copyText } from "../platform";
@@ -171,7 +171,7 @@ function readFound(text: string, rows: readonly ToFindRow[], contents: TripConte
         const near = nearestPlace(contents.places, at);
         return [
           assistant.found(point.name ?? assistant.noName),
-          assistant.source(point.source ?? assistant.noSource),
+          assistant.source(point.source === TAKEOUT_SOURCE ? wordsFor(language).composed.takeoutSource(brands.google) : point.source ?? assistant.noSource),
           ...(point.sure !== undefined ? [point.sure ? assistant.sure : assistant.unsure] : []),
           ...(near ? [assistant.distanceFrom(formatDistance(language, near.meters), placeName(near.place, language))] : []),
         ];

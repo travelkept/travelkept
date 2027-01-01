@@ -10,6 +10,7 @@ import { MapContext, type MapSetup } from "./TripMap";
 import type { TripView } from "./TripScreen";
 import { UpdateNotice, type Track } from "./UpdateNotice";
 import { useCancelFileDrops } from "./use-file-drop";
+import { currentWords } from "./current-words";
 
 /** What the app opens on; the composition root decides it. */
 export type Start =
@@ -35,12 +36,12 @@ export function App({ start, updates, map, share }: { start: Start; updates: Upd
   }, []);
 
   useEffect(() => updates.onUpdateReady(() => { setUpdateReady(true); }), [updates]);
-  useEffect(() => updates.onError((e) => { add(errorReport("Couldn't keep the app for offline use", e)); }), [updates]);
+  useEffect(() => updates.onError((e) => { add(errorReport(currentWords().errors.keepOffline, e)); }), [updates]);
 
   // Anything that fails after the app is up is shown as it is, never swallowed.
   useEffect(() => {
-    const onError = (e: ErrorEvent) => { setLater((rs) => [...rs, errorReport("Something went wrong", e.error ?? e.message)]); };
-    const onRejection = (e: PromiseRejectionEvent) => { setLater((rs) => [...rs, errorReport("Something went wrong", e.reason)]); };
+    const onError = (e: ErrorEvent) => { setLater((rs) => [...rs, errorReport(currentWords().errors.somethingWentWrong, e.error ?? e.message)]); };
+    const onRejection = (e: PromiseRejectionEvent) => { setLater((rs) => [...rs, errorReport(currentWords().errors.somethingWentWrong, e.reason)]); };
     window.addEventListener("error", onError);
     window.addEventListener("unhandledrejection", onRejection);
     return () => {
@@ -71,7 +72,7 @@ export function App({ start, updates, map, share }: { start: Start; updates: Upd
     case "error":
       return (
         <main className="empty">
-          <h1>Couldn't open your trips</h1>
+          <h1>{currentWords().errors.openTrips}</h1>
           <ErrorNotice report={start.report} />
           {notices}
         </main>

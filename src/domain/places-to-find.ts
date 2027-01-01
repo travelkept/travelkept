@@ -145,7 +145,8 @@ function rowOf(answer: Record<string, unknown>, rows: readonly ToFindRow[]): ToF
   return named.length === 1 ? named[0] : undefined;
 }
 
-const TAKEOUT_SOURCE = "Google Maps saved places";
+/** The source of a point read from a Takeout file, which the screen words in the interface's language. */
+export const TAKEOUT_SOURCE = "Google Maps saved places";
 
 function readTakeout(features: unknown[], rows: readonly ToFindRow[]): FoundReading {
   const points: FoundPoint[] = [];

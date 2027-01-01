@@ -9,7 +9,7 @@ import { expect, type Locator, type Page } from "@playwright/test";
 // or a screen reader meets on it and failing on any word in Latin letters that is not one of
 // those.
 
-/** Until every screen has its Chinese, it is asked for in the address (platform.md). */
+/** Chinese asked for in the address, on a test device set to English (platform.md, "The interface language"). */
 const chinese = "lang=zh-TW";
 
 /** `path` with the Chinese preview asked for: "/?lang=zh-TW", "/?demo&lang=zh-TW". */

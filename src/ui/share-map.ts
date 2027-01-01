@@ -9,6 +9,7 @@ import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { MAP_PIXEL_RATIO, type PartMapView, type ShareBox } from "../domain";
 import { errorReport, type ErrorReport } from "./ErrorNotice";
 import type { ShareMapSetup } from "./share-context";
+import { currentWords } from "./current-words";
 
 setWorkerUrl(workerUrl);
 
@@ -129,7 +130,7 @@ export function useShareMaps(setup: ShareMapSetup, onError: (report: ErrorReport
     const onDataError = (error: unknown) => {
       if (stop.signal.aborted || dataReported.current) return;
       dataReported.current = true;
-      report.current(errorReport("Couldn't load the map's data", error));
+      report.current(errorReport(currentWords().errors.loadMapData, error));
     };
     // Offline nothing is asked for: what the trip's map kept rarely covers these views.
     const maps = setup.isOnline() ? drawPartMaps(parts, setup, stop.signal, onDataError) : Promise.reject(new Error("Offline"));
@@ -148,7 +149,7 @@ export function useShareMaps(setup: ShareMapSetup, onError: (report: ErrorReport
           return;
         }
         setNote(NOTES.failed);
-        report.current(errorReport("Couldn't load the map", error));
+        report.current(errorReport(currentWords().errors.loadMap, error));
       },
     );
     return () => { stop.abort(); };

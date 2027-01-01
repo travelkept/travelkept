@@ -21,6 +21,7 @@ import type { OpenTrip } from "./open-trip";
 import { PLACES_PER_ASK, whyStopped, type NamingOutcome } from "./run-import";
 import { lookupTrouble } from "./summary-lines";
 import type { Track } from "./UpdateNotice";
+import { currentWords } from "./current-words";
 
 /** How long the note of the names found stays on the trip page. */
 const NOTE_MS = 5000;
@@ -197,7 +198,7 @@ export function useNameLookup(deps: LookupDeps, contents: TripContents): { statu
             // Said once for the schedule, in plain words, with the service's own words a click away.
             if (!said) {
               said = true;
-              d.current.onError(errorReport("Couldn't look up names", error, `Couldn't look up names: ${lookupTrouble(error)}.`));
+              d.current.onError(errorReport(currentWords().errors.lookUpNames, error, currentWords().errors.sentence(currentWords().errors.lookUpNames, lookupTrouble(error))));
             }
             failed("failed");
             return;
@@ -207,7 +208,7 @@ export function useNameLookup(deps: LookupDeps, contents: TripContents): { statu
           try {
             found += await apply(places, answers);
           } catch (error) {
-            d.current.onError(errorReport("Couldn't save the names", error));
+            d.current.onError(errorReport(currentWords().errors.saveNames, error));
             said = true;
             failed("failed");
             return;

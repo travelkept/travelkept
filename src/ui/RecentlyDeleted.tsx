@@ -6,6 +6,7 @@ import { formatTripSpan, plural } from "./format";
 import { refusalReport } from "./refusal";
 import { DeleteForGoodDialog } from "./TripDialogs";
 import { useCovers } from "./use-covers";
+import { currentWords } from "./current-words";
 
 /** Trips whose time of deletion cannot be read have none to order by, so they come last. */
 const deletedAt = (t: DeletedTrip) => ("error" in t.deleted ? -Infinity : t.deleted.deletedAt);
@@ -76,7 +77,7 @@ function Entry({ trip, cover, busy, onRestore, onDeleteNow }: {
   onRestore: () => void;
   onDeleteNow: () => void;
 }) {
-  const unread = "error" in trip ? refusalReport(`Trip "${trip.id}"`, `Trip "${trip.id}"`, trip.error) : undefined;
+  const unread = "error" in trip ? refusalReport(currentWords().errors.tripSubject(trip.id), currentWords().errors.tripSubject(trip.id), trip.error) : undefined;
   const summary = "summary" in trip ? trip.summary : undefined;
   const { deleted } = trip;
   // A file from a newer version is never rewritten, so there is no restoring from it.
@@ -92,7 +93,7 @@ function Entry({ trip, cover, busy, onRestore, onDeleteNow }: {
             <span className="trip-row-meta">{summary.firstDay !== undefined && summary.lastDay !== undefined ? formatTripSpan("en", summary.firstDay, summary.lastDay) : "No logs yet"}</span>
           </>
         ) : (
-          <span className="trip-row-name">Couldn't read this trip</span>
+          <span className="trip-row-name">{currentWords().list.unreadable}</span>
         )}
         {unread && (
           <>
@@ -116,9 +117,9 @@ function When({ deleted, id }: { deleted: DeletedTrip["deleted"]; id: TripId }) 
     const left = daysLeft(deleted, Date.now());
     return <span className="trip-row-meta">{`${String(left)} ${plural(left, "day", "days")} left`}</span>;
   }
-  const failed = `Couldn't read when trip "${id}" was deleted`;
+  const failed = currentWords().errors.readDeletedWhen(id);
   const newer = deleted.error.reason === "newer-version";
-  const report = newer ? refusalReport(`Trip "${id}"`, failed, deleted.error, "restore") : errorReport(failed, deleted.error.detail);
+  const report = newer ? refusalReport(currentWords().errors.tripSubject(id), failed, deleted.error, "restore") : errorReport(failed, deleted.error.detail);
   return (
     <>
       <span className="trip-row-meta">{newer ? report.summary : "Can't tell when it was deleted"}</span>

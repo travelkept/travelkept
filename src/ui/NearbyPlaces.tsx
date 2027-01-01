@@ -7,6 +7,7 @@ import { useWords } from "./language-context";
 import { OpenInMaps } from "./OpenInMaps";
 import { whyStopped } from "./run-import";
 import { lookupTrouble } from "./summary-lines";
+import { currentWords } from "./current-words";
 
 type Lookup =
   | { kind: "idle" }
@@ -45,8 +46,8 @@ export function useNearbyLookup(nearby: Nearby) {
         setLookup({ kind: "offline" });
         return;
       }
-      const line = `Couldn't look up nearby places: ${lookupTrouble(error)}.`;
-      setLookup({ kind: "trouble", line, ...(!("busy" in whyStopped(error)) && { report: errorReport("Couldn't look up nearby places", error, line) }) });
+      const line = currentWords().errors.sentence(currentWords().errors.lookUpNearby, lookupTrouble(error));
+      setLookup({ kind: "trouble", line, ...(!("busy" in whyStopped(error)) && { report: errorReport(currentWords().errors.lookUpNearby, error, line) }) });
     }
   }, [nearby]);
   return { lookup, look };

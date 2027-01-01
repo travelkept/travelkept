@@ -101,7 +101,6 @@ const TO_MOVE = [
   "src/ui/Account.tsx",
   "src/ui/App.tsx",
   "src/ui/CameraClock.tsx",
-  "src/ui/ErrorNotice.tsx",
   "src/ui/KeptHistory.tsx",
   "src/ui/RecentlyDeleted.tsx",
   "src/ui/ShareImage.tsx",

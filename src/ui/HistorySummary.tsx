@@ -6,7 +6,8 @@ import { useLanguage, useWords } from "./language-context";
 import { SummaryRows, useSummarySheet } from "./ImportSummary";
 import { KeptError, type Forget } from "./KeptHistory";
 import type { HistoryOutcome } from "./run-history-import";
-import { historyNothingBetween, KEPT_UNREADABLE, namingFailures, namingLines } from "./summary-lines";
+import { historyNothingBetween, namingFailures, namingLines } from "./summary-lines";
+import { currentWords } from "./current-words";
 
 /**
  * What a location history import did, opened by itself when it ends (spec/features/
@@ -72,7 +73,7 @@ export function HistorySummary({ outcome, todo, busy, onForget, onClose, onOpenT
           <p className="summary-note" role="status">{words.forgotten}</p>
         ) : outcome.keptError !== undefined ? (
           <>
-            <KeptError report={errorReport(KEPT_UNREADABLE, outcome.keptError)} />
+            <KeptError report={errorReport(currentWords().errors.keptUnreadable, outcome.keptError)} />
             {forget}
           </>
         ) : outcome.kept && (
@@ -82,7 +83,7 @@ export function HistorySummary({ outcome, todo, busy, onForget, onClose, onOpenT
           </>
         )}
         {forgetFailed && <KeptError report={forgetFailed} />}
-        {outcome.keepError !== undefined && <KeptError report={errorReport("Couldn't keep the location history on this device", outcome.keepError)} />}
+        {outcome.keepError !== undefined && <KeptError report={errorReport(currentWords().errors.keepHistory, outcome.keepError)} />}
         <div className="summary-actions">
           {todo > 0 && <button type="button" className="primary" onClick={onOpenTodo}>{words.openToDo(todo)}</button>}
           <button type="button" className="secondary" onClick={onClose}>{words.close}</button>

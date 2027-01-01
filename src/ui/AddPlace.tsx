@@ -13,6 +13,7 @@ import { placeZone } from "./place-zone";
 import { PlaceSearchField, pointChosen, type FieldText, type PlaceServices, type ToFindStart } from "./PlaceSearchField";
 import { inputsAt, instantOf } from "./wall-clock-inputs";
 import type { ScreenControls } from "./TripScreen";
+import { currentWords } from "./current-words";
 
 /** What confirming adds: the place, whether to keep it apart from a place nearby, and the log's time. */
 export interface AddedPlace {
@@ -469,7 +470,7 @@ function useNearby(point: LatLng | undefined, services: PlaceServices): Nearby |
     setNearby({ for: key, kind: "asking" });
     services.reverseGeocoder.whatIsAt({ lat: point.lat, lng: point.lng }, { names: services.names }, controller.signal).then(
       (result) => { setNearby(result && { for: key, kind: "found", result }); },
-      (e: unknown) => { if (!isAbort(e)) setNearby({ for: key, kind: "failed", report: errorReport("Couldn't look up what is here", e) }); },
+      (e: unknown) => { if (!isAbort(e)) setNearby({ for: key, kind: "failed", report: errorReport(currentWords().errors.lookUpHere, e) }); },
     );
   }, [key]);
   return nearby?.for === key ? nearby : undefined;

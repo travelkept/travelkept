@@ -4,6 +4,7 @@ import { errorReport, type ErrorReport } from "./ErrorNotice";
 import { useWords } from "./language-context";
 import type { MenuChoices } from "./Menu";
 import type { ScreenControls } from "./TripScreen";
+import { currentWords } from "./current-words";
 
 /**
  * The phone's card size and the trip menu's row that chooses it, shared by a stored trip and the
@@ -19,7 +20,7 @@ export function useCardSize(onError: (report: ErrorReport) => void) {
     try {
       saveCardSize(next);
     } catch (e) {
-      onError(errorReport("Couldn't keep the card size on this device", e));
+      onError(errorReport(currentWords().errors.cardSize, e));
     }
   };
   // Offered only while the timeline is a row. It changes nothing in the trip, so it never waits.

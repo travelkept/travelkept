@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { TripId } from "../domain";
 import type { ListedTrip, TripStore } from "../storage";
 import { errorReport, type ErrorReport } from "./ErrorNotice";
+import { currentWords } from "./current-words";
 
 /** Object URLs of each listed trip's cover, made while the list shows and revoked when it changes or goes. */
 export function useCovers(trips: ListedTrip[], store: TripStore, onError: (report: ErrorReport) => void): Partial<Record<TripId, string>> {
@@ -25,7 +26,7 @@ export function useCovers(trips: ListedTrip[], store: TripStore, onError: (repor
           made.push(url);
           setCovers((c) => ({ ...c, [t.id]: url }));
         } catch (e) {
-          if (run.live) report.current(errorReport(`Couldn't show the cover of "${t.summary.name}"`, e));
+          if (run.live) report.current(errorReport(currentWords().errors.showCover(t.summary.name), e));
         }
       }
     })();

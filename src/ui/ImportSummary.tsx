@@ -3,8 +3,9 @@ import { useEffect, useId, useRef } from "react";
 import { ErrorDetails, errorReport } from "./ErrorNotice";
 import { useLanguage, useWords } from "./language-context";
 import type { ImportOutcome } from "./run-import";
-import { asideLines, FOLDER_UNREADABLE, KEPT_UNREADABLE, namingFailures, namingLines, startFailure } from "./summary-lines";
+import { asideLines, namingFailures, namingLines, startFailure } from "./summary-lines";
 import { brands, type Words } from "./words";
+import { currentWords } from "./current-words";
 
 /** The note on photos whose location was removed, by what this device lets an import know (spec/features/photo-import.md, "After import"). */
 function strippedNote(words: Words["importSummary"], locations: PhotoLocations, count: number): string {
@@ -101,7 +102,7 @@ export function ImportSummary({ outcome, locations, todo, onClose, onOpenTodo, o
           </p>
         )}
         {[
-          ...(outcome.keptError === undefined ? [] : [{ what: KEPT_UNREADABLE, error: outcome.keptError, said: undefined }]),
+          ...(outcome.keptError === undefined ? [] : [{ what: currentWords().errors.keptUnreadable, error: outcome.keptError, said: undefined }]),
           ...startFailure(outcome.startError),
           ...namingFailures(outcome.naming),
         ].map(({ what, error, said }) => (
@@ -114,8 +115,8 @@ export function ImportSummary({ outcome, locations, todo, onClose, onOpenTodo, o
           <div className="not-imported">
             {outcome.readErrors.map((error, i) => (
               <div key={i}>
-                <p>{errorReport(FOLDER_UNREADABLE, error).summary}</p>
-                <ErrorDetails report={errorReport(FOLDER_UNREADABLE, error)} />
+                <p>{errorReport(currentWords().errors.droppedFolder, error).summary}</p>
+                <ErrorDetails report={errorReport(currentWords().errors.droppedFolder, error)} />
               </div>
             ))}
           </div>
@@ -132,7 +133,7 @@ export function ImportSummary({ outcome, locations, todo, onClose, onOpenTodo, o
                   ) : (
                     <>
                       {words.unreadableFile}
-                      <ErrorDetails report={errorReport(`Couldn't read ${n.name}`, n.error)} />
+                      <ErrorDetails report={errorReport(currentWords().errors.readFile(n.name), n.error)} />
                     </>
                   )}
                 </li>

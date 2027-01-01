@@ -6,7 +6,7 @@ import { shot } from "./pick-helpers";
 import { four, rows, seed } from "./trip-list-shared";
 
 // Choosing the interface language (spec/platform.md, "The interface language": "The user can
-// choose instead" and "Until every screen has its Chinese"; kept as the card size is,
+// choose instead"; kept as the card size is,
 // spec/features/timeline.md, "Card size").
 //
 // What the screens are expected to offer, by role and name:
@@ -20,8 +20,6 @@ import { four, rows, seed } from "./trip-list-shared";
 // - choosing applies at once, with no reload, and Escape closes whatever is left open.
 // Where the app keeps the choice is its own: these tests read it back only by reloading and by
 // opening a trip.
-//
-// While Chinese is not live, Automatic gives English even on a device set to Chinese.
 test.use({ timezoneId: "Asia/Taipei" });
 
 type Choice = "auto" | "en" | "zh";
@@ -248,25 +246,32 @@ test("the new-trip form a device with no trip opens to has the menu too, and cho
   await expectLanguageTicked(page, "list", "zh", "zh");
 });
 
-// "Until every screen has its Chinese, Automatic gives English even on a device set to Chinese."
-for (const locale of ["zh-TW", "en-US"]) {
+// "Automatic, the default, follows the device's languages."
+for (const [locale, chinese] of [["zh-TW", true], ["zh-CN", false], ["en-US", false]] as const) {
   test.describe(`on a device set to ${locale}`, () => {
     test.use({ locale });
 
-    test("choosing Automatic after 繁體中文 gives English, with Automatic ticked", async ({ page }) => {
+    const ui: Ui = chinese ? "zh" : "en";
+    const expectDeviceList = chinese ? expectChineseList : expectEnglishList;
+
+    test(`opens in ${chinese ? "Chinese" : "English"} on Automatic, and comes back to it from a choice`, async ({ page }) => {
       await openList(page);
       expect(await page.evaluate(() => navigator.languages[0])).toBe(locale);
-      await chooseLanguage(page, "list", "en", "zh");
-      await expectChineseList(page);
+      await expectDeviceList(page);
+      await expectLanguageTicked(page, "list", ui, "auto");
 
-      await chooseLanguage(page, "list", "zh", "auto");
-      await expectEnglishList(page);
-      await expectLanguageTicked(page, "list", "en", "auto");
+      const other = chinese ? "en" : "zh";
+      await chooseLanguage(page, "list", ui, other);
+      await (chinese ? expectEnglishList : expectChineseList)(page);
+
+      await chooseLanguage(page, "list", other, "auto");
+      await expectDeviceList(page);
+      await expectLanguageTicked(page, "list", ui, "auto");
 
       await page.reload();
       await expect(rows(page)).toHaveCount(4);
-      await expectEnglishList(page);
-      await expectLanguageTicked(page, "list", "en", "auto");
+      await expectDeviceList(page);
+      await expectLanguageTicked(page, "list", ui, "auto");
     });
   });
 }
@@ -344,8 +349,7 @@ test("choosing a language during a ?lang visit applies at once and ends the addr
 // "a choice that could not be kept still applies until the app is closed, with the error
 // 'Couldn't keep the language on this device: it will follow the device's language next time the
 // app opens.' ..., the browser's own error only in its details"; "the words of errors and notices"
-// follow the interface language, so the notice is in the language just chosen. The notice's frame
-// (its details and copy buttons, ErrorNotice) gets its Chinese later: only its message is checked.
+// follow the interface language, so the notice is in the language just chosen.
 test("where saving the choice fails, says so in the language just chosen: in Chinese, then in English", async ({ page }) => {
   await breakLanguageKeeping(page);
   await openList(page);

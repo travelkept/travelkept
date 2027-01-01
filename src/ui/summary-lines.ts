@@ -1,4 +1,5 @@
 import type { LocalDate } from "../domain";
+import { currentWords } from "./current-words";
 import { formatShortSpan } from "./format";
 import type { Language } from "./language";
 import type { ImportOutcome, NamingOutcome } from "./run-import";
@@ -51,9 +52,10 @@ export function namingLines(language: Language, { named, toName, toCheck = 0, to
  */
 export function lookupTrouble(error: unknown): string {
   const name = error instanceof Error ? error.name : "";
-  if (name === "BusyError") return "the map service is busy";
-  if (name === "TimeoutError") return "the map service didn't answer";
-  return "something went wrong with the map service";
+  const words = currentWords().errors;
+  if (name === "BusyError") return words.serviceBusy;
+  if (name === "TimeoutError") return words.serviceSilent;
+  return words.serviceWrong;
 }
 
 /**
@@ -62,22 +64,20 @@ export function lookupTrouble(error: unknown): string {
  * A failed lookup is said in plain words, with where the places it left went.
  */
 export function namingFailures({ error, saveError, toName }: NamingOutcome): { what: string; error: unknown; said?: string }[] {
-  const where = toName > 0 ? " These places are on the to-do list under Name places." : "";
+  const words = currentWords().errors;
+  const said = () => {
+    const line = words.sentence(words.lookUpPlaceNames, lookupTrouble(error));
+    return toName > 0 ? words.thenOnToDo(line) : line;
+  };
   return [
-    ...(error !== undefined ? [{ what: "Couldn't look up place names", error, said: `Couldn't look up place names: ${lookupTrouble(error)}.${where}` }] : []),
-    ...(saveError !== undefined ? [{ what: "Couldn't save the names of new places", error: saveError }] : []),
+    ...(error !== undefined ? [{ what: words.lookUpPlaceNames, error, said: said() }] : []),
+    ...(saveError !== undefined ? [{ what: words.saveNewNames, error: saveError }] : []),
   ];
 }
 
-/** Said for each folder of a drop that could not be read, as an error. */
-export const FOLDER_UNREADABLE = "Couldn't read a dropped folder";
-
-/** What the app says when a trip's kept location history cannot be read, wherever it is shown or used. */
-export const KEPT_UNREADABLE = "Couldn't read the location history kept on this device";
-
 /** The background photo reader could not start, so the import ran on the page (spec/platform.md, "Work in the background"). */
 export function startFailure(startError: unknown): { what: string; error: unknown; said?: string }[] {
-  return startError === undefined ? [] : [{ what: "Couldn't start the background photo reader, so this import ran more slowly", error: startError }];
+  return startError === undefined ? [] : [{ what: currentWords().errors.photoReaderStart, error: startError }];
 }
 
 /**

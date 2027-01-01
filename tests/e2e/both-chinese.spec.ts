@@ -7,7 +7,7 @@ import { shot } from "./pick-helpers";
 import { four, rows, seed } from "./trip-list-shared";
 
 // The interface in Traditional Chinese (spec/platform.md, "The interface language"), asked for
-// with "?lang=zh-TW" in the address while not every screen has its Chinese. This part covers the
+// with "?lang=zh-TW" in the address, on a device set to English. This part covers the
 // trip list, the new-trip form, a new trip's empty panel, a trip's header, cards and map, its
 // trip menu, a log's sheet (phone) and card (desktop), and the photo viewer. On each, no word of
 // the app's own is left in English, in what is shown or in the names given for assistive
@@ -223,17 +223,17 @@ test("goes back to English with ?lang=en, and stays English for the visit", asyn
   expect(await pageLanguage(page)).toBe("en");
 });
 
-// platform.md: "A device set to Chinese still gets English meanwhile."
+// platform.md: "Automatic, the default, follows the device's languages."
 test.describe("on a device set to Chinese for Taiwan", () => {
   test.use({ locale: "zh-TW" });
 
-  test("still shows English while Chinese is asked for only in the address", async ({ page }) => {
+  test("shows Chinese with nothing asked for in the address", async ({ page }) => {
     await seed(page, four);
     await page.goto("/");
 
     expect(await page.evaluate(() => navigator.languages[0])).toBe("zh-TW");
-    await expect(page.getByRole("heading", { name: "Trips" })).toBeVisible();
-    await expect(page.locator("html")).toHaveAttribute("lang", "en");
-    await expect(rows(page).filter({ hasText: "Kyoto weekend" })).toContainText("20 – 24 Oct 2026");
+    await expect(page.getByRole("heading", { name: "行程", exact: true })).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute("lang", "zh-Hant-TW");
+    await expect(rows(page).filter({ hasText: "Kyoto weekend" })).toContainText("2026年10月20日 – 24日");
   });
 });

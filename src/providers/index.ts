@@ -6,7 +6,7 @@ export { fakeReverseGeocoder, photonReverse, type ReverseGeocoder } from "./reve
 export { zoneAt } from "./zone-lookup";
 export { fakePointsOfInterest, MANY_TIMEOUT_MS, overpass, type PointsOfInterest } from "./points-of-interest";
 export { photoWorkers, type WorkerLike } from "./photo-workers";
-export { readLocationHistory } from "./location-history";
+export { HistoryRefusal, readLocationHistory, type HistoryFault } from "./location-history";
 export { heicExif } from "./heic";
 export { firstThenFallback, photonPacer, photonPointsOfInterest } from "./photon-poi";
 export { fakeCityLookup, photonCity, type CityLookup } from "./city-lookup";

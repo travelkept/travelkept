@@ -24,7 +24,7 @@ export {
   type FoundName, type NameItem, type NameRow,
 } from "./place-names";
 export { cameraName, cameraTodos, cameras, correctClock, placeChange, suggestCorrection, type CameraSummary, type CameraTodo, type PlaceChange } from "./camera-clock";
-export { addLogToFind, applyFoundPoints, findListText, nearestPlace, placeRow, placesToFind, readFoundPoints, type FoundPoint, type FoundReading, type ToFindRow } from "./places-to-find";
+export { addLogToFind, applyFoundPoints, findListText, nearestPlace, placeRow, placesToFind, readFoundPoints, TAKEOUT_SOURCE, type FoundPoint, type FoundReading, type ToFindRow } from "./places-to-find";
 export { keepHistory, keptRange, placeFromHistory, type KeptHistory, type HistoryPlacement, type HistoryPoint, type HistoryStay, type LocationHistory } from "./location-history";
 export { canMerge, mergeCheck, mergeDefaultTime, mergeLogs, mergeOffered, mergePlaces, mergeSpread, mergeTimes, type MergeCheck, type MergeTime } from "./merge";
 export { deleteLogs } from "./delete";
@@ -39,5 +39,5 @@ export {
   canTickPhoto, collagePhotos, defaultLayout, defaultPlace, groupState, knownCities, layoutFits, noSelection, placesToLookUpCity, postcardChoices, postcardPhoto, selectAllToShare, setPlaceCity, shareCounts, shareGroupCover, shareGroupMosaic, sharePickList, toggleShareGroup, toggleShareLog, toggleSharePhoto, unknownCityCount, validCity,
   type KnownCities, type LayoutFit, type PlaceMode, type ShareGroup, type ShareLayoutKind, type SharePhoto, type ShareSelection, type ShareTrip,
 } from "./share";
-export { defaultShareOptions, shareImageModel, type ShareBackground, type ShareImageModel, type ShareOptions, type ShareText } from "./share-image";
+export { defaultShareOptions, shareImageModel, type ShareBackground, type ShareImageModel, type ShareOptions, type ShareText, type ShareWords } from "./share-image";
 export { MAP_PIXEL_RATIO, mapPoint, routeCap, routeCities, routePoints, type PartMapView, type ShareBox } from "./share-route";

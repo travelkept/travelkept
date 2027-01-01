@@ -5,6 +5,7 @@ import { ErrorNotice, errorReport, type ErrorReport } from "./ErrorNotice";
 import { coordinatesText } from "./format";
 import { useWords } from "./language-context";
 import { brands } from "./words";
+import { currentWords } from "./current-words";
 
 /** What "Add a place" and its search field need from the rest of the app; the composition root supplies it. */
 export interface PlaceServices {
@@ -127,7 +128,7 @@ export function PlaceSearchField({ contents, controls, services, around, input, 
         (e: unknown) => {
           if (isAbort(e)) return;
           setSearching(undefined);
-          setFound({ for: text, kind: "failed", report: errorReport("Couldn't search", e) });
+          setFound({ for: text, kind: "failed", report: errorReport(currentWords().errors.search, e) });
         },
       );
     }, input.pasted ? 0 : TYPING_PAUSE_MS);

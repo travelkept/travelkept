@@ -1,5 +1,7 @@
 import type { AccountStatus, SyncFailure } from "../domain";
+import { currentWords } from "./current-words";
 import { plural, timeOfDay } from "./format";
+import { brands } from "./words";
 
 /** Where the user frees or buys space when Drive is full. */
 const STORAGE_PAGE = "https://one.google.com/storage";
@@ -17,34 +19,30 @@ const syncNow: AccountAction = { label: "Sync now", quiet: true, does: "sync" };
 const signInAgain: AccountAction = { label: "Sign in again", quiet: false, does: "sign-in" };
 
 function failedWords(failure: SyncFailure): { words: string; action: AccountAction } {
-  const failed = (reason: string, action: AccountAction) => ({ words: `Couldn't sync: ${reason}`, action });
+  const errors = currentWords().errors;
+  const failed = (reason: string, action: AccountAction) => ({ words: errors.syncFailed(reason), action });
   switch (failure.kind) {
     case "quota":
-      return failed("Drive is full", { label: "Manage storage", quiet: false, href: STORAGE_PAGE });
+      return failed(errors.driveFull, { label: "Manage storage", quiet: false, href: STORAGE_PAGE });
     case "forbidden":
-      return failed("Google didn't give access to Drive", signInAgain);
+      return failed(errors.noDriveAccess(brands.google), signInAgain);
     case "rate":
-      return failed("Drive is busy", tryAgain);
+      return failed(errors.driveBusy, tryAgain);
     case "sign-in":
-      return failed("Google didn't renew the sign-in", tryAgain);
+      return failed(errors.noRenew(brands.google), tryAgain);
     case "network":
-      return { words: "Couldn't reach Google Drive", action: tryAgain };
+      return { words: errors.reachDrive(brands.google), action: tryAgain };
     case "refused":
-      return failed("Google Drive refused access", tryAgain);
+      return failed(errors.driveRefused(brands.google), tryAgain);
     // The status reads these two as Pending and as a token run out, so they never get this far.
     case "offline":
     case "unauthorized":
     case "server":
-      return failed("Drive didn't answer", tryAgain);
+      return failed(errors.driveSilent, tryAgain);
     case "trips": {
-      const trips = `${String(failure.count)} ${plural(failure.count, "trip", "trips")}`;
       const newer = failure.reason === "newer-version";
-      const why = {
-        "newer-version": "saved by a newer version of the app",
-        removal: `${plural(failure.count, "its record", "their records")} of removal can't be read`,
-        invalid: `${plural(failure.count, "its file", "their files")} can't be read`,
-      }[failure.reason];
-      return { words: `Couldn't sync ${trips}: ${why}`, action: newer ? { label: "Check for update", quiet: false, does: "update" } : tryAgain };
+      const why = { "newer-version": errors.syncNewer, removal: errors.syncRemoval, invalid: errors.syncInvalid }[failure.reason];
+      return { words: why(failure.count), action: newer ? { label: "Check for update", quiet: false, does: "update" } : tryAgain };
     }
   }
 }
