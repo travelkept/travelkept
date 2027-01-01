@@ -15,10 +15,12 @@ import { errorReport, type ErrorReport } from "./ErrorNotice";
 import { formatDate, formatTime, plural, tripFileName } from "./format";
 import { titleOf } from "./log-parts";
 import { ShareContext, type ShareSetup } from "./share-context";
+import { plainCredit, useShareMaps, viewKey, type ShareMaps } from "./share-map";
 import { canvasBlob, loadImage, paintShareImage } from "./share-paint";
 import { asCandidate, coverIndex } from "./shown-photos";
 import { usePreferredPhotos } from "./preferred-photos";
 import { Dialog } from "./TripDialogs";
+import { useWords } from "./language-context";
 import type { TripView } from "./TripScreen";
 
 interface ShareProps {
@@ -39,11 +41,12 @@ export const sharingLayers = (sharing: Sharing | undefined): ("share" | "share-l
 
 export function ShareButton({ sharing, onSharing, ...props }: ShareProps & { sharing: Sharing | undefined; onSharing: (sharing: Sharing | undefined) => void }) {
   const setup = useContext(ShareContext);
+  const words = useWords();
   // An empty trip has nothing to choose from.
   if (!setup || props.trip.logs.length === 0) return null;
   return (
     <>
-      <button type="button" className="share-button" aria-label="Share" onClick={() => { onSharing({}); }}>
+      <button type="button" className="share-button" aria-label={words.trip.share} onClick={() => { onSharing({}); }}>
         <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4m0 0L8 8m4-4l4 4M6 11H5v9h14v-9h-1" /></svg>
       </button>
       {sharing && createPortal(<ShareDialog {...props} setup={setup} step2={sharing.step} onStep={(step) => { onSharing({ step }); }} onClose={() => { onSharing(undefined); }} />, document.body)}
@@ -130,6 +133,8 @@ function ShareDialog({ trip: view, onCity, onError, setup, step2, onStep, onClos
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
   // Photos still being read come first while the dialog is open (timeline.md, "Photos at both sizes").
   usePreferredPhotos(step2 ? "" : "share", () => trip.photos.map((p) => p.id));
+  // Kept here, so going back to step 1 and on neither draws the maps again nor retries a failed one.
+  const maps = useShareMaps(setup.map, onError);
   const { known, pending, lookUp } = useCities(trip, setup, onCity);
   const select = (next: ShareSelection) => {
     setSelection(next);
@@ -147,6 +152,7 @@ function ShareDialog({ trip: view, onCity, onError, setup, step2, onStep, onClos
         step={step2}
         options={{ ...options, place: place ?? defaultPlace(step2.layout) }}
         setup={setup}
+        maps={maps}
         onStep={onStep}
         onOptions={(changed) => {
           if (changed.place) setPlace(changed.place);
@@ -216,7 +222,7 @@ function PickLog({ log, trip, urls, selection, onSelect }: PickProps & { log: Lo
       <label className="share-log-row">
         <input type="checkbox" aria-label={title} checked={selection.logs.has(log.id)} onChange={() => { onSelect(toggleShareLog(trip, selection, log.id)); }} />
         <span className="share-log-title">{title}</span>
-        <span className="share-log-time">{formatTime(log)}</span>
+        <span className="share-log-time">{formatTime("en", log)}</span>
       </label>
       {photos.length > 0 && (
         <div className="share-photos">
@@ -291,7 +297,7 @@ function PickList({ opened, onOpen, ...pick }: PickProps & { opened: ReadonlySet
     <div className="share-scroll">
       {days.map((day) => (
         <section key={day.number} className="share-day">
-          <h3>{`Day ${String(day.number)} ${formatDate(day.date)}`}</h3>
+          <h3>{`Day ${String(day.number)} ${formatDate("en", day.date)}`}</h3>
           {day.entries.map(({ log, group }) =>
             group ? (
               <PickGroup
@@ -383,7 +389,7 @@ interface Built {
   canvas: HTMLCanvasElement;
 }
 
-function LayoutStep({ trip, urls, selection, known, pending, step, options, setup, onStep, onOptions, onError, onClose }: {
+function LayoutStep({ trip, urls, selection, known, pending, step, options, setup, maps, onStep, onOptions, onError, onClose }: {
   trip: ShareTrip;
   urls: ReadonlyMap<PhotoId, string>;
   selection: ShareSelection;
@@ -392,6 +398,7 @@ function LayoutStep({ trip, urls, selection, known, pending, step, options, setu
   step: Step2;
   options: ShareOptions;
   setup: ShareSetup;
+  maps: ShareMaps;
   onStep: (step: Step2 | undefined) => void;
   onOptions: (changed: Partial<ShareOptions>) => void;
   onError: (report: ErrorReport) => void;
@@ -399,9 +406,13 @@ function LayoutStep({ trip, urls, selection, known, pending, step, options, setu
 }) {
   const { layout } = step;
   const fits = layoutFits(trip, selection);
+  // Only a trip route has a map, and none with the places hidden.
+  const wantsMap = layout === "route" && options.place !== "hidden";
+  const mapNote = wantsMap ? maps.note : undefined;
+  const background = wantsMap && mapNote === undefined ? { kind: "map" as const, credit: plainCredit(setup.map.base.attribution) } : { kind: "drawn" as const };
   // The same object for as long as the image is the same: a rebuild greys Share while the file is
   // made again, and much changes around the dialog, such as cities arriving, that draws nothing new.
-  const drawn = JSON.stringify(shareImageModel(trip, selection, layout, options, known));
+  const drawn = JSON.stringify(shareImageModel(trip, selection, layout, options, known, background));
   const model = useMemo(() => JSON.parse(drawn) as ShareImageModel, [drawn]);
   const preview = useRef<HTMLCanvasElement>(null);
   const images = useRef(new Map<string, Promise<HTMLImageElement>>());
@@ -411,8 +422,18 @@ function LayoutStep({ trip, urls, selection, known, pending, step, options, setu
   const needed = model.photos.map((p) => p.id);
   usePreferredPhotos(needed.join(" "), () => needed);
   const waiting = needed.some((id) => !urls.has(id));
+  // The parts' maps not drawn yet, as text so the drawing starts again only when they differ.
+  const missing = JSON.stringify((model.route?.parts ?? []).flatMap(({ box, map }) => (map && !maps.drawn.has(viewKey(box, map)) ? [{ box, map }] : [])));
+  const mapsWaiting = missing !== "[]";
+  const { draw } = maps;
+  useEffect(() => (missing === "[]" ? undefined : draw(JSON.parse(missing) as Parameters<typeof draw>[0])), [missing, draw]);
   useEffect(() => {
-    if (waiting) return;
+    // An image without its map is not one to show: the preview is emptied, at the new shape.
+    if (mapsWaiting && preview.current) {
+      preview.current.width = model.width;
+      preview.current.height = model.height;
+    }
+    if (waiting || mapsWaiting) return;
     let superseded = false;
     const build = async () => {
       const loaded = await Promise.all(model.photos.map(async ({ id }) => {
@@ -422,7 +443,7 @@ function LayoutStep({ trip, urls, selection, known, pending, step, options, setu
         return [id, await image] as const;
       }));
       const canvas = document.createElement("canvas");
-      paintShareImage(canvas, model, layout, new Map(loaded));
+      paintShareImage(canvas, model, layout, new Map(loaded), model.route?.parts.map(({ box, map }) => map && maps.drawn.get(viewKey(box, map))));
       const shown = preview.current;
       if (superseded || !shown) return;
       shown.width = canvas.width;
@@ -437,7 +458,7 @@ function LayoutStep({ trip, urls, selection, known, pending, step, options, setu
       if (!superseded) onError(errorReport("Couldn't draw the image", e));
     });
     return () => { superseded = true; };
-  }, [model, layout, urls, setup, waiting]);
+  }, [model, layout, urls, setup, waiting, mapsWaiting, maps.drawn]);
 
   // The image last copied, said on the button for a few seconds.
   const [copied, setCopied] = useState<Built>();
@@ -447,7 +468,7 @@ function LayoutStep({ trip, urls, selection, known, pending, step, options, setu
     return () => { clearTimeout(timer); };
   }, [copied]);
 
-  const ready = built?.model === model ? built : undefined;
+  const ready = !mapsWaiting && built?.model === model ? built : undefined;
   const fileName = tripFileName(trip.name, timeline(trip.logs)[0]?.date, "jpg");
   const failed = (what: string) => (e: unknown) => { onError(errorReport(what, e)); };
   const shares = canShareImages();
@@ -485,6 +506,8 @@ function LayoutStep({ trip, urls, selection, known, pending, step, options, setu
         <canvas ref={preview} className="share-preview" role="img" aria-label="Preview" />
         <div className="share-scroll">
           {waiting && <p className="share-note">Loading photos…</p>}
+          {mapsWaiting && <p className="share-note">Loading map…</p>}
+          {mapNote !== undefined && <p className="share-note">{mapNote}</p>}
           <Choices
             legend="Layout"
             value={layout}
@@ -507,7 +530,6 @@ function LayoutStep({ trip, urls, selection, known, pending, step, options, setu
             {!captioned && <Toggle label="Trip title" checked={options.title} onChange={(title) => { onOptions({ title }); }} />}
             <Toggle label="TravelKept mark" checked={options.mark} onChange={(mark) => { onOptions({ mark }); }} />
           </div>
-          <Choices legend="Theme" value={options.theme} choices={[{ value: "light", label: "Light" }, { value: "dark", label: "Dark" }]} onChoose={(theme) => { onOptions({ theme }); }} />
         </div>
       </div>
     </Dialog>

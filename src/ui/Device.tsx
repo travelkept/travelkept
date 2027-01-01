@@ -413,6 +413,7 @@ export function Device({ services, initialTrips, initialDeleted, checkForUpdate,
   const form = (onBack?: () => void) => (
     <NewTrip
       account={onBack ? undefined : account}
+      onError={onError}
       deviceZone={services.deviceZone}
       error={importError}
       unopened={unopened}

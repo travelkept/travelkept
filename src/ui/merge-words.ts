@@ -74,8 +74,8 @@ export function namesGoWords(chosen: readonly Place[], kept: Place, after: reado
  */
 export function timeChoiceWords(choice: Pick<MergeTime, "time" | "setByUser" | "firstPhoto">, acrossDays: boolean, title: string): string {
   const source = choice.setByUser ? "set by you" : choice.firstPhoto ? "first photo" : title;
-  const day = acrossDays ? `${formatDate(localDate(choice.time))} · ` : "";
-  return `${day}${formatTime({ time: choice.time })} · ${source}`;
+  const day = acrossDays ? `${formatDate("en", localDate(choice.time))} · ` : "";
+  return `${day}${formatTime("en", { time: choice.time })} · ${source}`;
 }
 
 /** The bar's line after a drawn loop: how many logs are ticked, and how many of them lie between those it caught. */

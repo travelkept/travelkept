@@ -28,6 +28,7 @@ export { addLogToFind, applyFoundPoints, findListText, nearestPlace, placeRow, p
 export { keepHistory, keptRange, placeFromHistory, type KeptHistory, type HistoryPlacement, type HistoryPoint, type HistoryStay, type LocationHistory } from "./location-history";
 export { canMerge, mergeCheck, mergeDefaultTime, mergeLogs, mergeOffered, mergePlaces, mergeSpread, mergeTimes, type MergeCheck, type MergeTime } from "./merge";
 export { deleteLogs } from "./delete";
+export { clearNearest, joinPlaces, keepApart, knownNearest, placesToCheck, splitApart, type PlaceToCheck } from "./places-apart";
 export { groupCheck, groupNameChoices, groupOf, groupsWithStops, groupSummary, keepGroups, makeGroup, removeFromGroup, renameGroup, restoreGroups, ungroup, type GroupCheck, type GroupStops } from "./groups";
 export type { NameLanguage } from "./name-language";
 export { groupMarks, hull, routeThroughGroups, showsAsOne, STREET_ZOOM, type GroupMark, type GroupRouteSegment, type RouteEnd, type ScreenPoint } from "./group-map";
@@ -38,5 +39,5 @@ export {
   canTickPhoto, collagePhotos, defaultLayout, defaultPlace, groupState, knownCities, layoutFits, noSelection, placesToLookUpCity, postcardChoices, postcardPhoto, selectAllToShare, setPlaceCity, shareCounts, shareGroupCover, shareGroupMosaic, sharePickList, toggleShareGroup, toggleShareLog, toggleSharePhoto, unknownCityCount, validCity,
   type KnownCities, type LayoutFit, type PlaceMode, type ShareGroup, type ShareLayoutKind, type SharePhoto, type ShareSelection, type ShareTrip,
 } from "./share";
-export { defaultShareOptions, shareImageModel, type ShareImageModel, type ShareOptions, type ShareText } from "./share-image";
-export { routeCap, routeCities, routePoints } from "./share-route";
+export { defaultShareOptions, shareImageModel, type ShareBackground, type ShareImageModel, type ShareOptions, type ShareText } from "./share-image";
+export { MAP_PIXEL_RATIO, mapPoint, routeCap, routeCities, routePoints, type PartMapView, type ShareBox } from "./share-route";

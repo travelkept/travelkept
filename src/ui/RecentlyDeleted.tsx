@@ -89,7 +89,7 @@ function Entry({ trip, cover, busy, onRestore, onDeleteNow }: {
         {summary ? (
           <>
             <span className="trip-row-name">{summary.name}</span>
-            <span className="trip-row-meta">{summary.firstDay !== undefined && summary.lastDay !== undefined ? formatTripSpan(summary.firstDay, summary.lastDay) : "No logs yet"}</span>
+            <span className="trip-row-meta">{summary.firstDay !== undefined && summary.lastDay !== undefined ? formatTripSpan("en", summary.firstDay, summary.lastDay) : "No logs yet"}</span>
           </>
         ) : (
           <span className="trip-row-name">Couldn't read this trip</span>

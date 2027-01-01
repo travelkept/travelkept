@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { LargePhoto, PhotoSteps } from "./DesktopCard";
 import { useViewerTouch } from "./use-viewer-touch";
+import { useLanguage, useWords } from "./language-context";
 import { EstimateTag, photoPosition, type PhotoCaption } from "./log-parts";
 import { usePreferredPhotos } from "./preferred-photos";
 import type { ShownPhoto } from "./shown-photos";
@@ -35,6 +36,8 @@ export function PhotoViewer({ run, index, phone, onShow, onClose }: {
   onShow: (i: number) => void;
   onClose: () => void;
 }) {
+  const language = useLanguage();
+  const words = useWords();
   const dialog = useRef<HTMLElement>(null);
   const close = useRef<HTMLButtonElement>(null);
   const titleId = useId();
@@ -42,7 +45,7 @@ export function PhotoViewer({ run, index, phone, onShow, onClose }: {
   const last = photos.length - 1;
   // A phone's head names the stop beside the time; a desktop's has a line under the title for it.
   const caption = run.caption?.(index);
-  const position = photoPosition(photos, index);
+  const position = photoPosition(photos, index, language);
   const subtitle = caption && !phone ? `${caption.stop} · ${caption.day}` : run.subtitle;
   // The photo shown loads first, then the ones a step away.
   usePreferredPhotos(photos[index]?.id ?? "", () => [index, index + 1, index - 1].flatMap((i) => photos[i]?.id ?? []));
@@ -91,7 +94,7 @@ export function PhotoViewer({ run, index, phone, onShow, onClose }: {
           {subtitle !== undefined && <p>{subtitle}</p>}
         </div>
         <span className="viewer-count">{caption && phone ? `${caption.stop} · ${position}` : position}</span>
-        <button ref={close} type="button" className="close" onClick={onClose}>Close</button>
+        <button ref={close} type="button" className="close" onClick={onClose}>{words.photo.viewerClose}</button>
       </header>
       {/* The dark area around the photo closes the viewer; the photo and the controls on it do not. */}
       <div className="viewer-stage" {...touch} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>

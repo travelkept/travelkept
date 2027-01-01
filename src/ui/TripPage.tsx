@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { chooseCover,
-  addLogToFind, addPlaceLog, applyFoundPoints, applyNames, cameraTodos, cameras, clearNoNameNeeded, confirmEstimates, correctClock, deleteLogs, importFrame, confirmTime, editLog, logsAtPlace, markGroupNoNameNeeded, markNoNameNeeded, markPickedPoints, markToLookUpAgain, mergeLogs, nameFromCandidate, placeLog, placeRow, placesToFind, placesToName, regroupUnplaced, renamePlace, renameTrip, restoreGroups, runTap, timeline,
+  addLogToFind, addPlaceLog, applyFoundPoints, applyNames, cameraTodos, cameras, clearNoNameNeeded, confirmEstimates, joinPlaces, keepApart, placesToCheck, correctClock, deleteLogs, importFrame, confirmTime, editLog, logsAtPlace, markGroupNoNameNeeded, markNoNameNeeded, markPickedPoints, markToLookUpAgain, mergeLogs, nameFromCandidate, placeLog, placeRow, placesToFind, placesToName, regroupUnplaced, renamePlace, renameTrip, restoreGroups, runTap, timeline,
   setPlaceCity, type Group, type GroupId, type ImportFrame, type LogEdit, type LogId, type Photo, type PhotoId, type PlaceChoice, type PlaceCity, type PlaceId, type TripContents, type Zone,
 } from "../domain";
 import { promptInstall, type PhotoLocations } from "../platform";
@@ -18,6 +18,9 @@ import { errorReport, type ErrorReport } from "./ErrorNotice";
 import { FindPoints, type AcceptedName, type AcceptedPoint } from "./FindPoints";
 import { exportFileName, plural } from "./format";
 import type { PageLayer } from "./history-layers";
+import { useLanguageChooser } from "./language-chooser";
+import { useLanguage, useWords } from "./language-context";
+import { brands } from "./words";
 import { HistorySummary } from "./HistorySummary";
 import { ImportSummary } from "./ImportSummary";
 import { InstallDialog, useInstallHint } from "./Install";
@@ -26,6 +29,7 @@ import type { LatLng } from "./map-parts";
 import { Menu, MoreIcon } from "./Menu";
 import { looksUpNames, useNameLookupSetting } from "./name-lookup-setting";
 import { downloadTrip, type OpenTrip, type SaveDownload, type TripUrls } from "./open-trip";
+import { SamePlaceDialog } from "./SamePlaceDialog";
 import { runHistoryImport, type HistoryOutcome } from "./run-history-import";
 import { runImport, type ImportOutcome } from "./run-import";
 import { ShareButton, sharingLayers, type Sharing } from "./ShareImage";
@@ -99,6 +103,8 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
   /** Deletes the trip and leaves it; failures are reported by the caller. */
   onDelete: () => Promise<void>;
 }) {
+  const language = useLanguage();
+  const words = useWords();
   const [trip, setTrip] = useState(opened);
   // Read again from the device, as when a sync changed it.
   const [seen, setSeen] = useState(opened);
@@ -219,7 +225,12 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
   const clockTodos = useMemo(() => cameraTodos(contents), [contents]);
   const clockRows = useMemo(() => cameraRows(contents, clockTodos, shown), [contents, clockTodos, shown]);
   const clockPhotoIds = useMemo(() => new Set(clockRows.flatMap((r) => r.photos.map((p) => p.id))), [clockRows]);
-  const todo = todoCount(contents.logs, shown, toNameIds, clockPhotoIds);
+  const toCheck = useMemo(() => placesToCheck(contents), [contents]);
+  const toCheckIds = useMemo(() => new Set(toCheck.map((r) => r.place.id)), [toCheck]);
+  const todo = todoCount(contents.logs, shown, toNameIds, clockPhotoIds, toCheckIds);
+  // The pair "Same place" is asking about, while its dialog is open; gone with its row.
+  const [joining, setJoining] = useState<PlaceId>();
+  const joined = toCheck.find((r) => r.place.id === joining);
   const cameraList = useMemo(() => cameras(contents), [contents]);
 
   const tripId = contents.trip.id;
@@ -440,7 +451,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
   // Work is running on the trip: what saves it waits.
   const working = busy || progress !== undefined || reading;
   const waiting = working || addingPlace !== undefined || editing || finding || choosing;
-  const held = sharing || covering || addingPlace !== undefined || editing || finding || choosing || renamingTrip || renaming !== undefined || clocks !== undefined;
+  const held = sharing || covering || addingPlace !== undefined || editing || finding || choosing || renamingTrip || renaming !== undefined || clocks !== undefined || joined !== undefined;
   useEffect(() => {
     onHeld(held);
     return () => { onHeld(false); };
@@ -542,12 +553,14 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
     return undefined;
   };
 
+  const languageChooser = useLanguageChooser(onError);
+
   // The list closed to show a row's log. Its step goes when nothing is left on it, when an import
   // starts, and when something that is not a layer opens (spec/features/timeline.md, "Layout").
   const { away, setAway, memory } = useTodoAway(
     showTodo || todoBehind,
     todo === 0 || progress !== undefined || addingPlace !== undefined || renamingTrip || renaming !== undefined
-      || confirmDelete || showKept || installSteps || outcome !== undefined || historyOutcome !== undefined,
+      || confirmDelete || showKept || installSteps || languageChooser.open || outcome !== undefined || historyOutcome !== undefined,
   );
   // Also how the list comes back from a log it showed, in the step it kept.
   const openTodoList = () => {
@@ -561,33 +574,36 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
     {/* Gone while logs are chosen to merge, like To do: the map keeps only Draw (map.md, "Lasso"). */}
     {!choosing && <ShareButton trip={view} onCity={saveCity} onError={onError} sharing={shareStage} onSharing={setShareStage} />}
     <Menu
-      label="Trip menu"
+      label={words.trip.menu}
       icon={<MoreIcon />}
       className="trip-menu"
       buttonClassName="trip-menu-button"
       itemsClassName="add-menu trip-menu-items"
       items={[
         // Choosing logs also deletes and groups them, so one log is enough (timeline.md, "Choosing logs", "Starting").
-        { label: "Select logs…", disabled: waiting || showTodo || contents.logs.length === 0, onChoose: () => { startChoosing(); } },
-        { label: "Camera clocks…", disabled: choosing, onChoose: () => { setClocks({ kind: "list" }); } },
-        { label: "Import location history…", disabled: waiting, onChoose: () => { historyPicker.current?.click(); } },
-        ...(kept ? [{ label: keptLabel(kept), onChoose: () => { setShowKept(true); } }] : []),
+        { label: words.trip.selectLogs, disabled: waiting || showTodo || contents.logs.length === 0, onChoose: () => { startChoosing(); } },
+        { label: words.trip.cameraClocks, disabled: choosing, onChoose: () => { setClocks({ kind: "list" }); } },
+        { label: words.trip.importHistory, disabled: waiting, onChoose: () => { historyPicker.current?.click(); } },
+        ...(kept ? [{ label: keptLabel(kept, language), onChoose: () => { setShowKept(true); } }] : []),
+        // Beside the card size row, which stays just before "Rename trip".
+        languageChooser.item,
         ...cardSize.items(arrangement),
         ...nameLookup.items,
-        { label: "Rename trip", disabled: waiting || showTodo, onChoose: () => { setRenamingTrip(true); } },
-        { label: "Export trip", onChoose: () => { void track(exportTrip()); } },
-        { label: "Delete trip", disabled: busy || choosing, onChoose: () => { setConfirmDelete(true); } },
+        { label: words.trip.rename, disabled: waiting || showTodo, onChoose: () => { setRenamingTrip(true); } },
+        { label: words.trip.export, onChoose: () => { void track(exportTrip()); } },
+        { label: words.trip.delete, disabled: busy || choosing, onChoose: () => { setConfirmDelete(true); } },
         ...(installHint
-          ? [{ label: installHint === "get-android-app" ? "Get the Android app" : "Install app", onChoose: () => { if (installHint === "prompt") void promptInstall(); else setInstallSteps(true); } }]
+          ? [{ label: installHint === "get-android-app" ? words.install.getApp(brands.android) : words.install.install, onChoose: () => { if (installHint === "prompt") void promptInstall(); else setInstallSteps(true); } }]
           : []),
       ]}
     />
+    {languageChooser.dialog}
   </>);
 
   const tools = (
     <>
       {todo > 0 && progress === undefined && !choosing && (
-        <button type="button" className="todo-button" disabled={editing || finding} onClick={openTodoList}>{`To do · ${String(todo)}`}</button>
+        <button type="button" className="todo-button" disabled={editing || finding} onClick={openTodoList}>{words.trip.toDoCount(todo)}</button>
       )}
       <input
         ref={picker}
@@ -618,7 +634,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
   );
 
   // Nothing is dropped while work runs, "Add a place" is open or a dialog covers the screen.
-  const dialogOpen = sharing || outcome !== undefined || historyOutcome !== undefined || confirmDelete || renamingTrip || showKept || installSteps || clocks !== undefined;
+  const dialogOpen = sharing || outcome !== undefined || historyOutcome !== undefined || confirmDelete || renamingTrip || showKept || installSteps || languageChooser.open || clocks !== undefined;
   // Asked again once a drop's folders are read, by when the screen may have changed.
   const accepting = useRef(false);
   accepting.current = !(busy || progress !== undefined || addingPlace !== undefined || editing || finding || choosing || dialogOpen);
@@ -636,7 +652,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
   };
 
   const back = (
-    <button type="button" className="back-button" aria-label="Back to trips" onClick={onBack}>
+    <button type="button" className="back-button" aria-label={words.trip.back} onClick={onBack}>
       <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
     </button>
   );
@@ -657,6 +673,9 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
         return true;
       case "clock":
         setClocks(undefined);
+        return true;
+      case "same-place":
+        setJoining(undefined);
         return true;
       case "share":
         setShareStage(undefined);
@@ -737,6 +756,8 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
         onConfirmEstimates: (logId) => { void persist((c) => confirmEstimates(c, logId), "Couldn't save the change"); },
         onNameFromCandidate: (placeId, providerId) => { void persist((c) => nameFromCandidate(c, placeId, providerId), "Couldn't save the name"); },
         onNoNameNeeded: (placeIds) => { void dismiss(placeIds); },
+        onKeepApart: (placeId) => { void persist((c) => keepApart(c, placeId), "Couldn't save the change"); },
+        onSamePlace: setJoining,
         onCorrectClock: (camera) => { setClocks({ kind: "correct", camera }); },
         onClockIsRight: (camera) => { void persist((c) => correctClock(c, camera, 0, Date.now()), "Couldn't save the change"); },
         onImportHistory: () => { historyPicker.current?.click(); },
@@ -764,7 +785,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
         back={back}
         layers={{
           below: showTodo || todoBehind || away ? ["todo"] : [],
-          above: [...clocks ? ["clock" as const] : [], ...sheet ? ["assistant" as const] : [], ...sharingLayers(shareStage)],
+          above: [...clocks ? ["clock" as const] : [], ...joined ? ["same-place" as const] : [], ...sheet ? ["assistant" as const] : [], ...sharingLayers(shareStage)],
           close: closeLayer,
           onBackClosed: () => { closedByBack.current = true; },
         }}
@@ -880,6 +901,18 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
           onClose={() => { setClocks(undefined); }}
         />
       )}
+      {joined && (
+        <SamePlaceDialog
+          row={joined}
+          logs={contents.logs}
+          working={working}
+          onCancel={() => { setJoining(undefined); }}
+          onConfirm={(keep) => {
+            setJoining(undefined);
+            void persist((c) => joinPlaces(c, joined.place.id, keep), "Couldn't save the change");
+          }}
+        />
+      )}
       {confirmDelete && (
         <DeleteTripDialog
           name={contents.trip.name}
@@ -897,7 +930,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
         <ImportSummary
           outcome={outcome}
           locations={locations ?? "lost-on-this-device"}
-          todo={addsTodo(outcome.contents.logs, outcome.contents.photos, (id) => outcome.copies.has(id)) || outcome.naming.toName > 0 || newCamera ? todo : 0}
+          todo={addsTodo(outcome.contents.logs, outcome.contents.photos, (id) => outcome.copies.has(id)) || outcome.naming.toName > 0 || (outcome.naming.toCheck ?? 0) > 0 || newCamera ? todo : 0}
           onClose={() => { setOutcome(undefined); setFrame(undefined); }}
           onOpenTodo={() => {
             setOutcome(undefined);

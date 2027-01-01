@@ -22,6 +22,8 @@ import { longPress } from "./long-press";
 import { apartWords, mergeReason, namesGoWords, timeChoiceWords } from "./merge-words";
 import { Menu, menuIsOpen } from "./Menu";
 import { coordinatesText, dayColor, formatDate, formatShortSpan, formatSpan, formatTime, plural } from "./format";
+import { useLanguage, useWords } from "./language-context";
+import type { Words } from "./words";
 import { cardTimes, ChoiceBox, coverOf, dayAndDate, EstimateRing, EstimateTag, estimatedCount, logTitle, markedDate, Marks, NoPoint, photoLabel, photoPosition, placeName, SetByYou, ShiftMark, thumbLabel, titleOf, type Card, type Choice } from "./log-parts";
 import type { LatLng, MapPin, Picked, Preview } from "./map-parts";
 import { PhotoViewer, type PhotoRun } from "./PhotoViewer";
@@ -299,17 +301,23 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
   /** Offers the map's "Add a place here", which gives the point chosen; undefined where adding is not offered. */
   onAddAt?: ((at: LatLng) => void) | undefined;
 }) {
+  const language = useLanguage();
+  const words = useWords();
   const days = useMemo(() => timeline(trip.logs), [trip.logs]);
   const placeById = useMemo(() => new Map(trip.places.map((p) => [p.id, p])), [trip.places]);
   const cards = useMemo(
     () =>
       days.flatMap((day) =>
-        day.entries.map((entry): Card => ({
-          entry,
-          day,
-          place: entry.log.placeId ? placeById.get(entry.log.placeId) : undefined,
-          photos: trip.photos[entry.log.id] ?? [],
-        })),
+        day.entries.map((entry): Card => {
+          const place = entry.log.placeId ? placeById.get(entry.log.placeId) : undefined;
+          return {
+            entry,
+            day,
+            place,
+            photos: trip.photos[entry.log.id] ?? [],
+            ...(place?.apartFrom !== undefined && placeById.has(place.apartFrom) && { toCheck: true as const }),
+          };
+        }),
       ),
     [days, placeById, trip.photos],
   );
@@ -319,10 +327,11 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
     const byPlace = new Map<PlaceId, MapPin>();
     for (const card of cards) {
       if (!card.place) continue;
-      const visit = { logId: card.entry.log.id, day: card.day.number, date: markedDate(card), time: cardTimes(card) };
+      // A pin's card has no Chinese yet, so its date and time are written as its other words are.
+      const visit = { logId: card.entry.log.id, day: card.day.number, date: markedDate(card, "en"), time: cardTimes(card, "en") };
       const pin = byPlace.get(card.place.id);
       if (pin) pin.visits.push(visit);
-      else byPlace.set(card.place.id, { place: card.place, name: placeName(card.place), visits: [visit], cover: coverOf(card)?.url, day: card.day.number, date: formatDate(card.day.date, card.entry.dateShift) });
+      else byPlace.set(card.place.id, { place: card.place, name: placeName(card.place), visits: [visit], cover: coverOf(card)?.url, day: card.day.number, date: formatDate("en", card.day.date, card.entry.dateShift) });
     }
     return [...byPlace.values()];
   }, [cards]);
@@ -1031,7 +1040,7 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
       .sort((a, b) => a.apart - b.apart || a.i - b.i)
       .slice(0, 6)
       .sort((a, b) => a.i - b.i)
-      .map(({ c }) => ({ id: c.entry.log.id, title: logTitle(c), date: formatDate(localDate(c.entry.log.time)), times: cardTimes(c), photos: c.photos.length }));
+      .map(({ c }) => ({ id: c.entry.log.id, title: logTitle(c), date: formatDate("en", localDate(c.entry.log.time)), times: cardTimes(c, "en"), photos: c.photos.length }));
   }, [cards, editingCard]);
   // While the form is open the log is called what is typed in it (spec/features/timeline.md, "Editing a log", "Title").
   // A title cleared in the form gives back what the log will be called without one; an untitled log keeps the name it
@@ -1110,7 +1119,7 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
   );
 
   const viewed = cards.find((c) => c.entry.log.id === viewing?.id);
-  const viewedRun: PhotoRun | undefined = viewed && { title: logTitle(viewed), subtitle: <>{dayAndDate(viewed)}<ShiftMark card={viewed} long /></>, photos: viewed.photos };
+  const viewedRun: PhotoRun | undefined = viewed && { title: logTitle(viewed, language), subtitle: <>{dayAndDate(viewed, language)}<ShiftMark card={viewed} long /></>, photos: viewed.photos };
   // "Change cover" waits as Rename and Ungroup do (spec/features/timeline.md, "A log's own cover").
   const coverState: CoverState = !edit || merging ? "none" : edit.waiting || editing || mergeSaving ? "wait" : "ready";
   const picksOf = (target: CoverTarget) => coverPicks.get(JSON.stringify(target)) ?? 0;
@@ -1123,7 +1132,7 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
     if ("log" in target) {
       const own = cards.find((c) => c.entry.log.id === target.log);
       if (!own || own.photos.length === 0) return undefined;
-      return { name: logTitle(own), photos: own.photos, label: (i) => photoLabel(own.photos, i), automatic: own.photos[coverIndex(own.photos)], chosen };
+      return { name: logTitle(own, language), photos: own.photos, label: (i) => photoLabel(own.photos, i, language), automatic: own.photos[coverIndex(own.photos)], chosen };
     }
     const view = sections.flatMap((s) => s.items).flatMap((i) => (i.kind === "group" && i.view.group.id === target.group ? [i.view] : []))[0];
     if (!view || view.photos.length === 0) return undefined;
@@ -1131,7 +1140,7 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
     const label = (i: number) => {
       const stop = view.stopOf[i];
       const photo = view.photos[i];
-      return `Photo ${String(i + 1)} of ${String(view.photos.length)}, ${stop ? logTitle(stop) : ""}, ${photo ? formatTime(photo) : ""}`;
+      return words.cover.groupPhoto(i + 1, view.photos.length, stop ? logTitle(stop, language) : "", photo ? formatTime(language, photo) : "");
     };
     return { name: view.group.name, photos: view.photos, label, automatic: view.photos.find((p) => p.id === lead?.id), chosen };
   };
@@ -1191,6 +1200,7 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
     switch (layer) {
       case "todo":
       case "clock":
+      case "same-place":
       case "assistant":
       case "share":
       case "share-layout":
@@ -1471,7 +1481,7 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
       const c = cardOf(id);
       if (!c) return [];
       const lacks = mergeContents?.photos.some((p) => p.logId === id) ? ("point" as const) : ("photos" as const);
-      return [{ title: logTitle(c), time: formatTime({ time: c.entry.log.time }), day: c.day.number, ...(check.kind === "cannot" && { lacks }) }];
+      return [{ title: logTitle(c), time: formatTime("en", { time: c.entry.log.time }), day: c.day.number, ...(check.kind === "cannot" && { lacks }) }];
     };
     const way = check.kind === "between" || check.kind === "cannot" ? check.logs.flatMap(words) : [];
     const days = chosenIds.flatMap((id) => cardOf(id)?.day.number ?? []);
@@ -1483,7 +1493,7 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
       : {
         label: "Group" as const,
         ready: toGroup?.ok === true && !merge.working,
-        reason: taken && takenCard ? `${logTitle(takenCard)} at ${formatTime({ time: taken.log.time })} is in ${taken.group.name} already` : undefined,
+        reason: taken && takenCard ? `${logTitle(takenCard)} at ${formatTime("en", { time: taken.log.time })} is in ${taken.group.name} already` : undefined,
         onClick: () => { setGroupRequested(true); },
       };
     const reason = lasso.saysChooseMore && check.kind === "too-few" ? undefined : mergeReason(check, way, days);
@@ -1500,11 +1510,11 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
             {/* Without weekdays on a phone, where the header has little room (timeline.md). */}
             {days.length > 0 ? (
               <>
-                <span className="span-long">{formatSpan(days[0]?.date ?? "", days.at(-1)?.date ?? "")}</span>
-                <span className="span-short">{formatShortSpan(days[0]?.date ?? "", days.at(-1)?.date ?? "")}</span>
+                <span className="span-long">{formatSpan(language, days[0]?.date ?? "", days.at(-1)?.date ?? "")}</span>
+                <span className="span-short">{formatShortSpan(language, days[0]?.date ?? "", days.at(-1)?.date ?? "")}</span>
               </>
-            ) : "No logs yet"}
-            {` · ${String(trip.logs.length)} ${plural(trip.logs.length, "log", "logs")}`}
+            ) : words.list.noLogs}
+            {` · ${words.counts.logs(trip.logs.length)}`}
           </span>
         </div>
         {/* On a desktop these stop drawing too. Not the back button: it leaves the trip, and its own
@@ -1512,13 +1522,13 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
         <div className="trip-bar-actions" onClick={isList ? lasso.stop : undefined}>
           {isList && add && cards.length > 0 && (
             <Menu
-              label="Add to this trip"
+              label={words.add.label}
               icon={<AddLabel />}
               disabled={add.waiting}
               className="add-bar"
               buttonClassName="add-bar-button"
               itemsClassName="add-menu add-bar-items"
-              items={addItems(add)}
+              items={addItems(add, words)}
             />
           )}
           {typeof menu === "function" ? menu(controls) : menu}
@@ -1554,7 +1564,7 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
 
       {tools && <div className="trip-tools">{tools}</div>}
 
-      {panelNode ?? (cards.length === 0 ? <EmptyPanel add={add} /> : <div ref={strip} className={pinned ? "strip loop-pinned" : "strip"} role="region" aria-label="Logs by day" onScroll={onScroll} onScrollEnd={release} onWheel={unpin} onTouchStart={release} onTouchMove={() => { setPinned(false); }} onKeyDown={unpin} {...stripGestures}
+      {panelNode ?? (cards.length === 0 ? <EmptyPanel add={add} /> : <div ref={strip} className={pinned ? "strip loop-pinned" : "strip"} role="region" aria-label={words.timeline.label} onScroll={onScroll} onScrollEnd={release} onWheel={unpin} onTouchStart={release} onTouchMove={() => { setPinned(false); }} onKeyDown={unpin} {...stripGestures}
         // Heard after the card or button pressed has answered, so that what it opens takes
         // drawing's step of history in the same render.
         onClick={isList ? lasso.stop : undefined}
@@ -1567,8 +1577,8 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
             <section key={day.number} className="day" data-day-number={day.number} aria-labelledby={`day-${String(day.number)}`}>
               <div className="day-head">
                 <span className="day-dot" style={{ background: dayColor(day.number) }} aria-hidden="true" />
-                <h2 id={`day-${String(day.number)}`} data-day>{`Day ${String(day.number)}`}</h2>
-                <span>{formatDate(day.date)}</span>
+                <h2 id={`day-${String(day.number)}`} data-day>{words.timeline.day(day.number)}</h2>
+                <span>{formatDate(language, day.date)}</span>
                 {inHead && (
                   <>
                     <span aria-hidden="true">·</span>
@@ -1607,12 +1617,12 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
 
       {!isList && add && cards.length > 0 && !add.waiting && !merging && open === undefined && openedGroup === undefined && !panelNode && (
         <Menu
-          label="Add to this trip"
+          label={words.add.label}
           icon={(isOpen) => (isOpen ? "×" : "+")}
           className={handMoved ? "add-fab away" : "add-fab"}
           buttonClassName="add-fab-button"
           itemsClassName="add-menu add-fab-items"
-          items={addItems(add)}
+          items={addItems(add, words)}
         />
       )}
 
@@ -1681,7 +1691,7 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
               <ul>
                 {toGroup.between.map((log) => {
                   const between = cards.find((c) => c.entry.log.id === log.id);
-                  return <li key={log.id}>{`${between ? logTitle(between) : ""} · ${formatTime({ time: log.time })}`}</li>;
+                  return <li key={log.id}>{`${between ? logTitle(between) : ""} · ${formatTime("en", { time: log.time })}`}</li>;
                 })}
               </ul>
             </div>
@@ -1716,7 +1726,7 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
         const chosenLogs = mergeContents.logs.filter((l) => chosenIds.includes(l.id));
         const choices = offered.map((x) => {
           const first = chosenLogs.filter((l) => l.placeId === x.place.id).reduce((a, b) => (b.time.instant < a.time.instant ? b : a));
-          return { place: x.place, photos: x.photos, from: formatTime({ time: first.time }) };
+          return { place: x.place, photos: x.photos, from: formatTime("en", { time: first.time }) };
         });
         const acrossDays = new Set(times.map((t) => localDate(t.time))).size > 1;
         const timeOptions = times.map((t) => {
@@ -1775,17 +1785,18 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
   );
 }
 
-const addItems = (add: AddActions) => [
-  { label: "Import photos", onChoose: add.onImport },
-  { label: "Add a place", onChoose: add.onAddPlace },
+const addItems = (add: AddActions, words: Words) => [
+  { label: words.add.importPhotos, onChoose: add.onImport },
+  { label: words.add.addPlace, onChoose: add.onAddPlace },
 ];
 
 /** The desktop's "+ Add ⌄"; its name for assistive technology is the button's label. */
 function AddLabel() {
+  const words = useWords();
   return (
     <>
       <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
-      Add
+      {words.add.button}
       <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
     </>
   );
@@ -1796,16 +1807,17 @@ function AddLabel() {
  * (spec/features/timeline.md, "Adding to a trip").
  */
 function EmptyPanel({ add }: { add: AddActions | undefined }) {
+  const words = useWords();
   return (
     <section className="empty-panel">
-      <h2>No photos yet</h2>
+      <h2>{words.add.noPhotos}</h2>
       {add && (
         <>
           <button type="button" className="primary" disabled={add.waiting} onClick={add.onImport}>
             <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
-            Import photos
+            {words.add.importPhotos}
           </button>
-          <button type="button" className="link" disabled={add.waiting} onClick={add.onAddPlace}>Add a place by hand</button>
+          <button type="button" className="link" disabled={add.waiting} onClick={add.onAddPlace}>{words.add.addPlaceByHand}</button>
         </>
       )}
     </section>
@@ -1817,6 +1829,8 @@ function EmptyPanel({ add }: { add: AddActions | undefined }) {
  * current log changes at every card the row scrolls past.
  */
 const LogCard = memo(function LogCard({ card, current, choice, onToggle, onOpen }: { card: Card; current: boolean; choice: Choice | undefined; onToggle: ((id: LogId) => void) | undefined; onOpen: (id: LogId) => void }) {
+  const language = useLanguage();
+  const words = useWords();
   const cover = coverOf(card);
   const Tag = choice === undefined ? "button" : "div";
   return (
@@ -1835,13 +1849,13 @@ const LogCard = memo(function LogCard({ card, current, choice, onToggle, onOpen 
       {choice !== undefined && <ChoiceBox card={card} choice={choice} onToggle={onToggle} />}
       <Marks card={card} />
       <span className="card-text">
-        <span className="card-title">{logTitle(card)}</span>
+        <span className="card-title">{logTitle(card, language)}</span>
         <span className="card-meta">
-          <span>{cardTimes(card)}</span>
+          <span>{cardTimes(card, language)}</span>
           <NoPoint card={card} />
           <SetByYou card={card} />
           <ShiftMark card={card} />
-          {card.photos.length > 0 && <span className="photo-count">{`${String(card.photos.length)} ${plural(card.photos.length, "photo", "photos")}`}</span>}
+          {card.photos.length > 0 && <span className="photo-count">{words.counts.photos(card.photos.length)}</span>}
         </span>
       </span>
     </Tag>
@@ -1868,6 +1882,8 @@ function LogSheet({ card, edit, onEdit, form, viewedIndex, onView, onClose, cove
 }) {
   // It opens on the cover, the photo the card showed.
   const [shown, setShown] = useShownPhoto(card.photos, viewedIndex, card.entry.log.cover, coverPicks);
+  const language = useLanguage();
+  const words = useWords();
   const titleId = `log-${card.entry.log.id}`;
   const sheet = useRef<HTMLElement>(null);
 
@@ -1883,7 +1899,7 @@ function LogSheet({ card, edit, onEdit, form, viewedIndex, onView, onClose, cove
   }, [onClose, editing, viewing]);
 
   const photo = card.photos[shown];
-  const estimated = estimatedCount(card);
+  const estimated = estimatedCount(card, language);
   return (
     <section ref={sheet} className={editing ? "sheet editing" : "sheet"} role="dialog" aria-labelledby={titleId}>
       <div className="sheet-handle" aria-hidden="true" />
@@ -1892,16 +1908,16 @@ function LogSheet({ card, edit, onEdit, form, viewedIndex, onView, onClose, cove
           <div className="cover">
             <LargePhoto photos={card.photos} index={shown} onOpen={() => { onView(shown); }} />
             {photo.estimated !== undefined && <EstimateTag key={shown} kind={photo.estimated} />}
-            <span className="day-tag" style={{ background: dayColor(card.day.number) }}>{`Day ${String(card.day.number)}`}</span>
-            <span className="count">{photoPosition(card.photos, shown)}</span>
+            <span className="day-tag" style={{ background: dayColor(card.day.number) }}>{words.timeline.day(card.day.number)}</span>
+            <span className="count">{photoPosition(card.photos, shown, language)}</span>
             <ChangeCover state={coverState} onOpen={(button) => { onChangeCover({ log: card.entry.log.id }, button); }} />
           </div>
         )}
         <div className="sheet-head">
           <div>
-            <h2 id={titleId}>{form?.heading ?? logTitle(card)}</h2>
+            <h2 id={titleId}>{form?.heading ?? logTitle(card, language)}</h2>
             <p className="when">
-              {`${cardTimes(card)} · ${formatDate(card.day.date, card.entry.dateShift)}${estimated ? ` · ${estimated}` : ""}`}
+              {`${cardTimes(card, language)} · ${formatDate(language, card.day.date, card.entry.dateShift)}${estimated ? ` · ${estimated}` : ""}`}
               <NoPoint card={card} />
               <SetByYou card={card} />
               <ShiftMark card={card} long />
@@ -1914,8 +1930,8 @@ function LogSheet({ card, edit, onEdit, form, viewedIndex, onView, onClose, cove
             </div>
           ) : (
             <div className="sheet-actions">
-              {edit !== "none" && <button type="button" className="close" disabled={edit === "wait"} onClick={onEdit}>Edit</button>}
-              <button type="button" className="close" onClick={onClose}>Close</button>
+              {edit !== "none" && <button type="button" className="close" disabled={edit === "wait"} onClick={onEdit}>{words.card.edit}</button>}
+              <button type="button" className="close" onClick={onClose}>{words.card.close}</button>
             </div>
           )}
         </div>
@@ -1929,7 +1945,7 @@ function LogSheet({ card, edit, onEdit, form, viewedIndex, onView, onClose, cove
                 type="button"
                 className={i === shown ? "thumb on" : "thumb"}
                 style={{ backgroundImage: p.url ? `url("${p.url}")` : undefined }}
-                aria-label={thumbLabel(p, i)}
+                aria-label={thumbLabel(p, i, language)}
                 aria-pressed={i === shown}
                 onClick={() => { setShown(i); }}
               >

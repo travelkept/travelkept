@@ -79,12 +79,15 @@ test("labels each tile by its city in City only", async ({ page }) => {
   await expect.poll(async () => (await shareModel(page))?.route?.tiles.map((t) => t.label)).toEqual(["北京市", "上海市"]);
 });
 
-// Revision 3: a pale pattern behind the route, drawn the same for the same image, never labelled.
-test("draws the same image again for the same choices, its decoration labelled by no text", async ({ page }) => {
+// The route-map plan, revision 1 item 10: in e2e mode the image's map is the stand-in the trip's
+// map draws from (a plain background), so the route lies on a map here, and the same image is
+// drawn again for the same choices. The real map's own tests are in both-share-route-map.spec.ts.
+test("draws the same image again for the same choices, on the map, credited", async ({ page }) => {
   await shareLogs(page, "Temple of Heaven", "Lama Temple", "Nanluoguxiang", "Peking duck");
+  await expect.poll(async () => (await settledModel(page)).route?.decoration).toBe(false);
   const model = await settledModel(page);
-  expect(model.route?.decoration).toBe(true);
-  expect(new Set(model.texts.map((t) => t.role))).toEqual(new Set(["title", "summary", "tile-label", "mark"]));
+  expect(model.route?.parts.every((p) => p.map !== undefined)).toBe(true);
+  expect(new Set(model.texts.map((t) => t.role))).toEqual(new Set(["title", "summary", "tile-label", "mark", "credit"]));
   await expect(stepTwo(page).getByRole("button", { name: /^(Share|Download)$/ }).first()).toBeEnabled();
   const first = await preview(stepTwo(page)).screenshot({ animations: "disabled" });
 
@@ -92,5 +95,25 @@ test("draws the same image again for the same choices, its decoration labelled b
   await next(page);
   await expect(stepTwo(page).getByRole("button", { name: /^(Share|Download)$/ }).first()).toBeEnabled();
   const again = await preview(stepTwo(page)).screenshot({ animations: "disabled" });
+  expect(again.equals(first)).toBe(true);
+});
+
+// sharing.md, "Trip route": with the place hidden, the drawn background, a pale pattern labelled
+// by no text and credited to no one, the same for the same image.
+test("draws the made-up pattern with the place hidden, labelled by no text, the same again", async ({ page }) => {
+  const two = await shareLogs(page, "Temple of Heaven", "Lama Temple", "Nanluoguxiang", "Peking duck");
+  await two.getByRole("radio", { name: "Hidden", exact: true }).click();
+  await expect.poll(async () => (await settledModel(page)).route?.decoration).toBe(true);
+  const model = await settledModel(page);
+  expect(model.route?.parts.every((p) => p.map === undefined)).toBe(true);
+  expect(new Set(model.texts.map((t) => t.role))).toEqual(new Set(["title", "summary", "mark"]));
+  await expect(two.getByText("Loading map…")).toHaveCount(0);
+  await expect(two.getByRole("button", { name: /^(Share|Download)$/ }).first()).toBeEnabled();
+  const first = await preview(two).screenshot({ animations: "disabled" });
+
+  await two.getByRole("radio", { name: "1:1", exact: true }).click();
+  await two.getByRole("radio", { name: "4:5", exact: true }).click();
+  await expect(two.getByRole("button", { name: /^(Share|Download)$/ }).first()).toBeEnabled();
+  const again = await preview(two).screenshot({ animations: "disabled" });
   expect(again.equals(first)).toBe(true);
 });

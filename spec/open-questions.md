@@ -58,27 +58,14 @@ When an item is settled, remove it from here and record the outcome in that spec
   user went elsewhere and only took photos without coordinates. Importing location history does
   not split that log, as it never splits or merges logs already in the trip; its stays keep apart
   only the photos it places.
-- [ ] **Telling two places apart a short walk from each other.** On a trip to Arashiyama
-  (December 2026) a café at 10:20 and the station at 16:57 were 67 m apart, so the later visit
-  reused the café's place (within the distance to an existing place) and the pin read as one
-  place visited twice. Distance alone cannot tell this from the Kibune shrine, where two bursts
-  56 m apart were one place; time can. A proposal for when the points-of-interest service
-  exists ([map.md](features/map.md), "Map provider"): use points of interest only to keep places
-  apart, never to join them. Visits within the visit's gap join by distance, as now. A later
-  visit near an existing place gets a place of its own when both have one clear nearest point of
-  interest and they differ; otherwise the distance rule holds. The place keeps the photos'
-  coordinates and takes its name from the point of interest. Points of interest now name the
-  places an import makes ([photo-import.md](features/photo-import.md), "Placing photos"), and
-  "Map provider" says that their points are sent. Still open: how sure "clear" must be on a
-  busy street where photo coordinates are tens of meters off, and what an import without the
-  network does (it falls back to distance, and later imports never undo it). Until then, the user
-  fixes such a place by editing (moving a log to another place). Since visits at one place on the
-  same day now join one log, such a pair also becomes one log, "10:20 – 16:57", when nothing
-  elsewhere was photographed in between. The opposite also happens: a long site such as the Bund
-  in Shanghai (December 2026) gets several places, each at least the distance to an existing
-  place apart, and walking back and forth between them keeps their logs apart. Location history
-  cannot tell the café from the station either: a stay at one, between photos the history placed
-  at the other, would go to the same place, so it ends no visit.
+- [x] **Telling two places apart a short walk from each other.** Settled (the user's decision,
+  January 2027): points of interest keep places apart at import, never join them, when both have
+  one clear nearest point of interest and they differ, and the pair is on "Places to check"
+  ([photo-import.md](features/photo-import.md), "Places a short walk apart"). Still open: whether
+  30 m is the right "clear" on a busy street where photo coordinates are tens of meters off; an
+  import without the network still falls back to distance, and later imports never undo it. The
+  opposite case stays open: a long site such as the Bund in Shanghai (December 2026) gets several
+  places, each at least the distance to an existing place apart.
 - [ ] **A view by place.** The timeline shows each visit as its own log, so a restaurant visited
   on the first and the last day is two logs at one place, one marker. A view listing places,
   each with all its visits together, may help looking back. A marker showing how many visits its
@@ -173,15 +160,35 @@ When an item is settled, remove it from here and record the outcome in that spec
   OpenFreeMap's own. Check by hand that the real OpenFreeMap map renders with its attribution,
   credited once, with labels in the local language (Kyoto and Beijing), at phone and desktop sizes, and that a
   trip viewed before going offline shows its streets offline ([map.md](features/map.md), "Map
-  provider").
+  provider"). The same for a trip route shared as an image ([sharing.md](features/sharing.md),
+  "Trip route"): its map, its labels readable at zoom 16 on a phone, and its credit.
 
 ## To decide
+
+- [ ] **A map with hidden places.** A trip route shared with the place "Hidden" is drawn on the
+  drawn background, with no map, as a map would show where the places are
+  ([sharing.md](features/sharing.md), "Trip route"). Asked of the user, December 2026: or a map
+  without labels, or the map as with names.
 
 - [ ] **Another language for place names.** Labels and looked-up names are the place's own today
   ([map.md](features/map.md), "Labels in the local language"), as the user chose for trips in
   Beijing and Kyoto (December 2026). An option may come later: Traditional Chinese where the data
   has it, or following the device's language. It would change the one choice of language the
-  app makes for labels and lookups together. Names already saved on places stay as they are.
+  app makes for labels and lookups together. Names already saved on places stay as they are. The interface language ([platform.md](platform.md), "The interface
+  language") is a separate choice and does not change place names.
+
+- [ ] **Android's own words.** The "Saved to Downloads" notice, shown by Android itself, stays
+  English whatever the interface language ([platform.md](platform.md), "The interface
+  language"); it could follow the interface language or Android's own.
+
+- [ ] **Sorting trip names by language.** Trips starting on the same day are sorted by name
+  ([trips.md](features/trips.md), "Order") in the device's own way of sorting, not the interface
+  language's. Decide whether they should follow the interface language once Chinese is live.
+
+- [ ] **Simplified Chinese.** A device set to Chinese in Simplified characters gets English for
+  now, rather than Traditional characters worded for Taiwan. Decide whether it should get
+  Traditional Chinese, or a Simplified Chinese of its own, once someone reading Simplified uses
+  the app.
 
 - [ ] **Suggesting a group.** After an import, the app could say "These 12 stops are inside
   故宫博物院. Group them?" when its stops' places lie inside one big site

@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 import type { LogId, Place, PlaceId } from "../domain";
 import { dayColor, withAlpha } from "./format";
+import { useWords } from "./language-context";
 import type { Rect } from "./map-fit";
 
 /** One log at a place, as its pin's card lists it, in the timeline's own words. */
@@ -93,6 +94,7 @@ export function PinButton({ pin, current, pulse = false, style, onSelect }: {
   style?: CSSProperties;
   onSelect: (id: PlaceId) => void;
 }) {
+  const words = useWords();
   const color = dayColor(pin.day);
   const count = pin.visits.length;
   return (
@@ -100,7 +102,7 @@ export function PinButton({ pin, current, pulse = false, style, onSelect }: {
       type="button"
       className={`pin${current ? " current" : ""}${pulse ? " arrived" : ""}${pin.cover ? "" : " no-photo"}`}
       style={{ ...style, backgroundImage: pin.cover ? `url("${pin.cover}")` : undefined, borderColor: color, boxShadow: current ? `0 0 0 7px ${withAlpha(color, 0.5)}, 0 2px 6px rgba(0, 0, 0, 0.3)` : undefined }}
-      aria-label={count > 1 ? `${pin.name}, ${String(count)} visits` : pin.name}
+      aria-label={count > 1 ? words.map.visits(pin.name, count) : pin.name}
       aria-current={current ? "location" : undefined}
       onClick={() => { onSelect(pin.place.id); }}
     >
@@ -122,13 +124,14 @@ export function GroupPin({ name, stops, day, cover, current, pulse, onSelect }: 
   pulse: boolean;
   onSelect: () => void;
 }) {
+  const words = useWords();
   const color = dayColor(day);
   return (
     <button
       type="button"
       className={`group-pin${current ? " current" : ""}${pulse ? " arrived" : ""}`}
       style={{ backgroundImage: cover ? `url("${cover}")` : undefined, borderColor: color, boxShadow: current ? `0 0 0 7px ${withAlpha(color, 0.5)}, 0 2px 6px rgba(0, 0, 0, 0.3)` : undefined }}
-      aria-label={`${name}, ${String(stops)} stops`}
+      aria-label={words.map.stops(name, stops)}
       aria-current={current ? "location" : undefined}
       onClick={onSelect}
     />

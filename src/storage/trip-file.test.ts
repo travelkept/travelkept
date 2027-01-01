@@ -480,6 +480,60 @@ describe("a place the user said needs no name", () => {
   });
 });
 
+// spec/trip-format.md, "trip.json": a place keeps, "for a place an import kept apart from a place a
+// short walk away and not yet checked, that place's identifier (`apartFrom`; written only when set,
+// and dropped by "Keep apart" or "Same place")"; spec/features/photo-import.md, "Places to check".
+describe("a place kept apart from a place a short walk away", () => {
+  const apart: TripContents = {
+    ...contents,
+    places: [
+      ...contents.places,
+      { id: "cafe" as PlaceId, tripId, lat: 35.0141667, lng: 135.6775, name: "% Arabica Kyoto Arashiyama", providerId: "osm:N5001", source: "inferred" },
+      { id: "station" as PlaceId, tripId, lat: 35.0147694, lng: 135.6775, name: "嵐山駅", providerId: "osm:N5002", source: "inferred", apartFrom: "cafe" as PlaceId },
+    ],
+  };
+  const apartFile: TripFile = { contents: apart, unknown: new Map() };
+  const places = (text: string) => (JSON.parse(text) as Json).places as Json[];
+
+  it("is written with the place as the other place's identifier and read back", () => {
+    const text = writeTripFile(apartFile);
+    expect(places(text)[2]?.apartFrom).toBe("cafe");
+    expect(readTripFile(text)).toEqual({ ok: true, file: apartFile });
+  });
+
+  it("is not written for a place not kept apart", () => {
+    expect(places(writeTripFile(apartFile))[1]).not.toHaveProperty("apartFrom");
+    for (const p of places(writeTripFile(file))) expect(p).not.toHaveProperty("apartFrom");
+  });
+
+  it("is read as not kept apart from a file written before it", () => {
+    const read = roundTrip();
+    expect(read.ok).toBe(true);
+    if (!read.ok) return;
+    for (const p of read.file.contents.places) expect(p.apartFrom).toBeUndefined();
+  });
+
+  it.each<[string, unknown]>([
+    ["a number", 5],
+    ["empty text", ""],
+    ["true", true],
+    ["null", null],
+  ])("refuses one that is %s, naming the field", (_, value) => {
+    const json = JSON.parse(writeTripFile(apartFile)) as Json;
+    Object.assign((json.places as Json[])[2] ?? {}, { apartFrom: value });
+    const result = readTripFile(JSON.stringify(json));
+    expect(result).toMatchObject({ ok: false, reason: "invalid" });
+    expect(result.ok ? "" : result.detail).toContain("places[2].apartFrom");
+  });
+
+  // sync.md, "Conflicts": a race may leave the place it names removed; the file still reads, and
+  // the to-do list shows no row for it.
+  it("is read when it names a place no longer in the trip", () => {
+    const orphan: TripFile = { contents: { ...apart, places: apart.places.filter((p) => p.id !== "cafe") }, unknown: new Map() };
+    expect(readTripFile(writeTripFile(orphan))).toEqual({ ok: true, file: orphan });
+  });
+});
+
 // spec/trip-format.md, "trip.json": a log records what the user set by hand, each written only
 // when true; the trip records the gap that groups photos that cannot be placed, if the user chose
 // one (0 is off; absent is five minutes).

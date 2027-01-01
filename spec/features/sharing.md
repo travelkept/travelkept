@@ -14,6 +14,10 @@ the demo and the read-only view too ([timeline.md](timeline.md), "Read-only view
 saves nothing to the trip. An empty trip has no button, and it is gone while logs are chosen to
 merge, like To do.
 
+The image's own words and dates (its header's dates and stop count, the day labels) are written in
+the interface language; the trip's title and the places' names stay as they are
+([platform.md](../platform.md), "The interface language"). The wording quoted below is the English.
+
 ### Step 1: Choose what to share
 
 - Logs grouped by day, headed as the timeline's days are, each with a checkbox, its title and its
@@ -75,11 +79,47 @@ cover", "A group's own cover").
 
 - One point for each ticked log, numbered in time order, two logs at one place included. A log with
   no point has its tile and number, and no dot.
-- The route is a drawing, with no map tiles, so it needs no network and carries no attribution: a
-  line through the dots in order. It is not to scale: north stays up and east right, but crowded
-  places are spread out over the drawing, and dots are moved apart so that none overlap.
-- Behind it lies a pale pattern of road-like lines and a band like water. It is decoration only: it
-  is made up, not taken from where the trip went, and has no labels.
+- The route lies on the real map, the trip's own base map with the same look and the same labels
+  in the local language ([map.md](map.md), "Map provider"): a line through the dots in log order, as
+  on the trip's map. Each part's map fills the part, under its tiles, with a thin rim of paper inside its frame, and is
+  fitted to its dots, north up, so that every dot's centre is at least a dot's width inside the
+  space between the tile columns. A part with one place, or places very close together, is shown
+  no closer than a few streets around them (zoom 16 on a map drawn at 2.5 times its pixels, so its
+  labels read on a phone).
+- Each dot stands at its place's true position. Where two would overlap, the later of them (placed
+  from the outermost in) moves to the nearest spot that clears the others by 4 px, and no further:
+  a dot moves only as far as overlapping needs, however far that is, since a cap would let one
+  number hide another. Two logs at one place are two dots side by side.
+- The map is muted, a little less colourful and under a light wash, so the tiles and the route
+  stand out, and is still plainly the map.
+- The base map's credit, as its service asks ([map.md](map.md), "Map provider"), is written small
+  at the image's bottom left, "OpenFreeMap © OpenMapTiles Data from OpenStreetMap", whether or not
+  the TravelKept mark is on.
+- With the place "Hidden" there is no map and nothing is asked of the map's service: the route is
+  drawn on the drawn background below, with no note, since a map would show where the places are
+  (to confirm, [open-questions.md](../open-questions.md), "A map with hidden places").
+- While the maps are drawn, the preview is empty, whatever it showed before, and step 2 says
+  "Loading map…"; "Share",
+  "Download" and "Copy image" wait. The parts' maps are drawn one after another, and all of them
+  have 10 seconds. When the map cannot be drawn, the route is drawn on the drawn background
+  instead, and step 2 says why in one line:
+  - offline, whether it was so from the start or a piece of the map failed while offline (the map
+    is fitted to the ticked places, so what the trip's map kept for offline rarely covers it):
+    "Map not available offline: a drawn background is used";
+  - a browser that cannot draw the map: "This browser can't draw the map: a drawn background is
+    used";
+  - the map's style failing, or the maps not all drawn within the 10 seconds: "Map couldn't load:
+    a drawn background is used". While online, this is also an error, shown as the trip's map
+    shows one ([map.md](map.md), "Map provider").
+  Online, once the map's style has loaded, a piece of its data that fails, a tile say, leaves that
+  piece of the map plain, as on the trip's map, and is an error; the map is kept. An error's
+  notice covers none of the dialog's buttons (on a wide screen it sits at the bottom left while the
+  dialog is open). Once fallen back, the dialog stays on the drawn background until it is closed, through going back to
+  step 1 and on again.
+- The drawn background is not to scale: north stays up and east right, but crowded places are spread
+  out over the drawing, and dots are moved apart so that none overlap. Behind it lies a pale pattern
+  of road-like lines and a band like water, decoration only: made up, not taken from where the trip
+  went, with no labels, and so no credit.
 - Each point has a tile with its number, its label and a photo: the log's cover if ticked, else its
   first ticked photo, else none. Tiles stand in columns at the sides, each joined to its dot by a
   thin line that crosses no tile. A tile stands on its dot's side while the columns have room, and
@@ -90,7 +130,8 @@ cover", "A group's own cover").
   other in time are in different parts, a dashed line joins them, going round through the gaps between
   parts and along the image's margin so that it crosses no tile, and the line through a part's dots
   breaks there: a trip that leaves a part and comes back draws no line across the time away. A log with no
-  point is in the part of the one before it. Each part is framed, with a gap between the frames.
+  point is in the part of the one before it. Each part is framed, with a gap between the frames; a
+  route of one part is framed when it has a map, and not on the drawn background.
 - The header is the trip's title, then "5 – 9 Dec · Beijing · Shanghai · 26 stops": the dates of the
   ticked logs; the two cities most of them are in, a tie going to the earlier one, with "+1" and so
   on for more; and the number of ticked logs. Cities are left out while none is known and when the
@@ -104,7 +145,8 @@ cover", "A group's own cover").
 ### Reading it on a phone
 
 The image is mostly seen on a phone, shrunk to the screen's width, so its words are sized by the
-image's width: everything but the TravelKept mark is large enough to read there. So that tiles stay
+image's width: everything but the TravelKept mark and a map's credit is large enough to read
+there. So that tiles stay
 large enough, a trip route has at most 16 points, 12 on a 1:1 image. Past that:
 
 1. Each group whose stops are all ticked becomes one point, the largest first, until the route fits.
@@ -129,8 +171,10 @@ A label too long for its tile is cut short, keeping its "+2".
 - On or off, all on at first: the time (offered for one log only), the trip title and the
   TravelKept mark.
 - A collage writes no place, time or trip title, so it offers none of those, only the caption, the
-  shape, the mark and the theme.
-- Theme: light (the first) or dark.
+  shape and the mark.
+- There is no theme to choose: every image, of every layout, is light, whatever the look of the
+  app or the device; the dialog itself still follows the app's look (the user's decision, January
+  2027).
 
 ### Cities
 
@@ -159,7 +203,12 @@ A label too long for its tile is cut short, keeping its "+2".
 ### Privacy
 
 An image never shows coordinates (an unnamed place shows as no place), a log's description or an
-email address, and the file carries no photo metadata.
+email address, and the file carries no photo metadata. A trip route's map shows where its places
+are, as a map does: streets and labels around them, at the true positions.
+
+Drawing a trip route's map asks the base-map service for the areas of its parts, as opening the
+trip's map does ([map.md](map.md), "What is sent"). Nothing else leaves the device until the user
+shares, copies or saves the image.
 
 ### When it fails
 

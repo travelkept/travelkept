@@ -187,7 +187,7 @@ describe("the photo chosen for the postcard", () => {
   });
 
   it("is the photo the image draws, and still one image", () => {
-    const model = shareImageModel(trip, pick("l1", "l2"), "postcard", options({ postcardPhoto: P("c2") }), known);
+    const model = shareImageModel(trip, pick("l1", "l2"), "postcard", options({ postcardPhoto: P("c2") }), known, { kind: "drawn" });
     expect(model.photos.map((p) => p.id)).toEqual(["c2"]);
   });
 });
@@ -195,23 +195,23 @@ describe("the photo chosen for the postcard", () => {
 // Revision 1: place, date and time follow the chosen photo's log; time shown when one log is ticked.
 describe("the words over the postcard", () => {
   it("are the chosen photo's log's place and date", () => {
-    const first = shareImageModel(trip, pick("l1", "l2"), "postcard", options({ place: "exact" }), known);
+    const first = shareImageModel(trip, pick("l1", "l2"), "postcard", options({ place: "exact" }), known, { kind: "drawn" });
     expect(ofRole(first, "place")).toEqual(["Kyoto Station"]);
     expect(ofRole(first, "date").join(" ")).toContain("22 Oct");
 
-    const chosen = shareImageModel(trip, pick("l1", "l2"), "postcard", options({ place: "exact", postcardPhoto: P("c1") }), known);
+    const chosen = shareImageModel(trip, pick("l1", "l2"), "postcard", options({ place: "exact", postcardPhoto: P("c1") }), known, { kind: "drawn" });
     expect(ofRole(chosen, "place")).toEqual(["Castle picnic"]);
     expect(ofRole(chosen, "date").join(" ")).toContain("23 Oct");
     expect(chosen.texts.map((t) => t.text).join("\n")).not.toContain("Kyoto Station");
   });
 
   it("follow the chosen photo's log in city mode too", () => {
-    const chosen = shareImageModel(trip, pick("l1", "l2"), "postcard", options({ place: "city", postcardPhoto: P("c1") }), known);
+    const chosen = shareImageModel(trip, pick("l1", "l2"), "postcard", options({ place: "city", postcardPhoto: P("c1") }), known, { kind: "drawn" });
     expect(ofRole(chosen, "place")).toEqual(["Osaka"]);
   });
 
   it("show the time of the one log ticked, and none for two", () => {
-    expect(ofRole(shareImageModel(trip, pick("l2"), "postcard", options({ postcardPhoto: P("c2") }), known), "time").join(" ")).toMatch(/\b12:00\b/);
-    expect(shareImageModel(trip, pick("l1", "l2"), "postcard", options({ postcardPhoto: P("c2") }), known).texts.map((t) => t.text).join("\n")).not.toMatch(/\d:\d\d/);
+    expect(ofRole(shareImageModel(trip, pick("l2"), "postcard", options({ postcardPhoto: P("c2") }), known, { kind: "drawn" }), "time").join(" ")).toMatch(/\b12:00\b/);
+    expect(shareImageModel(trip, pick("l1", "l2"), "postcard", options({ postcardPhoto: P("c2") }), known, { kind: "drawn" }).texts.map((t) => t.text).join("\n")).not.toMatch(/\d:\d\d/);
   });
 });

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { PlaceId, RouteSegment } from "../domain";
 import type { CardSize } from "../storage";
+import { useWords } from "./language-context";
 import { clearOfCorners, fitToBox, type Box } from "./map-fit";
 import { cornersOf, insetsClearOf, PinButton, PreviewMark, readInsets, type MapPin, type Preview } from "./map-parts";
 import { MapEmpty } from "./MapEmpty";
@@ -26,6 +27,7 @@ export function PlainMap({ pins, cardSize, space, segments, currentPlace, compac
   /** The trip has no logs, so the map says where its places will appear. */
   empty?: boolean | undefined;
 }) {
+  const words = useWords();
   const area = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState<Box | undefined>();
   useEffect(() => {
@@ -47,7 +49,7 @@ export function PlainMap({ pins, cardSize, space, segments, currentPlace, compac
   const route = segments.length > 0 ? [segments[0]?.from, ...segments.map((s) => s.to)] : [];
 
   return (
-    <div ref={area} className={compact ? "map compact" : "map"} aria-label="Map">
+    <div ref={area} className={compact ? "map compact" : "map"} aria-label={words.map.label}>
       <svg className="route" viewBox={`0 0 ${String(box?.width ?? 0)} ${String(box?.height ?? 0)}`} aria-hidden="true">
         <polyline
           points={route.flatMap((id) => { const q = id && at.get(id); return q ? [`${String(q.x)},${String(q.y)}`] : []; }).join(" ")}
@@ -72,7 +74,7 @@ export function PlainMap({ pins, cardSize, space, segments, currentPlace, compac
         );
       })}
       {previewAt && <PreviewMark style={{ left: `${String(previewAt.x)}px`, top: `${String(previewAt.y)}px` }} />}
-      <p className="map-note">This browser can't draw the map, so places are shown on a plain background.</p>
+      <p className="map-note">{words.map.plain}</p>
       {empty && <MapEmpty />}
     </div>
   );

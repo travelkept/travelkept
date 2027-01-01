@@ -1,5 +1,6 @@
 import { useEffect, useId } from "react";
 import type { PhotoId } from "../domain";
+import { useWords } from "./language-context";
 import { usePreferredPhotos } from "./preferred-photos";
 import type { ShownPhoto } from "./shown-photos";
 
@@ -11,11 +12,12 @@ export type CoverState = "none" | "wait" | "ready";
  * (spec/features/timeline.md, "A log's own cover"). It is given itself, so focus can go back to it.
  */
 export function ChangeCover({ state, onOpen }: { state: CoverState; onOpen: (button: HTMLElement) => void }) {
+  const words = useWords();
   if (state === "none") return null;
   return (
     <button type="button" className="change-cover" disabled={state === "wait"} onClick={(e) => { onOpen(e.currentTarget); }}>
       <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15 9h.01" /></svg>
-      Change cover
+      {words.cover.change}
     </button>
   );
 }
@@ -41,12 +43,13 @@ function Tile({ photo, label, pressed, waiting, caption, onPick }: {
   caption?: string;
   onPick: () => void;
 }) {
+  const words = useWords();
   return (
     <button type="button" className="cover-tile" aria-label={label} aria-pressed={pressed} disabled={waiting} onClick={onPick}>
       {/* No text alternative: the button is named, and the large photo keeps that name to itself. */}
       {photo?.url
         ? <img src={photo.url} alt="" decoding="async" />
-        : photo?.loading !== true && <span className="photo-missing">Photo not loaded</span>}
+        : photo?.loading !== true && <span className="photo-missing">{words.photo.notLoaded}</span>}
       {caption !== undefined && <span className="cover-caption">{caption}</span>}
       {pressed && (
         <span className="cover-tick">
@@ -70,6 +73,7 @@ export function CoverPicker({ choices, waiting, onPick, onClose }: {
 }) {
   const { name, photos, label, automatic, chosen } = choices;
   const titleId = useId();
+  const words = useWords();
   usePreferredPhotos(name, () => photos.map((p) => p.id));
   // Heard first and stopped, so Escape does not also close the sheet under the picker.
   useEffect(() => {
@@ -88,13 +92,13 @@ export function CoverPicker({ choices, waiting, onPick, onClose }: {
         <div className="sheet-handle" aria-hidden="true" />
         <div className="sheet-head">
           <div>
-            <h2 id={titleId}>Change cover</h2>
+            <h2 id={titleId}>{words.cover.change}</h2>
             <p className="summary-aside">{name}</p>
           </div>
-          <button type="button" className="close" autoFocus onClick={onClose}>Close</button>
+          <button type="button" className="close" autoFocus onClick={onClose}>{words.photo.viewerClose}</button>
         </div>
         <div className="cover-tiles">
-          <Tile photo={automatic} label="Automatic" caption="Automatic" pressed={chosen === undefined} waiting={waiting} onPick={() => { onPick(undefined); }} />
+          <Tile photo={automatic} label={words.cover.automatic} caption={words.cover.automatic} pressed={chosen === undefined} waiting={waiting} onPick={() => { onPick(undefined); }} />
           {photos.map((p, i) => <Tile key={p.id} photo={p} label={label(i)} pressed={p.id === chosen} waiting={waiting} onPick={() => { onPick(p.id); }} />)}
         </div>
       </section>

@@ -14,26 +14,27 @@ export interface ShareOptions {
   time: boolean;
   title: boolean;
   mark: boolean;
-  theme: "light" | "dark";
   caption: string;
   /** The photo tapped for the postcard, if any. */
   postcardPhoto?: PhotoId;
 }
 
-export const defaultShareOptions: ShareOptions = { aspect: "4:5", place: "city", time: true, title: true, mark: true, theme: "light", caption: "" };
+export const defaultShareOptions: ShareOptions = { aspect: "4:5", place: "city", time: true, title: true, mark: true, caption: "" };
 
 export interface ShareText {
-  role: "title" | "summary" | "place" | "date" | "time" | "tile-label" | "caption" | "mark";
+  role: "title" | "summary" | "place" | "date" | "time" | "tile-label" | "caption" | "mark" | "credit";
   text: string;
   box: ShareBox;
   /** Where in the box the text sits; left when absent. */
   align?: "center" | "right";
 }
 
+/** What a trip route lies on: the real map, with the credit its service asks, or the made-up pattern. */
+export type ShareBackground = { kind: "map"; credit: string } | { kind: "drawn" };
+
 export interface ShareImageModel {
   width: number;
   height: number;
-  theme: ShareOptions["theme"];
   /** Every text drawn on the image. The numbers of the route's dots and tiles are the only other writing. */
   texts: ShareText[];
   photos: { id: PhotoId; box: ShareBox }[];
@@ -47,6 +48,9 @@ const SMALL = size(0.047);
 const HEADING = size(0.075);
 const PLACE = size(0.09);
 const MARK_HEIGHT = size(0.037);
+const MARK_WIDTH = 260;
+/** Small, as map credits are: it is there to be found, not read at a glance. */
+const CREDIT_HEIGHT = size(0.024);
 const HEIGHTS: Record<ShareOptions["aspect"], number> = { "1:1": 1080, "4:5": 1350, "9:16": 1920 };
 const MARK = "TravelKept";
 
@@ -79,6 +83,7 @@ interface Parts {
   options: ShareOptions;
   known: KnownCities;
   height: number;
+  background: ShareBackground;
   logs: Log[];
   places: Map<PlaceId, Place>;
 }
@@ -105,7 +110,7 @@ function stacker(x: number, top: number, width: number) {
   };
 }
 
-const markText = (height: number, edge: number): ShareText => ({ role: "mark", text: MARK, box: box(WIDTH - edge - 260, height - edge - MARK_HEIGHT, 260, MARK_HEIGHT), align: "right" });
+const markText = (height: number, edge: number): ShareText => ({ role: "mark", text: MARK, box: box(WIDTH - edge - MARK_WIDTH, height - edge - MARK_HEIGHT, MARK_WIDTH, MARK_HEIGHT), align: "right" });
 
 function postcard(p: Parts): Drawn {
   const EDGE = 24, PAD = 64;
@@ -177,12 +182,16 @@ function route(p: Parts): Drawn {
   ];
   head.add("summary", summary.filter((s) => s !== undefined).join(" · "), SMALL);
   const top = head.bottom() + GAP;
-  const bottom = p.height - PAD - (p.options.mark ? MARK_HEIGHT + 8 : 0);
-  const drawing = drawRoute(points, box(PAD, top, WIDTH - 2 * PAD, bottom - top), p.options.aspect === "1:1" ? "side by side" : "stacked");
+  // A map would show where the places are, so hidden places have none.
+  const map = p.options.place === "hidden" || p.background.kind === "drawn" ? undefined : p.background;
+  const bottom = p.height - PAD - (p.options.mark || map ? MARK_HEIGHT + 8 : 0);
+  const drawing = drawRoute(points, box(PAD, top, WIDTH - 2 * PAD, bottom - top), p.options.aspect === "1:1" ? "side by side" : "stacked", map ? "map" : "drawn");
   const labels = drawing.tiles.flatMap(({ label, box: tile }): ShareText[] =>
     label === undefined ? [] : [{ role: "tile-label", text: label, box: box(tile.x + 4, tile.y + tile.height - SMALL - 4, tile.width - 8, SMALL), align: "center" }],
   );
   const texts = [...head.texts, ...labels];
+  // The credit shares the footer with the mark, clear of it.
+  if (map) texts.push({ role: "credit", text: map.credit, box: box(PAD, p.height - PAD - CREDIT_HEIGHT, WIDTH - 2 * PAD - MARK_WIDTH - GAP, CREDIT_HEIGHT) });
   if (p.options.mark) texts.push(markText(p.height, PAD));
   const photos = drawing.tiles.flatMap(({ photo, box: tile }) => (photo === undefined ? [] : [{ id: photo, box: tile }]));
   return { texts, photos, route: drawing };
@@ -190,12 +199,12 @@ function route(p: Parts): Drawn {
 
 const LAYOUTS: Record<ShareLayoutKind, (p: Parts) => Drawn> = { postcard, route, collage };
 
-export function shareImageModel(trip: ShareTrip, selection: ShareSelection, layout: ShareLayoutKind, options: ShareOptions, known: KnownCities): ShareImageModel {
+export function shareImageModel(trip: ShareTrip, selection: ShareSelection, layout: ShareLayoutKind, options: ShareOptions, known: KnownCities, background: ShareBackground): ShareImageModel {
   const height = HEIGHTS[options.aspect];
   const parts: Parts = {
-    trip, selection, options, known, height,
+    trip, selection, options, known, height, background,
     logs: tickedLogs(trip, selection),
     places: new Map(trip.places.map((p) => [p.id, p])),
   };
-  return { width: WIDTH, height, theme: options.theme, ...LAYOUTS[layout](parts) };
+  return { width: WIDTH, height, ...LAYOUTS[layout](parts) };
 }

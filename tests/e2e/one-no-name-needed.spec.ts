@@ -388,7 +388,8 @@ test("the note's Undo of a place that was owed no lookup asks nothing", async ({
 // "Looking up names": a lookup "is applied to the trip as it is when the answer comes, so the
 // user's edits meanwhile stand".
 test("a lookup that answers after the place was dismissed leaves it unnamed and off the list", async ({ page }) => {
-  await poiFromStart(page, { byPoint: [{ at: lane, found: [tianzifang] }], afterMs: 2500 });
+  // The answer is held until the place is dismissed: a fixed delay could come first on a slow machine.
+  await poiFromStart(page, { byPoint: [{ at: lane, found: [tianzifang] }], held: true });
   await openTrip(page, shanghaiTrip({ places: { lane: { lookUp: true } } }));
   await openTodo(page);
   await expect(laneRow(page)).toContainText("Looking up");
@@ -396,6 +397,7 @@ test("a lookup that answers after the place was dismissed leaves it unnamed and 
   await noNameNeeded(laneRow(page)).click();
   await expect(laneRow(page)).toHaveCount(0);
   await expectAsks(page, 1);
+  await releasePoiAnswers(page);
   await expect(statusLine(page)).toHaveCount(0, { timeout: 10_000 });
   await page.waitForTimeout(500);
   expect(await savedPlace(page, "lane")).toEqual({ ...lane, noNameNeeded: true });

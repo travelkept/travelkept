@@ -1,4 +1,5 @@
 import { localDate, wallClockAt, type LocalDate, type LocalTime, type Zone } from "../domain";
+import type { Language } from "./language";
 
 const DAY = 86_400_000;
 const dateFormat = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
@@ -6,9 +7,21 @@ const dateFormat = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "nu
 /** A point picked or pasted, to six decimals at most. */
 export const coordinatesText = (lat: number, lng: number) => `${String(Number(lat.toFixed(6)))}, ${String(Number(lng.toFixed(6)))}`;
 
-/** "Thu 22 Oct" for a calendar date, optionally moved by a number of days. */
-export function formatDate(date: LocalDate, shiftDays = 0): string {
-  return dateFormat.format(new Date(Date.parse(date) + shiftDays * DAY)).replace(",", "");
+// Chinese dates are put together from their parts: browsers and Node write them differently
+// ("12/31（週四）"), and neither as the spec does.
+const chineseWeekdays = "日一二三四五六";
+const chineseMonthDay = (at: Date) => `${String(at.getUTCMonth() + 1)}月${String(at.getUTCDate())}日`;
+const chineseYearMonthDay = (date: LocalDate) => `${String(Number(date.slice(0, 4)))}年${chineseMonthDay(new Date(date))}`;
+
+/** "Thu 22 Oct", "10月22日 週四", for a calendar date, optionally moved by a number of days. */
+export function formatDate(language: Language, date: LocalDate, shiftDays = 0): string {
+  const at = new Date(Date.parse(date) + shiftDays * DAY);
+  switch (language) {
+    case "en":
+      return dateFormat.format(at).replace(",", "");
+    case "zh-Hant":
+      return `${chineseMonthDay(at)} 週${chineseWeekdays.charAt(at.getUTCDay())}`;
+  }
 }
 
 /** "1 photo", "3 photos": `one` for exactly one, `many` otherwise. */
@@ -16,15 +29,18 @@ export function plural(n: number, one: string, many: string): string {
   return n === 1 ? one : many;
 }
 
+const distanceUnits: Record<Language, { m: string; km: string }> = { en: { m: "m", km: "km" }, "zh-Hant": { m: "公尺", km: "公里" } };
+
 /** "120 m", "1.4 km": how far apart two points are, in whole metres under a kilometre. */
-export function formatDistance(meters: number): string {
+export function formatDistance(language: Language, meters: number): string {
   const whole = Math.round(meters);
-  return whole < 1000 ? `${String(whole)} m` : `${(whole / 1000).toFixed(1)} km`;
+  const units = distanceUnits[language];
+  return whole < 1000 ? `${String(whole)} ${units.m}` : `${(whole / 1000).toFixed(1)} ${units.km}`;
 }
 
 /** "Thu 1 Oct" for a one-day span, "Thu 1 Oct – Sat 3 Oct" otherwise. */
-export function formatSpan(first: LocalDate, last: LocalDate): string {
-  return first === last ? formatDate(first) : `${formatDate(first)} – ${formatDate(last)}`;
+export function formatSpan(language: Language, first: LocalDate, last: LocalDate): string {
+  return first === last ? formatDate(language, first) : `${formatDate(language, first)} – ${formatDate(language, last)}`;
 }
 
 const dayMonth = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
@@ -39,7 +55,13 @@ const dayMonthYear = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "
  * A trip's span where room is short, in the phone's trip header: "5 Mar", "20 – 24 Oct", "28 Oct –
  * 2 Nov", with the month said once when both ends share it and no weekday or year.
  */
-export function formatShortSpan(first: LocalDate, last: LocalDate): string {
+export function formatShortSpan(language: Language, first: LocalDate, last: LocalDate): string {
+  if (language === "zh-Hant") {
+    const start = chineseMonthDay(new Date(first));
+    if (first === last) return start;
+    const sameMonth = first.slice(0, 7) === last.slice(0, 7);
+    return `${start} – ${sameMonth ? `${String(Number(last.slice(8, 10)))}日` : chineseMonthDay(new Date(last))}`;
+  }
   const end = dayMonth.format(Date.parse(last));
   if (first === last) return end;
   const start = first.slice(0, 7) !== last.slice(0, 7) ? dayMonth.format(Date.parse(first)) : String(Number(first.slice(8, 10)));
@@ -51,7 +73,15 @@ export function formatShortSpan(first: LocalDate, last: LocalDate): string {
  * "20 – 24 Oct 2026", "28 Oct – 2 Nov 2026", "28 Dec 2026 – 2 Jan 2027". The year and month are
  * said once when both ends share them.
  */
-export function formatTripSpan(first: LocalDate, last: LocalDate): string {
+export function formatTripSpan(language: Language, first: LocalDate, last: LocalDate): string {
+  if (language === "zh-Hant") {
+    const start = chineseYearMonthDay(first);
+    if (first === last) return start;
+    const end = first.slice(0, 4) !== last.slice(0, 4) ? chineseYearMonthDay(last)
+      : first.slice(0, 7) !== last.slice(0, 7) ? chineseMonthDay(new Date(last))
+      : `${String(Number(last.slice(8, 10)))}日`;
+    return `${start} – ${end}`;
+  }
   const end = dayMonthYear.format(Date.parse(last));
   if (first === last) return end;
   const start = first.slice(0, 4) !== last.slice(0, 4) ? dayMonthYear.format(Date.parse(first))
@@ -63,20 +93,28 @@ export function formatTripSpan(first: LocalDate, last: LocalDate): string {
 /**
  * The days a location history is kept for (spec/features/location-history.md, "What is kept"):
  * "12–19 Dec", "28 Nov – 3 Dec", "28 Dec 2026 – 2 Jan 2027", "12 Dec", several ranges listed.
+ * In Chinese by the same rules: "12月12日 – 19日", "11月28日 – 12月3日".
  */
-export function formatKeptDays(days: readonly { first: LocalDate; last: LocalDate }[]): string {
+export function formatKeptDays(language: Language, days: readonly { first: LocalDate; last: LocalDate }[]): string {
   return days
     .map(({ first, last }) => {
+      if (language === "zh-Hant") {
+        // Only a range across two years says them, which the menu on a phone has no room for otherwise.
+        return first.slice(0, 4) === last.slice(0, 4) ? formatShortSpan(language, first, last) : formatTripSpan(language, first, last);
+      }
       if (first === last) return formatDayMonth(first);
       if (first.slice(0, 4) !== last.slice(0, 4)) return `${dayMonthYear.format(Date.parse(first))} – ${dayMonthYear.format(Date.parse(last))}`;
       if (first.slice(0, 7) !== last.slice(0, 7)) return `${formatDayMonth(first)} – ${formatDayMonth(last)}`;
       return `${String(Number(first.slice(8, 10)))}–${formatDayMonth(last)}`;
     })
-    .join(", ");
+    .join(language === "zh-Hant" ? "、" : ", ");
 }
 
-/** "09:40", read on the clock of the zone the log or photo was in. */
-export function formatTime({ time }: { time: LocalTime }): string {
+/**
+ * "09:40", read on the clock of the zone the log or photo was in. Every language so far writes the
+ * same 24-hour clock; the language is asked for so that no caller is missed when one does not.
+ */
+export function formatTime(_language: Language, { time }: { time: LocalTime }): string {
   const w = wallClockAt(time.instant, time.zone);
   return `${String(w.hour).padStart(2, "0")}:${String(w.minute).padStart(2, "0")}`;
 }
@@ -86,9 +124,9 @@ export function formatTime({ time }: { time: LocalTime }): string {
  * the timeline"), each end on its own clock. An end on a later date says by how many days,
  * "23:40 – 00:20 +1", since the log stays in its own day. One time when both read the same.
  */
-export function formatTimes(first: LocalTime, last: LocalTime): string {
+export function formatTimes(language: Language, first: LocalTime, last: LocalTime): string {
   const days = (Date.parse(localDate(last)) - Date.parse(localDate(first))) / DAY;
-  const [start, end] = [formatTime({ time: first }), formatTime({ time: last })];
+  const [start, end] = [formatTime(language, { time: first }), formatTime(language, { time: last })];
   if (days === 0 && start === end) return start;
   return `${start} – ${end}${days === 0 ? "" : ` ${days > 0 ? "+" : ""}${String(days)}`}`;
 }

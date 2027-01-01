@@ -2,11 +2,13 @@ import { useMemo, useRef, useState } from "react";
 import { orderTrips, type TripId } from "../domain";
 import type { ListedTrip, TripStore } from "../storage";
 import { AccountButton } from "./Account";
+import { AppMenu } from "./AppMenu";
 import type { AccountSession } from "./account-session";
-import { unopenedWords, type Unopened } from "./address";
+import type { Unopened } from "./address";
 import { ErrorDetails, ErrorNotice, errorReport, type ErrorReport } from "./ErrorNotice";
-import { exportFileName, formatTripSpan, plural } from "./format";
+import { exportFileName, formatTripSpan } from "./format";
 import { InstallNote, useInstallHint } from "./Install";
+import { useLanguage, useWords } from "./language-context";
 import { Menu, MoreIcon } from "./Menu";
 import { downloadTrip, type SaveDownload } from "./open-trip";
 import { refusalReport } from "./refusal";
@@ -47,6 +49,8 @@ export function TripList({ trips, store, importError, unopened, busy, busyTrip, 
   deletedCount: number;
   onRecentlyDeleted: () => void;
 }) {
+  const language = useLanguage();
+  const words = useWords();
   const installHint = useInstallHint();
   const picker = useRef<HTMLInputElement>(null);
   // The trip the delete confirm is for, with its name, absent for a trip that cannot be read, and
@@ -67,21 +71,24 @@ export function TripList({ trips, store, importError, unopened, busy, busyTrip, 
 
   // spec/features/trips.md, "Exporting a trip": tracked as the trip's work, as from the trip menu.
   const exportTrip = (id: TripId, file: string) => {
-    void trackTrip(id, downloadTrip(store, id, file, saveDownload)).catch((e: unknown) => { onError(errorReport("Couldn't export the trip", e)); });
+    void trackTrip(id, downloadTrip(store, id, file, saveDownload)).catch((e: unknown) => { onError(errorReport(words.list.exportFailed, e)); });
   };
 
   return (
     <main className="trip-list">
       {importError && <ErrorNotice report={importError} />}
-      {unopened && <p className="list-notice" role="status">{unopenedWords[unopened]}</p>}
+      {unopened && <p className="list-notice" role="status">{words.unopened[unopened]}</p>}
       {installHint && <InstallNote hint={installHint} />}
       <header className="trip-list-head">
-        <h1>Trips</h1>
+        <h1>{words.list.title}</h1>
         <div className="trip-list-actions">
-          <button type="button" className="secondary" disabled={busy} onClick={() => picker.current?.click()}>Import a trip</button>
-          <button type="button" className="primary" disabled={busy} onClick={onNew}>New trip</button>
+          <button type="button" className="secondary" disabled={busy} onClick={() => picker.current?.click()}>{words.list.import}</button>
+          <button type="button" className="primary" disabled={busy} onClick={onNew}>{words.list.new}</button>
         </div>
-        {account && <AccountButton account={account} />}
+        <div className="trip-list-corner">
+          <AppMenu onError={onError} />
+          {account && <AccountButton account={account} />}
+        </div>
         <input
           ref={picker}
           type="file"
@@ -102,22 +109,22 @@ export function TripList({ trips, store, importError, unopened, busy, busyTrip, 
               {covers[t.id] ? <img className="trip-cover" src={covers[t.id]} alt="" /> : <span className="trip-cover" aria-hidden="true" />}
               <span className="trip-row-text">
                 <span className="trip-row-name">{t.name}</span>
-                <span className="trip-row-meta">{t.firstDay !== undefined && t.lastDay !== undefined ? formatTripSpan(t.firstDay, t.lastDay) : "No logs yet"}</span>
-                <span className="trip-row-meta">{`${String(t.photoCount)} ${plural(t.photoCount, "photo", "photos")}`}</span>
+                <span className="trip-row-meta">{t.firstDay !== undefined && t.lastDay !== undefined ? formatTripSpan(language, t.firstDay, t.lastDay) : words.list.noLogs}</span>
+                <span className="trip-row-meta">{words.counts.photos(t.photoCount)}</span>
               </span>
             </button>
             <Menu
-              label={`Menu for ${t.name}`}
+              label={words.list.menuFor(t.name)}
               icon={<MoreIcon />}
               disabled={busy}
               className="trip-row-menu"
               buttonClassName="trip-menu-button"
               itemsClassName="add-menu trip-menu-items"
               items={[
-                { label: "Rename trip", disabled: busyTrip(t.id), onChoose: () => { setRenaming({ id: t.id, name: t.name }); } },
-                { label: "Export trip", onChoose: () => { exportTrip(t.id, exportFileName(t.name, t.firstDay)); } },
+                { label: words.trip.rename, disabled: busyTrip(t.id), onChoose: () => { setRenaming({ id: t.id, name: t.name }); } },
+                { label: words.trip.export, onChoose: () => { exportTrip(t.id, exportFileName(t.name, t.firstDay)); } },
                 {
-                  label: "Delete trip",
+                  label: words.trip.delete,
                   disabled: busyTrip(t.id),
                   onChoose: () => { setDeleting({ id: t.id, name: t.name, file: exportFileName(t.name, t.firstDay) }); },
                 },
@@ -129,16 +136,16 @@ export function TripList({ trips, store, importError, unopened, busy, busyTrip, 
           <li key={id} className="trip-row unread">
             <span className="trip-cover" aria-hidden="true" />
             <div className="trip-row-text">
-              <span className="trip-row-name">Couldn't read this trip</span>
+              <span className="trip-row-name">{words.list.unreadable}</span>
               {/* The one-line error, as a notice says it; the whole error is behind View details. */}
               <span className="trip-row-meta" role="alert">{report.summary}</span>
               <ErrorDetails report={report} />
             </div>
-            <button type="button" className="secondary trip-row-delete" disabled={busy} onClick={() => { setDeleting({ id, name: undefined, file: exportFileName(id, undefined) }); }}>Delete</button>
+            <button type="button" className="secondary trip-row-delete" disabled={busy} onClick={() => { setDeleting({ id, name: undefined, file: exportFileName(id, undefined) }); }}>{words.list.deleteUnreadable}</button>
           </li>
         ))}
       </ul>
-      {deletedCount > 0 && <button type="button" className="bin-row" onClick={onRecentlyDeleted}>{`Recently deleted · ${String(deletedCount)}`}</button>}
+      {deletedCount > 0 && <button type="button" className="bin-row" onClick={onRecentlyDeleted}>{words.list.recentlyDeletedCount(deletedCount)}</button>}
       {renaming !== undefined && (
         <RenameTripDialog
           name={renaming.name}
