@@ -126,11 +126,19 @@ point with an address is the fallback, not the goal.
   this import made for an earlier visit, gets a place of its own when both that place and the
   visit have one clear nearest point of interest and the two differ. A point has one clear nearest
   point of interest when exactly one is within 30 m of it, among those found within 75 m (the rule
-  kept for naming, below); two differ when their provider identifiers differ. So at Kibune both
-  bursts have the shrine's grounds at 0 m and stay one place; at Arashiyama the café is the one
+  kept for naming, below); two differ when their provider identifiers differ. So at Kibune, where
+  the lookup finds the shrine's grounds at 0 m from both bursts, they stay one place; at Arashiyama
+  the café is the one
   point of interest within 30 m of the café's photos, and the station the one within 30 m of the
   station's, so the station visit gets a place of its own; on a busy street, where two or more are
   within 30 m of either, the distance rule holds.
+  - Where the import's preload answers (the user's decision, January 2027: preload runs of stops;
+    [map.md](map.md), "Lookups kept on the device"), grounds count at 0 m when their box holds the
+    stop, and are found only when their outline is within 100 m of the line along the run of stops.
+    Grounds whose edge is farther are missed: two bursts deep inside them, such as at the Kibune
+    shrine were its edge that far, each with a café of its own within 30 m, are then kept apart,
+    the later burst getting a place of its own and the first offering its own café
+    ([open-questions.md](../open-questions.md), "Grounds the preload misses").
   - The answers come with the import's naming of its new places, in the same asks ("Asking for many
     places at once", [map.md](map.md)), with no other service: the point of each visit the rule
     above put at an existing place (its first photo placed from its own coordinates, the point a
@@ -174,9 +182,13 @@ point with an address is the fallback, not the goal.
   a temple's grounds, as nearly as the service can tell ([map.md](map.md), "Points of interest
   need no key"). Candidates are looked for within 75 m, and a place the device already keeps an
   answer for is not asked about again ([map.md](map.md), "Lookups kept on the device"). Naming
-  first tries one preload, asking Overpass about all those points together, and looks up as
-  before whatever that does not answer within about 8 seconds, with no error (the user's
-  decision, January 2027: preload at import; [map.md](map.md), "Lookups kept on the device"). What the app learns is saved as a
+  first tries one preload, asking Overpass about the runs of stops among those points, consecutive
+  ones under 150 m apart, and looks up as before every lone stop and whatever the preload does not
+  answer within about 8 seconds, with no error (the user's decision, January 2027: preload runs of
+  stops; [map.md](map.md), "Lookups kept on the device"). A thing with a shape that the preload
+  found, or that is kept from an earlier lookup, is measured to its box, so a point inside an
+  area's box but outside its outline gets the area at 0 m, which only adds a candidate. What the
+  app learns is saved as a
   second change, so an import cut short while names are looked up is kept, its places unnamed.
   - **Turned off by the user** (the user's decision, January 2027). While the trip menu's "Look up
     names automatically" is Off ([timeline.md](timeline.md), "Looking up names automatically"), an import asks nothing

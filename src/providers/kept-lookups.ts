@@ -7,8 +7,7 @@
 import { cellKey, covers, KEPT_FOR_MS, pointKey, type LookupKind, type LookupMemory, type PoiCandidate, type TripId } from "../domain";
 import type { CityLookup } from "./city-lookup";
 import { giveUpAfter } from "./give-up";
-import { metersTo } from "./photon-poi";
-import { candidates, CIRCLE_METERS, finite, isObject, kindOf, text, type Found, type CirclePointsOfInterest, type PoiCircle, type PoiOptions, type PointsOfInterest, type Preloader } from "./points-of-interest";
+import { candidates, CIRCLE_METERS, finite, isObject, kindOf, metersTo, PRELOAD_RUN_GAP_METERS, preloadRuns, text, type Found, type CirclePointsOfInterest, type PoiCircle, type PoiOptions, type PointsOfInterest, type Preloader } from "./points-of-interest";
 
 type Point = { lat: number; lng: number };
 /** Where a point's answer came from: its own kept answer, another point's circle, or the service. */
@@ -39,9 +38,9 @@ export interface KeptPointsOfInterest extends PointsOfInterest {
   /** Forgets the answers kept for these points and every kept circle holding one of them. */
   forget(points: readonly Point[]): Promise<void>;
   /**
-   * Asks the preloader about the points nothing kept answers, and keeps its circles, so the asks
-   * that follow are answered on the device. It only saves asks: the first query that fails ends
-   * it, as does `goOn` saying no before one. Rejects only once `signal` aborts.
+   * Asks the preloader about the points of `points`, stops in the order visited, that lie in a run
+   * and nothing kept answers, and keeps its circles, so the asks that follow are answered on the device. It only
+   * saves asks: the first query that fails ends it, as does `goOn` saying no before one. Rejects only once `signal` aborts.
    */
   preload(points: readonly Point[], options: PoiOptions, signal: AbortSignal, goOn: () => boolean): Promise<void>;
 }
@@ -97,7 +96,9 @@ export function keptPointsOfInterest(inner: CirclePointsOfInterest, memory: Look
 
   /**
    * The answer for `point` from what is kept. A circle holding it is measured from the point itself,
-   * so it goes before the point's own entry, which may be of a point some centimetres off.
+   * so it goes before the point's own entry, which may be of a point some centimetres off. At the
+   * very centre of its own circle the entry goes first: it is what the service said there, which may
+   * be measured to an outline where the circle only has the box around it.
    */
   async function kept(point: Point, names: string, circles: () => Promise<{ key: string; circle: KeptCircle }[]>): Promise<Answer | undefined> {
     const own = `${names} ${pointKey(point)}`;
@@ -107,7 +108,8 @@ export function keptPointsOfInterest(inner: CirclePointsOfInterest, memory: Look
     if (exact && !(Array.isArray(exact.value) && exact.value.every(isCandidate))) return undefined;
     const covering = (await circles()).filter(({ circle }) => covers(circle, point));
     const holding = covering.find(({ key }) => key === own) ?? covering[0];
-    if (!holding) return exact && { found: (exact.value as PoiCandidate[]).map((c) => ({ ...c })), from: "exact" };
+    const atItsCentre = holding?.key === own && holding.circle.centre.lat === point.lat && holding.circle.centre.lng === point.lng;
+    if (!holding || (atItsCentre && exact)) return exact && { found: (exact.value as PoiCandidate[]).map((c) => ({ ...c })), from: "exact" };
     // Read to record that this trip asked too.
     await ifItCan(() => memory.get("circle", holding.key, trip));
     // The point's own circle is its own answer, kept whole.
@@ -128,8 +130,11 @@ export function keptPointsOfInterest(inner: CirclePointsOfInterest, memory: Look
     if (!preloader) return;
     let listed: ReturnType<typeof keptCircles> | undefined;
     const circles = () => (listed ??= keptCircles(options.names));
-    const answers = await Promise.all(points.map((point) => kept(point, options.names, circles)));
-    const missing = points.filter((_, i) => !answers[i]);
+    // Runs are of the stops as visited, so they are formed before the kept ones are dropped. A lone
+    // stop is left to the service: a search around it alone saves one ask at most.
+    const inRuns = preloadRuns([...points], PRELOAD_RUN_GAP_METERS).filter((run) => run.length >= 2).flat();
+    const answers = await Promise.all(inRuns.map((point) => kept(point, options.names, circles)));
+    const missing = inRuns.filter((_, i) => !answers[i]);
     // The budget is the service's: it runs from the first query, which so gets all of it however
     // long the memory took, and the clock is read once per query.
     let now = env.now();

@@ -4,7 +4,7 @@ export { fakePlaceSearch, photon, type PlaceResult, type PlaceSearch } from "./p
 export { rankedSearch } from "./ranked-search";
 export { fakeReverseGeocoder, photonReverse, type ReverseGeocoder } from "./reverse-geocoder";
 export { zoneAt } from "./zone-lookup";
-export { fakePointsOfInterest, fakePreloader, MANY_TIMEOUT_MS, overpass, overpassPreloader, type PointsOfInterest, type Preloader } from "./points-of-interest";
+export { fakePointsOfInterest, fakePreloader, MANY_TIMEOUT_MS, overpass, overpassPreloader, PRELOAD_RUN_GAP_METERS, preloadRuns, type PointsOfInterest, type Preloader } from "./points-of-interest";
 export { photoWorkers, type WorkerLike } from "./photo-workers";
 export { readLocationHistory } from "./location-history";
 export { heicExif } from "./heic";

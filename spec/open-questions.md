@@ -58,6 +58,13 @@ When an item is settled, remove it from here and record the outcome in that spec
   user went elsewhere and only took photos without coordinates. Importing location history does
   not split that log, as it never splits or merges logs already in the trip; its stays keep apart
   only the photos it places.
+- [ ] **Grounds the preload misses.** The import's preload searches along a run of stops and does
+  not look up the areas a stop lies in (the user's decision, January 2027: preload runs of stops;
+  [map.md](features/map.md), "Lookups kept on the device"). So grounds whose edge is more than 100
+  m from the stops are missed, and two visits deep inside them can be kept apart
+  ([photo-import.md](features/photo-import.md), "Places a short walk apart"). The other way round,
+  a large area's box can hold a stop that lies outside its outline, and offers the area at 0 m. See
+  on real trips whether either happens often enough to matter.
 - [x] **Telling two places apart a short walk from each other.** Settled (the user's decision,
   January 2027): points of interest keep places apart at import, never join them, when both have
   one clear nearest point of interest and they differ, and the pair is on "Places to check"

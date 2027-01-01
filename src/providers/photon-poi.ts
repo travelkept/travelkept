@@ -6,7 +6,7 @@
 import { giveUpAfter, SERVICE_TIMEOUT_MS } from "./give-up";
 import { PHOTON_LANG } from "./place-search";
 import {
-  BUSY, BusyError, candidates, CIRCLE_METERS, distanceTo, finite, isObject, KIND_KEYS, KIND_TAGS, kindOf, METERS_PER_DEGREE, text, type Found, type PoiCircle, type PoiOptions, type CirclePointsOfInterest,
+  BUSY, BusyError, candidates, CIRCLE_METERS, finite, isObject, KIND_KEYS, KIND_TAGS, kindOf, metersTo, text, type Found, type PoiCircle, type PoiOptions, type CirclePointsOfInterest,
 } from "./points-of-interest";
 
 type Point = { lat: number; lng: number };
@@ -102,23 +102,7 @@ function pacer({ most, gapMs }: Pace): Acquire {
   };
 }
 
-/** Metres from `from` to a box `[minLon, maxLat, maxLon, minLat]`, 0 inside it. */
-function distanceToBox(from: Point, extent: [number, number, number, number]): number {
-  const [minLon, maxLat, maxLon, minLat] = extent;
-  const east = Math.cos((from.lat * Math.PI) / 180) * METERS_PER_DEGREE;
-  const dx = Math.max(minLon - from.lng, 0, from.lng - maxLon) * east;
-  const dy = Math.max(minLat - from.lat, 0, from.lat - maxLat) * METERS_PER_DEGREE;
-  return Math.hypot(dx, dy);
-}
-
 const OBJECT_LETTERS = new Set(["N", "W", "R"]);
-
-/** How far `point` is from a thing at `at`, or from its box when that is nearer. */
-export function metersTo(point: Point, at: Point, extent?: [number, number, number, number]): number {
-  const meters = distanceTo(point, [[{ lat: at.lat, lon: at.lng }]]) ?? Infinity;
-  // An area is known by its box too, which the point may lie inside.
-  return extent ? Math.min(meters, distanceToBox(point, extent)) : meters;
-}
 
 /** The circle in Photon's answer. It comes from outside the app, so its shape is checked, not trusted. */
 function circleIn(body: unknown, centre: Point): PoiCircle {

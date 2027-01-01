@@ -29,10 +29,14 @@ export interface PoiOptions {
 
 /** A thing found near a point, with where it is when the service says, so it can be measured from another. */
 export type Found = PoiCandidate & {
+  /** A node's point, or the centre of `extent`. */
   at?: Point;
-  /** An area's box, `[minLon, maxLat, maxLon, minLat]`. */
-  extent?: [number, number, number, number];
+  /** The box of a thing with a shape. */
+  extent?: Extent;
 };
+
+/** `[minLon, maxLat, maxLon, minLat]`, the order Photon gives a box in. */
+export type Extent = [number, number, number, number];
 
 /** A service's answer for the circle around one point. */
 export interface PoiCircle {
@@ -101,21 +105,22 @@ const NOT_KINDS = new Set([
   "leisure=picnic_table",
 ]);
 
+const KIND_FILTERS = [...KIND_KEYS.map((k) => `["${k}"]`), ...KIND_TAGS.map(([k, v]) => `["${k}"="${v}"]`)];
+
 /**
  * The statements for what is near a point and what it lies in, the sets named after `key`. One
  * search around the point, whose kinds are picked out of what it found, and one look at the areas
  * it lies in: a query grows with its points, not with the kinds it looks for.
  */
 function statements({ lat, lng }: Point, key: string): string[] {
-  const filters = [...KIND_KEYS.map((k) => `["${k}"]`), ...KIND_TAGS.map(([k, v]) => `["${k}"="${v}"]`)];
   const near = `near${key}`, within = `inside${key}`;
   return [
     `nwr(around:${String(CIRCLE_METERS)},${String(lat)},${String(lng)})["name"]->.${near};`,
-    "(", ...filters.map((f) => `  nwr.${near}${f};`), ");",
+    "(", ...KIND_FILTERS.map((f) => `  nwr.${near}${f};`), ");",
     // `out tags geom` gives the shape of each way and relation, which the distance is measured to.
     "out tags geom;",
     `is_in(${String(lat)},${String(lng)})->.${within};`,
-    "(", ...filters.map((f) => `  area.${within}["name"]${f};`), ");",
+    "(", ...KIND_FILTERS.map((f) => `  area.${within}["name"]${f};`), ");",
     "out tags;",
   ];
 }
@@ -128,6 +133,38 @@ function query(point: Point): string {
   return ["[out:json][timeout:8];", ...statements(point, "")].join("\n");
 }
 
+/** Consecutive stops closer than this are one run, searched along in the preload's query. */
+export const PRELOAD_RUN_GAP_METERS = 150;
+
+/** `points` cut, in the order given, wherever the next one is `gapMeters` or more away. */
+export function preloadRuns(points: Point[], gapMeters: number): Point[][] {
+  const runs: Point[][] = [];
+  for (const point of points) {
+    const run = runs.at(-1);
+    const last = run?.at(-1);
+    if (run && last && metersTo(last, point) < gapMeters) run.push(point);
+    else runs.push([point]);
+  }
+  return runs;
+}
+
+/**
+ * The preload's query: one search along each run, which stays small where stops are dense, and the
+ * kinds picked out of all of them once. It asks for boxes, not shapes, and not for the areas a stop
+ * lies in, which is what lets a dense day answer in time.
+ */
+function queryAlong(points: Point[], serverSeconds: number): string {
+  const searches = preloadRuns(points, PRELOAD_RUN_GAP_METERS).map(
+    (run) => `  nwr(around:${String(CIRCLE_METERS)},${run.map((p) => `${String(p.lat)},${String(p.lng)}`).join(",")})["name"];`,
+  );
+  return [
+    `[out:json][timeout:${String(serverSeconds)}];`,
+    "(", ...searches, ")->.near;",
+    "(", ...KIND_FILTERS.map((f) => `  nwr.near${f};`), ");",
+    "out tags bb;",
+  ].join("\n");
+}
+
 /** How long the fallback asks Overpass to finish a query for several points within. */
 const MANY_SERVER_SECONDS = 25;
 
@@ -135,8 +172,8 @@ const MANY_SERVER_SECONDS = 25;
  * One query for several points. Overpass echoes `make sep i=<k>; out;` back as an element, so the
  * answer is split at those markers into what belongs to each point.
  */
-function queryEach(points: readonly Point[], serverSeconds: number): string {
-  return [`[out:json][timeout:${String(serverSeconds)}];`, ...points.flatMap((p, k) => [`make sep i=${String(k)}; out;`, ...statements(p, String(k))])].join("\n");
+function queryEach(points: readonly Point[]): string {
+  return [`[out:json][timeout:${String(MANY_SERVER_SECONDS)}];`, ...points.flatMap((p, k) => [`make sep i=${String(k)}; out;`, ...statements(p, String(k))])].join("\n");
 }
 
 type Json = Record<string, unknown>;
@@ -202,6 +239,31 @@ export function distanceTo(from: { lat: number; lng: number }, lines: Spot[][]):
   return best;
 }
 
+/** Metres from `from` to a box, 0 inside it. */
+function distanceToBox(from: Point, extent: Extent): number {
+  const [minLon, maxLat, maxLon, minLat] = extent;
+  const east = Math.cos((from.lat * Math.PI) / 180) * METERS_PER_DEGREE;
+  const dx = Math.max(minLon - from.lng, 0, from.lng - maxLon) * east;
+  const dy = Math.max(minLat - from.lat, 0, from.lat - maxLat) * METERS_PER_DEGREE;
+  return Math.hypot(dx, dy);
+}
+
+/** How far `point` is from a thing at `at`, or from its box when that is nearer. */
+export function metersTo(point: Point, at: Point, extent?: Extent): number {
+  const meters = distanceTo(point, [[{ lat: at.lat, lon: at.lng }]]) ?? Infinity;
+  // A thing with a shape is known by its box too, which the point may lie inside.
+  return extent ? Math.min(meters, distanceToBox(point, extent)) : meters;
+}
+
+const centreOf = ([minLon, maxLat, maxLon, minLat]: Extent): Point => ({ lat: (minLat + maxLat) / 2, lng: (minLon + maxLon) / 2 });
+
+/** The box around a shape's vertices, undefined when it has none. */
+function boxAround(spots: Spot[]): Extent | undefined {
+  if (spots.length === 0) return undefined;
+  const lats = spots.map((s) => s.lat), lons = spots.map((s) => s.lon);
+  return [Math.min(...lons), Math.max(...lats), Math.max(...lons), Math.min(...lats)];
+}
+
 /** Overpass numbers the area of a way from 2 400 000 000 and of a relation from 3 600 000 000. */
 function areaOwner(id: number): string | undefined {
   if (id >= 3_600_000_000) return `R${String(id - 3_600_000_000)}`;
@@ -241,23 +303,33 @@ export function candidates(found: readonly Found[]): PoiCandidate[] {
   return [...once.values()].sort((a, b) => a.distanceMeters - b.distanceMeters || a.name.localeCompare(b.name) || a.providerId.localeCompare(b.providerId));
 }
 
+/** An element's name and kind, undefined when it is no point of interest. */
+function namedKind(element: Json, names: NameLanguage): { name: string; tag: string } | undefined {
+  if (!isObject(element.tags)) return undefined;
+  const tag = kindOf(element.tags);
+  const name = text(element.tags, NAME_TAG[names]);
+  return tag === undefined || name === undefined ? undefined : { name, tag };
+}
+
 /** What counts among `elements`, measured from `point`. */
 function foundIn(elements: unknown[], point: Point, names: NameLanguage): Found[] {
   const found: Found[] = [];
   for (const element of elements) {
-    if (!isObject(element) || !isObject(element.tags) || !finite(element.id)) continue;
-    const kind = kindOf(element.tags);
-    const name = text(element.tags, NAME_TAG[names]);
-    if (kind === undefined || name === undefined) continue;
+    if (!isObject(element) || !finite(element.id)) continue;
+    const thing = namedKind(element, names);
+    if (!thing) continue;
     // An area is one the point lies in: its owner's identifier, at 0 m.
     const owner = element.type === "area" ? areaOwner(element.id) : objectId(element.type, element.id);
-    const meters = element.type === "area" ? 0 : distanceTo(point, linesOf(element));
+    const lines = element.type === "area" ? [] : linesOf(element);
+    const meters = element.type === "area" ? 0 : distanceTo(point, lines);
     if (owner === undefined || meters === undefined) continue;
-    // Only a node is one point. The device cannot measure a way, a relation or an area from another
-    // point as Overpass does, so a circle holding one is not reused.
-    const at = element.type === "node" && finite(element.lat) && finite(element.lon) ? { lat: element.lat, lng: element.lon } : undefined;
+    // From another point the device measures a node by its point and a way or relation by the box
+    // around it. An area comes with no shape, so a circle holding one is not reused.
+    const node = element.type === "node" && finite(element.lat) && finite(element.lon) ? { lat: element.lat, lng: element.lon } : undefined;
+    const extent = node ? undefined : boxAround(lines.flat());
+    const at = node ?? (extent && centreOf(extent));
     // A way the point lies in comes twice, as itself and as its area: `candidates` keeps the nearer, 0.
-    found.push({ name, tag: kind, distanceMeters: meters, providerId: `osm:${owner}`, ...(at && { at }) });
+    found.push({ ...thing, distanceMeters: meters, providerId: `osm:${owner}`, ...(at && { at }), ...(extent && { extent }) });
   }
   return found;
 }
@@ -347,26 +419,59 @@ function circlesIn(elements: unknown[], points: readonly Point[], names: NameLan
   });
 }
 
+/** Where an element of `out tags bb` is: a node's point, or a way's or relation's box. */
+function placeOf(element: Json): { at: Point; extent?: Extent } | undefined {
+  if (element.type === "node") return finite(element.lat) && finite(element.lon) ? { at: { lat: element.lat, lng: element.lon } } : undefined;
+  const { bounds } = element;
+  if (!isObject(bounds) || !finite(bounds.minlat) || !finite(bounds.minlon) || !finite(bounds.maxlat) || !finite(bounds.maxlon)) return undefined;
+  const extent: Extent = [bounds.minlon, bounds.maxlat, bounds.maxlon, bounds.minlat];
+  return { at: centreOf(extent), extent };
+}
+
+/** The preload's one answer for all its stops, split on the device into a circle for each. */
+function circlesAlong(elements: unknown[], points: readonly Point[], names: NameLanguage): PoiCircle[] {
+  const placed: (Omit<Found, "distanceMeters"> & { at: Point })[] = [];
+  // A thing Overpass found but gave no place for cannot be tied to one stop, so none of the
+  // circles can be said to hold all there is.
+  let complete = true;
+  for (const element of elements) {
+    if (!isObject(element) || !finite(element.id)) continue;
+    const thing = namedKind(element, names);
+    const id = objectId(element.type, element.id);
+    if (!thing || id === undefined) continue;
+    const place = placeOf(element);
+    if (place) placed.push({ ...thing, providerId: `osm:${id}`, ...place });
+    else complete = false;
+  }
+  return points.map((centre) => {
+    const found = placed
+      .map((thing) => ({ ...thing, distanceMeters: metersTo(centre, thing.at, thing.extent) }))
+      .filter((thing) => thing.distanceMeters <= CIRCLE_METERS);
+    return { centre, radiusMeters: CIRCLE_METERS, complete, found, answer: candidates(found) };
+  });
+}
+
 /**
  * Asks about many places in one query before an import names them (spec/features/map.md, "Lookups
  * kept on the device").
  */
 export interface Preloader {
   /**
-   * The circle around each point. Overpass is asked to finish within `serverSeconds`, and asked
-   * only once: how long to wait is the caller's, by aborting `signal`.
+   * The circle around each point, the points being stops in the order visited. Overpass is asked to
+   * finish within `serverSeconds`, and asked only
+   * once: how long to wait is the caller's, by aborting `signal`.
    */
   circles(points: Point[], options: PoiOptions, serverSeconds: number, signal: AbortSignal): Promise<PoiCircle[]>;
 }
 
-/** The fallback's query, endpoint and filters, with no retry: a preload that is not answered at once is done without. */
+/** The fallback's endpoint and filters, with no retry: a preload that is not answered at once is done without. */
 export function overpassPreloader(send: typeof globalThis.fetch = fetch): Preloader {
   return {
     async circles(points, options, serverSeconds, signal) {
-      const reply = await post(send, queryEach(points, serverSeconds), signal);
+      const reply = await post(send, queryAlong(points, serverSeconds), signal);
       signal.throwIfAborted();
       if (!reply.ok) throw BUSY.has(reply.status) ? stillBusy() : failed(reply.status);
-      return circlesIn(elementsIn(reply.body), points, options.names);
+      return circlesAlong(elementsIn(reply.body), points, options.names);
     },
   };
 }
@@ -391,7 +496,7 @@ export function overpass(send: typeof globalThis.fetch = fetch, timeoutMs = SERV
     }
   }
   async function circles(points: Point[], options: PoiOptions, signal: AbortSignal): Promise<PoiCircle[]> {
-    const data = queryEach(points, MANY_SERVER_SECONDS);
+    const data = queryEach(points);
     return circlesIn(await ask(data, options.waiting ? timeoutMs : manyTimeoutMs, signal), points, options.names);
   }
   return {

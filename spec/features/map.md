@@ -638,15 +638,27 @@ never depends on which service drew it.
     when the answer holds everything in its 100 m circle, the circle too. Such a circle answers any
     point within 25 m of its centre, distances and the 75 m cut worked out on the device as a
     service asked at that point would. Photon's circle holds everything when Photon returned at
-    most 15 things, under its 20 by a margin. Overpass's holds everything, but the device can
-    measure only single points from another place, so its circle is used only when it holds no
-    outline or area. Places asked about together that one circle would answer are asked about once.
-  - **Preload at import** (the user's decision, January 2027: preload at import). Before an import
-    names its places, Overpass is asked about every point it is to look up that nothing kept
-    answers, up to 25 to a query, one query after another. Each answer is kept as that point's
-    100 m circle, which holds everything as Overpass's do, so the place is then named on the
-    device and Photon is not asked about it. A point near another is sent too, since Overpass's
-    circle is reused only when it holds no outline or area. The whole preload has about 8 seconds:
+    most 15 things, under its 20 by a margin. Overpass's holds everything. From another point a way
+    or relation is measured to the box around it, 0 m inside it and else to its edge (the user's
+    decision, January 2027: preload runs of stops). So every thing whose outline is within 75 m of
+    the point is in a kept answer, no farther than its outline; it may be given nearer, and a point
+    inside an area's box but outside its outline gets the area at 0 m, which only adds a candidate.
+    A point asked about again gets the answer it was given. A circle is not reused when it holds an
+    area found as one the point lies in, which comes with no shape, or when a thing in its answer
+    came with neither a point nor a box. Places asked about together that one circle would answer
+    are asked about once.
+  - **Preload at import** (the user's decision, January 2027: preload runs of stops). Before an
+    import names its places, Overpass is asked about the stops close together. The stops are the
+    points the import is to look up, in the order visited; consecutive ones under 150 m apart form
+    a run, and only runs of 2 or more are sent, so a lone stop is looked up as without a preload. A
+    run's stops that nothing kept answers are sent, joined by a line only where consecutive ones
+    are under 150 m apart and otherwise each as a point, up to 25 to a query, one query after
+    another, a run cut there going on in the next. A query makes one search along each line for
+    what is within 100 m of it, asking for each thing's point or box rather than its shape, and not
+    for the areas a stop lies in, so that it answers in time in dense places. An area whose edge is
+    farther than 100 m from the line is not found. The answer is split on the device into a 100 m
+    circle for each stop, which is kept, so the stop is then named on the device and Photon is not
+    asked about it. The whole preload has about 8 seconds:
     each query asks Overpass to finish within the whole seconds left less one, 7 at most, and none
     is sent with under 2 seconds left. The first query that fails, is busy, does not answer or runs
     out of time ends the preload, with no error: its points and those not yet sent are looked up
@@ -681,11 +693,13 @@ never depends on which service drew it.
   device's IP address and the app's address. Once a point is picked on the map, or the preview
   moved, the app asks what is there, as part of that picking: that sends the exact point where
   the user is putting the place, the language asked for and how far to look, with the same
-  addresses. An import, before it names its places, sends Overpass the points it is to look up
-  that nothing kept answers, up to 25 to a query, with how far to look and the kinds of place
-  looked for, without the language ("Lookups kept on the device"; the user's decision, January
-  2027: preload at import). They are the points of the lookup described next, and Photon is then
-  asked only about those Overpass did not answer. After a photo import, looking up names for the places it made
+  addresses. An import, before it names its places, sends Overpass the stops close together: of the
+  points it is to look up, in the order visited, those in a run of 2 or more consecutive ones under
+  150 m apart that nothing kept answers, joined as a line along each run, up to 25 to a query, with
+  how far to look and the kinds of place looked for, without the language ("Lookups kept on the
+  device"; the user's decision, January 2027: preload runs of stops). A lone stop is not sent to
+  Overpass then. These are points of the lookup described next, and Photon is then asked only about
+  the points Overpass did not answer. After a photo import, looking up names for the places it made
   ([photo-import.md](photo-import.md), "Placing photos") sends each new place's point (taken from
   the user's photos), and, to keep places a short walk apart (photo-import.md, "Places a short walk
   apart"), the point of each visit it put at an existing place and that place's point when its
@@ -721,8 +735,9 @@ never depends on which service drew it.
   waits about 8 seconds. An import's own lookup, which its summary waits for, keeps the 8 seconds
   in all, Photon and any fallback to Overpass together, so a slow or unreachable service never
   holds the summary back by more than that, except for the preload before it ("Lookups kept on
-  the device"), which may keep the summary waiting up to about 8 seconds more (the user's
-  decision, January 2027: preload at import). In that lookup, a Photon that does not answer uses the whole 8 seconds and
+  the device"), made only when stops lie close together, which may keep the summary waiting up to
+  about 8 seconds more (the user's decision, January 2027: preload runs of stops). In that lookup,
+  a Photon that does not answer uses the whole 8 seconds and
   Overpass is not asked, and only a Photon that fails or is busy sooner leaves Overpass the rest;
   when the 8 seconds run out, Overpass's request or its wait to ask again is stopped and the ask
   didn't answer, even if Overpass had last said it was busy;
@@ -764,9 +779,9 @@ never depends on which service drew it.
   out of what it found, and one look at the areas it lies in, so an ask grows with the places it
   carries and not with the kinds it looks for, and stays well within Overpass's time. A busy Overpass is asked once for many places, not once per place. When one
   ask carries some places and another the rest, each ask's answer is applied as it comes. An
-  import's preload ("Lookups kept on the device") comes before these asks and takes up to 25
-  places in one Overpass query, each query with a server timeout of at most 7 seconds (the user's
-  decision, January 2027: preload at import).
+  import's preload ("Lookups kept on the device") comes before these asks and takes up to 25 stops
+  of runs in one Overpass query, one search along each run, each query with a server timeout of at
+  most 7 seconds (the user's decision, January 2027: preload runs of stops).
 - **Place search and reverse geocoding need no key.** By default both are Photon
   (photon.komoot.io; reverse geocoding is its `/reverse`), a search over
   OpenStreetMap's data that allows asking while the user types. Its public service asks to be
@@ -780,10 +795,11 @@ never depends on which service drew it.
   `/reverse`, komoot's search over OpenStreetMap's data, the same service as place search), and
   of Overpass (overpass-api.de) only when Photon fails, is busy or does not answer: Overpass's
   public service was too busy to answer on almost every lookup on real trips in Japan and China
-  (December 2026). An import's preload is the exception, asking Overpass first, once, about all
-  its places together, and doing without it when it does not answer ("Lookups kept on the
-  device"; the user's decision, January 2027: preload at import). Both find named sights, restaurants, cafés, shops, parks, historic sites and
-  stations (OpenStreetMap's `amenity`, `tourism`, `shop`, `leisure` and `historic` tags, and
+  (December 2026). An import's preload is the exception, asking Overpass first, once, about its
+  runs of stops close together, and doing without it when it does not answer. It does not look up
+  the areas a point lies in ("Lookups kept on the device"; the user's decision, January 2027:
+  preload runs of stops). Both find named sights, restaurants, cafés, shops, parks, historic sites
+  and stations (OpenStreetMap's `amenity`, `tourism`, `shop`, `leisure` and `historic` tags, and
   `railway=station`, `public_transport=station` and `building=train_station`, since Photon gives
   some stations, such as the Eizan ropeway's, only as their building) within 75 m of a point.
   Each is asked for everything within 100 m, so that its answer can serve points near by
@@ -805,8 +821,9 @@ never depends on which service drew it.
   ([open-questions.md](../open-questions.md), "Photon's answers crowded out"). Photon knows each
   thing by one point and, for an area, its bounding box, so its distance is to the nearer of the
   two, zero when the point lies inside the box, and an area whose own point is further than 100 m
-  away may not be found, since Photon looks within 100 m of what it holds for it; Overpass measures to the area's outline and also finds the areas the point
-  lies in, however large. Both give each thing's own name, as place search does ("By name"):
+  away may not be found, since Photon looks within 100 m of what it holds for it; asked as a
+  fallback, Overpass measures to the area's outline and also finds the areas the point lies in,
+  however large. Both give each thing's own name, as place search does ("By name"):
   Photon is asked for the place's own names, and Overpass's are OpenStreetMap's `name`. Both public services
   ask for fair use and promise nothing about staying. A point of interest's kind is kept as
   OpenStreetMap's tag (`amenity=cafe`) and put into words on the screen; its identifier is
