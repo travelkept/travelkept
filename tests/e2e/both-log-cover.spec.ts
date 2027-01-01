@@ -63,6 +63,7 @@ test("the log's large photo carries Change cover, which opens the picker without
   await mainPhoto(where).click();
   await expect(anyViewer(page)).toBeVisible();
   await expect(anyViewer(page).getByRole("button", { name: /cover/i })).toHaveCount(0);
+  await shot(page, "log-cover-viewer.png");
 });
 
 // "The cover picker is titled "Change cover", with the log's title ... under it, a Close button and

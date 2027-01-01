@@ -45,7 +45,11 @@ test("the open group's Change cover sets the group's cover: the open group, the 
   await shot(page, "group-cover-card-before.png");
   if (onPhone()) await expect(changeCover(palaceCard(page)), "none on a phone's collapsed group card").toHaveCount(0);
 
-  const open = await openGroupPicker(page);
+  const open = await openGroup(page, palaceCard(page), group, /^Forbidden City · /);
+  await expect(changeCover(open)).toBeVisible();
+  await shot(page, "group-cover-button.png");
+  await changeCover(open).click();
+  await expect(picker(page)).toBeVisible();
   await expect(anyViewer(page)).toHaveCount(0);
   await expect(picker(page)).toContainText("Change cover");
   await expect(picker(page)).toContainText(group);
