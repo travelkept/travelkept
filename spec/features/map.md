@@ -629,7 +629,9 @@ never depends on which service drew it.
   the user is putting the place, the language asked for and how far to look, with the same
   addresses. After a photo import, looking up names for the places it made
   ([photo-import.md](photo-import.md), "Placing photos") sends each new place's point (taken from
-  the user's photos), how far to look, the kinds of place looked for and the language asked
+  the user's photos), and, to keep places a short walk apart (photo-import.md, "Places a short walk
+  apart"), the point of each visit it put at an existing place and that place's point when its
+  nearest point of interest is not already known, even when the import made no new place; how far to look, the kinds of place looked for and the language asked
   for, with the same addresses, to Photon (komoot's), one point to a request; when Photon fails,
   is busy or does not answer, the same points, how far to look and the kinds looked for go to
   Overpass, several places to an ask, without the language ("Points of interest need no key"). Whichever answers learns where those photos were
