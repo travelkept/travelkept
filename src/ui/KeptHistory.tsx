@@ -7,6 +7,7 @@ import type { KeptRead } from "../storage";
 import { ErrorDetails, errorReport, type ErrorReport } from "./ErrorNotice";
 import { formatKeptDays } from "./format";
 import type { Language } from "./language";
+import { useLanguage, useWords } from "./language-context";
 import { wordsFor } from "./words";
 import { Dialog } from "./TripDialogs";
 import { currentWords } from "./current-words";
@@ -37,6 +38,8 @@ export function KeptHistoryDialog({ kept, busy, onForget, onClose }: {
   onForget: Forget;
   onClose: () => void;
 }) {
+  const words = useWords();
+  const language = useLanguage();
   const [failed, setFailed] = useState<ErrorReport>();
   const forget = () => {
     void onForget().then((report) => {
@@ -46,18 +49,18 @@ export function KeptHistoryDialog({ kept, busy, onForget, onClose }: {
   };
   return (
     <Dialog
-      title="Location history"
+      title={words.importSummary.historyTitle}
       onClose={onClose}
       actions={
         <>
-          <button type="button" className="secondary" onClick={onClose}>{kept.ok ? "Keep it" : "Close"}</button>
-          <button type="button" className="primary" disabled={busy} onClick={forget}>Forget it</button>
+          <button type="button" className="secondary" onClick={onClose}>{kept.ok ? words.keptHistory.keep : words.form.close}</button>
+          <button type="button" className="primary" disabled={busy} onClick={forget}>{words.importSummary.forget}</button>
         </>
       }
     >
       {kept.ok ? (
         <p className="summary-aside">
-          {`Location history kept on this device for ${formatKeptDays("en", kept.kept.days)}. Photos you import into this trip later are placed from it. It stays on this device: it is not in the trip's file, not synced to Drive and not shared.`}
+          {words.keptHistory.text(formatKeptDays(language, kept.kept.days))}
         </p>
       ) : (
         <KeptError report={errorReport(currentWords().errors.keptUnreadable, kept.error)} />

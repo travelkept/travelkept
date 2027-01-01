@@ -8,21 +8,23 @@ import { useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode
 import { createPortal } from "react-dom";
 import {
   canTickPhoto, defaultLayout, defaultPlace, defaultShareOptions, groupCovers, groupState, groupsWithStops, knownCities, layoutFits, noSelection, placesToLookUpCity, postcardChoices, postcardPhoto, selectAllToShare, shareCounts, shareGroupMosaic, shareImageModel, sharePickList, timeline, toggleShareGroup, toggleShareLog, toggleSharePhoto, unknownCityCount,
-  type LayoutFit, type Log, type LogId, type Place, type PlaceMode, type PhotoId, type PlaceCity, type PlaceId, type ShareGroup, type ShareImageModel, type ShareLayoutKind, type ShareOptions, type ShareSelection, type ShareTrip, type ShareWords,
+  type LayoutFit, type Log, type LogId, type PlaceMode, type PhotoId, type PlaceCity, type PlaceId, type ShareGroup, type ShareImageModel, type ShareLayoutKind, type ShareOptions, type ShareSelection, type ShareTrip,
 } from "../domain";
 import { canCopyImage, canShareImages, copyImage, shareImage } from "../platform";
+import { currentWords } from "./current-words";
 import { errorReport, type ErrorReport } from "./ErrorNotice";
-import { formatDate, formatTime, plural, tripFileName, formatShortSpan } from "./format";
+import { formatDate, formatTime, tripFileName } from "./format";
+import type { Language } from "./language";
 import { titleOf } from "./log-parts";
-import { ShareContext, type ShareSetup } from "./share-context";
+import { ShareContext, shareWording, type ShareSetup } from "./share-context";
 import { plainCredit, useShareMaps, viewKey, type ShareMaps } from "./share-map";
 import { canvasBlob, loadImage, paintShareImage } from "./share-paint";
 import { asCandidate, coverIndex } from "./shown-photos";
 import { usePreferredPhotos } from "./preferred-photos";
 import { Dialog } from "./TripDialogs";
 import { useLanguage, useWords } from "./language-context";
+import type { Words } from "./words";
 import type { TripView } from "./TripScreen";
-import { currentWords } from "./current-words";
 
 interface ShareProps {
   trip: TripView;
@@ -55,13 +57,12 @@ export function ShareButton({ sharing, onSharing, ...props }: ShareProps & { sha
   );
 }
 
-const LAYOUT_NAMES: Record<ShareLayoutKind, string> = { postcard: "Postcard", route: "Trip route", collage: "Collage" };
 const LAYOUTS: readonly ShareLayoutKind[] = ["postcard", "route", "collage"];
 
-function reason(fit: LayoutFit): string | undefined {
+function reason(fit: LayoutFit, { share }: Words): string | undefined {
   if (fit.fits) return undefined;
-  if (fit.why === "places") return "Needs 2 logs with a place";
-  return fit.need === 1 ? "Needs a photo" : `Needs ${String(fit.need)} photos`;
+  if (fit.why === "places") return share.needsPlaces;
+  return fit.need === 1 ? share.needsPhoto : share.needsPhotos(fit.need);
 }
 
 /** The layout chosen on step 2. */
@@ -108,6 +109,7 @@ function ShareDialog({ trip: view, onCity, onError, setup, step2, onStep, onClos
   onStep: (step: Step2 | undefined) => void;
   onClose: () => void;
 }) {
+  const words = useWords();
   const { trip } = useMemo(() => sharePickList({
     name: view.name,
     places: view.places,
@@ -172,20 +174,20 @@ function ShareDialog({ trip: view, onCity, onError, setup, step2, onStep, onClos
   };
   return (
     <Dialog
-      title="Choose what to share"
+      title={words.share.chooseTitle}
       className="share-dialog"
       onClose={onClose}
       actions={
         <>
-          <button type="button" className="secondary" onClick={onClose}>Close</button>
-          <button type="button" className="primary" disabled={!layout} onClick={next}>Next</button>
+          <button type="button" className="secondary" onClick={onClose}>{words.form.close}</button>
+          <button type="button" className="primary" disabled={!layout} onClick={next}>{words.share.next}</button>
         </>
       }
     >
       <div className="share-tools">
-        <span aria-live="polite">{`${String(counts.logs)} ${plural(counts.logs, "log", "logs")} · ${String(counts.photos)} ${plural(counts.photos, "photo", "photos")}`}</span>
-        <button type="button" className="link-button" onClick={() => { select(selectAllToShare(trip)); }}>Select all</button>
-        <button type="button" className="link-button" onClick={() => { setSelection(noSelection); }}>Clear</button>
+        <span aria-live="polite">{`${words.counts.logs(counts.logs)} · ${words.counts.photos(counts.photos)}`}</span>
+        <button type="button" className="link-button" onClick={() => { select(selectAllToShare(trip)); }}>{words.share.selectAll}</button>
+        <button type="button" className="link-button" onClick={() => { setSelection(noSelection); }}>{words.choosing.clear}</button>
       </div>
       <PickList
         trip={trip}
@@ -199,7 +201,7 @@ function ShareDialog({ trip: view, onCity, onError, setup, step2, onStep, onClos
           setOpened(next);
         }}
       />
-      {counts.logs > 0 && !layout && <p className="share-note">No layout fits what is ticked. A postcard needs a photo, and a trip route needs 2 logs with a place.</p>}
+      {counts.logs > 0 && !layout && <p className="share-note">{words.share.noLayoutFits}</p>}
     </Dialog>
   );
 }
@@ -212,18 +214,21 @@ interface PickProps {
 }
 
 /** A log's title as step 1 and the postcard's photos name it. */
-const shareTitle = (trip: ShareTrip, log: Log, places: ReadonlyMap<PlaceId, Place> = new Map(trip.places.map((p) => [p.id, p]))) =>
-  titleOf(log, log.placeId === undefined ? undefined : places.get(log.placeId));
+function shareTitle(trip: ShareTrip, log: Log, language: Language): string {
+  return titleOf(log, trip.places.find((p) => p.id === log.placeId), language);
+}
 
 function PickLog({ log, trip, urls, selection, onSelect }: PickProps & { log: Log }) {
-  const title = shareTitle(trip, log);
+  const words = useWords();
+  const language = useLanguage();
+  const title = shareTitle(trip, log, language);
   const photos = trip.photos.filter((p) => p.logId === log.id);
   return (
     <div className="share-log">
       <label className="share-log-row">
         <input type="checkbox" aria-label={title} checked={selection.logs.has(log.id)} onChange={() => { onSelect(toggleShareLog(trip, selection, log.id)); }} />
         <span className="share-log-title">{title}</span>
-        <span className="share-log-time">{formatTime("en", log)}</span>
+        <span className="share-log-time">{formatTime(language, log)}</span>
       </label>
       {photos.length > 0 && (
         <div className="share-photos">
@@ -235,12 +240,12 @@ function PickLog({ log, trip, urls, selection, onSelect }: PickProps & { log: Lo
               <label key={photo.id} className={missing ? "share-photo missing" : url === undefined ? "share-photo loading" : "share-photo"}>
                 <input
                   type="checkbox"
-                  aria-label={`Photo ${String(i + 1)} of ${title}`}
+                  aria-label={words.share.photoOf(i + 1, title)}
                   checked={selection.photos.has(photo.id)}
                   disabled={!canTickPhoto(trip, photo.id)}
                   onChange={() => { onSelect(toggleSharePhoto(trip, selection, photo.id)); }}
                 />
-                {missing ? <span>Not on this device</span> : url !== undefined && <img src={url} alt="" />}
+                {missing ? <span>{words.share.notOnDevice}</span> : url !== undefined && <img src={url} alt="" />}
               </label>
             );
           })}
@@ -252,6 +257,7 @@ function PickLog({ log, trip, urls, selection, onSelect }: PickProps & { log: Lo
 
 /** A group as one block: its mosaic, name and checkbox, and its stops when opened. */
 function PickGroup({ group, open, onOpen, ...pick }: PickProps & { group: ShareGroup; open: boolean; onOpen: () => void }) {
+  const words = useWords();
   const { trip, urls, selection, onSelect } = pick;
   const state = groupState(trip, selection, group.id);
   const count = group.logIds.length;
@@ -276,7 +282,7 @@ function PickGroup({ group, open, onOpen, ...pick }: PickProps & { group: ShareG
           )}
           <span className="share-log-title">{`${group.name} · ${String(count)}`}</span>
         </label>
-        <button type="button" className={open ? "share-chevron open" : "share-chevron"} aria-label={open ? "Hide stops" : `Show ${String(count)} stops`} aria-expanded={open} onClick={onOpen}>
+        <button type="button" className={open ? "share-chevron open" : "share-chevron"} aria-label={open ? words.groups.hideStops : words.groups.showStops(count)} aria-expanded={open} onClick={onOpen}>
           <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
         </button>
       </div>
@@ -286,6 +292,8 @@ function PickGroup({ group, open, onOpen, ...pick }: PickProps & { group: ShareG
 }
 
 function PickList({ opened, onOpen, ...pick }: PickProps & { opened: ReadonlySet<string>; onOpen: (group: string) => void }) {
+  const words = useWords();
+  const language = useLanguage();
   const { trip } = pick;
   // A group stands whole in its first stop's day, so a day holding only later stops has nothing.
   const days = useMemo(() => {
@@ -298,7 +306,7 @@ function PickList({ opened, onOpen, ...pick }: PickProps & { opened: ReadonlySet
     <div className="share-scroll">
       {days.map((day) => (
         <section key={day.number} className="share-day">
-          <h3>{`Day ${String(day.number)} ${formatDate("en", day.date)}`}</h3>
+          <h3>{`${words.timeline.day(day.number)} ${formatDate(language, day.date)}`}</h3>
           {day.entries.map(({ log, group }) =>
             group ? (
               <PickGroup
@@ -326,12 +334,14 @@ function PhotoRow({ trip, urls, selection, chosen, onChoose }: {
   chosen: PhotoId | undefined;
   onChoose: (id: PhotoId) => void;
 }) {
+  const words = useWords();
+  const language = useLanguage();
   const ticked = postcardChoices(trip, selection);
   if (ticked.length < 2) return null;
   const used = postcardPhoto(trip, selection, chosen);
   return (
     <fieldset className="share-choices share-photo-row">
-      <legend>Photo</legend>
+      <legend>{words.share.photo}</legend>
       <div className="share-photos">
         {ticked.map((id) => {
           const logId = trip.photos.find((p) => p.id === id)?.logId;
@@ -339,7 +349,7 @@ function PhotoRow({ trip, urls, selection, chosen, onChoose }: {
           const number = trip.photos.filter((p) => p.logId === logId).findIndex((p) => p.id === id) + 1;
           const url = urls.get(id);
           return (
-            <button key={id} type="button" className="share-photo" aria-label={`Photo ${String(number)} of ${log ? shareTitle(trip, log) : ""}`} aria-pressed={id === used} onClick={() => { onChoose(id); }}>
+            <button key={id} type="button" className="share-photo" aria-label={words.share.photoOf(number, log ? shareTitle(trip, log, language) : "")} aria-pressed={id === used} onClick={() => { onChoose(id); }}>
               {url !== undefined && <img src={url} alt="" />}
             </button>
           );
@@ -405,15 +415,9 @@ function LayoutStep({ trip, urls, selection, known, pending, step, options, setu
   onError: (report: ErrorReport) => void;
   onClose: () => void;
 }) {
-  const { layout } = step;
+  const words = useWords();
   const language = useLanguage();
-  const { composed } = useWords();
-  // The words and dates the image itself writes (spec/features/sharing.md).
-  const imageWords: ShareWords = {
-    day: (date) => formatShortSpan(language, date, date),
-    span: (first, last) => formatShortSpan(language, first, last),
-    stops: composed.shareStops,
-  };
+  const { layout } = step;
   const fits = layoutFits(trip, selection);
   // Only a trip route has a map, and none with the places hidden.
   const wantsMap = layout === "route" && options.place !== "hidden";
@@ -421,7 +425,7 @@ function LayoutStep({ trip, urls, selection, known, pending, step, options, setu
   const background = wantsMap && mapNote === undefined ? { kind: "map" as const, credit: plainCredit(setup.map.base.attribution) } : { kind: "drawn" as const };
   // The same object for as long as the image is the same: a rebuild greys Share while the file is
   // made again, and much changes around the dialog, such as cities arriving, that draws nothing new.
-  const drawn = JSON.stringify(shareImageModel(trip, selection, layout, options, known, background, imageWords));
+  const drawn = JSON.stringify(shareImageModel(trip, selection, layout, options, known, background, shareWording(language)));
   const model = useMemo(() => JSON.parse(drawn) as ShareImageModel, [drawn]);
   const preview = useRef<HTMLCanvasElement>(null);
   const images = useRef(new Map<string, Promise<HTMLImageElement>>());
@@ -488,23 +492,23 @@ function LayoutStep({ trip, urls, selection, known, pending, step, options, setu
 
   let send: ReactNode;
   if (shares) {
-    send = <button type="button" className="primary" disabled={!ready} onClick={() => { if (ready) shareImage(new File([ready.jpeg], fileName, { type: "image/jpeg" })).catch(failed(currentWords().errors.shareImage)); }}>Share</button>;
+    send = <button type="button" className="primary" disabled={!ready} onClick={() => { if (ready) shareImage(new File([ready.jpeg], fileName, { type: "image/jpeg" })).catch(failed(currentWords().errors.shareImage)); }}>{words.trip.share}</button>;
   } else {
-    send = <button type="button" className="primary" disabled={!ready} onClick={() => { if (ready) setup.saveDownload(fileName, ready.jpeg).catch(failed(currentWords().errors.saveImage)); }}>Download</button>;
+    send = <button type="button" className="primary" disabled={!ready} onClick={() => { if (ready) setup.saveDownload(fileName, ready.jpeg).catch(failed(currentWords().errors.saveImage)); }}>{words.share.download}</button>;
   }
 
   return (
     <Dialog
-      title="Layout"
+      title={words.share.layout}
       className="share-dialog share-layout"
       onClose={onClose}
       actions={
         <>
-          <button type="button" className="secondary" onClick={() => { onStep(undefined); }}>Back</button>
-          <button type="button" className="secondary" onClick={onClose}>Close</button>
+          <button type="button" className="secondary" onClick={() => { onStep(undefined); }}>{words.form.back}</button>
+          <button type="button" className="secondary" onClick={onClose}>{words.form.close}</button>
           {canCopyImage() && (
             <button type="button" className="secondary" disabled={!ready} onClick={() => { if (ready) copyImage(canvasBlob(ready.canvas, "image/png")).then(() => { setCopied(ready); }, failed(currentWords().errors.copyImage)); }}>
-              <span aria-live="polite">{ready && copied === ready ? "Copied" : "Copy image"}</span>
+              <span aria-live="polite">{ready && copied === ready ? words.share.copied : words.share.copyImage}</span>
             </button>
           )}
           {send}
@@ -512,32 +516,32 @@ function LayoutStep({ trip, urls, selection, known, pending, step, options, setu
       }
     >
       <div className="share-body">
-        <canvas ref={preview} className="share-preview" role="img" aria-label="Preview" />
+        <canvas ref={preview} className="share-preview" role="img" aria-label={words.share.preview} />
         <div className="share-scroll">
-          {waiting && <p className="share-note">Loading photos…</p>}
-          {mapsWaiting && <p className="share-note">Loading map…</p>}
-          {mapNote !== undefined && <p className="share-note">{mapNote}</p>}
+          {waiting && <p className="share-note">{words.share.loadingPhotos}</p>}
+          {mapsWaiting && <p className="share-note">{words.share.loadingMap}</p>}
+          {mapNote !== undefined && <p className="share-note">{words.share[mapNote]}</p>}
           <Choices
-            legend="Layout"
+            legend={words.share.layout}
             value={layout}
-            choices={LAYOUTS.map((kind) => ({ value: kind, label: LAYOUT_NAMES[kind], unfit: reason(fits[kind]) }))}
+            choices={LAYOUTS.map((kind) => ({ value: kind, label: words.share[kind], unfit: reason(fits[kind], words) }))}
             onChoose={(kind) => { onStep({ layout: kind }); }}
           />
           {layout === "postcard" && <PhotoRow trip={trip} urls={urls} selection={selection} chosen={options.postcardPhoto} onChoose={(id) => { onOptions({ postcardPhoto: id }); }} />}
           {layout === "collage" && (
             <label className="share-caption">
-              Caption
+              {words.share.caption}
               <input type="text" value={options.caption} maxLength={80} onChange={(e) => { onOptions({ caption: e.target.value }); }} />
             </label>
           )}
-          <Choices legend="Shape" value={options.aspect} choices={(["1:1", "4:5", "9:16"] as const).map((a) => ({ value: a, label: a }))} onChoose={(aspect) => { onOptions({ aspect }); }} />
-          {!captioned && <Choices legend="Place" value={options.place} choices={[{ value: "city", label: "City only" }, { value: "exact", label: "Exact name" }, { value: "hidden", label: "Hidden" }]} onChoose={(place) => { onOptions({ place }); }} />}
-          {!captioned && options.place === "city" && pending > 0 && <p className="share-note">Looking up cities…</p>}
-          {!captioned && options.place === "city" && pending === 0 && unknown > 0 && <p className="share-note">{`City not known for ${String(unknown)} ${plural(unknown, "place", "places")}`}</p>}
+          <Choices legend={words.share.shape} value={options.aspect} choices={(["1:1", "4:5", "9:16"] as const).map((a) => ({ value: a, label: a }))} onChoose={(aspect) => { onOptions({ aspect }); }} />
+          {!captioned && <Choices legend={words.share.place} value={options.place} choices={[{ value: "city", label: words.share.cityOnly }, { value: "exact", label: words.share.exactName }, { value: "hidden", label: words.share.hidden }]} onChoose={(place) => { onOptions({ place }); }} />}
+          {!captioned && options.place === "city" && pending > 0 && <p className="share-note">{words.share.lookingUpCities}</p>}
+          {!captioned && options.place === "city" && pending === 0 && unknown > 0 && <p className="share-note">{words.share.cityUnknown(unknown)}</p>}
           <div className="share-toggles">
-            {!captioned && shareCount.logs === 1 && <Toggle label="Time" checked={options.time} onChange={(time) => { onOptions({ time }); }} />}
-            {!captioned && <Toggle label="Trip title" checked={options.title} onChange={(title) => { onOptions({ title }); }} />}
-            <Toggle label="TravelKept mark" checked={options.mark} onChange={(mark) => { onOptions({ mark }); }} />
+            {!captioned && shareCount.logs === 1 && <Toggle label={words.share.time} checked={options.time} onChange={(time) => { onOptions({ time }); }} />}
+            {!captioned && <Toggle label={words.share.tripTitle} checked={options.title} onChange={(title) => { onOptions({ title }); }} />}
+            <Toggle label={words.share.mark} checked={options.mark} onChange={(mark) => { onOptions({ mark }); }} />
           </div>
         </div>
       </div>

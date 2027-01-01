@@ -95,19 +95,6 @@ const englishSyntax = [
   message: "Words people read are not written in place. Add them to src/ui/words (en.ts and zh-hant.ts) and read them with useWords() or wordsFor().",
 }));
 
-// Screens whose words are not all in the catalogue yet. Each leaves the list as its Chinese is
-// written, until the list is empty; nothing new joins it.
-const TO_MOVE = [
-  "src/ui/Account.tsx",
-  "src/ui/App.tsx",
-  "src/ui/CameraClock.tsx",
-  "src/ui/KeptHistory.tsx",
-  "src/ui/RecentlyDeleted.tsx",
-  "src/ui/ShareImage.tsx",
-  "src/ui/TripDialogs.tsx",
-  "src/ui/UpdateNotice.tsx",
-];
-
 export default tseslint.config(
   // android/ is the native app, built by Gradle and holding no code these rules apply to.
   { ignores: ["dist", "tests/fixtures", "android"] },
@@ -160,7 +147,7 @@ export default tseslint.config(
   },
   {
     files: ["src/ui/**/*.tsx", "src/ui/**/*.ts"],
-    ignores: ["src/ui/words/**", ...TO_MOVE],
+    ignores: ["src/ui/words/**"],
     rules: { "no-restricted-syntax": ["error", ...envSyntax, clientIdSyntax, ...uiTextSyntax, ...englishSyntax] },
   },
   // Where the client ID is declared and read.

@@ -7,6 +7,7 @@ import { Device, type DeviceServices } from "./Device";
 import { ErrorNotice, errorReport, type ErrorReport } from "./ErrorNotice";
 import { ShareContext, type ShareSetup } from "./share-context";
 import { MapContext, type MapSetup } from "./TripMap";
+import { useWords } from "./language-context";
 import type { TripView } from "./TripScreen";
 import { UpdateNotice, type Track } from "./UpdateNotice";
 import { useCancelFileDrops } from "./use-file-drop";
@@ -24,6 +25,7 @@ export type Start =
 
 export function App({ start, updates, map, share }: { start: Start; updates: UpdateSource; map: MapSetup; share: ShareSetup }) {
   useCancelFileDrops();
+  const words = useWords();
   const [later, setLater] = useState<ErrorReport[]>([]);
   const add = useCallback((r: ErrorReport) => { setLater((rs) => [...rs, r]); }, []);
   const mapEnv = useMemo(() => ({ ...map, onError: add }), [map, add]);
@@ -63,9 +65,9 @@ export function App({ start, updates, map, share }: { start: Start; updates: Upd
     case "no-storage":
       return (
         <main className="empty">
-          <h1>This browser can't keep your trips</h1>
-          <p>It has no storage for this site, as in some private windows, so anything you add would be lost on reload.</p>
-          <p>Open the app in a regular window of a current browser.</p>
+          <h1>{words.noStorage.title}</h1>
+          <p>{words.noStorage.why}</p>
+          <p>{words.noStorage.whatToDo}</p>
           {notices}
         </main>
       );

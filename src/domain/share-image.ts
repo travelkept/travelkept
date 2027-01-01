@@ -61,26 +61,27 @@ const month = (date: LocalDate) => MONTHS[Number(date.slice(5, 7)) - 1] ?? "";
 const dayMonth = (date: LocalDate) => `${day(date)} ${month(date)}`;
 
 /**
- * The image's own words and dates, which the caller gives in the interface's language
- * (spec/features/sharing.md): this area holds no catalogue.
+ * The image's own words and dates, which follow the interface language (spec/features/sharing.md,
+ * "Sharing as an image"). The screen supplies them, since the domain holds no catalogue.
  */
-export interface ShareWords {
-  day: (date: LocalDate) => string;
+export interface ShareWording {
+  /** "22 Oct": a postcard's date. */
+  date: (date: LocalDate) => string;
+  /** The dates of a trip route's logs: "5 – 9 Dec", "28 Oct – 2 Nov", or the one date. */
   span: (first: LocalDate, last: LocalDate) => string;
-  stops: (n: number) => string;
+  stops: (count: number) => string;
 }
 
-const ENGLISH: ShareWords = {
-  day: dayMonth,
-  // "5 – 9 Dec" or "28 Oct – 2 Nov", as the phone's header writes it.
+export const englishShareWording: ShareWording = {
+  date: dayMonth,
   span: (first, last) => (first === last ? dayMonth(first) : `${first.slice(0, 7) === last.slice(0, 7) ? day(first) : dayMonth(first)} – ${dayMonth(last)}`),
-  stops: (n) => `${String(n)} stops`,
+  stops: (count) => `${String(count)} stops`,
 };
 
-function dateSpan(words: ShareWords, dates: readonly LocalDate[]): string | undefined {
+function dateSpan(dates: readonly LocalDate[], wording: ShareWording): string | undefined {
   const sorted = [...dates].sort();
   const first = sorted[0], last = sorted.at(-1);
-  return first === undefined || last === undefined ? undefined : words.span(first, last);
+  return first === undefined || last === undefined ? undefined : wording.span(first, last);
 }
 
 function clockText({ instant, zone }: LocalTime): string {
@@ -98,9 +99,9 @@ interface Parts {
   known: KnownCities;
   height: number;
   background: ShareBackground;
-  words: ShareWords;
   logs: Log[];
   places: Map<PlaceId, Place>;
+  wording: ShareWording;
 }
 
 type Drawn = Pick<ShareImageModel, "texts" | "photos" | "route">;
@@ -134,7 +135,7 @@ function postcard(p: Parts): Drawn {
   const logId: LogId | undefined = p.trip.photos.find((x) => x.id === chosen)?.logId;
   const log = p.logs.find((l) => l.id === logId);
   const place = log && labelOf(p, log);
-  const date = log && p.words.day(localDate(log.time));
+  const date = log && p.wording.date(localDate(log.time));
   const at = time(p);
   // Stacked up from the bottom, so what is left out leaves no gap.
   const lines = [title(p) && SMALL, place && PLACE, (date || at) && SMALL].filter((h): h is number => typeof h === "number");
@@ -191,9 +192,9 @@ function route(p: Parts): Drawn {
   const head = stacker(PAD, PAD, WIDTH - 2 * PAD);
   head.add("title", title(p), HEADING);
   const summary = [
-    dateSpan(p.words, p.logs.map((l) => localDate(l.time))),
+    dateSpan(p.logs.map((l) => localDate(l.time)), p.wording),
     routeCities(p.trip, p.selection, p.options.place, p.known),
-    p.words.stops(p.logs.length),
+    p.wording.stops(p.logs.length),
   ];
   head.add("summary", summary.filter((s) => s !== undefined).join(" · "), SMALL);
   const top = head.bottom() + GAP;
@@ -214,10 +215,10 @@ function route(p: Parts): Drawn {
 
 const LAYOUTS: Record<ShareLayoutKind, (p: Parts) => Drawn> = { postcard, route, collage };
 
-export function shareImageModel(trip: ShareTrip, selection: ShareSelection, layout: ShareLayoutKind, options: ShareOptions, known: KnownCities, background: ShareBackground, words: ShareWords = ENGLISH): ShareImageModel {
+export function shareImageModel(trip: ShareTrip, selection: ShareSelection, layout: ShareLayoutKind, options: ShareOptions, known: KnownCities, background: ShareBackground, wording: ShareWording = englishShareWording): ShareImageModel {
   const height = HEIGHTS[options.aspect];
   const parts: Parts = {
-    trip, selection, options, known, height, background, words,
+    trip, selection, options, known, height, background, wording,
     logs: tickedLogs(trip, selection),
     places: new Map(trip.places.map((p) => [p.id, p])),
   };
