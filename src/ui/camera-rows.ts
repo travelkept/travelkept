@@ -15,8 +15,8 @@ export interface CameraRow {
 }
 
 /** A change of places in words: a place with no name by its coordinates, as elsewhere. */
-export function changeWords(contents: TripContents, change: PlaceChange): ChangeWords {
-  const name = (id: NonNullable<PlaceChange["from"]>) => placeName(contents.places.find((p) => p.id === id));
+export function changeWords(language: Language, contents: TripContents, change: PlaceChange): ChangeWords {
+  const name = (id: NonNullable<PlaceChange["from"]>) => placeName(contents.places.find((p) => p.id === id), language);
   return {
     moved: change.moved,
     ...(change.from !== undefined && { from: change.from === null ? null : name(change.from) }),
@@ -37,7 +37,7 @@ export function cameraRows(language: Language, contents: TripContents, todos: re
     return {
       camera,
       photos,
-      reason: clockRowReason(language, shiftMinutes, changeWords(contents, change)),
+      reason: clockRowReason(language, shiftMinutes, changeWords(language, contents, change)),
       logId: contents.photos.find((p) => p.id === photos[0]?.id)?.logId,
     };
   });

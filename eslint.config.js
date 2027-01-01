@@ -98,15 +98,8 @@ const englishSyntax = [
 // Screens whose words are not all in the catalogue yet. Each leaves the list as its Chinese is
 // written, until the list is empty; nothing new joins it.
 const TO_MOVE = [
-  "src/ui/Account.tsx",
   "src/ui/App.tsx",
-  "src/ui/CameraClock.tsx",
   "src/ui/ErrorNotice.tsx",
-  "src/ui/KeptHistory.tsx",
-  "src/ui/RecentlyDeleted.tsx",
-  "src/ui/ShareImage.tsx",
-  "src/ui/TripDialogs.tsx",
-  "src/ui/UpdateNotice.tsx",
 ];
 
 export default tseslint.config(
