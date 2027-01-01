@@ -845,7 +845,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
         // the preview is dragged instead (spec/features/map.md, "Adding a place on the map").
         onAddAt={busy || addingPlace || editing || finding || choosing ? undefined : (at) => { setAddingPlace({ at }); }}
         notes={<>
-          {deleted !== undefined && <p className="found-note" role="status">{deletedNote(deleted.logs)}</p>}
+          {deleted !== undefined && <p className="found-note" role="status">{deletedNote(deleted.logs, language)}</p>}
           {lookup.foundNote !== undefined && (
             <p className="found-note" role="status">{words.lookup.foundNote(lookup.foundNote)}</p>
           )}

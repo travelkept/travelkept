@@ -2,6 +2,7 @@ import { useEffect, useState, type RefObject } from "react";
 import { lassoRun, type LogId, type PlaceId } from "../domain";
 import { dayColor } from "./format";
 import { cardInMiddle } from "./GroupHeading";
+import { useLanguage, useWords } from "./language-context";
 import type { LassoOnMap } from "./LassoLayer";
 import type { Card } from "./log-parts";
 import type { Spot } from "./map-drawing";
@@ -65,6 +66,8 @@ export function useLasso({ choice, chosen, cards, timeline, isList, onStart, onC
   // While drawing: a phone's day, taken as drawing starts, and the day the last loop found nothing of.
   const [on, setOn] = useState<{ day: number | undefined; nothing?: number }>();
   const [refused, setRefused] = useState<Refused>();
+  const language = useLanguage();
+  const words = useWords();
   const choosing = chosen !== undefined;
   const drawing = choosing && on !== undefined;
   const stop = () => { setOn(undefined); };
@@ -127,9 +130,9 @@ export function useLasso({ choice, chosen, cards, timeline, isList, onStart, onC
       setRefused(undefined);
       choice?.clear();
     },
-    line: refused ? refusalWords[refused] : drawn && chosen ? loopWords(chosen.length, chosen.filter((id) => drawn.between.has(id)).length) : undefined,
+    line: refused ? refusalWords(refused, language) : drawn && chosen ? loopWords(chosen.length, chosen.filter((id) => drawn.between.has(id)).length, language) : undefined,
     /** The loop's line says to choose more, so Merge's own line saying so is not shown. */
     saysChooseMore: !refused && drawn !== undefined && chosen?.length === 1,
-    hint: on?.nothing === undefined ? "Draw around the places to group" : `No places of Day ${String(on.nothing)} inside`,
+    hint: on?.nothing === undefined ? words.choosing.drawHint : words.choosing.nothingInside(on.nothing),
   };
 }

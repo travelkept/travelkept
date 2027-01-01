@@ -2,11 +2,11 @@ import { useId, useLayoutEffect, useRef, useState } from "react";
 import { photoOf, placeChoices, timeline, type PhotoId, type PlaceChoice, type PoiCandidate, type TripContents } from "../domain";
 import type { ReadPhoto } from "../providers";
 import { addedLine } from "./added-lines";
-import { useLanguage } from "./language-context";
 import { draftPlace, draftPlaceholder, followingPhotos, photosKept, photosLeft, searchedChoice, searchedNewPlace, timeIsSet, withAdded, withCandidate, withPlace, withRenameApplied, withRenameOpen, withRemoval, withTimeInputs, type AddedPhoto, type Draft, type RejectedFile } from "./edit-draft";
 import { errorReport, type ErrorReport } from "./ErrorNotice";
 import { removeNote } from "./delete-words";
 import { formatTime } from "./format";
+import { useLanguage, useWords } from "./language-context";
 import type { Card } from "./log-parts";
 import { NearbyPlaces } from "./NearbyPlaces";
 import { ChoosePlace, MovePhotos, type MoveTarget, type PlaceSearching } from "./PlaceDialogs";
@@ -55,8 +55,9 @@ export function LogEditForm({ card, contents, draft, update, picking, asking, sa
   onEscape: () => void;
   onCancel: () => void;
 }) {
-  const log = card.entry.log;
+  const words = useWords();
   const language = useLanguage();
+  const log = card.entry.log;
   const [dialog, setDialog] = useState<Dialogs>();
   const [selected, setSelected] = useState<ReadonlySet<PhotoId>>(new Set());
   const [titleId, dateId, timeId, descriptionId] = [useId(), useId(), useId(), useId()];
@@ -74,7 +75,6 @@ export function LogEditForm({ card, contents, draft, update, picking, asking, sa
     setSelected(new Set());
     setDialog(undefined);
   };
-  const logsWords = (n: number) => `${String(n)} ${n === 1 ? "log" : "logs"}`;
 
   // Escape closes the form's own dialog first, which closes itself, then Rename's open input,
   // dropping what was typed; with none open it cancels.
@@ -130,34 +130,34 @@ export function LogEditForm({ card, contents, draft, update, picking, asking, sa
     if (on && selected.has(id)) toggle(id);
   };
   const adding = draft.added.filter((a) => a.fate.kind === "new" || a.fate.kind === "moves").length;
-  const removing = removeNote(draft.removed.length, kept.length, adding);
+  const removing = removeNote(draft.removed.length, kept.length, adding, language);
 
   return (
     <div className="edit-form">
       <div className="field">
-        <label className="field-label" htmlFor={titleId}>Title</label>
-        <input id={titleId} type="text" className="title-input" value={draft.title} placeholder={draftPlaceholder(draft, log, contents)} onChange={(e) => { const title = e.target.value; update((d) => ({ ...d, title })); }} />
-        <p className="field-note">Shown instead of the place's name. Leave empty to use it.</p>
+        <label className="field-label" htmlFor={titleId}>{words.edit.title}</label>
+        <input id={titleId} type="text" className="title-input" value={draft.title} placeholder={draftPlaceholder(draft, log, contents, language)} onChange={(e) => { const title = e.target.value; update((d) => ({ ...d, title })); }} />
+        <p className="field-note">{words.edit.titleNote}</p>
       </div>
 
       <div className="field">
         <div className="when-inputs">
           <div>
-            <label className="field-label" htmlFor={dateId}>Date</label>
+            <label className="field-label" htmlFor={dateId}>{words.form.date}</label>
             <input id={dateId} type="date" value={draft.date} onChange={(e) => { const date = e.target.value; update((d) => withTimeInputs(d, log, date, d.time)); }} />
           </div>
           <div>
-            <label className="field-label" htmlFor={timeId}>Time</label>
+            <label className="field-label" htmlFor={timeId}>{words.form.time}</label>
             <input id={timeId} type="time" value={draft.time} onChange={(e) => { const time = e.target.value; update((d) => withTimeInputs(d, log, d.date, time)); }} />
           </div>
         </div>
         {hasPhotos && (
           <p className="field-note">
-            {isSet ? "Set by you. It is kept when later imports add photos." : "Follows the first photo until you set it."}
+            {isSet ? words.edit.timeSet : words.edit.timeFollows}
             {isSet && left.length > 0 && (
               <>
                 {" "}
-                <button type="button" className="link-button" onClick={() => { update((d) => followingPhotos(d, log, left)); }}>Use the first photo's time</button>
+                <button type="button" className="link-button" onClick={() => { update((d) => followingPhotos(d, log, left)); }}>{words.edit.useFirstTime}</button>
               </>
             )}
           </p>
@@ -173,28 +173,28 @@ export function LogEditForm({ card, contents, draft, update, picking, asking, sa
             onText={(boxText) => { update((d) => ({ ...d, boxText })); }}
             onOk={() => { update((d) => ({ ...d, placeName: { name: d.boxText.trim() || undefined }, boxText: "" })); }}
           />
-          <button type="button" className="link-button place-move-quiet" onClick={() => { setDialog("place"); }}>Move to another place</button>
+          <button type="button" className="link-button place-move-quiet" onClick={() => { setDialog("place"); }}>{words.edit.moveToAnother}</button>
         </div>
       ) : (
         <div className="field" role="group" aria-labelledby={placeLabelId}>
-          <span className="field-label" id={placeLabelId}>Place</span>
+          <span className="field-label" id={placeLabelId}>{words.edit.place}</span>
           <div className="place-line">
             <span className="place-text">
-              <span className="place-name">{place.name ?? place.toFind?.name ?? "No place"}</span>
-              {place.toFind && <span className="no-point">No point on the map</span>}
+              <span className="place-name">{place.name ?? place.toFind?.name ?? words.edit.noPlace}</span>
+              {place.toFind && <span className="no-point">{words.card.noPoint}</span>}
             </span>
             {place.name !== undefined && (
-              <button type="button" className="secondary place-action" onClick={() => { update((d) => withRenameOpen(d, place.own ?? "")); }}>Rename</button>
+              <button type="button" className="secondary place-action" onClick={() => { update((d) => withRenameOpen(d, place.own ?? "")); }}>{words.form.rename}</button>
             )}
-            <button type="button" className="secondary place-action" onClick={() => { setDialog("place"); }}>Move</button>
+            <button type="button" className="secondary place-action" onClick={() => { setDialog("place"); }}>{words.edit.move}</button>
           </div>
           {draft.renaming !== undefined && (
             <div className="place-rename">
               <div className="place-name-row">
-                <input type="text" aria-label="Name" autoFocus value={draft.renaming} placeholder="Unnamed, shown by its coordinates" onChange={(e) => { const renaming = e.target.value; update((d) => ({ ...d, renaming })); }} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); update(withRenameApplied); } }} />
-                <button type="button" className="primary" onClick={() => { update(withRenameApplied); }}>OK</button>
+                <input type="text" aria-label={words.form.name} autoFocus value={draft.renaming} placeholder={words.form.unnamed} onChange={(e) => { const renaming = e.target.value; update((d) => ({ ...d, renaming })); }} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); update(withRenameApplied); } }} />
+                <button type="button" className="primary" onClick={() => { update(withRenameApplied); }}>{words.form.ok}</button>
               </div>
-              <p className="field-note">{`Renames it in every log there (${logsWords(place.logs)})`}</p>
+              <p className="field-note">{words.edit.renamesThere(place.logs)}</p>
               {place.point && (
                 // A new one for another point, or once Save starts: what was found, or is on its way, is dropped.
                 <NearbyPlaces
@@ -210,14 +210,14 @@ export function LogEditForm({ card, contents, draft, update, picking, asking, sa
       )}
 
       <div className="field">
-        <label className="field-label" htmlFor={descriptionId}>Description</label>
+        <label className="field-label" htmlFor={descriptionId}>{words.edit.description}</label>
         <textarea id={descriptionId} rows={3} value={draft.description} onChange={(e) => { const description = e.target.value; update((d) => ({ ...d, description })); }} />
       </div>
 
       <div className="field">
         <div className="field-head">
-          <span className="field-label">Photos</span>
-          <button type="button" className="secondary add-photo" onClick={() => { picker.current?.click(); }}>Add photo</button>
+          <span className="field-label">{words.edit.photos}</span>
+          <button type="button" className="secondary add-photo" onClick={() => { picker.current?.click(); }}>{words.edit.addPhoto}</button>
           <input
             ref={picker}
             type="file"
@@ -237,13 +237,13 @@ export function LogEditForm({ card, contents, draft, update, picking, asking, sa
             {card.photos.map((p, i) => {
               if (!kept.includes(p)) return null;
               const on = selected.has(p.id);
-              const time = formatTime("en", p);
+              const time = formatTime(language, p);
               if (draft.removed.includes(p.id)) {
                 return (
                   <div key={p.id} className="pick-photo">
                     <div className="pick-photo-box">
                       <img className="pick-thumb marked" src={p.url} alt="" />
-                      <button type="button" className="undo-remove" aria-label={`Undo removing photo ${String(i + 1)}`} onClick={() => { mark(p.id, false); }}>Undo</button>
+                      <button type="button" className="undo-remove" aria-label={words.edit.undoRemoving(i + 1)} onClick={() => { mark(p.id, false); }}>{words.edit.undo}</button>
                     </div>
                     <span className="pick-time">{time}</span>
                   </div>
@@ -257,13 +257,13 @@ export function LogEditForm({ card, contents, draft, update, picking, asking, sa
                       className={on ? "pick-thumb on" : "pick-thumb"}
                       style={{ backgroundImage: p.url ? `url("${p.url}")` : undefined }}
                       aria-pressed={on}
-                      aria-label={`Select photo ${String(i + 1)}, ${time}${p.estimated !== undefined ? ", estimated" : ""}`}
+                      aria-label={(p.estimated !== undefined ? words.edit.selectEstimatedPhoto : words.edit.selectPhoto)(i + 1, time)}
                       onClick={() => { toggle(p.id); }}
                     >
                       {on && <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>}
                     </button>
                     {/* After a move, the last photo left stays: a log keeps at least one photo. */}
-                    <button type="button" className="remove-photo" aria-label={`Remove photo ${String(i + 1)}`} disabled={draft.moves.length > 0 && left.length === 1} onClick={() => { mark(p.id, true); }}>×</button>
+                    <button type="button" className="remove-photo" aria-label={words.edit.removePhoto(i + 1)} disabled={draft.moves.length > 0 && left.length === 1} onClick={() => { mark(p.id, true); }}>×</button>
                   </div>
                   <span className="pick-time">{time}</span>
                 </div>
@@ -271,10 +271,10 @@ export function LogEditForm({ card, contents, draft, update, picking, asking, sa
             })}
             {newPhotos.map(({ a, time }) => (
               <div key={a.reading.contentHash} className="pick-photo">
-                <div className="pick-thumb new-photo" role="img" aria-label={`New photo, ${formatTime("en", { time })}`} style={{ backgroundImage: `url("${a.url}")` }}>
-                  <span className="new-mark">new</span>
+                <div className="pick-thumb new-photo" role="img" aria-label={words.edit.newPhoto(formatTime(language, { time }))} style={{ backgroundImage: `url("${a.url}")` }}>
+                  <span className="new-mark">{words.edit.newMark}</span>
                 </div>
-                <span className="pick-time">{formatTime("en", { time })}</span>
+                <span className="pick-time">{formatTime(language, { time })}</span>
               </div>
             ))}
           </div>
@@ -286,37 +286,37 @@ export function LogEditForm({ card, contents, draft, update, picking, asking, sa
               <li key={a.reading.contentHash} className="field-note">{addedLine(a, where, contents, days, log.id, language)}</li>
             ))}
             {draft.rejected.map((r) => (
-              <li key={r.name} className="field-note">{`${r.name} can't be added: ${r.why}.`}</li>
+              <li key={r.name} className="field-note">{words.edit.cannotAdd(r.name, r.why.kind === "not-a-photo" ? words.edit.notAPhoto : words.edit.unsupported(r.why.format))}</li>
             ))}
           </ul>
         )}
         {hasPhotos && (
           <>
           {selected.size > 0 && (
-            <button type="button" className="secondary move-button" disabled={allSelected} onClick={() => { setDialog("move"); }}>{`Move ${String(selected.size)} to…`}</button>
+            <button type="button" className="secondary move-button" disabled={allSelected} onClick={() => { setDialog("move"); }}>{words.edit.moveCount(selected.size)}</button>
           )}
-          {allSelected && <p className="field-note">A log keeps at least one photo.</p>}
+          {allSelected && <p className="field-note">{words.edit.keepsAPhoto}</p>}
           </>
         )}
       </div>
 
       {merge && (
         <div className="field">
-          <button type="button" className="secondary merge-with" disabled={merge.changed || merge.waiting} onClick={merge.onMerge}>Merge with…</button>
-          {merge.changed && <p className="field-note">Save or cancel your changes first</p>}
+          <button type="button" className="secondary merge-with" disabled={merge.changed || merge.waiting} onClick={merge.onMerge}>{words.edit.mergeWith}</button>
+          {merge.changed && <p className="field-note">{words.edit.saveFirst}</p>}
         </div>
       )}
 
       {remove && (
         <div className="field">
-          <button type="button" className="link-button delete-log" disabled={remove.waiting || draft.reading > 0 || saving} onClick={remove.onDelete}>Delete log</button>
+          <button type="button" className="link-button delete-log" disabled={remove.waiting || draft.reading > 0 || saving} onClick={remove.onDelete}>{words.edit.deleteLog}</button>
         </div>
       )}
 
       {actions && (
         <div className="summary-actions form-actions">
-          <button type="button" className="secondary" disabled={actions.saving} onClick={onCancel}>Cancel</button>
-          <button type="button" className="primary" disabled={!actions.canSave} onClick={actions.onSave}>Save</button>
+          <button type="button" className="secondary" disabled={actions.saving} onClick={onCancel}>{words.form.cancel}</button>
+          <button type="button" className="primary" disabled={!actions.canSave} onClick={actions.onSave}>{words.form.save}</button>
         </div>
       )}
 
@@ -397,9 +397,9 @@ async function readOne(file: File, reader: { read: (file: File) => Promise<ReadP
   }
   switch (read.kind) {
     case "not-a-photo":
-      return { kind: "rejected", file: { name: file.name, why: "not a photo" } };
+      return { kind: "rejected", file: { name: file.name, why: { kind: "not-a-photo" } } };
     case "unsupported":
-      return { kind: "rejected", file: { name: file.name, why: `${read.format}, a format not supported yet` } };
+      return { kind: "rejected", file: { name: file.name, why: { kind: "unsupported", format: read.format } } };
     case "read":
       return { kind: "photo", photo: { name: file.name, reading: read.reading, pixels: read.pixels, url: reader.makeUrl(read.pixels) } };
   }

@@ -12,4 +12,4 @@ export const wordsFor = (language: Language): Words => catalogues[language];
 export const languageNames: Record<Language, string> = { en: "English", "zh-Hant": "繁體中文" };
 
 /** Other companies' names, the same in every language, which entries take as values. */
-export const brands = { android: "Android", dock: "Dock", google: "Google" };
+export const brands = { android: "Android", dock: "Dock", google: "Google", claude: "Claude", chatGpt: "ChatGPT", gemini: "Gemini", anthropic: "Anthropic", openAi: "OpenAI" };

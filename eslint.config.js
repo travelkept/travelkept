@@ -99,27 +99,16 @@ const englishSyntax = [
 // written, until the list is empty; nothing new joins it.
 const TO_MOVE = [
   "src/ui/Account.tsx",
-  "src/ui/AddPlace.tsx",
   "src/ui/App.tsx",
   "src/ui/CameraClock.tsx",
   "src/ui/ErrorNotice.tsx",
-  "src/ui/FindPoints.tsx",
   "src/ui/KeptHistory.tsx",
-  "src/ui/LassoLayer.tsx",
-  "src/ui/LogEditForm.tsx",
-  "src/ui/MapMenu.tsx",
-  "src/ui/MergeLogs.tsx",
-  "src/ui/NearbyPlaces.tsx",
-  "src/ui/PlaceDialogs.tsx",
-  "src/ui/PlaceSearchField.tsx",
   "src/ui/RecentlyDeleted.tsx",
   "src/ui/ShareImage.tsx",
   "src/ui/TripDialogs.tsx",
-  "src/ui/TripMap.tsx",
   "src/ui/TripPage.tsx",
   "src/ui/TripScreen.tsx",
   "src/ui/UpdateNotice.tsx",
-  "src/ui/map-parts.tsx",
 ];
 
 export default tseslint.config(

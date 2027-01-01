@@ -2,7 +2,7 @@ import { useId, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { LogId, Place, PlaceId, TripContents } from "../domain";
 import { PlaceSearchField, type FieldChoice, type FieldText, type PlaceServices, type SearchControls } from "./PlaceSearchField";
-import { plural } from "./format";
+import { useLanguage, useWords } from "./language-context";
 import { placeName } from "./log-parts";
 import { Dialog } from "./TripDialogs";
 
@@ -11,13 +11,15 @@ import { Dialog } from "./TripDialogs";
 // dialog on a desktop. They are placed on the page itself, not inside the sheet or card that opens
 // them, so each is a dialog of its own.
 
-const Over = ({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) =>
-  createPortal(
-    <Dialog title={title} onClose={onClose} actions={<button type="button" className="secondary" onClick={onClose}>Cancel</button>}>
+function Over({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  const words = useWords();
+  return createPortal(
+    <Dialog title={title} onClose={onClose} actions={<button type="button" className="secondary" onClick={onClose}>{words.form.cancel}</button>}>
       {children}
     </Dialog>,
     document.body,
   );
+}
 
 /** What "Choose a place" needs to search: the trip, the services, and the log it moves. */
 export interface PlaceSearching {
@@ -44,9 +46,11 @@ export function ChoosePlace({ choices, current, search, onChoose, onPick, onClos
   onPick: (() => void) | undefined;
   onClose: () => void;
 }) {
+  const words = useWords();
+  const language = useLanguage();
   const [input, setInput] = useState<FieldText>({ text: "", pasted: false });
   return (
-    <Over title="Choose a place" onClose={onClose}>
+    <Over title={words.placeDialogs.choose} onClose={onClose}>
       {search && (
         <div className="choose-search">
           <PlaceSearchField
@@ -61,13 +65,13 @@ export function ChoosePlace({ choices, current, search, onChoose, onPick, onClos
         </div>
       )}
       <div className="choices">
-        {onPick && <button type="button" className="choice dashed" onClick={onPick}>Pick a point on the map</button>}
+        {onPick && <button type="button" className="choice dashed" onClick={onPick}>{words.placeDialogs.pickPoint}</button>}
         {choices.map(({ place, logs }) => {
           const isCurrent = place.id === current;
           return (
             <button key={place.id} type="button" className="choice" aria-current={isCurrent ? "true" : undefined} onClick={() => { onChoose(place.id); }}>
-              <span className="choice-title">{placeName(place)}</span>{" "}
-              <span className="choice-meta">{`${String(logs)} ${plural(logs, "log", "logs")}${isCurrent ? " · current" : ""}`}</span>
+              <span className="choice-title">{placeName(place, language)}</span>{" "}
+              <span className="choice-meta">{(isCurrent ? words.placeDialogs.currentLogsHere : words.placeDialogs.logsHere)(logs)}</span>
             </button>
           );
         })}
@@ -96,17 +100,18 @@ export function MovePhotos({ count, newAt, targets, onChoose, onAnother, onClose
   onAnother: () => void;
   onClose: () => void;
 }) {
+  const words = useWords();
   return (
-    <Over title={`Move ${String(count)} ${plural(count, "photo", "photos")} to`} onClose={onClose}>
+    <Over title={words.placeDialogs.movePhotosTo(count)} onClose={onClose}>
       <div className="choices">
         <button type="button" className="choice dashed" onClick={() => { onChoose({ kind: "new" }); }}>
-          {newAt === undefined ? "A new log with no place" : `A new log at ${newAt}`}
+          {newAt === undefined ? words.placeDialogs.newLogNoPlace : words.placeDialogs.newLogAt(newAt)}
         </button>
-        <button type="button" className="choice dashed" onClick={onAnother}>A new log at another place…</button>
+        <button type="button" className="choice dashed" onClick={onAnother}>{words.placeDialogs.newLogElsewhere}</button>
         {targets.map((t) => (
           <button key={t.id} type="button" className="choice" onClick={() => { onChoose({ kind: "log", id: t.id }); }}>
             <span className="choice-title">{t.title}</span>{" "}
-            <span className="choice-meta">{`${t.date} · ${t.times}${t.photos > 0 ? ` · ${String(t.photos)} ${plural(t.photos, "photo", "photos")}` : ""}`}</span>
+            <span className="choice-meta">{`${t.date} · ${t.times}${t.photos > 0 ? ` · ${words.counts.photos(t.photos)}` : ""}`}</span>
           </button>
         ))}
       </div>
@@ -125,32 +130,33 @@ export function RenamePlace({ name, logs, onRename, onClose }: {
   onRename: (name: string | undefined) => void;
   onClose: () => void;
 }) {
+  const words = useWords();
   const [text, setText] = useState(name);
   const fieldId = useId();
   const rename = () => { onRename(text.trim() || undefined); };
   return createPortal(
     <Dialog
-      title="Rename place"
+      title={words.placeDialogs.renameTitle}
       onClose={onClose}
       actions={
         <>
-          <button type="button" className="secondary" onClick={onClose}>Cancel</button>
-          <button type="button" className="primary" onClick={rename}>Rename</button>
+          <button type="button" className="secondary" onClick={onClose}>{words.form.cancel}</button>
+          <button type="button" className="primary" onClick={rename}>{words.form.rename}</button>
         </>
       }
     >
       <div className="add-place-row">
-        <label htmlFor={fieldId}>Name</label>
+        <label htmlFor={fieldId}>{words.form.name}</label>
         <input
           id={fieldId}
           value={text}
           autoFocus
-          placeholder="Unnamed, shown by its coordinates"
+          placeholder={words.form.unnamed}
           onChange={(e) => { setText(e.target.value); }}
           onKeyDown={(e) => { if (e.key === "Enter") rename(); }}
         />
       </div>
-      <p className="summary-aside">{`Renames it in ${String(logs)} ${plural(logs, "log", "logs")}.`}</p>
+      <p className="summary-aside">{words.placeDialogs.renamesIn(logs)}</p>
     </Dialog>,
     document.body,
   );

@@ -3,6 +3,7 @@ import { nearestCandidates, type PoiCandidate } from "../domain";
 import { isOnline } from "../platform";
 import { CandidateChips } from "./CandidateChips";
 import { ErrorDetails, errorReport, type ErrorReport } from "./ErrorNotice";
+import { useWords } from "./language-context";
 import { OpenInMaps } from "./OpenInMaps";
 import { whyStopped } from "./run-import";
 import { lookupTrouble } from "./summary-lines";
@@ -53,12 +54,13 @@ export function useNearbyLookup(nearby: Nearby) {
 
 /** The lines while the ask waits, offline, busy or failed, and when `saysNone` that nothing was found. */
 export function NearbyStatus({ lookup, saysNone }: { lookup: Lookup; saysNone: boolean }) {
+  const words = useWords();
   return (
     <>
       <div role="status">
-        {lookup.kind === "looking" && <p className="field-note rename-looking"><span className="lookup-spinner" aria-hidden="true" />Looking up nearby places</p>}
-        {saysNone && lookup.kind === "found" && lookup.candidates.length === 0 && <p className="field-note">No nearby place found</p>}
-        {lookup.kind === "offline" && <p className="field-note">No network, so nearby places can't be looked up.</p>}
+        {lookup.kind === "looking" && <p className="field-note rename-looking"><span className="lookup-spinner" aria-hidden="true" />{words.nearby.looking}</p>}
+        {saysNone && lookup.kind === "found" && lookup.candidates.length === 0 && <p className="field-note">{words.nearby.none}</p>}
+        {lookup.kind === "offline" && <p className="field-note">{words.nearby.offline}</p>}
         {lookup.kind === "trouble" && <p className="field-note">{lookup.line}</p>}
       </div>
       {lookup.kind === "trouble" && lookup.report && <ErrorDetails report={lookup.report} />}
@@ -76,13 +78,14 @@ export function NearbyPlaces({ point, nearby, onChoose }: {
   nearby: Nearby;
   onChoose: (candidate: PoiCandidate) => void;
 }) {
+  const words = useWords();
   const { lookup, look } = useNearbyLookup(nearby);
   const found = lookup.kind === "found" ? nearestCandidates(lookup.candidates) : [];
 
   return (
     <div className="rename-helpers">
       <div className="todo-actions rename-helper-buttons">
-        <button type="button" className="secondary" disabled={lookup.kind === "looking"} onClick={() => { void look(point); }}>Nearby places</button>
+        <button type="button" className="secondary" disabled={lookup.kind === "looking"} onClick={() => { void look(point); }}>{words.nearby.button}</button>
         <OpenInMaps point={point} className="secondary" />
       </div>
       <NearbyStatus lookup={lookup} saysNone />

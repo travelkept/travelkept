@@ -1,7 +1,9 @@
 import { addedPhotoFate, logsAtPlace, placeAtPoint, placeForCandidate, type AddedFate, type Log, type LogEdit, type PhotoId, type PhotoReading, type Place, type PlaceToFind, type PlaceCandidate, type PlaceChoice, type PoiCandidate, type PlaceId, type TripContents } from "../domain";
+import type { Language } from "./language";
 import type { Picked } from "./map-parts";
 import type { ShownPhoto } from "./shown-photos";
 import { inputsAt, instantOf } from "./wall-clock-inputs";
+import { wordsFor } from "./words";
 
 /**
  * What the edit form holds until Save (spec/features/timeline.md, "Editing a log"). It lives with
@@ -50,10 +52,10 @@ export interface AddedPhoto {
   fate: ShownFate;
 }
 
-/** A file chosen that did not become a photo: the words after "can't be added:" say why. */
+/** A file chosen that did not become a photo, and why, worded when shown so it follows the language. */
 export interface RejectedFile {
   name: string;
-  why: string;
+  why: { kind: "not-a-photo" } | { kind: "unsupported"; format: string };
 }
 
 export function startDraft(log: Log): Draft {
@@ -242,7 +244,7 @@ export function searchedNewPlace(contents: TripContents, candidate: PlaceCandida
 }
 
 /** The title the log would have without one, at the place the draft leaves it at (the Title field's placeholder). */
-export function draftPlaceholder(draft: Draft, log: Log, contents: TripContents): string {
+export function draftPlaceholder(draft: Draft, log: Log, contents: TripContents, language: Language): string {
   const place = draftPlace(draft, log, contents);
-  return place.name ?? place.toFind?.name ?? "Note";
+  return place.name ?? place.toFind?.name ?? wordsFor(language).card.note;
 }
