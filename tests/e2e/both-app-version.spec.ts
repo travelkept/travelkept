@@ -1,9 +1,11 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { inChinese } from "./language-helpers";
+import { four, rows, seed } from "./trip-list-shared";
 
 // spec/platform.md, "Versions": the app's version has one source, package.json, and the trip
-// list's menu shows it at its foot as "TravelKept 0.1.0", the same in every language.
+// list's menu shows it at its foot as "TravelKept 0.1.0", the same in every language. The first
+// screen, before any trip, has the same menu.
 
 const { version } = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as { version: string };
 
@@ -14,6 +16,22 @@ async function openMenu(page: Page, address: string, button: string): Promise<vo
 }
 
 test("the trip list's menu shows the app's version at its foot", async ({ page }) => {
+  await seed(page, four);
+  await openMenu(page, "/", "Menu");
+  await expect(rows(page)).toHaveCount(4);
+  await expect(page.locator(".app-menu").getByText(`TravelKept ${version}`, { exact: true })).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("list-menu-version.png"), animations: "disabled" });
+});
+
+test("in Chinese the trip list's menu shows the same version line", async ({ page }) => {
+  await seed(page, four);
+  await openMenu(page, inChinese("/"), "選單");
+  await expect(rows(page)).toHaveCount(4);
+  await expect(page.locator(".app-menu").getByText(`TravelKept ${version}`, { exact: true })).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("list-menu-version-zh.png"), animations: "disabled" });
+});
+
+test("before any trip, the first screen's menu shows the version too", async ({ page }) => {
   expect(version).toMatch(/^\d+\.\d+\.\d+$/);
   await openMenu(page, "/", "Menu");
   const foot = page.locator(".app-menu").getByText(`TravelKept ${version}`, { exact: true });
@@ -23,7 +41,7 @@ test("the trip list's menu shows the app's version at its foot", async ({ page }
   await page.screenshot({ path: test.info().outputPath("app-menu-version.png"), animations: "disabled" });
 });
 
-test("in Chinese the menu shows the same version line", async ({ page }) => {
+test("before any trip, in Chinese, the menu shows the same version line", async ({ page }) => {
   await openMenu(page, inChinese("/"), "選單");
   await expect(page.locator(".app-menu").getByText(`TravelKept ${version}`, { exact: true })).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("app-menu-version-zh.png"), animations: "disabled" });
