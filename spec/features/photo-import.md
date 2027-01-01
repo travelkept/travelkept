@@ -136,12 +136,20 @@ point with an address is the fallback, not the goal.
     above put at an existing place (its first photo placed from its own coordinates, the point a
     new place would have taken), and the existing place's point when its nearest point of interest
     is not already known. It is known from the place's provider identifier, when it has one (the
-    place was named after a point of interest or a search result), or from the candidates an
-    unnamed place keeps; a place this import made is asked about anyway, for its name.
+    place was named after a point of interest or a search result, whose identifiers name the same
+    map data, `osm:` and the object), or from the candidates an unnamed place keeps; an unnamed place
+    that was looked up and found none has no clear one, and is not asked about. A place this import
+    made is asked about anyway, for its name. An existing place asked about only for this check
+    takes nothing from the answer: it is not named, gets no candidates and keeps what it owed, so
+    "Only places the import made are named" holds.
   - The split is applied with the names, in the import's second change: the visit's photos leave
     the existing place, and the log they joined there ("One log per visit"), for a log at the new
-    place, whose time is its earliest photo's. The visit's own log moves with them when it holds
-    nothing else. Two visits whose clear point of interest is the same one share one new place.
+    place, whose time is its earliest photo's. They were added by this same import, so this takes
+    back only what it added, even from a log the user dealt with ("Later imports fill in, never
+    undo"). The visit's own log moves with them when it holds nothing else. Photos that went from
+    one log go to one log; two visits whose clear point of interest is the same one share one new
+    place. Only the visit's photos move: a photo placed by estimate between them and another visit
+    stays where it was, with its mark.
   - The new place is inferred, at the visit's point, and named after its point of interest, with
     its provider identifier: the one place the app names on its own ("The app names no place on
     its own", below). It keeps no candidates and is not on "Name places". It is on "Places to
@@ -174,7 +182,8 @@ point with an address is the fallback, not the goal.
     name looked up, by an import or later ("Looking up names", "Look up again"), is only a
     candidate on "Name places", for the user to choose. Places the app named before keep their
     names. The one exception is a place kept apart from a place a short walk away ("Places a short
-    walk apart", above), named after the point of interest that told them apart.
+    walk apart", above), named after the point of interest that told them apart; the summary counts
+    it as a place to check, not among the places named.
     - The rule kept for once the app names places on its own again: when exactly one candidate is within 30 m,
       it is clearly the likely one and the place takes its name (a first rule,
       [open-questions.md](../open-questions.md), "When one nearby candidate is clearly the likely
@@ -775,9 +784,10 @@ offered everywhere.
   from a place a short walk away ("Placing photos", "Places a short walk apart"), while both places
   are in the trip and the place kept apart has a log with photos. The heading counts its rows
   ("Places to check · 1"). A row names the two places and how far apart their points are, the
-  earlier place first ("% Arabica Kyoto Arashiyama and 嵐山駅 · 67 m apart"), then, side by side,
-  each place's photos (its first three), the time of its first log and its name. Rows run in the
-  order of the later place's first log. The photos of the logs at the place kept apart count in
+  earlier place first, the one whose first log is earlier ("% Arabica Kyoto Arashiyama and 嵐山駅 ·
+  67 m apart"), then, side by side in that order, each place's photos (its first three), the time of
+  its first log and its name (or its coordinates, for an unnamed one). Rows run in the order of the
+  place kept apart's first log. The photos of the logs at the place kept apart count in
   the to-do count, and those logs' cards carry the "to do" mark, as any log on the list does; the
   map and the pin card show nothing else for it ([map.md](map.md), "Overview").
   - **Keep apart**, the primary button, filled, takes the row off the list, saved at once: the two
@@ -786,15 +796,23 @@ offered everywhere.
   - **Same place** opens a dialog, "Same place?", asking "Keep which name?" with a choice for each
     place's name (or its coordinates, for an unnamed one), the earlier place chosen, as merging logs
     asks "Keep which place?" ([timeline.md](timeline.md), "Merging logs"), with Cancel and "Same
-    place". Confirming saves at once: every log at the other place moves to the place whose name
-    was kept, which keeps its point, and the other place is removed. Logs at the kept place then
-    join as visits at one place do ("One log per visit"): two on the same day with nothing
-    elsewhere between, neither written by hand nor with a time the user set, become one log, the
-    earlier one keeping its title, description and cover, and taking the later one's photos, so the
-    café and the station become one log again, "10:20 – 16:57".
+    place". Cancel, Escape and back close it with nothing changed. Confirming saves at once: every
+    log at the other place moves to the place whose name was kept, which keeps its point, as moving
+    a log to another place does ([timeline.md](timeline.md), "Editing a log"), and the other place
+    is removed. Then each moved log joins a log at the kept place as a visit would ("One log per
+    visit"): the nearest in time on the same day, or within its gap across midnight, with nothing
+    elsewhere between, neither written by hand nor with a time the user set. The user chose this, so
+    it is a merge the user confirmed ([concepts.md](../concepts.md), "Invariants"): the joined log
+    is as "The merged log" describes ([timeline.md](timeline.md), "Merging logs"), the earlier log
+    kept with its title, the descriptions joined, the time its earliest photo's. So the café and the
+    station become one log again, "10:20 – 16:57". Logs that were at the kept place before are not
+    joined with each other.
   - Leaving a row alone changes nothing: the places stay apart, and the row stays. Whether a row was
-    dealt with is part of the trip, so it syncs ([sync.md](sync.md), "Conflicts"): Keep apart and
-    Same place are edits of the place kept apart, as a rename is.
+    dealt with is part of the trip, so it syncs ([sync.md](sync.md), "Conflicts"): Keep apart is an
+    edit of the place kept apart, as a rename is; Same place edits the logs it moves and joins and
+    removes the other place. When one device keeps apart and another says same place, the place
+    they disagree on may come back with no logs, and stays hidden as any place without logs does
+    ([map.md](map.md), "Editing a place"); a row whose place has no log with photos is not shown.
 - **Places to find.** The group's heading counts its rows ("Places to find · 6"); its logs count in
   the to-do count like any other. It offers "Find points with an assistant" ([map.md](map.md),
   "Finding points with an assistant"); each row offers "Give it a place" for all its logs, and a
