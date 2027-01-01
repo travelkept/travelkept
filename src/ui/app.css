@@ -42,11 +42,11 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 
 .map { position: absolute; inset: 0 0 auto; height: 100%; color: var(--route); transition: height 0.25s;
   /* Space the map keeps clear when fitting and centring places: what spans the map, the trip's bar
-     (which ends 56px down) above and the row of cards (its top 16px above its measured height)
-     below, each with room for a whole marker, its visit count and a small gap: 32px above the
-     marker's centre, 26px below it. The buttons in the map's corners are not kept clear here: a fit
+     (which ends 56px down) above and the row of cards (its top 16px above its height, measured
+     while it shows, so a panel in its place moves nothing) below, each with room for a whole
+     marker, its visit count and a small gap: 32px above the marker's centre, 26px below it. The buttons in the map's corners are not kept clear here: a fit
      makes room for one only where a marker would lie under it (map-fit.ts). */
-  --fit-top: 88px; --fit-side: 40px; --fit-bottom: calc(var(--strip-height, 240px) + 42px);
+  --fit-top: 88px; --fit-side: 40px; --fit-bottom: calc(var(--cards-height, 240px) + 42px);
   /* What a pin's card and the map's menu keep inside: clear of the corner buttons too, which are
      drawn over them. */
   --float-top: 176px; --float-bottom: 330px; }
@@ -946,7 +946,7 @@ textarea.find-box[readonly] { font-family: ui-monospace, monospace; background: 
   /* While logs are chosen their bar floats over the map just above the cards: at every size places
      stay clear of it, however many lines it has. It starts 28px above the row's measured height. */
   .trip:has(> .merge-bar) .map:not(.compact) {
-    --fit-bottom: calc(var(--strip-height, 171px) + var(--bar-height, 40px) + 54px);
+    --fit-bottom: calc(var(--cards-height, 171px) + var(--bar-height, 40px) + 54px);
     --float-bottom: calc(var(--strip-height, 171px) + var(--bar-height, 40px) + 119px);
   }
   /* While picking, the picking bar spans the map's top, ending 147px down: a map fitted then, as

@@ -959,6 +959,9 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
       // the cards stays just above them (spec/features/timeline.md, "The current card is lifted").
       const liftRoom = row.classList.contains("strip") ? parseFloat(getComputedStyle(root).getPropertyValue("--lift-room")) || 0 : 0;
       root.style.setProperty("--strip-height", `${String(row.offsetHeight - liftRoom)}px`);
+      // What places keep clear of follows the row of cards alone: a panel in its place, such as an
+      // import's summary, leaves the map where it is (spec/features/photo-import.md, "After import").
+      if (row.classList.contains("strip")) root.style.setProperty("--cards-height", `${String(row.offsetHeight - liftRoom)}px`);
       readSpace();
     };
     measure();

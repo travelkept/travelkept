@@ -138,6 +138,16 @@ export async function zoomOutUntil(page: Page, enough: () => Promise<boolean>): 
   }
 }
 
+/**
+ * Zooms the map out, once it is still, until the place's pin is in view: scrolling the phone's row
+ * centres the map on the card's place at the zoom it has (spec/features/map.md, "Map and timeline
+ * together"), which can leave another place off the map, as a user would then zoom out to find it.
+ */
+export async function zoomOutToSee(page: Page, name: string): Promise<void> {
+  await untilStill(page);
+  await zoomOutUntil(page, () => inView(page, name));
+}
+
 /** Screen distance between two places' pins: it grows as the map zooms in on them. */
 export async function apart(page: Page, a: string, b: string): Promise<number> {
   return distance(await centre(pin(page, a)), await centre(pin(page, b)));
