@@ -639,7 +639,7 @@ never depends on which service drew it.
   "Nearby places" in a log's edit form the same for that one place, and naming a group
   ([timeline.md](timeline.md), "Groups") the same for the middle of its stops' places.
   While "Look up names automatically" is Off ([timeline.md](timeline.md), "Looking up names automatically"; the user's
-  decision, January 2027) the app sends no point for the names of new places or of places on the
+  decision, January 2027) the app sends no point for the names of new places, to keep places apart, or for places on the
   to-do list unless the user asks with "Look up again"; searches, "what is there" at a point
   picked, "Nearby places", a group's name and a shared image's cities send what they did.
   Sharing a trip as an image ([sharing.md](sharing.md), "Cities") looks up the city of each place
