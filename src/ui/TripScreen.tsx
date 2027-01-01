@@ -323,14 +323,13 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
     const byPlace = new Map<PlaceId, MapPin>();
     for (const card of cards) {
       if (!card.place) continue;
-      // A pin's card has no Chinese yet, so its date and time are written as its other words are.
-      const visit = { logId: card.entry.log.id, day: card.day.number, date: markedDate(card, "en"), time: cardTimes(card, "en") };
+      const visit = { logId: card.entry.log.id, day: card.day.number, date: markedDate(card, language), time: cardTimes(card, language) };
       const pin = byPlace.get(card.place.id);
       if (pin) pin.visits.push(visit);
-      else byPlace.set(card.place.id, { place: card.place, name: placeName(card.place), visits: [visit], cover: coverOf(card)?.url, day: card.day.number, date: formatDate("en", card.day.date, card.entry.dateShift) });
+      else byPlace.set(card.place.id, { place: card.place, name: placeName(card.place, language), visits: [visit], cover: coverOf(card)?.url, day: card.day.number, date: formatDate(language, card.day.date, card.entry.dateShift) });
     }
     return [...byPlace.values()];
-  }, [cards]);
+  }, [cards, language]);
   const segments = useMemo(() => routeSegments(days), [days]);
   const shownGroups = useMemo(() => groupsWithStops(trip.groups ?? [], trip.logs), [trip.groups, trip.logs]);
   const sections = useMemo(() => daysWithGroups(days, cards, shownGroups), [days, cards, shownGroups]);
@@ -546,7 +545,7 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
     pick((picked) => {
       stopPicking();
       updateDraft(use(pickedChoice(edit.contents, picked)));
-    }, { text: "Tap the map to pick a point", onCancel: stopPicking });
+    }, { text: words.pick.prompt, onCancel: stopPicking });
   };
   const save = async () => {
     const log = editing && logs.find((l) => l.id === editing.id);
@@ -666,7 +665,7 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
     if (pending) picking?.(pendingPlace ? { kind: "place", id: pendingPlace.id } : pending);
   };
   const pendingWords = pendingPlace
-    ? pendingPlace.name ? `At ${pendingPlace.name}` : `At the place at ${placeName(pendingPlace)}`
+    ? pendingPlace.name ? words.pick.at(pendingPlace.name) : words.pick.atPlaceAt(placeName(pendingPlace, language))
     : pendingAt && coordinatesText(pendingAt.lat, pendingAt.lng);
   const controls: ScreenControls = { arrangement, current: currentId, view: () => mapView.current, setPreview, goTo, show, picking: prompt !== undefined, canPick, pick, startEdit, viewRun };
   const panelNode = typeof panel === "function" ? panel(controls) : panel;
@@ -1025,13 +1024,13 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
       .sort((a, b) => a.apart - b.apart || a.i - b.i)
       .slice(0, 6)
       .sort((a, b) => a.i - b.i)
-      .map(({ c }) => ({ id: c.entry.log.id, title: logTitle(c), date: formatDate("en", localDate(c.entry.log.time)), times: cardTimes(c, "en"), photos: c.photos.length }));
-  }, [cards, editingCard]);
+      .map(({ c }) => ({ id: c.entry.log.id, title: logTitle(c, language), date: formatDate(language, localDate(c.entry.log.time)), times: cardTimes(c, language), photos: c.photos.length }));
+  }, [cards, editingCard, language]);
   // While the form is open the log is called what is typed in it (spec/features/timeline.md, "Editing a log", "Title").
   // A title cleared in the form gives back what the log will be called without one; an untitled log keeps the name it
   // has, so a place changed in the form does not rename the open sheet.
   const typed = editing?.draft.title.trim();
-  const cleared = editing && editingCard?.entry.log.title !== undefined && edit ? draftPlaceholder(editing.draft, editingCard.entry.log, edit.contents) : undefined;
+  const cleared = editing && editingCard?.entry.log.title !== undefined && edit ? draftPlaceholder(editing.draft, editingCard.entry.log, edit.contents, language) : undefined;
   const heading = typed || cleared;
   // The "To do" box: for a log that, as saved, counts for a place on "Name places", while the form
   // has changed neither the log's place nor its name (spec/features/timeline.md, "Editing a log"). A place the
@@ -1461,26 +1460,26 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
   };
   const mergeBar = merge && chosenIds && check && (() => {
     const cardOf = (id: LogId) => cards.find((c) => c.entry.log.id === id);
-    const words = (id: LogId) => {
+    const inTheWay = (id: LogId) => {
       const c = cardOf(id);
       if (!c) return [];
       const lacks = mergeContents?.photos.some((p) => p.logId === id) ? ("point" as const) : ("photos" as const);
-      return [{ title: logTitle(c), time: formatTime("en", { time: c.entry.log.time }), day: c.day.number, ...(check.kind === "cannot" && { lacks }) }];
+      return [{ title: logTitle(c, language), time: formatTime(language, { time: c.entry.log.time }), day: c.day.number, ...(check.kind === "cannot" && { lacks }) }];
     };
-    const way = check.kind === "between" || check.kind === "cannot" ? check.logs.flatMap(words) : [];
+    const way = check.kind === "between" || check.kind === "cannot" ? check.logs.flatMap(inTheWay) : [];
     const days = chosenIds.flatMap((id) => cardOf(id)?.day.number ?? []);
     const from = shownGroups.find((g) => chosenIds.length > 0 && chosenIds.every((id) => g.stops.some((s) => s.id === id)));
     const taken = toGroup && !toGroup.ok && toGroup.why === "in-group" ? toGroup : undefined;
     const takenCard = taken && cardOf(taken.log.id);
     const groupAction = from
-      ? { label: "Remove from group" as const, ready: !merge.working && !mergeSaving, onClick: () => { void removeStops(from); } }
+      ? { label: words.choosing.removeFromGroup, ready: !merge.working && !mergeSaving, onClick: () => { void removeStops(from); } }
       : {
-        label: "Group" as const,
+        label: words.choosing.group,
         ready: toGroup?.ok === true && !merge.working,
-        reason: taken && takenCard ? `${logTitle(takenCard)} at ${formatTime("en", { time: taken.log.time })} is in ${taken.group.name} already` : undefined,
+        reason: taken && takenCard ? words.choosing.inGroup(logTitle(takenCard, language), formatTime(language, { time: taken.log.time }), taken.group.name) : undefined,
         onClick: () => { setGroupRequested(true); },
       };
-    const reason = lasso.saysChooseMore && check.kind === "too-few" ? undefined : mergeReason(check, way, days);
+    const reason = lasso.saysChooseMore && check.kind === "too-few" ? undefined : mergeReason(check, way, days, language);
     return <MergeBar group={groupAction} count={chosenIds.length} line={lasso.line} onClear={chosenIds.length > 0 ? lasso.clear : undefined} reason={reason} ready={check.kind === "ok" && !merge.working} canDelete={chosenIds.length > 0 && !merge.working} onMerge={openConfirm} onDelete={() => { setDeleteAsk(chosenIds); }} onCancel={stopMerging} />;
   })();
 
@@ -1616,14 +1615,14 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
       {prompt && (
         <div ref={pickBar} className="pick-bar">
           <p className="pick-words" aria-live="polite" title={pendingWords}>{pendingWords ?? prompt.text}</p>
-          {pendingWords && <button type="button" className="primary" onClick={usePending}>{pendingPlace ? "Use this place" : "Use this point"}</button>}
-          <button type="button" className="secondary" autoFocus onClick={prompt.onCancel}>Cancel</button>
+          {pendingWords && <button type="button" className="primary" onClick={usePending}>{pendingPlace ? words.pick.usePlace : words.pick.usePoint}</button>}
+          <button type="button" className="secondary" autoFocus onClick={prompt.onCancel}>{words.form.cancel}</button>
         </div>
       )}
       {pickLost && (
         <div className="pick-bar">
-          <p>The map couldn't load, so a point can't be picked on it.</p>
-          <button type="button" className="secondary" onClick={() => { setPickLost(false); }}>OK</button>
+          <p>{words.pick.lost}</p>
+          <button type="button" className="secondary" onClick={() => { setPickLost(false); }}>{words.form.ok}</button>
         </div>
       )}
 
@@ -1698,7 +1697,7 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
       )}
       {deleteAsk !== undefined && merge && (
         <DeleteConfirm
-          question={deleteQuestion(deleteAsk.length, merge.contents.photos.filter((p) => deleteAsk.includes(p.logId)).length)}
+          question={deleteQuestion(deleteAsk.length, merge.contents.photos.filter((p) => deleteAsk.includes(p.logId)).length, language)}
           photos={merge.contents.photos.some((p) => deleteAsk.includes(p.logId))}
           saving={mergeSaving}
           working={merge.working}
@@ -1710,17 +1709,17 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
         const chosenLogs = mergeContents.logs.filter((l) => chosenIds.includes(l.id));
         const choices = offered.map((x) => {
           const first = chosenLogs.filter((l) => l.placeId === x.place.id).reduce((a, b) => (b.time.instant < a.time.instant ? b : a));
-          return { place: x.place, photos: x.photos, from: formatTime("en", { time: first.time }) };
+          return { place: x.place, photos: x.photos, from: formatTime(language, { time: first.time }) };
         });
         const acrossDays = new Set(times.map((t) => localDate(t.time))).size > 1;
         const timeOptions = times.map((t) => {
           const log = chosenLogs.find((l) => l.id === t.logs[0]);
-          const title = log ? titleOf(log, mergeContents.places.find((p) => p.id === log.placeId)) : "";
-          return { instant: t.time.instant, label: timeChoiceWords(t, acrossDays, title) };
+          const title = log ? titleOf(log, mergeContents.places.find((p) => p.id === log.placeId), language) : "";
+          return { instant: t.time.instant, label: timeChoiceWords(t, acrossDays, title, language) };
         });
         // A named place that goes while the one kept has no name: the name is lost with it.
         const kept = mergePreview.contents.places.find((p) => p.id === keep);
-        const goes = kept && namesGoWords(choices.map((c) => c.place), kept, mergePreview.contents.places);
+        const goes = kept && namesGoWords(choices.map((c) => c.place), kept, mergePreview.contents.places, language);
         const spread = mergeSpread(mergeContents, chosenIds);
         return (
           <MergeConfirm
@@ -1735,7 +1734,7 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
             time={time}
             onTime={setTimePicked}
             nameGoes={goes}
-            apart={spread > 1000 ? apartWords(spread) : undefined}
+            apart={spread > 1000 ? apartWords(spread, language) : undefined}
             saving={mergeSaving}
             working={merge.working}
             onMerge={() => { void confirmMerge(); }}
@@ -1745,11 +1744,11 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
       })()}
       {discarding && editing && (
         <Dialog
-          title="Discard your changes?"
+          title={words.edit.discardTitle}
           onClose={stopAsking}
           actions={
             <>
-              <button type="button" className="secondary" autoFocus onClick={stopAsking}>Keep editing</button>
+              <button type="button" className="secondary" autoFocus onClick={stopAsking}>{words.edit.keepEditing}</button>
               <button type="button" className="primary danger" onClick={() => {
                 if (seeingAll) {
                   openList();
@@ -1757,11 +1756,11 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
                   endEdit();
                   pageLayers?.onBackClosed();
                 }
-              }}>Discard</button>
+              }}>{words.edit.discard}</button>
             </>
           }
         >
-          <p className="summary-aside">What you changed in this log is lost.</p>
+          <p className="summary-aside">{words.edit.discardText}</p>
         </Dialog>
       )}
       {dragging && <div className="drop-overlay"><span>Drop photos to import</span></div>}
@@ -1909,8 +1908,8 @@ function LogSheet({ card, edit, onEdit, form, viewedIndex, onView, onClose, cove
           </div>
           {form ? (
             <div className="sheet-actions">
-              <button type="button" className="close" disabled={form.saving} onClick={form.onCancel}>Cancel</button>
-              <button type="button" className="close save" disabled={!form.canSave} onClick={form.onSave}>Save</button>
+              <button type="button" className="close" disabled={form.saving} onClick={form.onCancel}>{words.form.cancel}</button>
+              <button type="button" className="close save" disabled={!form.canSave} onClick={form.onSave}>{words.form.save}</button>
             </div>
           ) : (
             <div className="sheet-actions">

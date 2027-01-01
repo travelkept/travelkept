@@ -4,10 +4,13 @@ import {
   type FoundName, type FoundPoint, type LogId, type NameRow, type PlaceId, type ToFindRow, type TripContents,
 } from "../domain";
 import { canCopyText, copyText } from "../platform";
-import { formatDate, formatDistance, formatTime, plural } from "./format";
+import { formatDate, formatDistance, formatTime } from "./format";
+import type { Language } from "./language";
+import { useLanguage, useWords } from "./language-context";
 import { placeName } from "./log-parts";
 import type { LatLng } from "./map-parts";
 import type { ScreenControls } from "./TripScreen";
+import { brands, wordsFor, type Words } from "./words";
 
 /** A point the user accepted, where the pin was left. */
 export interface AcceptedPoint {
@@ -38,48 +41,53 @@ interface CheckItem<T> {
 }
 
 /** What differs between the two uses of the sheet; the steps, copying and saving are shared. */
-interface Words {
+interface SheetWords {
   title: string;
   intro: string;
   /** The line under the box of what leaves the app. */
   privacy: string;
-  copy: string;
   noList: string;
-  noun: [string, string];
-  checkNoun: [string, string];
+  /** "3 points found." */
+  found: (n: number) => string;
+  /** "Check 3 points" */
+  check: (n: number) => string;
   /** "Done. 2 places added. 1 still to find." */
   done: (n: number, left: number) => string;
-  /** The rest of "N answers matched no place still to ...". */
-  stillTo: string;
+  /** "1 answer matched no place still to find." */
+  unmatched: (n: number) => string;
   /** What the answer's file may be. */
   accept: string;
 }
 
-const findWords: Words = {
-  title: "Find points with an assistant",
-  intro: "An assistant with web search, such as Claude, ChatGPT or Gemini, can look these places up. Every point it gives is checked on the map before it is used, since an assistant can make up a plausible one.",
-  privacy: "Whoever runs the assistant you paste this into (Anthropic, OpenAI or Google) sees exactly this and nothing else from the trip: no photos, no coordinates, not the trip's name.",
-  copy: "Copy list and instructions",
-  noList: "No list of points found in this answer.",
-  noun: ["point", "points"],
-  checkNoun: ["point", "points"],
-  done: (n, left) => `Done. ${String(n)} ${plural(n, "place", "places")} added. ${String(left)} still to find.`,
-  stillTo: "find",
-  accept: ".json,.geojson,application/json,application/geo+json",
-};
+function findWords(words: Words): SheetWords {
+  const { assistant } = words;
+  return {
+    title: assistant.findTitle,
+    intro: assistant.findIntro(brands.claude, brands.chatGpt, brands.gemini),
+    privacy: assistant.findPrivacy(brands.anthropic, brands.openAi, brands.google),
+    noList: assistant.noPointList,
+    found: assistant.pointsFound,
+    check: assistant.checkPoints,
+    done: assistant.added,
+    unmatched: assistant.unmatchedFind,
+    accept: ".json,.geojson,application/json,application/geo+json",
+  };
+}
 
-const nameWords: Words = {
-  title: "Name places with an assistant",
-  intro: "An assistant with web and map search, such as Claude, ChatGPT or Gemini, can suggest what each place is from where and when its photos were taken. Every name it gives is checked before it is used, since an assistant can make up a plausible one.",
-  privacy: "Whoever runs the assistant you paste this into (Anthropic, OpenAI or Google) sees exactly this: where each place is, to about 10 metres, and when you were there. Nothing else from the trip: no photos, no names you wrote, not the trip's name.",
-  copy: "Copy list and instructions",
-  noList: "No list of names found in this answer.",
-  noun: ["name", "names"],
-  checkNoun: ["name", "names"],
-  done: (n, left) => `Done. ${String(n)} ${plural(n, "place", "places")} named. ${String(left)} still to name.`,
-  stillTo: "name",
-  accept: ".json,application/json",
-};
+function nameWords(words: Words): SheetWords {
+  const { assistant } = words;
+  return {
+    title: assistant.nameTitle,
+    intro: assistant.nameIntro(brands.claude, brands.chatGpt, brands.gemini),
+    privacy: assistant.namePrivacy(brands.anthropic, brands.openAi, brands.google),
+    noList: assistant.noNameList,
+    found: assistant.namesFound,
+    check: assistant.checkNames,
+    done: assistant.named,
+    unmatched: assistant.unmatchedName,
+    accept: ".json,application/json",
+  };
+}
 
 /** A row of the list step: what it is called and when. */
 interface Listed {
@@ -112,6 +120,8 @@ export function FindPoints(props: {
   | { mode: "name"; onApply: (accepted: AcceptedName[]) => Promise<boolean> }
 )) {
   const { contents } = props;
+  const language = useLanguage();
+  const words = useWords();
   const findRows = useMemo(() => (props.mode === "find" ? placesToFind(contents) : []), [contents, props.mode]);
   const names = useMemo(() => (props.mode === "name" ? nameRows(contents) : []), [contents, props.mode]);
   const days = useMemo(() => timeline(contents.logs), [contents.logs]);
@@ -122,11 +132,11 @@ export function FindPoints(props: {
         working={props.working}
         onApply={props.onApply}
         onClose={props.onClose}
-        words={findWords}
+        words={findWords(words)}
         total={findRows.length}
-        listed={findRows.map((r) => ({ key: r.id, label: r.area ? `${r.name} · ${r.area}` : r.name, date: r.logs[0] ? formatDate("en", localDate(r.logs[0].time)) : "" }))}
+        listed={findRows.map((r) => ({ key: r.id, label: r.area ? `${r.name} · ${r.area}` : r.name, date: r.logs[0] ? formatDate(language, localDate(r.logs[0].time)) : "" }))}
         text={findListText(findRows)}
-        read={(text) => readFound(text, findRows, contents)}
+        read={(text) => readFound(text, findRows, contents, language)}
       />
     );
   }
@@ -136,16 +146,17 @@ export function FindPoints(props: {
       working={props.working}
       onApply={props.onApply}
       onClose={props.onClose}
-      words={nameWords}
+      words={nameWords(words)}
       total={names.length}
-      listed={names.map((r) => ({ key: r.id, label: coordinates(r), date: `${formatDate("en", localDate(r.first))} ${formatTime("en", { time: r.first })}` }))}
+      listed={names.map((r) => ({ key: r.id, label: coordinates(r), date: `${formatDate(language, localDate(r.first))} ${formatTime(language, { time: r.first })}` }))}
       text={nameListText(names)}
-      read={(text) => readNamed(text, names, days)}
+      read={(text) => readNamed(text, names, days, language)}
     />
   );
 }
 
-function readFound(text: string, rows: readonly ToFindRow[], contents: TripContents): Reading<AcceptedPoint> {
+function readFound(text: string, rows: readonly ToFindRow[], contents: TripContents, language: Language): Reading<AcceptedPoint> {
+  const { assistant } = wordsFor(language);
   const reading = readFoundPoints(text, rows);
   if (reading.kind === "none") return reading;
   const items = reading.points.flatMap((point: FoundPoint): CheckItem<AcceptedPoint>[] => {
@@ -159,10 +170,10 @@ function readFound(text: string, rows: readonly ToFindRow[], contents: TripConte
       facts: (at) => {
         const near = nearestPlace(contents.places, at);
         return [
-          `Found: ${point.name ?? "no name given"}`,
-          `Source: ${point.source ?? "none given"}`,
-          ...(point.sure !== undefined ? [point.sure ? "Assistant sure" : "Assistant unsure"] : []),
-          ...(near ? [`${formatDistance("en", near.meters)} from ${placeName(near.place)}`] : []),
+          assistant.found(point.name ?? assistant.noName),
+          assistant.source(point.source ?? assistant.noSource),
+          ...(point.sure !== undefined ? [point.sure ? assistant.sure : assistant.unsure] : []),
+          ...(near ? [assistant.distanceFrom(formatDistance(language, near.meters), placeName(near.place, language))] : []),
         ];
       },
       accept: (at) => ({ row: row.id, lat: at.lat, lng: at.lng }),
@@ -171,7 +182,9 @@ function readFound(text: string, rows: readonly ToFindRow[], contents: TripConte
   return { kind: "read", items, notFound: reading.notFound, unmatched: reading.unmatched };
 }
 
-function readNamed(text: string, rows: readonly NameRow[], days: ReturnType<typeof timeline>): Reading<AcceptedName> {
+function readNamed(text: string, rows: readonly NameRow[], days: ReturnType<typeof timeline>, language: Language): Reading<AcceptedName> {
+  const words = wordsFor(language);
+  const { assistant } = words;
   const reading = readNames(text, rows);
   if (reading.kind === "none") return reading;
   const items = reading.names.flatMap((found: FoundName): CheckItem<AcceptedName>[] => {
@@ -185,11 +198,11 @@ function readNamed(text: string, rows: readonly NameRow[], days: ReturnType<type
       at: { lat: row.lat, lng: row.lng },
       movable: false,
       facts: () => [
-        ...(day ? [`Day ${String(day.number)} · ${formatTime("en", { time: row.first })}`] : []),
-        `Name: ${found.name}`,
-        ...(found.kind ? [`Kind: ${found.kind}`] : []),
-        `Source: ${found.source ?? "none given"}`,
-        found.sure ? "Assistant sure" : "Assistant unsure",
+        ...(day ? [`${words.timeline.day(day.number)} · ${formatTime(language, { time: row.first })}`] : []),
+        assistant.name(found.name),
+        ...(found.kind ? [assistant.kind(found.kind)] : []),
+        assistant.source(found.source ?? assistant.noSource),
+        found.sure ? assistant.sure : assistant.unsure,
       ],
       accept: () => ({ place: row.id, name: found.name }),
     }];
@@ -200,7 +213,7 @@ function readNamed(text: string, rows: readonly NameRow[], days: ReturnType<type
 function Sheet<T>({ controls, working, words, total, listed, text, read, onApply, onClose }: {
   controls: ScreenControls;
   working: boolean;
-  words: Words;
+  words: SheetWords;
   /** How many places the list held, to say how many are left after the check. */
   total: number;
   listed: readonly Listed[];
@@ -209,6 +222,7 @@ function Sheet<T>({ controls, working, words, total, listed, text, read, onApply
   onApply: (accepted: T[]) => Promise<boolean>;
   onClose: () => void;
 }) {
+  const app = useWords();
   const titleId = useId();
   const panel = useRef<HTMLElement>(null);
   const [step, setStep] = useState<Step<T>>({ kind: "list" });
@@ -256,7 +270,7 @@ function Sheet<T>({ controls, working, words, total, listed, text, read, onApply
         <>
           <p className="add-place-note" role="status">{words.done(step.added, step.left)}</p>
           <div className="summary-actions">
-            <button type="button" className="primary" onClick={onClose}>Close</button>
+            <button type="button" className="primary" onClick={onClose}>{app.form.close}</button>
           </div>
         </>
       )}
@@ -265,13 +279,14 @@ function Sheet<T>({ controls, working, words, total, listed, text, read, onApply
 }
 
 function ListStep({ words, listed, text, onAnswer, onClose }: {
-  words: Words;
+  words: SheetWords;
   listed: readonly Listed[];
   text: string;
   /** To adding the answer; `copied` when the list was just copied. */
   onAnswer: (copied: boolean) => void;
   onClose: () => void;
 }) {
+  const app = useWords();
   const boxId = useId();
   // Copying may be refused even where the browser offers it, so the box says what to do either way.
   const [refused, setRefused] = useState(false);
@@ -293,23 +308,23 @@ function ListStep({ words, listed, text, onAnswer, onClose }: {
           </li>
         ))}
       </ul>
-      <label htmlFor={boxId} className="add-place-label">Everything that leaves the app</label>
+      <label htmlFor={boxId} className="add-place-label">{app.assistant.leaves}</label>
       <textarea id={boxId} className="add-place-field find-box" readOnly rows={7} value={text} />
       <p className="field-note">{words.privacy}</p>
       {(refused || !canCopy) && (
-        <p className="add-place-note" role="status">{refused ? "Copying didn't work. Select the text in the box and copy it." : "This browser can't copy for you. Select the text in the box and copy it."}</p>
+        <p className="add-place-note" role="status">{refused ? app.assistant.copyFailed : app.assistant.cannotCopy}</p>
       )}
       <div className="summary-actions">
-        {canCopy && <button type="button" className="primary" onClick={copy}>Copy list and instructions</button>}
-        <button type="button" className="secondary" onClick={() => { onAnswer(false); }}>I already have an answer or a file</button>
-        <button type="button" className="secondary" onClick={onClose}>Close</button>
+        {canCopy && <button type="button" className="primary" onClick={copy}>{app.assistant.copy}</button>}
+        <button type="button" className="secondary" onClick={() => { onAnswer(false); }}>{app.assistant.haveAnswer}</button>
+        <button type="button" className="secondary" onClick={onClose}>{app.form.close}</button>
       </div>
     </>
   );
 }
 
 function AnswerStep<T>({ words, read, working, copied, onBack, onCheck, onClose }: {
-  words: Words;
+  words: SheetWords;
   read: (text: string) => Reading<T>;
   working: boolean;
   copied: boolean;
@@ -317,6 +332,7 @@ function AnswerStep<T>({ words, read, working, copied, onBack, onCheck, onClose 
   onCheck: (items: CheckItem<T>[]) => void;
   onClose: () => void;
 }) {
+  const app = useWords();
   const fieldId = useId();
   const picker = useRef<HTMLInputElement>(null);
   const [typed, setTyped] = useState("");
@@ -326,23 +342,22 @@ function AnswerStep<T>({ words, read, working, copied, onBack, onCheck, onClose 
   const text = file?.text ?? typed;
   const reading = text.trim() === "" ? undefined : read(text);
   const items = reading?.kind === "read" ? reading.items : [];
-  const [one, many] = words.noun;
 
   return (
     <>
-      {copied && <p className="add-place-note" role="status">Copied. Paste it into your assistant, then come back with its answer.</p>}
-      <label htmlFor={fieldId} className="add-place-label">The assistant's answer</label>
+      {copied && <p className="add-place-note" role="status">{app.assistant.copied}</p>}
+      <label htmlFor={fieldId} className="add-place-label">{app.assistant.answerLabel}</label>
       <textarea
         id={fieldId}
         className="add-place-field find-box"
         rows={5}
         autoFocus
         value={file ? "" : typed}
-        placeholder={file ? file.name : "Paste its reply here"}
+        placeholder={file ? file.name : app.assistant.pasteReply}
         onChange={(e) => { setFile(undefined); setUnreadable(false); setTyped(e.target.value); }}
       />
       <div className="find-file">
-        <button type="button" className="secondary" onClick={() => { picker.current?.click(); }}>Choose a file…</button>
+        <button type="button" className="secondary" onClick={() => { picker.current?.click(); }}>{app.assistant.chooseFile}</button>
         {file && <span className="field-note">{file.name}</span>}
         <input
           ref={picker}
@@ -361,21 +376,21 @@ function AnswerStep<T>({ words, read, working, copied, onBack, onCheck, onClose 
           }}
         />
       </div>
-      {unreadable && <p className="add-place-note" role="status">That file couldn't be read.</p>}
+      {unreadable && <p className="add-place-note" role="status">{app.assistant.unreadableFile}</p>}
       {reading?.kind === "none" && <p className="add-place-note" role="status">{words.noList}</p>}
       {reading?.kind === "read" && (
         <p className="add-place-note" role="status">
-          {`${String(items.length)} ${plural(items.length, one, many)} found.`}
-          {reading.notFound > 0 && ` ${reading.notFound === 1 ? "1 place was" : `${String(reading.notFound)} places were`} not found.`}
-          {reading.unmatched > 0 && ` ${String(reading.unmatched)} ${plural(reading.unmatched, "answer matched", "answers matched")} no place still to ${words.stillTo}.`}
+          {words.found(items.length)}
+          {reading.notFound > 0 && ` ${app.assistant.notFound(reading.notFound)}`}
+          {reading.unmatched > 0 && ` ${words.unmatched(reading.unmatched)}`}
         </p>
       )}
       <div className="summary-actions">
         {items.length > 0 && (
-          <button type="button" className="primary" disabled={working} onClick={() => { onCheck(items); }}>{`Check ${String(items.length)} ${plural(items.length, one, many)}`}</button>
+          <button type="button" className="primary" disabled={working} onClick={() => { onCheck(items); }}>{words.check(items.length)}</button>
         )}
-        <button type="button" className="secondary" onClick={onBack}>Back</button>
-        <button type="button" className="secondary" onClick={onClose}>Close</button>
+        <button type="button" className="secondary" onClick={onBack}>{app.form.back}</button>
+        <button type="button" className="secondary" onClick={onClose}>{app.form.close}</button>
       </div>
     </>
   );
@@ -393,6 +408,7 @@ function Check<T>({ items, controls, panel, working, saving, onSaving, onApply, 
   onDone: (added: number) => void;
   onClose: () => void;
 }) {
+  const words = useWords();
   const [index, setIndex] = useState(0);
   const [accepted, setAccepted] = useState<T[]>([]);
   const item = items[index];
@@ -421,7 +437,7 @@ function Check<T>({ items, controls, panel, working, saving, onSaving, onApply, 
     <CheckOne
       key={index}
       item={item}
-      position={`${String(index + 1)} of ${String(items.length)}`}
+      position={words.assistant.position(index + 1, items.length)}
       controls={controls}
       panel={panel}
       busy={saving || working}
@@ -445,6 +461,7 @@ function CheckOne<T>({ item, position, controls, panel, busy, saving, onAccept, 
   onSkip: () => void;
   onClose: () => void;
 }) {
+  const words = useWords();
   // Where the pin is: where the check began, until it is dragged.
   const [at, setAt] = useState<LatLng>(item.at);
   const { setPreview } = controls;
@@ -463,11 +480,11 @@ function CheckOne<T>({ item, position, controls, panel, busy, saving, onAccept, 
       <div className="find-facts">
         {item.facts(at).map((line) => <p key={line}>{line}</p>)}
       </div>
-      {item.movable && controls.canPick && <p className="field-note">Drag the pin to put the point exactly.</p>}
+      {item.movable && controls.canPick && <p className="field-note">{words.assistant.drag}</p>}
       <div className="summary-actions">
-        <button type="button" className="primary" disabled={busy} onClick={() => { onAccept(at); }}>Accept</button>
-        <button type="button" className="secondary" disabled={busy} onClick={onSkip}>Skip</button>
-        <button type="button" className="secondary" disabled={saving} onClick={onClose}>Close</button>
+        <button type="button" className="primary" disabled={busy} onClick={() => { onAccept(at); }}>{words.assistant.accept}</button>
+        <button type="button" className="secondary" disabled={busy} onClick={onSkip}>{words.assistant.skip}</button>
+        <button type="button" className="secondary" disabled={saving} onClick={onClose}>{words.form.close}</button>
       </div>
     </>
   );

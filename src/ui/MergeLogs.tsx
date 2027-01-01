@@ -1,5 +1,6 @@
 import { localDate, type Log, type Photo, type Place, type PlaceId } from "../domain";
-import { formatDate, formatTime, plural } from "./format";
+import { formatDate, formatTime } from "./format";
+import { useLanguage, useWords } from "./language-context";
 import { placeName, titleOf } from "./log-parts";
 import { Dialog } from "./TripDialogs";
 
@@ -11,7 +12,7 @@ export function MergeBar({ count, line, reason, ready, canDelete, group, onClear
   /** Unticks every log; offered once one is ticked. */
   onClear: (() => void) | undefined;
   /** "Group", or "Remove from group" when every ticked log is a stop of one group. */
-  group: { label: "Group" | "Remove from group"; ready: boolean; /** Why it waits, when that needs saying. */ reason?: string | undefined; onClick: () => void };
+  group: { label: string; ready: boolean; /** Why it waits, when that needs saying. */ reason?: string | undefined; onClick: () => void };
   /** Why "Merge N logs" waits; none when it does not. */
   reason: string | undefined;
   ready: boolean;
@@ -21,21 +22,22 @@ export function MergeBar({ count, line, reason, ready, canDelete, group, onClear
   onDelete: () => void;
   onCancel: () => void;
 }) {
+  const words = useWords();
   return (
     <div className="merge-bar">
       {(line !== undefined || onClear) && (
         <div className="merge-line">
           <p className="merge-reason" role="status">{line}</p>
-          {onClear && <button type="button" className="link-button" onClick={onClear}>Clear</button>}
+          {onClear && <button type="button" className="link-button" onClick={onClear}>{words.choosing.clear}</button>}
         </div>
       )}
       {reason !== undefined && <p className="merge-reason">{reason}</p>}
       {group.reason !== undefined && <p className="merge-reason">{group.reason}</p>}
       {/* The buttons sit in the bar itself, so what holds Cancel and Merge holds the lines too. */}
-      <button type="button" className="secondary" onClick={onCancel}>Cancel</button>
-      <button type="button" className="secondary danger-outline" disabled={!canDelete} onClick={onDelete}>Delete</button>
+      <button type="button" className="secondary" onClick={onCancel}>{words.form.cancel}</button>
+      <button type="button" className="secondary danger-outline" disabled={!canDelete} onClick={onDelete}>{words.form.delete}</button>
       <button type="button" className="secondary" disabled={!group.ready} onClick={group.onClick}>{group.label}</button>
-      <button type="button" className="primary" disabled={!ready} onClick={onMerge}>{`Merge ${String(count)} ${plural(count, "log", "logs")}`}</button>
+      <button type="button" className="primary" disabled={!ready} onClick={onMerge}>{words.choosing.merge(count)}</button>
     </div>
   );
 }
@@ -45,10 +47,11 @@ export function MergeBar({ count, line, reason, ready, canDelete, group, onClear
  * the map on a desktop (spec/features/timeline.md, "Drawing around places", "While drawing").
  */
 export function DrawBar({ className, hint, onDone }: { className: string; hint: string; onDone: () => void }) {
+  const words = useWords();
   return (
     <div className={className}>
       <p className="merge-reason" role="status">{hint}</p>
-      <button type="button" className="secondary" onClick={onDone}>Done</button>
+      <button type="button" className="secondary" onClick={onDone}>{words.choosing.done}</button>
     </div>
   );
 }
@@ -64,18 +67,19 @@ export function DeleteConfirm({ question, photos, saving, working, onDelete, onC
   onDelete: () => void;
   onCancel: () => void;
 }) {
+  const words = useWords();
   return (
     <Dialog
       title={question}
       onClose={() => { if (!saving) onCancel(); }}
       actions={
         <>
-          <button type="button" className="secondary" autoFocus disabled={saving} onClick={onCancel}>Cancel</button>
-          <button type="button" className="primary danger" disabled={saving || working} onClick={onDelete}>Delete</button>
+          <button type="button" className="secondary" autoFocus disabled={saving} onClick={onCancel}>{words.form.cancel}</button>
+          <button type="button" className="primary danger" disabled={saving || working} onClick={onDelete}>{words.form.delete}</button>
         </>
       }
     >
-      {photos && <p>The photos are removed from this trip.</p>}
+      {photos && <p>{words.deleteLogs.photosGo}</p>}
     </Dialog>
   );
 }
@@ -107,32 +111,34 @@ export function MergeConfirm({ count, log, place, photos, choices, keep, onKeep,
   onMerge: () => void;
   onCancel: () => void;
 }) {
+  const words = useWords();
+  const language = useLanguage();
   const estimated = photos.filter((p) => p.estimated !== undefined).length;
   return (
     <Dialog
-      title={`Merge ${String(count)} logs into one?`}
+      title={words.mergeConfirm.title(count)}
       onClose={() => { if (!saving) onCancel(); }}
       actions={
         <>
-          <button type="button" className="secondary" autoFocus disabled={saving} onClick={onCancel}>Cancel</button>
-          <button type="button" className="primary" disabled={saving || working} onClick={onMerge}>Merge</button>
+          <button type="button" className="secondary" autoFocus disabled={saving} onClick={onCancel}>{words.form.cancel}</button>
+          <button type="button" className="primary" disabled={saving || working} onClick={onMerge}>{words.mergeConfirm.merge}</button>
         </>
       }
     >
       {choices.length > 1 && (
         <fieldset className="merge-places" disabled={saving}>
-          <legend>Keep which place?</legend>
+          <legend>{words.mergeConfirm.keepPlace}</legend>
           {choices.map((c) => (
             <label key={c.place.id} className="merge-place">
               <input type="radio" name="merge-place" checked={c.place.id === keep} onChange={() => { onKeep(c.place.id); }} />
-              {`${placeName(c.place)} · ${String(c.photos)} ${plural(c.photos, "photo", "photos")} · from ${c.from}`}
+              {words.mergeConfirm.placeChoice(placeName(c.place, language), c.photos, c.from)}
             </label>
           ))}
         </fieldset>
       )}
       {times.length > 1 && (
         <fieldset className="merge-places" disabled={saving}>
-          <legend>Keep which time?</legend>
+          <legend>{words.mergeConfirm.keepTime}</legend>
           {times.map((t) => (
             <label key={t.instant} className="merge-place">
               <input type="radio" name="merge-time" checked={t.instant === time} onChange={() => { onTime(t.instant); }} />
@@ -144,12 +150,12 @@ export function MergeConfirm({ count, log, place, photos, choices, keep, onKeep,
       {apart !== undefined && <p className="merge-note">{apart}</p>}
       {nameGoes !== undefined && <p className="merge-note">{nameGoes}</p>}
       <div className="merge-result">
-        <strong>{titleOf(log, place)}</strong>
+        <strong>{titleOf(log, place, language)}</strong>
         <span>
-          {`${formatDate("en", localDate(log.time))} · ${formatTime("en", { time: log.time })}`}
-          {log.timeSetByUser === true && <span className="set-by-you">set by you</span>}
+          {`${formatDate(language, localDate(log.time))} · ${formatTime(language, { time: log.time })}`}
+          {log.timeSetByUser === true && <span className="set-by-you">{words.card.setByYou}</span>}
         </span>
-        <span>{`${String(photos.length)} ${plural(photos.length, "photo", "photos")}${estimated > 0 ? ` · ${String(estimated)} estimated` : ""}`}</span>
+        <span>{`${words.counts.photos(photos.length)}${estimated > 0 ? ` · ${words.mergeConfirm.estimated(estimated)}` : ""}`}</span>
         {log.description !== undefined && <p className="merge-description">{log.description}</p>}
       </div>
     </Dialog>

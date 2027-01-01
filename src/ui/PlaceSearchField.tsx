@@ -3,6 +3,8 @@ import { readPlaceInput, searchBias, timeline, type LogId, type MapView, type Na
 import type { PlaceResult, PlaceSearch, ReverseGeocoder } from "../providers";
 import { ErrorNotice, errorReport, type ErrorReport } from "./ErrorNotice";
 import { coordinatesText } from "./format";
+import { useWords } from "./language-context";
+import { brands } from "./words";
 
 /** What "Add a place" and its search field need from the rest of the app; the composition root supplies it. */
 export interface PlaceServices {
@@ -86,6 +88,7 @@ export function PlaceSearchField({ contents, controls, services, around, input, 
   onChoose: (chosen: FieldChoice) => void;
   children?: (toFind: ToFindStart | undefined) => ReactNode;
 }) {
+  const words = useWords();
   const fieldId = useId();
   const pasting = useRef(false);
   const [found, setFound] = useState<Found | undefined>();
@@ -147,7 +150,7 @@ export function PlaceSearchField({ contents, controls, services, around, input, 
 
   return (
     <>
-      <label htmlFor={fieldId} className="add-place-label">Name, link or coordinates</label>
+      <label htmlFor={fieldId} className="add-place-label">{words.search.label}</label>
       {/* A text area, so the lines a map app shares stay apart when pasted. */}
       <textarea
         id={fieldId}
@@ -163,36 +166,36 @@ export function PlaceSearchField({ contents, controls, services, around, input, 
         }}
       />
       {read.kind === "point" && (
-        <div role="listbox" aria-label="Places" className="suggestions">
+        <div role="listbox" aria-label={words.search.places} className="suggestions">
           <button type="button" role="option" aria-selected="false" className="suggestion" onClick={() => { onChoose(pointChosen(read)); }}>
-            <span className="suggestion-name">{read.name ?? "This point"}</span>
+            <span className="suggestion-name">{read.name ?? words.search.thisPoint}</span>
             <span className="suggestion-line">{read.address ?? coordinatesText(read.lat, read.lng)}</span>
           </button>
         </div>
       )}
       {read.kind === "short-link" && (canOpenLinks ? (
         <Warning>
-          This short link can't be read here. Open it, and once the map has loaded, copy the full link from the address bar and paste it here.
-          <a className="secondary add-place-open" href={input.text.trim()} target="_blank" rel="noopener noreferrer">Open link</a>
+          {words.search.shortLinkOpen}
+          <a className="secondary add-place-open" href={input.text.trim()} target="_blank" rel="noopener noreferrer">{words.search.openLink}</a>
         </Warning>
       ) : (
-        <Warning>This short link can't be read here. Type the place's name instead.</Warning>
+        <Warning>{words.search.shortLinkType}</Warning>
       ))}
-      {read.kind === "no-position" && <Warning>This link has no position in it. Open the place itself and copy its link.</Warning>}
+      {read.kind === "no-position" && <Warning>{words.search.noPosition}</Warning>}
       {read.kind === "unknown-link" && (
-        <Warning>This app reads links from Google Maps and Amap, and coordinates. Paste one of those, or the place's name.</Warning>
+        <Warning>{words.search.unknownLink(brands.google)}</Warning>
       )}
       {read.kind === "not-coordinates" && (
-        <Warning>That can't be a point on Earth. Latitude comes first, between -90 and 90, then longitude, between -180 and 180.</Warning>
+        <Warning>{words.search.notCoordinates}</Warning>
       )}
-      {read.kind === "search" && searching === read.text && <p className="add-place-note" role="status">Searching…</p>}
-      {shown?.kind === "offline" && <p className="add-place-note">Searching needs the network. A full map link or coordinates still work offline.</p>}
+      {read.kind === "search" && searching === read.text && <p className="add-place-note" role="status">{words.search.searching}</p>}
+      {shown?.kind === "offline" && <p className="add-place-note">{words.search.offline}</p>}
       {shown?.kind === "failed" && <ErrorNotice report={shown.report} />}
       {shown?.kind === "results" && shown.results.length === 0 && (
-        <p className="add-place-note">Nothing found. A full map link or coordinates can place what search doesn't know.</p>
+        <p className="add-place-note">{words.search.nothing}</p>
       )}
       {shown?.kind === "results" && shown.results.length > 0 && (
-        <div role="listbox" aria-label="Places" className="suggestions">
+        <div role="listbox" aria-label={words.search.places} className="suggestions">
           {shown.results.map((r) => (
             <button
               key={r.id}

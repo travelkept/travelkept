@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useLanguage, useWords } from "./language-context";
 import { statusText, type LookupStatus } from "./lookup-schedule";
 
 /**
@@ -8,6 +9,8 @@ import { statusText, type LookupStatus } from "./lookup-schedule";
  * lookup got no answer while automatic lookups are Off. Nothing when there is nothing to say.
  */
 export function LookupLine({ status, onLookAgain, disabled }: { status: LookupStatus; onLookAgain?: () => void; disabled?: boolean }) {
+  const language = useLanguage();
+  const words = useWords();
   const counting = status.kind === "waiting";
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -17,7 +20,7 @@ export function LookupLine({ status, onLookAgain, disabled }: { status: LookupSt
     return () => { clearInterval(tick); };
   }, [counting]);
 
-  const text = statusText(status, now);
+  const text = statusText(status, now, language);
   const orange = counting || status.kind === "stopped";
   if (text === undefined) return null;
   // Not announced as it changes: a countdown read out every second would drown everything else.
@@ -25,7 +28,7 @@ export function LookupLine({ status, onLookAgain, disabled }: { status: LookupSt
     <div role="status" aria-live="off" className={orange ? "lookup-line waiting" : "lookup-line"}>
       {status.kind === "looking" && <span className="lookup-spinner" aria-hidden="true" />}
       <span>{text}</span>
-      {counting && onLookAgain && <button type="button" className="secondary" disabled={disabled} onClick={onLookAgain}>Look again now</button>}
+      {counting && onLookAgain && <button type="button" className="secondary" disabled={disabled} onClick={onLookAgain}>{words.lookupLine.lookAgain}</button>}
     </div>
   );
 }

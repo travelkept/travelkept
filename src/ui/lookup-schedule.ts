@@ -1,5 +1,6 @@
 import type { PlaceId } from "../domain";
-import { plural } from "./format";
+import type { Language } from "./language";
+import { wordsFor } from "./words";
 
 /**
  * Looking up names on the to-do list (spec/features/photo-import.md, "Dealing with the to-do list",
@@ -39,24 +40,23 @@ export type LookupStatus =
   /** The same, for want of a network. */
   | { kind: "no-network" };
 
-const WHY = { busy: "The place-lookup service is busy", timeout: "The place-lookup service didn't answer", failed: "Couldn't look up names" } as const;
-
 /** The status line's words at `now`; undefined when there is no line. */
-export function statusText(status: LookupStatus, now: number): string | undefined {
+export function statusText(status: LookupStatus, now: number, language: Language = "en"): string | undefined {
+  const { lookupLine } = wordsFor(language);
   switch (status.kind) {
     case "idle":
       return undefined;
     case "looking":
-      return `Looking up names for ${String(status.places)} ${plural(status.places, "place", "places")}…`;
+      return lookupLine.looking(status.places);
     case "offline":
-      return "No network, will look again when connected";
+      return lookupLine.offline;
     case "no-network":
-      return "No network";
+      return lookupLine.noNetwork;
     case "stopped":
-      return WHY[status.why];
+      return lookupLine[status.why];
     case "waiting": {
-      const again = `looking again in ${countdown(status.at - now)}`;
-      return status.found > 0 ? `Found ${String(status.found)} ${plural(status.found, "name", "names")}, ${String(status.left)} left · ${again}` : `${WHY[status.why]}, ${again}`;
+      const wait = countdown(status.at - now);
+      return status.found > 0 ? lookupLine.found(status.found, status.left, wait) : lookupLine.again(lookupLine[status.why], wait);
     }
   }
 }
