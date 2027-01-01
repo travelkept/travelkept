@@ -132,10 +132,9 @@ describe("a collage's tiles", () => {
         fc.constantFrom(...aspects),
         fc.boolean(),
         fc.constantFrom("", "Autumn in Beijing"),
-        fc.constantFrom("light" as const, "dark" as const),
-        (n, aspect, mark, caption, theme) => {
+        (n, aspect, mark, caption) => {
           const t = tripOf(n);
-          expectTiled(shareImageModel(t, selectAllToShare(t), "collage", options({ aspect, mark, caption, theme }), new Map(), { kind: "drawn" }), Math.min(n, 9));
+          expectTiled(shareImageModel(t, selectAllToShare(t), "collage", options({ aspect, mark, caption }), new Map(), { kind: "drawn" }), Math.min(n, 9));
         },
       ),
     );

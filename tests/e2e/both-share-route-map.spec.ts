@@ -171,7 +171,7 @@ async function previewEmpty(page: Page): Promise<boolean> {
   });
 }
 
-/** How many pixels are the check square's red, muted by the light theme's wash: red well above green and blue. */
+/** How many pixels are the check square's red, muted by the map's wash: red well above green and blue. */
 function reddish(p: Pixels): number {
   let n = 0;
   for (let i = 0; i < p.data.length; i += 4) {
@@ -306,33 +306,29 @@ test.describe("a trip route on OpenFreeMap's map", () => {
     await shareShot(page, "share-route-map-two-cities.png");
   });
 
-  test("draws the map darker in the dark theme", async ({ page, context }) => {
+  test("draws the light image on a device in dark mode, and offers no theme", async ({ page, context }) => {
+    // The image has no dark look (sharing.md, "Step 2": the user's decision, January 2027).
+    await page.emulateMedia({ colorScheme: "dark" });
     await openOnMap(page, context);
     const two = await shareOf(page, Object.keys(beijingStops));
-    await mapModel(page);
-    const light = await mapModel(page);
-    const lightPart = light.route?.parts[0];
-    if (!lightPart) throw new Error("no route");
-    const [lightRed] = mean(await previewPixels(page, light.width, square(onMap(lightPart, check), 2)));
-    // In the light theme a leader is a grey line, darker than the pale map round it.
-    expect((await leaderPixels(page, light)).darkest, "a leader reads on the light map").toBeLessThan(175);
-    await two.getByRole("radio", { name: "Dark", exact: true }).click();
-    await expect.poll(async () => (await shareModel(page))?.theme).toBe("dark");
     const model = await mapModel(page);
     const part = model.route?.parts[0];
     if (!part) throw new Error("no route");
-    // Under the dark theme's darker wash the red square is darker than in the light theme, and still red.
+    await expect(two.getByRole("group", { name: "Theme", exact: true })).toHaveCount(0);
+    for (const name of ["Light", "Dark"]) await expect(two.getByRole("radio", { name, exact: true })).toHaveCount(0);
+
+    // White paper round the drawing, the map under the light wash, and grey leaders that read on it.
+    const paper = mean(await previewPixels(page, model.width, { x: 4, y: 4, width: 12, height: 12 }));
+    for (const c of paper) expect(c, "the paper is white").toBeGreaterThan(245);
     await expect
-      .poll(async () => mean(await previewPixels(page, model.width, square(onMap(part, check), 2)))[0], { message: "the map is washed darker" })
-      .toBeLessThan(lightRed - 40);
+      .poll(async () => mean(await previewPixels(page, model.width, square(onMap(part, check), 2)))[1], { message: "the map is under the light wash" })
+      .toBeGreaterThan(40);
     const [r, g] = mean(await previewPixels(page, model.width, square(onMap(part, check), 2)));
-    expect(r - g, "still red").toBeGreaterThan(30);
-    // In the dark theme a leader is a light line, edged dark, that stands out over the darkened map.
-    const leader = await leaderPixels(page, model);
-    expect(leader.lightest, "a leader is light on the dark map").toBeGreaterThan(170);
-    expect(leader.lightest - leader.darkest, "and edged dark").toBeGreaterThan(110);
+    expect(r, "the red is muted, not darkened").toBeGreaterThan(170);
+    expect(r - g, "still red").toBeGreaterThan(60);
+    expect((await leaderPixels(page, model)).darkest, "a leader reads on the map").toBeLessThan(175);
     await expectActions(two, true);
-    await shareShot(page, "share-route-map-dark.png");
+    await shareShot(page, "share-route-map-dark-device.png");
   });
 
   test("keeps the credit with the TravelKept mark off", async ({ page, context }) => {

@@ -60,11 +60,11 @@ import {
 //
 //   interface ShareOptions {
 //     aspect: "1:1" | "4:5" | "9:16"; place: "city" | "exact" | "hidden"; time: boolean; title: boolean;
-//     mark: boolean; theme: "light" | "dark"; caption: string; postcardPhoto?: PhotoId;
+//     mark: boolean; caption: string; postcardPhoto?: PhotoId;
 //   }
 //   const defaultShareOptions: ShareOptions
 //   interface ShareImageModel {
-//     width: number; height: number; theme: "light" | "dark";
+//     width: number; height: number;
 //     texts: { role: string; text: string; box: ShareBox }[];   // every text drawn on the image
 //     photos: { id: PhotoId; box: ShareBox }[];
 //     route?: ...                                               // share-route.test.ts
@@ -307,7 +307,9 @@ describe("the image's layout", () => {
   });
 
   it("starts with the place as its city, time, title and mark on, light, with no map option", () => {
-    expect(defaultShareOptions).toMatchObject({ place: "city", time: true, title: true, mark: true, theme: "light" });
+    expect(defaultShareOptions).toMatchObject({ place: "city", time: true, title: true, mark: true });
+    // The image is always light: there is no theme to choose (sharing.md, the user's decision of January 2027).
+    expect(defaultShareOptions).not.toHaveProperty("theme");
     expect(defaultShareOptions).not.toHaveProperty("map");
   });
 
@@ -380,10 +382,6 @@ describe("the image's layout", () => {
     expect(shareImageModel(trip, s, "postcard", options(), kyotoOsaka, { kind: "drawn" }).photos).toHaveLength(1);
     expect(shareImageModel(trip, s, "collage", options(), kyotoOsaka, { kind: "drawn" }).photos).toHaveLength(9);
     expect(shareImageModel(trip, pick("l1", "l7"), "collage", options(), kyotoOsaka, { kind: "drawn" }).photos.map((p) => p.id)).toEqual(["s1", "s2", "s3"]);
-  });
-
-  it("follows the theme chosen", () => {
-    expect(shareImageModel(trip, pick("l1"), "postcard", options({ theme: "dark" }), kyotoOsaka, { kind: "drawn" }).theme).toBe("dark");
   });
 
   it("never writes a log's description", () => {
@@ -488,7 +486,6 @@ const shareOptions: fc.Arbitrary<ShareOptions> = fc.record({
   time: fc.boolean(),
   title: fc.boolean(),
   mark: fc.boolean(),
-  theme: fc.constantFrom("light" as const, "dark" as const),
   caption: fc.oneof(fc.constant(""), letters),
 });
 /** The options, with a postcard photo chosen among the trip's photos, ticked or not, or none. */

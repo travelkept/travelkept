@@ -6,13 +6,9 @@ import type { PhotoId, ShareImageModel, ShareLayoutKind, ShareText } from "../do
 
 const FONT = 'Inter, system-ui, -apple-system, "Segoe UI", sans-serif';
 const ACCENT = "#0d9488";
-const THEMES = {
-  light: { wash: 0.3, paper: "#ffffff", ink: "#1c1c1a", muted: "#5c5c57", tile: "#e6eef1", road: "#f0efea", water: "#e8f1f5", leader: "#8a8a84", frame: "#8a8a84", leaderWidth: 2, leaderRim: 0 },
-  // A leader over the darkened map is light and thicker, edged in the paper's colour, so it reads
-  // over the map's pale roads and its dark ground alike.
-  dark: { wash: 0.55, paper: "#17191b", ink: "#f2f2ee", muted: "#a9a9a2", tile: "#252b30", road: "#22262a", water: "#1c2429", leader: "#d9d9d2", frame: "#77776f", leaderWidth: 3, leaderRim: 7 },
-};
-type Theme = (typeof THEMES)["light"];
+/** The image is always light, whatever the app's look (spec/features/sharing.md, "Step 2"). */
+const THEME = { wash: 0.3, paper: "#ffffff", ink: "#1c1c1a", muted: "#5c5c57", tile: "#e6eef1", road: "#f0efea", water: "#e8f1f5", leader: "#8a8a84" };
+type Theme = typeof THEME;
 type Box = ShareImageModel["photos"][number]["box"];
 /** How far a part's frame stands off its tiles: under half the gap between parts. */
 const PART_PAD = 8;
@@ -175,7 +171,7 @@ function drawMap(context: CanvasRenderingContext2D, map: CanvasImageSource, { x,
 
 /** The route: dashed between parts, the line through each part's dots, leaders, then dots and tiles. */
 function drawRoute(context: CanvasRenderingContext2D, model: ShareImageModel, route: NonNullable<ShareImageModel["route"]>, images: ReadonlyMap<PhotoId, HTMLImageElement>, maps: PartMaps) {
-  const theme = THEMES[model.theme];
+  const theme = THEME;
   if (route.decoration) drawDecoration(context, model, Math.min(...route.parts.map((p) => p.box.y)), theme);
   route.parts.forEach(({ box }, i) => {
     const map = maps[i];
@@ -183,7 +179,7 @@ function drawRoute(context: CanvasRenderingContext2D, model: ShareImageModel, ro
   });
   // Places far apart are drawings of their own, each in a frame, as is any map.
   if (route.parts.length > 1 || route.parts.some((p) => p.map)) {
-    context.strokeStyle = theme.frame;
+    context.strokeStyle = theme.leader;
     context.lineWidth = 2;
     for (const { box } of route.parts) {
       context.beginPath();
@@ -197,8 +193,7 @@ function drawRoute(context: CanvasRenderingContext2D, model: ShareImageModel, ro
   // A rim of paper keeps the decoration off the line.
   for (const { points } of route.lines) stroke(context, points, theme.paper, 14);
   for (const { points } of route.lines) stroke(context, points, ACCENT, 6);
-  if (theme.leaderRim > 0) for (const { from, to } of route.leaders) stroke(context, [from, to], theme.paper, theme.leaderRim);
-  for (const { from, to } of route.leaders) stroke(context, [from, to], theme.leader, theme.leaderWidth);
+  for (const { from, to } of route.leaders) stroke(context, [from, to], theme.leader, 2);
   for (const dot of route.dots) numbered(context, dot.number, dot.x, dot.y, dot.radius);
   for (const { number, box, photo, label } of route.tiles) {
     context.save();
@@ -229,7 +224,7 @@ export function paintShareImage(canvas: HTMLCanvasElement, model: ShareImageMode
   canvas.height = model.height;
   const context = canvas.getContext("2d");
   if (!context) throw new Error("This browser cannot draw the image");
-  const theme = THEMES[model.theme];
+  const theme = THEME;
   context.fillStyle = theme.paper;
   context.fillRect(0, 0, model.width, model.height);
   if (model.route) drawRoute(context, model, model.route, images, maps);
@@ -240,8 +235,7 @@ export function paintShareImage(canvas: HTMLCanvasElement, model: ShareImageMode
       if (image) cover(context, image, photo.box, layout === "collage" ? 0 : 16);
     }
   }
-  // A postcard's and a collage's words lie over their photos, so they are light on a shade whatever
-  // the theme.
+  // A postcard's and a collage's words lie over their photos, so they are light on a shade.
   const over = layout !== "route";
   if (over && model.photos.length > 0 && model.texts.length > 0) {
     const edge = layout === "postcard" ? 24 : 0;

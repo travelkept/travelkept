@@ -14,13 +14,12 @@ export interface ShareOptions {
   time: boolean;
   title: boolean;
   mark: boolean;
-  theme: "light" | "dark";
   caption: string;
   /** The photo tapped for the postcard, if any. */
   postcardPhoto?: PhotoId;
 }
 
-export const defaultShareOptions: ShareOptions = { aspect: "4:5", place: "city", time: true, title: true, mark: true, theme: "light", caption: "" };
+export const defaultShareOptions: ShareOptions = { aspect: "4:5", place: "city", time: true, title: true, mark: true, caption: "" };
 
 export interface ShareText {
   role: "title" | "summary" | "place" | "date" | "time" | "tile-label" | "caption" | "mark" | "credit";
@@ -36,7 +35,6 @@ export type ShareBackground = { kind: "map"; credit: string } | { kind: "drawn" 
 export interface ShareImageModel {
   width: number;
   height: number;
-  theme: ShareOptions["theme"];
   /** Every text drawn on the image. The numbers of the route's dots and tiles are the only other writing. */
   texts: ShareText[];
   photos: { id: PhotoId; box: ShareBox }[];
@@ -208,5 +206,5 @@ export function shareImageModel(trip: ShareTrip, selection: ShareSelection, layo
     logs: tickedLogs(trip, selection),
     places: new Map(trip.places.map((p) => [p.id, p])),
   };
-  return { width: WIDTH, height, theme: options.theme, ...LAYOUTS[layout](parts) };
+  return { width: WIDTH, height, ...LAYOUTS[layout](parts) };
 }

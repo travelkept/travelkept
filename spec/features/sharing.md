@@ -86,8 +86,8 @@ cover", "A group's own cover").
   from the outermost in) moves to the nearest spot that clears the others by 4 px, and no further:
   a dot moves only as far as overlapping needs, however far that is, since a cap would let one
   number hide another. Two logs at one place are two dots side by side.
-- The map is muted, a little less colourful and under a light wash in the light theme, a darker one
-  in the dark theme, so the tiles and the route stand out, and is still plainly the map.
+- The map is muted, a little less colourful and under a light wash, so the tiles and the route
+  stand out, and is still plainly the map.
 - The base map's credit, as its service asks ([map.md](map.md), "Map provider"), is written small
   at the image's bottom left, "OpenFreeMap © OpenMapTiles Data from OpenStreetMap", whether or not
   the TravelKept mark is on.
@@ -118,8 +118,7 @@ cover", "A group's own cover").
   went, with no labels, and so no credit.
 - Each point has a tile with its number, its label and a photo: the log's cover if ticked, else its
   first ticked photo, else none. Tiles stand in columns at the sides, each joined to its dot by a
-  thin line that crosses no tile; in the dark theme the line is light and a little thicker, edged
-  dark, so it reads over the darkened map. A tile stands on its dot's side while the columns have room, and
+  thin line that crosses no tile. A tile stands on its dot's side while the columns have room, and
   no two lines to one column cross.
 - Places in clusters more than 150 km apart each get a part of the drawing with its own tiles, in
   the order of their first points: stacked top to bottom on a 4:5 or 9:16 image, side by side on a
@@ -168,8 +167,10 @@ A label too long for its tile is cut short, keeping its "+2".
 - On or off, all on at first: the time (offered for one log only), the trip title and the
   TravelKept mark.
 - A collage writes no place, time or trip title, so it offers none of those, only the caption, the
-  shape, the mark and the theme.
-- Theme: light (the first) or dark.
+  shape and the mark.
+- There is no theme to choose: every image, of every layout, is light, whatever the look of the
+  app or the device; the dialog itself still follows the app's look (the user's decision, January
+  2027).
 
 ### Cities
 

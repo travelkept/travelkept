@@ -95,10 +95,10 @@ import {
 //   function routePoints(trip, selection, mode: PlaceMode, known: KnownCities, max: number): RoutePoint[]
 //   // The header's cities, "Kyoto · Osaka +1", or undefined.
 //   function routeCities(trip, selection, mode: PlaceMode, known: KnownCities): string | undefined
-//   interface ShareOptions { aspect; place; time; title; mark; theme; caption; postcardPhoto? }
+//   interface ShareOptions { aspect; place; time; title; mark; caption; postcardPhoto? }
 //                                         // no `map` and no `collageCount` any more
 //   interface ShareImageModel {
-//     ...width, height, theme, texts, photos (every tile's photo among them);
+//     ...width, height, texts, photos (every tile's photo among them);
 //     // Texts on a trip route: "title", "summary" (the header's second line), "tile-label" (each
 //     // tile's label) and "mark".
 //     route?: {

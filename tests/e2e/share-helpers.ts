@@ -25,7 +25,7 @@ import { storeTrip, type StoredTripJson } from "./card-helpers";
 // "Next" (disabled, with "No layout fits…" when nothing fits); in step 2 "Back", radios "Postcard",
 // "Trip route", "Collage" (a layout that doesn't fit disabled, its reason beside it), the preview
 // (an image named "Preview"), the options (radios "1:1", "4:5", "9:16"; "City only", "Exact name",
-// "Hidden"; "Light", "Dark"; checkboxes "Time", "Trip title", "TravelKept mark"), "City not
+// "Hidden"; checkboxes "Time", "Trip title", "TravelKept mark"), "City not
 // known for N places", and the buttons "Share", "Download", "Copy image".
 //
 // PR 7 (the plan's "What the user sees" and revisions 1 to 3): in step 1 a group is one block, an
@@ -169,7 +169,6 @@ export interface ShareBox {
 export interface ShareModel {
   width: number;
   height: number;
-  theme: string;
   texts: { role: string; text: string; box: ShareBox }[];
   photos: { id: string; box: ShareBox }[];
   route?: {

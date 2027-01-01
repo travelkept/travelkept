@@ -528,7 +528,6 @@ function LayoutStep({ trip, urls, selection, known, pending, step, options, setu
             {!captioned && <Toggle label="Trip title" checked={options.title} onChange={(title) => { onOptions({ title }); }} />}
             <Toggle label="TravelKept mark" checked={options.mark} onChange={(mark) => { onOptions({ mark }); }} />
           </div>
-          <Choices legend="Theme" value={options.theme} choices={[{ value: "light", label: "Light" }, { value: "dark", label: "Dark" }]} onChoose={(theme) => { onOptions({ theme }); }} />
         </div>
       </div>
     </Dialog>
