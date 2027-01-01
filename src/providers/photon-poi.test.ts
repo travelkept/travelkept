@@ -359,6 +359,20 @@ describe("photonPointsOfInterest: reading the answer", () => {
   });
 });
 
+// An answer worked out on the device from a kept circle must be the live one (map.md, "Lookups kept
+// on the device"), so the order cannot depend on how the service listed things at one spot.
+describe("photonPointsOfInterest: things at one spot", () => {
+  it("answers in the same order whichever way Photon lists them", async () => {
+    const feature = (id: number) => ({
+      type: "Feature",
+      geometry: { type: "Point", coordinates: [arashiyamaPoint.lng, arashiyamaPoint.lat] },
+      properties: { osm_type: "N", osm_id: id, osm_key: "amenity", osm_value: "cafe", name: `Place ${String(id)}` },
+    });
+    const listed = (ids: number[]) => ask(JSON.stringify({ type: "FeatureCollection", features: ids.map(feature) }), arashiyamaPoint);
+    expect(await listed([2, 1])).toEqual(await listed([1, 2]));
+  });
+});
+
 // ---- Properties of the reading, over any answer Photon could give.
 
 const KIND_KEYS = ["amenity", "tourism", "shop", "leisure", "historic"];

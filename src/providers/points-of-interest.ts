@@ -223,7 +223,11 @@ function elementsIn(body: unknown): unknown[] {
   return body.elements as unknown[];
 }
 
-/** The candidates among what was found: within 75 m, each thing once, at its nearer distance. */
+/**
+ * The candidates among what was found: within 75 m, each thing once, at its nearer distance. Nearest
+ * first, a tie by identifier, not as the service happened to list them, so an answer worked out from
+ * a kept circle is the live one.
+ */
 export function candidates(found: readonly Found[]): PoiCandidate[] {
   const once = new Map<string, PoiCandidate>();
   for (const { name, tag, distanceMeters, providerId } of found) {
@@ -231,7 +235,7 @@ export function candidates(found: readonly Found[]): PoiCandidate[] {
     const seen = once.get(providerId);
     if (!seen || distanceMeters < seen.distanceMeters) once.set(providerId, { name, tag, distanceMeters, providerId });
   }
-  return [...once.values()];
+  return [...once.values()].sort((a, b) => a.distanceMeters - b.distanceMeters || a.providerId.localeCompare(b.providerId));
 }
 
 /** What counts among `elements`, measured from `point`. */

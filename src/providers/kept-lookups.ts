@@ -66,9 +66,7 @@ function keepable({ centre, radiusMeters, complete, found }: PoiCircle): KeptCir
 
 /** What a live ask at `point` would have found in a kept circle: measured from there, nearest first. */
 function from(circle: KeptCircle, point: Point): PoiCandidate[] {
-  // Photon lists by the distance to a thing's own point, so that order is kept.
-  const inOrder = [...circle.found].sort((a, b) => metersTo(point, a.at) - metersTo(point, b.at));
-  return candidates(inOrder.map((f) => ({ ...f, distanceMeters: metersTo(point, f.at, f.extent) })));
+  return candidates(circle.found.map((f) => ({ ...f, distanceMeters: metersTo(point, f.at, f.extent) })));
 }
 
 export function keptPointsOfInterest(inner: CirclePointsOfInterest, memory: LookupMemory, trip: TripId, env: Env): KeptPointsOfInterest {
