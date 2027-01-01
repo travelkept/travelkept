@@ -79,7 +79,7 @@ async function editZh(page: Page, id: string): Promise<Locator> {
 }
 
 /** Checks a part of the screen for English and overflow, and photographs it. */
-async function check(page: Page, part: Locator, name: string, fits: Locator = part): Promise<void> {
+async function scanAndShoot(page: Page, part: Locator, name: string, fits: Locator = part): Promise<void> {
   await expect(part).toBeVisible();
   await expectNoEnglish(page, userWords, part);
   await expectFits(fits, name);
@@ -110,7 +110,7 @@ test("shows a log's edit form in Chinese, its photos' notes and Rename's nearby 
   const where = await editZh(page, "y10");
   const form = where.locator(".edit-form");
   await expect(form).toContainText(zh.edit.timeFollows);
-  await check(page, where, "edit-form");
+  await scanAndShoot(page, where, "edit-form");
 
   // Rename, with what is near the place: a kind of place in Chinese and its distance.
   await form.getByRole("button", { name: zh.form.rename, exact: true }).click();
@@ -118,7 +118,7 @@ test("shows a log's edit form in Chinese, its photos' notes and Rename's nearby 
   await form.getByRole("button", { name: zh.nearby.button, exact: true }).click();
   await expect(form.locator(".todo-candidate")).toHaveText("Yu Garden · 咖啡店 · 20\u00a0公尺");
   await expect(form.getByRole("link", { name: zh.nearby.openInMaps, exact: true })).toBeVisible();
-  await check(page, form.locator(".place-rename"), "edit-rename");
+  await scanAndShoot(page, form.locator(".place-rename"), "edit-rename");
   await form.getByRole("button", { name: zh.form.ok, exact: true }).click();
 
   // A date set by hand, a photo marked to be removed, and files chosen: one new, one already in
@@ -137,7 +137,7 @@ test("shows a log's edit form in Chinese, its photos' notes and Rename's nearby 
   await expect(form.locator(".added-notes li")).toHaveCount(4);
   await expect(form.locator(".added-notes")).toContainText(zh.edit.alreadyHere("visit-a-second.jpg"));
   await expect(form.locator(".added-notes")).toContainText(zh.edit.cannotAdd("notes.txt", zh.edit.notAPhoto));
-  await check(page, where, "edit-notes");
+  await scanAndShoot(page, where, "edit-notes");
 });
 
 test("shows the discard question, Move to and Choose a place in Chinese", async ({ page }) => {
@@ -147,38 +147,38 @@ test("shows the discard question, Move to and Choose a place in Chinese", async 
   await form.getByLabel(zh.edit.description, { exact: true }).fill("Morning walk");
   await page.goBack();
   const discard = dialogNamed(page, zh.edit.discardTitle);
-  await check(page, discard, "edit-discard");
+  await scanAndShoot(page, discard, "edit-discard");
   await discard.getByRole("button", { name: zh.edit.keepEditing, exact: true }).click();
 
   await form.getByRole("button", { name: zh.edit.selectPhoto(1, "10:00"), exact: true }).click();
   await form.getByRole("button", { name: zh.edit.moveCount(1), exact: true }).click();
   const move = dialogNamed(page, zh.placeDialogs.movePhotosTo(1));
-  await check(page, move, "move-photos", move.locator(".choices"));
+  await scanAndShoot(page, move, "move-photos", move.locator(".choices"));
   await move.getByRole("button", { name: zh.placeDialogs.newLogElsewhere, exact: true }).click();
   const chooser = dialogNamed(page, zh.placeDialogs.choose);
-  await check(page, chooser, "choose-place", chooser.locator(".choices"));
+  await scanAndShoot(page, chooser, "choose-place", chooser.locator(".choices"));
 
   await answerSearches(page, [kiyomizu]);
   await chooser.getByLabel(zh.search.label, { exact: true }).fill("Yu Garden");
   await expect(chooser.getByRole("option")).toHaveCount(1);
-  await check(page, chooser, "choose-place-results", chooser.locator(".choices"));
+  await scanAndShoot(page, chooser, "choose-place-results", chooser.locator(".choices"));
   await answerSearches(page, []);
   await chooser.getByLabel(zh.search.label, { exact: true }).fill("Teahouse");
   await expect(chooser).toContainText(zh.search.nothing);
-  await check(page, chooser, "choose-place-nothing", chooser.locator(".add-place-note"));
+  await scanAndShoot(page, chooser, "choose-place-nothing", chooser.locator(".add-place-note"));
 
   // Picking a point for the new log: the bar, then what was tapped.
   await chooser.getByRole("button", { name: zh.placeDialogs.pickPoint, exact: true }).click();
   const pick = page.locator(".pick-bar");
   await expect(pick).toContainText(zh.pick.prompt);
-  await check(page, pick, "pick-bar");
+  await scanAndShoot(page, pick, "pick-bar");
   const box = await mapOf(page).locator(".maplibregl-canvas").boundingBox();
   if (!box) throw new Error("no map");
   const at = { x: box.x + box.width * 0.15, y: box.y + box.height * 0.45 };
   if (isPhone()) await page.touchscreen.tap(at.x, at.y);
   else await page.mouse.click(at.x, at.y);
   await expect(pick.getByRole("button", { name: zh.pick.usePoint, exact: true })).toBeVisible();
-  await check(page, pick, "pick-bar-chosen");
+  await scanAndShoot(page, pick, "pick-bar-chosen");
 });
 
 test("asks to delete a log in Chinese and says so after", async ({ page }) => {
@@ -187,9 +187,9 @@ test("asks to delete a log in Chinese and says so after", async ({ page }) => {
   await where.getByRole("button", { name: zh.edit.deleteLog, exact: true }).click();
   const confirm = dialogNamed(page, zh.deleteLogs.questionWithPhotos(1, 2));
   await expect(confirm).toContainText(zh.deleteLogs.photosGo);
-  await check(page, confirm, "delete-log");
+  await scanAndShoot(page, confirm, "delete-log");
   await confirm.getByRole("button", { name: zh.form.delete, exact: true }).click();
-  await check(page, page.getByText(zh.deleteLogs.deleted(1), { exact: true }), "deleted-note");
+  await scanAndShoot(page, page.getByText(zh.deleteLogs.deleted(1), { exact: true }), "deleted-note");
 });
 
 // ---- "Add a place".
@@ -200,7 +200,7 @@ test("shows Add a place in Chinese: its search, warnings, both confirm steps and
   await page.getByRole("button", { name: zh.add.addPlace, exact: true }).click();
   const panel = dialogNamed(page, zh.add.addPlace);
   const field = panel.getByLabel(zh.search.label, { exact: true });
-  await check(page, panel, "add-place");
+  await scanAndShoot(page, panel, "add-place");
 
   await field.fill("https://maps.app.goo.gl/abc");
   await expect(panel.getByRole("alert")).toBeVisible();
@@ -218,11 +218,11 @@ test("shows Add a place in Chinese: its search, warnings, both confirm steps and
   await answerSearches(page, [kiyomizu]);
   await field.fill("Teahouse");
   await expect(panel.getByRole("option")).toHaveCount(1);
-  await check(page, panel, "add-place-results");
+  await scanAndShoot(page, panel, "add-place-results");
 
   await panel.getByRole("button", { name: zh.newPlace.pickOnMap, exact: true }).click();
   await expect(panel).toContainText(zh.newPlace.tapWhere);
-  await check(page, panel, "add-place-picking");
+  await scanAndShoot(page, panel, "add-place-picking");
   await panel.locator(".add-place-picking button").click();
 
   // A result's confirm step, on a date after the trip's last day.
@@ -230,7 +230,7 @@ test("shows Add a place in Chinese: its search, warnings, both confirm steps and
   await panel.getByLabel(zh.form.date, { exact: true }).fill("2026-10-05");
   await expect(panel).toContainText(zh.newPlace.daysAfter(3));
   await expect(panel.getByRole("button", { name: zh.newPlace.addAnyway, exact: true })).toBeVisible();
-  await check(page, panel, "add-place-confirm");
+  await scanAndShoot(page, panel, "add-place-confirm");
   await panel.getByRole("button", { name: zh.form.back, exact: true }).click();
 
   // Nothing found, so the name can be written down without a point.
@@ -239,7 +239,7 @@ test("shows Add a place in Chinese: its search, warnings, both confirm steps and
   await panel.getByRole("button", { name: zh.newPlace.withoutPoint, exact: true }).click();
   await panel.getByLabel(zh.form.date, { exact: true }).fill("2026-09-29");
   await expect(panel).toContainText(zh.newPlace.daysBefore(2));
-  await check(page, panel, "add-without-point");
+  await scanAndShoot(page, panel, "add-without-point");
 });
 
 test("shows the map's menu and a picked point's confirm step in Chinese", async ({ page }) => {
@@ -251,7 +251,7 @@ test("shows the map's menu and a picked point's confirm step in Chinese", async 
   if (isPhone()) await longPressAt(page, at);
   else await rightClickAt(page, at);
   const menu = page.locator(".map-menu");
-  await check(page, menu, "map-menu");
+  await scanAndShoot(page, menu, "map-menu");
   await menu.getByRole("button", { name: zh.pinCard.addHere, exact: true }).click();
 
   const panel = dialogNamed(page, zh.add.addPlace);
@@ -315,7 +315,7 @@ test("shows looking up names and Name places with an assistant in Chinese", asyn
   const line = page.locator(".lookup-line");
   await expect(line).toContainText(zh.lookupLine.busy);
   await expect(line.getByRole("button", { name: zh.lookupLine.lookAgain, exact: true })).toBeVisible();
-  await check(page, line, "lookup-line");
+  await scanAndShoot(page, line, "lookup-line");
 
   await page.locator("button.find-points").click();
   const sheet = page.locator(".find-points-sheet");
@@ -343,18 +343,18 @@ test("shows the choosing bar's lines, the merge confirmation and the delete ques
   await openZh(page);
   await startChoosing(page);
   await expect(bar(page)).toContainText(zh.choosing.tooFew);
-  await check(page, bar(page), "choosing-none");
+  await scanAndShoot(page, bar(page), "choosing-none");
 
   await tick(page, "note");
   await tick(page, "find");
   await expect(bar(page)).toContainText(zh.choosing.andCannot(zh.choosing.noPhotos(zh.choosing.logAt("The Bund", "08:00")), 1));
-  await check(page, bar(page), "choosing-cannot");
+  await scanAndShoot(page, bar(page), "choosing-cannot");
   await bar(page).getByRole("button", { name: zh.choosing.clear, exact: true }).click();
 
   await tick(page, "y10");
   await tick(page, "y12");
   await expect(bar(page)).toContainText("夾在中間");
-  await check(page, bar(page), "choosing-between");
+  await scanAndShoot(page, bar(page), "choosing-between");
   // While choosing, a card's marks start beside its checkbox and still end inside the card.
   if (isPhone()) {
     const card = await logById(page, "y11").boundingBox();
@@ -381,7 +381,7 @@ test("shows the choosing bar's lines, the merge confirmation and the delete ques
 
   await bar(page).getByRole("button", { name: zh.form.delete, exact: true }).click();
   const remove = dialogNamed(page, zh.deleteLogs.questionWithPhotos(2, 2));
-  await check(page, remove, "delete-logs");
+  await scanAndShoot(page, remove, "delete-logs");
 });
 
 test("says in Chinese why Group waits", async ({ page }) => {
@@ -391,10 +391,10 @@ test("says in Chinese why Group waits", async ({ page }) => {
   await tick(page, "y11");
   await tick(page, "y12");
   await expect(bar(page)).toContainText(zh.choosing.inGroup("Yu Garden", "11:00", "Old Town"));
-  await check(page, bar(page), "choosing-grouped");
+  await scanAndShoot(page, bar(page), "choosing-grouped");
   await tick(page, "y12");
   await expect(bar(page).getByRole("button", { name: zh.choosing.removeFromGroup, exact: true })).toBeVisible();
-  await check(page, bar(page), "choosing-remove-from-group");
+  await scanAndShoot(page, bar(page), "choosing-remove-from-group");
 });
 
 test("draws around places with the hint and the count in Chinese", async ({ page }) => {
@@ -404,19 +404,19 @@ test("draws around places with the hint and the count in Chinese", async ({ page
   await draw.click();
   const hint = page.locator(isPhone() ? ".merge-bar" : ".lasso-float");
   await expect(hint).toContainText(zh.choosing.drawHint);
-  await check(page, hint, "draw-hint");
+  await scanAndShoot(page, hint, "draw-hint");
 
   const box = await page.locator(".lasso-surface").boundingBox();
   if (!box) throw new Error("no drawing surface");
   await stroke(page, circleAt({ x: box.x + 60, y: box.y + box.height * 0.6 }, 30));
   await expect(hint).toContainText(zh.choosing.nothingInside(1));
-  await check(page, hint, "draw-nothing");
+  await scanAndShoot(page, hint, "draw-nothing");
 
   // Around everything in view, whose pins the map keeps clear of its edges.
   const [left, right, top, bottom] = [box.x + 4, box.x + box.width - 4, box.y + 4, box.y + box.height - 4];
   await stroke(page, [{ x: left, y: top }, { x: right, y: top }, { x: right, y: bottom }, { x: left, y: bottom }, { x: left, y: top }]);
   await expect(bar(page).locator(".merge-line")).toContainText("筆紀錄");
-  await check(page, bar(page), "draw-caught");
+  await scanAndShoot(page, bar(page), "draw-caught");
 });
 
 // ---- Pin cards.
@@ -426,15 +426,15 @@ test("shows pin cards and the rename dialog in Chinese", async ({ page }) => {
   await mapOf(page).getByRole("button", { name: new RegExp(`^${yuName}，`) }).click();
   const card = page.locator(".pin-card");
   await expect(card).toContainText("第 1 天 · 10月1日 週四 · 10:00");
-  await check(page, card, "pin-card-visits");
+  await scanAndShoot(page, card, "pin-card-visits");
   await card.getByRole("button", { name: zh.form.rename, exact: true }).click();
   const rename = dialogNamed(page, zh.placeDialogs.renameTitle);
   await expect(rename).toContainText(zh.placeDialogs.renamesIn(5));
-  await check(page, rename, "rename-place");
+  await scanAndShoot(page, rename, "rename-place");
   await rename.getByRole("button", { name: zh.form.cancel, exact: true }).click();
 
   // The unnamed teahouse: one visit, with the link to a map app.
   await mapOf(page).getByRole("button", { name: "31.227, 121.470", exact: true }).click();
   await expect(card.getByRole("link", { name: zh.nearby.openInMaps, exact: true })).toBeVisible();
-  await check(page, card, "pin-card");
+  await scanAndShoot(page, card, "pin-card");
 });
