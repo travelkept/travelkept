@@ -4,6 +4,12 @@
 // thing's names a label shows (spec/features/map.md, "Map provider", "Labels in the local
 // language"). Run with `npm run map-fixtures`; the output is committed.
 //
+// Beijing and Shanghai also get plain geometry, roads, water and a park, so a trip route shared on
+// the map (spec/features/sharing.md, "Trip route"; tests/e2e/both-share-route-map.spec.ts) reads
+// as a map, and Beijing one small square of a colour nothing else uses (the `park` of class
+// "check"), where that spec looks for it to see the map stands where the route's dots say. None of
+// it lies on a point built-local-labels.spec.ts looks at.
+//
 // Each thing carries its own name in `name` (Chinese or Japanese, as on the signs), and Latin
 // names in `name:latin`, `name_en` and `name:en`. The fixture fonts are empty, so a label in Latin
 // letters draws nothing, while one in Chinese or Japanese is drawn by the browser's own font
@@ -39,12 +45,41 @@ const cities = [
   },
   {
     city: "beijing",
-    box: [116.36, 39.89, 116.43, 39.94],
+    // Wide enough for chinaTrip()'s Beijing stops (tests/e2e/share-helpers.ts), with room around.
+    box: [116.33, 39.85, 116.46, 39.98],
     things: [
       { layer: "place", point: [116.387, 39.925], properties: { ...names("北京市", "Běijīng Shì", "Beijing"), class: "city" } },
       { layer: "poi", point: [116.3972, 39.9163], properties: { ...names("故宫博物院", "Gùgōng Bówùyuàn", "Palace Museum"), class: "museum", subclass: "museum" } },
       { layer: "water_name", point: [116.407, 39.92], properties: { ...names("筒子河", "Tǒngzi Hé", "Forbidden City Moat"), class: "river" } },
       { layer: "transportation_name", line: [[116.382, 39.9075], [116.412, 39.9075]], properties: { ...names("长安街", "Cháng'ān Jiē", "Chang'an Avenue"), class: "primary" } },
+      // Plain geometry, no names.
+      { layer: "transportation", line: [[116.357, 39.85], [116.357, 39.98]], properties: { class: "primary" } },
+      { layer: "transportation", line: [[116.435, 39.85], [116.435, 39.98]], properties: { class: "primary" } },
+      { layer: "transportation", line: [[116.33, 39.955], [116.46, 39.955]], properties: { class: "primary" } },
+      { layer: "transportation", line: [[116.33, 39.872], [116.46, 39.872]], properties: { class: "primary" } },
+      { layer: "transportation", line: [[116.33, 39.893], [116.46, 39.893]], properties: { class: "secondary" } },
+      { layer: "transportation", line: [[116.425, 39.85], [116.425, 39.98]], properties: { class: "secondary" } },
+      { layer: "water", polygon: [[116.34, 39.94], [116.365, 39.94], [116.365, 39.96], [116.34, 39.96]], properties: { class: "lake" } },
+      { layer: "water", polygon: [[116.33, 39.862], [116.46, 39.862], [116.46, 39.866], [116.33, 39.866]], properties: { class: "river" } },
+      { layer: "park", polygon: [[116.398, 39.874], [116.414, 39.874], [116.414, 39.889], [116.398, 39.889]], properties: { class: "park" } },
+      // The square the trip route's map is checked by: about 150 m wide, centred on 39.935, 116.397.
+      // Kept in step with tests/e2e/both-share-route-map.spec.ts.
+      { layer: "park", polygon: [[116.39615, 39.934325], [116.39785, 39.934325], [116.39785, 39.935675], [116.39615, 39.935675]], properties: { class: "check" } },
+    ],
+  },
+  {
+    city: "shanghai",
+    // chinaTrip()'s stops in Shanghai itself (not Zhujiajiao), with room around.
+    box: [121.42, 31.18, 121.54, 31.27],
+    things: [
+      { layer: "transportation", line: [[121.46, 31.18], [121.46, 31.27]], properties: { class: "primary" } },
+      { layer: "transportation", line: [[121.515, 31.18], [121.515, 31.27]], properties: { class: "primary" } },
+      { layer: "transportation", line: [[121.42, 31.245], [121.54, 31.245]], properties: { class: "primary" } },
+      { layer: "transportation", line: [[121.42, 31.205], [121.54, 31.205]], properties: { class: "primary" } },
+      { layer: "transportation", line: [[121.42, 31.225], [121.54, 31.225]], properties: { class: "secondary" } },
+      // The Huangpu, roughly.
+      { layer: "water", polygon: [[121.488, 31.27], [121.5, 31.27], [121.503, 31.235], [121.515, 31.2], [121.505, 31.18], [121.495, 31.18], [121.503, 31.205], [121.492, 31.235]], properties: { class: "river" } },
+      { layer: "park", polygon: [[121.468, 31.229], [121.476, 31.229], [121.476, 31.235], [121.468, 31.235]], properties: { class: "park" } },
     ],
   },
 ];
@@ -79,8 +114,8 @@ const utf8 = (s) => [...Buffer.from(s, "utf8")];
 const uint = (field, n) => [...key(field, 0), ...varint(n)];
 const packed = (field, numbers) => lengthDelimited(field, numbers.flatMap(varint));
 
-/** Geometry commands for a point (type 1) or a line (type 2), in tile coordinates. */
-function geometry(coordinates) {
+/** Geometry commands for a point (type 1), a line (type 2) or a polygon's one ring (type 3), in tile coordinates. */
+function geometry(coordinates, type) {
   const commands = [];
   let [cx, cy] = [0, 0];
   coordinates.forEach(([x, y], i) => {
@@ -89,7 +124,17 @@ function geometry(coordinates) {
     commands.push(zigzag(x - cx), zigzag(y - cy));
     [cx, cy] = [x, y];
   });
+  if (type === 3) commands.push((7 & 7) | (1 << 3));
   return commands;
+}
+
+/** A polygon's ring wound clockwise on the tile (y down), as an exterior ring must be. */
+function exterior(ring) {
+  const area = ring.reduce((sum, [x, y], i) => {
+    const [nx, ny] = ring[(i + 1) % ring.length];
+    return sum + x * ny - nx * y;
+  }, 0);
+  return area > 0 ? ring : [...ring].reverse();
 }
 
 /** One layer of a tile: its features, with their properties as keys and string values. */
@@ -104,7 +149,7 @@ function layer(name, features) {
   };
   const encoded = features.map((f, i) => {
     const tags = Object.entries(f.properties).flatMap(([k, v]) => [index(keys, k), index(values, v)]);
-    return lengthDelimited(2, [...uint(1, i + 1), ...packed(2, tags), ...uint(3, f.type), ...packed(4, geometry(f.coordinates))]);
+    return lengthDelimited(2, [...uint(1, i + 1), ...packed(2, tags), ...uint(3, f.type), ...packed(4, geometry(f.coordinates, f.type))]);
   });
   return lengthDelimited(3, [
     ...uint(15, 2),
@@ -127,12 +172,17 @@ for (const { box, things } of cities) {
       for (let y = Math.floor(worldY(north, z)); y <= Math.floor(worldY(south, z)); y += 1) {
         const byLayer = new Map();
         for (const thing of things) {
-          const coordinates = (thing.point ? [thing.point] : thing.line).map((p) => inTile(p, z, x, y));
+          const type = thing.point ? 1 : thing.line ? 2 : 3;
+          const raw = (thing.point ? [thing.point] : (thing.line ?? thing.polygon)).map((p) => inTile(p, z, x, y));
+          const coordinates = type === 3 ? exterior(raw) : raw;
           const inside = coordinates.some(([px, py]) => px >= 0 && px < EXTENT && py >= 0 && py < EXTENT);
-          const crosses = thing.line && coordinates.some(([, py]) => py >= 0 && py < EXTENT) && Math.min(...coordinates.map(([px]) => px)) < EXTENT && Math.max(...coordinates.map(([px]) => px)) >= 0;
+          // A line or polygon whose bounds overlap the tile: the renderer clips what lies outside.
+          const xs = coordinates.map(([px]) => px);
+          const ys = coordinates.map(([, py]) => py);
+          const crosses = type !== 1 && Math.min(...xs) < EXTENT && Math.max(...xs) >= 0 && Math.min(...ys) < EXTENT && Math.max(...ys) >= 0;
           if (!inside && !crosses) continue;
           const list = byLayer.get(thing.layer) ?? [];
-          list.push({ type: thing.point ? 1 : 2, coordinates, properties: thing.properties });
+          list.push({ type, coordinates, properties: thing.properties });
           byLayer.set(thing.layer, list);
         }
         if (byLayer.size === 0) continue;

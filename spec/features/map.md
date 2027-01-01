@@ -649,7 +649,8 @@ never depends on which service drew it.
     trip is removed does fail aloud. The read-only view and the demo neither read nor write it.
 - **What is sent.** Drawing the map asks the base-map service for the area in view: opening a
   trip shows its region, so the service learns that region, the device's IP address and the
-  app's address. A search sends the text typed, at each pause in typing so partial text too, and its form in
+  app's address. A trip route shared as an image asks for the areas around its ticked places in
+  the same way ([sharing.md](sharing.md), "Trip route"). A search sends the text typed, at each pause in typing so partial text too, and its form in
   the other Chinese script when it has one ("By name"); the
   point it is biased toward and how widely to weigh it, which is the middle of the current log's day's places (else the
   trip's, else the map's view, "Adding a place") and so tells the service roughly where the user
