@@ -14,6 +14,10 @@ the demo and the read-only view too ([timeline.md](timeline.md), "Read-only view
 saves nothing to the trip. An empty trip has no button, and it is gone while logs are chosen to
 merge, like To do.
 
+The image's own words and dates (its header's dates and stop count, the day labels) are written in
+the interface language; the trip's title and the places' names stay as they are
+([platform.md](../platform.md), "The interface language"). The wording quoted below is the English.
+
 ### Step 1: Choose what to share
 
 - Logs grouped by day, headed as the timeline's days are, each with a checkbox, its title and its

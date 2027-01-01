@@ -1,6 +1,8 @@
 import type { CSSProperties } from "react";
 import type { LogId, Place, PlaceId } from "../domain";
 import { dayColor, withAlpha } from "./format";
+import { useWords } from "./language-context";
+import type { Rect } from "./map-fit";
 
 /** One log at a place, as its pin's card lists it, in the timeline's own words. */
 export interface PinVisit {
@@ -35,8 +37,30 @@ export interface Insets {
   left: number;
 }
 
-/** The map's insets, from the stylesheet, which knows what overlaps the map at each size. */
+/** The map's insets for fitting and centring places, from the stylesheet, which knows what spans the map at each size. */
 export function readInsets(el: Element): Insets {
+  return insetsNamed(el, "fit");
+}
+
+/** The insets a pin's card and the map's menu keep inside: clear of the corner buttons too. */
+export function readFloatInsets(el: Element): Insets {
+  return insetsNamed(el, "float");
+}
+
+/** The buttons and credit in the map's corners, as rectangles from the map's top left. */
+export function cornersOf(map: Element): Rect[] {
+  const area = map.getBoundingClientRect();
+  const found = map.closest(".trip")?.querySelectorAll(".trip-tools, .share-button, .add-fab, .lasso-button, .maplibregl-ctrl-attrib") ?? [];
+  return [...found].flatMap((el) => {
+    const b = el.getBoundingClientRect();
+    const rect = { left: b.left - area.left, top: b.top - area.top, right: b.right - area.left, bottom: b.bottom - area.top };
+    const onMap = b.width > 0 && rect.left < area.width && rect.right > 0 && rect.top < area.height && rect.bottom > 0;
+    // Only the right-hand corners hold buttons; a phone's folded credit at the left is not one.
+    return onMap && (rect.left + rect.right) / 2 > area.width / 2 ? [rect] : [];
+  });
+}
+
+function insetsNamed(el: Element, kind: "fit" | "float"): Insets {
   const style = getComputedStyle(el);
   const px = (name: string) => {
     const value = style.getPropertyValue(name).trim();
@@ -49,7 +73,7 @@ export function readInsets(el: Element): Insets {
     probe.remove();
     return height;
   };
-  return { top: px("--fit-top"), right: px("--fit-side"), bottom: px("--fit-bottom"), left: px("--fit-side") };
+  return { top: px(`--${kind}-top`), right: px("--fit-side"), bottom: px(`--${kind}-bottom`), left: px("--fit-side") };
 }
 
 /** "Day 2 · Thu 22 Oct · -1 · 19:00": a visit as a pin's card lists it. */
@@ -70,6 +94,7 @@ export function PinButton({ pin, current, pulse = false, style, onSelect }: {
   style?: CSSProperties;
   onSelect: (id: PlaceId) => void;
 }) {
+  const words = useWords();
   const color = dayColor(pin.day);
   const count = pin.visits.length;
   return (
@@ -77,7 +102,7 @@ export function PinButton({ pin, current, pulse = false, style, onSelect }: {
       type="button"
       className={`pin${current ? " current" : ""}${pulse ? " arrived" : ""}${pin.cover ? "" : " no-photo"}`}
       style={{ ...style, backgroundImage: pin.cover ? `url("${pin.cover}")` : undefined, borderColor: color, boxShadow: current ? `0 0 0 7px ${withAlpha(color, 0.5)}, 0 2px 6px rgba(0, 0, 0, 0.3)` : undefined }}
-      aria-label={count > 1 ? `${pin.name}, ${String(count)} visits` : pin.name}
+      aria-label={count > 1 ? words.map.visits(pin.name, count) : pin.name}
       aria-current={current ? "location" : undefined}
       onClick={() => { onSelect(pin.place.id); }}
     >
@@ -99,13 +124,14 @@ export function GroupPin({ name, stops, day, cover, current, pulse, onSelect }: 
   pulse: boolean;
   onSelect: () => void;
 }) {
+  const words = useWords();
   const color = dayColor(day);
   return (
     <button
       type="button"
       className={`group-pin${current ? " current" : ""}${pulse ? " arrived" : ""}`}
       style={{ backgroundImage: cover ? `url("${cover}")` : undefined, borderColor: color, boxShadow: current ? `0 0 0 7px ${withAlpha(color, 0.5)}, 0 2px 6px rgba(0, 0, 0, 0.3)` : undefined }}
-      aria-label={`${name}, ${String(stops)} stops`}
+      aria-label={words.map.stops(name, stops)}
       aria-current={current ? "location" : undefined}
       onClick={onSelect}
     />

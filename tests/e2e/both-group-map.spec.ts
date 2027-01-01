@@ -4,7 +4,7 @@ import { addButton, openAddPlace, panel } from "./add-place-helpers";
 import { logById } from "./card-helpers";
 import { openEdit, openTodo, saveButton, todoHeading } from "./edit-helpers";
 import { beijingTrip, dec5, hideStops, openGroupTrip, palaceGroup, pinAt, ptA, savedGroupTrip, showStops, titles, type GroupTrip, type SavedGroup } from "./group-helpers";
-import { centre, dragMap, isPhone, makeCurrent, mapArea, pin, pinCard, settledCentre, wheelNotch } from "./map-helpers";
+import { centre, dragMap, isPhone, makeCurrent, mapArea, pin, pinCard, settledCentre, untilStill, wheelNotch, zoomOutUntil } from "./map-helpers";
 import { shot } from "./merge-helpers";
 import { startPicking, tapAt } from "./pick-helpers";
 import { ptB, ptC, ptD, stopPoints, groupMarker, tag, outlineName, palaceMarker, palaceCard, openedGroup, expectNotOpened, extraLog, style } from "./group-map-shared";
@@ -179,13 +179,19 @@ test("zoomed out, a group shows as one rounded marker with its cover and a tag, 
 // "The tag is drawn above place pins, so a pin beside the group never covers it. A tap on the tag
 // opens the group as the marker does, unless a place's pin lies under that very point: that pin
 // gets the tap, so those pins stay tappable".
+// The trip opens on Tiananmen's log, and the current log's pin is drawn in front of the tag too
+// ("Groups on the map", the user's decision, January 2027): Jingshan Park, north of the group, is
+// made current first, so Tiananmen's is a plain pin.
 test("the tag is drawn over a pin beside the group, and a tap on it there still reaches the pin", async ({ page }) => {
   await openGroupTrip(page, beijingTrip([palaceGroup]));
   const marker = palaceMarker(page);
   await expect(marker).toBeVisible();
-  await settledCentre(marker);
+  await makeCurrent(page, "jingshan");
+  await expect(pin(page, "Jingshan Park")).toHaveAttribute("aria-current", "location");
+  await untilStill(page);
   const label = tag(page, "Forbidden City", 6);
   const beside = pin(page, "Tiananmen");
+  await expect(beside).not.toHaveAttribute("aria-current", "location");
   // The point of the tag nearest the pin's centre, once it is well inside the round pin.
   const overlap = async () => {
     const [box, at] = [await label.boundingBox(), await centre(beside)];
@@ -266,6 +272,9 @@ test("selecting the group's marker opens the group, expands its card to its firs
   await openGroupTrip(page, beijingTrip([palaceGroup]));
   await makeCurrent(page, "heaven");
   await expect(pin(page, "Temple of Heaven")).toHaveAttribute("aria-current", "location");
+  // The temple centred can leave the palace off the map: zoomed out until its marker is clear.
+  await untilStill(page);
+  await zoomOutUntil(page, () => clearInMap(page, palaceMarker(page)));
 
   await palaceMarker(page).click();
 

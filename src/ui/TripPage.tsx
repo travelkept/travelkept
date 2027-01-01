@@ -17,6 +17,9 @@ import { errorReport, type ErrorReport } from "./ErrorNotice";
 import { FindPoints, type AcceptedName, type AcceptedPoint } from "./FindPoints";
 import { exportFileName, plural } from "./format";
 import type { PageLayer } from "./history-layers";
+import { useLanguageChooser } from "./language-chooser";
+import { useLanguage, useWords } from "./language-context";
+import { brands } from "./words";
 import { HistorySummary } from "./HistorySummary";
 import { ImportSummary } from "./ImportSummary";
 import { InstallDialog, useInstallHint } from "./Install";
@@ -108,6 +111,8 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
   /** Deletes the trip and leaves it; failures are reported by the caller. */
   onDelete: () => Promise<void>;
 }) {
+  const language = useLanguage();
+  const words = useWords();
   const [trip, setTrip] = useState(opened);
   // Read again from the device, as when a sync changed it.
   const [seen, setSeen] = useState(opened);
@@ -561,12 +566,14 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
     return undefined;
   };
 
+  const languageChooser = useLanguageChooser(onError);
+
   // The list closed to show a row's log. Its step goes when nothing is left on it, when an import
   // starts, and when something that is not a layer opens (spec/features/timeline.md, "Layout").
   const { away, setAway, memory } = useTodoAway(
     showTodo || todoBehind,
     todo === 0 || progress !== undefined || addingPlace !== undefined || renamingTrip || renaming !== undefined
-      || confirmDelete || showKept || installSteps || outcome !== undefined || historyOutcome !== undefined,
+      || confirmDelete || showKept || installSteps || languageChooser.open || outcome !== undefined || historyOutcome !== undefined,
   );
   // Also how the list comes back from a log it showed, in the step it kept.
   const openTodoList = () => {
@@ -580,33 +587,36 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
     {/* Gone while logs are chosen to merge, like To do: the map keeps only Draw (map.md, "Lasso"). */}
     {!choosing && <ShareButton trip={view} onCity={saveCity} onError={onError} sharing={shareStage} onSharing={setShareStage} />}
     <Menu
-      label="Trip menu"
+      label={words.trip.menu}
       icon={<MoreIcon />}
       className="trip-menu"
       buttonClassName="trip-menu-button"
       itemsClassName="add-menu trip-menu-items"
       items={[
         // Choosing logs also deletes and groups them, so one log is enough (timeline.md, "Choosing logs", "Starting").
-        { label: "Select logs…", disabled: waiting || showTodo || contents.logs.length === 0, onChoose: () => { startChoosing(); } },
-        { label: "Camera clocks…", disabled: choosing, onChoose: () => { setClocks({ kind: "list" }); } },
-        { label: "Import location history…", disabled: waiting, onChoose: () => { historyPicker.current?.click(); } },
-        ...(kept ? [{ label: keptLabel(kept), onChoose: () => { setShowKept(true); } }] : []),
+        { label: words.trip.selectLogs, disabled: waiting || showTodo || contents.logs.length === 0, onChoose: () => { startChoosing(); } },
+        { label: words.trip.cameraClocks, disabled: choosing, onChoose: () => { setClocks({ kind: "list" }); } },
+        { label: words.trip.importHistory, disabled: waiting, onChoose: () => { historyPicker.current?.click(); } },
+        ...(kept ? [{ label: keptLabel(kept, language), onChoose: () => { setShowKept(true); } }] : []),
+        // Beside the card size row, which stays just before "Rename trip".
+        languageChooser.item,
         ...cardSize.items(arrangement),
         ...nameLookup.items,
-        { label: "Rename trip", disabled: waiting || showTodo, onChoose: () => { setRenamingTrip(true); } },
-        { label: "Export trip", onChoose: () => { void track(exportTrip()); } },
-        { label: "Delete trip", disabled: busy || choosing, onChoose: () => { setConfirmDelete(true); } },
+        { label: words.trip.rename, disabled: waiting || showTodo, onChoose: () => { setRenamingTrip(true); } },
+        { label: words.trip.export, onChoose: () => { void track(exportTrip()); } },
+        { label: words.trip.delete, disabled: busy || choosing, onChoose: () => { setConfirmDelete(true); } },
         ...(installHint
-          ? [{ label: installHint === "get-android-app" ? "Get the Android app" : "Install app", onChoose: () => { if (installHint === "prompt") void promptInstall(); else setInstallSteps(true); } }]
+          ? [{ label: installHint === "get-android-app" ? words.install.getApp(brands.android) : words.install.install, onChoose: () => { if (installHint === "prompt") void promptInstall(); else setInstallSteps(true); } }]
           : []),
       ]}
     />
+    {languageChooser.dialog}
   </>);
 
   const tools = (
     <>
       {todo > 0 && progress === undefined && !choosing && (
-        <button type="button" className="todo-button" disabled={editing || finding} onClick={openTodoList}>{`To do · ${String(todo)}`}</button>
+        <button type="button" className="todo-button" disabled={editing || finding} onClick={openTodoList}>{words.trip.toDoCount(todo)}</button>
       )}
       <input
         ref={picker}
@@ -637,7 +647,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
   );
 
   // Nothing is dropped while work runs, "Add a place" is open or a dialog covers the screen.
-  const dialogOpen = sharing || outcome !== undefined || historyOutcome !== undefined || confirmDelete || renamingTrip || showKept || installSteps || clocks !== undefined;
+  const dialogOpen = sharing || outcome !== undefined || historyOutcome !== undefined || confirmDelete || renamingTrip || showKept || installSteps || languageChooser.open || clocks !== undefined;
   // Asked again once a drop's folders are read, by when the screen may have changed.
   const accepting = useRef(false);
   accepting.current = !(busy || progress !== undefined || addingPlace !== undefined || editing || finding || choosing || dialogOpen);
@@ -655,7 +665,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
   };
 
   const back = (
-    <button type="button" className="back-button" aria-label="Back to trips" onClick={onBack}>
+    <button type="button" className="back-button" aria-label={words.trip.back} onClick={onBack}>
       <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
     </button>
   );

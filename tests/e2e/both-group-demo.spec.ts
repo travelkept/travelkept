@@ -4,7 +4,7 @@ import { onPhone } from "./edit-helpers";
 import { anyViewer, closeViewer, dayHeading, headingChevron, hideStops, largePhoto, moreButton, openGroup, phoneGroupHeading, secondLine, showStops, viewerCount } from "./group-helpers";
 import { allCheckboxes, mergeButton, shot } from "./merge-helpers";
 import { todaiji } from "./group-demo-shared";
-import { mapArea, pin, settledCentre } from "./map-helpers";
+import { makeCurrent, mapArea, pin, settledCentre, untilStill } from "./map-helpers";
 import { tapAt } from "./pick-helpers";
 const stop = (page: Page, title: string) => page.locator("[data-log-id]").filter({ hasText: title });
 
@@ -72,11 +72,16 @@ test("the demo's group opens, and its large photo opens the viewer across its ph
 // "Selecting a group's marker opens the group ... and the map frames its stops' places"; the
 // group's marker is drawn above place pins, so a pin on it never takes a tap meant for it (the
 // user's decision, December 2026). Opening the demo shows the whole trip, Nara to Hawaii, where
-// Nara Park's pin, the current one, lies on Tōdai-ji's marker.
+// Nara Park's pin lies on Tōdai-ji's marker. The current log's pin is the one exception, drawn in
+// front (the user's decision, January 2027), and the demo opens on Nara Park's log: the Taiyaki
+// stall, a log without a place, is made current first, which leaves the map where it is.
 test("a tap on the demo's group marker opens the group and frames its stops, though a pin lies there", async ({ page }) => {
   await page.goto("/?demo");
   const marker = mapArea(page).getByRole("button", { name: "Tōdai-ji, 2 stops", exact: true });
   await expect(marker).toBeVisible();
+  await makeCurrent(page, "taiyaki");
+  await expect(mapArea(page).locator('[aria-current="location"]')).toHaveCount(0);
+  await untilStill(page);
   const box = await marker.boundingBox();
   if (!box) throw new Error("the group's marker has no box");
   const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 };

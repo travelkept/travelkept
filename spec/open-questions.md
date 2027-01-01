@@ -179,7 +179,21 @@ When an item is settled, remove it from here and record the outcome in that spec
   ([map.md](features/map.md), "Labels in the local language"), as the user chose for trips in
   Beijing and Kyoto (December 2026). An option may come later: Traditional Chinese where the data
   has it, or following the device's language. It would change the one choice of language the
-  app makes for labels and lookups together. Names already saved on places stay as they are.
+  app makes for labels and lookups together. Names already saved on places stay as they are. The interface language ([platform.md](platform.md), "The interface
+  language") is a separate choice and does not change place names.
+
+- [ ] **Android's own words.** The "Saved to Downloads" notice, shown by Android itself, stays
+  English whatever the interface language ([platform.md](platform.md), "The interface
+  language"); it could follow the interface language or Android's own.
+
+- [ ] **Sorting trip names by language.** Trips starting on the same day are sorted by name
+  ([trips.md](features/trips.md), "Order") in the device's own way of sorting, not the interface
+  language's. Decide whether they should follow the interface language once Chinese is live.
+
+- [ ] **Simplified Chinese.** A device set to Chinese in Simplified characters gets English for
+  now, rather than Traditional characters worded for Taiwan. Decide whether it should get
+  Traditional Chinese, or a Simplified Chinese of its own, once someone reading Simplified uses
+  the app.
 
 - [ ] **Suggesting a group.** After an import, the app could say "These 12 stops are inside
   故宫博物院. Group them?" when its stops' places lie inside one big site

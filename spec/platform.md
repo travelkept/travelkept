@@ -28,6 +28,68 @@ The alternatives were considered and set aside:
 - A native-first framework that also outputs web: inverts the priorities. The map, search and
   metadata features would be rebuilt on native components and then approximated on the web.
 
+## The interface language
+
+The app speaks English or Traditional Chinese (the user's request, December 2026). Which is
+chosen each time the app opens, from the device's languages, as the browser lists them in order
+of preference: the first of them the app speaks decides.
+
+- English in any region is English.
+- Chinese is Traditional Chinese, worded as in Taiwan, when it is written in Traditional
+  characters: a tag with the Hant script, or with no script and the region TW, HK or MO, or with
+  neither script nor region ("zh"), or with no script and any other region except the three below.
+  The script wins over the region: "zh-Hant-CN" is Traditional, "zh-Hans-TW" is not.
+- Chinese written in Simplified characters (the Hans script, or no script and the region CN, SG
+  or MY) is not spoken yet and is passed over, like any other language
+  ([open-questions.md](open-questions.md), "Simplified Chinese").
+- When none of the device's languages is spoken, it is English, the default. So a device listing
+  English before Chinese gets English; one listing Japanese, then Chinese for Taiwan, gets
+  Chinese; one listing Chinese for mainland China, then for Taiwan, gets Chinese.
+- The user can choose instead (the user's decision, January 2027): "Language" in the trip menu,
+  next to "Card size", and in the menu at the top right of the trip list (and of the new-trip form
+  a device with no trip opens to), opens a small chooser of three: "Automatic (device language)",
+  "English" and "繁體中文". Each language is named in its own language and "Automatic" in the
+  interface language; the choice in use is ticked and told as checked. Automatic, the default,
+  follows the device's languages as above. A choice applies at once, without reloading (an open
+  trip's map is drawn again in the new language and goes back to showing the whole trip), and is
+  kept on this device for every trip, never synced or exported, as the card size is
+  ([timeline.md](features/timeline.md), "Card size"); where the device keeps nothing, it is
+  Automatic each time the app opens, and a choice that could not be kept still applies until the
+  app is closed, with the error "Couldn't keep the language on this device: it will follow the
+  device's language next time the app opens." ("無法在這台裝置上保留語言設定，下次打開會跟隨裝置語言。"),
+  the browser's own error only in its details.
+
+What follows the interface language: every word the app itself shows (buttons, labels, headings,
+empty states, the words of errors and notices, confirmations, names for assistive technology,
+and the controls the map draws) and its dates, times and numbers, written as that language
+writes them: "Thu 31 Dec" and "12月31日 週四", "17:00" in both (a 24-hour clock), a trip's days
+on a phone's header "22 – 23 Oct" and "10月22日 – 23日", with the year in the trip list
+"22 – 23 Oct 2026" and "2026年10月22日 – 23日", distances "1.4 km" and "1.4 公里". The page is
+marked as written in that language ("zh-Hant-TW" for Chinese), so a screen reader reads it in a
+Taiwanese voice and the device draws its characters as Taiwan writes them.
+
+What does not: the names of places, which stay in the place's own language
+([map.md](features/map.md), "Labels in the local language"); time zones, which keep their
+standard names ("Asia/Taipei"); the map data's credit, as its provider writes it; the user's own words (trip and log titles, descriptions, notes);
+the details of an error, copied as they came ("Errors" in
+[implementation-guidelines.md](implementation-guidelines.md)); and the trip file, which holds no
+words of the interface. A shared image writes its own words and dates in the interface language
+([sharing.md](features/sharing.md)). The Android app's one word shown by Android itself, the
+"Saved to Downloads" notice, stays English for now; the reason Android gives when sign-in fails is
+an error's details ([open-questions.md](open-questions.md), "Android's own words").
+
+Words and dates quoted elsewhere in this spec are the English. The Chinese for each is in the
+app's catalogue of words, whose glossary at its top keeps a word the same everywhere (行程 for a
+trip, 紀錄 for a log, 地點 for a place), and its dates follow the examples above.
+
+Until every screen has its Chinese, Automatic gives English even on a device set to Chinese, and
+Chinese is shown only to someone who chooses "繁體中文", or opens the app with "?lang=zh-TW" in its
+address (with "?demo" too, for the demo trip, in development), which is kept for the rest of that
+visit in that tab and wins over the choice ("?lang=en" likewise gives English) until a language
+is chosen in the app, which ends it. Screens whose
+Chinese is not written yet show English meanwhile. Once every screen has it, Automatic follows
+the device's language as above.
+
 ## Device roles
 
 Every device runs the same app with the same features. They differ only in which input paths are

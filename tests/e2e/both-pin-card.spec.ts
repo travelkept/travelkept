@@ -6,9 +6,10 @@ import {
 } from "./edit-helpers";
 import {
   apart, bareMapPoint, centre, dragMap, inView, isPhone, kyotoDay, makeCurrent, mapArea, openStoredTrip, pierTwice, pin, pinCard, settledCentre, tapMap, zoomInAt,
-  marketSixTimes, type StoredTrip, untilStill,
+  marketSixTimes, type StoredTrip, untilStill, zoomOutUntil,
 } from "./map-helpers";
 import { pinch, swipe } from "./touch-helpers";
+import { expectCurrent } from "./pin-visits-shared";
 import { renameOnCard, tripHeading, openFromList, expectList, openCard, log, kyotoThenTokyo } from "./pin-card-shared";
 const sheet = (page: Page) => page.locator(".sheet");
 
@@ -80,15 +81,20 @@ const twelveStops: StoredTrip = {
 // ---- Above every other marker
 
 // The reported bug: the card of the Day 5 spot, its pin no longer the current one after the next
-// log was made current (which moves nothing: its place is already in view), had the pins of the
-// next rows drawn over it, covering "Rename", so a tap there opened another spot instead.
+// log was made current (which moves nothing: its place is already at the centre), had the pins of
+// the next rows drawn over it, covering "Rename", so a tap there opened another spot instead.
 test("a tap on the card's Rename reaches it even where another pin lies under it", async ({ page }) => {
   await openStoredTrip(page, closeSpots);
+  // The spot just east made current first, so the map pans it to the centre ("Map and timeline
+  // together") and making it current again later moves nothing.
+  await makeCurrent(page, "p44");
+  await expect(pin(page, "Spot 44")).toHaveAttribute("aria-current", "location");
+  await settle(page);
   await openCard(page, nara);
   await expect(pinCard(page, nara)).toContainText("Day 5 · Thu 22 Oct");
   // Once the selection's own scroll of the timeline has ended.
   await settle(page);
-  // The next log, the spot just east, made current: its place is in view, so the card stays.
+  // The next log, the spot just east, made current: its place is at the centre, so the card stays.
   await makeCurrent(page, "p44");
   await expect(pin(page, "Spot 44")).toHaveAttribute("aria-current", "location");
   await settle(page);
@@ -163,21 +169,45 @@ test("arrow keys in a card's list of visits leave the card open and the map wher
 
 // ---- What closes it: the map moved to show something else, and what does not
 
-test("stays for a log made current whose place is in view, and closes when the map flies to one off screen", async ({ page }) => {
-  await openStoredTrip(page, kyotoThenTokyo);
-  await openCard(page, "Garden");
+/** A garden, then a temple visited twice in a row: two logs at one place, one after the other. */
+const templeTwice: StoredTrip = {
+  trip: { id: "temple-twice", name: "Temple twice", homeZone: "Asia/Tokyo" },
+  places: [
+    { id: "garden", lat: 35.1, lng: 135.8, name: "Garden", source: "manual" },
+    { id: "temple", lat: 35.0, lng: 135.7, name: "Temple", source: "manual" },
+  ],
+  logs: [log("garden", "2026-10-22T00:00:00Z", "garden"), log("temple-1", "2026-10-22T01:00:00Z", "temple"), log("temple-2", "2026-10-22T02:00:00Z", "temple")],
+};
+
+// "a log made current whose place is already at the centre moves nothing", and a log made current
+// whose place is in view pans the map to put it at the centre (the user's decision, January 2027),
+// which closes the card as any pan to a log does.
+test("stays for a log made current whose place is already at the centre, and closes when the map pans to one in view", async ({ page }) => {
+  await openStoredTrip(page, templeTwice);
+  // The temple's first visit made current: the map pans it to the centre.
+  await makeCurrent(page, "temple-1");
+  await expect(pin(page, "Temple, 2 visits")).toHaveAttribute("aria-current", "location");
+  await settle(page);
+  await openCard(page, "Temple, 2 visits", "Temple");
+  await settle(page);
+
+  await makeCurrent(page, "temple-2");
+  await expectCurrent(page, "temple-2");
+  await settle(page);
+  await expectCardAtPin(page, "Temple", "Temple, 2 visits");
+
+  // The garden, in view, made current: the map pans to it. Centring the temple can leave the
+  // garden off a tightly fitted map, so the map is zoomed out until it shows.
+  await zoomOutUntil(page, () => inView(page, "Garden"));
+  await makeCurrent(page, "garden");
   await expect(pin(page, "Garden")).toHaveAttribute("aria-current", "location");
-  // Once the selection's own scroll of the timeline has ended.
-  await settle(page);
+  await expect(pinCard(page, "Temple")).toHaveCount(0);
+});
 
-  await makeCurrent(page, "temple");
-  await expect(pin(page, "Temple")).toHaveAttribute("aria-current", "location");
-  await settle(page);
-  await expectCardAtPin(page, "Garden");
-
-  // Zoomed in until Tokyo is off screen; the wheel closes the card, so it is opened again.
+test("closes when the map flies to a log off screen", async ({ page }) => {
+  await openStoredTrip(page, kyotoThenTokyo);
+  // Zoomed in until Tokyo is off screen, then the card opened.
   await zoomInAt(page, "Garden", async () => !(await inView(page, "Tokyo Tower")));
-  await expect(pinCard(page, "Garden")).toHaveCount(0);
   await openCard(page, "Garden");
   await settle(page);
 

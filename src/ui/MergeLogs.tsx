@@ -146,7 +146,7 @@ export function MergeConfirm({ count, log, place, photos, choices, keep, onKeep,
       <div className="merge-result">
         <strong>{titleOf(log, place)}</strong>
         <span>
-          {`${formatDate(localDate(log.time))} · ${formatTime({ time: log.time })}`}
+          {`${formatDate("en", localDate(log.time))} · ${formatTime("en", { time: log.time })}`}
           {log.timeSetByUser === true && <span className="set-by-you">set by you</span>}
         </span>
         <span>{`${String(photos.length)} ${plural(photos.length, "photo", "photos")}${estimated > 0 ? ` · ${String(estimated)} estimated` : ""}`}</span>

@@ -3,7 +3,8 @@ import { cameras, correctClock, localDate, placeChange, suggestCorrection, type 
 import { amountText, beforeAfterLine, clockMoveLine, clockStatus, formatCorrection } from "./camera-clock-words";
 import { changeWords } from "./camera-rows";
 import { formatDate, formatTime, plural } from "./format";
-import { Menu, MoreIcon, type MenuChoices } from "./Menu";
+import { useWords } from "./language-context";
+import { Menu, MoreIcon, type MenuChoices, type MenuItem } from "./Menu";
 import { Dialog } from "./TripDialogs";
 import { inputsAt, instantOf } from "./wall-clock-inputs";
 
@@ -45,11 +46,12 @@ export function CameraClocksDialog({ cameras: listed, onChoose, onClose }: { cam
  * The trip menu where nothing can be saved (the demo): the list of cameras, for reading, and `more`,
  * what changes nothing in the trip.
  */
-export function ReadOnlyCameraClocks({ cameras: listed, more }: { cameras: readonly CameraSummary[]; more: MenuChoices[] }) {
+export function ReadOnlyCameraClocks({ cameras: listed, more }: { cameras: readonly CameraSummary[]; more: (MenuItem | MenuChoices)[] }) {
+  const words = useWords();
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Menu label="Trip menu" icon={<MoreIcon />} className="trip-menu" buttonClassName="trip-menu-button" itemsClassName="add-menu trip-menu-items" items={[{ label: "Camera clocks…", onChoose: () => { setOpen(true); } }, ...more]} />
+      <Menu label={words.trip.menu} icon={<MoreIcon />} className="trip-menu" buttonClassName="trip-menu-button" itemsClassName="add-menu trip-menu-items" items={[{ label: words.trip.cameraClocks, onChoose: () => { setOpen(true); } }, ...more]} />
       {open && <CameraClocksDialog cameras={listed} onClose={() => { setOpen(false); }} />}
     </>
   );
@@ -149,7 +151,7 @@ export function CorrectClockDialog({ contents, camera, waiting, onMove, onClose 
       {suggestion === undefined && first && (
         <div className="clock-type">
           <span className="field-label">Type the real time of one of its photos</span>
-          <p className="summary-detail">{`Its first photo shows ${formatDate(localDate(first.time))} ${formatTime(first)}.`}</p>
+          <p className="summary-detail">{`Its first photo shows ${formatDate("en", localDate(first.time))} ${formatTime("en", first)}.`}</p>
           <div className="when-inputs">
             <div>
               <label className="field-label" htmlFor={`${direction}-date`}>Date</label>

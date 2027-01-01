@@ -2,9 +2,12 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { Zone } from "../domain";
 import { AccountButton } from "./Account";
 import type { AccountSession } from "./account-session";
-import { unopenedWords, type Unopened } from "./address";
+import { AppMenu } from "./AppMenu";
+import type { Unopened } from "./address";
 import { ErrorNotice, type ErrorReport } from "./ErrorNotice";
 import { InstallNote, useInstallHint } from "./Install";
+import { useWords } from "./language-context";
+import { brands } from "./words";
 
 /**
  * Creating a trip (spec/features/trips.md): a name, which is required, and a home zone prefilled
@@ -14,7 +17,7 @@ import { InstallNote, useInstallHint } from "./Install";
  * is installed, how to install it shows between that error and the form (spec/platform.md, "Installing").
  * Opened from the trip list, `onBack` is the way back to it.
  */
-export function NewTrip({ deviceZone, error, unopened, onCreate, onImport, onBack, onRecentlyDeleted, account }: {
+export function NewTrip({ deviceZone, error, unopened, onCreate, onImport, onBack, onRecentlyDeleted, account, onError }: {
   deviceZone: Zone;
   error: ErrorReport | undefined;
   /** The address named a trip that could not be opened. */
@@ -29,7 +32,9 @@ export function NewTrip({ deviceZone, error, unopened, onCreate, onImport, onBac
    * sign-in, so the trips can be brought back, and signed in it has the list's account button.
    */
   account?: AccountSession | undefined;
+  onError: (report: ErrorReport) => void;
 }) {
+  const words = useWords();
   const [name, setName] = useState("");
   const initialZone = deviceZone.kind === "iana" ? deviceZone.name : "UTC";
   const [zone, setZone] = useState(initialZone);
@@ -53,10 +58,16 @@ export function NewTrip({ deviceZone, error, unopened, onCreate, onImport, onBac
 
   return (
     <main className="new-trip">
-      {onBack && <button type="button" className="back-to-list" onClick={onBack}>Back to trips</button>}
-      {account?.email !== undefined && <div className="new-trip-account"><AccountButton account={account} /></div>}
+      {onBack && <button type="button" className="back-to-list" onClick={onBack}>{words.newTrip.back}</button>}
+      {/* Standing in for the list, on a device with no trip, it has the list's menu too. */}
+      {!onBack && (
+        <div className="new-trip-corner">
+          <AppMenu onError={onError} />
+          {account?.email !== undefined && <AccountButton account={account} />}
+        </div>
+      )}
       {error && <ErrorNotice report={error} />}
-      {unopened && <p className="list-notice" role="status">{unopenedWords[unopened]}</p>}
+      {unopened && <p className="list-notice" role="status">{words.unopened[unopened]}</p>}
       {installHint && <InstallNote hint={installHint} />}
       <form
         className="new-trip-form"
@@ -66,8 +77,8 @@ export function NewTrip({ deviceZone, error, unopened, onCreate, onImport, onBac
           submit();
         }}
       >
-        <h1>New trip</h1>
-        <label htmlFor={ids.name}>Name</label>
+        <h1>{words.newTrip.title}</h1>
+        <label htmlFor={ids.name}>{words.newTrip.name}</label>
         <input
           id={ids.name}
           value={name}
@@ -79,15 +90,15 @@ export function NewTrip({ deviceZone, error, unopened, onCreate, onImport, onBac
             setMissingName(false);
           }}
         />
-        {missingName && <p id={ids.hint} className="field-hint">Give the trip a name</p>}
-        <label htmlFor={ids.zone}>Home zone</label>
+        {missingName && <p id={ids.hint} className="field-hint">{words.newTrip.nameMissing}</p>}
+        <label htmlFor={ids.zone}>{words.newTrip.homeZone}</label>
         <select id={ids.zone} value={zone} onChange={(e) => { setZone(e.target.value); }}>
           {zones.map((z) => <option key={z} value={z}>{z}</option>)}
         </select>
-        <p className="field-note">Fills in the time of photos that carry no zone of their own.</p>
+        <p className="field-note">{words.newTrip.zoneNote}</p>
         <div className="new-trip-actions">
-          <button type="submit" className="primary" disabled={busy}>Create trip</button>
-          <button type="button" className="secondary" disabled={busy} onClick={() => picker.current?.click()}>Import a trip</button>
+          <button type="submit" className="primary" disabled={busy}>{words.newTrip.create}</button>
+          <button type="button" className="secondary" disabled={busy} onClick={() => picker.current?.click()}>{words.newTrip.import}</button>
         </div>
         <input
           ref={picker}
@@ -104,7 +115,7 @@ export function NewTrip({ deviceZone, error, unopened, onCreate, onImport, onBac
           }}
         />
         {account && account.email === undefined && <SignInLink account={account} />}
-        {onRecentlyDeleted && <button type="button" className="bin-row" disabled={busy} onClick={onRecentlyDeleted}>Recently deleted</button>}
+        {onRecentlyDeleted && <button type="button" className="bin-row" disabled={busy} onClick={onRecentlyDeleted}>{words.newTrip.recentlyDeleted}</button>}
       </form>
     </main>
   );
@@ -118,6 +129,7 @@ export function NewTrip({ deviceZone, error, unopened, onCreate, onImport, onBac
  */
 function SignInLink({ account }: { account: AccountSession }) {
   const [google, setGoogle] = useState<"idle" | "preparing" | "ready" | "failed">("idle");
+  const words = useWords();
   const { signIn } = account;
   const live = useRef(true);
   useEffect(() => () => { live.current = false; }, []);
@@ -147,7 +159,7 @@ function SignInLink({ account }: { account: AccountSession }) {
         );
       }}
     >
-      Sign in with Google
+      {words.account.signInWith(brands.google)}
     </button>
   );
 }

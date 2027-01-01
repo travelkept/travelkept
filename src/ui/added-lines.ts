@@ -18,7 +18,7 @@ export function addedLine(a: AddedPhoto, where: string | undefined, contents: Tr
     case "new": {
       const photo = photoOf(a.reading, contents.trip, logId);
       const to = where === undefined ? "this log" : `${where} (place chosen by you)`;
-      const time = formatTime(photo);
+      const time = formatTime("en", photo);
       return photo.timeSource === "file"
         ? `${a.name} will be added to ${to}. No time in the photo, so it shows the file's time ${time}.`
         : `${a.name} will be added to ${to}. It keeps its own time ${time}.`;

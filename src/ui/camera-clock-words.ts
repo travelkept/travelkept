@@ -63,8 +63,8 @@ export function clockMoveLine(change: ChangeWords): string | undefined {
 /** "Tue 20 Oct 09:40 → 10:40", the day again when it changes. */
 export function beforeAfterLine(before: LocalTime, after: LocalTime): string {
   const [dayBefore, dayAfter] = [localDate(before), localDate(after)];
-  const start = `${formatDate(dayBefore)} ${formatTime({ time: before })}`;
-  const end = dayBefore === dayAfter ? formatTime({ time: after }) : `${formatDate(dayAfter)} ${formatTime({ time: after })}`;
+  const start = `${formatDate("en", dayBefore)} ${formatTime("en", { time: before })}`;
+  const end = dayBefore === dayAfter ? formatTime("en", { time: after }) : `${formatDate("en", dayAfter)} ${formatTime("en", { time: after })}`;
   return `${start} → ${end}`;
 }
 

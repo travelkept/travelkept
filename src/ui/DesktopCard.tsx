@@ -1,7 +1,8 @@
 import { memo, useEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
 import type { CoverTarget, LogId, PhotoId } from "../domain";
 import { ChangeCover, type CoverState } from "./CoverPicker";
-import { dayColor, plural } from "./format";
+import { dayColor } from "./format";
+import { useLanguage, useWords } from "./language-context";
 import { cardTimes, ChoiceBox, EstimateRing, EstimateTag, Marks, photoLabel, logTitle, NoPoint, photoPosition, SetByYou, ShiftMark, thumbLabel, type Card, type Choice } from "./log-parts";
 import { usePreferredPhotos } from "./preferred-photos";
 import { coverIndex, coversFirst, type ShownPhoto } from "./shown-photos";
@@ -11,8 +12,10 @@ const CLEAR_PICTURE = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAA
 
 /** A photo shown large, or a plain tile saying so when its copy did not load; it still counts. */
 export function LargePhoto({ photos, index, near = true, onOpen }: { photos: readonly ShownPhoto[]; index: number; near?: boolean; onOpen?: () => void }) {
+  const language = useLanguage();
+  const words = useWords();
   const photo = photos[index];
-  const label = photoLabel(photos, index);
+  const label = photoLabel(photos, index, language);
   // NOTE: an image rather than a button around it, so assistive technology still meets a photo with
   // its text alternative; Enter and Space open it from the keyboard as a button would.
   const open = onOpen && {
@@ -25,7 +28,7 @@ export function LargePhoto({ photos, index, near = true, onOpen }: { photos: rea
     },
   };
   if (!photo?.url && photo?.loading !== true) {
-    return <div className="large-photo photo-missing" role="img" aria-label={label} {...open}>Photo not loaded</div>;
+    return <div className="large-photo photo-missing" role="img" aria-label={label} {...open}>{words.photo.notLoaded}</div>;
   }
   // Still loading, it is the same image with a clear picture, so the plain background behind it
   // shows with no words, and focus or a press on it is not lost when the photo arrives.
@@ -85,15 +88,16 @@ export function useShownPhoto(photos: readonly ShownPhoto[], viewedIndex: number
  * not wrap around (spec/features/timeline.md, "Layout"); a single photo has neither.
  */
 export function PhotoSteps({ photos, index, onShow }: { photos: readonly ShownPhoto[]; index: number; onShow: (i: number) => void }) {
+  const words = useWords();
   return (
     <>
       {index > 0 && (
-        <button type="button" className="step prev" aria-label="Previous photo" onClick={() => { onShow(index - 1); }}>
+        <button type="button" className="step prev" aria-label={words.photo.previous} onClick={() => { onShow(index - 1); }}>
           <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
         </button>
       )}
       {index < photos.length - 1 && (
-        <button type="button" className="step next" aria-label="Next photo" onClick={() => { onShow(index + 1); }}>
+        <button type="button" className="step next" aria-label={words.photo.next} onClick={() => { onShow(index + 1); }}>
           <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
         </button>
       )}
@@ -116,6 +120,7 @@ export function CardPhotos({ photos, index, near, position, onShow, onOpen, cove
   /** The "Change cover" button over the large photo. */
   cover: ReactNode;
 }) {
+  const language = useLanguage();
   const photo = photos[index];
   return (
     <div className="log-photos">
@@ -133,7 +138,7 @@ export function CardPhotos({ photos, index, near, position, onShow, onOpen, cove
               key={p.id}
               type="button"
               className={i === index ? "thumb on" : "thumb"}
-              aria-label={thumbLabel(p, i)}
+              aria-label={thumbLabel(p, i, language)}
               aria-pressed={i === index}
               onClick={() => { onShow(i); }}
             >
@@ -177,6 +182,8 @@ export const DesktopCard = memo(function DesktopCard({ card, current, viewedInde
   coverPicks: number;
   onChangeCover: (target: CoverTarget, button: HTMLElement) => void;
 }) {
+  const language = useLanguage();
+  const words = useWords();
   const id = card.entry.log.id;
   const photos = card.photos;
   const self = useRef<HTMLElement>(null);
@@ -208,21 +215,21 @@ export const DesktopCard = memo(function DesktopCard({ card, current, viewedInde
       <Marks card={card} />
       <div className="card-head">
         {choice !== undefined && <ChoiceBox card={card} choice={choice} onToggle={onToggle} />}
-        <button type="button" className="card-title" onClick={choose}>{heading ?? logTitle(card)}</button>
-        {!form && edit !== "none" && <button type="button" className="edit-button" disabled={edit === "wait"} onClick={() => { onEdit(id); }}>Edit</button>}
+        <button type="button" className="card-title" onClick={choose}>{heading ?? logTitle(card, language)}</button>
+        {!form && edit !== "none" && <button type="button" className="edit-button" disabled={edit === "wait"} onClick={() => { onEdit(id); }}>{words.card.edit}</button>}
       </div>
       {!form && (
         <span className="card-meta">
-          <span>{cardTimes(card)}</span>
+          <span>{cardTimes(card, language)}</span>
           <NoPoint card={card} />
           <SetByYou card={card} />
           <ShiftMark card={card} />
-          {photos.length > 0 && <span className="photo-count">{`${String(photos.length)} ${plural(photos.length, "photo", "photos")}`}</span>}
+          {photos.length > 0 && <span className="photo-count">{words.counts.photos(photos.length)}</span>}
         </span>
       )}
       {form}
       {!form && card.entry.log.description && <p className="log-note">{card.entry.log.description}</p>}
-      {!form && photo && <CardPhotos photos={photos} index={shown} near={near} position={photoPosition(photos, shown)} onShow={setShown} onOpen={() => { onView(id, shown); }} cover={<ChangeCover state={coverState} onOpen={(button) => { onChangeCover({ log: id }, button); }} />} />}
+      {!form && photo && <CardPhotos photos={photos} index={shown} near={near} position={photoPosition(photos, shown, language)} onShow={setShown} onOpen={() => { onView(id, shown); }} cover={<ChangeCover state={coverState} onOpen={(button) => { onChangeCover({ log: id }, button); }} />} />}
     </article>
   );
 });

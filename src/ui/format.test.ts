@@ -1,15 +1,19 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import type { Log, LogId, TripId } from "../domain";
-import { exportFileName, dayColor, formatDate, formatDistance, formatKeptDays, formatTime, formatShortSpan, formatTimes, formatTripSpan, withAlpha } from "./format";
+import { exportFileName, dayColor, formatDate, formatDistance, formatKeptDays, formatTime, formatShortSpan, formatSpan, formatTimes, formatTripSpan, withAlpha } from "./format";
+
+// Each function that writes dates, times or distances takes the interface language first
+// (spec/platform.md, "The interface language"), so no caller can leave it out; "en" gives the
+// English the rest of the spec quotes.
 
 describe("formatDate", () => {
   it("names the weekday, day and month", () => {
-    expect(formatDate("2026-10-22")).toBe("Thu 22 Oct");
+    expect(formatDate("en", "2026-10-22")).toBe("Thu 22 Oct");
   });
 
   it("moves back a day for a log marked -1", () => {
-    expect(formatDate("2026-10-22", -1)).toBe("Wed 21 Oct");
+    expect(formatDate("en", "2026-10-22", -1)).toBe("Wed 21 Oct");
   });
 });
 
@@ -19,7 +23,7 @@ describe("formatTime", () => {
       id: "a" as LogId, tripId: "t" as TripId, createdAt: 0,
       time: { instant: Date.UTC(2026, 9, 22, 9, 0), zone: { kind: "iana", name: "Pacific/Honolulu" }, zoneSource: "metadata" },
     };
-    expect(formatTime(log)).toBe("23:00");
+    expect(formatTime("en", log)).toBe("23:00");
   });
 });
 
@@ -29,19 +33,19 @@ describe("formatTimes", () => {
   const at = (day: number, hour: number, minute: number) => ({ instant: Date.UTC(2026, 9, day, hour - 8, minute), zone: plus8, zoneSource: "metadata" }) as const;
 
   it("runs from the first time to the last", () => {
-    expect(formatTimes(at(1, 12, 12), at(1, 12, 25))).toBe("12:12 – 12:25");
+    expect(formatTimes("en", at(1, 12, 12), at(1, 12, 25))).toBe("12:12 – 12:25");
   });
 
   it("marks an end on the next date +1", () => {
-    expect(formatTimes(at(1, 23, 40), at(2, 0, 20))).toBe("23:40 – 00:20 +1");
+    expect(formatTimes("en", at(1, 23, 40), at(2, 0, 20))).toBe("23:40 – 00:20 +1");
   });
 
   it("marks an end two dates later +2", () => {
-    expect(formatTimes(at(1, 23, 40), at(3, 0, 20))).toBe("23:40 – 00:20 +2");
+    expect(formatTimes("en", at(1, 23, 40), at(3, 0, 20))).toBe("23:40 – 00:20 +2");
   });
 
   it("gives one time when both read the same", () => {
-    expect(formatTimes(at(1, 9, 40), at(1, 9, 40))).toBe("09:40");
+    expect(formatTimes("en", at(1, 9, 40), at(1, 9, 40))).toBe("09:40");
   });
 });
 
@@ -181,7 +185,7 @@ describe("formatTripSpan", () => {
     ["2026-10-28", "2026-11-02", "28 Oct – 2 Nov 2026"],
     ["2026-12-28", "2027-01-02", "28 Dec 2026 – 2 Jan 2027"],
   ])("gives %s to %s as %s", (first, last, shown) => {
-    expect(formatTripSpan(first, last)).toBe(shown);
+    expect(formatTripSpan("en", first, last)).toBe(shown);
   });
 });
 
@@ -197,7 +201,18 @@ describe("formatKeptDays", () => {
     [[["2026-12-01", "2026-12-03"], ["2026-12-09", "2026-12-12"]], "1–3 Dec, 9–12 Dec"],
     [[["2026-10-01", "2026-10-01"], ["2026-10-05", "2026-10-05"]], "1 Oct, 5 Oct"],
   ])("gives %j as %s", (ranges, shown) => {
-    expect(formatKeptDays(ranges.map(([first, last]) => ({ first: first ?? "", last: last ?? "" })))).toBe(shown);
+    expect(formatKeptDays("en", ranges.map(([first, last]) => ({ first: first ?? "", last: last ?? "" })))).toBe(shown);
+  });
+
+  // The same rules in Chinese: no year while a range stays in one, the month said once when shared.
+  it.each([
+    [[["2026-12-12", "2026-12-19"]], "12月12日 – 19日"],
+    [[["2026-11-28", "2026-12-03"]], "11月28日 – 12月3日"],
+    [[["2026-12-28", "2027-01-02"]], "2026年12月28日 – 2027年1月2日"],
+    [[["2026-12-12", "2026-12-12"]], "12月12日"],
+    [[["2026-12-01", "2026-12-03"], ["2026-12-09", "2026-12-12"]], "12月1日 – 3日、12月9日 – 12日"],
+  ])("gives %j in Chinese as %s", (ranges, shown) => {
+    expect(formatKeptDays("zh-Hant", ranges.map(([first, last]) => ({ first: first ?? "", last: last ?? "" })))).toBe(shown);
   });
 });
 
@@ -209,7 +224,7 @@ describe("formatDistance", () => {
     [999.6, "1.0 km"],
     [1432, "1.4 km"],
   ])("says %s metres as %s", (meters, text) => {
-    expect(formatDistance(meters)).toBe(text);
+    expect(formatDistance("en", meters)).toBe(text);
   });
 });
 
@@ -220,6 +235,113 @@ describe("formatShortSpan", () => {
     ["2026-10-28", "2026-11-02", "28 Oct – 2 Nov"],
     ["2026-12-28", "2027-01-02", "28 Dec – 2 Jan"],
   ])("gives %s to %s as %s", (first, last, shown) => {
-    expect(formatShortSpan(first, last)).toBe(shown);
+    expect(formatShortSpan("en", first, last)).toBe(shown);
+  });
+});
+
+// timeline.md, "Layout": a desktop's trip header gives the days with their weekdays.
+describe("formatSpan", () => {
+  it.each([
+    ["2026-10-22", "2026-10-22", "Thu 22 Oct"],
+    ["2026-10-22", "2026-10-23", "Thu 22 Oct – Fri 23 Oct"],
+    ["2026-12-31", "2027-01-02", "Thu 31 Dec – Sat 2 Jan"],
+  ])("gives %s to %s as %s", (first, last, shown) => {
+    expect(formatSpan("en", first, last)).toBe(shown);
+  });
+});
+
+// spec/platform.md, "The interface language": dates, times and numbers are written as the
+// interface language writes them. The Chinese examples the spec gives are quoted; the rest follow
+// them (the spec's "its dates follow the examples above"). Node's own ICU writes Chinese dates
+// differently ("12/31（週四）", "10/22至10/23"), so these are not what Intl gives by itself.
+describe("in Traditional Chinese", () => {
+  it.each([
+    // "12月31日 週四"
+    ["2026-12-31", 0, "12月31日 週四"],
+    ["2026-10-22", 0, "10月22日 週四"],
+    ["2026-10-22", -1, "10月21日 週三"],
+    ["2026-03-01", 0, "3月1日 週日"],
+  ])("writes the date %s, moved %i days, as %s", (date, shift, shown) => {
+    expect(formatDate("zh-Hant", date, shift)).toBe(shown);
+  });
+
+  it.each([
+    ["2026-10-22", "2026-10-22", "10月22日 週四"],
+    ["2026-10-22", "2026-10-23", "10月22日 週四 – 10月23日 週五"],
+    ["2026-12-31", "2027-01-02", "12月31日 週四 – 1月2日 週六"],
+  ])("writes a desktop header's days %s to %s as %s", (first, last, shown) => {
+    expect(formatSpan("zh-Hant", first, last)).toBe(shown);
+  });
+
+  it.each([
+    ["2026-03-05", "2026-03-05", "3月5日"],
+    // "a trip's days on a phone's header ... '10月22日 – 23日'"
+    ["2026-10-22", "2026-10-23", "10月22日 – 23日"],
+    ["2026-10-28", "2026-11-02", "10月28日 – 11月2日"],
+    ["2026-12-28", "2027-01-02", "12月28日 – 1月2日"],
+  ])("writes a phone header's days %s to %s as %s", (first, last, shown) => {
+    expect(formatShortSpan("zh-Hant", first, last)).toBe(shown);
+  });
+
+  it.each([
+    ["2026-03-05", "2026-03-05", "2026年3月5日"],
+    // "with the year in the trip list ... '2026年10月22日 – 23日'"
+    ["2026-10-22", "2026-10-23", "2026年10月22日 – 23日"],
+    ["2026-10-28", "2026-11-02", "2026年10月28日 – 11月2日"],
+    ["2026-12-28", "2027-01-02", "2026年12月28日 – 2027年1月2日"],
+  ])("writes a trip list row's days %s to %s as %s", (first, last, shown) => {
+    expect(formatTripSpan("zh-Hant", first, last)).toBe(shown);
+  });
+
+  it.each([
+    [0, "0 公尺"],
+    [120.4, "120 公尺"],
+    [999.4, "999 公尺"],
+    [999.6, "1.0 公里"],
+    // "distances '1.4 km' and '1.4 公里'"
+    [1432, "1.4 公里"],
+  ])("says %s metres as %s", (meters, text) => {
+    expect(formatDistance("zh-Hant", meters)).toBe(text);
+  });
+
+  // "'17:00' in both (a 24-hour clock)".
+  it("reads times on the same 24-hour clock as English", () => {
+    const plus8 = { kind: "offset", minutes: 480 } as const;
+    const at = (day: number, hour: number, minute: number) => ({ instant: Date.UTC(2026, 9, day, hour - 8, minute), zone: plus8, zoneSource: "metadata" }) as const;
+    expect(formatTime("zh-Hant", { time: at(1, 17, 0) })).toBe("17:00");
+    expect(formatTimes("zh-Hant", at(1, 12, 12), at(1, 12, 25))).toBe("12:12 – 12:25");
+    expect(formatTimes("zh-Hant", at(1, 23, 40), at(2, 0, 20))).toBe("23:40 – 00:20 +1");
+  });
+
+  const day = fc.date({ min: new Date(Date.UTC(2000, 0, 1)), max: new Date(Date.UTC(2099, 11, 31)), noInvalidDate: true }).map((d) => d.toISOString().slice(0, 10));
+  const span = fc.tuple(day, day).map(([a, b]): [string, string] => (a <= b ? [a, b] : [b, a]));
+
+  it("writes no Latin letter in any Chinese date or span", () => {
+    fc.assert(
+      fc.property(span, fc.integer({ min: -2, max: 2 }), ([first, last], shift) => {
+        for (const text of [formatDate("zh-Hant", first, shift), formatSpan("zh-Hant", first, last), formatShortSpan("zh-Hant", first, last), formatTripSpan("zh-Hant", first, last)]) {
+          expect(text).not.toMatch(/[A-Za-z]/);
+        }
+      }),
+    );
+  });
+
+  it("always gives a trip list row the first day's year, and the last day's, in Chinese", () => {
+    fc.assert(
+      fc.property(span, ([first, last]) => {
+        const text = formatTripSpan("zh-Hant", first, last);
+        expect(text.startsWith(`${String(Number(first.slice(0, 4)))}年`)).toBe(true);
+        expect(text).toContain(`${String(Number(last.slice(8, 10)))}日`);
+        if (first.slice(0, 4) !== last.slice(0, 4)) expect(text).toContain(`${String(Number(last.slice(0, 4)))}年`);
+      }),
+    );
+  });
+
+  it("writes no Latin letter in any Chinese distance", () => {
+    fc.assert(
+      fc.property(fc.double({ min: 0, max: 40_000_000, noNaN: true }), (meters) => {
+        expect(formatDistance("zh-Hant", meters)).toMatch(/^[\d.,]+ (公尺|公里)$/);
+      }),
+    );
   });
 });
