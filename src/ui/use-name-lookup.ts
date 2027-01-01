@@ -8,7 +8,8 @@
  *
  * With "Look up names automatically" Off none of that starts by itself: a lookup already running
  * applies the answer of the ask it has sent and asks nothing more, and the user's "Look up again"
- * is one attempt with no retries.
+ * is one attempt with no retries. "Look up again" in a log's edit form asks about its one place,
+ * whether On or Off.
  */
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { applyLookups, placesOwedLookup, type NameLanguage, type Place, type PlaceId, type PoiCandidate, type TripContents } from "../domain";
@@ -46,24 +47,31 @@ export interface LookupDeps {
 }
 
 type Why = "busy" | "timeout" | "failed";
-// `only` is set for the user's own lookup while automatic lookups are Off: the places it asks about.
+// `only` names the places a lookup is held to; `whileOff` marks the user's own lookup while
+// automatic lookups are Off, which is shown though they are.
 type Phase =
   | { kind: "idle" }
-  | { kind: "looking"; only?: ReadonlySet<PlaceId> }
+  | { kind: "looking"; only?: ReadonlySet<PlaceId>; whileOff: boolean }
   | { kind: "waiting"; why: Why; found: number; at: number }
   | { kind: "offline" }
   | { kind: "stopped"; why: Why }
   | { kind: "no-network" };
 
+/** One lookup: the places it is held to, if not every place owed one, and whether it is the user's while Off. */
+interface Run {
+  only?: ReadonlySet<PlaceId>;
+  whileOff: boolean;
+}
+
 interface Controls {
-  /** The user's own lookup; `only` are the places asked about if automatic lookups are Off. */
+  /** The user's own lookup, of the places `only` names, or of every place owed one. */
   lookAgain: (only?: ReadonlySet<PlaceId>) => void;
   settingChanged: () => void;
   afterNaming: (naming: NamingOutcome, contents: TripContents) => void;
 }
 
 /** The status to show, the number of names the schedule found once it ended, and what the trip page can ask of the lookup. */
-export function useNameLookup(deps: LookupDeps, contents: TripContents): { status: LookupStatus; foundNote: number | undefined; offersWhileOwed: boolean; lookAgain: Controls["lookAgain"]; afterNaming: Controls["afterNaming"] } {
+export function useNameLookup(deps: LookupDeps, contents: TripContents): { status: LookupStatus; foundNote: number | undefined; offersLookUp: boolean; lookAgain: Controls["lookAgain"]; afterNaming: Controls["afterNaming"] } {
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
   const [foundNote, setFoundNote] = useState<number>();
   const d = useRef(deps);
@@ -111,7 +119,7 @@ export function useNameLookup(deps: LookupDeps, contents: TripContents): { statu
       const delay = retryDelayMs(failures);
       clearTimeout(timer);
       setPhase({ kind: "waiting", why, found, at: Date.now() + delay });
-      timer = setTimeout(() => { void run(); }, delay);
+      timer = setTimeout(() => { void run({ whileOff: false }); }, delay);
     };
 
     const offline = () => {
@@ -134,11 +142,11 @@ export function useNameLookup(deps: LookupDeps, contents: TripContents): { statu
       return named;
     });
 
-    /** `only` makes it the user's own lookup while automatic lookups are Off, which being Off does not stop. */
-    const attempt = async (only?: ReadonlySet<PlaceId>) => {
+    /** `whileOff` is the user's own lookup while automatic lookups are Off, which being Off does not stop. */
+    const attempt = async ({ only, whileOff }: Run) => {
       const wanted = () => owed().filter((p) => only?.has(p.id) ?? true);
       // Turned Off since an automatic run began: it ends once the ask already sent is dealt with.
-      const halted = () => only === undefined && !automatic();
+      const halted = () => !whileOff && !automatic();
       const failed = (why: Why) => {
         if (halted()) finish();
         else if (automatic()) waitThenLook(why);
@@ -159,7 +167,7 @@ export function useNameLookup(deps: LookupDeps, contents: TripContents): { statu
           offline();
           return;
         }
-        setPhase({ kind: "looking", ...(only && { only }) });
+        setPhase({ kind: "looking", whileOff, ...(only && { only }) });
         for (const p of all) asked.add(p.id);
         for (let i = 0; i < all.length; i += PLACES_PER_ASK) {
           // Whatever was named meanwhile is not asked about.
@@ -208,33 +216,37 @@ export function useNameLookup(deps: LookupDeps, contents: TripContents): { statu
       }
     };
 
-    const run = async (only?: ReadonlySet<PlaceId>) => {
+    const run = async (what: Run) => {
       if (running || closed()) return;
       running = true;
       try {
-        await attempt(only);
+        await attempt(what);
       } finally {
         running = false;
       }
     };
 
     /** A schedule from the start: nothing counted yet, the first wait 1 minute. */
-    const begin = (only?: ReadonlySet<PlaceId>) => {
+    const begin = (what: Run) => {
       // "Look up again" is not offered while a lookup is on its way, so nothing the user asks is dropped here.
       if (running || closed()) return;
       clearTimeout(timer);
       failures = 0;
       found = 0;
       said = false;
-      void run(only);
+      void run(what);
     };
     const start = () => {
-      if (automatic()) begin();
+      if (automatic()) begin({ whileOff: false });
     };
 
     controls.current = {
-      // The places are fixed as it begins while Off, so one owed since, as by an Undo, is not asked about.
-      lookAgain: (only) => { begin(automatic() ? undefined : only ?? new Set(owed().map((p) => p.id))); },
+      // While Off the places are fixed as it begins, so one owed since, as by an Undo, is not asked about.
+      lookAgain: (only) => {
+        const whileOff = !automatic();
+        const scope = only ?? (whileOff ? new Set(owed().map((p) => p.id)) : undefined);
+        begin({ whileOff, ...(scope && { only: scope }) });
+      },
       // A wait to look again is given up, and a line about the setting as it was goes.
       settingChanged: () => {
         clearTimeout(timer);
@@ -277,19 +289,21 @@ export function useNameLookup(deps: LookupDeps, contents: TripContents): { statu
   useEffect(() => { controls.current?.settingChanged(); }, [automatic]);
 
   const only = phase.kind === "looking" ? phase.only : undefined;
-  const left = placesOwedLookup(contents).filter((p) => only?.has(p.id) ?? true).length;
+  const owedNow = placesOwedLookup(contents);
+  const left = owedNow.filter((p) => only?.has(p.id) ?? true).length;
   // Nothing owed is nothing to say, whatever the schedule last said: the user may have named the rest.
   // While looking, the bar counts the places owed now, the rows that say "Looking up": one dismissed or
   // named meanwhile leaves the count, and one put back joins it. An automatic lookup finishing its ask
   // after being turned Off says nothing.
-  const status: LookupStatus = left === 0 || phase.kind === "idle" || (phase.kind === "looking" && !only && !automatic) ? { kind: "idle" }
+  const status: LookupStatus = left === 0 || phase.kind === "idle" || (phase.kind === "looking" && !phase.whileOff && !automatic) ? { kind: "idle" }
     : phase.kind === "waiting" ? { ...phase, left }
     : phase.kind === "looking" ? { kind: "looking", places: left, ...(only && { only }) }
     : phase;
   return {
     status,
     foundNote,
-    offersWhileOwed: !automatic && phase.kind !== "looking",
+    // "Look up again" is offered unless a lookup of the places owed one is running or due by itself.
+    offersLookUp: owedNow.length === 0 || phase.kind === "idle" || phase.kind === "stopped" || phase.kind === "no-network",
     lookAgain: (places) => { controls.current?.lookAgain(places); },
     afterNaming: (naming, owedContents) => { controls.current?.afterNaming(naming, owedContents); },
   };

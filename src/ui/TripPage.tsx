@@ -672,7 +672,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
   // What a log's edit form does about its place's "To do" box.
   const todoInEdit: TodoInEdit = {
     lookup: lookup.status,
-    lookUpWhileOwed: lookup.offersWhileOwed,
+    offersLookUp: lookup.offersLookUp,
     count: todo,
     // Not `waiting`, which holds for the open form itself.
     working,
@@ -719,7 +719,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
         onPlace: (logId: LogId, choice: PlaceChoice) => { void persist((c) => owePickedPoints(c, placeLog(c, logId, choice, services.newIds().place)), "Couldn't save the place"); },
         onPlaceRow: (rowId: LogId, choice: PlaceChoice) => { void persist((c) => owePickedPoints(c, placeRow(c, rowId, choice, services.newIds().place)), "Couldn't save the place"); },
         onLookAgain: () => { lookup.lookAgain(); },
-        lookUpWhileOwed: lookup.offersWhileOwed,
+        offersLookUp: lookup.offersLookUp,
         onLookUpAgain: () => { void lookUpAgain(); },
         onNamePlaces: () => {
           putTodoBehind();

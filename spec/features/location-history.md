@@ -112,7 +112,7 @@ without a place, its summary offers importing the history again.
   for now only with candidates to choose from, as the app names no place on its own; offline or
   when the lookup fails, the place is owed a lookup and the result says so, as an import's
   summary does ([photo-import.md](photo-import.md), "Looking up names"). While "Look up names
-  automatically" is Off they are not asked about or owed a lookup, and the result says so in the
+  automatically" is Off ([timeline.md](timeline.md), "Looking up names automatically") they are not asked about or owed a lookup, and the result says so in the
   same words as an import's summary (the user's decision, January 2027;
   [photo-import.md](photo-import.md), "Turned off by the user").
   - A place made from a point while moving was at first not looked up (the user's decision,

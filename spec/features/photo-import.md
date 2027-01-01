@@ -16,7 +16,7 @@ map when it can, and puts everything it could not decide in front of the user.
    visit"). A visit gets a place: an existing
    place of the trip if one is close enough, otherwise a new place matched against nearby points
    of interest, marked as inferred; the app does not ask while "Look up names automatically" is
-   Off ([timeline.md](timeline.md), "Card size").
+   Off ([timeline.md](timeline.md), "Looking up names automatically").
 4. A photo without coordinates joins the visit the photos around it in time agree on, marked as
    estimated; otherwise it goes into a log without a place, on the to-do list.
 5. The app says what happened (see "After import").
@@ -130,7 +130,7 @@ point with an address is the fallback, not the goal.
   need no key"). Candidates are looked for within 75 m. What the app learns is saved as a
   second change, so an import cut short while names are looked up is kept, its places unnamed.
   - **Turned off by the user** (the user's decision, January 2027). While the trip menu's "Look up
-    names automatically" is Off ([timeline.md](timeline.md), "Card size"), an import asks nothing
+    names automatically" is Off ([timeline.md](timeline.md), "Looking up names automatically"), an import asks nothing
     about its new places and says no "Naming places…": they are saved unnamed, with no candidates
     and owed no lookup, and are on "Name places". Off is checked before the network, so an import
     offline with it Off says Off, not offline. It is read before each ask, so turning it Off while
@@ -143,7 +143,7 @@ point with an address is the fallback, not the goal.
     name looked up, by an import or later ("Looking up names", "Look up again"), is only a
     candidate on "Name places", for the user to choose. Places the app named before keep their
     names.
-    - The rule kept for when naming is turned back on: when exactly one candidate is within 30 m,
+    - The rule kept for once the app names places on its own again: when exactly one candidate is within 30 m,
       it is clearly the likely one and the place takes its name (a first rule,
       [open-questions.md](../open-questions.md), "When one nearby candidate is clearly the likely
       one"), and keeps its provider identifier. Its source stays inferred: its point still came
@@ -538,7 +538,7 @@ offered everywhere.
     asks of the service as it can ([map.md](map.md), "Asking for many places at once"), and
     applies each answer by the import's rule ("Placing photos"): the candidates found become the
     row's, nearest five first, and it offers them, and the app names no place on its own; with
-    none the row stays, "No suggested names". With naming turned back on, one candidate within
+    none the row stays, "No suggested names". Once the app names places on its own again, one candidate within
     30 m names the place and gives it the candidate's provider identifier, keeping its source (a
     point picked by hand included), and the row goes.
     What each ask learns is saved at once, so an ask that answers is kept even when a later one
@@ -559,9 +559,11 @@ offered everywhere.
       the note's Undo, and a wait to look again is given up. A lookup running when it is turned Off
       applies the answer of the ask already sent and asks nothing more. The places keep the mark
       they have. Turning it On asks nothing by itself: places still owed a lookup are asked about
-      when a trip next opens or the device next comes back online. Places made while it was Off
-      were never owed one, so the app never looks them up on its own, even once it is On again;
-      only "Look up again" asks about them. The user's own lookups are unchanged: "Look up again",
+      when a trip next opens or the device next comes back online, and until then "Look up again"
+      is offered. A place made while it was Off and never asked about was never owed a lookup, so
+      the app never looks it up on its own, even once it is On again; only "Look up again" asks
+      about it. One the user did ask about that way and got no answer for stays owed, so the app
+      looks it up on its own once it is On. The user's own lookups are unchanged: "Look up again",
       "Nearby places" and searches.
   - **One status line** at the top of the group says where looking up stands, in place of any
     button on the rows:
@@ -600,16 +602,17 @@ offered everywhere.
     and show no bar.
   - **Look up again** (the user's decision, December 2026, after a trip to Japan imported before
     the mark existed listed 28 places as "No nearby place found", most never asked about, with no
-    way to ask again). When the group has rows without candidates and no place on the list is
-    owed a lookup, a "Look up again" button sits at the top of the group, where the status line
-    would be. While "Look up names automatically" is Off it is offered even while places are owed a
-    lookup, when none is running, since nothing else will ask about them (the user's decision,
-    January 2027); it is then one attempt, with no retries, and a place it got no answer for stays
+    way to ask again). When the group has rows without candidates and no lookup is running or due
+    to run by itself (looking, waiting to look again, or waiting for the network), a "Look up
+    again" button sits at the top of the group, where the status line would be. That includes
+    places still owed a lookup that nothing is about to ask about, as after "Look up names
+    automatically" is turned On, and any time it is Off (the user's decision, January 2027). While
+    it is Off the button is one attempt, with no retries, and a place it got no answer for stays
     owed a lookup. It asks about every unnamed place on the list that has no candidates, however it
     came to have none: never asked, answered with nothing found, a name the user cleared, or a
     point from location history. It marks them as owed a lookup, saved with each place, and
-    looks them up as "Look again now" does: the same asks, status line, waits while busy and
-    looks again on the same schedule, the rows saying what looking up says about them. Because the
+    looks them up as "Look again now" does: the same asks and status line and, while it is On, the
+    same waits while busy and looks again on the same schedule, the rows saying what looking up says about them. Because the
     user asked, each answer is applied by the usual rule: the candidates become the row's choices,
     and with none the row stays, "No suggested names", no longer owed, so the button shows
     again. A place with candidates is not asked about

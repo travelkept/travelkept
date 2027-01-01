@@ -326,7 +326,8 @@ async function nameNewPlaces(before: TripContents, after: TripContents, deps: Na
       // Turned Off while the ask was out: the app will not look again, so it must not say it will.
       if (!looksUp(deps)) {
         naming.off = true;
-        if ("error" in stopped) naming.error = stopped.error;
+        // A network lost meanwhile is still no error.
+        if ("error" in stopped && deps.isOnline()) naming.error = stopped.error;
       } else if (!deps.isOnline()) naming.offline = true;
       else Object.assign(naming, stopped);
       break;

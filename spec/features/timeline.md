@@ -451,9 +451,9 @@ log is split by moving its later photos to a new log.
     candidate chosen, or a lookup, names the place, Save keeps that name;
   - a row of smaller buttons: "Open in maps", as on the row; "Look up again", which asks about
     this one place as the list's "Look up again" asks about all of them, shown when the list's own
-    would be (no place on the list is owed a lookup, so none is on its way; or, while "Look up
-    names automatically" is Off, no lookup is running, the user's decision, January 2027) and this
-    place has no candidates; and "No name needed", as on the row, which saves at once, apart from the form's
+    would be (no lookup is running or due to run by itself, the user's decision, January 2027) and
+    this place has no candidates (if, while "Look up names automatically" is On, it gets no answer,
+    the app looks again as on the list, at every place owed a lookup); and "No name needed", as on the row, which saves at once, apart from the form's
     Save and Cancel, and leaves the box in its marked state, below, with no note on the trip page;
   - for a log at a place the user marked "No name needed" ([photo-import.md](photo-import.md),
     "No name needed"), and otherwise shown as above, the box keeps its header, "Type a name" with

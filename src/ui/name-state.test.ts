@@ -118,3 +118,19 @@ describe("nameStateWords", () => {
     );
   });
 });
+
+// photo-import.md, "One status line": the user's own lookup while automatic lookups are Off. Rows
+// say nothing of looking up once it got no answer, and only the places it asks about say "Looking up".
+describe("nameStateWords for the user's own lookup while automatic lookups are Off", () => {
+  const owed = place({ lookUp: true });
+
+  it("says no suggested names once it got no answer or found no network", () => {
+    for (const why of ["busy", "timeout", "failed"] as const) expect(nameStateWords(owed, { kind: "stopped", why })).toBe(noneFound);
+    expect(nameStateWords(owed, { kind: "no-network" })).toBe(noneFound);
+  });
+
+  it("says looking up only for a place it asks about", () => {
+    expect(nameStateWords(owed, { kind: "looking", places: 1, only: new Set([owed.id]) })).toBe("Looking up");
+    expect(nameStateWords(owed, { kind: "looking", places: 1, only: new Set(["another" as PlaceId]) })).toBe(noneFound);
+  });
+});

@@ -5,6 +5,7 @@ import { fakePointsOfInterest, type PointsOfInterest } from "../src/providers";
 import { TripStore } from "../src/storage";
 import { fakeFolder } from "../src/storage/trip-store";
 import { runImport } from "../src/ui";
+import { namingFailures, namingLines } from "../src/ui/summary-lines";
 import { unstamped } from "./unstamped";
 
 // spec/features/photo-import.md, "When something fails": saving that fails stops the import and
@@ -972,6 +973,34 @@ describe("runImport with looking up names automatically turned off", () => {
       // Asked and answered: its candidates, owed nothing. Not asked: owed, no candidates.
       expect([i, p?.candidates ?? null, p?.lookUp ?? null]).toEqual(i < 5 ? [i, [clear(i)], null] : [i, null, true]);
     });
+  });
+
+  // The summary must not say the app will look again, nor that the device was offline, once the
+  // user has turned it Off; a failure that is no busyness or lost network is still an error.
+  it.each([
+    ["busy", "BusyError", true, false],
+    ["lost to the network", "TypeError", false, false],
+    ["failed", "Error", true, true],
+  ])("turned Off during an ask that comes back %s, says Off and nothing of looking again or being offline", async (_, name, onlineAfter, reported) => {
+    const { store } = await seededStore();
+    const failure = Object.assign(new Error("no answer"), { name });
+    let on = true;
+    let online = true;
+    const { poi, calls } = answeringByPoint([{ at: spotA, found: failure }], () => {
+      on = false;
+      online = onlineAfter;
+    });
+    const { files, readPhoto } = photoFiles(twoSpots);
+
+    const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => online, names: "local", lookUpAutomatically: () => on });
+
+    expect(calls).toHaveLength(1);
+    expect(outcome.naming).toMatchObject({ toName: 2, off: true });
+    expect(outcome.naming.busy).toBeUndefined();
+    expect(outcome.naming.offline).toBeUndefined();
+    expect(outcome.naming.error).toBe(reported ? failure : undefined);
+    expect(namingLines(outcome.naming)).toEqual(["2 places to name · 2 photos", "Place names weren't looked up: turned off in the trip menu."]);
+    expect(namingFailures(outcome.naming).map((f) => f.error)).toEqual(reported ? [failure] : []);
   });
 
   it("over any number of new places and either network state, with it Off nothing is asked, no place is owed, and every new place counts to name", async () => {

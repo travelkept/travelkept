@@ -1,16 +1,17 @@
 import { expect, test, type Page } from "@playwright/test";
 import { answerSearches, kiyomizu, openAddPlace, panel, placeField, searchCalls, suggestion } from "./add-place-helpers";
-import { backToTrip, noPlace, openEdit, openEditTrip, openTodo, pickBar, pickPoint, pickPointAt, renameButton, saved, todoButton, todoHeading } from "./edit-helpers";
+import { backToTrip, noPlace, openEdit, openEditTrip, openTodo, pickBar, pickPoint, pickPointAt, placeButton, saveButton, renameButton, saved, todoButton, todoHeading } from "./edit-helpers";
 import { estimatedRow, beijing, nameRow, palace } from "./estimated-names-shared";
 import { chooseImport, createTrip, fixturePaths, importFiles, savedTrip } from "./import-helpers";
 import { gpxFile, importFromMenu, result, spotE } from "./location-history-shared";
 import { bund, lane, alley, market, quiet, cleared, owed, walk, walkAnswers, twelve, twelveAnswers, stops, tianzifang, tripOf, laneRow, alleyRow, quietRow, cornerRow, clearedRow, stopRow, candidateButtons, savedPlaces, savedPlace, expectNoMoreAsks, openTrip } from "./lookup-names-shared";
 import { bareMapPoint, goOffline } from "./map-helpers";
 import { tripMenu } from "./merge-helpers";
+import { startPicking, tapAt, whatIsAtCalls } from "./pick-helpers";
 import { storedTripJson } from "./share-helpers";
 import { tapMenuShut, expectLookup, keepTrip, lookupChoice, namingWasSeen, notKept, offLine, openWhileOff, reopen, setLookup, settingsTrip, watchNaming } from "./name-lookup-setting-shared";
 import { shanghaiTrip, lane as shanghaiLane, laneRow as shanghaiLaneRow, noNameNeeded, undo, removedNote, openForm, todoBox, savedPlace as shanghaiPlace } from "./no-name-needed-shared";
-import { busyFailure, carried, expectAsks, lookAgainNow, lookUpAgain, namePlaces, placeRows, poiAsks, poiFromStart, releasePoiAnswers, statusLine } from "./poi-helpers";
+import { brokenFailure, shownBackground, busyFailure, carried, expectAsks, lookAgainNow, lookUpAgain, namePlaces, placeRows, poiAsks, poiFromStart, releasePoiAnswers, statusLine } from "./poi-helpers";
 import { nearbyButton } from "./rename-helpers-shared";
 
 // What turning off "Look up names automatically" in the trip menu does, and the words it uses. The
@@ -403,6 +404,7 @@ test("'Look up again' while Off and offline asks nothing, says 'No network' with
   await expectNoMoreAsks(page, 0);
 
   await context.setOffline(false);
+  await expect(statusLine(page), "'No network' goes back online").toHaveCount(0);
   await expectNoMoreAsks(page, 0);
   await page.waitForTimeout(1000);
   expect(await poiAsks(page), "nothing back online").toHaveLength(0);
@@ -522,4 +524,182 @@ test("while Off, a search in 'Add a place' still searches, and 'Nearby places' i
   await nearbyButton(form).click();
   await expectAsks(page, before + 1, "Nearby places asked once");
   await expect(form.getByRole("button", { name: "Tianzifang · Attraction · 12 m", exact: true })).toBeVisible();
+});
+
+// ---- Turned On again with places still owed
+
+// "Look up again": offered when no lookup is running or due, "as after ... turned On".
+test("turned On with places still owed, 'Look up again' is offered and asks about them once", async ({ page }) => {
+  await poiFromStart(page, { byPoint: walkAnswers });
+  await openWhileOff(page, walk);
+  await setLookup(page, "On");
+  await expectNoMoreAsks(page, 0);
+
+  await openTodo(page);
+  await expect(statusLine(page)).toHaveCount(0);
+  await lookUpAgain(namePlaces(page)).click();
+  const [ask] = await expectAsks(page, 1);
+  expect(carried(ask, [lane, alley, market, quiet, cleared])).toBe(true);
+  await expectNoMoreAsks(page, 1);
+});
+
+// timeline.md, "Editing a log": the box's "Look up again" asks about its one place, On as Off.
+test("turned On with places still owed, a log's 'To do' box offers 'Look up again', which asks about that one place", async ({ page }) => {
+  await poiFromStart(page, { byPoint: [{ at: shanghaiLane, found: [tianzifang] }] });
+  await openWhileOff(page, shanghaiTrip({ places: { lane: { lookUp: true }, alley: { lookUp: true } } }));
+  await setLookup(page, "On");
+  const box = todoBox(await openForm(page, "lane-1"));
+
+  await lookUpAgain(box).click();
+  const [ask] = await expectAsks(page, 1);
+  expect(carried(ask, [shanghaiLane])).toBe(true);
+  await expect(box.getByRole("button", { name: "Tianzifang · Attraction · 12 m", exact: true })).toBeVisible();
+  await expectNoMoreAsks(page, 1);
+});
+
+// "When it looks": one the user asked about and got no answer for "stays owed, so the app looks it
+// up on its own once it is On".
+test("a place asked about with 'Look up again' while Off and offline is looked up on its own once On and reopened", async ({ page, context }) => {
+  await poiFromStart(page, { otherwise: [] });
+  const trip = shanghaiTrip();
+  await openWhileOff(page, trip);
+  await goOffline(page, context);
+  await openTodo(page);
+  await lookUpAgain(namePlaces(page)).click();
+  await expect(statusLine(page)).toContainText("No network");
+  await context.setOffline(false);
+  await backToTrip(page);
+  await setLookup(page, "On");
+  await expectNoMoreAsks(page, 0);
+
+  await reopen(page, trip.trip.name);
+  const [ask] = await expectAsks(page, 1, "asked once as the trip opened again");
+  expect(ask?.points.length).toBeGreaterThan(0);
+  await expectNoMoreAsks(page, 1);
+});
+
+// ---- The ask already sent comes back without an answer after it was turned Off
+
+for (const how of ["busy", "offline"] as const) {
+  test(`turned Off while a to-do lookup is out that comes back ${how}, there is no line, no error and no retry`, async ({ page, context }) => {
+    await page.clock.install();
+    const fails = how === "busy" ? busyFailure : brokenFailure;
+    await poiFromStart(page, { byPoint: [{ at: lane, fails }], held: true });
+    await openTrip(page, walk);
+    await expectAsks(page, 1);
+    await setLookup(page, "Off");
+    if (how === "offline") await goOffline(page, context);
+    await releasePoiAnswers(page);
+
+    await openTodo(page);
+    await expect(lookUpAgain(namePlaces(page))).toBeVisible();
+    await expect(statusLine(page)).toHaveCount(0);
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    if (how === "offline") await context.setOffline(false);
+    await page.clock.fastForward(11 * 60_000);
+    await expectNoMoreAsks(page, 1);
+  });
+}
+
+test("'Look up again' while Off that fails for another reason says so in the bar with no countdown, the error once, and offers 'Look up again' again", async ({ page }) => {
+  await page.clock.install();
+  await poiFromStart(page, { fail: brokenFailure });
+  await openWhileOff(page, walk);
+  await openTodo(page);
+
+  await lookUpAgain(namePlaces(page)).click();
+  await expectAsks(page, 1);
+  await expect(statusLine(page)).toHaveText("Couldn't look up names");
+  expect(await shownBackground(statusLine(page))).not.toBe("transparent");
+  await expect(lookAgainNow(page)).toHaveCount(0);
+  await expect(lookUpAgain(namePlaces(page))).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(1);
+  await page.clock.fastForward(11 * 60_000);
+  await expectNoMoreAsks(page, 1);
+  await expect(page.getByRole("alert")).toHaveCount(1);
+});
+
+// ---- Places placed by hand while Off, and what still asks
+
+const savedPlaceOf = async (page: Page, logId: string) => {
+  const trip = await saved(page);
+  const placeId = trip.logs.find((l) => l.id === logId)?.placeId;
+  return (trip.places as { id: string; source: string; name?: string; lookUp?: boolean }[]).find((p) => p.id === placeId);
+};
+
+test("a log moved to a point picked in its edit form while Off is at a place owed no lookup, and nothing is asked", async ({ page }) => {
+  await poiFromStart(page, { otherwise: [] });
+  await openEditTrip(page);
+  await setLookup(page, "Off");
+  const before = (await poiAsks(page)).length;
+  const was = await savedPlaceOf(page, "morning");
+
+  const form = await openEdit(page, "morning", "Temple");
+  await placeButton(form).click();
+  await pickPoint(page).click();
+  await pickPointAt(page, await bareMapPoint(page));
+  await saveButton(form).click();
+
+  await expect.poll(async () => (await savedPlaceOf(page, "morning"))?.id).not.toBe(was?.id);
+  const made = await savedPlaceOf(page, "morning");
+  expect([made?.source, made?.name, made?.lookUp]).toEqual(["manual", undefined, undefined]);
+  await expectNoMoreAsks(page, before);
+});
+
+// map.md, "What is sent": "what is there" at a point picked still runs, as part of the picking.
+test("while Off, 'Add a place' at a picked point still asks what is there, and the place added unnamed is owed no lookup", async ({ page }) => {
+  await poiFromStart(page, { otherwise: [] });
+  await openEditTrip(page);
+  await setLookup(page, "Off");
+  const before = (await poiAsks(page)).length;
+  const known = (await saved(page)).places.length;
+
+  await openAddPlace(page);
+  await startPicking(page);
+  await tapAt(page, await bareMapPoint(page));
+  await expect.poll(async () => (await whatIsAtCalls(page)).length, { message: "what is there was asked" }).toBe(1);
+  await panel(page).getByRole("button", { name: "Add", exact: true }).click();
+
+  await expect.poll(async () => (await saved(page)).places.length).toBe(known + 1);
+  const made = (await saved(page)).places.at(-1) as { source: string; name?: string; lookUp?: boolean };
+  expect([made.source, made.name, made.lookUp]).toEqual(["manual", undefined, undefined]);
+  await expectNoMoreAsks(page, before);
+});
+
+// ---- The setting itself
+
+test("a choice of On that could not be kept is said in the shorter words", async ({ page }) => {
+  await page.addInitScript(() => {
+    const setItem = Object.getOwnPropertyDescriptor(Storage.prototype, "setItem")?.value as Storage["setItem"];
+    Storage.prototype.setItem = function (this: Storage, key: string, value: string) {
+      if ((window as unknown as { failKeeping?: boolean }).failKeeping === true) throw new DOMException("The quota has been exceeded (test)", "QuotaExceededError");
+      setItem.call(this, key, value);
+    };
+  });
+  await openEditTrip(page);
+  await setLookup(page, "Off");
+  await page.evaluate(() => Object.assign(window, { failKeeping: true }));
+  await setLookup(page, "On");
+
+  const notice = page.getByRole("alert").filter({ hasText: "Couldn't keep this setting on this device" });
+  await expect(notice).toBeVisible();
+  await expect(notice).not.toContainText("next time the app opens");
+});
+
+// timeline.md, "Looking up names automatically": "It changes nothing in the trip, so it never waits."
+test("the setting can be changed while an import is naming places", async ({ page }) => {
+  await poiFromStart(page, { otherwise: [], held: true });
+  await page.goto("/");
+  await createTrip(page);
+  await chooseImport(page, fixturePaths(["gps-and-zone.jpg", "large.jpg"]));
+  await expect(page.getByText("Naming places…")).toBeVisible();
+
+  await tripMenu(page).click();
+  await expect(lookupChoice(page, "Off")).toBeEnabled();
+  await lookupChoice(page, "Off").click();
+  await expect(lookupChoice(page, "Off")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByText("Naming places…")).toBeVisible();
+  await tapMenuShut(page);
+  await releasePoiAnswers(page);
+  await expect(summary(page)).toBeVisible({ timeout: 30_000 });
 });
