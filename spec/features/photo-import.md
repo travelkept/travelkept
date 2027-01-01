@@ -173,7 +173,10 @@ point with an address is the fallback, not the goal.
   the nearest edge of the point of interest, and zero when the point lies inside its area, such as
   a temple's grounds, as nearly as the service can tell ([map.md](map.md), "Points of interest
   need no key"). Candidates are looked for within 75 m, and a place the device already keeps an
-  answer for is not asked about again ([map.md](map.md), "Lookups kept on the device"). What the app learns is saved as a
+  answer for is not asked about again ([map.md](map.md), "Lookups kept on the device"). Naming
+  first tries one preload, asking Overpass about all those points together, and looks up as
+  before whatever that does not answer within about 8 seconds, with no error (the user's
+  decision, January 2027: preload at import; [map.md](map.md), "Lookups kept on the device"). What the app learns is saved as a
   second change, so an import cut short while names are looked up is kept, its places unnamed.
   - **Turned off by the user** (the user's decision, January 2027). While the trip menu's "Look up
     names automatically" is Off ([timeline.md](timeline.md), "Looking up names automatically"), an import asks nothing
@@ -181,7 +184,9 @@ point with an address is the fallback, not the goal.
     and owed no lookup, and are on "Name places". Off is checked before the network, so an import
     offline with it Off says Off, not offline. It is read before each ask, so turning it Off while
     an import names places stops before the next one: the answers already received are kept, and
-    the places not yet asked about stay owed a lookup and are not asked about while it is Off. The
+    the places not yet asked about stay owed a lookup and are not asked about while it is Off. While
+    it is Off nothing is preloaded either, and turning it Off during a preload stops before its
+    next query (the user's decision, January 2027: preload at import). The
     same holds for the places a location history import makes, and those placed from kept history.
   - **The app names no place on its own** until the rule for "clearly the likely one" is tuned (the
     user's decision, December 2026, after names landed on the wrong places of a trip to Kyoto and

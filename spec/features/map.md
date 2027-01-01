@@ -629,6 +629,17 @@ never depends on which service drew it.
     most 15 things, under its 20 by a margin. Overpass's holds everything, but the device can
     measure only single points from another place, so its circle is used only when it holds no
     outline or area. Places asked about together that one circle would answer are asked about once.
+  - **Preload at import** (the user's decision, January 2027: preload at import). Before an import
+    names its places, Overpass is asked about every point it is to look up that nothing kept
+    answers, up to 25 to a query, one query after another. Each answer is kept as that point's
+    100 m circle, which holds everything as Overpass's do, so the place is then named on the
+    device and Photon is not asked about it. A point near another is sent too, since Overpass's
+    circle is reused only when it holds no outline or area. The whole preload has about 8 seconds:
+    each query asks Overpass to finish within the whole seconds left less one, 7 at most, and none
+    is sent with under 2 seconds left. The first query that fails, is busy, does not answer or runs
+    out of time ends the preload, with no error: its points and those not yet sent are looked up
+    as without a preload, and nothing is kept of what failed. Only an import preloads: the to-do
+    list, "Look up again" and opening a trip do not.
   - **Cities** ([sharing.md](sharing.md), "Cities") are kept 60 days for each cell of about 11 m.
     "No city there" is an answer too, as "nothing nearby" is.
   - Searches and "what is there" at a point are not kept. A busy service, one that does not
@@ -658,7 +669,11 @@ never depends on which service drew it.
   device's IP address and the app's address. Once a point is picked on the map, or the preview
   moved, the app asks what is there, as part of that picking: that sends the exact point where
   the user is putting the place, the language asked for and how far to look, with the same
-  addresses. After a photo import, looking up names for the places it made
+  addresses. An import, before it names its places, sends Overpass the points it is to look up
+  that nothing kept answers, up to 25 to a query, with how far to look and the kinds of place
+  looked for, without the language ("Lookups kept on the device"; the user's decision, January
+  2027: preload at import). They are the points of the lookup described next, and Photon is then
+  asked only about those Overpass did not answer. After a photo import, looking up names for the places it made
   ([photo-import.md](photo-import.md), "Placing photos") sends each new place's point (taken from
   the user's photos), and, to keep places a short walk apart (photo-import.md, "Places a short walk
   apart"), the point of each visit it put at an existing place and that place's point when its
@@ -693,7 +708,9 @@ never depends on which service drew it.
   Japan kept saying the service "didn't answer", December 2026); each of its requests to Photon
   waits about 8 seconds. An import's own lookup, which its summary waits for, keeps the 8 seconds
   in all, Photon and any fallback to Overpass together, so a slow or unreachable service never
-  holds the summary back: there, a Photon that does not answer uses the whole 8 seconds and
+  holds the summary back by more than that, except for the preload before it ("Lookups kept on
+  the device"), which may keep the summary waiting up to about 8 seconds more (the user's
+  decision, January 2027: preload at import). In that lookup, a Photon that does not answer uses the whole 8 seconds and
   Overpass is not asked, and only a Photon that fails or is busy sooner leaves Overpass the rest;
   when the 8 seconds run out, Overpass's request or its wait to ask again is stopped and the ask
   didn't answer, even if Overpass had last said it was busy;
@@ -718,7 +735,9 @@ never depends on which service drew it.
   busy (429, 502, 503, 504, or an answer the browser cannot read) or does not answer, the ask goes
   to Overpass, which is asked again as above; the ask is busy, didn't answer or failed as
   Overpass's last answer was. A lookup the user or the to-do list makes again starts at Photon
-  again. A busy answer, like any failure, is never kept ("Lookups kept on the device"). No third service is asked ([open-questions.md](../open-questions.md), "A third
+  again. An import's preload ("Lookups kept on the device") asks Overpass only once: busy, like
+  any failure, ends it at once and nothing is said (the user's decision, January 2027: preload at
+  import). A busy answer, like any failure, is never kept ("Lookups kept on the device"). No third service is asked ([open-questions.md](../open-questions.md), "A third
   points-of-interest service").
 - **Asking for many places at once.** Looking up names for several places, after an import or on
   the to-do list, takes up to 5 places in one ask. Only the places nothing is kept for are sent,
@@ -732,7 +751,10 @@ never depends on which service drew it.
   what is near it. Each place costs one search around its point, whose kinds are then picked
   out of what it found, and one look at the areas it lies in, so an ask grows with the places it
   carries and not with the kinds it looks for, and stays well within Overpass's time. A busy Overpass is asked once for many places, not once per place. When one
-  ask carries some places and another the rest, each ask's answer is applied as it comes.
+  ask carries some places and another the rest, each ask's answer is applied as it comes. An
+  import's preload ("Lookups kept on the device") comes before these asks and takes up to 25
+  places in one Overpass query, each query with a server timeout of at most 7 seconds (the user's
+  decision, January 2027: preload at import).
 - **Place search and reverse geocoding need no key.** By default both are Photon
   (photon.komoot.io; reverse geocoding is its `/reverse`), a search over
   OpenStreetMap's data that allows asking while the user types. Its public service asks to be
@@ -746,7 +768,9 @@ never depends on which service drew it.
   `/reverse`, komoot's search over OpenStreetMap's data, the same service as place search), and
   of Overpass (overpass-api.de) only when Photon fails, is busy or does not answer: Overpass's
   public service was too busy to answer on almost every lookup on real trips in Japan and China
-  (December 2026). Both find named sights, restaurants, cafés, shops, parks, historic sites and
+  (December 2026). An import's preload is the exception, asking Overpass first, once, about all
+  its places together, and doing without it when it does not answer ("Lookups kept on the
+  device"; the user's decision, January 2027: preload at import). Both find named sights, restaurants, cafés, shops, parks, historic sites and
   stations (OpenStreetMap's `amenity`, `tourism`, `shop`, `leisure` and `historic` tags, and
   `railway=station`, `public_transport=station` and `building=train_station`, since Photon gives
   some stations, such as the Eizan ropeway's, only as their building) within 75 m of a point.
