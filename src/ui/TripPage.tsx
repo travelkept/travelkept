@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { chooseCover,
-  addLogToFind, addPlaceLog, applyFoundPoints, applyNames, cameraTodos, cameras, clearNoNameNeeded, confirmEstimates, correctClock, deleteLogs, importFrame, confirmTime, editLog, logsAtPlace, markGroupNoNameNeeded, markNoNameNeeded, markPickedPoints, markToLookUpAgain, mergeLogs, mergeOffered, nameFromCandidate, placeLog, placeRow, placesToFind, placesToName, regroupUnplaced, renamePlace, renameTrip, restoreGroups, runTap, timeline,
+  addLogToFind, addPlaceLog, applyFoundPoints, applyNames, cameraTodos, cameras, clearNoNameNeeded, confirmEstimates, correctClock, deleteLogs, importFrame, confirmTime, editLog, logsAtPlace, markGroupNoNameNeeded, markNoNameNeeded, markPickedPoints, markToLookUpAgain, mergeLogs, nameFromCandidate, placeLog, placeRow, placesToFind, placesToName, regroupUnplaced, renamePlace, renameTrip, restoreGroups, runTap, timeline,
   setPlaceCity, type Group, type GroupId, type ImportFrame, type LogEdit, type LogId, type Photo, type PhotoId, type PlaceChoice, type PlaceCity, type PlaceId, type TripContents, type Zone,
 } from "../domain";
 import { promptInstall, type PhotoLocations } from "../platform";
@@ -558,7 +558,8 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
       buttonClassName="trip-menu-button"
       itemsClassName="add-menu trip-menu-items"
       items={[
-        { label: "Merge logs…", disabled: waiting || showTodo || !mergeOffered(contents), onChoose: () => { startChoosing(); } },
+        // Choosing logs also deletes and groups them, so one log is enough (timeline.md, "Choosing logs", "Starting").
+        { label: "Select logs…", disabled: waiting || showTodo || contents.logs.length === 0, onChoose: () => { startChoosing(); } },
         { label: "Camera clocks…", disabled: choosing, onChoose: () => { setClocks({ kind: "list" }); } },
         { label: "Import location history…", disabled: waiting, onChoose: () => { historyPicker.current?.click(); } },
         ...(kept ? [{ label: keptLabel(kept), onChoose: () => { setShowKept(true); } }] : []),
@@ -785,7 +786,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
               return false;
             }
           },
-          // As "Merge logs…" waits, though one log is enough to start from a card.
+          // As "Select logs…" waits.
           canStart: !waiting && !showTodo && !todoBehind,
           working,
         }}

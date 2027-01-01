@@ -62,7 +62,7 @@ function withCover<T extends Log | Group>(item: T, photo: PhotoId | undefined): 
 
 /**
  * The user's choice of a cover, or with no photo the return to the automatic one: an edit of the log
- * or the group (spec/features/sync.md, "Conflicts"). Throws for what the viewer never offers.
+ * or the group (spec/features/sync.md, "Conflicts"). Throws for what the picker never offers.
  */
 export function chooseCover(contents: TripContents, target: CoverTarget, photo: PhotoId | undefined, now: number): TripContents {
   const item = targetOf(contents, target);

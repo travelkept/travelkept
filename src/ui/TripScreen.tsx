@@ -1,5 +1,5 @@
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
-import { canMerge, chosenCover, countsForNaming, groupCheck, groupMarks, groupsWithStops, localDate, makeGroup, removeFromGroup, renameGroup, ungroup, mergeCheck, mergeDefaultTime, mergeLogs, mergeOffered, mergePlaces, mergeSpread, mergeTimes, placeAtPoint, placesOwedLookup, placesToName, routeSegments, timeline, type Group, type GroupCheck, type GroupId, type CoverTarget, type GroupStops, type ImportFrame, type Log, type LogEdit, type LogId, type MapView, type Place, type PhotoId, type PlaceChoice, type PlaceId, type TripContents, type PoiCandidate } from "../domain";
+import { canMerge, chosenCover, countsForNaming, groupCheck, groupCovers, groupMarks, groupsWithStops, localDate, makeGroup, removeFromGroup, renameGroup, ungroup, mergeCheck, mergeDefaultTime, mergeLogs, mergeOffered, mergePlaces, mergeSpread, mergeTimes, placeAtPoint, placesOwedLookup, placesToName, routeSegments, timeline, type Group, type GroupCheck, type GroupId, type CoverTarget, type GroupStops, type ImportFrame, type Log, type LogEdit, type LogId, type MapView, type Place, type PhotoId, type PlaceChoice, type PlaceId, type TripContents, type PoiCandidate } from "../domain";
 import type { ReadPhoto } from "../providers";
 import type { CardSize } from "../storage";
 import { DesktopCard, LargePhoto, useShownPhoto } from "./DesktopCard";
@@ -22,13 +22,13 @@ import { longPress } from "./long-press";
 import { apartWords, mergeReason, namesGoWords, timeChoiceWords } from "./merge-words";
 import { Menu, menuIsOpen } from "./Menu";
 import { coordinatesText, dayColor, formatDate, formatShortSpan, formatSpan, formatTime, plural } from "./format";
-import { cardTimes, ChoiceBox, coverOf, dayAndDate, EstimateRing, EstimateTag, estimatedCount, logTitle, markedDate, Marks, NoPoint, photoPosition, placeName, SetByYou, ShiftMark, thumbLabel, titleOf, type Card, type Choice } from "./log-parts";
+import { cardTimes, ChoiceBox, coverOf, dayAndDate, EstimateRing, EstimateTag, estimatedCount, logTitle, markedDate, Marks, NoPoint, photoLabel, photoPosition, placeName, SetByYou, ShiftMark, thumbLabel, titleOf, type Card, type Choice } from "./log-parts";
 import type { LatLng, MapPin, Picked, Preview } from "./map-parts";
 import { PhotoViewer, type PhotoRun } from "./PhotoViewer";
 import type { MoveTarget } from "./PlaceDialogs";
 import { usePreferredPhotos } from "./preferred-photos";
 import { coverIndex, coversFirst, type ShownPhoto } from "./shown-photos";
-import { CoverControl, type CoverOffer } from "./CoverControl";
+import { ChangeCover, CoverPicker, type CoverChoices, type CoverState } from "./CoverPicker";
 import { Dialog } from "./TripDialogs";
 import { TripMap, type MapFrame } from "./TripMap";
 import type { MapGroup } from "./group-layer";
@@ -629,6 +629,16 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
     setReturnTo(id);
   }, [goTo]);
   const viewRun = useCallback((run: PhotoRun, returnFocus: () => void) => { setRunViewing({ run, index: 0, returnFocus }); }, []);
+  // The cover picker: whose, and in which arrangement it opened, since it closes when that changes.
+  const [coverAsk, setCoverAsk] = useState<{ target: CoverTarget; list: boolean }>();
+  // How many covers have been chosen for each log and group, which their large photos follow.
+  const [coverPicks, setCoverPicks] = useState<ReadonlyMap<string, number>>(new Map());
+  // The "Change cover" button that opened the picker, which gets focus back.
+  const coverOpener = useRef<HTMLElement>(undefined);
+  const changeCover = useCallback((target: CoverTarget, button: HTMLElement) => {
+    coverOpener.current = button;
+    setCoverAsk({ target, list: arrangementOf(screen.current) === "list" });
+  }, []);
   const arrangement = useArrangement(screen);
   const isList = arrangement === "list";
   const { named, update: updateNamed } = useNamedGroups(strip, isList);
@@ -784,7 +794,7 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
   }, [loopStart, isList, hold]);
   const toggleChoice = lasso.toggle;
   // Starting to choose, or ticking while choosing, from a long press or a right click on a card
-  // (spec/features/timeline.md, "Choosing logs", "Starting"). Starting waits as "Merge logs…" does,
+  // (spec/features/timeline.md, "Choosing logs", "Starting"). Starting waits as "Select logs…" does,
   // bar that one log is enough.
   const canStartChoosing = merge?.canStart === true && !prompt && picking === undefined && !panelNode && cards.length > 0;
   const canPress = merge !== undefined && (merging ? !confirming && !grouping && deleteAsk === undefined : canStartChoosing);
@@ -985,7 +995,7 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
   }, [cardSize, currentId, isList, elementFor, hold]);
 
   // A drop is ignored while a dialog of the screen's own is open, as well as when the caller says so.
-  const dragging = useFileDrop(viewing === undefined && runViewing === undefined && !grouping && renaming === undefined ? add?.onDrop : undefined);
+  const dragging = useFileDrop(viewing === undefined && runViewing === undefined && coverAsk === undefined && !grouping && renaming === undefined ? add?.onDrop : undefined);
 
   const current = cards.find((c) => c.entry.log.id === currentId);
   // As the timeline shows it, where a stop of a group is dated against the group's day.
@@ -1086,22 +1096,49 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
 
   const viewed = cards.find((c) => c.entry.log.id === viewing?.id);
   const viewedRun: PhotoRun | undefined = viewed && { title: logTitle(viewed), subtitle: <>{dayAndDate(viewed)}<ShiftMark card={viewed} long /></>, photos: viewed.photos };
-  // The viewer's cover control for one photo (spec/features/timeline.md, "A log's own cover"): not
-  // while its log's form is open or while logs are being chosen.
-  const coverControlFor = (photo: ShownPhoto | undefined): ReactNode => {
-    if (!edit || !photo || merging) return undefined;
-    const item = sections.flatMap((s) => s.items).find((i) => (i.kind === "log" ? [i.card] : i.view.cards).some((c) => c.photos.some((p) => p.id === photo.id)));
-    const own = item && (item.kind === "log" ? item.card : item.view.cards.find((c) => c.photos.some((p) => p.id === photo.id)));
-    if (!item || !own || own.entry.log.id === editing?.id) return undefined;
-    const offer = (target: CoverTarget, name: string, automatic: PhotoId | undefined): CoverOffer => {
-      const chosen = chosenCover(edit.contents, target);
-      return { target, name, isCover: photo.id === (chosen ?? automatic), chosen: photo.id === chosen };
+  // "Change cover" waits as Rename and Ungroup do (spec/features/timeline.md, "A log's own cover").
+  const coverState: CoverState = !edit || merging ? "none" : edit.waiting || editing || mergeSaving ? "wait" : "ready";
+  const picksOf = (target: CoverTarget) => coverPicks.get(JSON.stringify(target)) ?? 0;
+  // What the open picker offers; nothing once its log or group has gone, or something has taken
+  // the timeline's place.
+  const coverChoices = (): CoverChoices | undefined => {
+    if (!coverAsk || !edit || merging || panelNode || coverAsk.list !== isList) return undefined;
+    const { target } = coverAsk;
+    const chosen = chosenCover(edit.contents, target);
+    if ("log" in target) {
+      const own = cards.find((c) => c.entry.log.id === target.log);
+      if (!own || own.photos.length === 0) return undefined;
+      return { name: logTitle(own), photos: own.photos, label: (i) => photoLabel(own.photos, i), automatic: own.photos[coverIndex(own.photos)], chosen };
+    }
+    const view = sections.flatMap((s) => s.items).flatMap((i) => (i.kind === "group" && i.view.group.id === target.group ? [i.view] : []))[0];
+    if (!view || view.photos.length === 0) return undefined;
+    const { lead } = groupCovers(photosToSummarize(view.cards), view.cards.map((c) => c.entry.log), undefined);
+    const label = (i: number) => {
+      const stop = view.stopOf[i];
+      const photo = view.photos[i];
+      return `Photo ${String(i + 1)} of ${String(view.photos.length)}, ${stop ? logTitle(stop) : ""}, ${photo ? formatTime(photo) : ""}`;
     };
-    const offers = [offer({ log: own.entry.log.id }, logTitle(own), own.photos[coverIndex(own.photos)]?.id)];
-    // With nothing chosen for the group, the card's first photo is its first stop's cover.
-    if (item.kind === "group") offers.push(offer({ group: item.view.group.id }, item.view.group.name, item.view.mosaic[0]?.id));
-    return <CoverControl key={photo.id} photo={photo.id} offers={offers} waiting={edit.waiting} onChoose={edit.onCover} />;
+    return { name: view.group.name, photos: view.photos, label, automatic: view.photos.find((p) => p.id === lead?.id), chosen };
   };
+  const covering = coverChoices();
+  if (coverAsk && !covering) setCoverAsk(undefined);
+  const closeCover = useCallback(() => { setCoverAsk(undefined); }, []);
+  const pickCover = (photo: PhotoId | undefined) => {
+    if (!edit || !coverAsk) return;
+    const key = JSON.stringify(coverAsk.target);
+    edit.onCover(coverAsk.target, photo);
+    setCoverPicks((was) => new Map(was).set(key, (was.get(key) ?? 0) + 1));
+    setCoverAsk(undefined);
+  };
+  // Focus goes back to "Change cover" once the picker has gone and the button no longer waits for
+  // the save, unless the user has moved on meanwhile.
+  useEffect(() => {
+    const button = coverOpener.current;
+    if (coverAsk !== undefined || !button || button.matches(":disabled")) return;
+    coverOpener.current = undefined;
+    if (button.isConnected && document.activeElement === document.body) button.focus();
+  });
+
   // An import can take photos away from the viewed log while the viewer is open.
   const viewedIndex = viewed && viewing ? Math.min(viewing.index, viewed.photos.length - 1) : undefined;
 
@@ -1111,6 +1148,7 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
   if (merging) layers.push("merge");
   if (editing) layers.push("form");
   if (confirming || deleteAsk !== undefined || grouping || renaming !== undefined) layers.push("confirm");
+  if (covering) layers.push("cover");
   if ((viewed && viewedIndex !== undefined && viewedIndex >= 0) || runViewing) layers.push("viewer");
   layers.push(...pageLayers?.above ?? []);
   if (lasso.drawing) layers.push("draw");
@@ -1151,6 +1189,9 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
       case "sheet":
         setOpenId(undefined);
         setOpenGroupId(undefined);
+        return true;
+      case "cover":
+        closeCover();
         return true;
       case "viewer":
         if (runViewing) closeRunViewer();
@@ -1393,6 +1434,9 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
         changes={changesOf(view)}
         viewedIndex={viewedInGroup(group.id)}
         onView={(index) => { viewGroup(view, index); }}
+        coverState={coverState}
+        coverPicks={picksOf({ group: group.id })}
+        onChangeCover={(button) => { changeCover({ group: group.id }, button); }}
       />
     );
   };
@@ -1400,7 +1444,7 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
     const id = card.entry.log.id;
     const choice: Choice | undefined = !merging ? undefined : lasso.choiceOf(id);
     return isList
-      ? <DesktopCard key={id} card={card} current={id === currentId} viewedIndex={id === viewing?.id ? viewedIndex : undefined} onSelect={select} onView={view} edit={editState} onEdit={startEdit} form={id === editing?.id ? form : undefined} heading={id === editing?.id ? heading : undefined} choice={choice} onToggle={toggleChoice} />
+      ? <DesktopCard key={id} card={card} current={id === currentId} viewedIndex={id === viewing?.id ? viewedIndex : undefined} onSelect={select} onView={view} edit={editState} onEdit={startEdit} form={id === editing?.id ? form : undefined} heading={id === editing?.id ? heading : undefined} choice={choice} onToggle={toggleChoice} coverState={coverState} coverPicks={picksOf({ log: id })} onChangeCover={changeCover} />
       : <LogCard key={id} card={card} current={id === currentId} choice={choice} onToggle={toggleChoice} onOpen={openCard} />;
   };
   const mergeBar = merge && chosenIds && check && (() => {
@@ -1581,6 +1625,9 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
           viewedIndex={open.entry.log.id === viewing?.id ? viewedIndex : undefined}
           onView={(index) => { view(open.entry.log.id, index); }}
           onClose={() => { setOpenId(undefined); }}
+          coverState={coverState}
+          coverPicks={picksOf({ log: open.entry.log.id })}
+          onChangeCover={changeCover}
         />
       )}
       {openedGroup && !panelNode && !isList && (
@@ -1590,10 +1637,14 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
           viewedIndex={viewedInGroup(openedGroup.group.id)}
           onView={(index) => { viewGroup(openedGroup, index); }}
           onClose={() => { setOpenGroupId(undefined); }}
+          coverState={coverState}
+          coverPicks={picksOf({ group: openedGroup.group.id })}
+          onChangeCover={(button) => { changeCover({ group: openedGroup.group.id }, button); }}
         />
       )}
-      {viewedRun && viewedIndex !== undefined && viewedIndex >= 0 && <PhotoViewer run={viewedRun} index={viewedIndex} phone={!isList} onShow={showInViewer} onClose={closeViewer} coverControl={coverControlFor(viewedRun.photos[viewedIndex])} />}
-      {runViewing && <PhotoViewer run={runViewing.run} index={runViewing.index} phone={!isList} onShow={showInRunViewer} onClose={closeRunViewer} coverControl={runViewing.group === undefined ? undefined : coverControlFor(runViewing.run.photos[runViewing.index])} />}
+      {viewedRun && viewedIndex !== undefined && viewedIndex >= 0 && <PhotoViewer run={viewedRun} index={viewedIndex} phone={!isList} onShow={showInViewer} onClose={closeViewer} />}
+      {runViewing && <PhotoViewer run={runViewing.run} index={runViewing.index} phone={!isList} onShow={showInRunViewer} onClose={closeRunViewer} />}
+      {covering && <CoverPicker choices={covering} waiting={coverState === "wait"} onPick={pickCover} onClose={closeCover} />}
       {grouping && merge && groups && (
         <GroupNameDialog
           title={`Group ${String(toGroup.stops.length)} logs`}
@@ -1782,7 +1833,7 @@ const LogCard = memo(function LogCard({ card, current, choice, onToggle, onOpen 
 /** Whether a log can be edited now: not at all, wait, or yes. */
 export type EditState = "none" | "wait" | "ready";
 
-function LogSheet({ card, edit, onEdit, form, viewedIndex, onView, onClose }: {
+function LogSheet({ card, edit, onEdit, form, viewedIndex, onView, onClose, coverState, coverPicks, onChangeCover }: {
   card: Card;
   edit: EditState;
   onEdit: () => void;
@@ -1793,9 +1844,12 @@ function LogSheet({ card, edit, onEdit, form, viewedIndex, onView, onClose }: {
   /** Opens the viewer on the photo shown. */
   onView: (index: number) => void;
   onClose: () => void;
+  coverState: CoverState;
+  coverPicks: number;
+  onChangeCover: (target: CoverTarget, button: HTMLElement) => void;
 }) {
   // It opens on the cover, the photo the card showed.
-  const [shown, setShown] = useShownPhoto(card.photos, viewedIndex, card.entry.log.cover);
+  const [shown, setShown] = useShownPhoto(card.photos, viewedIndex, card.entry.log.cover, coverPicks);
   const titleId = `log-${card.entry.log.id}`;
   const sheet = useRef<HTMLElement>(null);
 
@@ -1822,6 +1876,7 @@ function LogSheet({ card, edit, onEdit, form, viewedIndex, onView, onClose }: {
             {photo.estimated !== undefined && <EstimateTag key={shown} kind={photo.estimated} />}
             <span className="day-tag" style={{ background: dayColor(card.day.number) }}>{`Day ${String(card.day.number)}`}</span>
             <span className="count">{photoPosition(card.photos, shown)}</span>
+            <ChangeCover state={coverState} onOpen={(button) => { onChangeCover({ log: card.entry.log.id }, button); }} />
           </div>
         )}
         <div className="sheet-head">

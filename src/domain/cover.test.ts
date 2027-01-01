@@ -184,7 +184,7 @@ describe("chooseCover", () => {
     expect(logCover(after, L("gate"))).toBe("g3");
   });
 
-  // "a 'Use automatic cover' button, which returns the log to the rule".
+  // "the rule's photo for Automatic".
   it("goes back to the rule when given no photo, stamping the log as changed", () => {
     const chosen = withLog("gate", { cover: P("g3") });
     const after = chooseCover(chosen, { log: L("gate") }, undefined, NOW);

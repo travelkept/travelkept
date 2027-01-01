@@ -1,30 +1,35 @@
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
-import { logById, mainPhoto, shownImage, storeTrip, thumbnails } from "./card-helpers";
+import { logById, shownImage, storeTrip } from "./card-helpers";
 import { onPhone, surface } from "./edit-helpers";
-import { anyViewer, beijingTrip, closeViewer, groupCard, titles, type GroupLog, type GroupTrip, type SavedGroup } from "./group-helpers";
+import { beijingTrip, groupCard, openGroup, titles, type GroupLog, type GroupTrip, type SavedGroup } from "./group-helpers";
 import { fixtureBytes } from "./import-helpers";
 import { mapArea } from "./map-helpers";
 import { storedTripJson } from "./share-helpers";
 import type { StoredTrip } from "./trip-list-shared";
 
-// Steps shared by both-log-cover.spec.ts, one-log-cover.spec.ts, both-group-cover.spec.ts,
-// one-group-cover.spec.ts and the cover test of one-sync.spec.ts: a cover the user chooses
+// Steps shared by both-log-cover.spec.ts, one-log-cover.spec.ts, desktop-log-cover.spec.ts,
+// both-group-cover.spec.ts, one-group-cover.spec.ts, desktop-group-cover.spec.ts and the cover
+// test of one-sync.spec.ts: a cover the user chooses
 // (spec/features/timeline.md, "A log's own cover", "A group's own cover", "Layout"; the rule in
 // spec/features/photo-import.md, "Marks in the timeline"; spec/trip-format.md, `cover` on logs and
 // groups).
 //
 // What the screens are expected to offer, by role and name, so the implementation follows them:
-// - in the photo viewer opened from a log's card (desktop) or sheet (phone), on a trip that can be
-//   edited, in its head beside Close: on a photo that is not the log's cover a button "Set as
-//   cover"; on the photo that is the cover by the rule the text "Cover" and no button; on the chosen
-//   cover the text "Cover" and a button "Use automatic cover";
-// - for a stop of a group, and in the viewer opened from a group, "Set as cover" offers two choices
-//   (menu items or buttons) "Cover of <log title>" and "Cover of <group name>", leaving out one the
-//   photo already is; the texts "Cover" and "Group cover" say which it is; each chosen cover has its
-//   own "Use automatic cover", named "Use automatic cover of <log title>" and "Use automatic cover of
-//   <group name>" when both show;
-// - while the trip has work running, those buttons are disabled;
-// - none of it in the viewer opened from the to-do list, in the demo or the read-only view.
+// - on a trip that can be edited, a button "Change cover" over the log's large photo: in a phone's
+//   sheet (`.sheet`, the dialog named by the log's title) and in a desktop's card (`[data-log-id]`);
+//   and over the open group's large photo: in a phone's group sheet and in a desktop's group card
+//   (`[data-group-id]`). None on a phone's collapsed group card in the row, none while logs are
+//   being chosen, in the demo or the read-only view, for a log without photos, or while that log's
+//   edit form is open. While the trip has work running or a log is being edited, it is disabled;
+// - the button opens the cover picker: a dialog named "Change cover", holding the log's title (or
+//   the group's name) as text, a button "Close", and tiles as buttons: first "Automatic" (showing the
+//   photo the rule picks and the word "Automatic"), then one per photo, "Photo 2 of 3, 11:50" (for a
+//   group "Photo 5 of 9, Hall of Supreme Harmony, 11:55"), each showing its photo (a tile's picture
+//   carries no text alternative of its own starting "Photo n of", so the card's and the sheet's main
+//   photo stay the only images so named). The current choice has aria-pressed="true", the others
+//   "false" or none. A photo whose copy did not load shows "Photo not loaded" in its tile;
+// - one tap on a tile saves and closes the picker, with focus back on the button; the photo viewer
+//   has no cover control.
 //
 // Each photo of the trip has its own scene as its copy, so what a card, a pin, a group's square or
 // the viewer shows can be told apart by its picture (`sceneOf`).
@@ -149,52 +154,61 @@ export const hallPin = (page: Page) => mapArea(page).getByRole("button", { name:
 export const groupMarker = (page: Page, name = group) => mapArea(page).getByRole("button", { name: new RegExp(`^${name}, \\d+ stops$`) });
 export const palaceCard = (page: Page) => groupCard(page, group);
 
-export const setAsCover = (page: Page) => anyViewer(page).getByRole("button", { name: "Set as cover", exact: true });
-export const coverChoice = (page: Page, name: string) =>
-  page.getByRole("menuitem", { name: `Cover of ${name}`, exact: true }).or(page.getByRole("button", { name: `Cover of ${name}`, exact: true }));
-export const coverLabel = (page: Page) => anyViewer(page).getByText("Cover", { exact: true });
-export const groupCoverLabel = (page: Page) => anyViewer(page).getByText("Group cover", { exact: true });
-/** "Use automatic cover", or "Use automatic cover of <name>" when both a log's and a group's show. */
-export const useAutomatic = (page: Page, name?: string) =>
-  anyViewer(page).getByRole("button", { name: name === undefined ? "Use automatic cover" : `Use automatic cover of ${name}`, exact: true });
-/** Anything of the cover control. */
-export const anyCoverControl = (page: Page) =>
-  anyViewer(page)
-    .getByRole("button", { name: /^(Set as cover|Use automatic cover)/ })
-    .or(coverLabel(page))
-    .or(groupCoverLabel(page));
-/** The control's buttons. */
-export const coverButtons = (page: Page) => anyViewer(page).getByRole("button", { name: /^(Set as cover|Use automatic cover)/ });
+/** The "Change cover" button in `where`: a phone's sheet, a desktop's card, an open group. */
+export const changeCover = (where: Locator) => where.getByRole("button", { name: "Change cover", exact: true });
+/** The cover picker. */
+export const picker = (page: Page) => page.getByRole("dialog", { name: "Change cover", exact: true });
+/** The picker's tiles, in order: "Automatic", then "Photo n of N, …". */
+export const pickerTiles = (page: Page) => picker(page).getByRole("button", { name: /^(Automatic$|Photo \d+ of \d+,)/ });
+/** The picker's "Automatic" tile, or the tile of its photo `n` (from 1). */
+export const tile = (page: Page, which: "Automatic" | number) =>
+  which === "Automatic"
+    ? picker(page).getByRole("button", { name: "Automatic", exact: true })
+    : picker(page).getByRole("button", { name: new RegExp(`^Photo ${String(which)} of \\d+,`) });
+/** The tile told as the current choice. */
+export const expectPressed = (tileButton: Locator) => expect(tileButton).toHaveAttribute("aria-pressed", "true");
+export const expectNotPressed = (tileButton: Locator) => expect(tileButton).not.toHaveAttribute("aria-pressed", "true");
+export const closePicker = (page: Page) => picker(page).getByRole("button", { name: "Close", exact: true });
 
 /**
- * Opens the photo viewer of a log on its photo `n` (from 1), the way each size does: on a phone a tap
- * on the card opens the sheet (unless open), on a desktop the card is already in full; the
- * thumbnail shows that photo large, and a tap on it opens the viewer.
+ * Where a log shows its large photo, the way each size does: on a phone a tap on its card opens its
+ * sheet (unless open), on a desktop its card is already in full.
  */
-export async function openLogViewer(page: Page, logId: string, title: string, n = 1): Promise<void> {
+export async function openLogSurface(page: Page, logId: string, title: string): Promise<Locator> {
   const where = surface(page, logId, title);
   if (onPhone() && !(await where.isVisible())) await logById(page, logId).click();
   await expect(where).toBeVisible();
-  await thumbnails(where).nth(n - 1).click();
-  await mainPhoto(where).click();
-  await expect(anyViewer(page)).toBeVisible();
-  await expect(anyViewer(page)).toContainText(new RegExp(`\\b${String(n)} / \\d+`));
+  return where;
 }
 
-/** Closes the viewer, and on a phone the sheet under it. */
-export async function closeLog(page: Page): Promise<void> {
-  await closeViewer(page).click();
-  await expect(anyViewer(page)).toHaveCount(0);
-  if (onPhone()) {
-    const close = page.locator(".sheet").getByRole("button", { name: "Close", exact: true });
-    if ((await close.count()) > 0) await close.first().click();
-  }
+/** Opens the log's cover picker from its button, and gives where the button is. */
+export async function openLogPicker(page: Page, logId: string, title: string): Promise<Locator> {
+  const where = await openLogSurface(page, logId, title);
+  await changeCover(where).click();
+  await expect(picker(page)).toBeVisible();
+  return where;
 }
 
-/** Sets the photo the viewer shows as a cover, choosing for whom when it offers a choice. */
-export async function chooseCoverFor(page: Page, name?: string): Promise<void> {
-  await setAsCover(page).click();
-  if (name !== undefined) await coverChoice(page, name).click();
+/** Opens the palace group (on a phone, its sheet) and its cover picker, and gives the open group. */
+export async function openGroupPicker(page: Page): Promise<Locator> {
+  const open = await openGroup(page, palaceCard(page), group, /^Forbidden City · /);
+  await changeCover(open).click();
+  await expect(picker(page)).toBeVisible();
+  return open;
+}
+
+/** Taps a tile, which saves and closes the picker. */
+export async function pickCover(page: Page, which: "Automatic" | number): Promise<void> {
+  await tile(page, which).click();
+  await expect(picker(page)).toHaveCount(0);
+}
+
+/** On a phone, closes the open sheet; a desktop's card has nothing to close. */
+export async function closeSheet(page: Page): Promise<void> {
+  if (!onPhone()) return;
+  const sheet = page.locator(".sheet");
+  await sheet.getByRole("button", { name: "Close", exact: true }).first().click();
+  await expect(sheet).toHaveCount(0);
 }
 
 /**

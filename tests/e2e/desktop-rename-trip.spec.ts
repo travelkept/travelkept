@@ -4,7 +4,7 @@ import { openTodo } from "./edit-helpers";
 import { expectMenuItemOffered, expectMenuItemWaits, menuItem, openMergeTrip, tripMenu } from "./merge-helpers";
 
 // Renaming a trip on a desktop (spec/features/trips.md, "Renaming a trip"): "Inside a trip it also
-// waits, as 'Merge logs…' does, while ... 'Add a place', an assistant's sheet ... is open." On a
+// waits, as 'Select logs…' does, while ... 'Add a place', an assistant's sheet ... is open." On a
 // desktop the trip menu stays in reach beside them; the rest is in both-rename-trip.spec.ts.
 test.use({ timezoneId: "Asia/Shanghai" });
 

@@ -6,7 +6,7 @@ import {
 } from "./recently-deleted-shared";
 import { openEdit } from "./edit-helpers";
 import { openRename } from "./rename-trip-shared";
-import { chooseCoverFor, group as coverGroup, coverLabel, coverStoredTrip, coverTrip, expectScene, groupCoverLabel, groupMarker, hall, openLogViewer, palaceCard } from "./cover-shared";
+import { closeSheet, coverStoredTrip, coverTrip, expectScene, groupMarker, hall, openGroupPicker, openLogPicker, palaceCard, pickCover } from "./cover-shared";
 import { palaceGroup, showStops } from "./group-helpers";
 import { ana, answerNext, answerUpload, dot, guardGoogle, openPanel, panel, signOutButton, syncNowButton } from "./sign-in-shared";
 import {
@@ -948,11 +948,12 @@ test("brings a log's and a group's cover chosen on one device to the other at it
 
   await openFromList(page, "Beijing walk");
   await showStops(palaceCard(page)).click();
-  await openLogViewer(page, "hall", hall, 3);
-  await chooseCoverFor(page, hall);
-  await expect(coverLabel(page)).toBeVisible();
-  await chooseCoverFor(page, coverGroup);
-  await expect(groupCoverLabel(page)).toBeVisible();
+  await openLogPicker(page, "hall", hall);
+  await pickCover(page, 3);
+  await closeSheet(page);
+  // The hall's third photo is the group's fifth.
+  await openGroupPicker(page);
+  await pickCover(page, 5);
 
   type Covered = { logs: { id: string; cover?: string }[]; groups?: { id: string; cover?: string }[] };
   const covers = (trip: Covered) => [trip.logs.find((l) => l.id === "hall")?.cover, trip.groups?.find((g) => g.id === palaceGroup.id)?.cover];
