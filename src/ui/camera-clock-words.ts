@@ -4,6 +4,8 @@
  */
 import { localDate, type LocalTime } from "../domain";
 import { formatDate, formatTime, plural } from "./format";
+import type { Language } from "./language";
+import { wordsFor } from "./words";
 
 /** What correcting would change, with places already in words; `null` is no place. */
 export interface ChangeWords {
@@ -24,10 +26,11 @@ export function formatCorrection(minutes: number): string {
 }
 
 /** "1 hour", "1 hour 25 minutes", "25 minutes", whichever way. */
-export function aboutDuration(minutes: number): string {
+export function aboutDuration(language: Language, minutes: number): string {
+  const words = wordsFor(language).clockRow;
   const m = Math.abs(minutes);
   const [hours, rest] = [Math.floor(m / 60), m % 60];
-  const parts = [...(hours > 0 ? [`${String(hours)} ${plural(hours, "hour", "hours")}`] : []), ...(rest > 0 || hours === 0 ? [`${String(rest)} ${plural(rest, "minute", "minutes")}`] : [])];
+  const parts = [...(hours > 0 ? [words.hours(hours)] : []), ...(rest > 0 || hours === 0 ? [words.minutes(rest)] : [])];
   return parts.join(" ");
 }
 
@@ -35,17 +38,15 @@ export function aboutDuration(minutes: number): string {
 const isPair = (c: ChangeWords): c is { moved: number; from: string | null; to: string | null } => c.from !== undefined && c.to !== undefined;
 
 /** The to-do row's sentence. */
-export function clockRowReason(shiftMinutes: number, change: ChangeWords): string {
-  const side = shiftMinutes > 0 ? "before" : "after";
-  const start = `Its photos sit about ${aboutDuration(shiftMinutes)} ${side} the phone's photos at the same places, `;
+export function clockRowReason(language: Language, shiftMinutes: number, change: ChangeWords): string {
+  const words = wordsFor(language).clockRow;
+  const start = (shiftMinutes > 0 ? words.before : words.after)(aboutDuration(language, shiftMinutes));
   const n = change.moved;
-  if (n === 0) return `${start}so they are out of order with the phone's photos.`;
-  const them = `${String(n)} of them`;
-  const [is, has] = n === 1 ? ["is", "has"] : ["are", "have"];
-  if (!isPair(change)) return `${start}so ${them} ${is} at the wrong place.`;
-  if (change.from === null) return `${start}so ${them} ${has} no place instead of ${change.to ?? ""}.`;
-  if (change.to === null) return `${start}so ${them} ${is} in ${change.from} instead of having no place.`;
-  return `${start}so ${them} ${is} in ${change.from} instead of ${change.to}.`;
+  if (n === 0) return words.outOfOrder(start);
+  if (!isPair(change)) return words.wrongPlace(start, n);
+  if (change.from === null) return words.noPlaceInstead(start, n, change.to ?? "");
+  if (change.to === null) return words.insteadOfNone(start, n, change.from);
+  return words.inInsteadOf(start, n, change.from, change.to);
 }
 
 /** The dialog's "12 photos move from Nara Park to Kasuga-taisha"; undefined when none changes place. */

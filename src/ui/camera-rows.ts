@@ -1,5 +1,6 @@
 import type { CameraTodo, LogId, PlaceChange, TripContents } from "../domain";
 import { clockRowReason, type ChangeWords } from "./camera-clock-words";
+import type { Language } from "./language";
 import { placeName } from "./log-parts";
 import type { ShownPhoto } from "./shown-photos";
 
@@ -30,13 +31,13 @@ function cameraPhotos(contents: TripContents, camera: string, shown: Partial<Rec
 }
 
 /** The rows for the cameras `todos` lists, with each one's sentence. */
-export function cameraRows(contents: TripContents, todos: readonly CameraTodo[], shown: Partial<Record<LogId, readonly ShownPhoto[]>>): CameraRow[] {
+export function cameraRows(language: Language, contents: TripContents, todos: readonly CameraTodo[], shown: Partial<Record<LogId, readonly ShownPhoto[]>>): CameraRow[] {
   return todos.map(({ camera, shiftMinutes, change }) => {
     const photos = cameraPhotos(contents, camera, shown);
     return {
       camera,
       photos,
-      reason: clockRowReason(shiftMinutes, changeWords(contents, change)),
+      reason: clockRowReason(language, shiftMinutes, changeWords(contents, change)),
       logId: contents.photos.find((p) => p.id === photos[0]?.id)?.logId,
     };
   });

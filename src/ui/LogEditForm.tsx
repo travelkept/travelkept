@@ -2,6 +2,7 @@ import { useId, useLayoutEffect, useRef, useState } from "react";
 import { photoOf, placeChoices, timeline, type PhotoId, type PlaceChoice, type PoiCandidate, type TripContents } from "../domain";
 import type { ReadPhoto } from "../providers";
 import { addedLine } from "./added-lines";
+import { useLanguage } from "./language-context";
 import { draftPlace, draftPlaceholder, followingPhotos, photosKept, photosLeft, searchedChoice, searchedNewPlace, timeIsSet, withAdded, withCandidate, withPlace, withRenameApplied, withRenameOpen, withRemoval, withTimeInputs, type AddedPhoto, type Draft, type RejectedFile } from "./edit-draft";
 import { errorReport, type ErrorReport } from "./ErrorNotice";
 import { removeNote } from "./delete-words";
@@ -55,6 +56,7 @@ export function LogEditForm({ card, contents, draft, update, picking, asking, sa
   onCancel: () => void;
 }) {
   const log = card.entry.log;
+  const language = useLanguage();
   const [dialog, setDialog] = useState<Dialogs>();
   const [selected, setSelected] = useState<ReadonlySet<PhotoId>>(new Set());
   const [titleId, dateId, timeId, descriptionId] = [useId(), useId(), useId(), useId()];
@@ -281,7 +283,7 @@ export function LogEditForm({ card, contents, draft, update, picking, asking, sa
         {(draft.added.length > 0 || draft.rejected.length > 0) && (
           <ul className="added-notes">
             {draft.added.map((a) => (
-              <li key={a.reading.contentHash} className="field-note">{addedLine(a, where, contents, days, log.id)}</li>
+              <li key={a.reading.contentHash} className="field-note">{addedLine(a, where, contents, days, log.id, language)}</li>
             ))}
             {draft.rejected.map((r) => (
               <li key={r.name} className="field-note">{`${r.name} can't be added: ${r.why}.`}</li>

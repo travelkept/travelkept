@@ -16,7 +16,7 @@ import { createDropFlow } from "./drop-flow";
 import type { DroppedFiles } from "./dropped-files";
 import { errorReport, type ErrorReport } from "./ErrorNotice";
 import { FindPoints, type AcceptedName, type AcceptedPoint } from "./FindPoints";
-import { exportFileName, plural } from "./format";
+import { exportFileName } from "./format";
 import type { PageLayer } from "./history-layers";
 import { useLanguageChooser } from "./language-chooser";
 import { useLanguage, useWords } from "./language-context";
@@ -223,7 +223,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
   const toNameIds = useMemo(() => new Set(toName.map((p) => p.id)), [toName]);
   // Worked out once per version of the trip: finding a camera's clock error compares photos with photos.
   const clockTodos = useMemo(() => cameraTodos(contents), [contents]);
-  const clockRows = useMemo(() => cameraRows(contents, clockTodos, shown), [contents, clockTodos, shown]);
+  const clockRows = useMemo(() => cameraRows(language, contents, clockTodos, shown), [language, contents, clockTodos, shown]);
   const clockPhotoIds = useMemo(() => new Set(clockRows.flatMap((r) => r.photos.map((p) => p.id))), [clockRows]);
   const toCheck = useMemo(() => placesToCheck(contents), [contents]);
   const toCheckIds = useMemo(() => new Set(toCheck.map((r) => r.place.id)), [toCheck]);
@@ -847,18 +847,18 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
         notes={<>
           {deleted !== undefined && <p className="found-note" role="status">{deletedNote(deleted.logs)}</p>}
           {lookup.foundNote !== undefined && (
-            <p className="found-note" role="status">{`Found names for ${String(lookup.foundNote)} ${plural(lookup.foundNote, "place", "places")}`}</p>
+            <p className="found-note" role="status">{words.lookup.foundNote(lookup.foundNote)}</p>
           )}
           {grouped !== undefined && (
             <p className={lookup.foundNote === undefined ? "found-note undo-note" : "found-note undo-note above-found"} role="status">
               <span>{grouped.words}</span>
-              <button type="button" className="link-button" disabled={working} onClick={() => { void undoGroups(); }}>Undo</button>
+              <button type="button" className="link-button" disabled={working} onClick={() => { void undoGroups(); }}>{words.groups.undo}</button>
             </p>
           )}
           {removed !== undefined && (
             <p className={lookup.foundNote === undefined ? "found-note undo-note" : "found-note undo-note above-found"} role="status">
-              <span className="undo-note-text">Removed from to do</span>
-              <button type="button" className="link-button" disabled={working} onClick={() => { void undoRemoved(); }}>Undo</button>
+              <span className="undo-note-text">{words.todo.removed}</span>
+              <button type="button" className="link-button" disabled={working} onClick={() => { void undoRemoved(); }}>{words.todo.undo}</button>
             </p>
           )}
         </>}

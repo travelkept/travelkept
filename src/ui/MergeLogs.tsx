@@ -10,8 +10,8 @@ export function MergeBar({ count, line, reason, ready, canDelete, group, onClear
   line: string | undefined;
   /** Unticks every log; offered once one is ticked. */
   onClear: (() => void) | undefined;
-  /** "Group", or "Remove from group" when every ticked log is a stop of one group. */
-  group: { label: "Group" | "Remove from group"; ready: boolean; /** Why it waits, when that needs saying. */ reason?: string | undefined; onClick: () => void };
+  /** "Group", or "Remove from group" when every ticked log is a stop of one group, as the screen words it. */
+  group: { label: string; ready: boolean; /** Why it waits, when that needs saying. */ reason?: string | undefined; onClick: () => void };
   /** Why "Merge N logs" waits; none when it does not. */
   reason: string | undefined;
   ready: boolean;

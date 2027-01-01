@@ -1,5 +1,6 @@
 import type { PlaceId } from "../domain";
-import { plural } from "./format";
+import type { Language } from "./language";
+import { wordsFor } from "./words";
 
 /**
  * Looking up names on the to-do list (spec/features/photo-import.md, "Dealing with the to-do list",
@@ -39,40 +40,40 @@ export type LookupStatus =
   /** The same, for want of a network. */
   | { kind: "no-network" };
 
-const WHY = { busy: "The place-lookup service is busy", timeout: "The place-lookup service didn't answer", failed: "Couldn't look up names" } as const;
-
 /** The status line's words at `now`; undefined when there is no line. */
-export function statusText(status: LookupStatus, now: number): string | undefined {
+export function statusText(language: Language, status: LookupStatus, now: number): string | undefined {
+  const words = wordsFor(language).lookup;
   switch (status.kind) {
     case "idle":
       return undefined;
     case "looking":
-      return `Looking up names for ${String(status.places)} ${plural(status.places, "place", "places")}…`;
+      return words.looking(status.places);
     case "offline":
-      return "No network, will look again when connected";
+      return words.offline;
     case "no-network":
-      return "No network";
+      return words.noNetwork;
     case "stopped":
-      return WHY[status.why];
+      return words[status.why];
     case "waiting": {
-      const again = `looking again in ${countdown(status.at - now)}`;
-      return status.found > 0 ? `Found ${String(status.found)} ${plural(status.found, "name", "names")}, ${String(status.left)} left · ${again}` : `${WHY[status.why]}, ${again}`;
+      const again = countdown(status.at - now);
+      return status.found > 0 ? words.foundSoFar(status.found, status.left, again) : words.againAfter(words[status.why], again);
     }
   }
 }
 
 /** What a row owed a lookup says while the status is this one; undefined when it says nothing of looking up. */
-export function rowWords(status: LookupStatus): string | undefined {
+export function rowWords(language: Language, status: LookupStatus): string | undefined {
+  const words = wordsFor(language).lookup;
   switch (status.kind) {
     case "idle":
     case "stopped":
     case "no-network":
       return undefined;
     case "looking":
-      return "Looking up";
+      return words.rowLooking;
     case "waiting":
-      return "Waiting";
+      return words.rowWaiting;
     case "offline":
-      return "Waiting for network";
+      return words.rowOffline;
   }
 }

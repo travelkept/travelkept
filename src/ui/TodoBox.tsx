@@ -1,5 +1,6 @@
 import type { Place } from "../domain";
 import { coordinates } from "./edit-draft";
+import { useLanguage, useWords } from "./language-context";
 import { CandidateChips } from "./CandidateChips";
 import type { LookupStatus } from "./lookup-schedule";
 import { nameStateWords } from "./name-state";
@@ -33,7 +34,6 @@ export interface TodoBoxProps {
 }
 
 /**
-/**
  * Where a log's place stands on the to-do list, shown in the log's edit form in place of the place
  * field, so the place can be named from the log (spec/features/timeline.md, "Editing a log",
  * "To do"): the row's words and candidates, "Type a name", a row of smaller buttons ("Open in
@@ -41,39 +41,41 @@ export interface TodoBoxProps {
  * name needed" keeps "Type a name", and its row holds only that mark and its "Undo".
  */
 export function TodoBox({ place, lookup, count, working, saving, canLookUpAgain, logs, text, onText, onOk, onName, onLookUp, onNoNameNeeded, onUndoNoName, onSeeAll }: TodoBoxProps) {
+  const language = useLanguage();
+  const words = useWords().todo;
   const blank = text.trim() === "";
   const marked = place.noNameNeeded === true;
   return (
-    <section className="todo-box" aria-label="To do">
-      <span className="todo-box-title">{`Name this place · ${coordinates(place.lat, place.lng)}`}</span>
+    <section className="todo-box" aria-label={words.title}>
+      <span className="todo-box-title">{words.nameThisPlace(coordinates(place.lat, place.lng))}</span>
       {!marked && (
         <>
-          <p className="todo-box-state">{nameStateWords(place, lookup)}</p>
+          <p className="todo-box-state">{nameStateWords(language, place, lookup)}</p>
           <div className="todo-actions">
             <CandidateChips candidates={place.candidates ?? []} disabled={working} onChoose={onName} />
           </div>
         </>
       )}
       <div className="place-name-row">
-        <input type="text" aria-label="Type a name" value={text} placeholder="Type a name" onChange={(e) => { onText(e.target.value); }} onKeyDown={(e) => { if (e.key === "Enter" && !blank) onOk(); }} />
-        <button type="button" className="primary" disabled={blank} onClick={onOk}>OK</button>
+        <input type="text" aria-label={words.typeName} value={text} placeholder={words.typeName} onChange={(e) => { onText(e.target.value); }} onKeyDown={(e) => { if (e.key === "Enter" && !blank) onOk(); }} />
+        <button type="button" className="primary" disabled={blank} onClick={onOk}>{words.ok}</button>
       </div>
-      <p className="todo-box-hint">{`Names it in every log there (${String(logs)} ${logs === 1 ? "log" : "logs"})`}</p>
+      <p className="todo-box-hint">{words.namesEveryLog(logs)}</p>
       <div className="todo-actions todo-box-small">
         {marked ? (
           <p className="todo-box-state">
-            {"No name needed · "}
-            <button type="button" className="link-button" disabled={working} onClick={onUndoNoName}>Undo</button>
+            {`${words.noNameNeeded} · `}
+            <button type="button" className="link-button" disabled={working} onClick={onUndoNoName}>{words.undo}</button>
           </p>
         ) : (
           <>
             <OpenInMaps point={place} className="secondary" />
-            {canLookUpAgain && <button type="button" className="secondary" disabled={working} onClick={onLookUp}>Look up again</button>}
-            <button type="button" className="secondary" disabled={working} onClick={onNoNameNeeded}>No name needed</button>
+            {canLookUpAgain && <button type="button" className="secondary" disabled={working} onClick={onLookUp}>{words.lookUpAgain}</button>}
+            <button type="button" className="secondary" disabled={working} onClick={onNoNameNeeded}>{words.noNameNeeded}</button>
           </>
         )}
       </div>
-      <button type="button" className="link-button todo-box-all" disabled={saving} onClick={onSeeAll}>{`See all to do (${String(count)})`}</button>
+      <button type="button" className="link-button todo-box-all" disabled={saving} onClick={onSeeAll}>{words.seeAll(count)}</button>
     </section>
   );
 }

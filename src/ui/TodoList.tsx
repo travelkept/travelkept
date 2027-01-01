@@ -2,11 +2,13 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Reac
 import type { PhotoLocations } from "../platform";
 import { cardTimeRange, countsForNaming, estimateRowPlaceToName, nameRowsByGroup, placeChoices, placesToCheck, placesToLookUpAgain, timeline, type Group, type Log, type LogId, type NameItem, type Photo, type PhotoId, type Place, type PlaceChoice, type PlaceId, type ToFindRow, type TodoReason, type TripContents } from "../domain";
 import type { CameraRow } from "./camera-rows";
-import { dayColor, formatDate, formatTime, formatTimes, plural } from "./format";
+import { dayColor, formatDate, formatTime, formatTimes } from "./format";
 import { gapHint, gapOptions } from "./gap-options";
 import { placeName, titleOf } from "./log-parts";
 import { earlierFirst } from "./place-pair";
 import { CandidateChips } from "./CandidateChips";
+import type { Language } from "./language";
+import { useLanguage, useWords } from "./language-context";
 import { LookupLine } from "./LookupLine";
 import type { LookupStatus } from "./lookup-schedule";
 import { nameStateWords } from "./name-state";
@@ -21,6 +23,7 @@ import { leftWords, type TodoLeft } from "./todo-words";
 import type { TodoMemory } from "./use-todo-away";
 import { visitLines } from "./visit-lines";
 import type { ScreenControls } from "./TripScreen";
+import { wordsFor, type Words } from "./words";
 
 type PhotosByLog = Partial<Record<LogId, readonly ShownPhoto[]>>;
 
@@ -72,28 +75,29 @@ export interface TodoActions {
  * the user has not confirmed.
  */
 type GroupKey = TodoReason | "estimated";
-const groups: { key: GroupKey; title: string }[] = [
-  { key: "no-place", title: "No place" },
-  { key: "time-from-file", title: "Time may be wrong" },
-  { key: "estimated", title: "Estimated place" },
-  { key: "other", title: "To do" },
+const groups: { key: GroupKey; title: (words: Words["todo"]) => string }[] = [
+  { key: "no-place", title: (words) => words.noPlace },
+  { key: "time-from-file", title: (words) => words.timeMayBeWrong },
+  { key: "estimated", title: (words) => words.estimatedPlace },
+  { key: "other", title: (words) => words.title },
 ];
 
 /**
  * Why a log is on the list, in words, never only as a badge: one line per reason its photos have.
  * Photos without a place say whether the device removed their location or they never had one.
  */
-function why(reason: TodoReason, photos: readonly ShownPhoto[], locations: PhotoLocations): string[] {
+function why(language: Language, reason: TodoReason, photos: readonly ShownPhoto[], locations: PhotoLocations): string[] {
+  const words = wordsFor(language).todo;
   switch (reason) {
     case "no-place": {
       const stripped = photos.some((p) => p.coords === "stripped");
       const absent = photos.length === 0 || photos.some((p) => p.coords !== "stripped");
-      return [...(stripped ? [locations === "kept" ? "Location removed before it reached this phone" : "Location removed by the phone"] : []), ...(absent ? ["No location"] : [])];
+      return [...(stripped ? [locations === "kept" ? words.removedOnTheWay : words.removedByPhone] : []), ...(absent ? [words.noLocation] : [])];
     }
     case "time-from-file":
-      return ["No time in the photo, so the time the file was saved is used"];
+      return [words.fileTime];
     case "other":
-      return ["Marked by a newer version of the app"];
+      return [words.newerVersion];
   }
 }
 
@@ -103,14 +107,15 @@ function why(reason: TodoReason, photos: readonly ShownPhoto[], locations: Photo
  * so too (photo-import.md, "Estimated place"). A mark a newer app wrote counts with the photos'
  * neighbours, as before.
  */
-function estimateLines(estimated: readonly ShownPhoto[], of: number, place: string): string[] {
+function estimateLines(language: Language, estimated: readonly ShownPhoto[], of: number, place: string): string[] {
+  const words = wordsFor(language).todo;
   const fromHistory = estimated.filter((p) => p.estimated === "history").length;
   const fromSetTime = estimated.filter((p) => p.estimated === "set-time").length;
   const fromNeighbours = estimated.length - fromHistory - fromSetTime;
   return [
-    ...(fromNeighbours > 0 ? [`${String(fromNeighbours)} of ${String(of)} ${plural(of, "photo", "photos")} placed at ${place} by estimate, from the photos before and after.`] : []),
-    ...(fromSetTime > 0 ? [`${String(fromSetTime)} of ${String(of)} ${plural(of, "photo", "photos")} placed at ${place} by estimate, from the time you set and the photos around it.`] : []),
-    ...(fromHistory > 0 ? [`${String(fromHistory)} of ${String(of)} ${plural(of, "photo", "photos")} placed at ${place} from your location history.`] : []),
+    ...(fromNeighbours > 0 ? [words.byNeighbours(fromNeighbours, of, place)] : []),
+    ...(fromSetTime > 0 ? [words.bySetTime(fromSetTime, of, place)] : []),
+    ...(fromHistory > 0 ? [words.byHistory(fromHistory, of, place)] : []),
   ];
 }
 
@@ -118,10 +123,18 @@ function estimateLines(estimated: readonly ShownPhoto[], of: number, place: stri
  * A row's time, as its log's card gives it (spec/features/timeline.md, "Logs in the timeline"): a
  * file's time never stretches it, and a time the user set stands alone.
  */
-function rowTimes(log: Log, own: readonly ShownPhoto[]): string {
+function rowTimes(language: Language, log: Log, own: readonly ShownPhoto[]): string {
   const { start, end } = cardTimeRange(log, own);
-  return end ? formatTimes("en", start, end) : formatTime("en", { time: start });
+  return end ? formatTimes(language, start, end) : formatTime(language, { time: start });
 }
+
+/** Names the rows that back returns focus to; built here, since these are no words to translate. */
+const rowKeys = {
+  find: (id: LogId) => `find:${id}`,
+  group: (id: Group["id"]) => `group:${id}`,
+  name: (id: PlaceId) => `name:${id}`,
+  camera: (camera: string) => `camera:${camera}`,
+};
 
 const onList = (log: Log) => (log.todo ?? []).length > 0;
 /** A log with a place to find is on the list, in a group of its own, though it has no reason. */
@@ -213,10 +226,17 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
   picking: boolean;
   onBack: () => void;
 }) {
+  const language = useLanguage();
+  const app = useWords();
+  const words = app.todo;
+  /** "Day 3 · Wed 21 Oct", as a row and the viewer on its photos say it. */
+  const dayLine = ({ day, date }: { day: number; date: string }) => `${app.timeline.day(day)} · ${date}`;
+  const title = (log: Log, place: Place | undefined) => titleOf(log, place, language);
+  const nameOf = (place: Place | undefined) => placeName(place, language);
   // Days are numbered over the whole trip, so a row says the same day as the timeline.
   const rows = useMemo(
-    () => timeline(logs).flatMap((day) => day.entries.map(({ log, dateShift }) => ({ log, day: day.number, date: formatDate("en", day.date, dateShift) }))),
-    [logs],
+    () => timeline(logs).flatMap((day) => day.entries.map(({ log, dateShift }) => ({ log, day: day.number, date: formatDate(language, day.date, dateShift) }))),
+    [logs, language],
   );
   const placeById = useMemo(() => new Map(places.map((p) => [p.id, p])), [places]);
   const toNameIds = useMemo(() => new Set(toName.map((p) => p.id)), [toName]);
@@ -295,12 +315,12 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
     (target ?? heading.current)?.focus({ preventScroll: true });
   }, [memory]);
   /** The button laid over a row's words, which stay text of their own rather than its name. */
-  const showOver = (row: string, logId: LogId, title: string, onMap: boolean) => (
+  const showOver = (row: string, logId: LogId, shownTitle: string, onMap: boolean) => (
     <button
       type="button"
       className="todo-show"
       data-row={row}
-      aria-label={`Show ${title} ${onMap ? "on the map" : "in the trip"}`}
+      aria-label={onMap ? words.showOnMap(shownTitle) : words.showInTrip(shownTitle)}
       disabled={picking}
       onClick={() => {
         memory.current.row = row;
@@ -321,22 +341,22 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
     pick((picked) => {
       pick(undefined);
       (row ? actions.onPlaceRow : actions.onPlace)(id, pickedChoice(actions.contents, picked));
-    }, { text: "Tap the map to pick a point", onCancel: () => { pick(undefined); } });
+    }, { text: words.pickPrompt, onCancel: () => { pick(undefined); } });
   };
 
   return (
     <section className="todo" aria-labelledby="todo-title">
       {/* The button and the title sit side by side in the section's grid, not in a box of their
           own, so the section is the list's one container holding both. */}
-      <button type="button" className="back" aria-label="Back to the trip" onClick={onBack}>
+      <button type="button" className="back" aria-label={words.back} onClick={onBack}>
         <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
       </button>
       <div className="todo-title">
-        <h2 id="todo-title" ref={heading} tabIndex={-1}>To do</h2>
-        <p>{`${leftWords(left)} · ${tripName}`}</p>
+        <h2 id="todo-title" ref={heading} tabIndex={-1}>{words.title}</h2>
+        <p>{`${leftWords(language, left)} · ${tripName}`}</p>
       </div>
       <div ref={groupsBox} className="todo-groups" onScroll={(e) => { memory.current.scrollTop = e.currentTarget.scrollTop; }}>
-        {groups.map(({ key, title }) => {
+        {groups.map(({ key, title: heading }) => {
           const inGroup = rowsIn(key);
           if (inGroup.length === 0) return null;
           const count = key === "estimated"
@@ -344,9 +364,9 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
             : photoCount(inGroup.map((r) => r.log), photos);
           return (
             <section key={key} className="todo-group">
-              <h3>{`${title} · ${String(count)}`}</h3>
+              <h3>{`${heading(words)} · ${String(count)}`}</h3>
               {key === "no-place" && actions && <GapControl minutes={actions.contents.trip.unplacedGapMinutes} waiting={actions.waiting} onGap={actions.onGap} />}
-              {key === "no-place" && actions && <button type="button" className="secondary group-button" disabled={actions.waiting} onClick={actions.onImportHistory}>Import location history</button>}
+              {key === "no-place" && actions && <button type="button" className="secondary group-button" disabled={actions.waiting} onClick={actions.onImportHistory}>{words.importHistory}</button>}
               <ul>
                 {inGroup.map(({ log, day, date }) => {
                   const own = photos[log.id] ?? [];
@@ -354,32 +374,32 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
                   const place = log.placeId ? placeById.get(log.placeId) : undefined;
                   // Only this group's reason: each group answers why the row is in it, and a log on
                   // the list for two reasons already shows in both groups.
-                  const reasons = key === "estimated" ? estimateLines(shown, own.length, placeName(place)) : why(key, own, locations);
+                  const reasons = key === "estimated" ? estimateLines(language, shown, own.length, nameOf(place)) : why(language, key, own, locations);
                   const naming = key === "estimated" ? estimateRowPlaceToName(namingTrip, log.id) : undefined;
                   return (
                     <li key={log.id} className="todo-row">
-                      {photosOf(shown, titleOf(log, place), `Day ${String(day)} · ${date}`)}
+                      {photosOf(shown, title(log, place), dayLine({ day, date }))}
                       <span className="todo-text">
                         <span className="todo-day">
                           <span className="day-dot" style={{ background: dayColor(day) }} aria-hidden="true" />
-                          {`Day ${String(day)} · ${date}`}
+                          {dayLine({ day, date })}
                         </span>
-                        <span className="todo-time">{rowTimes(log, own)}</span>
+                        <span className="todo-time">{rowTimes(language, log, own)}</span>
                         {reasons.map((line) => (
                           <span key={line} className="todo-why">{line}</span>
                         ))}
-                        {naming && <span className="todo-why">{nameStateWords(naming, lookup)}</span>}
-                        {showOver(`${key}:${log.id}`, log.id, titleOf(log, place), place !== undefined)}
+                        {naming && <span className="todo-why">{nameStateWords(language, naming, lookup)}</span>}
+                        {showOver(`${key}:${log.id}`, log.id, title(log, place), place !== undefined)}
                       </span>
                       {actions && (
                         <span className="todo-actions">
                           {key === "no-place" && (
-                            <button type="button" className="primary" disabled={actions.waiting} onClick={() => { setPlacing({ id: log.id, row: false }); }}>Give it a place</button>
+                            <button type="button" className="primary" disabled={actions.waiting} onClick={() => { setPlacing({ id: log.id, row: false }); }}>{words.giveItAPlace}</button>
                           )}
                           {key === "time-from-file" && (
                             <>
-                              <button type="button" className="primary" disabled={actions.waiting} onClick={() => { actions.onConfirmTime(log.id); }}>Time is right</button>
-                              <button type="button" className="secondary" disabled={actions.waiting} onClick={() => { actions.onEditLog(log.id); }}>Edit time</button>
+                              <button type="button" className="primary" disabled={actions.waiting} onClick={() => { actions.onConfirmTime(log.id); }}>{words.timeIsRight}</button>
+                              <button type="button" className="secondary" disabled={actions.waiting} onClick={() => { actions.onEditLog(log.id); }}>{words.editTime}</button>
                             </>
                           )}
                           {key === "estimated" && (
@@ -388,7 +408,7 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
                               {/* The link and Confirm move as a pair, as the link and "Type a name" do on "Name places". */}
                               <span className="todo-actions-pair">
                                 {naming && <OpenInMaps point={naming} className="secondary" />}
-                                <button type="button" className="primary" disabled={actions.waiting} onClick={() => { actions.onConfirmEstimates(log.id); }}>{`Confirm ${placeName(place)}`}</button>
+                                <button type="button" className="primary" disabled={actions.waiting} onClick={() => { actions.onConfirmEstimates(log.id); }}>{words.confirm(nameOf(place))}</button>
                               </span>
                             </>
                           )}
@@ -404,9 +424,9 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
         {toFind.length > 0 && (
           <section className="todo-group">
             {/* Counts its rows, which are places; their logs count in the to-do count (spec/features/map.md, "Places without a point"). */}
-            <h3>{`Places to find · ${String(toFind.length)}`}</h3>
-            <p className="todo-intro">These places have a name but no point on the map, so they are not on it yet.</p>
-            {actions && <button type="button" className="secondary find-points" disabled={actions.waiting} onClick={actions.onFindPoints}>Find points with an assistant</button>}
+            <h3>{words.placesToFind(toFind.length)}</h3>
+            <p className="todo-intro">{words.placesToFindIntro}</p>
+            {actions && <button type="button" className="secondary find-points" disabled={actions.waiting} onClick={actions.onFindPoints}>{words.findPoints}</button>}
             <ul>
               {toFind.map((row) => {
                 const first = rows.find((r) => r.log.id === row.id);
@@ -414,23 +434,23 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
                 const shown = row.logs.flatMap((l) => photos[l.id] ?? []).sort((a, b) => a.time.instant - b.time.instant);
                 return (
                   <li key={row.id} className="todo-row">
-                    {photosOf(shown, row.name, first && `Day ${String(first.day)} · ${first.date}`)}
+                    {photosOf(shown, row.name, first && dayLine(first))}
                     <span className="todo-text">
                       {first && (
                         <span className="todo-day">
                           <span className="day-dot" style={{ background: dayColor(first.day) }} aria-hidden="true" />
-                          {`Day ${String(first.day)} · ${first.date}`}
+                          {dayLine(first)}
                         </span>
                       )}
-                      <span className="todo-time">{row.logs[0] && rowTimes(row.logs[0], own)}</span>
+                      <span className="todo-time">{row.logs[0] && rowTimes(language, row.logs[0], own)}</span>
                       <span className="todo-find-name">{row.name}</span>
                       {row.area && <span className="todo-why">{row.area}</span>}
-                      <span className="todo-why">No point on the map</span>
-                      {showOver(`find:${row.id}`, row.id, row.name, false)}
+                      <span className="todo-why">{app.card.noPoint}</span>
+                      {showOver(rowKeys.find(row.id), row.id, row.name, false)}
                     </span>
                     {actions && (
                       <span className="todo-actions">
-                        <button type="button" className="primary" disabled={actions.waiting} onClick={() => { setPlacing({ id: row.id, row: true }); }}>Give it a place</button>
+                        <button type="button" className="primary" disabled={actions.waiting} onClick={() => { setPlacing({ id: row.id, row: true }); }}>{words.giveItAPlace}</button>
                       </span>
                     )}
                   </li>
@@ -442,13 +462,13 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
         {nameRows.length > 0 && (
           <section className="todo-group">
             {/* Counts its rows, which are places; their photos count in the to-do count (spec/features/photo-import.md, "Name places"). */}
-            <h3>{`Name places · ${String(nameRows.length)}`}</h3>
+            <h3>{words.namePlaces(nameRows.length)}</h3>
             <LookupLine status={lookup} {...(actions && { onLookAgain: actions.onLookAgain, disabled: actions.waiting })} />
             {/* Not while a lookup is on its way; places merely owed one are reason to offer it. */}
             {actions && placesToLookUpAgain(actions.contents).length > 0 && actions.offersLookUp && (
-              <button type="button" className="secondary group-button" disabled={actions.waiting} onClick={actions.onLookUpAgain}>Look up again</button>
+              <button type="button" className="secondary group-button" disabled={actions.waiting} onClick={actions.onLookUpAgain}>{words.lookUpAgain}</button>
             )}
-            {actions && <button type="button" className="secondary find-points" disabled={actions.waiting} onClick={actions.onNamePlaces}>Name places with an assistant</button>}
+            {actions && <button type="button" className="secondary find-points" disabled={actions.waiting} onClick={actions.onNamePlaces}>{words.nameWithAssistant}</button>}
             <ul>
               {listed.map((entry) => {
                 if (entry.group) {
@@ -459,25 +479,25 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
                   const shown = owned.map((o) => o.photo);
                   const caption = (i: number) => {
                     const at = rows.find((r) => r.log.id === owned[i]?.log.id);
-                    return at && { stop: titleOf(at.log, at.log.placeId ? placeById.get(at.log.placeId) : undefined), day: `Day ${String(at.day)} · ${at.date}` };
+                    return at && { stop: title(at.log, at.log.placeId ? placeById.get(at.log.placeId) : undefined), day: dayLine(at) };
                   };
-                  const title = titleOf(first.log, first.log.placeId ? placeById.get(first.log.placeId) : undefined);
+                  const firstTitle = title(first.log, first.log.placeId ? placeById.get(first.log.placeId) : undefined);
                   return (
                     <li key={group.id} className="todo-row">
                       {photosOf(shown, group.name, undefined, caption)}
                       <span className="todo-text">
                         <span className="todo-day">
                           <span className="day-dot" style={{ background: dayColor(first.day) }} aria-hidden="true" />
-                          {`Day ${String(first.day)} · ${first.date}`}
+                          {dayLine(first)}
                         </span>
-                        <span className="todo-time">{rowTimes(first.log, photos[first.log.id] ?? [])}</span>
-                        <span className="todo-find-name">{`${group.name}: ${String(stops.length)} unnamed stops`}</span>
-                        {showOver(`group:${group.id}`, first.log.id, title, true)}
+                        <span className="todo-time">{rowTimes(language, first.log, photos[first.log.id] ?? [])}</span>
+                        <span className="todo-find-name">{words.unnamedStops(group.name, stops.length)}</span>
+                        {showOver(rowKeys.group(group.id), first.log.id, firstTitle, true)}
                       </span>
                       {actions && (
                         <span className="todo-actions">
-                          <button type="button" className="secondary" disabled={actions.waiting} onClick={() => { actions.onNoNameNeeded(ids); }}>Fine as is</button>
-                          <button type="button" className="primary" onClick={() => { memory.current.named = new Set(named).add(group.id); setNamed(memory.current.named); }}>Name them</button>
+                          <button type="button" className="secondary" disabled={actions.waiting} onClick={() => { actions.onNoNameNeeded(ids); }}>{words.fineAsIs}</button>
+                          <button type="button" className="primary" onClick={() => { memory.current.named = new Set(named).add(group.id); setNamed(memory.current.named); }}>{words.nameThem}</button>
                         </span>
                       )}
                     </li>
@@ -488,20 +508,20 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
                 const candidates = place.candidates ?? [];
                 return (
                   <li key={place.id} className="todo-row">
-                    {photosOf(shown, placeName(place), `Day ${String(first.day)} · ${first.date}`)}
+                    {photosOf(shown, nameOf(place), dayLine(first))}
                     <span className="todo-text">
                       <span className="todo-day">
                         <span className="day-dot" style={{ background: dayColor(first.day) }} aria-hidden="true" />
-                        {`Day ${String(first.day)} · ${first.date}`}
+                        {dayLine(first)}
                       </span>
-                      <span className="todo-time">{rowTimes(first.log, own)}</span>
-                      {visitLines(visits, shown.length).map((line) => (
+                      <span className="todo-time">{rowTimes(language, first.log, own)}</span>
+                      {visitLines(language, visits, shown.length).map((line) => (
                         <span key={line} className="todo-why">{line}</span>
                       ))}
                       {/* Shown by its coordinates, as on its card, until it has a name (spec/features/photo-import.md, "After import"). */}
-                      <span className="todo-why todo-where">{placeName(place)}</span>
-                      <span className="todo-why">{nameStateWords(place, lookup)}</span>
-                      {showOver(`name:${place.id}`, first.log.id, placeName(place), true)}
+                      <span className="todo-why todo-where">{nameOf(place)}</span>
+                      <span className="todo-why">{nameStateWords(language, place, lookup)}</span>
+                      {showOver(rowKeys.name(place.id), first.log.id, nameOf(place), true)}
                     </span>
                     {actions && (
                       <span className="todo-actions">
@@ -509,9 +529,9 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
                         {/* The two ways to act on the place itself move as a pair, so the link is always beside "Type a name". */}
                         <span className="todo-actions-pair">
                           <OpenInMaps point={place} className="secondary" />
-                          <button type="button" className="primary" disabled={actions.waiting} onClick={() => { actions.onEditLog(first.log.id); }}>Type a name</button>
+                          <button type="button" className="primary" disabled={actions.waiting} onClick={() => { actions.onEditLog(first.log.id); }}>{words.typeName}</button>
                         </span>
-                        <button type="button" className="link-button" disabled={actions.waiting} onClick={() => { actions.onNoNameNeeded([place.id]); }}>No name needed</button>
+                        <button type="button" className="link-button" disabled={actions.waiting} onClick={() => { actions.onNoNameNeeded([place.id]); }}>{words.noNameNeeded}</button>
                       </span>
                     )}
                   </li>
@@ -523,24 +543,24 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
         {checkRows.length > 0 && (
           <section className="todo-group">
             {/* Counts its rows, which are pairs of places (spec/features/photo-import.md, "Places to check"). */}
-            <h3>{`Places to check · ${String(checkRows.length)}`}</h3>
+            <h3>{words.placesToCheck(checkRows.length)}</h3>
             <ul>
               {checkRows.map(({ place, meters, sides }) => (
                 <li key={place.id} className="todo-row">
-                  <span className="todo-find-name todo-pair-words">{`${sides.map((s) => placeName(s.place)).join(" and ")} · ${String(Math.round(meters))} m apart`}</span>
+                  <span className="todo-find-name todo-pair-words">{words.pairApart(sides.map((s) => nameOf(s.place)), meters)}</span>
                   <div className="todo-pair">
                     {sides.map((side) => (
                       <div key={side.place.id} className="todo-side">
-                        {photosOf(side.shown, placeName(side.place))}
-                        <span className="todo-time">{side.first && rowTimes(side.first, photos[side.first.id] ?? [])}</span>
-                        <span className="todo-why">{placeName(side.place)}</span>
+                        {photosOf(side.shown, nameOf(side.place))}
+                        <span className="todo-time">{side.first && rowTimes(language, side.first, photos[side.first.id] ?? [])}</span>
+                        <span className="todo-why">{nameOf(side.place)}</span>
                       </div>
                     ))}
                   </div>
                   {actions && (
                     <span className="todo-actions">
-                      <button type="button" className="primary" disabled={actions.waiting} onClick={() => { actions.onKeepApart(place.id); }}>Keep apart</button>
-                      <button type="button" className="secondary" disabled={actions.waiting} onClick={() => { actions.onSamePlace(place.id); }}>Same place</button>
+                      <button type="button" className="primary" disabled={actions.waiting} onClick={() => { actions.onKeepApart(place.id); }}>{words.keepApart}</button>
+                      <button type="button" className="secondary" disabled={actions.waiting} onClick={() => { actions.onSamePlace(place.id); }}>{words.samePlace}</button>
                     </span>
                   )}
                 </li>
@@ -551,21 +571,21 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
         {cameraRows.length > 0 && (
           <section className="todo-group">
             {/* Counts its rows, which are cameras; their photos count in the to-do count (spec/features/photo-import.md, "Correcting a camera's clock"). */}
-            <h3>{`Camera clock may be wrong · ${String(cameraRows.length)}`}</h3>
+            <h3>{words.cameraClocks(cameraRows.length)}</h3>
             <ul>
               {cameraRows.map((row) => (
                 <li key={row.camera} className="todo-row">
                   {photosOf(row.photos, row.camera)}
                   <span className="todo-text">
                     <span className="todo-time">{row.camera}</span>
-                    <span className="todo-day">{`${String(row.photos.length)} ${plural(row.photos.length, "photo", "photos")}`}</span>
+                    <span className="todo-day">{app.counts.photos(row.photos.length)}</span>
                     <span className="todo-why">{row.reason}</span>
-                    {row.logId !== undefined && showOver(`camera:${row.camera}`, row.logId, `${row.camera}'s first log`, logs.some((l) => l.id === row.logId && l.placeId !== undefined))}
+                    {row.logId !== undefined && showOver(rowKeys.camera(row.camera), row.logId, words.firstLogOf(row.camera), logs.some((l) => l.id === row.logId && l.placeId !== undefined))}
                   </span>
                   {actions && (
                     <span className="todo-actions">
-                      <button type="button" className="primary" disabled={actions.waiting} onClick={() => { actions.onCorrectClock(row.camera); }}>Correct clock…</button>
-                      <button type="button" className="secondary" disabled={actions.waiting} onClick={() => { actions.onClockIsRight(row.camera); }}>Clock is right</button>
+                      <button type="button" className="primary" disabled={actions.waiting} onClick={() => { actions.onCorrectClock(row.camera); }}>{words.correctClock}</button>
+                      <button type="button" className="secondary" disabled={actions.waiting} onClick={() => { actions.onClockIsRight(row.camera); }}>{words.clockIsRight}</button>
                     </span>
                   )}
                 </li>
@@ -603,11 +623,13 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
 /** "Group photos taken within": Off, 5 min, 30 min, chosen for the trip, with what that does. */
 function GapControl({ minutes, waiting, onGap }: { minutes: number | undefined; waiting: boolean; onGap: (minutes: number) => void }) {
   const name = useId();
-  const options = gapOptions(minutes);
+  const language = useLanguage();
+  const words = useWords().todo;
+  const options = gapOptions(language, minutes);
   const chosen = options.find((o) => o.selected)?.minutes ?? 5;
   return (
     <div className="gap-box">
-      <span className="gap-label" id={`${name}-label`}>Group photos taken within</span>
+      <span className="gap-label" id={`${name}-label`}>{words.gapLabel}</span>
       <div className="segmented" role="radiogroup" aria-labelledby={`${name}-label`}>
         {options.map((o) => (
           <label key={o.minutes} className={o.selected ? "segment on" : "segment"}>
@@ -616,7 +638,7 @@ function GapControl({ minutes, waiting, onGap }: { minutes: number | undefined; 
           </label>
         ))}
       </div>
-      <p className="gap-hint">{gapHint(chosen)}</p>
+      <p className="gap-hint">{gapHint(language, chosen)}</p>
     </div>
   );
 }
@@ -627,6 +649,7 @@ function GapControl({ minutes, waiting, onGap }: { minutes: number | undefined; 
  * tile into "+N".
  */
 function PhotoMosaic({ photos, onOpen }: { photos: readonly { url?: string | undefined }[]; onOpen?: (button: HTMLElement) => void }) {
+  const words = useWords().todo;
   const shown = photos.length > 4 ? photos.slice(0, 4) : photos;
   const more = photos.length - 3;
   const tiles = (
@@ -637,7 +660,7 @@ function PhotoMosaic({ photos, onOpen }: { photos: readonly { url?: string | und
         return (
           <span key={String(i)} className="todo-tile">
             {p.url ? <img src={p.url} alt="" /> : null}
-            {last && <span className="todo-more" aria-label={`${String(more)} more photos`}>{`+${String(more)}`}</span>}
+            {last && <span className="todo-more" aria-label={words.morePhotos(more)}>{`+${String(more)}`}</span>}
           </span>
         );
       })}
@@ -646,7 +669,7 @@ function PhotoMosaic({ photos, onOpen }: { photos: readonly { url?: string | und
   const className = `todo-photos tiles-${String(Math.max(1, shown.length))}`;
   // With photos and a viewer to open them in, the tiles are one button: it names what it opens.
   return onOpen ? (
-    <button type="button" className={className} aria-label={photos.length === 1 ? "Show the photo" : `Show the ${String(photos.length)} photos`} onClick={(e) => { onOpen(e.currentTarget); }}>{tiles}</button>
+    <button type="button" className={className} aria-label={photos.length === 1 ? words.showPhoto : words.showPhotos(photos.length)} onClick={(e) => { onOpen(e.currentTarget); }}>{tiles}</button>
   ) : (
     <span className={className}>{tiles}</span>
   );
