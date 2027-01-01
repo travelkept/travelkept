@@ -50,7 +50,8 @@ of preference: the first of them the app speaks decides.
   a device with no trip opens to), opens a small chooser of three: "Automatic (device language)",
   "English" and "繁體中文". Each language is named in its own language and "Automatic" in the
   interface language; the choice in use is ticked and told as checked. Automatic, the default,
-  follows the device's languages as above. A choice applies at once, without reloading, and is
+  follows the device's languages as above. A choice applies at once, without reloading (an open
+  trip's map is drawn again in the new language and goes back to showing the whole trip), and is
   kept on this device for every trip, never synced or exported, as the card size is
   ([timeline.md](features/timeline.md), "Card size"); where the device keeps nothing, it is
   Automatic each time the app opens, and a choice that could not be kept still applies until the

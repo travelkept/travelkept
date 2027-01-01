@@ -93,16 +93,21 @@ export function formatTripSpan(language: Language, first: LocalDate, last: Local
 /**
  * The days a location history is kept for (spec/features/location-history.md, "What is kept"):
  * "12–19 Dec", "28 Nov – 3 Dec", "28 Dec 2026 – 2 Jan 2027", "12 Dec", several ranges listed.
+ * In Chinese by the same rules: "12月12日 – 19日", "11月28日 – 12月3日".
  */
-export function formatKeptDays(days: readonly { first: LocalDate; last: LocalDate }[]): string {
+export function formatKeptDays(language: Language, days: readonly { first: LocalDate; last: LocalDate }[]): string {
   return days
     .map(({ first, last }) => {
+      if (language === "zh-Hant") {
+        // Only a range across two years says them, which the menu on a phone has no room for otherwise.
+        return first.slice(0, 4) === last.slice(0, 4) ? formatShortSpan(language, first, last) : formatTripSpan(language, first, last);
+      }
       if (first === last) return formatDayMonth(first);
       if (first.slice(0, 4) !== last.slice(0, 4)) return `${dayMonthYear.format(Date.parse(first))} – ${dayMonthYear.format(Date.parse(last))}`;
       if (first.slice(0, 7) !== last.slice(0, 7)) return `${formatDayMonth(first)} – ${formatDayMonth(last)}`;
       return `${String(Number(first.slice(8, 10)))}–${formatDayMonth(last)}`;
     })
-    .join(", ");
+    .join(language === "zh-Hant" ? "、" : ", ");
 }
 
 /**

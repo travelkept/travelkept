@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { expectNoEnglish, pageLanguage } from "./language-helpers";
-import { isPhone } from "./map-helpers";
+import { zhHant } from "../../src/ui/words/zh-hant";
+import { expectFits, expectNoEnglish, pageLanguage } from "./language-helpers";
+import { isPhone, openStoredTrip, pierTwice } from "./map-helpers";
 import { shot } from "./pick-helpers";
 import { four, rows, seed } from "./trip-list-shared";
 
@@ -13,9 +14,9 @@ import { four, rows, seed } from "./trip-list-shared";
 //   button named "Menu" ("選單" in Chinese) beside the account button; the open trip's header has
 //   its "Trip menu" ("行程選單");
 // - each menu holds an item named "Language" ("語言"), a button or a menuitem, which opens the
-//   chooser: three elements of role menuitemradio named, in this order, "Automatic (device
-//   language)" (in Chinese, its Chinese), "English" and "繁體中文". The one in use has
-//   aria-checked="true", the others "false";
+//   chooser: a radio group named "Language" ("語言") holding three radios named, in this order,
+//   "Automatic (device language)" (in Chinese, its Chinese), "English" and "繁體中文". The one in
+//   use is told as checked (aria-checked="true"), the others as not;
 // - choosing applies at once, with no reload, and Escape closes whatever is left open.
 // Where the app keeps the choice is its own: these tests read it back only by reloading and by
 // opening a trip.
@@ -31,9 +32,11 @@ const words = {
   zh: { listMenu: "選單", tripMenu: "行程選單", language: "語言", trips: "行程", newTrip: "新增行程" },
 } as const;
 
-const choices = (page: Page) => page.getByRole("menuitemradio");
+/** The chooser: a radio group named "Language" in the interface language. */
+const chooserGroup = (page: Page) => page.getByRole("radiogroup", { name: new RegExp(`^(${words.en.language}|${words.zh.language})$`) });
+const choices = (page: Page) => chooserGroup(page).getByRole("radio");
 /** Automatic by its place, first, since its name is in the interface language; the others by name. */
-const choiceItem = (page: Page, choice: Choice): Locator => (choice === "auto" ? choices(page).first() : page.getByRole("menuitemradio", { name: names[choice], exact: true }));
+const choiceItem = (page: Page, choice: Choice): Locator => (choice === "auto" ? choices(page).first() : chooserGroup(page).getByRole("radio", { name: names[choice], exact: true }));
 const menuEntry = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).or(page.getByRole("menuitem", { name, exact: true }));
 const listMenu = (page: Page, ui: Ui) => page.getByRole("button", { name: words[ui].listMenu, exact: true });
 const tripMenu = (page: Page, ui: Ui) => page.locator("header.trip-bar").getByRole("button", { name: words[ui].tripMenu, exact: true });
@@ -73,6 +76,7 @@ async function expectLanguageTicked(page: Page, where: Where, ui: Ui, ticked: Ch
 async function expectLanguageChooser(page: Page, ui: Ui, ticked: Choice): Promise<void> {
   const all = choices(page);
   await expect(all).toHaveCount(3);
+  await expect(chooserGroup(page)).toHaveAccessibleName(words[ui].language);
   // Each language in its own language; Automatic in the interface language.
   if (ui === "en") await expect(all.nth(0)).toHaveAccessibleName(names.auto);
   else {
@@ -82,7 +86,10 @@ async function expectLanguageChooser(page: Page, ui: Ui, ticked: Choice): Promis
   await expect(all.nth(1)).toHaveAccessibleName(names.en);
   await expect(all.nth(2)).toHaveAccessibleName(names.zh);
   const order: Choice[] = ["auto", "en", "zh"];
-  for (const [i, c] of order.entries()) await expect(all.nth(i), `${c} ${c === ticked ? "checked" : "not checked"}`).toHaveAttribute("aria-checked", c === ticked ? "true" : "false");
+  for (const [i, c] of order.entries()) {
+    if (c === ticked) await expect(all.nth(i), `${c} told as checked`).toBeChecked();
+    else await expect(all.nth(i), `${c} told as not checked`).not.toBeChecked();
+  }
 }
 
 /** The list in English: its heading and a trip's days the English way. */
@@ -236,8 +243,11 @@ for (const locale of ["zh-TW", "en-US"]) {
   });
 }
 
-// "where the device keeps nothing, it is Automatic each time the app opens".
-test("where the device keeps nothing, a choice still applies until a reload, and then it is Automatic", async ({ page }) => {
+/**
+ * Makes the browser's storage refuse every write once `failKeepingNow` is called, as a device that
+ * keeps nothing (a full quota) does. It stands in for the browser, not for any of the app's code.
+ */
+async function breakLanguageKeeping(page: Page): Promise<void> {
   await page.addInitScript(() => {
     const setItem = Object.getOwnPropertyDescriptor(Storage.prototype, "setItem")?.value as Storage["setItem"];
     Storage.prototype.setItem = function (this: Storage, key: string, value: string) {
@@ -245,8 +255,18 @@ test("where the device keeps nothing, a choice still applies until a reload, and
       setItem.call(this, key, value);
     };
   });
+}
+
+const failKeepingNow = (page: Page) => page.evaluate(() => Object.assign(window, { failKeeping: true }));
+
+/** The reason the storage gives, part of the error's details, copied as it came (platform.md). */
+const quotaReason = /QuotaExceededError:? ?The quota has been exceeded \(test\)/g;
+
+// "where the device keeps nothing, it is Automatic each time the app opens".
+test("where the device keeps nothing, a choice still applies until a reload, and then it is Automatic", async ({ page }) => {
+  await breakLanguageKeeping(page);
   await openList(page);
-  await page.evaluate(() => Object.assign(window, { failKeeping: true }));
+  await failKeepingNow(page);
 
   await chooseLanguage(page, "list", "en", "zh");
   await expectChineseList(page);
@@ -291,4 +311,90 @@ test("choosing a language during a ?lang visit applies at once and ends the addr
   await page.goto("/");
   await expect(rows(page)).toHaveCount(4);
   await expectChineseList(page);
+});
+
+// "a choice that could not be kept still applies until the app is closed, with the error
+// 'Couldn't keep the language on this device' and its details"; "the words of errors and notices"
+// follow the interface language, so the notice is in the language just chosen. The notice's frame
+// (its details and copy buttons, ErrorNotice) gets its Chinese later: only its message is checked.
+test("where saving the choice fails, says so in the language just chosen: in Chinese, then in English", async ({ page }) => {
+  await breakLanguageKeeping(page);
+  await openList(page);
+  await failKeepingNow(page);
+
+  await chooseLanguage(page, "list", "en", "zh");
+  await expectChineseList(page);
+  const zhNotice = page.getByRole("alert").filter({ hasText: zhHant.language.keepFailed });
+  await expect(zhNotice).toBeVisible();
+  const zhMessage = zhNotice.locator(".error-summary");
+  await expect(zhMessage).toHaveText(new RegExp(`^${zhHant.language.keepFailed}`));
+  await expectNoEnglish(page, { allow: [quotaReason] }, zhMessage);
+  await expectFits(zhMessage, "the notice's message");
+  await shot(page, "zh-language-keep-failed.png");
+
+  await chooseLanguage(page, "list", "zh", "en");
+  await expectEnglishList(page);
+  const enNotice = page.getByRole("alert").filter({ hasText: "Couldn't keep the language on this device" });
+  await expect(enNotice).toBeVisible();
+  await expect(enNotice.locator(".error-summary")).toHaveText(/^Couldn't keep the language on this device/);
+  await expect(enNotice).not.toContainText(zhHant.language.keepFailed);
+});
+
+// "'?lang=zh-TW' ... is kept for the rest of that visit in that tab": kept, so the address need
+// not hold it, and the language asked for stays after a reload.
+test("takes ?lang out of the address as soon as it opens, keeping Chinese after a reload", async ({ page }) => {
+  await openList(page);
+  await page.goto("/?lang=zh-TW");
+  await expect(rows(page)).toHaveCount(4);
+  await expectChineseList(page);
+  expect(new URL(page.url()).searchParams.has("lang"), "the address no longer asks for a language").toBe(false);
+
+  await page.reload();
+  await expect(rows(page)).toHaveCount(4);
+  await expectChineseList(page);
+});
+
+// "... wins over the choice ... until a language is chosen in the app, which ends it": ended for
+// good, so going back to the address that asked for it and reloading does not bring it back.
+test("a language chosen in the app stays after going back to the ?lang address and reloading", async ({ page }) => {
+  await openList(page);
+  await page.goto("/?lang=zh-TW");
+  await expect(rows(page)).toHaveCount(4);
+  await expectChineseList(page);
+  await openKyoto(page);
+
+  await chooseLanguage(page, "trip", "zh", "en");
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+
+  await page.goBack();
+  await expect(rows(page)).toHaveCount(4);
+  await expectEnglishList(page);
+  await page.reload();
+  await expect(rows(page)).toHaveCount(4);
+  await expectEnglishList(page);
+  await expectLanguageTicked(page, "list", "en", "en");
+});
+
+// "every word the app itself shows ... and the controls the map draws"; "A choice applies at once,
+// without reloading (an open trip's map is drawn again in the new language ...)".
+test("choosing 繁體中文 on an open trip renames the map and the map's own controls at once", async ({ page }) => {
+  await openStoredTrip(page, pierTwice);
+  const canvas = page.locator("canvas.maplibregl-canvas");
+  const attribution = page.locator(".maplibregl-ctrl-attrib-button");
+  await expect(canvas).toHaveAttribute("aria-label", "Streets and places");
+  await expect(attribution).toHaveAttribute("aria-label", "Toggle attribution");
+  await expect(page.getByLabel("Map", { exact: true })).toBeVisible();
+  await markWindow(page);
+
+  await chooseLanguage(page, "trip", "en", "zh");
+  await expect(page.locator("html")).toHaveAttribute("lang", "zh-Hant-TW");
+  await expect(page.getByLabel(zhHant.map.label, { exact: true })).toBeVisible();
+  await expect(page.locator("canvas.maplibregl-canvas")).toHaveAttribute("aria-label", zhHant.map.title);
+  await expect(page.locator(".maplibregl-ctrl-attrib-button")).toHaveAttribute("aria-label", zhHant.map.attribution);
+  await expect(page.locator(".maplibregl-ctrl-attrib-button")).toHaveAttribute("title", zhHant.map.attribution);
+  expect(await stillMarked(page), "applied without reloading").toBe(true);
+
+  await chooseLanguage(page, "trip", "zh", "en");
+  await expect(page.locator("canvas.maplibregl-canvas")).toHaveAttribute("aria-label", "Streets and places");
+  await expect(page.locator(".maplibregl-ctrl-attrib-button")).toHaveAttribute("aria-label", "Toggle attribution");
 });

@@ -5,7 +5,7 @@
 import { useState } from "react";
 import type { KeptRead } from "../storage";
 import { ErrorDetails, errorReport, type ErrorReport } from "./ErrorNotice";
-import { formatKeptDays, formatTripSpan } from "./format";
+import { formatKeptDays } from "./format";
 import type { Language } from "./language";
 import { wordsFor } from "./words";
 import { Dialog } from "./TripDialogs";
@@ -27,9 +27,7 @@ export function KeptError({ report }: { report: ErrorReport }) {
 export function keptLabel(kept: KeptRead, language: Language): string {
   const words = wordsFor(language);
   if (!kept.ok) return words.trip.keptHistory(words.trip.keptUnreadable);
-  // `formatKeptDays` writes English only until the location history has its Chinese.
-  const days = language === "en" ? formatKeptDays(kept.kept.days) : kept.kept.days.map((d) => formatTripSpan(language, d.first, d.last)).join("、");
-  return words.trip.keptHistory(days);
+  return words.trip.keptHistory(formatKeptDays(language, kept.kept.days));
 }
 
 export function KeptHistoryDialog({ kept, busy, onForget, onClose }: {
@@ -59,7 +57,7 @@ export function KeptHistoryDialog({ kept, busy, onForget, onClose }: {
     >
       {kept.ok ? (
         <p className="summary-aside">
-          {`Location history kept on this device for ${formatKeptDays(kept.kept.days)}. Photos you import into this trip later are placed from it. It stays on this device: it is not in the trip's file, not synced to Drive and not shared.`}
+          {`Location history kept on this device for ${formatKeptDays("en", kept.kept.days)}. Photos you import into this trip later are placed from it. It stays on this device: it is not in the trip's file, not synced to Drive and not shared.`}
         </p>
       ) : (
         <KeptError report={errorReport(KEPT_UNREADABLE, kept.error)} />

@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { zhHant } from "../../src/ui/words/zh-hant";
 import { expectFits, expectNoEnglish, inChinese, pageLanguage } from "./language-helpers";
 import { openLongTrip } from "./long-trip-helpers";
 import { isPhone } from "./map-helpers";
@@ -76,7 +77,7 @@ test("shows the trip list in Chinese, with each trip's days written the Chinese 
   await expect(rows(page).filter({ hasText: "Taipei day" })).toContainText("2026年3月5日");
   await expect(rows(page).filter({ hasText: "Oslo" })).toContainText("2025年6月10日");
   // A trip with no logs says so in Chinese too; its name stays as the user wrote it.
-  await expect(rows(page).filter({ hasText: "Lisbon" })).toBeVisible();
+  await expect(rows(page).filter({ hasText: "Lisbon" })).toContainText(zhHant.list.noLogs);
   await expectNoEnglish(page, { allow: fourNames });
   await expectFits(rows(page), "the list's rows");
   await expectFits(page.locator("header.trip-list-head"), "the list's header");
@@ -152,10 +153,15 @@ test("shows a log in Chinese, its date shift included: the sheet on a phone, the
   await expectChinesePage(page);
   if (isPhone()) await expect(log).toContainText("10月21日 週三");
   await expect(log).toContainText("23:00");
-  await expect(log.locator(".shift")).toContainText("-1");
+  // The shift written out: on the phone's sheet in the catalogue's words ("-1 day" in English,
+  // phone-trip.spec.ts); on a desktop's card as the card marks it, the date the Chinese way
+  // ("Wed 21 Oct · -1" in English, desktop-cards.spec.ts).
+  await expect(log.locator(".shift")).toHaveText(isPhone() ? zhHant.card.shiftDays("-1") : "10月21日 週三 · -1");
+  // The note is the user's own words, shown as written.
+  await expect(log).toContainText("Landed the evening before we left Tokyo.");
   await expectNoEnglish(page, arriveWords, log);
   await expectFits(log, isPhone() ? "the sheet" : "the card");
-  if (isPhone()) await shot(page, "zh-sheet.png");
+  await shot(page, isPhone() ? "zh-sheet.png" : "zh-log-card.png");
 });
 
 test("shows the photo viewer in Chinese", async ({ page }) => {

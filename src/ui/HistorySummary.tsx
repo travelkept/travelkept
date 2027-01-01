@@ -74,7 +74,7 @@ export function HistorySummary({ outcome, todo, busy, onForget, onClose, onOpenT
           </>
         ) : outcome.kept && (
           <>
-            <p className="summary-note">{`Location history kept on this device for ${formatKeptDays(outcome.kept.days)}`}</p>
+            <p className="summary-note">{`Location history kept on this device for ${formatKeptDays("en", outcome.kept.days)}`}</p>
             {forget}
           </>
         )}

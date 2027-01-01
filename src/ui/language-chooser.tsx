@@ -1,4 +1,4 @@
-import { useContext, useRef, useState } from "react";
+import { useContext, useRef, useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import { saveLanguageChoice } from "../storage";
 import { errorReport, type ErrorReport } from "./ErrorNotice";
@@ -42,17 +42,29 @@ export function useLanguageChooser(onError: (report: ErrorReport) => void) {
       setOpen(true);
     },
   };
+  // The arrows only move the focus, and Enter or Space chooses: choosing closes the chooser, so
+  // checking as the focus moves, as other radio groups do, would close it at the first arrow.
+  const moveFocus = (e: KeyboardEvent<HTMLDivElement>) => {
+    const step = e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : e.key === "ArrowUp" || e.key === "ArrowLeft" ? -1 : 0;
+    if (step === 0) return;
+    e.preventDefault();
+    const radios = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]'));
+    const from = radios.findIndex((radio) => radio === document.activeElement);
+    radios[(from + step + radios.length) % radios.length]?.focus();
+  };
   // Each language is named in its own, so it can be found by someone who cannot read the one in use.
   const choices: readonly [LanguageChoice, string][] = [["auto", words.language.automatic], ["en", languageNames.en], ["zh-Hant", languageNames["zh-Hant"]]];
   const dialog = open && createPortal(
     <Dialog title={words.language.label} onClose={close} actions={<button type="button" className="secondary" onClick={close}>{words.language.close}</button>}>
-      <div className="language-choices" role="group" aria-label={words.language.label}>
+      <div className="language-choices" role="radiogroup" aria-label={words.language.label} onKeyDown={moveFocus}>
         {choices.map(([value, name]) => (
           <button
             key={value}
             type="button"
-            role="menuitemradio"
+            role="radio"
             aria-checked={value === chosen}
+            // One stop for Tab, as a radio group is; the arrows move within it.
+            tabIndex={value === chosen ? 0 : -1}
             lang={value === "auto" ? undefined : htmlLang[value]}
             autoFocus={value === chosen}
             onClick={() => { pick(value); }}

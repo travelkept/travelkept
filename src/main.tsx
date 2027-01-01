@@ -22,6 +22,14 @@ const opening = {
   preview: visitLanguage(previewFromAddress(location.search)),
   chineseLive: false,
 };
+// What the address asked for is kept for the visit, so it leaves the address as soon as it is read:
+// a reload keeps it from there, and going back to an earlier address cannot bring back a language
+// the user has since replaced in the app.
+const opened = new URL(location.href);
+if (opened.searchParams.has("lang")) {
+  opened.searchParams.delete("lang");
+  history.replaceState(history.state, "", opened);
+}
 const keptLanguage = readLanguageChoice();
 document.documentElement.lang = htmlLang[chosenLanguage({ ...opening, chosen: keptLanguage })];
 
@@ -173,19 +181,10 @@ async function load(): Promise<Start> {
   };
 }
 
-// A language chosen in the app ends the one the address asked for: it is forgotten for the visit
-// and taken out of the address, so a reload keeps the choice (spec/platform.md, "The interface language").
-function endPreview() {
-  endVisitLanguage();
-  const address = new URL(location.href);
-  address.searchParams.delete("lang");
-  history.replaceState(history.state, "", address);
-}
-
 function render(start: Start) {
   createRoot(container).render(
     <StrictMode>
-      <LanguageProvider {...opening} kept={keptLanguage} onEndPreview={endPreview}>
+      <LanguageProvider {...opening} kept={keptLanguage} onEndPreview={endVisitLanguage}>
         <App start={start} updates={updates} map={map} share={share} />
       </LanguageProvider>
     </StrictMode>,

@@ -201,7 +201,18 @@ describe("formatKeptDays", () => {
     [[["2026-12-01", "2026-12-03"], ["2026-12-09", "2026-12-12"]], "1–3 Dec, 9–12 Dec"],
     [[["2026-10-01", "2026-10-01"], ["2026-10-05", "2026-10-05"]], "1 Oct, 5 Oct"],
   ])("gives %j as %s", (ranges, shown) => {
-    expect(formatKeptDays(ranges.map(([first, last]) => ({ first: first ?? "", last: last ?? "" })))).toBe(shown);
+    expect(formatKeptDays("en", ranges.map(([first, last]) => ({ first: first ?? "", last: last ?? "" })))).toBe(shown);
+  });
+
+  // The same rules in Chinese: no year while a range stays in one, the month said once when shared.
+  it.each([
+    [[["2026-12-12", "2026-12-19"]], "12月12日 – 19日"],
+    [[["2026-11-28", "2026-12-03"]], "11月28日 – 12月3日"],
+    [[["2026-12-28", "2027-01-02"]], "2026年12月28日 – 2027年1月2日"],
+    [[["2026-12-12", "2026-12-12"]], "12月12日"],
+    [[["2026-12-01", "2026-12-03"], ["2026-12-09", "2026-12-12"]], "12月1日 – 3日、12月9日 – 12日"],
+  ])("gives %j in Chinese as %s", (ranges, shown) => {
+    expect(formatKeptDays("zh-Hant", ranges.map(([first, last]) => ({ first: first ?? "", last: last ?? "" })))).toBe(shown);
   });
 });
 
