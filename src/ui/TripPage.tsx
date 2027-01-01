@@ -6,7 +6,8 @@ import { chooseCover,
 import { promptInstall, type PhotoLocations } from "../platform";
 import type { PointsOfInterest, ReadPhoto } from "../providers";
 import type { KeptRead, TripStore } from "../storage";
-import { AddPlace, type AddedPlace, type AddedToFind, type PlaceServices } from "./AddPlace";
+import { AddPlace, type AddedPlace, type AddedToFind } from "./AddPlace";
+import type { PlaceServices } from "./PlaceSearchField";
 import { CameraClocksDialog, CorrectClockDialog } from "./CameraClock";
 import { cameraRows } from "./camera-rows";
 import { useCardSize } from "./card-size-setting";
@@ -755,7 +756,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
           onBackClosed: () => { closedByBack.current = true; },
         }}
         add={add}
-        edit={{ contents, waiting: working || addingPlace !== undefined || finding, onSave: saveEdit, onCover: (target, photo) => { void persisted((c) => chooseCover(c, target, photo, Date.now()), "Couldn't save the cover"); }, readPhoto: services.readPhoto, makeUrl: (blob) => urls.make(blob), onError, onEditing: setEditing, nearby, todo: todoInEdit }}
+        edit={{ contents, waiting: working || addingPlace !== undefined || finding, onSave: saveEdit, onCover: (target, photo) => { void persisted((c) => chooseCover(c, target, photo, Date.now()), "Couldn't save the cover"); }, readPhoto: services.readPhoto, makeUrl: (blob) => urls.make(blob), onError, onEditing: setEditing, nearby, todo: todoInEdit, places: services }}
         rename={{ onRename: setRenaming, waiting: working || finding }}
         merge={{
           contents,

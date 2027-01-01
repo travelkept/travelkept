@@ -242,7 +242,7 @@ test("moving photos between titled and untitled logs at an unnamed place changes
   const ride = await openForm(page, "ride", "捷運上");
   await photoToggle(ride, "09:20").click();
   await moveButton(ride).click();
-  await moveDialog(page, 1).getByRole("button", { name: /^A new log/ }).click();
+  await moveDialog(page, 1).getByRole("button", { name: /^A new log(?! at another place)/ }).click();
   await save(ride);
 
   const made = page.locator("[data-log-id]").filter({ hasText: metroName });

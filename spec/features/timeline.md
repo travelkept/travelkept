@@ -380,9 +380,34 @@ log is split by moving its later photos to a new log.
   twice): the place's name or coordinates, the name to find with "No point on the map", or "No
   place", with **Rename** and **Move** beside it, Rename only for a place on the map. While the
   form shows the "To do" box, the box is shown in the field's place, and Move is a quiet link
-  "Move to another place" under it. Move offers "Pick a point on the map"
-  and the trip's places that have a log, those visited nearest in time to this log first, each
-  with how many logs it has, the current one marked. Removing a log's place is not offered. A point
+  "Move to another place" under it. Move opens "Choose a place", which offers, top to bottom, the
+  search field of "Add a place", then "Pick a point on the map" and the trip's places that have a
+  log, those visited nearest in time to this log first, each with how many logs it has, the current
+  one marked. Removing a log's place is not offered.
+- **Searching for the place to move to** (the user's decision, January 2027: "why can't I search, or
+  type coordinates, there?"): the field is "Add a place"'s own ([map.md](map.md), "By name" and
+  "What a map app shares, and coordinates"), with its rules and its words. It searches by name when
+  the user stops typing, biased around the places of the day the log is on (as saved, not as the
+  form's date may have it), else the trip's, else the map's view, and sends nothing until the user
+  types: it is only ever a search the user starts. The field does not take focus when the dialog
+  opens, so a phone's keyboard does not cover the places below; text typed in it does not name a
+  point then picked on the map, which stays unnamed as any picked point. What a map app shares, and
+  a pair of coordinates typed or pasted, are read on the device and offered as a suggestion, as
+  typed coordinates are in "Add a place"; here even a pasted point waits to be picked, since there
+  is no confirm step to go on to. A link that cannot be read, a search that finds nothing or fails,
+  and being offline say so as there. "Add without a point" is not offered: a log is moved to a
+  place, not to a name to find. Picking a suggestion moves the log there, as a picked point does: a
+  result with the provider identifier of a place the trip has is that place, even one left with no
+  logs, so the trip never holds one place twice; otherwise the nearest place that has a log within a
+  few meters (25 m) is, unless both have provider identifiers and they differ ([map.md](map.md),
+  "The same place is not added twice", without "Add as a new place"). Otherwise it is a new place,
+  made on Save, named as the result or the shared link names it and editable with Rename before
+  Save; a search result's place takes its provider identifier and the source `search`, one read from
+  a link or coordinates the source `manual`. A result with no name (bare coordinates, a dropped
+  pin's link) makes an unnamed place, shown by its coordinates and looked up as a picked point is.
+  The dialog closes and the form shows the place's name. It is a sheet on a phone and a dialog on a
+  desktop, as the rest of "Choose a place" is.
+- A point
   is picked as in "Add a place" ([map.md](map.md), "Adding a place on the map"), the pin showing
   the tapped point until "Use this point", or "Use this place" for a marker ([map.md](map.md),
   "Picking a point"): only on the drawn base map, a marker means its place, and a point within a few meters of one of the trip's places
@@ -482,6 +507,16 @@ log is split by moving its later photos to a new log.
   photos: with all of its photos selected, or all of those not being removed, Move waits and says
   "A log keeps at least one photo." Merging and deleting logs are their own steps ("Choosing
   logs"), though "Delete log" is in the form.
+- **A new log at another place** (the user's decision, January 2027: the photos split off were
+  taken somewhere else): under "A new log", "Move to…" offers a second dashed choice, "A new log at
+  another place…". It opens "Choose a place" as Move does for the log itself ("Place", "Searching
+  for the place to move to"): the search field, "Pick a point on the map" and the trip's places
+  that have a log. Choosing one moves the photos, on Save, into a new log at that place, made as
+  "A new log" is but at the chosen place, which is the user's (it vouches in later imports), with
+  no "to do" mark for no place and no place to find. A suggestion or a picked point is that place
+  or a new one by the same rules as when moving the log itself, the new place made on Save. Cancel,
+  Escape and back in "Choose a place" go back to "Move to…" with the photos still selected; picking a point on
+  the map that is cancelled goes back to the form, the photos still selected.
 - **Removing photos** (the user's decision, December 2026, from a prototype): each of the log's
   photos has a small × in its corner. It marks the photo to be removed: the photo is dimmed with
   "Undo" on it, which unmarks it, and it cannot be selected (marking a selected photo unselects

@@ -1,4 +1,4 @@
-import { addedPhotoFate, logsAtPlace, placeAtPoint, type AddedFate, type Log, type LogEdit, type PhotoId, type PhotoReading, type Place, type PlaceToFind, type PlaceChoice, type PoiCandidate, type PlaceId, type TripContents } from "../domain";
+import { addedPhotoFate, logsAtPlace, placeAtPoint, placeForCandidate, type AddedFate, type Log, type LogEdit, type PhotoId, type PhotoReading, type Place, type PlaceToFind, type PlaceCandidate, type PlaceChoice, type PoiCandidate, type PlaceId, type TripContents } from "../domain";
 import type { Picked } from "./map-parts";
 import type { ShownPhoto } from "./shown-photos";
 import { inputsAt, instantOf } from "./wall-clock-inputs";
@@ -206,9 +206,11 @@ export function draftPlace(draft: Draft, log: Log, contents: TripContents): Draf
   let point: { lat: number; lng: number } | undefined;
   if (choice.kind === "kept") place = contents.places.find((p) => p.id === log.placeId);
   else if (choice.kind === "existing") place = contents.places.find((p) => p.id === choice.id);
+  else if (choice.kind === "candidate") point = choice.place;
   else point = choice;
   const shown = place ?? point;
-  const named = draft.placeName ? draft.placeName.name : place?.name;
+  const found = choice.kind === "candidate" ? choice.place.name?.trim() || undefined : undefined;
+  const named = draft.placeName ? draft.placeName.name : place?.name ?? found;
   const name = shown === undefined ? undefined : named || coordinates(shown.lat, shown.lng);
   const logs = place ? logsAtPlace(contents, place.id) + (place.id === log.placeId ? 0 : 1) : 1;
   const toFind = choice.kind === "kept" && place === undefined ? log.toFind : undefined;
@@ -220,6 +222,23 @@ export function pickedChoice(contents: TripContents, picked: Picked): PlaceChoic
   if (picked.kind === "place") return { kind: "existing", id: picked.id };
   const near = placeAtPoint(contents, picked);
   return near ? { kind: "existing", id: near.id } : picked;
+}
+
+/**
+ * What a suggestion from "Choose a place"'s search field gives the draft: the trip's place when it
+ * is that place (spec/features/timeline.md, "Searching for the place to move to"), else the
+ * suggestion itself, made a place on Save; the log's own place is kept.
+ */
+export function searchedChoice(contents: TripContents, log: Log, candidate: PlaceCandidate): Draft["place"] {
+  const found = placeForCandidate(contents, candidate);
+  if (!found) return { kind: "candidate", place: candidate };
+  return found.id === log.placeId ? { kind: "kept" } : { kind: "existing", id: found.id };
+}
+
+/** What a suggestion gives a new log for moved photos: the trip's place when it is that place, else the suggestion, made a place on Save. */
+export function searchedNewPlace(contents: TripContents, candidate: PlaceCandidate): PlaceChoice {
+  const found = placeForCandidate(contents, candidate);
+  return found ? { kind: "existing", id: found.id } : { kind: "candidate", place: candidate };
 }
 
 /** The title the log would have without one, at the place the draft leaves it at (the Title field's placeholder). */

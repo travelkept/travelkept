@@ -1,24 +1,24 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
-import { photoOf, placeChoices, timeline, type PhotoId, type PoiCandidate, type TripContents } from "../domain";
+import { photoOf, placeChoices, timeline, type PhotoId, type PlaceChoice, type PoiCandidate, type TripContents } from "../domain";
 import type { ReadPhoto } from "../providers";
 import { addedLine } from "./added-lines";
-import { draftPlace, draftPlaceholder, followingPhotos, photosKept, photosLeft, timeIsSet, withAdded, withCandidate, withPlace, withRenameApplied, withRenameOpen, withRemoval, withTimeInputs, type AddedPhoto, type Draft, type RejectedFile } from "./edit-draft";
+import { draftPlace, draftPlaceholder, followingPhotos, photosKept, photosLeft, searchedChoice, searchedNewPlace, timeIsSet, withAdded, withCandidate, withPlace, withRenameApplied, withRenameOpen, withRemoval, withTimeInputs, type AddedPhoto, type Draft, type RejectedFile } from "./edit-draft";
 import { errorReport, type ErrorReport } from "./ErrorNotice";
 import { removeNote } from "./delete-words";
 import { formatTime } from "./format";
 import type { Card } from "./log-parts";
 import { NearbyPlaces } from "./NearbyPlaces";
-import { ChoosePlace, MovePhotos, type MoveTarget } from "./PlaceDialogs";
+import { ChoosePlace, MovePhotos, type MoveTarget, type PlaceSearching } from "./PlaceDialogs";
 import { TodoBox, type TodoBoxProps } from "./TodoBox";
 
-type Dialogs = "place" | "move" | undefined;
+type Dialogs = "place" | "move" | "move-place" | undefined;
 
 /**
  * The one form a log is edited in (spec/features/timeline.md, "Editing a log"): time, place,
  * description and photos. It holds nothing of its own that matters: the draft is the screen's, so
  * the form can move between a phone's sheet and a desktop's card with its values kept.
  */
-export function LogEditForm({ card, contents, draft, update, picking, asking, saving, onPick, moveTargets, reader, nearby, todoBox, merge, remove, actions, onEscape, onCancel }: {
+export function LogEditForm({ card, contents, draft, update, picking, asking, saving, onPick, moveTargets, reader, nearby, search, todoBox, merge, remove, actions, onEscape, onCancel }: {
   card: Card;
   contents: TripContents;
   draft: Draft;
@@ -29,14 +29,19 @@ export function LogEditForm({ card, contents, draft, update, picking, asking, sa
   asking: boolean;
   /** A save is running, at either size, so Escape waits as Cancel does. */
   saving: boolean;
-  /** Starts picking a point on the map; undefined where the map cannot be picked on. */
-  onPick: (() => void) | undefined;
+  /**
+   * Starts picking a point on the map, for the log's place or, given `use`, for what `use` makes of
+   * the choice; undefined where the map cannot be picked on.
+   */
+  onPick: ((use?: (choice: PlaceChoice) => (draft: Draft) => Draft) => void) | undefined;
   /** Logs photos may move into, nearest in time first. */
   moveTargets: MoveTarget[];
   /** How files chosen for "Add photo" are read, and where one that cannot be is reported. */
   reader: { read: (file: File) => Promise<ReadPhoto>; makeUrl: (blob: Blob) => string; onError: (report: ErrorReport) => void };
   /** Asks the points-of-interest service what is near a point, for "Nearby places" under Rename's input. */
   nearby: (point: { lat: number; lng: number }, signal: AbortSignal) => Promise<PoiCandidate[]>;
+  /** What "Choose a place"'s search field needs, besides the log it moves. */
+  search: Omit<PlaceSearching, "log" | "onChoose">;
   /** The place's "To do" box under it; undefined for a log whose place is not waiting for a name (spec/features/timeline.md, "Editing a log"). */
   todoBox: Omit<TodoBoxProps, "logs" | "text" | "onText" | "onOk"> | undefined;
   /** "Merge with…" at the foot; undefined for a log that cannot be merged (spec/features/timeline.md, "Merging logs"). */
@@ -56,6 +61,17 @@ export function LogEditForm({ card, contents, draft, update, picking, asking, sa
   const picker = useRef<HTMLInputElement>(null);
   const renaming = draft.renaming !== undefined;
   const placeLabelId = useId();
+  /** The draft with the selected photos moving to `to` on Save. */
+  const withMove = (to: Draft["moves"][number]["to"]) => {
+    const photoIds = card.photos.filter((p) => selected.has(p.id)).map((p) => p.id);
+    return (d: Draft): Draft => ({ ...d, moves: [...d.moves, { photoIds, to }] });
+  };
+  /** Moves the selected photos to a new log at `place`, and closes the dialog. */
+  const toNewLogAt = (place: PlaceChoice) => {
+    update(withMove({ kind: "new", place }));
+    setSelected(new Set());
+    setDialog(undefined);
+  };
   const logsWords = (n: number) => `${String(n)} ${n === 1 ? "log" : "logs"}`;
 
   // Escape closes the form's own dialog first, which closes itself, then Rename's open input,
@@ -310,6 +326,14 @@ export function LogEditForm({ card, contents, draft, update, picking, asking, sa
             update((d) => withPlace(d, id === log.placeId ? { kind: "kept" } : { kind: "existing", id }));
             setDialog(undefined);
           }}
+          search={{
+            ...search,
+            log: log.id,
+            onChoose: ({ candidate }) => {
+              update((d) => withPlace(d, searchedChoice(contents, log, candidate)));
+              setDialog(undefined);
+            },
+          }}
           onPick={onPick && (() => { setDialog(undefined); onPick(); })}
           onClose={() => { setDialog(undefined); }}
         />
@@ -320,12 +344,35 @@ export function LogEditForm({ card, contents, draft, update, picking, asking, sa
           newAt={place.name ?? place.toFind?.name}
           targets={moveTargets}
           onChoose={(to) => {
-            const photoIds = card.photos.filter((p) => selected.has(p.id)).map((p) => p.id);
-            update((d) => ({ ...d, moves: [...d.moves, { photoIds, to }] }));
+            update(withMove(to));
             setSelected(new Set());
             setDialog(undefined);
           }}
+          onAnother={() => { setDialog("move-place"); }}
           onClose={() => { setDialog(undefined); }}
+        />
+      )}
+      {dialog === "move-place" && (
+        // "A new log at another place…": the same "Choose a place", whose Cancel goes back to "Move to…".
+        <ChoosePlace
+          choices={placeChoices(contents, log.id)}
+          current={undefined}
+          search={{
+            ...search,
+            log: log.id,
+            onChoose: ({ candidate }) => { toNewLogAt(searchedNewPlace(contents, candidate)); },
+          }}
+          onChoose={(id) => { toNewLogAt({ kind: "existing", id }); }}
+          onPick={onPick && (() => {
+            setDialog(undefined);
+            const move = withMove;
+            // The photos stay selected until a point is used, so a cancelled pick leaves the form as it was.
+            onPick((choice) => {
+              setSelected(new Set());
+              return move({ kind: "new", place: choice });
+            });
+          })}
+          onClose={() => { setDialog("move"); }}
         />
       )}
     </div>
