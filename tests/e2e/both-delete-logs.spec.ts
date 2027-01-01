@@ -3,7 +3,7 @@ import { logById, mainPhoto, thumbnails, viewer } from "./card-helpers";
 import { cancelDelete, confirmDelete, contextMenus, deleteButton, deleteDialog, deletedNote, gestureHere, gesturesHere, longPress, mouseHold, openDelete, photosLine, press, redParts, startChoosingAt, watchContextMenus, type Gesture } from "./delete-helpers";
 import { openEdit } from "./edit-helpers";
 import { mapArea, pin } from "./map-helpers";
-import { allCheckboxes, barCancel, cards, checkbox, choose, expectNotChoosing, installSaveControl, mergeButton, mergeTrip, onPhone, openMergeTrip, photoFiles, reason, shot, startHeldExport, startMerging, tick } from "./merge-helpers";
+import { allCheckboxes, barCancel, cards, checkbox, choose, expectNotChoosing, installSaveControl, mergeButton, mergeTrip, onPhone, openMergeTrip, photoFiles, reason, selectLogsItem, shot, startHeldExport, startMerging, tick, tripMenu, type MergeTrip } from "./merge-helpers";
 import { tripHeading, listHeading, yuPin, filesOf, expectUnchanged, savedWithout, openFromList } from "./delete-logs-shared";
 
 // Choosing logs from the cards and deleting them: spec/features/timeline.md, "Choosing logs"
@@ -197,7 +197,7 @@ for (const gesture of ["long press", "right-click"] as const) {
   });
 }
 
-// "A long press, a right click and 'Merge logs…' wait while the trip has work running ...; a right
+// "A long press, a right click and 'Select logs…' wait while the trip has work running ...; a right
 // click that does not start choosing does what the browser does."
 for (const gesture of ["long press", "right-click"] as const) {
   test(`a ${gesture} on a card starts nothing while an export runs`, async ({ page }) => {
@@ -419,4 +419,26 @@ test("the bar's Cancel after starting from a card ends choosing with nothing cha
   await expectNotChoosing(page);
   await expect(deleteDialog(page, "Delete 1 log and 2 photos?")).toHaveCount(0);
   await expectUnchanged(page);
+});
+
+// "'Select logs…' ... is offered whenever the trip has a log, as deleting or grouping needs no pair
+// that can be merged" (spec/features/timeline.md, "Choosing logs", "Starting").
+test("a trip with one log offers 'Select logs…', and that log can be deleted from the bar", async ({ page }) => {
+  const single: MergeTrip = {
+    ...mergeTrip,
+    trip: { ...mergeTrip.trip, id: "shanghai-single" },
+    logs: mergeTrip.logs.filter((l) => l.id === "y10"),
+    photos: mergeTrip.photos.filter((p) => p.logId === "y10"),
+  };
+  await openMergeTrip(page, single);
+  await tripMenu(page).click();
+  await expect(selectLogsItem(page)).toBeEnabled();
+  await shot(page, "select-logs-menu.png");
+  await selectLogsItem(page).click();
+  await expect(checkbox(page, "y10")).not.toBeChecked();
+  await tick(page, "y10");
+  const dialog = await openDelete(page, "Delete 1 log and 2 photos?");
+  await confirmDelete(dialog).click();
+  await expect(deletedNote(page, "1 log deleted")).toBeVisible();
+  await expect(cards(page)).toHaveCount(0);
 });

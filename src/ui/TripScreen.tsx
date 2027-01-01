@@ -780,7 +780,7 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
   }, [loopStart, isList, hold]);
   const toggleChoice = lasso.toggle;
   // Starting to choose, or ticking while choosing, from a long press or a right click on a card
-  // (spec/features/timeline.md, "Choosing logs", "Starting"). Starting waits as "Merge logs…" does,
+  // (spec/features/timeline.md, "Choosing logs", "Starting"). Starting waits as "Select logs…" does,
   // bar that one log is enough.
   const canStartChoosing = merge?.canStart === true && !prompt && picking === undefined && !panelNode && cards.length > 0;
   const canPress = merge !== undefined && (merging ? !confirming && !grouping && deleteAsk === undefined : canStartChoosing);

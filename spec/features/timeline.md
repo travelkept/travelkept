@@ -565,13 +565,15 @@ decision, December 2026, from a prototype), with choosing started from the logs 
 
 - **Starting.** A long press on a log's card, on a phone, and a right click or a long press on a
   desktop card (a held mouse button included), anywhere on it, its photos included, starts
-  choosing with that log ticked. "Merge logs…" in the trip's menu starts it with none ticked, and
-  "Merge with…" at the foot of a log's edit form with that log ticked. "Merge logs…" is offered
-  only while the trip has two or more logs that can be merged ("What can be merged"), at least
-  one of them with a place, and "Merge with…" only for a log that can be, when the trip has
-  those. "Merge with…" waits while the form has changes, saying "Save or cancel your changes
+  choosing with that log ticked. "Select logs…" in the trip's menu starts it with none ticked, and
+  "Merge with…" at the foot of a log's edit form with that log ticked. "Select logs…" was "Merge
+  logs…" until the user's decision of January 2027, since choosing logs also deletes and groups
+  them; it is offered whenever the trip has a log, as deleting or grouping needs no pair that can be
+  merged, and the bar's line says why "Merge N logs" waits when the logs chosen cannot be merged ("What
+  can be merged"). "Merge with…" is offered only for a log that can be merged, while the trip has
+  two or more logs that can be, at least one of them with a place. "Merge with…" waits while the form has changes, saying "Save or cancel your changes
   first", and while the trip has work running; choosing it closes the form. A long press, a right
-  click and "Merge logs…" wait while the trip has work running, a form is open, "Add a place",
+  click and "Select logs…" wait while the trip has work running, a form is open, "Add a place",
   "Find points with an assistant" or "Name places with an assistant" is open, the to-do list is
   open, or a point is being picked; a right click that does not start choosing does what the
   browser does. Starting closes a phone's open sheet, so the row of cards is in view. A long press
