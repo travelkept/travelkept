@@ -23,7 +23,7 @@ import { tianzifang, type SavedPlace, tripOf, lane, corner, market, bund, olderW
 // places · N" group, above its rows (and above "Name places with an assistant"), disabled while the
 // trip has other work running. The rest is as tests/e2e/both-lookup-names.spec.ts says: the status
 // line (role "status") at the top of the group, the rows' "Looking up", "Waiting", "Waiting for
-// network" and "No nearby place found", and no "Found names" note, since the app names no
+// network" and "No suggested names", and no "Found names" note, since the app names no
 // place on its own.
 //
 // The trips here are as one saved before the mark existed: their unnamed places carry no `lookUp`
@@ -104,8 +104,8 @@ test("after a press that finds places to choose from, no 'Found names' note appe
   await expect(foundNote(page)).toHaveCount(0);
 });
 
-// "with none the row stays, "No nearby place found", no longer owed, so the button shows again."
-test("when the service finds nothing, the rows stay 'No nearby place found', owed nothing, and the button shows again", async ({ page }) => {
+// "with none the row stays, "No suggested names", no longer owed, so the button shows again."
+test("when the service finds nothing, the rows stay 'No suggested names', owed nothing, and the button shows again", async ({ page }) => {
   await poiFromStart(page, { otherwise: [] });
   await openTrip(page, olderWalk);
   await openTodo(page);

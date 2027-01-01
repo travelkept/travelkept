@@ -143,7 +143,7 @@ export const stopRow = (page: Page, i: number) => rowAt(page, stopTime(i));
 
 export const candidateButtons = (where: Locator) => where.getByRole("button", { name: / · \d+ m$/ });
 
-const noneFound = "No nearby place found";
+const noneFound = "No suggested names";
 
 const tianzifangButton = "Tianzifang · Attraction · 12 m";
 

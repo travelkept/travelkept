@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef } from "react";
+import { ChangeCover, type CoverState } from "./CoverPicker";
 import { LargePhoto, useShownPhoto } from "./DesktopCard";
 import { GroupTitle } from "./GroupCard";
 import { groupPosition, type GroupView } from "./group-views";
@@ -9,15 +10,18 @@ import { useSheetDrag } from "./use-sheet-drag";
  * A group opened on a phone, in the sheet a log opens in: all its stops' photos, shown as a log's
  * are, with nothing to edit (spec/features/timeline.md, "Opening a group").
  */
-export function GroupSheet({ view, viewedIndex, onView, onClose }: {
+export function GroupSheet({ view, viewedIndex, onView, onClose, coverState, coverPicks, onChangeCover }: {
   view: GroupView;
   /** The photo the viewer shows while it is open on this group, which the sheet follows. */
   viewedIndex: number | undefined;
   onView: (index: number) => void;
   onClose: () => void;
+  coverState: CoverState;
+  coverPicks: number;
+  onChangeCover: (button: HTMLElement) => void;
 }) {
   const { photos } = view;
-  const [shown, setShown] = useShownPhoto(photos, viewedIndex, view.mosaic[0]?.id);
+  const [shown, setShown] = useShownPhoto(photos, viewedIndex, view.mosaic[0]?.id, coverPicks);
   const titleId = useId();
   const sheet = useRef<HTMLElement>(null);
   useSheetDrag(sheet, true, onClose);
@@ -40,6 +44,7 @@ export function GroupSheet({ view, viewedIndex, onView, onClose }: {
             <LargePhoto photos={photos} index={shown} onOpen={() => { onView(shown); }} />
             {photo.estimated !== undefined && <EstimateTag key={shown} kind={photo.estimated} />}
             <span className="count">{groupPosition(view, shown)}</span>
+            <ChangeCover state={coverState} onOpen={onChangeCover} />
           </div>
         )}
         <div className="sheet-head">

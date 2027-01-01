@@ -4,7 +4,8 @@ import { statusText, type LookupStatus } from "./lookup-schedule";
 /**
  * The one line at the top of "Name places" that says where looking up names stands (spec/features/
  * photo-import.md, "One status line"): grey with a spinner while it looks, orange while it waits to
- * look again, and then the way to look at once. Nothing when there is nothing to say.
+ * look again, and then the way to look at once; orange too, with no countdown, when the user's own
+ * lookup got no answer while automatic lookups are Off. Nothing when there is nothing to say.
  */
 export function LookupLine({ status, onLookAgain, disabled }: { status: LookupStatus; onLookAgain?: () => void; disabled?: boolean }) {
   const counting = status.kind === "waiting";
@@ -17,10 +18,11 @@ export function LookupLine({ status, onLookAgain, disabled }: { status: LookupSt
   }, [counting]);
 
   const text = statusText(status, now);
+  const orange = counting || status.kind === "stopped";
   if (text === undefined) return null;
   // Not announced as it changes: a countdown read out every second would drown everything else.
   return (
-    <div role="status" aria-live="off" className={counting ? "lookup-line waiting" : "lookup-line"}>
+    <div role="status" aria-live="off" className={orange ? "lookup-line waiting" : "lookup-line"}>
       {status.kind === "looking" && <span className="lookup-spinner" aria-hidden="true" />}
       <span>{text}</span>
       {counting && onLookAgain && <button type="button" className="secondary" disabled={disabled} onClick={onLookAgain}>Look again now</button>}

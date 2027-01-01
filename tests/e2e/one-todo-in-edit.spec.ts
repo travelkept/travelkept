@@ -12,7 +12,7 @@ import { tianzifang, lane, corner, alley, shanghaiTrip, openShanghai, savedPlace
 //   own and holds photos at a place on "Name places", and the form has neither changed the log's
 //   place nor renamed it. It holds, in order: the header "Name this place · <coordinates>"; the
 //   place's state in its row's words ("Several places nearby", "A place nearby, not close enough
-//   to be sure", with candidates as buttons; "No nearby place found"; "Looking up", "Waiting",
+//   to be sure", with candidates as buttons; "No suggested names"; "Looking up", "Waiting",
 //   "Waiting for network" while owed); a text input "Type a name" with OK and the hint "Names it
 //   in every log there (N logs)"; a row of "Open in maps" and "Look up again" (shown when the
 //   list's would be and the place has no candidates); at its foot "See all to do (N)", which
@@ -233,7 +233,7 @@ test("when the mark cannot be saved, the error shows, nothing is asked and 'Look
   await page.waitForTimeout(500);
   expect(await poiAsks(page)).toHaveLength(0);
   await expect(lookUpAgainIn(box)).toBeVisible();
-  await expect(box).toContainText("No nearby place found");
+  await expect(box).toContainText("No suggested names");
   await page.evaluate(() => Object.assign(window, { failSaving: false }));
   expect((await savedPlace(page, "lane"))?.lookUp).toBeUndefined();
 });

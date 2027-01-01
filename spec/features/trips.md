@@ -88,7 +88,7 @@ so a device whose trips are all there has none.
   it was saved.
 - Rename is not offered while the trip has photos, an export or an import being processed, as
   Delete is not, and Save waits while such work runs, so a save never overwrites the work's.
-  Inside a trip it also waits, as "Merge logs…" does, while a log's edit form, "Add a place", an
+  Inside a trip it also waits, as "Select logs…" does, while a log's edit form, "Add a place", an
   assistant's sheet or the to-do list is open, or logs are being chosen to merge. It is not offered for a trip that
   cannot be read, since the app never rewrites a file it cannot read, nor in the read-only view or
   the demo, where nothing is saved. Saving is work the update notice waits for

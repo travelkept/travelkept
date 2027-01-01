@@ -9,7 +9,9 @@ import { rowWords, type LookupStatus } from "./lookup-schedule";
  */
 export function nameStateWords(place: Place, lookup: LookupStatus): string {
   const candidates = place.candidates ?? [];
-  if (candidates.length === 0) return (place.lookUp === true ? rowWords(lookup) : undefined) ?? "No nearby place found";
+  // "No suggested names" claims no search: a place made while lookups are off was never asked about.
+  const askedNow = place.lookUp === true && !(lookup.kind === "looking" && lookup.only !== undefined && !lookup.only.has(place.id));
+  if (candidates.length === 0) return (askedNow ? rowWords(lookup) : undefined) ?? "No suggested names";
   if (candidates.length > 1) return "Several places nearby";
   // One candidate within 30 m is offered as the likely one, not taken (photo-import.md, "Placing photos").
   return candidates.every(isCloseEnough) ? "A place nearby" : "A place nearby, not close enough to be sure";

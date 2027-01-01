@@ -6,7 +6,7 @@ import {
 } from "./recently-deleted-shared";
 import { openEdit } from "./edit-helpers";
 import { openRename } from "./rename-trip-shared";
-import { chooseCoverFor, group as coverGroup, coverLabel, coverStoredTrip, coverTrip, expectScene, groupCoverLabel, groupMarker, hall, openLogViewer, palaceCard } from "./cover-shared";
+import { closeSheet, coverStoredTrip, coverTrip, expectScene, groupMarker, hall, openGroupPicker, openLogPicker, palaceCard, pickCover, tile } from "./cover-shared";
 import { palaceGroup, showStops } from "./group-helpers";
 import { ana, answerNext, answerUpload, dot, guardGoogle, openPanel, panel, signOutButton, syncNowButton } from "./sign-in-shared";
 import {
@@ -739,6 +739,36 @@ test("leaves a trip alone while a log's edit form is open, and syncs it on a lat
   await expect(tripHeading(page, "Kyoto elsewhere")).toBeVisible();
 });
 
+// sync.md, "Failure": the cover picker holds sync as a form does, so no sync run makes its tiles
+// wait under the user's tap (a tap on a tile that had just started waiting did nothing).
+test("leaves a trip alone while the cover picker is open on it, so its tiles never wait under a tap", async ({ context, page }) => {
+  const shared = sharedDrive();
+  await attachDrive(context, shared);
+  const beijing = coverStoredTrip(coverTrip());
+  await seed(page, { "beijing-groups": beijing, taipei });
+  await signInAndUpload(page, ana);
+  await closePanel(page);
+  await openFromList(page, "Beijing walk");
+  await openLogPicker(page, "hall", hall);
+
+  // Another device renamed both trips.
+  const rename = (json: unknown, name: string) => {
+    const j = json as { trip: { name: string } };
+    return JSON.stringify({ ...j, trip: { ...j.trip, name, changedAt: new Date().toISOString() } }, null, 2);
+  };
+  shared.drive.put("beijing-groups/trip.json", rename(beijing.json, "Beijing elsewhere"));
+  shared.drive.put("taipei/trip.json", rename(taipei.json, "Taipei elsewhere"));
+  const tripName = async (id: string) => ((await storedJson(page, id)).trip as { name: string }).name;
+  await untilSynced(page, () => tripName("taipei")).toBe("Taipei elsewhere");
+  expect(await tripName("beijing-groups")).toBe("Beijing walk");
+  await expect(tile(page, 3)).toBeEnabled();
+
+  await pickCover(page, 3);
+  await untilSynced(page, () => tripName("beijing-groups")).toBe("Beijing elsewhere");
+  const hallCover = async () => ((await storedJson(page, "beijing-groups")).logs as { id: string; cover?: string }[]).find((l) => l.id === "hall")?.cover;
+  expect(await hallCover()).toBe("h3");
+});
+
 // sync.md, "Failure": the share dialog saves cities to the trip, so sync leaves it alone meanwhile.
 test("leaves a trip alone while the share dialog is open on it, and syncs it on a later run", async ({ context, page }) => {
   const shared = sharedDrive();
@@ -948,11 +978,12 @@ test("brings a log's and a group's cover chosen on one device to the other at it
 
   await openFromList(page, "Beijing walk");
   await showStops(palaceCard(page)).click();
-  await openLogViewer(page, "hall", hall, 3);
-  await chooseCoverFor(page, hall);
-  await expect(coverLabel(page)).toBeVisible();
-  await chooseCoverFor(page, coverGroup);
-  await expect(groupCoverLabel(page)).toBeVisible();
+  await openLogPicker(page, "hall", hall);
+  await pickCover(page, 3);
+  await closeSheet(page);
+  // The hall's third photo is the group's fifth.
+  await openGroupPicker(page);
+  await pickCover(page, 5);
 
   type Covered = { logs: { id: string; cover?: string }[]; groups?: { id: string; cover?: string }[] };
   const covers = (trip: Covered) => [trip.logs.find((l) => l.id === "hall")?.cover, trip.groups?.find((g) => g.id === palaceGroup.id)?.cover];

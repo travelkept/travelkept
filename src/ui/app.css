@@ -255,6 +255,19 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 .log-thumbs .thumb.on { border-color: var(--current); }
 .thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
 
+/* "Change cover", over the top right of a large photo, and the picker it opens. */
+.change-cover { position: absolute; z-index: 1; right: 10px; top: 10px; display: flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; border: 0; border-radius: 20px; background: rgba(255, 255, 255, 0.92); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2); font-size: 13px; font-weight: 600; cursor: pointer; }
+.change-cover:disabled { opacity: 0.55; cursor: default; }
+.change-cover svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.cover-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.cover-tile { position: relative; aspect-ratio: 1; padding: 0; border: 3px solid transparent; border-radius: 10px; overflow: hidden; background: #e8e8e4; cursor: pointer; }
+.cover-tile[aria-pressed="true"] { border-color: var(--current); }
+.cover-tile:disabled { opacity: 0.55; cursor: default; }
+.cover-tile img, .cover-tile .photo-missing { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.cover-caption { position: absolute; left: 0; right: 0; bottom: 0; padding: 4px; background: rgba(0, 0, 0, 0.55); color: #fff; font-size: 12px; font-weight: 600; }
+.cover-tick { position: absolute; top: 4px; right: 4px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 11px; background: var(--current); }
+.cover-tick svg { fill: none; stroke: #fff; stroke-width: 3; }
+
 /* The photo viewer, over the whole window; the notices stay above it. */
 .viewer { position: fixed; z-index: 8; inset: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); background: rgba(12, 14, 13, 0.96); color: #fff; }
 .viewer:focus { outline: none; }
@@ -264,13 +277,6 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 .viewer-head p { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 2px 0 0; font-size: 13px; color: #c8c8c2; }
 .viewer-count { font-size: 14px; font-weight: 600; }
 .viewer .close { color: var(--ink); }
-/* The cover control, beside Close: a label for what the photo already is, and its buttons. */
-.viewer-cover { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; min-width: 0; }
-.viewer-cover-mark { font-size: 13px; font-weight: 600; }
-.viewer-cover-button { min-height: 40px; padding: 4px 14px; border: 1px solid var(--line); border-radius: 20px; background: var(--surface); color: var(--ink); cursor: pointer; }
-.viewer-cover-button:disabled { opacity: 0.5; cursor: default; }
-.viewer-cover-menu { position: relative; }
-.add-menu.viewer-cover-items { position: absolute; z-index: 5; top: calc(100% + 6px); right: 0; width: max-content; max-width: min(280px, 80vw); color: var(--ink); }
 /* The photo takes its own size, shrunk to fit, so the dark area around it is the stage's own. */
 .viewer-stage { position: relative; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; min-height: 0; padding: 0 72px 24px; cursor: zoom-out; }
 .viewer-stage .large-photo { width: auto; height: auto; max-width: 100%; max-height: 100%; cursor: auto; }
@@ -279,12 +285,6 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
    and position and Close, the title only names the dialog, and the stage keeps the finger. */
 .viewer.phone { background: #000; }
 .viewer.phone .viewer-head { justify-content: space-between; gap: 10px; padding: 10px 14px; }
-.viewer.phone .viewer-cover { flex: 1; }
-/* Two named buttons do not fit beside Close: they take their own row, a line each. */
-.viewer.phone .viewer-head { flex-wrap: wrap; }
-.viewer.phone .viewer-cover:has(.viewer-cover-button + .viewer-cover-button) { order: 3; flex-basis: 100%; justify-content: flex-start; }
-.viewer.phone .viewer-cover-button { font-size: 14px; }
-.viewer-cover-button { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .viewer.phone .viewer-head > div { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .viewer.phone .viewer-stage { padding: 0 0 16px; touch-action: none; }
 .viewer.phone .viewer-stage .large-photo { transform: translate(var(--zoom-x, 0), var(--zoom-y, 0)) scale(var(--zoom-scale, 1)); }
@@ -736,6 +736,7 @@ button.todo-photos { padding: 0; border: 0; background: none; cursor: pointer; }
 
 /* The steps that choose a place or photos' new log: full-width choices, a dashed one for what is new. */
 .choices { display: flex; flex-direction: column; gap: 8px; max-height: 50vh; overflow-y: auto; }
+.choose-search { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
 .choice { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; box-sizing: border-box; width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); text-align: left; cursor: pointer; }
 .choice:hover { background: #f4f4f1; }
 .choice.dashed { border: 1px dashed var(--current); color: var(--current); font-weight: 600; }
@@ -890,8 +891,10 @@ textarea.find-box[readonly] { font-family: ui-monospace, monospace; background: 
 /* A menu's segmented control, "Card size  S · M · L": its label, then its buttons side by side. */
 .trip-menu-items:has(.menu-choices) { width: 232px; }
 .menu-choices { display: flex; align-items: center; padding-left: 12px; font-size: 14px; font-weight: 500; }
-.add-menu .menu-choices span { flex: 1; font-size: 14px; color: var(--ink); white-space: nowrap; }
-.add-menu .menu-choices button { width: 44px; padding: 0; border: 1px solid var(--line); border-radius: 0; text-align: center; }
+/* A long label wraps rather than push the buttons off a phone's screen. */
+.add-menu .menu-choices span { flex: 1; font-size: 14px; color: var(--ink); white-space: normal; }
+.add-menu .menu-choices + .menu-choices { margin-top: 6px; }
+.add-menu .menu-choices button { flex: none; width: 44px; padding: 0; border: 1px solid var(--line); border-radius: 0; text-align: center; }
 .add-menu .menu-choices button + button { border-left: 0; }
 .add-menu .menu-choices button:first-of-type { border-radius: 8px 0 0 8px; }
 .add-menu .menu-choices button:last-of-type { border-radius: 0 8px 8px 0; }

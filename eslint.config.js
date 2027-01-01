@@ -120,6 +120,7 @@ const TO_MOVE = [
   "src/ui/NearbyPlaces.tsx",
   "src/ui/OpenInMaps.tsx",
   "src/ui/PlaceDialogs.tsx",
+  "src/ui/PlaceSearchField.tsx",
   "src/ui/RecentlyDeleted.tsx",
   "src/ui/ShareImage.tsx",
   "src/ui/TodoBox.tsx",

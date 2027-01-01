@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { chooseCover,
-  addLogToFind, addPlaceLog, applyFoundPoints, applyNames, cameraTodos, cameras, clearNoNameNeeded, confirmEstimates, correctClock, deleteLogs, importFrame, confirmTime, editLog, logsAtPlace, markGroupNoNameNeeded, markNoNameNeeded, markPickedPoints, markToLookUpAgain, mergeLogs, mergeOffered, nameFromCandidate, placeLog, placeRow, placesToFind, placesToName, regroupUnplaced, renamePlace, renameTrip, restoreGroups, runTap, timeline,
+  addLogToFind, addPlaceLog, applyFoundPoints, applyNames, cameraTodos, cameras, clearNoNameNeeded, confirmEstimates, correctClock, deleteLogs, importFrame, confirmTime, editLog, logsAtPlace, markGroupNoNameNeeded, markNoNameNeeded, markPickedPoints, markToLookUpAgain, mergeLogs, nameFromCandidate, placeLog, placeRow, placesToFind, placesToName, regroupUnplaced, renamePlace, renameTrip, restoreGroups, runTap, timeline,
   setPlaceCity, type Group, type GroupId, type ImportFrame, type LogEdit, type LogId, type Photo, type PhotoId, type PlaceChoice, type PlaceCity, type PlaceId, type TripContents, type Zone,
 } from "../domain";
 import { promptInstall, type PhotoLocations } from "../platform";
 import type { PointsOfInterest, ReadPhoto } from "../providers";
 import type { KeptRead, TripStore } from "../storage";
-import { AddPlace, type AddedPlace, type AddedToFind, type PlaceServices } from "./AddPlace";
+import { AddPlace, type AddedPlace, type AddedToFind } from "./AddPlace";
+import type { PlaceServices } from "./PlaceSearchField";
 import { CameraClocksDialog, CorrectClockDialog } from "./CameraClock";
 import { cameraRows } from "./camera-rows";
 import { useCardSize } from "./card-size-setting";
@@ -26,6 +27,7 @@ import { InstallDialog, useInstallHint } from "./Install";
 import { KeptHistoryDialog, keptLabel, type Forget } from "./KeptHistory";
 import type { LatLng } from "./map-parts";
 import { Menu, MoreIcon } from "./Menu";
+import { looksUpNames, useNameLookupSetting } from "./name-lookup-setting";
 import { downloadTrip, type OpenTrip, type SaveDownload, type TripUrls } from "./open-trip";
 import { runHistoryImport, type HistoryOutcome } from "./run-history-import";
 import { runImport, type ImportOutcome } from "./run-import";
@@ -47,6 +49,9 @@ import { useTripPhotos } from "./use-trip-photos";
 const DELETED_NOTE_MS = 5000;
 /** How long the note "Removed from to do" stays, once no work is running. */
 const REMOVED_NOTE_MS = 6000;
+
+/** A point picked and saved without a name is owed a lookup only while the app looks names up on its own. */
+const owePickedPoints = (before: TripContents, after: TripContents): TripContents => (looksUpNames() ? markPickedPoints(before, after) : after);
 
 /** What working on a stored trip needs from the rest of the app; the composition root supplies it. */
 export interface TripServices extends PlaceServices {
@@ -149,6 +154,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
   };
   // A form for editing a log is open on the screen: adding and the to-do list wait for it.
   const [editing, setEditing] = useState(false);
+  const [covering, setCovering] = useState(false);
   // The logs ticked while choosing logs to merge, with the loop drawn to tick them; undefined when
   // not choosing.
   const [merging, setMerging] = useState<{ chosen: ReadonlySet<LogId>; drawn?: DrawnLoop | undefined } | undefined>();
@@ -264,6 +270,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
         pointsOfInterest: services.pointsOfInterest,
         isOnline: services.isOnline,
         names: services.names,
+        lookUpAutomatically: looksUpNames,
         keptHistory: await services.store.keptHistory(tripId),
       });
       const photos = { ...trip.photos };
@@ -303,6 +310,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
         pointsOfInterest: services.pointsOfInterest,
         isOnline: services.isOnline,
         names: services.names,
+        lookUpAutomatically: looksUpNames,
         keptHistory: await services.store.keptHistory(tripId),
       });
       await loadKept();
@@ -323,7 +331,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
   const addPlace = async (added: AddedPlace, controls: ScreenControls) => {
     const made = addPlaceLog(contents, added, services.newIds(), Date.now());
     // A point picked on the map and saved without a name is owed a lookup (photo-import.md, "Looking up names"); one read from a link or coordinates is not.
-    const result = added.picked ? { ...made, contents: markPickedPoints(contents, made.contents) } : made;
+    const result = added.picked ? { ...made, contents: owePickedPoints(contents, made.contents) } : made;
     let saved: TripContents;
     try {
       saved = await track(services.store.save({ contents: result.contents, unknown: trip.file.unknown }, contents));
@@ -386,7 +394,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
     if (!marked) return;
     latest.current = { ...trip, file: { ...trip.file, contents: marked } };
     setTrip(latest.current);
-    lookup.lookAgain();
+    lookup.lookAgain(only);
   };
   const newIds = { newPlace: () => services.newIds().place, newLog: () => services.newIds().log };
   // The copies of photos the edit adds are written before trip.json, as an import's are, so a save
@@ -394,7 +402,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
   // their names coming from their content.
   const saveEdit = async (edit: LogEdit, pixels: Map<string, Blob>): Promise<boolean> => {
     try {
-      const next = markPickedPoints(contents, editLog(contents, edit, newIds, Date.now()));
+      const next = owePickedPoints(contents, editLog(contents, edit, newIds, Date.now()));
       const before = new Set(contents.photos.map((p) => p.id));
       const copies = new Map<PhotoId, Blob>();
       const saved = await track((async () => {
@@ -437,13 +445,13 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
   // Work is running on the trip: what saves it waits.
   const working = busy || progress !== undefined || reading;
   const waiting = working || addingPlace !== undefined || editing || finding || choosing;
-  const held = sharing || addingPlace !== undefined || editing || finding || choosing || renamingTrip || renaming !== undefined || clocks !== undefined;
+  const held = sharing || covering || addingPlace !== undefined || editing || finding || choosing || renamingTrip || renaming !== undefined || clocks !== undefined;
   useEffect(() => {
     onHeld(held);
     return () => { onHeld(false); };
   }, [held]);
   // Looks up names for the places owed a lookup while this trip is open (photo-import.md, "Looking up names").
-  const lookup = useNameLookup({ latest, setTrip, services, working, track, inTurn, onError }, contents);
+  const lookup = useNameLookup({ latest, setTrip, services, lookUpAutomatically: looksUpNames, working, track, inTurn, onError }, contents);
 
   // A city the app fills in is saved with its place, and is no edit of it (spec/features/sync.md, "Conflicts").
   const saveCity = (placeId: PlaceId, city: PlaceCity) => {
@@ -481,7 +489,8 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
     );
     if (!restored) return;
     setRemoved(undefined);
-    if (!removed.some((r) => r.lookUp)) return;
+    // Undo is no request to look anything up, so with automatic lookups Off it only restores the mark.
+    if (!looksUpNames() || !removed.some((r) => r.lookUp)) return;
     latest.current = { ...trip, file: { ...trip.file, contents: restored } };
     setTrip(latest.current);
     lookup.lookAgain();
@@ -554,6 +563,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
   };
 
   const cardSize = useCardSize(onError);
+  const nameLookup = useNameLookupSetting(onError);
   const menu = ({ arrangement }: ScreenControls) => (<>
     {/* Gone while logs are chosen to merge, like To do: the map keeps only Draw (map.md, "Lasso"). */}
     {!choosing && <ShareButton trip={view} onCity={saveCity} onError={onError} sharing={shareStage} onSharing={setShareStage} />}
@@ -564,13 +574,15 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
       buttonClassName="trip-menu-button"
       itemsClassName="add-menu trip-menu-items"
       items={[
-        { label: words.trip.mergeLogs, disabled: waiting || showTodo || !mergeOffered(contents), onChoose: () => { startChoosing(); } },
+        // Choosing logs also deletes and groups them, so one log is enough (timeline.md, "Choosing logs", "Starting").
+        { label: words.trip.selectLogs, disabled: waiting || showTodo || contents.logs.length === 0, onChoose: () => { startChoosing(); } },
         { label: words.trip.cameraClocks, disabled: choosing, onChoose: () => { setClocks({ kind: "list" }); } },
         { label: words.trip.importHistory, disabled: waiting, onChoose: () => { historyPicker.current?.click(); } },
         ...(kept ? [{ label: keptLabel(kept, language), onChoose: () => { setShowKept(true); } }] : []),
         // Beside the card size row, which stays just before "Rename trip".
         languageChooser.item,
         ...cardSize.items(arrangement),
+        ...nameLookup.items,
         { label: words.trip.rename, disabled: waiting || showTodo, onChoose: () => { setRenamingTrip(true); } },
         { label: words.trip.export, onChoose: () => { void track(exportTrip()); } },
         { label: words.trip.delete, disabled: busy || choosing, onChoose: () => { setConfirmDelete(true); } },
@@ -673,6 +685,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
   // What a log's edit form does about its place's "To do" box.
   const todoInEdit: TodoInEdit = {
     lookup: lookup.status,
+    offersLookUp: lookup.offersLookUp,
     count: todo,
     // Not `waiting`, which holds for the open form itself.
     working,
@@ -716,9 +729,11 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
         controls,
         waiting: working,
         onGap: (minutes) => { void persist((c) => regroupUnplaced(c, minutes, Date.now()), "Couldn't save the change"); },
-        onPlace: (logId: LogId, choice: PlaceChoice) => { void persist((c) => markPickedPoints(c, placeLog(c, logId, choice, services.newIds().place)), "Couldn't save the place"); },
-        onPlaceRow: (rowId: LogId, choice: PlaceChoice) => { void persist((c) => markPickedPoints(c, placeRow(c, rowId, choice, services.newIds().place)), "Couldn't save the place"); },
-        onLookAgain: lookup.lookAgain,
+        onPlace: (logId: LogId, choice: PlaceChoice) => { void persist((c) => owePickedPoints(c, placeLog(c, logId, choice, services.newIds().place)), "Couldn't save the place"); },
+        places: services,
+        onPlaceRow: (rowId: LogId, choice: PlaceChoice) => { void persist((c) => owePickedPoints(c, placeRow(c, rowId, choice, services.newIds().place)), "Couldn't save the place"); },
+        onLookAgain: () => { lookup.lookAgain(); },
+        offersLookUp: lookup.offersLookUp,
         onLookUpAgain: () => { void lookUpAgain(); },
         onNamePlaces: () => {
           putTodoBehind();
@@ -764,7 +779,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
           onBackClosed: () => { closedByBack.current = true; },
         }}
         add={add}
-        edit={{ contents, waiting: working || addingPlace !== undefined || finding, onSave: saveEdit, onCover: (target, photo) => { void persisted((c) => chooseCover(c, target, photo, Date.now()), "Couldn't save the cover"); }, readPhoto: services.readPhoto, makeUrl: (blob) => urls.make(blob), onError, onEditing: setEditing, nearby, todo: todoInEdit }}
+        edit={{ contents, waiting: working || addingPlace !== undefined || finding, onSave: saveEdit, onCover: (target, photo) => { void persisted((c) => chooseCover(c, target, photo, Date.now()), "Couldn't save the cover"); }, readPhoto: services.readPhoto, makeUrl: (blob) => urls.make(blob), onError, onEditing: setEditing, onCovering: setCovering, nearby, todo: todoInEdit, places: services }}
         rename={{ onRename: setRenaming, waiting: working || finding }}
         merge={{
           contents,
@@ -794,7 +809,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
               return false;
             }
           },
-          // As "Merge logs…" waits, though one log is enough to start from a card.
+          // As "Select logs…" waits.
           canStart: !waiting && !showTodo && !todoBehind,
           working,
         }}

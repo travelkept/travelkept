@@ -23,13 +23,13 @@ import { hall, meridian, type SavedPlace, noNameNeeded, palace, palaceWords, pho
 // import does about it is in tests/e2e/both-location-history.spec.ts.
 //
 // What the screens are expected to offer, by role and name: on an "Estimated place" row that offers
-// the naming, the place's state words ("Several places nearby", "No nearby place found", "Looking
+// the naming, the place's state words ("Several places nearby", "No suggested names", "Looking
 // up" ...), one button per candidate named "<name> · <kind> · <N> m", a link "Open in maps" and the
 // button "Confirm <place>"; no "Type a name", no "No name needed" and no status line there.
 test.use({ timezoneId: "Asia/Shanghai" });
 /** The palace as a trip saved it before points while moving were looked up: no candidates, no mark. */
 const palaceUnasked: SavedPlace = { id: "palace", lat: palace.lat, lng: palace.lng, source: "inferred" };
-const noneFound = "No nearby place found";
+const noneFound = "No suggested names";
 
 // "Choosing a candidate names the place ... as on 'Name places'": chosen there, the estimated row
 // says the name too.

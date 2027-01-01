@@ -265,6 +265,8 @@ test("names the kept location history in the trip menu in Chinese, with its days
   const kept = items.getByRole("button", { name: /^位置歷程：/ });
   await expect(kept).toBeVisible();
   await expect(kept).toContainText("10月20日");
+  // A stored trip's menu also has the name lookup row, its choices in Chinese.
+  await expect(items.getByText(zh.nameLookup.label, { exact: true })).toBeVisible();
   await expectNoEnglish(page, {}, items);
   await expectFits(items, "the trip menu");
   await shot(page, "zh-trip-menu-kept-history.png");
@@ -379,8 +381,8 @@ test.describe("in a browser that cannot draw the map", () => {
   });
 });
 
-// timeline.md, "A log's own cover": the photo viewer's cover control, on a trip that can be edited.
-test("shows the photo viewer's cover control in Chinese", async ({ page }) => {
+// timeline.md, "A log's own cover": "Change cover" over the log's large photo, and its picker.
+test("shows Change cover and the cover picker in Chinese", async ({ page }) => {
   await askForChinese(page);
   await openBeijingZh(page);
   const hall = "Hall of Supreme Harmony";
@@ -392,30 +394,22 @@ test("shows the photo viewer's cover control in Chinese", async ({ page }) => {
     where = page.getByRole("dialog", { name: hall, exact: true }).and(page.locator(".sheet"));
     await expect(where).toBeVisible();
   }
-  await where.locator("img.large-photo").first().click();
-  const viewer = page.getByRole("dialog", { name: hall, exact: true }).and(page.locator(".viewer"));
-  await expect(viewer).toBeVisible();
+  const button = where.getByRole("button", { name: zh.cover.change, exact: true });
+  await expect(button).toBeVisible();
+  await expectFits(button, "Change cover");
+  await expectNoEnglish(page, { allow: [hall] }, where);
+  await shot(page, "zh-change-cover.png");
 
-  // The first photo is the cover by the rule: the plain label.
-  await expect(viewer.getByText(zh.cover.cover, { exact: true })).toBeVisible();
-  await expectNoEnglish(page, { allow: [hall] }, viewer);
-  await shot(page, "zh-viewer-cover.png");
-
-  // The second is not: the button to set it. Opened from its thumbnail, as a phone has no arrows.
-  await viewer.getByRole("button", { name: zh.photo.viewerClose, exact: true }).click();
-  await expect(viewer).toHaveCount(0);
-  await where.getByRole("button", { name: /^顯示第 2 張照片/ }).click();
-  await where.locator("img.large-photo").first().click();
-  await expect(viewer).toBeVisible();
-  await expect(viewer).toContainText("2 / 3");
-  const set = viewer.getByRole("button", { name: zh.cover.set, exact: true });
-  await expect(set).toBeVisible();
-  await expectNoEnglish(page, { allow: [hall] }, viewer);
-  await expect(async () => { await expectFits(viewer.locator(".viewer-head"), "the viewer's head"); }).toPass();
-  await shot(page, "zh-viewer-set-cover.png");
-
-  await set.click();
-  await expect(viewer.getByRole("button", { name: zh.cover.automatic, exact: true })).toBeVisible();
-  await expectNoEnglish(page, { allow: [hall] }, viewer);
+  await button.click();
+  const picker = page.getByRole("dialog", { name: zh.cover.change, exact: true });
+  await expect(picker).toBeVisible();
+  const tiles = picker.locator(".cover-tile");
+  await expect(tiles.nth(0)).toHaveAccessibleName(zh.cover.automatic);
+  await expect(tiles.nth(0)).toContainText(zh.cover.automatic);
+  await expect(tiles.nth(1)).toHaveAccessibleName(/^第 1 張照片，共 \d+ 張，\d\d:\d\d$/);
+  await expect(picker.getByRole("button", { name: zh.photo.viewerClose, exact: true })).toBeVisible();
+  await expectNoEnglish(page, { allow: [hall] }, picker);
+  await expectFits(picker.locator(".sheet-head"), "the picker's head");
+  await shot(page, "zh-cover-picker.png");
 });
 

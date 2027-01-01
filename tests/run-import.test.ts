@@ -5,6 +5,7 @@ import { fakePointsOfInterest, type PointsOfInterest } from "../src/providers";
 import { TripStore } from "../src/storage";
 import { fakeFolder } from "../src/storage/trip-store";
 import { runImport } from "../src/ui";
+import { namingFailures, namingLines } from "../src/ui/summary-lines";
 import { unstamped } from "./unstamped";
 
 // spec/features/photo-import.md, "When something fails": saving that fails stops the import and
@@ -868,6 +869,156 @@ describe("runImport naming many new places", () => {
 
     expect(calls).toEqual([]);
     expect((await savedContents()).places.map((p) => p.lookUp)).toEqual(spots.map(() => true));
+  });
+});
+
+// Looking up names automatically turned off in the trip menu (spec/features/timeline.md, "Card
+// size", the row "Look up names automatically  On · Off"; spec/features/photo-import.md, "Placing
+// photos", "Otherwise a new place"; "After import"; "Name places", "Looking up names", "When it
+// looks"). While it is Off an import asks nothing about its new places: it says no "Naming
+// places…", marks no place owed a lookup, and leaves them unnamed on "Name places", counted to name,
+// with the summary's line "Place names weren't looked up: turned off in the trip menu.". Off is
+// checked before the network, so an import offline with it Off says Off, not offline. It is read at
+// each ask, so turning it Off while an import names places stops before the next ask: the places
+// not yet asked about keep the owed mark they were given and are counted to name, with the Off line.
+//
+// NamingDeps (src/ui/run-import.ts) gains, from the plan:
+//   lookUpAutomatically?: () => boolean   // the trip menu's setting, read before naming starts and
+//                                         // before each ask; absent is On
+// NamingOutcome gains:
+//   off?: true                            // names were not looked up, or not all, as the setting is Off
+describe("runImport with looking up names automatically turned off", () => {
+  const twoSpots = { "later.jpg": readingAt("b", 16, spotB), "earlier.jpg": readingAt("a", 10, spotA) };
+  /** `n` photos an hour apart, each at its own spot about a kilometre from the last: `n` new places. */
+  const manySpots = (n: number) => Array.from({ length: n }, (_, i) => ({ lat: 24 + i / 100, lng: 121 + i / 100 }));
+  const manyPhotos = (spots: { lat: number; lng: number }[]) =>
+    photoFiles(Object.fromEntries(spots.map((spot, i): [string, PhotoReading] => [`${String(i).padStart(2, "0")}.jpg`, {
+      contentHash: i.toString(16).padStart(64, "f"),
+      capturedAt: { year: 2026, month: 10, day: 1, hour: i, minute: 0, second: 0 },
+      offset: { kind: "offset", minutes: 540 },
+      coords: { kind: "present", ...spot },
+      modifiedAt: 0,
+    }])));
+
+  it("asks nothing, says no 'Naming places…', and leaves the new places unnamed, owed no lookup, counted to name with the Off line", async () => {
+    const { store, savedContents } = await seededStore();
+    const { poi, calls } = answeringByPoint([{ at: spotA, found: [ximen] }]);
+    const { files, readPhoto } = photoFiles(twoSpots);
+    let naming = 0;
+
+    const outcome = await runImport(files, {
+      contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => true, names: "local",
+      onNaming: () => (naming += 1),
+      lookUpAutomatically: () => false,
+    });
+
+    expect(calls).toEqual([]);
+    expect(naming).toBe(0);
+    expect(outcome.naming).toEqual({ named: 0, toName: 2, toNamePhotos: 2, off: true });
+    const saved = await savedContents();
+    expect(saved).toEqual(outcome.contents);
+    expect(saved.photos).toHaveLength(2);
+    expect(saved.places.map((p) => p.name)).toEqual([undefined, undefined]);
+    // Never owed, so no later lookup asks about them on its own: only "Look up again" does.
+    expect(saved.places.map((p) => p.lookUp)).toEqual([undefined, undefined]);
+    expect(saved.places.map((p) => p.candidates)).toEqual([undefined, undefined]);
+  });
+
+  // "the off check comes before the offline check".
+  it("offline with it Off says Off, not offline, and marks no place owed", async () => {
+    const { store, savedContents } = await seededStore();
+    const { poi, calls } = answeringByPoint([]);
+    const { files, readPhoto } = photoFiles(twoSpots);
+
+    const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => false, names: "local", lookUpAutomatically: () => false });
+
+    expect(calls).toEqual([]);
+    expect(outcome.naming).toEqual({ named: 0, toName: 2, toNamePhotos: 2, off: true });
+    expect(outcome.naming.offline).toBeUndefined();
+    expect((await savedContents()).places.map((p) => p.lookUp)).toEqual([undefined, undefined]);
+  });
+
+  it("with it On asks as an import always has, and says nothing of Off", async () => {
+    const { store } = await seededStore();
+    const { poi, calls } = answeringByPoint([]);
+    const { files, readPhoto } = photoFiles(twoSpots);
+
+    const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => true, names: "local", lookUpAutomatically: () => true });
+
+    expect(calls).toEqual([{ points: [spotA, spotB], names: "local" }]);
+    expect(outcome.naming).toEqual({ named: 0, toName: 2, toNamePhotos: 2 });
+  });
+
+  // Revision 1, "Changing while something runs": "an import's naming stops before its next chunk;
+  // places not yet asked keep their owed mark ... and are not asked while Off; summary counts them as
+  // to name, with the Off line".
+  it("turned Off during its first ask, keeps that ask's answer, asks nothing more, and leaves the places not yet asked owed a lookup", async () => {
+    const spots = manySpots(12);
+    const { store, savedContents } = await seededStore();
+    let on = true;
+    const clear = (i: number): PoiCandidate => ({ name: `Spot ${String(i)} Teahouse`, tag: "amenity=cafe", distanceMeters: 8, providerId: `osm:N${String(7100 + i)}` });
+    // The user turns it Off while the first ask of 5 is out.
+    const { poi, calls } = answeringByPoint(spots.map((at, i) => ({ at, found: [clear(i)] })), () => { on = false; });
+    const { files, readPhoto } = manyPhotos(spots);
+
+    const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => true, names: "local", lookUpAutomatically: () => on });
+
+    expect(calls.map((c) => c.points.length)).toEqual([5]);
+    expect(outcome.naming).toEqual({ named: 0, toName: 12, toNamePhotos: 12, off: true });
+    const saved = await savedContents();
+    expect(saved).toEqual(outcome.contents);
+    spots.forEach((spot, i) => {
+      const p = placeAt(saved, spot);
+      expect(p?.name).toBeUndefined();
+      // Asked and answered: its candidates, owed nothing. Not asked: owed, no candidates.
+      expect([i, p?.candidates ?? null, p?.lookUp ?? null]).toEqual(i < 5 ? [i, [clear(i)], null] : [i, null, true]);
+    });
+  });
+
+  // The summary must not say the app will look again, nor that the device was offline, once the
+  // user has turned it Off; a failure that is no busyness or lost network is still an error.
+  it.each([
+    ["busy", "BusyError", true, false],
+    ["lost to the network", "TypeError", false, false],
+    ["failed", "Error", true, true],
+  ])("turned Off during an ask that comes back %s, says Off and nothing of looking again or being offline", async (_, name, onlineAfter, reported) => {
+    const { store } = await seededStore();
+    const failure = Object.assign(new Error("no answer"), { name });
+    let on = true;
+    let online = true;
+    const { poi, calls } = answeringByPoint([{ at: spotA, found: failure }], () => {
+      on = false;
+      online = onlineAfter;
+    });
+    const { files, readPhoto } = photoFiles(twoSpots);
+
+    const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => online, names: "local", lookUpAutomatically: () => on });
+
+    expect(calls).toHaveLength(1);
+    expect(outcome.naming).toMatchObject({ toName: 2, off: true });
+    expect(outcome.naming.busy).toBeUndefined();
+    expect(outcome.naming.offline).toBeUndefined();
+    expect(outcome.naming.error).toBe(reported ? failure : undefined);
+    expect(namingLines(outcome.naming)).toEqual(["2 places to name · 2 photos", "Place names weren't looked up: turned off in the trip menu."]);
+    expect(namingFailures(outcome.naming).map((f) => f.error)).toEqual(reported ? [failure] : []);
+  });
+
+  it("over any number of new places and either network state, with it Off nothing is asked, no place is owed, and every new place counts to name", async () => {
+    await fc.assert(
+      fc.asyncProperty(fc.integer({ min: 1, max: 12 }), fc.boolean(), async (n, online) => {
+        const spots = manySpots(n);
+        const { store, savedContents } = await seededStore();
+        const { poi, calls } = answeringByPoint([]);
+        const { files, readPhoto } = manyPhotos(spots);
+
+        const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => online, names: "local", lookUpAutomatically: () => false });
+
+        expect(calls).toEqual([]);
+        expect(outcome.naming).toEqual({ named: 0, toName: n, toNamePhotos: n, off: true });
+        expect((await savedContents()).places.filter((p) => p.lookUp === true)).toEqual([]);
+      }),
+      { numRuns: 15 },
+    );
   });
 });
 

@@ -519,3 +519,19 @@ describe("runHistoryImport keeping the trip's part of the file", () => {
     expect(outcome.summary.fromHistory).toBe(1);
   });
 });
+
+// photo-import.md, "Turned off by the user": "The same holds for ... those placed from kept history."
+describe("a photo import placing from kept history with looking up names automatically turned off", () => {
+  it("places the photo from the history and asks nothing about the new place, which is owed no lookup", async () => {
+    const { store, savedContents } = await storeWith(hotelDay, passingShrine);
+    const { poi, asked } = asking();
+    const { files, readPhoto } = photoFiles({ "noon.jpg": noCoords("noon", 12, 20) });
+
+    const outcome = await runImport(files, { contents: hotelDay, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => true, names: "local", keptHistory: await store.keptHistory(tripId), lookUpAutomatically: () => false });
+
+    expect(outcome.summary.fromHistory).toBe(1);
+    expect(asked).toEqual([]);
+    expect(outcome.naming).toMatchObject({ toName: 1, off: true });
+    expect(placeAt(await savedContents(), shrine)?.lookUp).toBeUndefined();
+  });
+});

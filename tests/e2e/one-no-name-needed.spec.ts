@@ -381,7 +381,7 @@ test("the note's Undo of a place that was owed no lookup asks nothing", async ({
   await expect(laneRow(page)).toBeVisible();
   await expect.poll(async () => savedPlace(page, "lane")).toEqual(lane);
   await expectNoMoreAsks(page, 0);
-  await expect(laneRow(page)).toContainText("No nearby place found");
+  await expect(laneRow(page)).toContainText("No suggested names");
   await expect(laneRow(page)).not.toContainText(/Waiting|Looking up/);
 });
 
@@ -465,7 +465,7 @@ test("the box's Undo puts the place back on the list owed no lookup: the box sho
   await expectMarkedBox(box, 3);
 
   await undo(box).click();
-  await expect(box).toContainText("No nearby place found");
+  await expect(box).toContainText("No suggested names");
   await expect(box.getByRole("button", { name: "Look up again", exact: true })).toBeVisible();
   await expect(noNameNeeded(box)).toBeVisible();
   await expect(seeAll(box)).toHaveText("See all to do (6)");
@@ -476,7 +476,7 @@ test("the box's Undo puts the place back on the list owed no lookup: the box sho
   expect(await savedPlace(page, "lane"), "Cancel keeps it").toEqual(lane);
   await expect(todoButton(page)).toHaveText("To do · 6");
   await openTodo(page);
-  await expect(laneRow(page)).toContainText("No nearby place found");
+  await expect(laneRow(page)).toContainText("No suggested names");
   await expect(laneRow(page)).not.toContainText(/Waiting|Looking up/);
   await expect(lookUpAgain(namePlaces(page))).toBeVisible();
   await expectNoMoreAsks(page, 0);
@@ -505,7 +505,7 @@ test("after the box's Undo, back closes the form without asking", async ({ page 
   const form = await openForm(page, "lane-1");
   await expectMarkedBox(todoBox(form), 3);
   await undo(todoBox(form)).click();
-  await expect(todoBox(form)).toContainText("No nearby place found");
+  await expect(todoBox(form)).toContainText("No suggested names");
   await expect.poll(async () => savedPlace(page, "lane")).toEqual(lane);
 
   await page.goBack();

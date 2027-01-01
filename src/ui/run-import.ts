@@ -30,6 +30,8 @@ export interface NamingOutcome {
    * unnamed (spec/features/photo-import.md, "Saving the names that fails").
    */
   saveError?: unknown;
+  /** Names were not looked up, or not all of them, because looking them up automatically is Off. */
+  off?: true;
 }
 
 /** A selected file that did not become a photo of the trip, and why. */
@@ -74,6 +76,11 @@ export interface NamingDeps {
   isOnline: () => boolean;
   /** Which names places are looked up in. */
   names: NameLanguage;
+  /**
+   * The trip menu's "Look up names automatically", read before naming starts and before each ask,
+   * so turning it Off stops an import's naming before its next ask; absent is On.
+   */
+  lookUpAutomatically?: () => boolean;
 }
 
 export interface ImportDeps extends NamingDeps {
@@ -194,7 +201,7 @@ export async function runImport(files: File[], deps: ImportDeps): Promise<Import
   const unknown = deps.unknown ?? new Map<string, never>();
   // The places it will ask about are saved owed a lookup, so they stay owed if their names are
   // never saved; the naming save clears the marks of the places answered.
-  const marked = markOwed(contents, placement.contents);
+  const marked = markOwed(contents, placement.contents, deps);
   const first = await store.save({ contents: marked, unknown }, contents);
 
   const outcome = (namingOutcome: NamingOutcome, saved: TripContents): ImportOutcome => {
@@ -292,6 +299,8 @@ export function whyStopped(error: unknown): { busy: "busy" | "timeout" } | { err
 async function nameNewPlaces(before: TripContents, after: TripContents, deps: NamingDeps): Promise<{ contents: TripContents; naming: NamingOutcome }> {
   const made = placesMadeBy(before, after);
   if (made.length === 0) return { contents: after, naming: { named: 0, toName: 0 } };
+  // Before the network: with it Off nothing would be asked back online either, and no place is owed.
+  if (!looksUp(deps)) return { contents: after, naming: { named: 0, ...leftToName(after, made), off: true } };
   if (!deps.isOnline()) {
     const owed = withOwed(after, made.map((p) => p.id));
     return { contents: owed, naming: { named: 0, ...leftToName(owed, made), offline: true } };
@@ -302,14 +311,25 @@ async function nameNewPlaces(before: TripContents, after: TripContents, deps: Na
   const signal = new AbortController().signal;
   for (let i = 0; i < made.length; i += PLACES_PER_ASK) {
     const chunk = made.slice(i, i + PLACES_PER_ASK);
+    // The places not yet asked about keep the mark they were saved with, for when it is On again.
+    if (!looksUp(deps)) {
+      naming.off = true;
+      break;
+    }
     try {
       const answers = await deps.pointsOfInterest.nearEach(chunk.map((p) => ({ lat: p.lat, lng: p.lng })), { names: deps.names, waiting: true }, signal);
       chunk.forEach((place, k) => found.set(place.id, answers[k] ?? []));
     } catch (error) {
       // A network lost while the ask was out is no failure of the service, whatever the provider
       // made of it (spec/features/photo-import.md, "Placing photos").
-      if (!deps.isOnline()) naming.offline = true;
-      else Object.assign(naming, whyStopped(error));
+      const stopped = whyStopped(error);
+      // Turned Off while the ask was out: the app will not look again, so it must not say it will.
+      if (!looksUp(deps)) {
+        naming.off = true;
+        // A network lost meanwhile is still no error.
+        if ("error" in stopped && deps.isOnline()) naming.error = stopped.error;
+      } else if (!deps.isOnline()) naming.offline = true;
+      else Object.assign(naming, stopped);
       break;
     }
   }
@@ -321,12 +341,14 @@ async function nameNewPlaces(before: TripContents, after: TripContents, deps: Na
   return { contents: saved, naming: { ...naming, ...leftToName(saved, made) } };
 }
 
+const looksUp = (deps: NamingDeps): boolean => deps.lookUpAutomatically?.() ?? true;
+
 /**
  * `after` with the places made since `before` marked as owed a lookup: the places the import is
- * about to ask about.
+ * about to ask about, so none while looking up names automatically is Off.
  */
-export function markOwed(before: TripContents, after: TripContents): TripContents {
-  return withOwed(after, placesMadeBy(before, after).map((p) => p.id));
+export function markOwed(before: TripContents, after: TripContents, deps: NamingDeps): TripContents {
+  return looksUp(deps) ? withOwed(after, placesMadeBy(before, after).map((p) => p.id)) : after;
 }
 
 /** The trip with the places `ids` that still have no name marked as owed a lookup. */

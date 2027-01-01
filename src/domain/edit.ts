@@ -3,14 +3,20 @@
  * "Dealing with the to-do list"; map.md, "Editing a place"). Every function changes only the
  * records the edit is about, so a later sync can let each win on its own (sync.md, "Conflicts").
  */
-import { matchingPlace } from "./add-place";
+import { matchingPlace, type PlaceCandidate } from "./add-place";
 import { groupsAfterTypedTime, keepGroups, withGroups } from "./groups";
 import { photoOf, placeFromNeighbours, type PhotoReading, type TripContents } from "./import";
 import type { Log, LogId, Photo, PhotoId, Place, PlaceId, TodoReason } from "./model";
 import type { LocalTime } from "./time";
 
-/** Where a log goes: a place the trip has, or a point picked on the map. */
-export type PlaceChoice = { kind: "existing"; id: PlaceId } | { kind: "point"; lat: number; lng: number };
+/**
+ * Where a log goes: a place the trip has, a point picked on the map, or a place found by the
+ * search field (a search result, or what a link or coordinates give), with its name and source.
+ */
+export type PlaceChoice =
+  | { kind: "existing"; id: PlaceId }
+  | { kind: "point"; lat: number; lng: number }
+  | { kind: "candidate"; place: PlaceCandidate };
 
 /** Everything the edit form saves at once. */
 export interface LogEdit {
@@ -28,7 +34,8 @@ export interface LogEdit {
   title?: string;
   description?: string;
   /** Photos of this log to move, each group to an existing log or to a new one at the log's place. */
-  moves: { photoIds: PhotoId[]; to: { kind: "log"; id: LogId } | { kind: "new" } }[];
+  /** A new log is at the source's place as the form leaves it, or at `place` when one is chosen. */
+  moves: { photoIds: PhotoId[]; to: { kind: "log"; id: LogId } | { kind: "new"; place?: PlaceChoice } }[];
   /**
    * Photos chosen to add by hand, as read: new ones are made, ones already in the trip move here
    * (spec/features/timeline.md, "Adding photos"). Each stays in the log the user chose, whatever
@@ -116,14 +123,26 @@ export function editLog(contents: TripContents, edit: LogEdit, ids: { newPlace: 
 
   // Place: the form's choice, then the name given to whichever place the log ends up at.
   let places = contents.places;
-  let placeId = source.placeId;
-  if (edit.place.kind === "existing") {
-    placeId = find(places, edit.place.id, "place").id;
-  } else if (edit.place.kind === "point") {
-    const picked = placeAtPoint(contents, edit.place);
-    placeId = picked?.id ?? ids.newPlace();
-    if (!picked) places = [...places, { id: placeId, tripId: contents.trip.id, lat: edit.place.lat, lng: edit.place.lng, source: "manual" }];
-  }
+  /** The place a choice is, adding the new place it makes to `places`. */
+  const placeOf = (choice: PlaceChoice): PlaceId => {
+    if (choice.kind === "existing") return find(places, choice.id, "place").id;
+    if (choice.kind === "point") {
+      const picked = placeAtPoint(contents, choice);
+      if (picked) return picked.id;
+      const id = ids.newPlace();
+      places = [...places, { id, tripId: contents.trip.id, lat: choice.lat, lng: choice.lng, source: "manual" }];
+      return id;
+    }
+    // Against the places made so far too, so two choices of one result make one place.
+    const found = placeForCandidate({ ...contents, places }, choice.place);
+    if (found) return found.id;
+    const id = ids.newPlace();
+    const { lat, lng, name, providerId, source } = choice.place;
+    const text = name?.trim();
+    places = [...places, { id, tripId: contents.trip.id, lat, lng, source, ...(text && { name: text }), ...(providerId !== undefined && { providerId }) }];
+    return id;
+  };
+  const placeId = edit.place.kind === "kept" ? source.placeId : placeOf(edit.place);
   const newPlaceId = placeId !== undefined && placeId !== source.placeId ? placeId : undefined;
   const placeChanged = newPlaceId !== undefined;
   if (edit.placeName && placeId !== undefined) places = renamed(places, placeId, edit.placeName.name, edit.placeName.providerId);
@@ -158,6 +177,18 @@ export function editLog(contents: TripContents, edit: LogEdit, ids: { newPlace: 
     if (move.to.kind === "log") {
       to = move.to.id;
       joined.add(to);
+    } else if (move.to.place) {
+      // At a place the user chose for these photos: theirs, so it vouches in later imports.
+      to = ids.newLog();
+      made.push({
+        id: to,
+        tripId: contents.trip.id,
+        time: earliest(own.filter((p) => move.photoIds.includes(p.id))).time,
+        createdAt: now,
+        placeId: placeOf(move.to.place),
+        placeSetByUser: true,
+        photosSetByUser: true,
+      });
     } else {
       to = ids.newLog();
       // At the place the form leaves the source at; on the list for no place when it has none.
@@ -302,6 +333,19 @@ export function placeChoices(contents: TripContents, logId: LogId): { place: Pla
     })
     .sort((a, b) => a.apart - b.apart || (a.place.id < b.place.id ? -1 : 1))
     .map(({ place, logs }) => ({ place, logs }));
+}
+
+/**
+ * The place a suggestion from the search field is (spec/features/timeline.md, "Searching for the
+ * place to move to"): the trip's place with its provider identifier, even one left with no logs,
+ * so the trip never holds one place twice; else the nearest place with a log within a few meters,
+ * unless both have provider identifiers and they differ.
+ */
+export function placeForCandidate(contents: TripContents, candidate: PlaceCandidate): Place | undefined {
+  const sameId = candidate.providerId === undefined ? undefined : contents.places.find((p) => p.providerId === candidate.providerId);
+  if (sameId) return sameId;
+  const withLogs = contents.places.filter((p) => logsAtPlace(contents, p.id) > 0);
+  return matchingPlace(withLogs, candidate)?.place;
 }
 
 /**

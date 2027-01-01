@@ -3,7 +3,7 @@ import { logById } from "./card-helpers";
 import { dragEvent, dragOver, dropOverlay, filesToDrop } from "./drop-helpers";
 import { descriptionField, openEdit, saveButton } from "./edit-helpers";
 import { mapArea, pin } from "./map-helpers";
-import { allCheckboxes, barCancel, cards, checkbox, choose, chooseTwoOrMore, expectNotChoosing, installSaveControl, isDimmed, menuItem, mergeButton, mergeMenuItem, mergeTrip, mergeWith, openConfirm, openMergeTrip, reason, saveOrCancelFirst, saved, savedLog, startHeldExport, startMerging, tick, tripMenu } from "./merge-helpers";
+import { allCheckboxes, barCancel, cards, checkbox, choose, chooseTwoOrMore, expectNotChoosing, installSaveControl, isDimmed, menuItem, mergeButton, selectLogsItem, mergeTrip, mergeWith, openConfirm, openMergeTrip, reason, saveOrCancelFirst, saved, savedLog, startHeldExport, startMerging, tick, tripMenu } from "./merge-helpers";
 import { mergeable, tripHeading, listHeading, expectUnchanged, openFromList } from "./merge-logs-shared";
 
 // Merging logs by hand: spec/features/timeline.md, "Merging logs" (starting, choosing, what can be
@@ -15,7 +15,7 @@ test.use({ timezoneId: "Asia/Shanghai" });
 // ---- Starting.
 
 // "Choosing": "every log gets a checkbox".
-test("'Merge logs…' gives every log a checkbox named for its title and time, none ticked", async ({ page }) => {
+test("'Select logs…' gives every log a checkbox named for its title and time, none ticked", async ({ page }) => {
   await openMergeTrip(page);
   await expect(allCheckboxes(page)).toHaveCount(0);
   await startMerging(page);
@@ -256,7 +256,7 @@ test("is not offered in the demo", async ({ page }) => {
   await expect(cards(page).first()).toBeVisible();
   await tripMenu(page).click();
   await expect(menuItem(page, "Camera clocks").first()).toBeVisible();
-  await expect(mergeMenuItem(page)).toHaveCount(0);
+  await expect(selectLogsItem(page)).toHaveCount(0);
 });
 
 test("while choosing, no log can be edited and a log's sheet does not open", async ({ page }) => {
