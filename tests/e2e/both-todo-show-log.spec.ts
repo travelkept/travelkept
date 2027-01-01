@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { logById, mainPhoto, type StoredTripJson } from "./card-helpers";
 import { editButton, estimatedPlace, noPlace, onPhone, openTodo, pickBar, pickPoint, chooser, saveButton, shot, timeMayBeWrong, todoHeading } from "./edit-helpers";
 import { fixturePaths, importFiles, savedTrip, spots } from "./import-helpers";
-import { expectInView, inView, makeCurrent, pin, pinCard, settledCentre, zoomInAt } from "./map-helpers";
+import { expectInView, inView, makeCurrent, offCentre, pin, pinCard, settledCentre, untilStill, zoomInAt } from "./map-helpers";
 import { menuItem, tripMenu } from "./merge-helpers";
 import { laneName, sheet, openShowTrip, openFromList, escapeRe, showButton, wordsOf, groupOf, rowIn, noPlaceRow, newerRow, laneRow, anyViewer, expectList, pinNamed, expectShown, showNewer } from "./todo-show-log-shared";
 
@@ -86,6 +86,24 @@ test("an Estimated place row shows its log, which stays current at the start of 
   await target.click();
 
   await expectShown(page, "first", "Temple");
+});
+
+// map.md, "Map and timeline together": a log made current from a row of the to-do list pans the
+// map to put its place at the centre of the map's visible area, also a place already in view (the
+// user's decision, January 2027).
+test("a row whose place is already in view pans the map to put it at the centre", async ({ page }) => {
+  await openShowTrip(page);
+  await makeCurrent(page, "noon");
+  await expect(pin(page, "Garden, 2 visits")).toHaveAttribute("aria-current", "location");
+  await untilStill(page);
+  await expectInView(page, "Temple");
+  expect(await offCentre(page, pin(page, "Temple")), "how far the Temple starts from the centre").toBeGreaterThan(30);
+  await openTodo(page);
+
+  await (await wordsOf(rowIn(estimatedPlace(page), "08:00"))).click();
+
+  await expectShown(page, "first", "Temple");
+  expect(await offCentre(page, pin(page, "Temple")), "how far the Temple ends from the centre").toBeLessThan(4);
 });
 
 test("a row in the plain To do group, for a reason a newer app wrote, shows its log", async ({ page }) => {

@@ -87,6 +87,57 @@ export async function centre(locator: Locator): Promise<{ x: number; y: number }
 
 const distance = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
 
+/**
+ * The centre of the map's visible area: the map less what overlaps it (the header, the cards, a
+ * sheet), by the space the stylesheet tells the map to keep clear at each edge at this size and
+ * state (`--fit-top`, `--fit-side`, `--fit-bottom` on the map, src/ui/app.css), the space fitting
+ * places keeps clear too (spec/features/map.md, "Map and timeline together").
+ */
+async function visibleCentre(page: Page): Promise<{ x: number; y: number }> {
+  const map = await mapArea(page).boundingBox();
+  if (!map) throw new Error("the map is not rendered");
+  const inset = await mapArea(page).evaluate((el) => {
+    const style = getComputedStyle(el);
+    const px = (name: string) => {
+      const value = style.getPropertyValue(name).trim();
+      if (value === "" || /^-?[\d.]+(px)?$/.test(value)) return parseFloat(value) || 0;
+      // A calculation, such as one adding the choosing bar's measured height, measured as a height.
+      const probe = document.createElement("div");
+      Object.assign(probe.style, { position: "absolute", visibility: "hidden", height: value });
+      el.appendChild(probe);
+      const height = probe.offsetHeight;
+      probe.remove();
+      return height;
+    };
+    return { top: px("--fit-top"), side: px("--fit-side"), bottom: px("--fit-bottom") };
+  });
+  return { x: map.x + inset.side + (map.width - 2 * inset.side) / 2, y: map.y + inset.top + (map.height - inset.top - inset.bottom) / 2 };
+}
+
+/** How far the pin's centre is from the centre of the map's visible area, once the map has stopped. */
+export async function offCentre(page: Page, locator: Locator): Promise<number> {
+  return distance(await settledCentre(locator), await visibleCentre(page));
+}
+
+/** Whether what is painted on top at `point` (a user's tap lands there) is `locator`'s element or inside it. */
+export const topmostAt = (locator: Locator, point: { x: number; y: number }) =>
+  locator.evaluate((el, p) => el.contains(document.elementFromPoint(p.x, p.y)), point);
+
+/**
+ * Zooms the map out by hand with the mouse wheel, one notch at a time on a bare spot of the map,
+ * each left to settle, until `enough` holds.
+ */
+export async function zoomOutUntil(page: Page, enough: () => Promise<boolean>): Promise<void> {
+  const notch = await wheelNotch(page);
+  for (let done = 0; !(await enough()); done++) {
+    if (done >= 30) throw new Error("zooming out never got there");
+    const at = await bareMapPoint(page);
+    await page.mouse.move(at.x, at.y);
+    await page.mouse.wheel(0, notch);
+    await untilStill(page, 300);
+  }
+}
+
 /** Screen distance between two places' pins: it grows as the map zooms in on them. */
 export async function apart(page: Page, a: string, b: string): Promise<number> {
   return distance(await centre(pin(page, a)), await centre(pin(page, b)));

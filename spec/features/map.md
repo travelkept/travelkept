@@ -458,9 +458,11 @@ prototype).
   beside the group never covers it. A tap on the tag opens the group as the marker does, unless a
   place's pin lies under that very point: that pin gets the tap, so those pins stay tappable (the
   user's decision, December 2026).
-  The marker is drawn above place pins, the current one too, so a pin lying on it never takes a
-  tap meant for the group; a place under it is reached by zooming in or from its card (the user's
-  decision, December 2026).
+  The marker is drawn above place pins, so a pin lying on it never takes a tap meant for the
+  group; a place under it is reached by zooming in or from its card (the user's decision, December
+  2026). The current log's pin is the one exception: it is drawn in front of every other marker,
+  group markers and their tags included, so the log just made current is always seen (the user's
+  decision, January 2027: a current log under a group's marker could not be found).
   Its middle is
   the middle of the box around the places it stands for, taken across the date line as the map
   fits places ("Map and timeline together"). It is told apart from a place's visit count, a small round badge on a round pin, by its
@@ -505,8 +507,9 @@ prototype).
   closely as the stops show. A group without photos has a blank marker, as a place without photos
   does.
 - **The current log.** When the current log is a stop of a group shown as one marker, that marker
-  carries the current log's halo and thicker ring, and pulses where a place's marker would, and
-  the line leading to it is highlighted, whichever of its stops is current. When the map pans to a
+  carries the current log's halo and thicker ring, is drawn in front of every other marker as the
+  current log's pin would be, and pulses where a place's marker would, and the line leading to it
+  is highlighted, whichever of its stops is current. When the map pans to a
   stop, it pans to its place, as for any log, at the zoom it already has.
 - **A pin card** open on a place whose marker becomes part of a group's marker goes, as when its
   place has no marker any more ("Map and timeline together"). The card stays above group markers,
@@ -538,7 +541,7 @@ The map and the timeline are two views of the same ordered logs:
   does: choosing a visit leaves the map where it is; keys pressed in the card are the card's, not
   the map's; the map keeping its view when its size changes (the window resized, or the phone's
   sheet opening or closing) or when places are added or changed leaves the card above its marker; a log made
-  current whose place is already well in view moves nothing. When its place has no marker any
+  current whose place is already at the centre moves nothing. When its place has no marker any
   more (it was removed, or its last log moved away), the card goes with it.
 - The card is a layer for the back button ([timeline.md](timeline.md), "Layout"): back closes it
   and the trip stays. It is the top layer while it is open: anything else that opens over the
@@ -561,15 +564,17 @@ The map and the timeline are two views of the same ordered logs:
   help find a visit.
 - The current log, when the user makes it current from the timeline (scrolled to on a phone,
   clicked on a desktop) or from a row of the to-do list ([photo-import.md](photo-import.md),
-  "After import"), pans the map to its place at the zoom the map already has, as a travel
-  app's map does: the trip stays in view around it and nothing zooms in by itself. A place far
-  off screen is reached with a flight that eases out and back in to the same zoom. A place
-  already well in view is left where it is.
+  "After import"), pans the map to put its place at the centre of the map's visible area, clear
+  of what overlaps the map (the header, the cards, a sheet), at the zoom the map already has, as
+  a travel app's map does: the trip stays in view around it and nothing zooms in by itself. This
+  holds for a place already in view too (the user's decision, January 2027, replacing leaving a
+  place well in view where it was). A place far off screen is reached with a flight that eases
+  out and back in to the same zoom.
 - The move is an animation the eye can follow, longer for a longer way, up to a couple of
   seconds, and it stays even when the device asks to reduce motion, since it only pans. On
   arriving, the place's marker pulses once, except when the device asks to reduce motion.
-- The current log's marker stands out: a thicker ring and a stronger halo in its day's color.
-  Other markers stay as they are. The segment leading to the current log is highlighted (for a
+- The current log's marker stands out: a thicker ring and a stronger halo in its day's color,
+  drawn in front of every other marker ("Groups on the map"). Other markers stay as they are. The segment leading to the current log is highlighted (for a
   place visited twice, the segment to this visit). A log without a place leaves the map where it
   is.
 - Panning or zooming by hand is kept until the current log changes, or an import's summary
@@ -577,7 +582,10 @@ The map and the timeline are two views of the same ordered logs:
 - When a place is added by "Adding a place", the map refits every place only while it still shows
   every place; once the user, or a preview, has moved it, it stays where it is. An import frames
   what it placed instead ([photo-import.md](photo-import.md), "After import").
-- Opening a trip fits every place in view, clear of what overlaps the map. When the map's space
+- Opening a trip fits every place in view, clear of what overlaps the map, as closely as that
+  allows: the outermost markers, whole with their visit count, just clear of the title and of the
+  cards, and of a button in a corner (the to-do list's, "+") only where a marker would lie under it
+  (the user's report, January 2027: the fit left about a zoom level of empty map). When the map's space
   changes (the window is resized, the phone sheet opens, the phone's card size changes, or choosing
   logs starts or ends), the current log's place stays in view. On a phone, while logs are chosen,
   what the map keeps clear is the cards and the choosing bar over them, by the bar's measured
