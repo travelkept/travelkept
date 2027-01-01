@@ -1,0 +1,1681 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Publish a trip: prototype</title>
+<style id="appcss">
+/* Layout D on a phone (spec/features/timeline.md, "Layout"). Visual details live here, not in the spec. */
+:root {
+  --ink: #1c1c1a;
+  --muted: #5c5c57;
+  --line: #d6d6d0;
+  --surface: #ffffff;
+  --map: #dce6ec;
+  --route: #3f4a52;
+  --shift-ink: #9a3412;
+  --shift-bg: #ffedd5;
+  --current: #0d9488;
+  /* The orange of what waits for the user or for a retry: the to-do button, and the lookup line while it waits. */
+  --todo-bg: #fff7ed;
+  --todo-border: #fdba74;
+  font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  color: var(--ink);
+}
+html, body, #root { height: 100%; margin: 0; }
+button { font: inherit; color: inherit; }
+button:focus-visible { outline: 2px solid #1d4ed8; outline-offset: 2px; }
+h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; }
+
+.empty { display: grid; place-content: center; gap: 8px; height: 100%; padding: 16px; text-align: center; color: var(--muted); }
+
+/* --arrangement tells the code which arrangement the width chose: "row" here, "list" on a desktop. */
+.trip { --arrangement: row; position: relative; height: 100%; overflow: hidden; background: var(--map); }
+
+.trip-bar { position: absolute; z-index: 2; top: 12px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 16px; border-radius: 16px; background: rgba(255, 255, 255, 0.92); white-space: nowrap; }
+.trip-bar h1 { font-size: 17px; }
+.trip-bar span { font-size: 12px; color: var(--muted); }
+.trip-title .span-short { display: none; }
+.trip-title .span-long, .trip-title .span-short { font-size: inherit; }
+/* The trip menu sits beside the title and holds what acts on the whole trip, such as exporting it. */
+.trip-title { display: flex; flex-direction: column; align-items: center; }
+.trip-menu { position: relative; }
+.trip-menu-button { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 18px; background: transparent; cursor: pointer; }
+.trip-menu-button:hover { background: #f4f4f1; }
+.trip-menu-button svg { fill: var(--ink); }
+/* An open trip menu lies over the tools beside it, such as "To do · N", which share its layer. */
+.trip-bar:has(.trip-menu-items) { z-index: 6; }
+.trip-menu-items { position: absolute; z-index: 5; top: calc(100% + 6px); right: 0; width: 180px; }
+
+.map { position: absolute; inset: 0 0 auto; height: 100%; color: var(--route); transition: height 0.25s;
+  /* Space the map keeps clear when fitting places: below the trip name and the To do button, above
+     the cards and the + that float over its lower part, and inside the edges for pins. */
+  --fit-top: 176px; --fit-side: 40px; --fit-bottom: 330px; }
+/* With a log open on a phone the map is a strip between the title and the sheet, which overlaps its last 20px. */
+.map.compact { height: 32%; --fit-top: 72px; --fit-bottom: 40px; }
+.map > .route { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* MapLibre's container: it fills the map and holds the pins and the attribution. */
+/* Isolated, so the markers' z-indexes (the card's above every pin's) order them among themselves
+   and never against the title, tools and cards that float over the map. */
+.map > .map-canvas { position: absolute; inset: 0; background: var(--map); isolation: isolate; }
+/* The attribution stays readable above the sheet's overlap. */
+.map.compact .maplibregl-ctrl-bottom-left, .map.compact .maplibregl-ctrl-bottom-right { bottom: 20px; }
+.map-note { position: absolute; left: 12px; right: 12px; top: 72px; width: fit-content; margin: 0; font-size: 11px; color: var(--route); background: rgba(255, 255, 255, 0.85); padding: 2px 8px; border-radius: 10px; }
+.pin { position: absolute; width: 36px; height: 36px; padding: 0; transform: translate(-50%, -50%); border: 3px solid #fff; border-radius: 50%; background-size: cover; background-position: center; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3); cursor: pointer; transition: box-shadow 0.2s; }
+/* A pin is its photo, or blank, inside one ring in its day's color (set inline). The current pin adds a halo. */
+.pin.no-photo { background-color: #ffffff; }
+.pin.current { z-index: 1; }
+/* The current log's pin stands out with a thicker ring; its halo is set inline in its day's color. */
+.pin.current { border-width: 5px; }
+/* On the real map MapLibre places the pin's marker, centred on the place. */
+.marker .pin { position: relative; display: block; transform: none; }
+/* How many visits a place visited more than once has, on its pin's upper right. */
+.pin-count { position: absolute; top: -8px; right: -10px; min-width: 18px; height: 18px; padding: 0 4px; box-sizing: border-box; border: 2px solid #fff; border-radius: 9px; background: var(--ink); color: #fff; font-size: 11px; font-weight: 600; line-height: 14px; text-align: center; }
+.marker.current { z-index: 1; }
+/* A pin is round: the square corners of its marker are the map's, so a tap there reaches the pin
+   beneath, or the map, rather than nothing. */
+.maplibregl-marker.marker { pointer-events: none; }
+.marker .pin, .marker .preview-mark { pointer-events: auto; }
+/* The current place's marker pulses once when the map arrives at it, unless the device reduces motion. */
+@keyframes pin-pulse { 50% { transform: scale(1.35); } }
+.marker .pin.arrived { animation: pin-pulse 0.6s ease-out 1; }
+@media (prefers-reduced-motion: reduce) { .marker .pin.arrived { animation: none; } }
+/* A group shown as one: a rounded square, unlike a place's round pin. */
+.group-pin { display: block; width: 44px; height: 44px; padding: 0; border: 3px solid #fff; border-radius: 12px; background: #fff center / cover; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3); cursor: pointer; pointer-events: auto; transition: box-shadow 0.2s; }
+.group-pin.current { border-width: 5px; }
+.group-pin.arrived { animation: pin-pulse 0.6s ease-out 1; }
+/* The group's marker is drawn above every place's pin, the current one too, so a pin lying on it
+   never takes a tap meant for the group (the user's decision, December 2026); below the preview and
+   the card. */
+.maplibregl-marker.marker.group-marker { z-index: 2; }
+/* Its name and count, a marker of its own under it: above every pin, so a pin beside the group never
+   covers it, and below the preview and the card. A tap on it opens the group, or reaches the pin
+   under that point if there is one (map-parts.tsx). */
+.maplibregl-marker.group-tag-marker { z-index: 2; pointer-events: none; }
+.group-tag-marker .group-tag { pointer-events: auto; cursor: pointer; }
+.group-tag { display: block; padding: 2px 8px; border-radius: 10px; background: var(--surface); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25); color: var(--ink); font-size: 12px; font-weight: 600; white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .group-pin { transition: none; } .group-pin.arrived { animation: none; } }
+/* A group's name along the top of its outline. TripMap keeps it under every marker in the page. */
+.maplibregl-marker.outline-name { pointer-events: none; font-size: 13px; font-weight: 700; white-space: nowrap; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff; }
+/* The card a pin selected on the map shows above it: its first log's day and date, and its name. */
+.pin-card { position: absolute; left: 50%; bottom: calc(100% + 12px); transform: translateX(-50%); display: flex; flex-direction: column; gap: 2px; padding: 6px 10px; border-radius: 10px; background: var(--surface); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25); white-space: nowrap; font-size: 12px; color: var(--muted); pointer-events: auto; }
+.pin-card strong { font-size: 14px; color: var(--ink); }
+.pin-card.start { left: 0; transform: none; }
+.pin-card.end { left: auto; right: 0; transform: none; }
+/* A place visited more than once lists its visits to choose from; the most height it may take is
+   set inline, and a long list scrolls under the place's name. */
+.pin-card.visits { gap: 4px; color: var(--ink); }
+.pin-card.visits ul { min-height: 0; margin: 0; padding: 0; overflow-y: auto; overscroll-behavior: contain; list-style: none; }
+.pin-card.visits button { display: block; width: 100%; padding: 4px 6px; border: 0; border-radius: 6px; background: none; font-size: 12px; text-align: left; cursor: pointer; }
+.pin-card.visits button[aria-current] { background: #e8eef0; font-weight: 600; }
+
+.strip { position: absolute; left: 0; right: 0; bottom: 16px; display: flex; align-items: flex-start; gap: 14px; padding: 0 16px; overflow-x: auto; scrollbar-width: none; }
+.day { flex: 0 0 auto; display: flex; flex-direction: column; gap: 8px; padding-left: 10px; border-left: 1px solid #9aa7ae; }
+.day-head { display: flex; align-items: center; gap: 6px; white-space: nowrap; font-size: 12px; color: #45453f; }
+.day-head h2 { font-size: 14px; color: var(--ink); }
+.day-dot { width: 8px; height: 8px; border-radius: 4px; }
+.cards { display: flex; gap: 8px; }
+
+/* A card keeps its size while logs are chosen, when it is a box rather than a button (which sizes
+   with its border inside): a card a few pixels wider would move every card after it. */
+.card { position: relative; box-sizing: border-box; flex: 0 0 220px; height: 210px; padding: 0; border: 3px solid #fff; border-radius: 14px; overflow: hidden; background: #e8e8e4 center / cover; text-align: left; cursor: pointer; }
+.card-text { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; background: rgba(20, 24, 22, 0.62); color: #fff; }
+.card.plain .card-text { background: transparent; color: var(--ink); }
+.card-title { font-size: 15px; font-weight: 600; }
+.card-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12px; }
+/* Marks an import left on a log (spec/features/timeline.md, "Reviewing imported logs"). */
+.marks { position: absolute; top: 8px; left: 8px; display: flex; gap: 4px; }
+.mark { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; padding: 3px 8px; border-radius: 10px; font-size: 11px; font-weight: 600; }
+.mark-estimated { background: rgba(255, 255, 255, 0.92); color: #0f766e; }
+/* A photo placed by estimate, on a card's count, a thumbnail and the shown photo's tag. */
+.estimate-ring { flex-shrink: 0; fill: none; stroke: #0f766e; stroke-width: 2.5; stroke-dasharray: 3 3; }
+.no-point { font-size: 12px; font-weight: 600; opacity: 0.85; }
+.place-text .no-point { color: var(--muted); opacity: 1; font-weight: 400; }
+.mark-todo { background: var(--shift-bg); color: var(--shift-ink); }
+.shift { font-size: 11px; font-weight: 600; color: var(--shift-ink); background: var(--shift-bg); border-radius: 6px; padding: 1px 6px; }
+
+.sheet { position: absolute; z-index: 3; left: 0; right: 0; bottom: 0; top: calc(32% - 20px); display: flex; flex-direction: column; background: var(--surface); border-radius: 20px 20px 0 0; box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.12); }
+.sheet-handle { align-self: center; width: 40px; height: 5px; margin: 8px 0 10px; border-radius: 3px; background: var(--line); }
+/* The phone sheet's handle is a strip across the top, a target for a finger that drags the sheet down; the bar is drawn in it. */
+.sheet > .sheet-handle { position: relative; flex-shrink: 0; align-self: stretch; width: auto; height: 32px; margin: 0; border-radius: 0; background: none; touch-action: none; }
+.sheet > .sheet-handle::before { content: ""; position: absolute; left: 50%; top: 10px; width: 40px; height: 5px; margin-left: -20px; border-radius: 3px; background: var(--line); }
+.sheet-body { flex: 1; overscroll-behavior: contain; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 0 16px 20px; }
+.cover { position: relative; flex-shrink: 0; height: 220px; border-radius: 14px; overflow: hidden; background: #e8e8e4; }
+.day-tag, .count { position: absolute; bottom: 10px; font-size: 12px; font-weight: 600; color: #fff; padding: 4px 10px; border-radius: 12px; }
+.day-tag { left: 10px; }
+.count { right: 10px; max-width: calc(100% - 20px); box-sizing: border-box; background: rgba(0, 0, 0, 0.55); }
+.sheet-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.sheet-head h2 { font-size: 22px; }
+.when { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 0; font-size: 14px; color: #45453f; }
+.close { min-height: 40px; padding: 0 14px; border: 1px solid var(--line); border-radius: 20px; background: var(--surface); cursor: pointer; }
+.note { margin: 0; font-size: 15px; line-height: 1.55; color: #35352f; }
+.thumbs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.thumb { position: relative; height: 72px; padding: 0; border: 3px solid #fff; border-radius: 8px; background: #e8e8e4 center / cover; cursor: pointer; }
+.thumb-mark { position: absolute; top: 4px; right: 4px; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 9px; background: rgba(255, 255, 255, 0.92); }
+/* On the shown photo when it was placed by estimate; pressing it says why. */
+.estimate-tag { position: absolute; left: 10px; top: 10px; display: flex; align-items: center; gap: 4px; min-height: 32px; padding: 0 10px; border: 0; border-radius: 16px; background: rgba(255, 255, 255, 0.92); color: #0f766e; font-size: 12px; font-weight: 600; cursor: pointer; }
+.estimate-tag .info { fill: none; stroke: currentColor; stroke-width: 2; }
+.estimate-why { position: absolute; z-index: 1; left: 10px; top: 50px; width: min(280px, calc(100% - 20px)); box-sizing: border-box; margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--surface); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2); font-size: 13px; line-height: 1.45; color: var(--ink); }
+.thumb.on { border-color: var(--current); }
+
+/* A group of logs (spec/features/timeline.md, "Groups"): on a phone a card of a log card's size,
+   its mosaic above a strip of words with the menu and the chevron. */
+.group-card { position: relative; flex: 0 0 220px; height: 210px; box-sizing: content-box; display: flex; flex-direction: column; justify-content: flex-end; border: 3px solid #fff; border-radius: 14px; overflow: hidden; background: var(--surface); cursor: pointer; }
+.group-mosaic { flex: 1; min-height: 0; display: grid; gap: 2px; grid-template: 1fr / 1fr; }
+.group-mosaic.tiles-2 { grid-template: 1fr / 1fr 1fr; }
+.group-mosaic.tiles-3 { grid-template: 1fr 1fr / 1fr 1fr; }
+.group-mosaic.tiles-3 > :first-child { grid-row: span 2; }
+.group-mosaic.tiles-4 { grid-template: 1fr 1fr / 1fr 1fr; }
+.group-text { display: flex; align-items: flex-end; gap: 2px; padding: 8px 4px 8px 10px; }
+.group-words { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
+.group-words .card-title { padding: 0; border: 0; background: transparent; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.group-chevron { flex: none; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); cursor: pointer; }
+.group-chevron svg { fill: none; stroke: var(--ink); stroke-width: 2; }
+/* On a phone the open chevron points back to the card the stops go into. */
+.group-chevron.open svg { transform: rotate(180deg); }
+.group-chevron:disabled { opacity: 0.55; cursor: default; }
+/* A control's name for assistive technology where only its drawing shows. */
+.name-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* The menu opens upward, inside the card, which would clip it below. */
+.group-menu { flex: none; }
+/* The title breaks between the name and the time, never inside the time. */
+.group-time { white-space: nowrap; }
+.add-menu.group-menu-items { position: absolute; z-index: 2; right: 8px; bottom: 50px; width: 150px; }
+/* The stops of an open group: a thin line under their row. With the line, no taller than the
+   group's card, so the row, held at the bottom, does not lift its headings when a group opens. */
+.group-stops { display: flex; align-items: flex-start; gap: 8px; padding-bottom: 4px; border-bottom: 2px solid var(--route); }
+/* The expanded group's name by its day's heading, with its chevron and menu as small icons. */
+.head-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: "Space Grotesk", Inter, system-ui, sans-serif; font-size: 14px; font-weight: 600; color: var(--ink); }
+.head-controls { flex: none; display: flex; align-items: center; }
+.head-button { position: relative; display: grid; place-items: center; width: 18px; height: 16px; padding: 0; border: 0; background: transparent; cursor: pointer; }
+/* A finger's target around the small icon, which leaves the heading its height; the two buttons
+   stand far enough apart that their targets do not overlap. */
+.head-button::after { content: ""; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; transform: translate(-50%, -50%); }
+.head-button svg { width: 16px; height: 16px; fill: none; stroke: var(--ink); stroke-width: 2; }
+.head-menu .head-button svg { fill: var(--ink); stroke: none; }
+.head-button:disabled { opacity: 0.55; cursor: default; }
+.head-menu { position: relative; margin-left: 26px; }
+.add-menu.head-menu-items { position: absolute; z-index: 5; top: calc(100% + 14px); right: -8px; width: 150px; }
+.group-between ul { margin: 4px 0 0; padding-left: 18px; max-height: 20vh; overflow-y: auto; font-size: 14px; }
+.group-between p { margin: 0; }
+.group-name { box-sizing: border-box; width: 100%; }
+.secondary.group-choice { min-height: 36px; padding: 0 14px; }
+
+/* Layout D on a desktop: a list of cards on the left, about two fifths of the window within a
+   readable width, the map on the right (spec/features/timeline.md, "Layout"). Each log is a card
+   shown in full, so nothing opens beside the list. */
+@media (min-width: 900px) {
+  .trip { --arrangement: list; display: grid; grid-template-columns: clamp(360px, 40%, 600px) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); grid-template-areas: "bar map" "strip map"; }
+
+  .trip-bar { grid-area: bar; z-index: 4; position: static; transform: none; justify-content: space-between; padding: 18px 12px 12px 16px; border-radius: 0; background: var(--surface); border-bottom: 1px solid #e4e4e0; white-space: normal; }
+  .trip-bar h1 { font-size: 20px; }
+  .trip-title { align-items: flex-start; }
+
+  .map { grid-area: map; position: relative; inset: auto; height: auto; --fit-top: 128px; --fit-bottom: 48px; }
+  .map-note { top: auto; bottom: 14px; }
+  .trip > .found-note { grid-area: map; bottom: 24px; }
+  .trip > .undo-note.above-found { bottom: 76px; }
+
+  .strip { grid-area: strip; position: static; flex-direction: column; align-items: stretch; gap: 0; padding: 0 12px 16px; overflow-x: hidden; overflow-y: auto; background: var(--surface); border-right: 1px solid #e4e4e0; }
+  .day { gap: 6px; padding-left: 0; border-left: 0; }
+  .day-head { position: sticky; top: 0; z-index: 1; height: 40px; box-sizing: border-box; padding: 0 6px; background: var(--surface); white-space: normal; }
+  .cards { flex-direction: column; gap: 10px; padding-bottom: 12px; }
+  .marks { position: static; }
+  /* In the list, a card like a log's, with every photo of the group; its stops indented under it. */
+  .group-card { flex: none; height: auto; box-sizing: border-box; justify-content: flex-start; gap: 6px; padding: 12px; overflow: visible; border: 1px solid #e4e4e0; border-radius: 12px; }
+  .group-card.current { outline: 3px solid; outline-offset: -1px; }
+  .group-head { display: flex; align-items: flex-start; gap: 8px; }
+  .group-chevron { width: 28px; height: 28px; }
+  /* On a desktop the chevron points down to where the stops open, and up to close them. */
+  .group-chevron svg { transform: rotate(90deg); }
+  .group-chevron.open svg { transform: rotate(-90deg); }
+  .group-menu { position: relative; }
+  .add-menu.group-menu-items { right: 0; bottom: auto; top: 100%; z-index: 5; }
+  .group-photos { display: flex; flex-direction: column; }
+  .group-stops { flex-direction: column; align-items: stretch; gap: 10px; margin-left: 6px; padding: 0 0 0 12px; border-bottom: 0; border-left: 3px solid var(--route); }
+  /* The second line under the day's heading, which stays in view as the heading does. */
+  .group-line { position: sticky; top: 40px; z-index: 2; display: flex; align-items: center; gap: 12px; height: 32px; flex: none; box-sizing: border-box; padding: 0 6px; }
+  .group-line:not(:empty) { background: var(--surface); }
+}
+
+/* A log on a desktop, in full: marks, title, time, description, then its photos. The current card
+   is outlined in its day's color (set inline). */
+.log-card { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 12px; border: 1px solid #e4e4e0; border-radius: 12px; background: var(--surface); cursor: pointer; }
+.log-card.current { outline: 3px solid; outline-offset: -1px; }
+.log-card .card-title { padding: 0; border: 0; background: transparent; text-align: left; cursor: pointer; }
+.log-card .card-meta { color: #45453f; }
+.log-note { margin: 0; font-size: 14px; line-height: 1.5; color: #35352f; }
+.log-photos { align-self: stretch; display: flex; flex-direction: column; gap: 6px; margin-top: 4px; cursor: auto; }
+/* Isolated, so the tag and arrows layered over the photo stay under the sticky day heading. */
+.log-photo { position: relative; isolation: isolate; aspect-ratio: 4 / 3; border-radius: 10px; overflow: hidden; background: #e8e8e4; }
+.large-photo { display: block; width: 100%; height: 100%; object-fit: cover; cursor: zoom-in; }
+.large-photo:focus-visible { outline: 2px solid #1d4ed8; outline-offset: -4px; }
+/* A photo whose copy did not load: a plain tile that says so. */
+.photo-missing { display: grid; place-items: center; box-sizing: border-box; background: #e8e8e4; color: var(--muted); font-size: 13px; }
+.step { position: absolute; top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 20px; background: rgba(255, 255, 255, 0.92); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2); cursor: pointer; }
+.step svg { fill: none; stroke: var(--ink); stroke-width: 2; }
+.step.prev { left: 10px; }
+.step.next { right: 10px; }
+/* The row of thumbnails scrolls sideways when it is longer than the card. */
+.log-thumbs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+.log-thumbs .thumb { flex: 0 0 72px; height: 54px; overflow: hidden; background: #e8e8e4; border-color: transparent; }
+.log-thumbs .thumb.on { border-color: var(--current); }
+.thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+
+/* "Change cover", over the top right of a large photo, and the picker it opens. */
+.change-cover { position: absolute; z-index: 1; right: 10px; top: 10px; display: flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; border: 0; border-radius: 20px; background: rgba(255, 255, 255, 0.92); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2); font-size: 13px; font-weight: 600; cursor: pointer; }
+.change-cover:disabled { opacity: 0.55; cursor: default; }
+.change-cover svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.cover-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.cover-tile { position: relative; aspect-ratio: 1; padding: 0; border: 3px solid transparent; border-radius: 10px; overflow: hidden; background: #e8e8e4; cursor: pointer; }
+.cover-tile[aria-pressed="true"] { border-color: var(--current); }
+.cover-tile:disabled { opacity: 0.55; cursor: default; }
+.cover-tile img, .cover-tile .photo-missing { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.cover-caption { position: absolute; left: 0; right: 0; bottom: 0; padding: 4px; background: rgba(0, 0, 0, 0.55); color: #fff; font-size: 12px; font-weight: 600; }
+.cover-tick { position: absolute; top: 4px; right: 4px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 11px; background: var(--current); }
+.cover-tick svg { fill: none; stroke: #fff; stroke-width: 3; }
+
+/* The photo viewer, over the whole window; the notices stay above it. */
+.viewer { position: fixed; z-index: 8; inset: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); background: rgba(12, 14, 13, 0.96); color: #fff; }
+.viewer:focus { outline: none; }
+.viewer-head { display: flex; align-items: center; gap: 16px; padding: 14px 18px; }
+.viewer-head > div { flex: 1; min-width: 0; }
+.viewer-head h2 { font-size: 20px; }
+.viewer-head p { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 2px 0 0; font-size: 13px; color: #c8c8c2; }
+.viewer-count { font-size: 14px; font-weight: 600; }
+.viewer .close { color: var(--ink); }
+/* The photo takes its own size, shrunk to fit, so the dark area around it is the stage's own. */
+.viewer-stage { position: relative; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; min-height: 0; padding: 0 72px 24px; cursor: zoom-out; }
+.viewer-stage .large-photo { width: auto; height: auto; max-width: 100%; max-height: 100%; cursor: auto; }
+.viewer-stage .photo-missing { width: min(100%, 640px); height: auto; aspect-ratio: 4 / 3; background: #2a2c2b; color: #c8c8c2; border-radius: 12px; }
+/* On a phone the viewer is black edge to edge and gestures move the photo: its head shows the time
+   and position and Close, the title only names the dialog, and the stage keeps the finger. */
+.viewer.phone { background: #000; }
+.viewer.phone .viewer-head { justify-content: space-between; gap: 10px; padding: 10px 14px; }
+.viewer.phone .viewer-head > div { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.viewer.phone .viewer-stage { padding: 0 0 16px; touch-action: none; }
+.viewer.phone .viewer-stage .large-photo { transform: translate(var(--zoom-x, 0), var(--zoom-y, 0)) scale(var(--zoom-scale, 1)); }
+.viewer.phone .viewer-stage[data-spring="true"] .large-photo { transition: transform 0.2s ease-out; }
+.viewer.phone .viewer-stage .estimate-tag { left: 16px; }
+.viewer.phone .viewer-stage .estimate-why { left: 16px; }
+.viewer-stage .step.prev { left: 16px; }
+.viewer-stage .step.next { right: 16px; }
+.viewer-stage .estimate-tag { left: 88px; top: 12px; }
+.viewer-stage .estimate-why { left: 88px; top: 52px; }
+
+/* The trip's actions, over the map: the to-do list and adding to the trip. */
+.trip-tools { position: absolute; z-index: 2; top: 76px; right: 12px; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.todo-button { min-height: 40px; padding: 0 14px; border: 1px solid var(--todo-border); border-radius: 20px; background: var(--todo-bg); color: var(--shift-ink); font-size: 13px; font-weight: 600; cursor: pointer; }
+.todo-button:disabled { cursor: default; opacity: 0.6; }
+.add-menu { display: flex; flex-direction: column; width: 220px; padding: 6px; border-radius: 12px; background: var(--surface); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18); }
+.add-menu button { min-height: 44px; padding: 0 12px; border: 0; border-radius: 8px; background: var(--surface); text-align: left; font-size: 14px; font-weight: 500; cursor: pointer; }
+.add-menu button:hover { background: #f4f4f1; }
+/* Adding to the trip (spec/features/timeline.md, "Adding to a trip"): a round "+" over the map above
+   the cards on a phone; "+ Add" at the right of the title bar on a desktop. */
+.add-fab { position: absolute; z-index: 2; right: 16px; bottom: calc(var(--strip-height, 240px) + 28px); transition: opacity 0.2s, transform 0.2s, visibility 0.2s; }
+.add-fab.away { opacity: 0; visibility: hidden; transform: scale(0.6); }
+.add-fab-button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: var(--current); color: #fff; font-size: 26px; line-height: 1; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25); cursor: pointer; }
+.add-fab-items { position: absolute; right: 0; bottom: calc(100% + 8px); }
+.trip-bar-actions { display: flex; align-items: center; gap: 8px; }
+.add-bar { position: relative; }
+.add-bar-button { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 0; border-radius: 18px; background: var(--current); color: #fff; font-weight: 600; cursor: pointer; }
+.add-bar-button svg { fill: none; stroke: currentColor; stroke-width: 2.5; }
+.add-bar-button:disabled { cursor: progress; opacity: 0.6; }
+.add-bar-items { position: absolute; z-index: 5; top: calc(100% + 6px); right: 0; }
+.map-empty { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); display: grid; justify-items: center; gap: 6px; margin: 0; padding: 14px 20px; border-radius: 16px; background: rgba(255, 255, 255, 0.95); color: var(--ink); font-size: 15px; font-weight: 600; white-space: nowrap; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08); pointer-events: none; }
+.map-empty svg { fill: none; stroke: currentColor; stroke-width: 1.8; }
+.empty-panel .primary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.empty-panel .primary svg { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
+/* The trip with no logs: one place to start, where the cards would be. */
+.empty-panel { position: absolute; z-index: 2; left: 0; right: 0; bottom: 0; box-sizing: border-box; display: flex; flex-direction: column; align-items: stretch; gap: 12px; padding: 20px 16px 24px; border-radius: 20px 20px 0 0; background: var(--surface); box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.12); }
+.empty-panel h2 { font-size: 20px; text-align: center; }
+.empty-panel .link { align-self: center; min-height: 44px; padding: 0 12px; border: 0; background: transparent; color: var(--current); font-weight: 600; text-decoration: underline; cursor: pointer; }
+.empty-panel .link:disabled { color: var(--muted); cursor: default; opacity: 0.55; }
+/* Over the whole window while files are dragged over a trip that can take them. */
+.drop-overlay { position: fixed; z-index: 10; inset: 0; display: grid; place-content: center; box-sizing: border-box; border: 3px dashed var(--current); background: rgba(13, 148, 136, 0.15); }
+.drop-overlay span { padding: 14px 22px; border-radius: 14px; background: var(--surface); color: var(--ink); font-size: 18px; font-weight: 600; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18); }
+.summary:focus { outline: none; }
+/* An import's progress, in the empty panel's place. */
+.import-count { margin: 0; text-align: center; font-size: 15px; color: var(--muted); }
+.import-progress progress { width: 100%; height: 8px; appearance: none; border: 0; border-radius: 4px; background: #e4e4e0; overflow: hidden; }
+.import-progress progress::-webkit-progress-bar { background: #e4e4e0; }
+.import-progress progress::-webkit-progress-value { background: var(--current); border-radius: 4px; }
+.import-progress progress::-moz-progress-bar { background: var(--current); }
+.import-progress progress:indeterminate { background: linear-gradient(90deg, #e4e4e0 0 30%, var(--current) 30% 60%, #e4e4e0 60%) 0 0 / 200% 100%; animation: import-placing 1.2s linear infinite; }
+/* Chromium draws its own track over the element's background unless told not to. */
+.import-progress progress:indeterminate::-webkit-progress-bar { background: transparent; }
+@keyframes import-placing { to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .import-progress progress:indeterminate { animation: none; } }
+
+/* The to-do list (spec/features/photo-import.md, "After import"): over everything on a phone. */
+.todo { position: absolute; z-index: 4; inset: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); align-content: start; gap: 8px; padding: 16px 16px 0; background: var(--surface); }
+.todo .back { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 22px; background: #f4f4f1; cursor: pointer; }
+.todo .back svg { fill: none; stroke: var(--ink); stroke-width: 2; }
+.todo-title h2 { font-size: 20px; }
+.todo-title p { margin: 0; font-size: 13px; color: var(--muted); }
+.todo-groups { grid-column: 1 / -1; overflow-y: auto; display: flex; flex-direction: column; gap: 18px; padding: 8px 0 16px; }
+.todo-group { display: flex; flex-direction: column; gap: 8px; }
+.todo-group h3 { margin: 0; font-size: 13px; font-weight: 600; color: var(--shift-ink); text-transform: uppercase; letter-spacing: 0.04em; }
+.todo-group ul { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.todo-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 8px; border: 1px solid var(--line); border-radius: 12px; }
+/* A row is a log: its photos as up to four tiles in one fixed square beside the text. */
+.todo-photos { flex-shrink: 0; display: grid; gap: 2px; width: 88px; height: 88px; border-radius: 8px; overflow: hidden; grid-template: 1fr / 1fr; }
+/* Where the viewer can open on them, the tiles are a button with nothing of a button's own showing. */
+button.todo-photos { padding: 0; border: 0; background: none; cursor: pointer; }
+.todo-photos.tiles-2 { grid-template: 1fr / 1fr 1fr; }
+.todo-photos.tiles-3 { grid-template: 1fr 1fr / 1fr 1fr; }
+.todo-photos.tiles-3 > :first-child { grid-row: span 2; }
+.todo-photos.tiles-4 { grid-template: 1fr 1fr / 1fr 1fr; }
+.todo-tile { position: relative; min-width: 0; min-height: 0; background: #e8e8e4; }
+.todo-tile img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.todo-more { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(20, 24, 22, 0.55); color: #fff; font-size: 15px; font-weight: 600; }
+.todo-text { position: relative; display: flex; flex: 1 1 0; align-self: stretch; flex-direction: column; justify-content: center; gap: 2px; min-width: 0; padding-right: 22px; }
+/* Over the words, which show through: only its chevron is drawn until it is hovered or focused. */
+.todo-show { position: absolute; inset: -4px; display: flex; align-items: center; justify-content: flex-end; width: calc(100% + 8px); padding: 0 6px; border: 0; border-radius: 8px; background: transparent; cursor: pointer; }
+.todo-show svg { fill: none; stroke: var(--muted); stroke-width: 2; }
+.todo-show:hover:enabled { background: rgba(20, 24, 22, 0.05); }
+.todo-show:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.todo-show:disabled { cursor: default; }
+.todo-show:disabled svg { opacity: 0.3; }
+.todo-day { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.todo-time { font-size: 15px; font-weight: 600; }
+.todo-intro { margin: 0; font-size: 13px; line-height: 1.4; color: var(--muted); }
+.find-points, .group-button { align-self: flex-start; min-height: 40px; padding: 0 16px; }
+.todo-find-name { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.todo-why { font-size: 13px; line-height: 1.4; color: var(--muted); }
+/* Where looking up names stands, at the top of "Name places": grey while it looks or has no network, the to-do button's orange while it waits to look again. */
+.lookup-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: #f1f1ee; color: var(--ink); font-size: 13px; line-height: 1.4; }
+.lookup-line.waiting { border-color: var(--todo-border); background: var(--todo-bg); color: var(--shift-ink); }
+.lookup-line button { min-height: 32px; padding: 0 12px; }
+/* A log's edit form shows its place's state in the orange of the status line above. */
+.todo-box { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-top: 8px; align-self: stretch; padding: 10px 12px; border: 1px solid var(--todo-border); border-radius: 10px; background: var(--todo-bg); color: var(--shift-ink); font-size: 13px; line-height: 1.4; }
+.todo-box-title { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+.todo-box-state { margin: 0; }
+.todo-box .todo-actions { flex: 0 0 auto; }
+
+.lookup-spinner { flex-shrink: 0; width: 14px; height: 14px; box-sizing: border-box; border: 2px solid var(--line); border-top-color: var(--muted); border-radius: 50%; animation: lookup-spin 0.9s linear infinite; }
+@keyframes lookup-spin { to { transform: rotate(360deg); } }
+/* The note on the trip page that names were found, for a few seconds. */
+/* Over the map: above the row of cards on a phone, at the foot of the map on a desktop. */
+.found-note { position: absolute; z-index: 6; left: 50%; bottom: calc(var(--strip-height, 240px) + 88px); transform: translateX(-50%); max-width: calc(100% - 32px); box-sizing: border-box; margin: 0; padding: 10px 16px; border-radius: 20px; background: var(--ink); color: #fff; font-size: 14px; font-weight: 500; text-align: center; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25); }
+/* The note that a place left the to-do list, with its Undo; above the found note when both show. */
+.undo-note { display: flex; align-items: center; gap: 14px; width: max-content; }
+.undo-note .link-button { color: #fff; font-size: 14px; }
+.undo-note-text { white-space: nowrap; }
+.undo-note.above-found { bottom: calc(var(--strip-height, 240px) + 140px); }
+
+/* The summary an import opens with: a sheet from the bottom on a phone. */
+.scrim { position: fixed; z-index: 5; inset: 0; background: rgba(20, 24, 22, 0.35); }
+.summary { position: absolute; left: 0; right: 0; bottom: 0; max-height: 90%; overflow-y: auto; box-sizing: border-box; display: flex; flex-direction: column; gap: 16px; padding: 8px 20px 24px; border-radius: 20px 20px 0 0; background: var(--surface); }
+.summary .sheet-handle { margin-bottom: 0; }
+.summary h2 { font-size: 22px; }
+.summary-aside { margin: 4px 0 0; font-size: 14px; color: var(--muted); }
+.summary-rows { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.summary-row { display: flex; align-items: center; gap: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; }
+.summary-row > span:last-child { display: flex; flex-direction: column; }
+.summary-icon { flex-shrink: 0; width: 36px; height: 36px; box-sizing: border-box; border-radius: 18px; border: 3px solid #1d4ed8; background: #dbeafe; }
+.summary-row.estimated .summary-icon { border: 2px dashed #0f766e; background: #ccfbf1; }
+.summary-row.to-place { border-color: #fdba74; background: #fff7ed; }
+.summary-row.to-place .summary-icon { border-color: var(--shift-ink); background: var(--shift-bg); }
+.summary-title { font-size: 15px; font-weight: 600; }
+.summary-detail { font-size: 13px; color: var(--muted); }
+.summary-note { margin: 0; padding: 12px; border-radius: 12px; background: #f4f4f1; font-size: 13px; line-height: 1.5; color: #35352f; }
+.not-imported { font-size: 13px; color: var(--muted); }
+.not-imported p { margin: 0 0 4px; }
+.not-imported ul { display: flex; flex-direction: column; gap: 6px; margin: 0; padding-left: 18px; }
+.not-imported .file-name { font-weight: 600; color: var(--ink); }
+.not-imported .error-actions { margin-top: 6px; }
+.not-imported .error-actions button { min-height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); cursor: pointer; }
+.summary-actions { display: flex; gap: 10px; }
+/* A way out that answers nothing, so it is drawn as text, under the answers where a row cannot
+   hold all three. */
+.summary-actions:has(.quiet) { flex-wrap: wrap; }
+.summary-actions .quiet { order: 1; flex: 1 0 100%; min-height: 44px; padding: 0 6px; border: 0; background: transparent; color: var(--muted); cursor: pointer; }
+.summary-history { align-self: flex-start; }
+.primary { flex: 1; min-height: 48px; padding: 0 20px; border: 0; border-radius: 24px; background: var(--current); color: #fff; font-weight: 600; cursor: pointer; }
+.secondary { min-height: 48px; padding: 0 20px; border: 1px solid var(--line); border-radius: 24px; background: var(--surface); cursor: pointer; }
+
+/* Creating a trip (spec/features/trips.md). */
+.new-trip { display: grid; place-items: center; align-content: center; gap: 16px; min-height: 100%; padding: 16px; box-sizing: border-box; }
+.new-trip-form { display: flex; flex-direction: column; gap: 6px; width: 100%; max-width: 380px; }
+.new-trip-form h1 { margin-bottom: 12px; font-size: 24px; }
+.new-trip-form label { margin-top: 8px; font-size: 14px; font-weight: 600; }
+.new-trip-form input, .new-trip-form select { min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); font: inherit; }
+.new-trip-form input[aria-invalid="true"] { border-color: #dc2626; }
+.field-hint { margin: 0; font-size: 13px; color: #b91c1c; }
+.field-note { margin: 0; font-size: 12px; color: var(--muted); }
+.new-trip-actions { display: flex; gap: 8px; margin-top: 16px; }
+.new-trip .error-notice { max-width: 380px; }
+/* How to install the app, above the form until it is installed (spec/platform.md, "Installing"). */
+.install-note { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; width: 100%; max-width: 380px; box-sizing: border-box; padding: 12px 14px; border: 1px solid #99f6e4; border-radius: 12px; background: #f0fdfa; }
+.install-steps { margin: 0; font-size: 14px; line-height: 1.5; color: #134e4a; }
+.install-steps p { margin: 6px 0 0; }
+.install-steps a { font-weight: 600; }
+.install-note .secondary { min-height: 40px; }
+.summary .install-steps { color: #35352f; }
+
+@media (min-width: 900px) {
+  .trip-tools { top: 16px; right: 16px; }
+  .empty-panel { grid-area: strip; position: static; z-index: auto; align-self: stretch; justify-content: center; border-radius: 0; box-shadow: none; border-right: 1px solid #e4e4e0; padding: 16px; }
+  .empty-panel > * { flex: none; }
+  .empty-panel .primary { align-self: center; padding: 0 32px; }
+  .map-empty { top: 50%; }
+  /* Beside the map, in the timeline's place. */
+  .todo { grid-area: strip; position: static; z-index: auto; padding: 16px 16px 0; border-right: 1px solid #e4e4e0; }
+  .todo-photos { width: 80px; height: 80px; }
+  .summary { left: 50%; right: auto; top: 50%; bottom: auto; transform: translate(-50%, -50%); width: 520px; max-height: 90vh; padding: 24px; border-radius: 16px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25); }
+  .summary .sheet-handle { display: none; }
+  .summary-actions { justify-content: flex-end; }
+  .summary-actions .primary { flex: none; order: 1; }
+  .summary-actions .quiet { order: 0; flex: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .map, .pin { transition: none; }
+}
+
+/* The trip list (spec/features/trips.md, "Several trips"): one column, rows with the cover beside the text. */
+.trip-list { display: flex; flex-direction: column; gap: 16px; max-width: 640px; min-height: 100%; margin: 0 auto; padding: 16px; box-sizing: border-box; }
+.trip-list .install-note, .trip-list .error-notice { max-width: none; }
+.list-notice { margin: 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: #f4f4f1; font-size: 14px; }
+.trip-list-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.trip-list-head h1 { font-size: 26px; }
+.trip-list-actions { display: flex; gap: 8px; }
+.trip-list-actions .primary { flex: none; }
+.trip-rows { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.trip-row { display: flex; align-items: flex-start; gap: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+.trip-row-open { display: flex; flex: 1; min-width: 0; align-items: center; gap: 14px; padding: 10px; border: 0; border-radius: 14px; background: transparent; text-align: left; cursor: pointer; }
+.trip-row-open:hover { background: #f4f4f1; }
+/* Beside the row's open button, not in it, so opening the menu never opens the trip. */
+.trip-row-menu { position: relative; flex: none; align-self: center; margin-right: 6px; }
+.trip-row-menu .trip-menu-button { width: 44px; height: 44px; border-radius: 22px; }
+.trip-row-menu .trip-menu-button:disabled { cursor: progress; opacity: 0.6; }
+.trip-cover { flex-shrink: 0; display: block; width: 72px; height: 72px; border-radius: 10px; background: #e8e8e4; object-fit: cover; }
+.trip-row-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.trip-row-name { font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+.trip-row-meta { font-size: 13px; color: var(--muted); }
+/* A trip that cannot be read: what is wrong, its error a tap away, and Delete. */
+.trip-row.unread { padding: 10px; border-color: #fca5a5; background: #fef2f2; color: #7f1d1d; }
+.trip-row.unread .trip-row-meta { color: #7f1d1d; }
+.trip-row.unread .error-actions { margin-top: 6px; }
+.trip-row-text { flex: 1; }
+.trip-row-delete { flex: none; min-height: 36px; padding: 0 14px; }
+/* The way back to the list: beside the trip's title, and above the new-trip form. */
+.back-button { display: grid; place-items: center; flex: none; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 18px; background: transparent; cursor: pointer; }
+.back-button:hover { background: #f4f4f1; }
+.back-button svg { fill: none; stroke: var(--ink); stroke-width: 2; }
+.back-to-list { width: 100%; max-width: 380px; min-height: 40px; padding: 0; border: 0; background: transparent; color: #1d4ed8; text-align: left; font-weight: 600; cursor: pointer; }
+/* The quiet way to Recently deleted, under the trip list and on the new-trip form. */
+.bin-row { align-self: flex-start; min-height: 44px; padding: 0 4px; border: 0; background: transparent; color: var(--muted); font-size: 14px; cursor: pointer; }
+.bin-row:hover { text-decoration: underline; }
+.new-trip-form .bin-row { align-self: center; margin-top: 8px; }
+.new-trip-form .sign-in-link { color: var(--current); }
+/* Where the trip list has it, at the top right of its column, not above the centred form. The form
+   starts below it on a screen too short to centre in. */
+.new-trip:has(.new-trip-account) { position: relative; padding-top: 76px; }
+.new-trip-account { position: absolute; top: 16px; left: 0; right: 0; display: flex; justify-content: flex-end; max-width: 640px; margin: 0 auto; padding: 0 16px; box-sizing: border-box; }
+.bin-heading { font-size: 26px; }
+/* An entry's buttons go under its text where the row is too narrow for both. */
+.trip-row.binned { flex-wrap: wrap; align-items: center; gap: 14px; padding: 10px; }
+.trip-row.binned .trip-row-text { flex: 1 1 160px; }
+.trip-row.binned .trip-cover { filter: grayscale(1); }
+.bin-actions { display: flex; gap: 8px; margin-left: auto; }
+.bin-actions .secondary { min-height: 36px; padding: 0 14px; color: var(--ink); }
+/* The two versions of a trip, side by side, when importing one the device holds. */
+.versions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.version { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: 12px; overflow-wrap: anywhere; }
+.version-label { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+.primary.danger { background: #b91c1c; }
+.primary:disabled, .secondary:disabled { cursor: default; opacity: 0.55; }
+
+/* The account button at the list's top right (spec/features/sync.md, "Signing in"). On a narrow
+   screen it stays beside the heading, with Import and New trip on a row of their own. */
+.trip-list-head:has(.account) { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "title account" "actions actions"; }
+.trip-list-head:has(.account) h1 { grid-area: title; }
+.trip-list-head:has(.account) .trip-list-actions { grid-area: actions; }
+.account { grid-area: account; position: relative; justify-self: end; }
+.account-button { position: relative; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: var(--surface); font-size: 17px; font-weight: 600; cursor: pointer; }
+.account-button svg { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; }
+.account-dot { position: absolute; right: -1px; bottom: -1px; width: 12px; height: 12px; box-sizing: border-box; border: 2px solid var(--surface); border-radius: 50%; }
+/* Green with a time to say it synced, quiet grey before that and for what waits, blue while syncing, red for a fault (spec/features/sync.md, "Sync status"). */
+.account-dot[data-status="synced"][data-timed] { background: #16a34a; }
+.account-dot[data-status="synced"], .account-dot[data-status="pending"], .account-dot[data-status="tap-to-sync"] { background: #9ca3af; }
+.account-dot[data-status="syncing"] { background: #2563eb; }
+.account-dot[data-status="failed"], .account-dot[data-status="sign-in-expired"] { background: #dc2626; }
+.account-panel { position: absolute; z-index: 5; top: calc(100% + 8px); right: 0; width: min(280px, calc(100vw - 32px)); box-sizing: border-box; display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2); }
+.account-panel p { margin: 0; font-size: 14px; overflow-wrap: anywhere; }
+.account-panel .account-email { font-weight: 600; }
+.account-panel .account-words { color: var(--muted); }
+.account-panel .primary { flex: none; }
+.account-panel a.primary { display: inline-flex; align-items: center; justify-content: center; color: #fff; text-decoration: none; }
+.account-panel a:not(.primary) { font-size: 14px; font-weight: 600; }
+.account-progress { height: 4px; flex-shrink: 0; overflow: hidden; border-radius: 2px; background: var(--line); }
+.account-progress span { display: block; height: 100%; background: var(--current); transition: width 0.2s; }
+.account-scrim, .account-panel .sheet-handle { display: none; }
+/* On a phone the panel is a sheet from the bottom over a dimmed page, as the app's dialogs are. The
+   account button stays above the dimming, to close the sheet as it opened it. */
+@media (max-width: 899px) {
+  .account-scrim { display: block; position: fixed; z-index: 3; inset: 0; background: rgba(20, 24, 22, 0.35); }
+  .account-button[aria-expanded="true"] { z-index: 4; }
+  .account-panel { position: fixed; top: auto; left: 16px; right: 16px; bottom: 0; width: auto; max-height: 90%; overflow-y: auto; padding: 8px 20px 24px; border-width: 1px 1px 0; border-radius: 20px 20px 0 0; }
+  .account-panel .sheet-handle { display: block; flex-shrink: 0; margin-bottom: 0; }
+  .account-panel > * { flex-shrink: 0; }
+  body:has(.account-scrim) .error-stack { top: 12px; bottom: auto; }
+}
+@media (min-width: 900px) {
+  .trip-list-head:has(.account) { grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "title actions account"; }
+}
+
+@media (min-width: 900px) {
+  .trip-list { padding: 32px 16px; }
+  .new-trip:has(.new-trip-account) { padding-top: 92px; }
+  .new-trip-account { top: 34px; }
+}
+
+/* Errors (spec/implementation-guidelines.md, "Errors"): a short line, the whole error a click away. */
+.error-stack { position: fixed; z-index: 10; left: 12px; right: 12px; bottom: 12px; display: flex; flex-direction: column; gap: 8px; }
+.error-notice { max-width: 560px; margin: 0 auto; width: 100%; box-sizing: border-box; padding: 12px 14px; border: 1px solid #fca5a5; border-radius: 12px; background: #fef2f2; color: #7f1d1d; text-align: left; }
+.error-summary { margin: 0 0 8px; font-size: 14px; overflow-wrap: anywhere; }
+.error-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.error-actions button { min-height: 36px; padding: 0 12px; border: 1px solid #fca5a5; border-radius: 18px; background: #fff; cursor: pointer; }
+.error-details { margin: 10px 0 0; max-height: 40vh; overflow: auto; padding: 10px; border-radius: 8px; background: #fff; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* While a dialog is open on a phone its sheet holds the bottom, with its buttons, so the notices move to the top. */
+@media (max-width: 899px) {
+  body:has(.scrim) .error-stack { top: 12px; bottom: auto; }
+}
+/* On a desktop the notices sit in the bottom-right corner, over the map, clear of the list. */
+@media (min-width: 900px) {
+  .error-stack { left: auto; right: 16px; bottom: 16px; width: 420px; }
+  /* The share dialog's buttons are at its bottom right, and an error can arrive while it is open, as
+     when its map cannot load, so the notices keep to the other corner. */
+  body:has(.share-dialog) .error-stack { left: 16px; right: auto; }
+}
+
+/* A new version is waiting (spec/platform.md, "Working offline"), in the notices' place, styled
+   like the install note. */
+.update-notice { display: flex; align-items: center; justify-content: space-between; gap: 12px; max-width: 560px; margin: 0 auto; width: 100%; box-sizing: border-box; padding: 12px 14px; border: 1px solid #99f6e4; border-radius: 12px; background: #f0fdfa; color: #134e4a; }
+.update-text { margin: 0; font-size: 14px; font-weight: 600; }
+.update-wait { margin: 2px 0 0; font-size: 13px; }
+.update-notice .secondary { min-height: 40px; flex: none; }
+.update-notice .secondary:disabled { cursor: default; opacity: 0.55; }
+
+/* "Add a place" (spec/features/map.md, "Adding a place"): a sheet over the bottom of the screen on a
+   phone, short enough that the map above it shows the place being added. */
+.add-place { position: absolute; z-index: 4; left: 0; right: 0; bottom: 0; max-height: 50%; overflow-y: auto; box-sizing: border-box; display: flex; flex-direction: column; gap: 10px; padding: 8px 16px 16px; border-radius: 20px 20px 0 0; background: var(--surface); box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.12); }
+.add-place .sheet-handle { margin: 0 0 2px; }
+.add-place h2 { font-size: 20px; }
+.add-place-label, .add-place-row label { font-size: 14px; font-weight: 600; }
+.add-place-field { box-sizing: border-box; width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; font: inherit; resize: vertical; }
+/* The panel scrolls rather than squeeze what it holds: a text area may otherwise shrink below its
+   own text (its overflow lets a flex item shrink to nothing), clipping what was typed. The field
+   sits in .add-place-find, which is display: contents, so it is a flex item of .add-place too. */
+.add-place > *, .add-place-find > * { flex-shrink: 0; }
+.add-place-note { margin: 0; font-size: 14px; line-height: 1.45; color: #35352f; }
+/* Something pasted that cannot be read: amber, as the to-do marks are, set apart from plain notes. */
+.add-place-warning { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid #fdba74; border-left-width: 4px; border-radius: 10px; background: #fff7ed; color: var(--shift-ink); font-size: 14px; line-height: 1.45; }
+.add-place-open { display: inline-flex; align-items: center; min-height: 40px; box-sizing: border-box; color: var(--ink); font-weight: 600; text-decoration: none; }
+.suggestions { display: flex; flex-direction: column; gap: 4px; }
+.suggestion { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); text-align: left; cursor: pointer; }
+.suggestion:hover { background: #f4f4f1; }
+.suggestion-name { font-size: 15px; font-weight: 600; }
+.suggestion-line, .add-place-what span { font-size: 13px; color: var(--muted); }
+.add-place-what { display: flex; flex-direction: column; gap: 2px; margin: 0; }
+.add-place-what strong { font-size: 16px; }
+.add-place-row { display: flex; flex-direction: column; gap: 4px; }
+.add-place-when .add-place-row { flex: 1; }
+.add-place-row input { min-height: 40px; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); font: inherit; }
+.add-place-when { display: flex; gap: 10px; }
+.add-place .summary-actions { flex-wrap: wrap; }
+/* The preview of a place being added: a red dropped pin, its tip on the point, unlike any place's
+   round photo pin so it is not taken for one, and above every pin so none hides it. The white dot
+   is drawn by the pin itself, so the pin is what a tap at its middle reaches. */
+.preview-mark { display: block; width: 30px; height: 30px; box-sizing: border-box; margin-bottom: 6px; border: 3px solid #fff; border-radius: 50% 50% 50% 0; background: radial-gradient(circle, #fff 0 4px, #dc2626 5px); transform: rotate(-45deg); box-shadow: -2px 2px 6px rgba(0, 0, 0, 0.35); }
+.marker.preview { z-index: 3; }
+/* A pin's card is a marker of its own, the size of a pin so the card's offsets hold, above every other marker. */
+.marker.card-marker { z-index: 4; width: 36px; height: 36px; }
+.map > .preview-mark { position: absolute; z-index: 2; margin: 0; transform: translate(-50%, calc(-100% - 6px)) rotate(-45deg); }
+/* The sheet holds the bottom, with its buttons, so the notices move to the top. */
+@media (max-width: 899px) {
+  body:has(.add-place) .error-stack { top: 12px; bottom: auto; }
+}
+/* On a desktop it takes the list's place beside the map, leaving the whole map to the preview. */
+@media (min-width: 900px) {
+  .add-place { grid-area: strip; position: relative; z-index: 3; max-height: none; padding: 16px; border-radius: 0; box-shadow: none; border-right: 1px solid #e4e4e0; }
+  .add-place .sheet-handle { display: none; }
+}
+/* Picking a point on the map from "Add a place" (spec/features/map.md, "Adding a place on the map", "From the panel"): the field
+   stays underneath, hidden, and one line says what to do. On a phone the sheet shrinks to that line
+   so the map can be tapped. */
+.add-place-find { display: contents; }
+.add-place-find[hidden] { display: none; }
+.add-place-picking { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.add-place-picking p { margin: 0; font-size: 15px; font-weight: 600; }
+.add-place-picking .secondary { min-height: 40px; }
+@media (max-width: 899px) {
+  .add-place.picking { padding-top: 12px; }
+  .add-place.picking > h2, .add-place.picking > .sheet-handle { display: none; }
+}
+.map.picking .maplibregl-canvas-container.maplibregl-interactive { cursor: crosshair; }
+/* What is near a picked or moved point, with its name to take; a failed lookup is said as quietly. */
+.add-place-near { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 14px; color: #35352f; }
+.add-place-near span { flex: 1 1 12em; }
+.add-place-near .secondary { min-height: 36px; padding: 0 14px; }
+.add-place-near.failed { color: var(--muted); }
+/* The map's menu, beside the spot it was opened on, on the side away from the nearer edge, so it
+   covers neither the spot nor the map below and right of it. */
+.map-menu { position: absolute; z-index: 3; width: max-content; transform: translateY(-50%); }
+.map-menu.end { transform: translate(-100%, -50%); }
+/* A long press on the map is the app's, not the browser's callout or text selection. */
+.map > .map-canvas { -webkit-touch-callout: none; user-select: none; }
+
+/* The phone's top of the map: the trip's name floats between round back and menu buttons, the
+   to-do count under the menu, and the map's attribution faint at the bottom left
+   (spec/features/timeline.md, "Layout"). */
+@media (max-width: 899px) {
+  .trip-bar { left: 12px; right: 12px; transform: none; justify-content: space-between; padding: 0; border-radius: 0; background: transparent; }
+  /* The name and dates sit on a faint frosted pill the size of the text, centred between the
+     buttons by auto margins, so the map still fills the screen. */
+  .trip-title { flex: 0 1 auto; min-width: 0; margin: 0 auto; padding: 4px 12px; text-align: center; border-radius: 14px; background: rgba(255, 255, 255, 0.86); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12); }
+  .trip-title h1, .trip-title > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .trip-title .span-long { display: none; }
+  .trip-title .span-short { display: inline; }
+  /* As much room left of the name as Share takes on its right, so the name stays in the middle. */
+  .trip-bar:has(.share-button) .back-button { margin-right: 52px; }
+  .trip-bar .back-button, .trip-bar .trip-menu-button { width: 44px; height: 44px; border-radius: 22px; background: var(--surface); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18); }
+  .trip-tools { top: 68px; }
+  .map:not(.compact) .maplibregl-ctrl-bottom-right { right: auto; left: 0; }
+  /* The map runs under the cards, so its attribution sits just above them. */
+  .map:not(.compact) .maplibregl-ctrl-bottom-right { bottom: calc(var(--strip-height, 240px) + 16px); }
+  .trip:has(.empty-panel) .map .maplibregl-ctrl-bottom-right { bottom: var(--strip-height, 240px); }
+  /* The heading of the day in view stays at the row's left edge, and its day's end pushes it off
+     as the next day starts. Always, not only while it names a group, so it never jumps. */
+  .strip .day-head { position: sticky; left: 0; z-index: 2; max-width: calc(100vw - 32px); box-sizing: border-box; }
+  /* The row clips what reaches above the heading, and room up there would cover a map pin, so the
+     heading's 44 px buttons reach down instead, with their icons and the heading's height as
+     they were. */
+  .strip .head-button { height: 44px; margin-bottom: -28px; place-items: start center; align-content: start; }
+  .strip .head-button::after { display: none; }
+  .strip .head-button::before { content: ""; position: absolute; left: 50%; top: 0; width: 44px; height: 44px; transform: translateX(-50%); }
+  /* Each day's heading has the same pill, hugging its text. */
+  .strip .day-head { align-self: flex-start; padding: 3px 10px; border-radius: 12px; background: rgba(255, 255, 255, 0.86); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12); }
+  .map .maplibregl-ctrl-attrib.maplibregl-compact:not(.maplibregl-compact-show) { background: transparent; opacity: 0.45; }
+}
+
+/* Editing a log (spec/features/timeline.md, "Editing a log"): one form in the desktop's card or the
+   phone's sheet. Labels are small capitals. */
+.sheet-actions { display: flex; flex-shrink: 0; gap: 8px; }
+.close.save { border-color: var(--current); background: var(--current); color: #fff; font-weight: 600; }
+.close:disabled { cursor: default; opacity: 0.55; }
+/* The sheet keeps its height while a form is open: the map strip above it, where the pins are fitted, stays usable. */
+.card-head { align-self: stretch; display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.edit-button { flex: none; min-height: 32px; padding: 0 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); font-size: 13px; cursor: pointer; }
+.edit-button:disabled { cursor: default; opacity: 0.55; }
+/* A time the user set, on a card, the sheet and the form's neighbours. */
+.set-by-you { font-size: 11px; font-weight: 600; color: #0f766e; background: #ccfbf1; border-radius: 6px; padding: 1px 6px; }
+.edit-form { align-self: stretch; display: flex; flex-direction: column; gap: 14px; min-width: 0; cursor: auto; }
+.field { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
+.field-label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+.field .field-note { margin: 0; }
+.when-inputs { display: flex; flex-wrap: wrap; gap: 10px; }
+.when-inputs > div { display: flex; flex-direction: column; gap: 4px; }
+.edit-form input, .edit-form textarea { box-sizing: border-box; min-height: 40px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); font: inherit; }
+.edit-form textarea { width: 100%; resize: vertical; }
+.edit-form input::placeholder { color: var(--muted); opacity: 1; }
+.edit-form .title-input { width: 100%; }
+.place-name { font-weight: 600; overflow-wrap: anywhere; }
+.place-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; padding: 6px 0; }
+.link-button { padding: 0; border: 0; background: none; color: var(--current); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+.pick-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 8px; align-self: stretch; }
+.pick-photo { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; }
+.pick-thumb { position: relative; display: grid; place-items: center; box-sizing: border-box; width: 100%; height: 64px; padding: 0; border: 3px solid #fff; border-radius: 8px; background: #e8e8e4 center / cover; box-shadow: 0 0 0 1px var(--line); cursor: pointer; }
+.pick-thumb.on { border-color: var(--current); }
+.pick-thumb svg { fill: none; stroke: #fff; stroke-width: 3; padding: 3px; border-radius: 50%; background: var(--current); }
+.field-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.added-notes { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.new-photo { cursor: default; }
+.new-mark { position: absolute; left: 4px; top: 4px; padding: 0 6px; border-radius: 8px; background: var(--current); color: #fff; font-size: 11px; font-weight: 600; }
+.pick-time { font-size: 12px; color: var(--muted); }
+.move-button { align-self: flex-start; min-height: 40px; }
+.form-actions { align-self: stretch; justify-content: flex-end; }
+.form-actions .primary { flex: none; order: 1; }
+
+/* The steps that choose a place or photos' new log: full-width choices, a dashed one for what is new. */
+.choices { display: flex; flex-direction: column; gap: 8px; max-height: 50vh; overflow-y: auto; }
+.choose-search { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+.choice { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; box-sizing: border-box; width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); text-align: left; cursor: pointer; }
+.choice:hover { background: #f4f4f1; }
+.choice.dashed { border: 1px dashed var(--current); color: var(--current); font-weight: 600; }
+.choice[aria-current] { border-color: var(--current); background: #f0fdfa; }
+.choice-title { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+.choice-meta { font-size: 13px; color: var(--muted); }
+
+/* While a point is picked for the form or the to-do list. */
+.pick-bar { position: absolute; z-index: 3; top: 64px; left: 12px; right: 12px; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 12px; padding: 8px 8px 8px 16px; border-radius: 16px; background: #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2); }
+.pick-bar p { margin: 0; font-size: 15px; font-weight: 600; }
+.pick-bar .primary, .pick-bar .secondary { min-height: 40px; }
+/* The primary button last, as elsewhere. */
+.pick-bar .primary { flex: none; order: 1; }
+/* The words take a line of their own above the buttons, before a point is tapped as after, so the
+   bar never grows over a point just tapped below it (spec/features/map.md, "Picking a point"). */
+.pick-bar p { flex-basis: 100%; overflow-wrap: anywhere; }
+/* While picking, the words keep to one line, a long name shortened, so the bar keeps one height. */
+.pick-bar p.pick-words { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 899px) {
+  /* The sheet or list that asked steps aside so the whole map can be tapped. */
+  .trip.pick-away .sheet, .trip.pick-away .todo { display: none; }
+}
+@media (min-width: 900px) {
+  .pick-bar { top: 16px; left: calc(clamp(360px, 40%, 600px) + 16px); right: auto; }
+}
+
+/* The to-do list's actions (spec/features/photo-import.md, "Dealing with the to-do list"). */
+/* The buttons take a line of their own under the photos and words, the row's full width, and keep
+   their words on one line, moving to the next line when there is no room; only a candidate, a
+   place's name, may wrap. */
+.todo-actions { display: flex; flex: 1 0 100%; flex-wrap: wrap; gap: 8px; }
+.todo-pair-words { flex: 1 0 100%; }
+.todo-pair { display: grid; flex: 1 0 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.todo-side { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.todo-actions .primary, .todo-actions .secondary { flex: 0 0 auto; max-width: 100%; height: auto; white-space: nowrap; text-align: left; min-height: 36px; padding: 6px 14px; font-size: 13px; }
+.todo-actions .todo-candidate { flex-shrink: 1; white-space: normal; overflow-wrap: anywhere; }
+/* Quiet beside the row's buttons: the muted grey of the row's words, not the link teal. */
+.todo-actions .link-button { flex: 0 0 auto; white-space: nowrap; min-height: 36px; padding: 6px 4px; font-size: 13px; font-weight: 500; color: var(--muted); }
+.todo-actions .link-button:disabled, .undo-note .link-button:disabled, .todo-box .link-button:disabled { opacity: 0.5; cursor: default; }
+.todo-actions-pair { display: flex; flex: 0 0 auto; gap: 8px; }
+.gap-box { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: #f9f9f7; }
+.gap-label { font-size: 13px; font-weight: 600; color: var(--ink); }
+.segmented { display: inline-flex; align-self: flex-start; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--surface); }
+.segment { position: relative; padding: 8px 14px; font-size: 13px; font-weight: 600; cursor: pointer; }
+.segment + .segment { border-left: 1px solid var(--line); }
+.segment.on { background: var(--current); color: #fff; }
+.segment input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.segment input:disabled { cursor: default; }
+.gap-hint { margin: 0; font-size: 13px; color: var(--muted); }
+
+.pin-rename { align-self: flex-start; min-height: 28px; margin-top: 2px; padding: 0 10px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); font-size: 12px; cursor: pointer; }
+/* "Open in maps" is a link wearing a button's look. */
+a.secondary, a.pin-rename { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; color: inherit; text-decoration: none; }
+.pin-actions { display: flex; gap: 6px; align-self: flex-start; }
+.pin-rename:disabled { cursor: default; opacity: 0.55; }
+.pin-card.visits .pin-rename { display: inline-block; width: auto; padding: 0 10px; border: 1px solid var(--line); background: var(--surface); }
+/* The link beside "Rename" on a card of visits takes the visit buttons' corners, as "Rename" does. */
+.pin-card.visits a.pin-rename { display: inline-flex; border-radius: 6px; }
+/* Under its pin when the pin is too near the top of the map for a card above it. */
+.pin-card.below { bottom: auto; top: calc(100% + 12px); }
+
+/* Correcting a camera's clock (spec/features/photo-import.md, "Correcting a camera's clock"). */
+.clock-camera { margin: 0; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+.clock-suggest { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 12px; border: 1px solid #99f6e4; border-radius: 12px; background: #f0fdfa; }
+.clock-suggest p { margin: 0; font-size: 14px; line-height: 1.45; }
+.clock-amount { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.clock-readout { font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.clock-steppers { display: flex; flex-wrap: wrap; gap: 8px 24px; }
+.clock-stepper { display: flex; align-items: center; gap: 8px; }
+.clock-stepper-caption { width: 56px; font-size: 13px; color: var(--muted); }
+.clock-stepper button { flex: none; width: 44px; min-height: 44px; padding: 0; font-size: 20px; }
+.clock-type { display: flex; flex-direction: column; gap: 6px; }
+.clock-type p { margin: 0; }
+.clock-moves { margin: 0; font-size: 14px; line-height: 1.45; }
+.clock-choice { width: 100%; box-sizing: border-box; flex-direction: column; align-items: flex-start; gap: 2px; background: var(--surface); text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.clock-choice:disabled { cursor: default; }
+
+/* An amount reads as one, never split across lines ("1 h 00 min"). */
+.clock-amount-text {
+  white-space: nowrap;
+}
+
+/* "Find points with an assistant" takes the place of "Add a place" and is laid out as it is. */
+.find-list { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: 14px; }
+.find-list li { display: flex; justify-content: space-between; gap: 12px; }
+.find-date { flex: none; color: var(--muted); }
+.find-box { flex: none; font-size: 13px; line-height: 1.4; }
+textarea.find-box[readonly] { font-family: ui-monospace, monospace; background: #f4f4f1; user-select: text; }
+.find-file { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.find-file .secondary { min-height: 40px; }
+.find-facts { display: flex; flex-direction: column; gap: 2px; }
+.find-facts p { margin: 0; font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
+
+/* Choosing logs (spec/features/timeline.md, "Choosing logs"): a checkbox on each card, and the bar
+   with Delete, Merge and the line that says why Merge waits. */
+.card, .log-card { -webkit-touch-callout: none; }
+.card { user-select: none; }
+.merge-check { width: 24px; height: 24px; margin: 0; flex-shrink: 0; accent-color: var(--current); cursor: pointer; }
+.card.choosing .merge-check { position: absolute; z-index: 1; top: 8px; left: 8px; }
+.card.choosing .marks { left: 44px; }
+.card.choosing { display: block; }
+.merge-bar { position: absolute; z-index: 2; left: 12px; right: 12px; bottom: calc(var(--strip-height, 240px) + 28px); display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px 6px; padding: 10px 12px; border-radius: 16px; background: rgba(255, 255, 255, 0.96); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2); }
+.merge-reason { margin: 0; font-size: 14px; color: #45453f; }
+/* Each line above the buttons has a row of its own. */
+.merge-bar > .merge-reason, .merge-line { flex: 0 0 100%; }
+/* The bar floats over the map on a phone: only its buttons take taps, so a marker under it still can. */
+.merge-bar { pointer-events: none; }
+.merge-bar > button, .lasso-float > button { pointer-events: auto; min-height: 40px; padding: 0 10px; white-space: nowrap; }
+.merge-places { border: 0; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 15px; }
+.merge-places legend { font-weight: 600; padding: 0; margin-bottom: 6px; }
+.merge-place { display: flex; gap: 8px; align-items: center; }
+.merge-note { margin: 0 0 12px; font-size: 14px; }
+.merge-result { display: flex; flex-direction: column; gap: 4px; font-size: 15px; }
+.merge-result .set-by-you { margin-left: 8px; }
+.merge-description { margin: 4px 0 0; white-space: pre-line; color: #35352f; }
+.merge-with { align-self: flex-start; }
+/* Delete: red, outlined in the bar, filled in its confirmation, plain text in the edit form. */
+.secondary.danger-outline { border-color: #b91c1c; color: #b91c1c; }
+.link-button.delete-log { align-self: flex-start; color: #b91c1c; }
+.link-button.delete-log:disabled { cursor: default; opacity: 0.55; }
+/* A photo marked to be removed in the edit form: dimmed, with Undo over it. */
+.pick-thumb.marked { display: block; object-fit: cover; cursor: default; opacity: 0.45; }
+.pick-photo .remove-photo { position: absolute; z-index: 1; top: 2px; right: 2px; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: rgba(0, 0, 0, 0.65); color: #fff; font-size: 16px; line-height: 1; cursor: pointer; }
+.pick-photo .remove-photo:disabled { opacity: 0.4; cursor: default; }
+.pick-photo .undo-remove { position: absolute; z-index: 1; top: 50%; left: 50%; transform: translate(-50%, -50%); min-height: 28px; padding: 0 10px; border: 0; border-radius: 14px; background: #fff; color: var(--ink); font-size: 13px; font-weight: 600; cursor: pointer; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3); }
+.pick-photo-box { position: relative; width: 100%; }
+@media (min-width: 900px) {
+  /* At the foot of the list's column, in view whatever the list's scroll. */
+  .merge-bar { pointer-events: auto; position: sticky; z-index: 3; left: auto; right: auto; bottom: 0; margin-top: auto; border-radius: 12px; box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.15); border: 1px solid #e4e4e0; }
+}
+
+/* The edit form's place field and "To do" box (spec/features/timeline.md, "Editing a log"). */
+.place-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; align-self: stretch; }
+.place-line .place-text { flex: 1 1 auto; padding: 0; }
+.place-action { min-height: 36px; padding: 0 14px; font-size: 13px; }
+.place-rename { display: flex; flex-direction: column; gap: 6px; align-self: stretch; }
+.place-name-row { display: flex; gap: 8px; align-self: stretch; }
+.place-name-row input { flex: 1 1 auto; min-width: 0; }
+.place-name-row .primary { flex: none; min-height: 40px; padding: 0 18px; }
+.todo-box .place-name-row { width: 100%; }
+.todo-box-hint { margin: 0; font-size: 12px; }
+.todo-box-small .secondary, .rename-helper-buttons .secondary { display: inline-flex; align-items: center; min-height: 32px; padding: 4px 12px; font-size: 12px; text-decoration: none; color: inherit; }
+/* The help under Rename's input, its buttons as small as the "To do" box's. */
+.rename-helpers { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.rename-helpers .todo-actions { flex: 0 0 auto; }
+/* An empty status line stays in the page, to be announced when it fills, but takes no gap. */
+.rename-helpers [role="status"]:empty { margin-top: -8px; }
+.rename-looking { display: flex; align-items: center; gap: 8px; }
+.rename-helpers .error-details { align-self: stretch; margin: 0; }
+.todo-box .link-button.todo-box-all { font-size: 12px; font-weight: 400; color: inherit; }
+.todo-box .link-button:disabled { opacity: 0.55; cursor: default; }
+/* Under the box, as quiet as its "See all to do": moving the log is not the to-do item. */
+.link-button.place-move-quiet { align-self: flex-start; margin-top: 6px; font-size: 13px; font-weight: 400; color: var(--muted); }
+
+/* A menu's segmented control, "Card size  S · M · L": its label, then its buttons side by side. */
+.trip-menu-items:has(.menu-choices) { width: 232px; }
+.menu-choices { display: flex; align-items: center; padding-left: 12px; font-size: 14px; font-weight: 500; }
+/* A long label wraps rather than push the buttons off a phone's screen. */
+.add-menu .menu-choices span { flex: 1; font-size: 14px; color: var(--ink); white-space: normal; }
+.add-menu .menu-choices + .menu-choices { margin-top: 6px; }
+.add-menu .menu-choices button { flex: none; width: 44px; padding: 0; border: 1px solid var(--line); border-radius: 0; text-align: center; }
+.add-menu .menu-choices button + button { border-left: 0; }
+.add-menu .menu-choices button:first-of-type { border-radius: 8px 0 0 8px; }
+.add-menu .menu-choices button:last-of-type { border-radius: 0 8px 8px 0; }
+.add-menu .menu-choices button[aria-pressed="true"] { border-color: var(--current); background: var(--current); color: #fff; font-weight: 600; }
+
+/* The phone's card sizes (spec/features/timeline.md, "Layout", "On a phone", "Card size"). Only the
+   row has them: a desktop's list is left as it is. */
+@media (max-width: 899px) {
+  .trip { --card-w: 220px; --card-h: 210px; }
+  .trip.cards-medium { --card-w: 147px; --card-h: 140px; }
+  .trip.cards-small { --card-w: 110px; --card-h: 105px; }
+  .card { flex-basis: var(--card-w); height: var(--card-h); }
+
+  /* The current card is lifted (spec/features/timeline.md, "Layout", "On a phone"). The row clips
+     what leaves it, so it has room below the cards for the larger card and its shadow, taken from
+     its distance to the screen's bottom so the cards stay where they were; above them the day's
+     heading is room enough. */
+  .trip { --lift-room: 10px; }
+  .strip { bottom: calc(16px - var(--lift-room)); padding-bottom: var(--lift-room); }
+  @media (prefers-reduced-motion: no-preference) {
+    .card, .group-card { transition: transform 0.15s, box-shadow 0.15s; }
+    /* Above its neighbours, which would otherwise cover its shadow. */
+    .strip .lifted { z-index: 1; transform: scale(1.025); box-shadow: 0 2px 5px rgba(0, 0, 0, 0.35); }
+  }
+  /* A smaller card at an end of the row would stop well short of its middle, with its neighbour
+     nearer to it, and could never be the current one by scrolling; so the ends are padded until the
+     first and last cards reach the middle (spec/features/timeline.md, "Following the map" and
+     "Card size"). The 11px is a day's line and space before its cards. Large is as it was. */
+  .trip:is(.cards-medium, .cards-small) { --row-pad: calc(50vw - var(--card-w) / 2 - 11px); }
+  .trip:is(.cards-medium, .cards-small) .strip { padding: 0 var(--row-pad) var(--lift-room); }
+  /* A sticky heading rests inside the row's padding, so it is told to go back out to where it
+     rests in a row of Large cards: the row's left edge. */
+  .trip:is(.cards-medium, .cards-small) .strip .day-head { left: calc(16px - var(--row-pad)); }
+  /* A group's card measures as a log's, border included. The space under it is the line under an
+     open group's stops, so the row, held at the bottom, does not lift its headings when one opens. */
+  .group-card { box-sizing: border-box; flex-basis: var(--card-w); height: var(--card-h); margin-bottom: 6px; }
+  /* What the map keeps clear of follows the cards' top. */
+  .trip.cards-medium .map:not(.compact) { --fit-bottom: 260px; }
+  .trip.cards-small .map:not(.compact) { --fit-bottom: 225px; }
+  /* While logs are chosen their bar floats over the map just above the cards: at every size places
+     stay clear of it, however many lines it has (330px at Medium for a bar of one line of buttons). */
+  .trip:has(> .merge-bar) .map:not(.compact) { --fit-bottom: calc(var(--strip-height, 171px) + var(--bar-height, 40px) + 119px); }
+
+  /* A smaller card keeps all it shows, in smaller text. */
+  .trip:is(.cards-medium, .cards-small) .card-text { gap: 2px; padding: 5px 7px; }
+  .trip:is(.cards-medium, .cards-small) .card .card-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; font-size: 13px; }
+  .trip.cards-small .card .card-title { -webkit-line-clamp: 1; line-clamp: 1; font-size: 12px; }
+  .trip:is(.cards-medium, .cards-small) .card-meta { gap: 2px 6px; font-size: 11px; line-height: 1.25; }
+  .trip:is(.cards-medium, .cards-small) :is(.card, .group-card) :is(.no-point, .shift) { font-size: 11px; }
+  .trip:is(.cards-medium, .cards-small) .card .marks { flex-wrap: wrap; top: 4px; left: 4px; right: 4px; gap: 2px; }
+  /* At Small a long mark may take two lines rather than leave the card. */
+  .trip.cards-small .card .mark { padding: 1px 5px; font-size: 10px; white-space: normal; }
+  .trip:is(.cards-medium, .cards-small) .card.choosing .merge-check { top: 4px; left: 4px; }
+  .trip:is(.cards-medium, .cards-small) .card.choosing .marks { left: 32px; }
+
+  /* A group's name is on its own line above its "⋯" and chevron, its time under the name, since
+     beside them a narrow card would leave the words no room. */
+  .trip:is(.cards-medium, .cards-small) .group-text { flex-wrap: wrap; justify-content: space-between; gap: 0 4px; padding: 3px 4px 2px; }
+  .trip:is(.cards-medium, .cards-small) .group-words { flex-basis: 100%; gap: 0; padding: 0 3px; line-height: 1.2; }
+  .trip:is(.cards-medium, .cards-small) .group-words .card-title { align-self: stretch; min-width: 0; font-size: 13px; }
+  .trip.cards-small .group-words .card-title { font-size: 12px; }
+  .trip:is(.cards-medium, .cards-small) .group-words .card-title > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* At Medium a name has two lines, as a log's title does. */
+  .trip.cards-medium .group-words .card-title > span:first-child { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
+  .trip:is(.cards-medium, .cards-small) .group-words .card-title > .group-dot { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+  .trip:is(.cards-medium, .cards-small) .group-words .card-meta { font-size: 10px; }
+  .trip:is(.cards-medium, .cards-small) :is(.group-chevron, .group-menu .trip-menu-button) { width: 44px; height: 44px; border-radius: 22px; }
+  .trip:is(.cards-medium, .cards-small) .group-chevron { margin-left: auto; }
+  /* A narrow card would clip the group's menu, so it floats just above the row instead, over the
+     notes that float there too. */
+  .trip:is(.cards-medium, .cards-small) .group-card .add-menu.group-menu-items { position: fixed; z-index: 7; left: 50%; right: auto; bottom: calc(var(--strip-height, 240px) + 28px); transform: translateX(-50%); }
+  /* A transformed card would hold that menu to itself and clip it, so it is not lifted meanwhile. */
+  .trip:is(.cards-medium, .cards-small) .strip .group-card.lifted:has(.group-menu-items) { z-index: auto; transform: none; box-shadow: none; transition: none; }
+}
+
+/* Drawing around places (spec/features/timeline.md, "Drawing around places"). */
+.merge-line { display: flex; align-items: center; gap: 8px; }
+.merge-line p { flex: 1; min-width: 0; font-weight: 600; }
+.merge-line button { flex: none; pointer-events: auto; min-height: 32px; }
+/* A desktop's card keeps the tag beside its checkbox; a phone's places each over the photo. */
+.card-tick { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.card.choosing .card-tick { display: contents; }
+.between-tag { padding: 2px 8px; border-radius: 10px; background: #ccfbf1; color: #115e59; font-size: 11px; font-weight: 600; white-space: nowrap; }
+.card.choosing .between-tag { position: absolute; z-index: 1; top: 10px; left: 40px; }
+.card.choosing:has(.between-tag) .marks { top: 40px; left: 8px; }
+.lasso-button { position: absolute; z-index: 3; right: 12px; bottom: calc(var(--strip-height, 240px) + var(--bar-height, 100px) + 36px); display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 24px; background: var(--surface); color: var(--ink); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25); cursor: pointer; }
+.lasso-button svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.lasso-button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+.lasso-surface { position: absolute; inset: 0; touch-action: none; user-select: none; -webkit-touch-callout: none; cursor: crosshair; }
+.lasso-surface svg, .lasso-kept svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.lasso-kept { position: absolute; inset: 0; pointer-events: none; }
+.lasso-line, .lasso-loop { stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; fill-opacity: 0.14; fill-rule: evenodd; }
+.marker.lasso-caught .pin { outline: 3px solid var(--current); outline-offset: 3px; }
+/* After a loop the first ticked card stands first in the row, a little in from its edge. */
+.strip.loop-pinned .card { scroll-margin-left: 16px; }
+.lasso-float { display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 16px; border-radius: 16px; background: rgba(255, 255, 255, 0.96); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2); }
+@media (max-width: 899px) {
+  .trip-bar, .strip { transition: opacity 0.2s, visibility 0.2s, transform 0.2s; }
+  .trip.drawing .trip-bar, .trip.drawing .strip { opacity: 0; visibility: hidden; }
+  .trip.drawing .strip { transform: translateY(24px); }
+  .trip.drawing .merge-bar { bottom: 16px; flex-wrap: nowrap; align-items: center; justify-content: space-between; }
+  .trip.drawing .merge-bar > .merge-reason { flex: 1 1 auto; }
+  .trip.drawing .lasso-button { bottom: calc(var(--bar-height, 60px) + 24px); }
+  /* The attribution comes down with the cards gone, to sit just above the bar. */
+  .trip.drawing .map:not(.compact) .maplibregl-ctrl-bottom-right { bottom: calc(var(--bar-height, 60px) + 16px); }
+}
+@media (min-width: 900px) {
+  .lasso-float { grid-area: map; z-index: 3; justify-self: center; align-self: start; margin-top: 16px; }
+  .lasso-button { bottom: 40px; }
+  /* A press on a button that waits, such as "Add" while choosing, is still a press outside the map,
+     which stops drawing. A disabled button gives no click, so it lets the press through to the bar
+     it is in. */
+  .trip.drawing .trip-bar button:disabled, .trip.drawing .merge-bar button:disabled { pointer-events: none; }
+  /* Under the day's heading, which stays in view, and under a group's line where there is one. */
+  .strip.loop-pinned .log-card { scroll-margin-top: 48px; }
+  .strip.loop-pinned .group-stops .log-card { scroll-margin-top: 80px; }
+}
+
+/* Sharing a trip as an image (spec/features/sharing.md). */
+.share-button { display: grid; place-items: center; flex: none; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 18px; background: transparent; cursor: pointer; }
+.share-button:hover { background: #f4f4f1; }
+.share-button svg { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* The list or the options scroll between the title and the buttons, which stay in place. */
+.summary.share-dialog { gap: 12px; height: 90%; overflow: hidden; }
+.share-dialog > h2, .share-dialog .summary-actions, .share-tools, .share-dialog > .share-note { flex: none; }
+.share-scroll { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+.share-tools { display: flex; align-items: center; gap: 16px; font-size: 14px; }
+.share-tools span { margin-right: auto; font-weight: 600; }
+.share-note { margin: 0; font-size: 13px; color: var(--muted); }
+.share-day { display: flex; flex-direction: column; gap: 8px; }
+.share-day h3 { margin: 4px 0 0; font-size: 14px; color: var(--muted); }
+.share-log { display: flex; flex-direction: column; gap: 8px; flex: none; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; }
+.share-log-row { display: flex; align-items: center; gap: 10px; min-height: 28px; cursor: pointer; }
+.share-log-title { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 600; font-size: 15px; }
+.share-log-time { font-size: 13px; color: var(--muted); }
+.share-dialog input[type="checkbox"], .share-dialog input[type="radio"] { width: 18px; height: 18px; margin: 0; accent-color: var(--current); }
+.share-photos { display: flex; flex-wrap: wrap; gap: 8px; }
+.share-photo { position: relative; width: 72px; height: 72px; overflow: hidden; border-radius: 8px; cursor: pointer; }
+.share-photo img { width: 100%; height: 100%; object-fit: cover; }
+.share-photo.loading { background: #e8e8e4; }
+.share-photo input { position: absolute; z-index: 1; top: 4px; left: 4px; }
+.share-photo.missing { display: grid; place-items: center; box-sizing: border-box; padding: 16px 2px 2px; background: #eeeeea; color: var(--muted); font-size: 10px; text-align: center; cursor: default; }
+.share-group { display: flex; flex-direction: column; gap: 8px; flex: none; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; }
+.share-group-row { display: flex; align-items: center; gap: 10px; }
+.share-group-row .share-log-row { flex: 1; min-width: 0; }
+.share-mosaic { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; gap: 2px; flex: none; width: 48px; height: 48px; overflow: hidden; border-radius: 8px; }
+.share-mosaic > * { width: 100%; height: 100%; min-height: 0; object-fit: cover; background: #e8e8e4; }
+.share-mosaic > :only-child { grid-column: span 2; grid-row: span 2; }
+.share-mosaic > :first-child:nth-last-child(2), .share-mosaic > :last-child:nth-child(2) { grid-row: span 2; }
+.share-mosaic > :first-child:nth-last-child(3) { grid-row: span 2; }
+.share-chevron { display: grid; place-items: center; flex: none; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 18px; background: transparent; cursor: pointer; }
+.share-chevron svg { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.share-chevron.open svg { transform: rotate(180deg); }
+.share-photo-row .share-photos { width: 100%; max-height: 168px; overflow-y: auto; }
+button.share-photo { box-sizing: border-box; padding: 0; border: 3px solid transparent; background: #e8e8e4; }
+button.share-photo[aria-pressed="true"] { border-color: var(--current); }
+.share-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
+.share-preview { flex: none; align-self: center; max-width: 100%; max-height: 36vh; border: 1px solid var(--line); border-radius: 8px; }
+.share-choices { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 16px; flex: none; margin: 0; padding: 0; border: 0; }
+.share-choices legend { margin-bottom: 4px; padding: 0; font-size: 13px; font-weight: 600; color: var(--muted); }
+.share-choice { display: flex; flex-direction: column; gap: 2px; }
+.share-choice label, .share-toggle { display: flex; align-items: center; gap: 6px; min-height: 32px; cursor: pointer; }
+.share-choice label:has(:disabled) { color: var(--muted); cursor: default; }
+.share-unfit { max-width: 140px; font-size: 12px; color: var(--muted); }
+.share-toggles { display: flex; flex-wrap: wrap; gap: 4px 16px; flex: none; }
+.share-caption { display: flex; flex-direction: column; gap: 4px; flex: none; font-size: 13px; font-weight: 600; color: var(--muted); }
+.share-caption input { min-height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; font: inherit; color: var(--ink); }
+.share-layout .summary-actions { flex-wrap: wrap; }
+.share-layout .summary-actions button { padding: 0 16px; }
+
+@media (max-width: 899px) {
+  .trip-bar .share-button { width: 44px; height: 44px; border-radius: 22px; background: var(--surface); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18); }
+}
+@media (min-width: 900px) {
+  /* At the screen's top right, over the map, where the header of the list beside it does not reach. */
+  .trip-bar .share-button { position: absolute; top: 16px; right: 16px; width: 44px; height: 44px; border-radius: 22px; background: var(--surface); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18); }
+  .trip:has(.share-button) .trip-tools { right: 68px; }
+  .summary.share-dialog { width: 560px; height: 90vh; }
+  .summary.share-dialog.share-layout { width: 880px; }
+  .share-layout .share-body { flex-direction: row; }
+  .share-layout .share-preview { max-width: 440px; max-height: 100%; }
+  .share-layout .share-scroll { padding-right: 4px; }
+}
+
+/* Prototype-only styles: what the app does not have yet. Everything else is app.css. */
+.plainmap { position:absolute; inset:0; background: var(--map); }
+.plainmap svg { position:absolute; inset:0; width:100%; height:100%; }
+.cityarea { position:absolute; width:96px; height:96px; transform:translate(-50%,-50%); box-sizing:border-box; border-radius:50%; border:2px dashed; background:rgba(255,255,255,.35); }
+.cityarea span { position:absolute; left:50%; top:calc(100% + 4px); transform:translateX(-50%); }
+.menu-count { margin-left:6px; min-width:18px; height:18px; padding:0 5px; display:inline-block; border-radius:9px; background:var(--current); color:#fff; font-size:11px; font-weight:600; line-height:18px; text-align:center; box-sizing:border-box; }
+.add-menu .menu-head { padding:6px 12px 8px; border-bottom:1px solid var(--line); margin-bottom:4px; font-size:13px; font-weight:600; color:#0f766e; }
+.add-menu hr { width:100%; border:0; border-top:1px solid var(--line); margin:4px 0; }
+.add-menu.trip-menu-items { width:232px; }
+.pub-badge { display:inline-flex; align-items:center; gap:4px; margin-top:2px; padding:1px 8px; border:0; border-radius:9px; background:#ccfbf1; color:#115e59; font-family:inherit; font-size:11px; font-weight:600; line-height:16px; cursor:pointer; }
+.trip-title .pub-badge span { color:#115e59; font-size:11px; }
+.choice-big { flex-direction:row; align-items:center; gap:14px; padding:14px; }
+.choice-big svg { flex:none; width:24px; height:24px; fill:none; stroke:var(--current); stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+.choice-big > span { display:flex; flex-direction:column; gap:2px; }
+.summary.pub { gap:12px; }
+.summary.pub.tall { height:90%; overflow:hidden; }
+.summary.pub > * { flex-shrink:0; }
+.summary.pub.tall > .share-scroll, .summary.pub.tall > .setup-body { flex:1 1 0; min-height:0; }
+.setup-body { overflow-y:auto; display:flex; flex-direction:column; gap:16px; }
+.setup-body > * { flex-shrink:0; }
+.guide { border:1px solid #99f6e4; background:#f0fdfa; border-radius:12px; padding:12px 14px; color:#134e4a; font-size:13px; line-height:1.5; }
+.guide summary { font-weight:600; font-size:14px; cursor:pointer; }
+.guide ol { margin:8px 0 0; padding-left:20px; display:flex; flex-direction:column; gap:10px; }
+.guide a { color:#115e59; font-weight:600; }
+.codebox { position:relative; margin:6px 0 0; border:1px solid var(--line); border-radius:10px; background:#fff; }
+.codebox pre { margin:0; padding:10px; font:11.5px/1.45 ui-monospace,monospace; color:var(--ink); overflow-x:auto; }
+.codebox button { position:absolute; top:6px; right:6px; }
+.mini { min-height:32px; padding:0 12px; border:1px solid var(--line); border-radius:16px; background:var(--surface); font-size:12px; font-weight:600; cursor:pointer; }
+.sform { display:flex; flex-direction:column; gap:6px; }
+.sform label { margin-top:6px; font-size:14px; font-weight:600; }
+.sform input { min-height:44px; padding:0 12px; border:1px solid var(--line); border-radius:10px; font:inherit; background:var(--surface); box-sizing:border-box; width:100%; min-width:0; }
+.keys-note { margin:4px 0 0; font-size:12px; color:var(--muted); }
+.test-row { display:flex; flex-direction:column; align-items:flex-start; gap:10px; margin-top:8px; }
+.result { align-self:stretch; padding:10px 12px; border-radius:10px; font-size:13px; line-height:1.45; }
+.result.ok { border:1px solid #99f6e4; background:#f0fdfa; color:#115e59; }
+.result.bad { border:1px solid #fca5a5; background:#fef2f2; color:#7f1d1d; }
+.result strong { display:block; font-size:14px; }
+.place-select { min-height:30px; padding:0 6px; border:1px solid var(--line); border-radius:8px; background:var(--surface); font:inherit; font-size:13px; }
+.place-row { display:flex; align-items:center; gap:8px; justify-content:space-between; font-size:13px; color:var(--muted); }
+.share-log.off, .share-log.off .share-log-title { color:var(--muted); }
+.share-photo.off img { opacity:.35; }
+.plist { display:flex; flex-direction:column; gap:8px; padding:10px 12px; border:1px solid var(--line); border-radius:12px; flex:none; }
+.plist strong { font-size:15px; }
+.plist .segmented { align-self:stretch; }
+.plist .segment { flex:1; text-align:center; padding:8px 4px; }
+.include { display:flex; align-items:center; gap:10px; min-height:32px; font-size:14px; font-weight:600; }
+.summary .include input { width:18px; height:18px; margin:0; accent-color:var(--current); }
+.big-say { margin:0; font-size:16px; line-height:1.5; }
+.facts { margin:0; padding:12px; border-radius:12px; background:#f4f4f1; font-size:13px; line-height:1.6; color:#35352f; list-style:none; }
+.strip-photos { display:grid; grid-template-columns:repeat(6,1fr); gap:4px; }
+.strip-photos img { width:100%; aspect-ratio:1; object-fit:cover; border-radius:6px; }
+.linkbox { display:block; width:100%; box-sizing:border-box; padding:10px 12px; border:1px solid var(--line); border-radius:10px; background:#f4f4f1; font:12px/1.5 ui-monospace,monospace; overflow-wrap:anywhere; user-select:all; }
+.row2 { display:flex; gap:10px; }
+.row2 > * { flex:1; }
+.qr { align-self:center; width:168px; height:168px; }
+.upd-item { display:flex; align-items:center; gap:10px; padding:10px 12px; border:1px solid var(--line); border-radius:12px; font-size:13px; color:var(--muted); }
+.upd-item b { display:block; font-size:14px; color:var(--ink); }
+.upd-item .share-photo { flex:none; width:56px; height:56px; }
+.upd-item.removal { border-color:#fca5a5; background:#fef2f2; }
+.upd-item.removal img { filter:grayscale(1); opacity:.6; }
+.kv { display:grid; grid-template-columns:auto 1fr; gap:6px 12px; margin:0; font-size:13px; }
+.kv dt { color:var(--muted); } .kv dd { margin:0; overflow-wrap:anywhere; }
+.made { font-size:11px; color:var(--muted); text-align:center; }
+.made b { color:var(--current); }
+.demo-photo { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+.thumb img { border-radius:5px; }
+.cover img { width:100%; height:100%; object-fit:cover; display:block; cursor:zoom-in; }
+.log-note.nomargin { margin:0; }
+@media (max-width:899px) {
+  .trip.reader .strip { bottom:34px; }
+  .trip.reader > .made { position:absolute; left:0; right:0; bottom:0; z-index:2; height:24px; line-height:24px; background:rgba(255,255,255,.9); }
+  .trip.reader .sheet { padding-bottom:24px; }
+  .trip.reader > .made { z-index:4; }
+}
+@media (min-width:900px) {
+  .trip.reader { grid-template-rows:auto minmax(0,1fr) auto; grid-template-areas:"bar map" "strip map" "foot map"; }
+  .trip.reader > .made { grid-area:foot; padding:8px; background:var(--surface); border-top:1px solid #e4e4e0; border-right:1px solid #e4e4e0; }
+  .summary.pub { width:520px; }
+  .summary.pub.tall { width:560px; height:90vh; }
+  .summary.pub.setup { width:920px; height:90vh; }
+  .setup .setup-body { flex-direction:row; overflow:hidden; gap:24px; }
+  .setup .setup-body > * { flex:1 1 0; min-height:0; overflow-y:auto; }
+  .setup .guide { align-self:flex-start; max-height:100%; box-sizing:border-box; }
+  .setup .sform { padding-right:4px; }
+  .strip-photos { grid-template-columns:repeat(8,1fr); }
+}
+
+.found-note { width:max-content; }
+.add-menu .menu-count { color:#fff; }
+.day-head + .cards .log-card { scroll-margin-top:48px; }
+@media (max-width:899px) { .sheet ~ .found-note { bottom:24px; } }
+
+</style></head><body><div id="root"></div>
+<script type="text/plain" id="shellcss">
+body.shell { background:#2b2d2c; font-family:system-ui,sans-serif; } body.shell #root { height:auto; min-height:100%; }
+#bar { padding:10px 12px; background:#1c1c1a; color:#eee; display:flex; flex-direction:column; gap:8px; }
+#bar button { font:600 12px system-ui,sans-serif; color:#eee; background:#3a3c3b; border:0; border-radius:8px; padding:7px 10px; cursor:pointer; }
+#bar button.on { background:#0d9488; color:#fff; }
+#tabs { display:flex; flex-wrap:wrap; gap:4px; } #cap { font-size:13px; line-height:1.4; } #ctl { display:flex; flex-wrap:wrap; gap:6px 16px; }
+.grp { display:flex; flex-wrap:wrap; align-items:center; gap:4px; } .grp i { font-size:11px; color:#aaa; margin-right:2px; }
+#stage { display:flex; justify-content:center; align-items:flex-start; gap:16px; padding:12px; }
+.dev { overflow:hidden; border-radius:14px; box-shadow:0 8px 30px rgba(0,0,0,.4); background:#fff; flex:none; }
+.dev iframe { border:0; display:block; transform-origin:0 0; }
+</script>
+<script type="text/plain" id="appjs">'use strict';
+const Q = new URLSearchParams(location.search);
+const esc = (s) => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+const $ = (s, r=document) => r.querySelector(s);
+const phone = () => innerWidth < 900;
+
+/* ---------- demo trip (tests/demo-trip.ts) ---------- */
+const COLORS = ['#2563eb','#ea580c','#0d9488','#7c3aed','#db2777'];
+const DAYS = { 1:'Tue 20 Oct', 2:'Wed 21 Oct', 3:'Thu 22 Oct', 5:'Sat 24 Oct' };
+const LOGS = [
+  ['nara',1,'09:40','Nara Park','Nara',2,'park',.10,.52,'Deer everywhere. Bought shika senbei.'],
+  ['nandaimon',1,'11:00','Tōdai-ji Nandaimon','Nara',2,'temple',.08,.42,'Two guardians, taller than the trees.'],
+  ['daibutsuden',1,'11:25','Tōdai-ji Great Buddha Hall','Nara',3,'temple',.17,.40,''],
+  ['kasuga',1,'13:21','Kasuga-taisha','Nara',3,'lantern',.22,.52,'Stone lanterns all along the path.'],
+  ['back',1,'15:50','34.684, 135.830','Nara',2,'park',.05,.62,''],
+  ['uji',2,'11:24','Uji','Uji',1,'river',.18,.28,'Old wooden house above the river.'],
+  ['taiyaki',2,'14:10','Taiyaki stall','Uji',0,null,null,null,''],
+  ['tsukiji',3,'08:30','Tsukiji Outer Market','Tokyo',2,'market',.46,.14,'Tamagoyaki for breakfast.'],
+  ['haneda',3,'10:00','Haneda Airport','Tokyo',0,null,.46,.27,''],
+  ['arrive',3,'23:00','Honolulu Airport','Honolulu',4,'plane',.82,.74,'Landed the evening before we left Tokyo.'],
+  ['waikiki',3,'10:00','Waikiki Beach','Honolulu',2,'beach',.93,.86,'Jet lag, but worth it.'],
+  ['waimea',5,'17:40','Waimea Bay','Haleiwa',3,'sunset',.78,.55,''],
+].map(([id,day,time,name,city,n,kind,x,y,note]) => ({id,day,time,name,city,n,kind,x,y,note}));
+const L = Object.fromEntries(LOGS.map(l=>[l.id,l]));
+
+/* Drawn stand-ins for photos: no real photos live in the repository. */
+function art(kind, i) {
+  const pal = { park:['#cfe0d6','#93ab82','#6f8c63','#8a6a4f'], temple:['#d9dfe6','#a5b3a0','#7c5a48','#43403d'], lantern:['#c8d2c4','#7f9275','#b9b3a6','#57604e'],
+    river:['#d5e2e8','#8fa68a','#7fa3b5','#6b5443'], market:['#e6d9c8','#c58f6a','#8a6b58','#e9c46a'], plane:['#f0d3b8','#9aa7bd','#5b6478','#eef1f4'],
+    beach:['#c4e0ee','#5fa8bd','#e7d2a8','#d9785b'], sunset:['#f4c095','#e07a5f','#3d5a80','#293241'] }[kind];
+  const [sky,mid,fg,acc] = pal, dx = (i*67)%140;
+  let m = `<rect width="400" height="300" fill="${sky}"/>`;
+  const hill = `<path d="M0 ${170+i*6}Q${90+dx} ${90+i*10} ${220+dx/2} 170T400 ${150+i*8}V300H0Z" fill="${mid}"/>`;
+  if (kind==='park') m += hill+`<path d="M0 220Q200 ${190+i*8} 400 225V300H0Z" fill="${fg}"/><g fill="${acc}" transform="translate(${90+dx},185)"><ellipse cx="40" cy="30" rx="38" ry="20"/><rect x="12" y="40" width="7" height="38"/><rect x="60" y="40" width="7" height="38"/><path d="M68 26L84 -8l14 8-16 34z"/><path d="M86 -8l-8-20M92 -6l10-18" stroke="${acc}" stroke-width="4"/></g>`;
+  if (kind==='temple') m += hill+`<g transform="translate(${40+dx/2},70)"><path d="M0 70Q140 40 140 0Q140 40 280 70L250 80H30Z" fill="${acc}"/><rect x="45" y="80" width="190" height="110" fill="${fg}"/><path d="M70 190v-80h34v80M123 190v-80h34v80M176 190v-80h34v80" fill="${sky}" opacity=".55"/></g><rect y="258" width="400" height="42" fill="#b9b3a6"/>`;
+  if (kind==='lantern') { m += hill; for (let k=0;k<4;k++){ const x=30+k*95+(i*23)%40, s=1-k*.08+i*.05; m+=`<g transform="translate(${x},${110+k*8}) scale(${s})" fill="${fg}"><path d="M0 20L30 0l30 20z"/><rect x="10" y="22" width="40" height="36"/><rect x="20" y="30" width="20" height="20" fill="#f3d58d"/><rect x="4" y="58" width="52" height="10"/><rect x="22" y="68" width="16" height="90"/></g>`; } m+=`<rect y="270" width="400" height="30" fill="${acc}"/>`; }
+  if (kind==='river') m += hill+`<path d="M0 225H400V300H0Z" fill="${fg}"/><g transform="translate(${70+dx},130)"><path d="M0 40L70 0l70 40z" fill="#4b4a47"/><rect x="14" y="40" width="112" height="60" fill="${acc}"/><path d="M32 56h22v26H32zM86 56h22v26H86z" fill="#f1e3c0"/></g>`;
+  if (kind==='market') { m += `<rect y="60" width="400" height="240" fill="${fg}"/>`; for(let k=0;k<8;k++) m+=`<path d="M${k*50} 60h50v34q-25 18-50 0z" fill="${k%2?'#f1e9dc':mid}"/>`; for(let k=0;k<14;k++) m+=`<rect x="${(k*61+dx)%370}" y="${180+(k%3)*30}" width="44" height="24" rx="6" fill="${k%3?acc:'#e9ecd9'}"/>`; }
+  if (kind==='plane') m += `<path d="M0 235H400V300H0Z" fill="${fg}"/><g fill="${acc}" transform="translate(${50+dx},${80+i*18})"><path d="M0 40q8-14 40-14h60L70-20h26l62 46h34q24 4 24 16t-30 12H130L90 100H66l24-46H34z"/></g><circle cx="${330-dx}" cy="205" r="26" fill="#f7e2a8"/>`;
+  if (kind==='beach') m += `<path d="M0 ${150+i*10}H400V300H0Z" fill="${mid}"/><path d="M0 ${230-i*8}Q140 ${190+i*6} 400 250V300H0Z" fill="${fg}"/><g transform="translate(${60+dx},150)"><path d="M0 40Q45-20 90 40Z" fill="${acc}"/><rect x="43" y="36" width="4" height="70" fill="#6b5443"/></g>`;
+  if (kind==='sunset') m += `<circle cx="${130+dx}" cy="${150+i*8}" r="46" fill="#fbe3a2"/><path d="M0 175H400V300H0Z" fill="${fg}"/><path d="M0 175Q60 ${110+i*8} 130 175Z" fill="${acc}"/><path d="M0 268Q200 235 400 262V300H0Z" fill="${acc}"/>`;
+  return 'data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice">${m}</svg>`);
+}
+const PH = {};
+for (const l of LOGS) for (let i=0;i<l.n;i++) PH[`${l.id}-${i}`] = { id:`${l.id}-${i}`, log:l.id, i, url: art(l.kind,i) };
+for (const i of [1,2]) PH[`uji-${i}`] = { id:`uji-${i}`, log:'uji', i, url: art('river',i+1), added:true };
+const REMOVED = 'kasuga-2';
+
+/* ---------- state ---------- */
+const ALL_PHOTOS = Object.values(PH).filter(p=>!p.added).map(p=>p.id);
+const EXAMPLE = { endpoint:'https://8f2c41d7a9e0.r2.cloudflarestorage.com', bucket:'travelkept', public:'https://pub-3f9a1c7e.r2.dev', key:'4b1d9e02c7aa4f6e', secret:'x9Qm-example-secret-7rT2' };
+const fresh = () => ({ frame:0, screen:'trip', dialog:null, menu:false, account:false, sheet:null, edit:null, viewer:null, current:'nara',
+  published:false, changes:false, edited:false, added:new Set(), removed:new Set(), marked:new Set(),
+  storage:null, form:{endpoint:'',bucket:'',public:'',key:'',secret:''}, test:null, testing:false,
+  photos:new Set(ALL_PHOTOS), logs:new Set(LOGS.map(l=>l.id)), places:{}, notes:true, updOff:new Set(),
+  up:{done:0,total:24,update:false}, note:null, copied:false, card:'medium' });
+let S = fresh();
+const V = { pick:'A', badge:'A', city:'A', where:'A' };
+let OUTCOME = 'pass';
+for (const k of Object.keys(V)) if (Q.get(k)) V[k]=Q.get(k);
+if (Q.get('outcome')) OUTCOME = Q.get('outcome');
+
+const inTrip = (p) => (!p.added || S.added.has(p.id)) && !S.removed.has(p.id);
+const photosOf = (id) => Object.values(PH).filter(p=>p.log===id && inTrip(p));
+const mode = (id) => S.places[id] || 'exact';
+const chosenPhotos = () => Object.values(PH).filter(p=>!p.added && !S.removed.has(p.id) && S.photos.has(p.id) && S.logs.has(p.log));
+const changeCount = () => S.added.size + S.removed.size + (S.edited?1:0);
+const plural = (n,w) => `${n} ${w}${n===1?'':'s'}`;
+const LINK = () => `https://travelkept.github.io/travelkept/#view=${(S.storage||EXAMPLE).public}/t/k7Qm2xV9pLrT4nWcY8sJ6bHd/`;
+
+function withChanges(removal=true) {
+  S.published = true; S.added = new Set(['uji-1','uji-2']); S.edited = true; S.removed = new Set(removal?[REMOVED]:[]);
+}
+function readerChoices() { if (!Object.keys(S.places).length) S.places = { kasuga:'hidden', waimea:'city' }; }
+
+/* Each numbered frame's starting state. */
+function goto(n, sub) {
+  const keep = { card:S.card }; S = fresh(); Object.assign(S, keep); S.frame = n; clearTimeout(timer);
+  const stored = () => { S.storage = {...EXAMPLE}; S.form = {...EXAMPLE}; };
+  if (n===1) S.dialog='choice';
+  if (n===2) { S.dialog='setup'; if (sub==='ok'||sub==='cors'||sub==='key'||sub==='public') { S.form={...EXAMPLE}; S.test = sub==='ok'?'pass':sub; } }
+  if (n===3) { stored(); S.dialog = sub==='places' ? 'places' : 'pick'; }
+  if (n===4) { stored(); S.dialog='confirm'; }
+  if (n===5) { stored(); S.dialog='uploading'; S.up={done:9,total:24,update:false}; if(!Q.get('still')) tick(); }
+  if (n===6) { stored(); S.published=true; S.dialog='published'; }
+  if (n===7) { stored(); S.published=true;
+    if (sub==='delete') { S.sheet = phone()?'kasuga':null; S.edit='kasuga'; S.current='kasuga'; S.marked=new Set([REMOVED]); }
+    else if (sub==='deleted') { S.removed=new Set([REMOVED]); S.note='deleted'; S.current='kasuga'; S.sheet = phone()?'kasuga':null; }
+    else if (sub==='clean') S.menu=true;
+    else if (sub==='badge') {}
+    else { withChanges(); S.menu=true; } }
+  if (n===8) { stored(); withChanges(); S.dialog='update'; }
+  if (n===9) { stored(); S.published=true; S.dialog='unpublish'; }
+  if (n===10) { stored(); S.published=true; S.screen='reader'; readerChoices();
+    if (sub==='open') { S.sheet = phone()?'waimea':null; S.current='waimea'; }
+    if (sub==='hidden') { S.sheet = phone()?'kasuga':null; S.current='kasuga'; } }
+  if (n===11) { stored(); S.published=true; if (V.where==='B') { S.screen='list'; S.account = !sub; } else S.menu = !sub;
+    if (sub==='dialog') S.dialog='storage'; if (sub==='remove') S.dialog='remove'; }
+  render();
+  if ((n===7&&(sub==='delete'||sub==='deleted')) || (n===10&&sub)) $(`.log-card[data-id="${S.current}"]`)?.scrollIntoView({block:'start'});
+}
+let timer;
+function tick() {
+  clearTimeout(timer);
+  timer = setTimeout(()=>{ if (S.dialog!=='uploading') return;
+    S.up.done++; if (S.up.done>=S.up.total) finish(); else { render(); tick(); } }, 180);
+}
+function finish() {
+  if (S.up.update) { S.added=new Set([...S.added].filter(id=>!S.updOff.has(id))); S.changes=false; S.synced=true; }
+  S.published=true; S.dialog='published'; step(6);
+  if (S.up.update) S.updated = { photos:new Set(S.added), removed:new Set(S.removed) }, S.edited=false;
+  render();
+}
+const pending = () => { const u=S.updated; if(!u) return changeCount();
+  return [...S.added].filter(i=>!u.photos.has(i)).length + [...S.removed].filter(i=>!u.removed.has(i)).length + (S.edited?1:0); };
+
+/* ---------- drawing ---------- */
+const ICON = {
+  share:'<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4m0 0L8 8m4-4l4 4M6 11H5v9h14v-9h-1"/></svg>',
+  more:'<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>',
+  back:'<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
+};
+const cityOnly = (l) => S.screen==='reader' && mode(l.id)==='city';
+const isHidden = (l) => S.screen==='reader' && mode(l.id)==='hidden';
+const title = (l) => isHidden(l) ? 'Place not shared' : cityOnly(l) ? l.city : l.name;
+const visibleLogs = () => S.screen==='reader' ? LOGS.filter(l=>S.logs.has(l.id)) : LOGS;
+const shownPhotos = (l) => S.screen==='reader' ? photosOf(l.id).filter(p=>S.photos.has(p.id)) : photosOf(l.id);
+const noteOf = (l) => S.screen==='reader' && !S.notes ? '' : l.note;
+
+function mapHtml() {
+  const W=innerWidth, H=innerHeight;
+  const mw = phone()?W:W-Math.max(360,Math.min(600,W*.4));
+  const box = phone()? {x:34,y:150,w:mw-68,h:H-150-(S.screen==='reader'?280:300)} : {x:60,y:120,w:mw-140,h:H-220};
+  const at = (l) => [box.x+l.x*box.w, box.y+l.y*box.h];
+  const logs = visibleLogs().filter(l=>l.x!==null && !isHidden(l) && !(cityOnly(l)&&V.city==='B'));
+  let lines='';
+  for (let i=1;i<logs.length;i++) { const [a,b]=at(logs[i-1]), [c,d]=at(logs[i]);
+    lines += `<path d="M${a} ${b}L${c} ${d}" stroke="${COLORS[(logs[i].day===5?3:logs[i].day-1)]}" stroke-width="3" stroke-dasharray="2 6" stroke-linecap="round" fill="none"/>`; }
+  const col = (l)=>COLORS[l.day===5?3:l.day-1];
+  const pins = logs.map(l=>{ const [x,y]=at(l);
+    if (cityOnly(l)) return V.city==='A' ? `<div class="cityarea" data-act="card" data-id="${l.id}" style="left:${x}px;top:${y}px;border-color:${col(l)}"><span class="group-tag">${l.city}</span></div>` : '';
+    const p = shownPhotos(l)[0];
+    return `<button type="button" class="pin${p?'':' no-photo'}${S.current===l.id?' current':''}" aria-label="${esc(l.name)}" data-act="card" data-id="${l.id}" style="left:${x}px;top:${y}px;border-color:${col(l)};${p?`background-image:url(&quot;${p.url}&quot;)`:''}${S.current===l.id?`;box-shadow:0 0 0 7px ${col(l)}80,0 2px 6px rgba(0,0,0,.3)`:''}"></button>`; }).join('');
+  return `<div class="map" aria-label="Map"><div class="plainmap" data-act="closeall"><svg>${lines}</svg></div>${pins}</div>`;
+}
+const dayHead = (d) => `<div class="day-head"><span class="day-dot" style="background:${COLORS[d===5?3:d-1]}"></span><h2>Day ${d}</h2><span>${DAYS[d]}</span></div>`;
+const byDay = (logs) => [...new Set(logs.map(l=>l.day))].map(d=>[d, logs.filter(l=>l.day===d)]);
+const meta = (l,n) => `${l.time}${n?`<span>${plural(n,'photo')}</span>`:''}`;
+
+function stripHtml() {
+  return byDay(visibleLogs()).map(([d,logs])=>`<section class="day">${dayHead(d)}<div class="cards">${logs.map(l=>{
+    const ph = shownPhotos(l), reader = S.screen==='reader';
+    if (phone()) return `<button type="button" class="card${ph.length?'':' plain'}" data-act="open" data-id="${l.id}" style="${ph.length?`background-image:url(&quot;${ph[0].url}&quot;)`:'background:#fff'}"><span class="card-text"><span class="card-title">${esc(title(l))}</span><span class="card-meta">${meta(l,ph.length)}</span></span></button>`;
+    const i = 0;
+    return `<article class="log-card${S.current===l.id?' current':''}" data-act="card" data-id="${l.id}" style="${S.current===l.id?`outline-color:${COLORS[d===5?3:d-1]}`:''}"><div class="card-head" style="align-self:stretch"><button type="button" class="card-title">${esc(title(l))}</button>${!reader&&S.edit!==l.id?`<button type="button" class="edit-button" data-act="edit" data-id="${l.id}">Edit</button>`:''}</div>
+      ${S.edit===l.id?editForm(l):`<span class="card-meta">${meta(l,ph.length)}</span>${noteOf(l)?`<p class="log-note">${esc(noteOf(l))}</p>`:''}
+      ${ph.length?`<div class="log-photos"><div class="log-photo"><img class="large-photo" src="${ph[i].url}" alt="" data-act="view" data-id="${ph[i].id}"><span class="count">${l.time} · 1 / ${ph.length}</span></div>${ph.length>1?`<div class="log-thumbs">${ph.map((p,k)=>`<button type="button" class="thumb${k===0?' on':''}" data-act="view" data-id="${p.id}"><img src="${p.url}" alt="Photo ${k+1}"></button>`).join('')}</div>`:''}</div>`:''}`}</article>`;
+  }).join('')}</div></section>`).join('');
+}
+function editForm(l) {
+  return `<div class="edit-form"><div class="field"><span class="field-label">Photos</span><div class="pick-photos">${photosOf(l.id).map(p=>{ const m=S.marked.has(p.id);
+    return `<div class="pick-photo"><div class="pick-photo-box">${m?`<img class="pick-thumb marked" src="${p.url}" alt=""><button type="button" class="undo-remove" data-act="unmark" data-id="${p.id}">Undo</button>`
+      :`<span class="pick-thumb" style="background-image:url(&quot;${p.url}&quot;)"></span><button type="button" class="remove-photo" aria-label="Remove photo ${p.i+1}" data-act="mark" data-id="${p.id}">×</button>`}</div></div>`; }).join('')}</div></div>
+    <div class="summary-actions form-actions"><button type="button" class="close" data-act="cancel-edit">Cancel</button><button type="button" class="close save" data-act="save-edit">Save</button></div></div>`;
+}
+function sheetHtml() {
+  const l = L[S.sheet]; if (!l || !phone()) return '';
+  const ph = shownPhotos(l), reader=S.screen==='reader', d=l.day;
+  return `<section class="sheet"><div class="sheet-handle" data-act="close-sheet"></div><div class="sheet-body">
+    ${S.edit===l.id?`<div class="sheet-head"><div><h2>${esc(title(l))}</h2></div></div>${editForm(l)}`:`
+    ${ph.length?`<div class="cover"><img src="${ph[0].url}" alt="" data-act="view" data-id="${ph[0].id}"><span class="day-tag" style="background:${COLORS[d===5?3:d-1]}">Day ${d}</span><span class="count">${l.time} · 1 / ${ph.length}</span></div>`:''}
+    <div class="sheet-head"><div><h2>${esc(title(l))}</h2><p class="when">Day ${d} · ${DAYS[d]} · ${l.time}</p></div><div class="sheet-actions">${reader?'':`<button type="button" class="close" data-act="edit" data-id="${l.id}">Edit</button>`}<button type="button" class="close" data-act="close-sheet">Close</button></div></div>
+    ${noteOf(l)?`<p class="note">${esc(noteOf(l))}</p>`:''}
+    ${ph.length>1?`<div class="thumbs">${ph.map((p,k)=>`<button type="button" class="thumb${k===0?' on':''}" style="background-image:url(&quot;${p.url}&quot;)" aria-label="Photo ${k+1}" data-act="view" data-id="${p.id}"></button>`).join('')}</div>`:''}`}
+  </div></section>`;
+}
+function cardSizeRow() {
+  return `<div class="menu-choices"><span>Card size</span>${['S','M','L'].map(s=>`<button type="button" aria-pressed="${s[0]===({small:'S',medium:'M',large:'L'})[S.card]}" data-act="size" data-id="${s}">${s}</button>`).join('')}</div>`;
+}
+function menuHtml() {
+  if (S.screen==='reader') return `<div class="add-menu trip-menu-items">${cardSizeRow()}</div>`;
+  const n = pending();
+  return `<div class="add-menu trip-menu-items">${S.published&&V.badge==='B'?'<div class="menu-head">● Published</div>':''}
+   <button type="button" data-act="off">Select logs…</button><button type="button" data-act="off">Camera clocks…</button><button type="button" data-act="off">Import location history…</button>
+   ${phone()?cardSizeRow():''}<div class="menu-choices"><span>Look up names automatically</span></div><div class="menu-choices" style="justify-content:flex-end"><button type="button" aria-pressed="true">On</button><button type="button" aria-pressed="false">Off</button></div>
+   <button type="button" data-act="off">Rename trip</button><button type="button" data-act="off">Export trip</button>
+   ${S.published?`<hr>${V.badge==='B'?'<button type="button" data-act="link">Link and QR code…</button>':''}<button type="button" data-act="update" ${n?'':'disabled style="color:var(--muted)"'}>${n?`Update published copy<span class="menu-count">${n}</span>`:'Published copy is up to date'}</button><button type="button" data-act="unpublish">Unpublish</button><hr>`:''}
+   ${V.where==='A'&&S.storage?'<button type="button" data-act="storage">Publishing storage…</button>':''}
+   <button type="button" data-act="off">Delete trip</button></div>`;
+}
+function tripHtml() {
+  const reader = S.screen==='reader';
+  const badge = S.published&&!reader&&V.badge==='A' ? '<button type="button" class="pub-badge" data-act="link">● Published</button>' : '';
+  const n = visibleLogs().length;
+  const strip = { small:105, medium:140, large:210 }[S.card] + 37;
+  const showMenu = reader ? phone() : true;
+  return `<div class="trip${reader?' reader':''} cards-${S.card}" style="--strip-height:${strip+(reader?18:0)}px">
+    <header class="trip-bar">${reader?'':`<button type="button" class="back-button" aria-label="Back to trips" data-act="off">${ICON.back}</button>`}
+      <div class="trip-title"><h1>Japan &amp; Hawaii</h1><span><span class="span-long">Tue 20 Oct – Sat 24 Oct</span><span class="span-short">20 – 24 Oct</span> · ${n} logs</span>${badge}</div>
+      <div class="trip-bar-actions"><button type="button" class="share-button" aria-label="Share" data-act="share">${ICON.share}</button>
+      ${showMenu?`<div class="trip-menu"><button type="button" class="trip-menu-button" aria-label="Trip menu" aria-expanded="${S.menu}" data-act="menu">${ICON.more}</button>${S.menu?menuHtml():''}</div>`:''}</div></header>
+    ${mapHtml()}
+    ${reader?'':`<div class="trip-tools"><button type="button" class="todo-button" data-act="off">To do · 3</button></div>`}
+    <div class="strip">${stripHtml()}</div>
+    ${!reader&&phone()&&!S.sheet?'<div class="add-fab"><button type="button" class="add-fab-button" aria-label="Add" data-act="off">+</button></div>':''}
+    ${sheetHtml()}
+    ${reader?'<footer class="made">Made with <b>TravelKept</b></footer>':''}
+    ${S.note==='deleted'?'<p class="found-note" role="status">Photo removed here. It stays online until you update the published copy.</p>':''}
+    ${S.note&&S.note!=='deleted'?`<p class="found-note" role="status">${S.note}</p>`:''}
+  </div>`;
+}
+function listHtml() {
+  return `<div class="trip-list"><div class="trip-list-head"><h1>Trips</h1><div class="trip-list-actions"><button type="button" class="secondary" data-act="off">Import</button><button type="button" class="primary" data-act="off">New trip</button></div>
+    <div class="account"><button type="button" class="account-button" aria-label="Account" aria-expanded="${S.account}" data-act="account">M</button>
+    ${S.account?`<div class="account-scrim" data-act="account"></div><div class="account-panel" role="dialog" aria-label="Account"><div class="sheet-handle"></div><p class="account-email">maya@example.com</p><p class="account-words">Synced just now</p><button type="button" class="secondary" data-act="off">Sync now</button>
+      ${S.storage?`<button type="button" class="secondary" data-act="storage">Publishing storage…</button>`:''}<button type="button" class="secondary" data-act="off">Sign out</button></div>`:''}</div></div>
+    <ul class="trip-rows"><li class="trip-row"><button type="button" class="trip-row-open" data-act="totrip"><img class="trip-cover" src="${PH['nara-0'].url}" alt=""><span class="trip-row-text"><span class="trip-row-name">Japan &amp; Hawaii</span><span class="trip-row-meta">20 – 24 Oct · 12 logs</span></span></button></li></ul></div>`;
+}
+
+/* ---------- dialogs ---------- */
+const dialog = (t, body, actions, cls='') => `<div class="scrim" data-act="scrim"><section class="summary pub ${cls}" role="dialog" aria-label="${esc(t)}"><div class="sheet-handle"></div><h2>${t}</h2>${body}<div class="summary-actions">${actions}</div></section></div>`;
+const btn = (cls,act,label,extra='') => `<button type="button" class="${cls}" data-act="${act}" ${extra}>${label}</button>`;
+
+const CORS = `[
+  {
+    "AllowedOrigins": [
+      "https://travelkept.github.io",
+      "https://localhost"
+    ],
+    "AllowedMethods": ["GET","HEAD","PUT","DELETE"],
+    "AllowedHeaders": ["*"],
+    "ExposeHeaders": ["ETag"]
+  }
+]`;
+const FIELDS = [['endpoint','Endpoint','https://<account id>.r2.cloudflarestorage.com'],['bucket','Bucket','travelkept'],['public','Public URL base','https://pub-….r2.dev or your domain'],['key','Access Key ID',''],['secret','Secret Access Key','']];
+const RESULTS = {
+  pass:['ok','Connected','Wrote a test file, read it back from the public URL, and deleted it.'],
+  cors:['bad',"Couldn't reach the bucket: likely the CORS rule",'The browser blocked the request. Check that step 3’s rule is saved on this bucket, and that the endpoint is spelled right.'],
+  key:['bad',"The bucket refused the key",'Check the Access Key ID and Secret, and that the token has Object Read & Write on this bucket (step 4).'],
+  public:['bad',"Uploading works, but the public URL doesn't",'Turn on public access (step 2) and copy that address into Public URL base.'],
+};
+function setupDialog() {
+  const filled = FIELDS.every(([k])=>S.form[k].trim());
+  const r = S.test && RESULTS[S.test];
+  return dialog('Set up storage', `<p class="summary-aside" style="margin:0">Published trips live in your own bucket. Cloudflare R2 is free up to 10 GB with no download fees; AWS S3, Backblaze B2 and MinIO work the same way.</p>
+  <div class="setup-body">
+    <details class="guide" open><summary>How to set up Cloudflare R2</summary><ol>
+      <li><b>Create a bucket.</b> In the Cloudflare dashboard open <b>R2 Object Storage</b>, then <b>Create bucket</b>. Name it, for example, <b>travelkept</b>.</li>
+      <li><b>Turn on public access.</b> In the bucket’s <b>Settings</b>, enable the <b>r2.dev subdomain</b>, or connect your own domain. Copy that address: it is the <b>Public URL base</b>.</li>
+      <li><b>Add a CORS rule.</b> Still in <b>Settings</b>, under <b>CORS Policy</b>, paste this:
+        <div class="codebox"><pre>${esc(CORS)}</pre>${btn('mini','copycors',S.copied==='cors'?'Copied':'Copy')}</div></li>
+      <li><b>Create an API token.</b> Back in R2, open <b>Manage R2 API Tokens</b>. Choose <b>Object Read &amp; Write</b> and <b>this bucket only</b>. Copy the <b>Access Key ID</b>, the <b>Secret</b> (shown once) and the <b>endpoint</b>.</li>
+    </ol></details>
+    <div class="sform">${FIELDS.map(([k,label,ph])=>`<label for="f-${k}">${label}</label><input id="f-${k}" data-field="${k}" type="${k==='secret'?'password':'text'}" placeholder="${esc(ph)}" value="${esc(S.form[k])}" autocomplete="off">`).join('')}
+      <p class="keys-note">The keys are kept only on this device and never synced.</p>
+      <div class="test-row">${btn('secondary','test',S.testing?'Testing…':'Test connection',filled&&!S.testing?'':'disabled')}
+      ${r?`<div class="result ${r[0]}" role="status"><strong>${r[0]==='ok'?'✓ ':''}${r[1]}</strong>${r[2]}</div>`:''}</div>
+    </div>
+  </div>`, btn('secondary','close','Cancel') + btn('primary','save-storage','Save',S.test==='pass'?'':'disabled'), 'tall setup');
+}
+const MODES = [['exact','Exact name'],['city','City only'],['hidden','Hidden']];
+function counts() { const logs=LOGS.filter(l=>S.logs.has(l.id)).length, photos=chosenPhotos().length; return {logs,photos}; }
+function pickDialog() {
+  const c = counts();
+  const list = byDay(LOGS).map(([d,logs])=>`<section class="share-day"><h3>Day ${d} ${DAYS[d]}</h3>${logs.map(l=>{ const on=S.logs.has(l.id); const ph=Object.values(PH).filter(p=>p.log===l.id&&!p.added&&!S.removed.has(p.id));
+    return `<div class="share-log${on?'':' off'}"><label class="share-log-row"><input type="checkbox" aria-label="${esc(l.name)}" data-act="log" data-id="${l.id}" ${on?'checked':''}><span class="share-log-title">${esc(l.name)}</span><span class="share-log-time">${l.time}</span></label>
+    ${ph.length?`<div class="share-photos">${ph.map(p=>{const t=S.photos.has(p.id)&&on; return `<label class="share-photo${t?'':' off'}"><input type="checkbox" aria-label="Photo ${p.i+1} of ${esc(l.name)}" data-act="photo" data-id="${p.id}" ${t?'checked':''}><img src="${p.url}" alt=""></label>`;}).join('')}</div>`:''}
+    ${V.pick==='A'&&on?`<div class="place-row"><span>Place</span><select class="place-select" data-place="${l.id}" aria-label="Place for ${esc(l.name)}">${MODES.map(([v,n])=>`<option value="${v}" ${mode(l.id)===v?'selected':''}>${n}</option>`).join('')}</select></div>`:''}</div>`; }).join('')}</section>`).join('');
+  return dialog('Choose what to publish', `<div class="share-tools"><span>${plural(c.logs,'log')} · ${plural(c.photos,'photo')}</span>${btn('link-button','all','Select all')}${btn('link-button','none','Clear')}</div>
+    <div class="share-scroll">${list}</div>
+    <label class="include"><input type="checkbox" data-act="notes" ${S.notes?'checked':''}>Include notes</label>`,
+    btn('secondary','close','Close') + btn('primary',V.pick==='B'?'places':'confirm','Next',c.logs?'':'disabled'), 'share-dialog tall');
+}
+function placesDialog() {
+  return dialog('How places are shown', `<div class="share-scroll">${LOGS.filter(l=>S.logs.has(l.id)).map(l=>`<div class="plist"><strong>${esc(l.name)}</strong><span class="segmented" role="group" aria-label="Place for ${esc(l.name)}">${MODES.map(([v,n])=>`<button type="button" class="segment${mode(l.id)===v?' on':''}" style="border-top:0;border-bottom:0;border-right:0;${v==='exact'?'border-left:0;':''}${mode(l.id)===v?'':'background:#fff;'}" data-act="mode" data-id="${l.id}:${v}">${v==='city'?`City: ${l.city}`:n}</button>`).join('')}</span></div>`).join('')}</div>`,
+    btn('secondary','pick','Back') + btn('primary','confirm','Next'), 'tall');
+}
+function confirmDialog() {
+  const ph=chosenPhotos(), sel=LOGS.filter(l=>S.logs.has(l.id)), nm=m=>sel.filter(l=>mode(l.id)===m).length;
+  return dialog('Publish Japan &amp; Hawaii?', `<p class="big-say">Anyone with the link can see these ${plural(ph.length,'photo')}. Nothing else leaves your device.</p>
+    <div class="strip-photos">${ph.slice(0,phone()?11:15).map(p=>`<img src="${p.url}" alt="">`).join('')}${ph.length>(phone()?11:15)?`<span class="todo-tile" style="border-radius:6px;display:grid;place-items:center;font-size:13px;font-weight:600">+${ph.length-(phone()?11:15)}</span>`:''}</div>
+    <ul class="facts"><li>${plural(sel.length,'log')}</li><li>Places: ${nm('exact')} exact, ${nm('city')} city only, ${nm('hidden')} hidden</li><li>Notes ${S.notes?'included':'left out'}</li></ul>`,
+    btn('secondary',V.pick==='B'?'places':'pick','Back') + btn('primary','publish','Publish'));
+}
+function uploadingDialog() {
+  const u=S.up;
+  return dialog(u.update?'Updating…':'Publishing…', `<div class="import-progress"><progress max="${u.total}" ${u.only?'':`value="${u.done}"`}></progress></div><p class="import-count">${u.only?'Updating the published copy':`Uploading photos · ${u.done} of ${u.total}`}</p><p class="summary-aside" style="text-align:center">Keep the app open until this finishes.</p>`, btn('secondary','cancel-upload','Cancel'));
+}
+function qr() {
+  let seed=7, r='', n=29; const rnd=()=>(seed=(seed*16807)%2147483647)%2;
+  const finder=(x,y)=>(x<8&&y<8)||(x>n-9&&y<8)||(x<8&&y>n-9);
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++) if(!finder(x,y)&&rnd()) r+=`M${x} ${y}h1v1h-1z`;
+  const f=(x,y)=>`<path d="M${x} ${y}h7v7h-7zM${x+1} ${y+1}v5h5v-5zM${x+2} ${y+2}h3v3h-3z" fill-rule="evenodd"/>`;
+  return `<svg class="qr" viewBox="-2 -2 33 33" role="img" aria-label="QR code of the link"><rect x="-2" y="-2" width="33" height="33" fill="#fff"/><path d="${r}"/>${f(0,0)}${f(n-7,0)}${f(0,n-7)}</svg>`;
+}
+function publishedDialog() {
+  return dialog('Published', `<p class="summary-aside" style="margin:0">Anyone with this link can see Japan &amp; Hawaii as you published it.</p>${qr()}<span class="linkbox">${esc(LINK())}</span>
+    <div class="row2">${btn('primary','copy',S.copied==='link'?'Copied':'Copy link')}${btn('secondary','open-link','Open')}</div>`, btn('secondary','done','Done'));
+}
+function choiceDialog() {
+  return dialog('Share', `<button type="button" class="choice choice-big" data-act="as-image"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4"/><circle cx="15.5" cy="9" r="1.2"/></svg><span><span class="choice-title">Share as image</span><span class="choice-meta">A picture of some moments, to send anywhere</span></span></button>
+    ${S.screen==='reader'?'':`<button type="button" class="choice choice-big" data-act="as-link"><svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 005.7 0l3-3A4 4 0 0013 5.3l-1 1M14 10a4 4 0 00-5.7 0l-3 3A4 4 0 0011 18.7l1-1"/></svg><span><span class="choice-title">${S.published?'Published link':'Publish a link'}</span><span class="choice-meta">${S.published?'Copy the link or show its QR code':'A read-only page of this trip, for anyone with the link'}</span></span></button>`}`,
+    btn('secondary','close','Close'));
+}
+function imageDialog() {
+  return dialog('Choose what to share', `<div class="share-tools"><span>0 logs · 0 photos</span>${btn('link-button','off','Select all')}${btn('link-button','off','Clear')}</div><div class="share-scroll">${LOGS.slice(0,5).map(l=>`<div class="share-log"><label class="share-log-row"><input type="checkbox" disabled><span class="share-log-title">${esc(l.name)}</span><span class="share-log-time">${l.time}</span></label><div class="share-photos">${photosOf(l.id).map(p=>`<label class="share-photo"><input type="checkbox" disabled><img src="${p.url}" alt=""></label>`).join('')}</div></div>`).join('')}</div><p class="share-note">From here it is today's image sharing, unchanged.</p>`,
+    btn('secondary','close','Close') + btn('primary','off','Next','disabled'), 'share-dialog tall');
+}
+function updateDialog() {
+  const u=S.updated||{photos:new Set(),removed:new Set()};
+  const added=[...S.added].filter(i=>!u.photos.has(i)), removed=[...S.removed].filter(i=>!u.removed.has(i));
+  const total = chosenPhotos().length + [...S.added].filter(i=>!S.updOff.has(i)).length;
+  return dialog('Update published copy', `<p class="summary-aside" style="margin:0">${plural(pending(),'change')} since you last published.</p>
+    ${added.length?`<div class="upd-item">${added.map(id=>`<label class="share-photo${S.updOff.has(id)?' off':''}"><input type="checkbox" data-act="upd" data-id="${id}" aria-label="New photo ${id}" ${S.updOff.has(id)?'':'checked'}><img src="${PH[id].url}" alt=""></label>`).join('')}<span><b>${plural(added.length,'new photo')}</b>Uji</span></div>`:''}
+    ${S.edited?'<div class="upd-item"><span><b>1 edited log</b>Nara Park: note changed</span></div>':''}
+    ${removed.length?`<div class="upd-item removal">${removed.map(id=>`<span class="share-photo"><img src="${PH[id].url}" alt=""></span>`).join('')}<span><b>${plural(removed.length,'photo')} to remove</b>Deleted in the app. Still online until you update.</span></div>`:''}
+    <p class="big-say" style="font-size:14px">Anyone with the link can see ${total} photos after this. Nothing else leaves your device.</p>`,
+    btn('secondary','close','Cancel') + btn('primary','do-update','Update'));
+}
+function unpublishDialog() {
+  return dialog('Unpublish Japan &amp; Hawaii?', `<p class="summary-aside" style="margin:0">The link stops working and the copy is deleted from your bucket. Your trip stays as it is. Anyone who already saved a photo still has it.</p>`, btn('secondary','close','Cancel') + btn('primary danger','do-unpublish','Unpublish'));
+}
+function storageDialog() {
+  const s=S.storage||EXAMPLE;
+  return dialog('Publishing storage', `<dl class="kv"><dt>Endpoint</dt><dd>${esc(s.endpoint)}</dd><dt>Bucket</dt><dd>${esc(s.bucket)}</dd><dt>Public URL</dt><dd>${esc(s.public)}</dd><dt>Access Key ID</dt><dd>••••${esc(s.key.slice(-4))}</dd><dt>Secret</dt><dd>••••••••</dd></dl><p class="keys-note">Kept only on this device and never synced.</p>
+    <div class="row2">${btn('secondary','change','Change')}${btn('secondary danger-outline','ask-remove','Remove')}</div>`, btn('secondary','close','Close'));
+}
+function removeDialog() {
+  return dialog('Remove storage from this device?', `<p class="summary-aside" style="margin:0">The keys are erased from this device. Published trips stay online, but you can’t update or unpublish them from here until you set storage up again.</p>`, btn('secondary','storage','Cancel') + btn('primary danger','do-remove','Remove'));
+}
+const DIALOGS = { choice:choiceDialog, image:imageDialog, setup:setupDialog, pick:pickDialog, places:placesDialog, confirm:confirmDialog, uploading:uploadingDialog, published:publishedDialog, update:updateDialog, unpublish:unpublishDialog, storage:storageDialog, remove:removeDialog };
+
+let lastDialog = null;
+function render() {
+  const scrolls = {};
+  for (const s of ['.share-scroll','.setup-body','.setup .sform','.setup .guide','.strip','.sheet-body']) { const e=$(s); if(e) scrolls[s]=[e.scrollLeft,e.scrollTop]; }
+  const focus = document.activeElement?.id;
+  document.getElementById('root').innerHTML = (S.screen==='list'?listHtml():tripHtml())
+    + (S.dialog?DIALOGS[S.dialog]():'')
+    + (S.viewer?`<div class="viewer${phone()?' phone':''}"><div class="viewer-head"><div><h2>${esc(title(L[PH[S.viewer].log]))}</h2></div><button type="button" class="close" data-act="close-viewer">Close</button></div><div class="viewer-stage" data-act="close-viewer"><img class="large-photo" style="width:100%" src="${PH[S.viewer].url}" alt=""></div></div>`:'');
+  for (const [s,[x,y]] of Object.entries(scrolls)) { const e=$(s); if(e && (s==='.strip'||lastDialog===S.dialog)) { e.scrollLeft=x; e.scrollTop=y; } }
+  lastDialog = S.dialog;
+  if (focus && document.getElementById(focus)) document.getElementById(focus).focus();
+}
+function step(frame) { S.frame=frame; parent!==window && parent.postMessage({type:'at',frame},'*'); }
+const flash = (t) => { S.note=t; setTimeout(()=>{ if(S.note===t){S.note=null; render();} }, 3500); };
+
+const ACT = {
+  share(){ S.dialog='choice'; S.menu=false; step(S.screen==='reader'?10:1); },
+  'as-image'(){ S.dialog='image'; },
+  'as-link'(){ if(S.published){ S.dialog='published'; step(6); } else if(!S.storage){ S.dialog='setup'; step(2); } else { S.dialog='pick'; step(3); } },
+  close(){ S.dialog=null; },
+  scrim(){},
+  test(){ S.testing=true; S.test=null; setTimeout(()=>{ S.testing=false; S.test=OUTCOME; render(); $('.result')?.scrollIntoView({block:'nearest'}); },600); },
+  copycors(){ S.copied='cors'; navigator.clipboard?.writeText(CORS).catch(()=>{}); },
+  'save-storage'(){ S.storage={...S.form}; if(S.published){ S.dialog='storage'; } else { S.dialog='pick'; step(3); } },
+  log(id){ if(S.logs.has(id)){ S.logs.delete(id); for(let i=0;i<L[id].n;i++) S.photos.delete(`${id}-${i}`); } else { S.logs.add(id); for(let i=0;i<L[id].n;i++) S.photos.add(`${id}-${i}`); } },
+  photo(id){ const l=PH[id].log; if(S.photos.has(id)&&S.logs.has(l)){ S.photos.delete(id); if(![...S.photos].some(p=>PH[p].log===l)) S.logs.delete(l); } else { S.photos.add(id); S.logs.add(l); } },
+  all(){ S.photos=new Set(ALL_PHOTOS); S.logs=new Set(LOGS.map(l=>l.id)); },
+  none(){ S.photos=new Set(); S.logs=new Set(); },
+  notes(){ S.notes=!S.notes; },
+  places(){ S.dialog='places'; step(3); },
+  pick(){ S.dialog='pick'; step(3); },
+  mode(v){ const [id,m]=v.split(':'); S.places[id]=m; },
+  confirm(){ S.dialog='confirm'; step(4); },
+  publish(){ S.up={done:0,total:chosenPhotos().length||1,update:false}; S.dialog='uploading'; step(5); tick(); },
+  'cancel-upload'(){ clearTimeout(timer); S.dialog = S.up.update?'update':'confirm'; },
+  copy(){ S.copied='link'; navigator.clipboard?.writeText(LINK()).catch(()=>{}); },
+  'open-link'(){ S.dialog=null; S.screen='reader'; S.menu=false; S.sheet=null; step(10); },
+  done(){ S.dialog=null; S.copied=false; step(7); },
+  menu(){ S.menu=!S.menu; S.note=null; if(S.published&&S.menu&&S.screen!=='reader') step(7); },
+  link(){ S.menu=false; S.dialog='published'; step(6); },
+  update(){ S.menu=false; S.dialog='update'; step(8); },
+  upd(id){ S.updOff.has(id)?S.updOff.delete(id):S.updOff.add(id); },
+  'do-update'(){ const u=S.updated; const n=[...S.added].filter(i=>!S.updOff.has(i)&&!(u&&u.photos.has(i))).length; S.up={done:0,total:n||4,update:true,only:!n}; S.dialog='uploading'; step(5); tick(); },
+  unpublish(){ S.menu=false; S.dialog='unpublish'; step(9); },
+  'do-unpublish'(){ S.published=false; S.updated=null; S.added.size; S.dialog=null; flash('Unpublished. The link no longer works.'); step(7); },
+  storage(){ S.menu=false; S.account=false; S.dialog='storage'; step(11); },
+  change(){ S.test=null; S.dialog='setup'; },
+  'ask-remove'(){ S.dialog='remove'; },
+  'do-remove'(){ S.storage=null; S.form=fresh().form; S.test=null; S.dialog=null; flash('Storage removed from this device'); },
+  account(){ S.account=!S.account; },
+  totrip(){ S.screen='trip'; },
+  open(id){ S.sheet=id; S.current=id; S.menu=false; },
+  card(id){ S.current=id; S.menu=false; if(phone()) S.sheet=id; else setTimeout(()=>$(`.log-card[data-id="${id}"]`)?.scrollIntoView({block:'nearest'}),0); },
+  'close-sheet'(){ S.sheet=null; S.edit=null; S.marked.clear(); },
+  edit(id){ S.edit=id; S.marked.clear(); if(phone()) S.sheet=id; S.current=id; },
+  mark(id){ S.marked.add(id); }, unmark(id){ S.marked.delete(id); },
+  'cancel-edit'(){ S.edit=null; S.marked.clear(); },
+  'save-edit'(){ const gone=[...S.marked]; for(const id of gone) S.removed.add(id); if(gone.length&&S.published) { flash(undefined); S.note='deleted'; } S.edit=null; S.marked.clear(); },
+  view(id){ S.viewer=id; }, 'close-viewer'(){ S.viewer=null; },
+  size(s){ S.card={S:'small',M:'medium',L:'large'}[s]; },
+  closeall(){ S.menu=false; },
+  off(){ S.menu=false; S.note='Not part of this prototype'; setTimeout(()=>{S.note=null;render();},1500); },
+};
+addEventListener('click', (e)=>{
+  const t = e.target.closest('[data-act]'); if(!t) { if(S.menu && !e.target.closest('.add-menu')) { S.menu=false; render(); } return; }
+  const a = t.dataset.act;
+  if (a==='scrim' && e.target!==t) return;
+  if (t.tagName==='ARTICLE' && e.target.closest('.edit-form')) return;
+  e.stopPropagation(); ACT[a](t.dataset.id); render();
+});
+addEventListener('input', (e)=>{ const f=e.target.dataset.field; if(f){ S.form[f]=e.target.value; S.test=null;
+  const filled=FIELDS.every(([k])=>S.form[k].trim()); $('[data-act="test"]').disabled=!filled; $('[data-act="save-storage"]').disabled=true; $('.result')?.remove(); } });
+addEventListener('change', (e)=>{ const id=e.target.dataset.place; if(id){ S.places[id]=e.target.value; render(); } });
+addEventListener('message', (e)=>{ const m=e.data; if(!m) return;
+  if(m.type==='goto'){ Object.assign(V,m.V); OUTCOME=m.outcome; goto(m.frame,m.sub); }
+  if(m.type==='variant'){ Object.assign(V,m.V); OUTCOME=m.outcome; }
+  if(m.type==='fill'){ S.form={...EXAMPLE}; S.test=null; render(); } });
+let w = phone();
+addEventListener('resize', ()=>{ if(phone()!==w){ w=phone(); render(); } });
+goto(Number(Q.get('f')||1), Q.get('sub')||undefined);
+parent!==window && parent.postMessage({type:'ready'},'*');
+</script>
+<script type="text/plain" id="shelljs">'use strict';
+const FRAMES = [
+ ['P1','The share button','Share now offers two choices: Share as image (as today) or Publish a link.'],
+ ['P2','First-time setup','The storage form, the R2 guide, and Test connection. Pick what the test returns above.'],
+ ['P3','Choose what to publish','Everything is ticked at first. Unticked photos are never uploaded. Each place: exact, city only or hidden.'],
+ ['P4','Confirm','Says plainly who can see what.'],
+ ['P5','Uploading','Progress, with Cancel.'],
+ ['P6','Published','The link, Copy link, a QR code (a drawing here, not scannable) and Open.'],
+ ['P7','The trip once published','Badge, and the menu with Update and Unpublish. Also: deleting a published photo.'],
+ ['P8','Update published copy','What changed since last time, including the photo to be removed.'],
+ ['P9','Unpublish','Confirm before the copy is deleted from the bucket.'],
+ ['P10','What a reader sees','Read-only. Here Kasuga-taisha is set to Hidden and Waimea Bay to City only, so you can see both.'],
+ ['P11','Changing storage later','Where to change or remove the storage.'],
+];
+const VARS = {
+ 3:['pick','Place choice',[['A','A: on each log'],['B','B: a second step listing places']]],
+ 7:['badge','Published mark',[['A','A: badge under the title'],['B','B: only in the trip menu']]],
+ 10:['city','City-only on the map',[['A','A: dashed circle with the city'],['B','B: nothing on the map']]],
+ 11:['where','Where it lives',[['A','A: trip menu'],['B','B: account panel on the trip list']]],
+};
+const SUBS = {
+ 2:[['','Empty form'],['ok','Test passed'],['cors','Fails: CORS'],['key','Fails: key'],['public','Fails: public access']],
+ 7:[['','Menu, 4 changes'],['badge','Trip screen'],['clean','Menu, nothing changed'],['delete','Deleting a photo'],['deleted','After deleting']],
+ 10:[['','Trip'],['hidden','A hidden place'],['open','A city-only place']],
+ 11:[['','Way in'],['dialog','Storage details'],['remove','Remove']],
+};
+const V = { pick:'A', badge:'A', city:'A', where:'A' };
+let frame=1, sub='', device = innerWidth<700?'phone':'desk', outcome='pass';
+document.body.className='shell';
+document.getElementById('root').innerHTML = `<header id="bar"><nav id="tabs"></nav><div id="cap"></div><div id="ctl"></div></header><main id="stage">
+ <div class="dev" data-d="phone"><iframe title="Phone" width="390" height="844"></iframe></div>
+ <div class="dev" data-d="desk"><iframe title="Desktop" width="1280" height="800"></iframe></div></main>`;
+const frames = [...document.querySelectorAll('iframe')];
+const ready = new Set();
+frames.forEach(f => f.src = location.pathname.split('/').pop() + '?app=1');
+const send = (m) => frames.forEach(f => f.contentWindow.postMessage(m,'*'));
+const go = () => send({type:'goto',frame,sub:sub||undefined,V,outcome});
+function draw() {
+  const f = FRAMES[frame-1];
+  document.getElementById('tabs').innerHTML = FRAMES.map((x,i)=>`<button data-f="${i+1}" class="${i+1===frame?'on':''}">${x[0]}</button>`).join('');
+  document.getElementById('cap').innerHTML = `<b>${f[0]}. ${f[1]}</b> ${f[2]}`;
+  const v = VARS[frame], s = SUBS[frame];
+  document.getElementById('ctl').innerHTML = `<span class="grp">${[['phone','Phone'],['desk','Desktop'],['both','Both']].map(([k,n])=>`<button data-dev="${k}" class="${device===k?'on':''}">${n}</button>`).join('')}</span>
+   ${v?`<span class="grp"><i>${v[1]}</i>${v[2].map(([k,n])=>`<button data-var="${k}" class="${V[v[0]]===k?'on':''}">${n}</button>`).join('')}</span>`:''}
+   ${s?`<span class="grp"><i>Show</i>${s.map(([k,n])=>`<button data-sub="${k}" class="${sub===k?'on':''}">${n}</button>`).join('')}</span>`:''}
+   ${frame===2?`<span class="grp"><i>Test connection returns</i>${[['pass','Pass'],['cors','CORS'],['key','Key'],['public','Public access']].map(([k,n])=>`<button data-out="${k}" class="${outcome===k?'on':''}">${n}</button>`).join('')}</span><span class="grp"><button data-fill>Fill example values</button></span>`:''}
+   <span class="grp"><button data-restart>Restart this frame</button></span>`;
+  layout();
+}
+function layout() {
+  const st = document.getElementById('stage'), W=st.clientWidth-24, H=Math.max(400, innerHeight-document.getElementById('bar').offsetHeight-24);
+  const sizes={phone:[390,844],desk:[1280,800]};
+  const shown = device==='both'?['phone','desk']:[device];
+  const total = shown.reduce((a,d)=>a+sizes[d][0],0);
+  const k = Math.min(1, (W-(shown.length-1)*16)/total, H/Math.max(...shown.map(d=>sizes[d][1])));
+  document.querySelectorAll('.dev').forEach(el=>{ const d=el.dataset.d, [w,h]=sizes[d];
+    el.style.display = shown.includes(d)?'block':'none'; el.style.width=w*k+'px'; el.style.height=h*k+'px'; el.firstElementChild.style.transform=`scale(${k})`; });
+}
+document.addEventListener('click',(e)=>{ const b=e.target.closest('button'); if(!b) return; const d=b.dataset;
+  if(d.f){ frame=+d.f; sub=''; go(); }
+  else if(d.dev){ device=d.dev; }
+  else if(d.var){ V[VARS[frame][0]]=d.var; go(); }
+  else if(d.sub!==undefined){ sub=d.sub; go(); }
+  else if(d.out){ outcome=d.out; send({type:'variant',V,outcome}); }
+  else if('fill' in d) send({type:'fill'});
+  else if('restart' in d) go();
+  draw(); });
+addEventListener('message',(e)=>{ const m=e.data; if(!m) return;
+  if(m.type==='ready'){ ready.add(e.source); e.source.postMessage({type:'goto',frame,sub:sub||undefined,V,outcome},'*'); }
+  if(m.type==='at' && m.frame!==frame){ frame=m.frame; sub=''; draw(); } });
+addEventListener('resize',layout);
+draw();
+</script>
+<script>
+const isApp = new URLSearchParams(location.search).has('app');
+if (!isApp) { document.getElementById('appcss').remove(); const s=document.createElement('style'); s.textContent=document.getElementById('shellcss').textContent; document.head.append(s); }
+const run=document.createElement('script'); run.textContent=document.getElementById(isApp?'appjs':'shelljs').textContent; document.body.append(run);
+</script></body></html>
