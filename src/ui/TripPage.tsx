@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
+import { chooseCover,
   addLogToFind, addPlaceLog, applyFoundPoints, applyNames, cameraTodos, cameras, clearNoNameNeeded, confirmEstimates, correctClock, deleteLogs, importFrame, confirmTime, editLog, logsAtPlace, markGroupNoNameNeeded, markNoNameNeeded, markPickedPoints, markToLookUpAgain, mergeLogs, mergeOffered, nameFromCandidate, placeLog, placeRow, placesToFind, placesToName, regroupUnplaced, renamePlace, renameTrip, restoreGroups, runTap, timeline,
   setPlaceCity, type Group, type GroupId, type ImportFrame, type LogEdit, type LogId, type Photo, type PhotoId, type PlaceChoice, type PlaceCity, type PlaceId, type TripContents, type Zone,
 } from "../domain";
@@ -754,7 +754,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
           onBackClosed: () => { closedByBack.current = true; },
         }}
         add={add}
-        edit={{ contents, waiting: working || addingPlace !== undefined || finding, onSave: saveEdit, readPhoto: services.readPhoto, makeUrl: (blob) => urls.make(blob), onError, onEditing: setEditing, nearby, todo: todoInEdit }}
+        edit={{ contents, waiting: working || addingPlace !== undefined || finding, onSave: saveEdit, onCover: (target, photo) => { void persisted((c) => chooseCover(c, target, photo, Date.now()), "Couldn't save the cover"); }, readPhoto: services.readPhoto, makeUrl: (blob) => urls.make(blob), onError, onEditing: setEditing, nearby, todo: todoInEdit }}
         rename={{ onRename: setRenaming, waiting: working || finding }}
         merge={{
           contents,

@@ -7,8 +7,8 @@
 import { useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
-  canTickPhoto, collageCounts, defaultLayout, defaultShareOptions, knownCities, layoutFits, noSelection, placesToLookUpCity, selectAllToShare, shareCounts, shareImageModel, sharePickList, timeline, toggleShareLog, toggleSharePhoto, unknownCityCount,
-  type LayoutFit, type LogId, type PhotoId, type PlaceCity, type PlaceId, type ShareLayoutKind, type ShareOptions, type ShareSelection, type ShareTrip,
+  canTickPhoto, defaultLayout, defaultPlace, defaultShareOptions, groupCovers, groupState, groupsWithStops, knownCities, layoutFits, noSelection, placesToLookUpCity, postcardChoices, postcardPhoto, selectAllToShare, shareCounts, shareGroupMosaic, shareImageModel, sharePickList, timeline, toggleShareGroup, toggleShareLog, toggleSharePhoto, unknownCityCount,
+  type LayoutFit, type Log, type LogId, type Place, type PlaceMode, type PhotoId, type PlaceCity, type PlaceId, type ShareGroup, type ShareImageModel, type ShareLayoutKind, type ShareOptions, type ShareSelection, type ShareTrip,
 } from "../domain";
 import { canCopyImage, canShareImages, copyImage, shareImage } from "../platform";
 import { errorReport, type ErrorReport } from "./ErrorNotice";
@@ -16,6 +16,7 @@ import { formatDate, formatTime, plural, tripFileName } from "./format";
 import { titleOf } from "./log-parts";
 import { ShareContext, type ShareSetup } from "./share-context";
 import { canvasBlob, loadImage, paintShareImage } from "./share-paint";
+import { asCandidate, coverIndex } from "./shown-photos";
 import { usePreferredPhotos } from "./preferred-photos";
 import { Dialog } from "./TripDialogs";
 import type { TripView } from "./TripScreen";
@@ -55,13 +56,12 @@ const LAYOUTS: readonly ShareLayoutKind[] = ["postcard", "route", "collage"];
 
 function reason(fit: LayoutFit): string | undefined {
   if (fit.fits) return undefined;
-  if (fit.why === "cities") return "Needs logs in 2 different cities";
+  if (fit.why === "places") return "Needs 2 logs with a place";
   return fit.need === 1 ? "Needs a photo" : `Needs ${String(fit.need)} photos`;
 }
 
-/** What step 2 decided as it was entered, and keeps until it is entered again. */
+/** The layout chosen on step 2. */
 interface Step2 {
-  fits: Record<ShareLayoutKind, LayoutFit>;
   layout: ShareLayoutKind;
 }
 
@@ -108,11 +108,26 @@ function ShareDialog({ trip: view, onCity, onError, setup, step2, onStep, onClos
     name: view.name,
     places: view.places,
     logs: view.logs,
+    groups: groupsWithStops(view.groups ?? [], view.logs).map(({ group, stops }) => {
+      // The same rule as the group's card: the cover chosen for it, else its first stop's.
+      const shown = stops.flatMap((s) => (view.photos[s.id] ?? []).map((p) => ({ ...asCandidate(p), logId: s.id, time: p.time })));
+      const cover = groupCovers(shown, stops, group.cover).lead?.id;
+      return { id: group.id, name: group.name, logIds: stops.map((s) => s.id), ...(cover !== undefined && { cover }) };
+    }),
+    covers: new Map(view.logs.flatMap((log) => {
+      const shown = view.photos[log.id] ?? [];
+      const cover = shown[coverIndex(shown, log.cover)];
+      return cover ? [[log.id, cover.id] as const] : [];
+    })),
     photos: Object.entries(view.photos).flatMap(([logId, shown]) => (shown ?? []).map((p) => ({ id: p.id, logId: logId as LogId, time: p.time, onDevice: p.url !== undefined || p.loading }))),
   }), [view]);
   const urls = useMemo(() => new Map(Object.values(view.photos).flatMap((shown) => (shown ?? []).flatMap((p) => (p.url === undefined ? [] : [[p.id, p.url] as const])))), [view]);
   const [selection, setSelection] = useState<ShareSelection>(noSelection);
   const [options, setOptions] = useState<ShareOptions>(defaultShareOptions);
+  // Until the user picks one, each layout has its own.
+  const [place, setPlace] = useState<PlaceMode>();
+  // Kept here, not in the list, so a group stays open while step 2 is up.
+  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
   // Photos still being read come first while the dialog is open (timeline.md, "Photos at both sizes").
   usePreferredPhotos(step2 ? "" : "share", () => trip.photos.map((p) => p.id));
   const { known, pending, lookUp } = useCities(trip, setup, onCity);
@@ -130,10 +145,13 @@ function ShareDialog({ trip: view, onCity, onError, setup, step2, onStep, onClos
         known={known}
         pending={pending}
         step={step2}
-        options={options}
+        options={{ ...options, place: place ?? defaultPlace(step2.layout) }}
         setup={setup}
         onStep={onStep}
-        onOptions={(changed) => { setOptions({ ...options, ...changed }); }}
+        onOptions={(changed) => {
+          if (changed.place) setPlace(changed.place);
+          setOptions({ ...options, ...changed });
+        }}
         onError={onError}
         onClose={onClose}
       />
@@ -141,9 +159,9 @@ function ShareDialog({ trip: view, onCity, onError, setup, step2, onStep, onClos
   }
 
   const counts = shareCounts(trip, selection);
-  const layout = defaultLayout(trip, selection, known);
+  const layout = defaultLayout(trip, selection);
   const next = () => {
-    if (layout) onStep({ fits: layoutFits(trip, selection, known), layout });
+    if (layout) onStep({ layout });
   };
   return (
     <Dialog
@@ -162,57 +180,165 @@ function ShareDialog({ trip: view, onCity, onError, setup, step2, onStep, onClos
         <button type="button" className="link-button" onClick={() => { select(selectAllToShare(trip)); }}>Select all</button>
         <button type="button" className="link-button" onClick={() => { setSelection(noSelection); }}>Clear</button>
       </div>
-      <PickList trip={trip} urls={urls} selection={selection} onSelect={select} />
-      {counts.logs > 0 && !layout && <p className="share-note">No layout fits what is ticked. A postcard needs a photo, and a trip route needs logs in 2 different cities.</p>}
+      <PickList
+        trip={trip}
+        urls={urls}
+        selection={selection}
+        onSelect={select}
+        opened={opened}
+        onOpen={(id) => {
+          const next = new Set(opened);
+          if (!next.delete(id)) next.add(id);
+          setOpened(next);
+        }}
+      />
+      {counts.logs > 0 && !layout && <p className="share-note">No layout fits what is ticked. A postcard needs a photo, and a trip route needs 2 logs with a place.</p>}
     </Dialog>
   );
 }
 
-function PickList({ trip, urls, selection, onSelect }: { trip: ShareTrip; urls: ReadonlyMap<PhotoId, string>; selection: ShareSelection; onSelect: (next: ShareSelection) => void }) {
-  const days = useMemo(() => timeline(trip.logs), [trip.logs]);
-  const places = useMemo(() => new Map(trip.places.map((p) => [p.id, p])), [trip.places]);
+interface PickProps {
+  trip: ShareTrip;
+  urls: ReadonlyMap<PhotoId, string>;
+  selection: ShareSelection;
+  onSelect: (next: ShareSelection) => void;
+}
+
+/** A log's title as step 1 and the postcard's photos name it. */
+const shareTitle = (trip: ShareTrip, log: Log, places: ReadonlyMap<PlaceId, Place> = new Map(trip.places.map((p) => [p.id, p]))) =>
+  titleOf(log, log.placeId === undefined ? undefined : places.get(log.placeId));
+
+function PickLog({ log, trip, urls, selection, onSelect }: PickProps & { log: Log }) {
+  const title = shareTitle(trip, log);
+  const photos = trip.photos.filter((p) => p.logId === log.id);
+  return (
+    <div className="share-log">
+      <label className="share-log-row">
+        <input type="checkbox" aria-label={title} checked={selection.logs.has(log.id)} onChange={() => { onSelect(toggleShareLog(trip, selection, log.id)); }} />
+        <span className="share-log-title">{title}</span>
+        <span className="share-log-time">{formatTime(log)}</span>
+      </label>
+      {photos.length > 0 && (
+        <div className="share-photos">
+          {photos.map((photo, i) => {
+            const url = urls.get(photo.id);
+            // Still being read: a plain tile, as on the cards, that can be ticked.
+            const missing = url === undefined && !photo.onDevice;
+            return (
+              <label key={photo.id} className={missing ? "share-photo missing" : url === undefined ? "share-photo loading" : "share-photo"}>
+                <input
+                  type="checkbox"
+                  aria-label={`Photo ${String(i + 1)} of ${title}`}
+                  checked={selection.photos.has(photo.id)}
+                  disabled={!canTickPhoto(trip, photo.id)}
+                  onChange={() => { onSelect(toggleSharePhoto(trip, selection, photo.id)); }}
+                />
+                {missing ? <span>Not on this device</span> : url !== undefined && <img src={url} alt="" />}
+              </label>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** A group as one block: its mosaic, name and checkbox, and its stops when opened. */
+function PickGroup({ group, open, onOpen, ...pick }: PickProps & { group: ShareGroup; open: boolean; onOpen: () => void }) {
+  const { trip, urls, selection, onSelect } = pick;
+  const state = groupState(trip, selection, group.id);
+  const count = group.logIds.length;
+  const stops = trip.logs.filter((l) => group.logIds.includes(l.id));
+  const mosaic = shareGroupMosaic(trip, group.id);
+  return (
+    <div className="share-group" data-share-group={group.id}>
+      <div className="share-group-row">
+        <label className="share-log-row">
+          <input
+            type="checkbox"
+            aria-label={group.name}
+            aria-checked={state === "some" ? "mixed" : state === "all"}
+            checked={state === "all"}
+            ref={(input) => { if (input) input.indeterminate = state === "some"; }}
+            onChange={() => { onSelect(toggleShareGroup(trip, selection, group.id)); }}
+          />
+          {mosaic.length > 0 && (
+            <span className="share-mosaic">
+              {mosaic.map((id) => (urls.has(id) ? <img key={id} src={urls.get(id)} alt="" /> : <span key={id} />))}
+            </span>
+          )}
+          <span className="share-log-title">{`${group.name} · ${String(count)}`}</span>
+        </label>
+        <button type="button" className={open ? "share-chevron open" : "share-chevron"} aria-label={open ? "Hide stops" : `Show ${String(count)} stops`} aria-expanded={open} onClick={onOpen}>
+          <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+        </button>
+      </div>
+      {open && timeline(stops).flatMap((day) => day.entries.map(({ log }) => <PickLog key={log.id} log={log} {...pick} />))}
+    </div>
+  );
+}
+
+function PickList({ opened, onOpen, ...pick }: PickProps & { opened: ReadonlySet<string>; onOpen: (group: string) => void }) {
+  const { trip } = pick;
+  // A group stands whole in its first stop's day, so a day holding only later stops has nothing.
+  const days = useMemo(() => {
+    const groups = new Map((trip.groups ?? []).flatMap((g) => g.logIds.map((id) => [id, g] as const)));
+    return timeline(trip.logs)
+      .map((day) => ({ ...day, entries: day.entries.map(({ log }) => ({ log, group: groups.get(log.id) })).filter(({ log, group }) => !group || group.logIds[0] === log.id) }))
+      .filter((day) => day.entries.length > 0);
+  }, [trip.logs, trip.groups]);
   return (
     <div className="share-scroll">
       {days.map((day) => (
         <section key={day.number} className="share-day">
           <h3>{`Day ${String(day.number)} ${formatDate(day.date)}`}</h3>
-          {day.entries.map(({ log }) => {
-            const title = titleOf(log, log.placeId === undefined ? undefined : places.get(log.placeId));
-            const photos = trip.photos.filter((p) => p.logId === log.id);
-            return (
-              <div key={log.id} className="share-log">
-                <label className="share-log-row">
-                  <input type="checkbox" aria-label={title} checked={selection.logs.has(log.id)} onChange={() => { onSelect(toggleShareLog(trip, selection, log.id)); }} />
-                  <span className="share-log-title">{title}</span>
-                  <span className="share-log-time">{formatTime(log)}</span>
-                </label>
-                {photos.length > 0 && (
-                  <div className="share-photos">
-                    {photos.map((photo, i) => {
-                      const url = urls.get(photo.id);
-                      // Still being read: a plain tile, as on the cards, that can be ticked.
-                      const missing = url === undefined && !photo.onDevice;
-                      return (
-                        <label key={photo.id} className={missing ? "share-photo missing" : url === undefined ? "share-photo loading" : "share-photo"}>
-                          <input
-                            type="checkbox"
-                            aria-label={`Photo ${String(i + 1)} of ${title}`}
-                            checked={selection.photos.has(photo.id)}
-                            disabled={!canTickPhoto(trip, photo.id)}
-                            onChange={() => { onSelect(toggleSharePhoto(trip, selection, photo.id)); }}
-                          />
-                          {missing ? <span>Not on this device</span> : url !== undefined && <img src={url} alt="" />}
-                        </label>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            );
-          })}
+          {day.entries.map(({ log, group }) =>
+            group ? (
+              <PickGroup
+                key={group.id}
+                group={group}
+                open={opened.has(group.id)}
+                onOpen={() => { onOpen(group.id); }}
+                {...pick}
+              />
+            ) : (
+              <PickLog key={log.id} log={log} {...pick} />
+            ),
+          )}
         </section>
       ))}
     </div>
+  );
+}
+
+/** The ticked photos, one of which the postcard is made of. */
+function PhotoRow({ trip, urls, selection, chosen, onChoose }: {
+  trip: ShareTrip;
+  urls: ReadonlyMap<PhotoId, string>;
+  selection: ShareSelection;
+  chosen: PhotoId | undefined;
+  onChoose: (id: PhotoId) => void;
+}) {
+  const ticked = postcardChoices(trip, selection);
+  if (ticked.length < 2) return null;
+  const used = postcardPhoto(trip, selection, chosen);
+  return (
+    <fieldset className="share-choices share-photo-row">
+      <legend>Photo</legend>
+      <div className="share-photos">
+        {ticked.map((id) => {
+          const logId = trip.photos.find((p) => p.id === id)?.logId;
+          const log = trip.logs.find((l) => l.id === logId);
+          const number = trip.photos.filter((p) => p.logId === logId).findIndex((p) => p.id === id) + 1;
+          const url = urls.get(id);
+          return (
+            <button key={id} type="button" className="share-photo" aria-label={`Photo ${String(number)} of ${log ? shareTitle(trip, log) : ""}`} aria-pressed={id === used} onClick={() => { onChoose(id); }}>
+              {url !== undefined && <img src={url} alt="" />}
+            </button>
+          );
+        })}
+      </div>
+    </fieldset>
   );
 }
 
@@ -271,8 +397,12 @@ function LayoutStep({ trip, urls, selection, known, pending, step, options, setu
   onError: (report: ErrorReport) => void;
   onClose: () => void;
 }) {
-  const { fits, layout } = step;
-  const model = useMemo(() => shareImageModel(trip, selection, layout, options, known), [trip, selection, layout, options, known]);
+  const { layout } = step;
+  const fits = layoutFits(trip, selection);
+  // The same object for as long as the image is the same: a rebuild greys Share while the file is
+  // made again, and much changes around the dialog, such as cities arriving, that draws nothing new.
+  const drawn = JSON.stringify(shareImageModel(trip, selection, layout, options, known));
+  const model = useMemo(() => JSON.parse(drawn) as ShareImageModel, [drawn]);
   const preview = useRef<HTMLCanvasElement>(null);
   const images = useRef(new Map<string, Promise<HTMLImageElement>>());
   // The files are made before any tap, since a share sheet opens only straight from one.
@@ -321,7 +451,6 @@ function LayoutStep({ trip, urls, selection, known, pending, step, options, setu
   const fileName = tripFileName(trip.name, timeline(trip.logs)[0]?.date, "jpg");
   const failed = (what: string) => (e: unknown) => { onError(errorReport(what, e)); };
   const shares = canShareImages();
-  const counts = collageCounts(trip, selection);
   const unknown = unknownCityCount(trip, selection, known);
   const shareCount = shareCounts(trip, selection);
   // A collage writes no place, time or title, so it offers none of them.
@@ -360,16 +489,14 @@ function LayoutStep({ trip, urls, selection, known, pending, step, options, setu
             legend="Layout"
             value={layout}
             choices={LAYOUTS.map((kind) => ({ value: kind, label: LAYOUT_NAMES[kind], unfit: reason(fits[kind]) }))}
-            onChoose={(kind) => { onStep({ fits, layout: kind }); }}
+            onChoose={(kind) => { onStep({ layout: kind }); }}
           />
+          {layout === "postcard" && <PhotoRow trip={trip} urls={urls} selection={selection} chosen={options.postcardPhoto} onChoose={(id) => { onOptions({ postcardPhoto: id }); }} />}
           {layout === "collage" && (
-            <>
-              <Choices legend="Photos" value={counts.filter((n) => n <= options.collageCount).at(-1) ?? options.collageCount} choices={counts.map((n) => ({ value: n, label: String(n) }))} onChoose={(collageCount) => { onOptions({ collageCount }); }} />
-              <label className="share-caption">
-                Caption
-                <input type="text" value={options.caption} maxLength={80} onChange={(e) => { onOptions({ caption: e.target.value }); }} />
-              </label>
-            </>
+            <label className="share-caption">
+              Caption
+              <input type="text" value={options.caption} maxLength={80} onChange={(e) => { onOptions({ caption: e.target.value }); }} />
+            </label>
           )}
           <Choices legend="Shape" value={options.aspect} choices={(["1:1", "4:5", "9:16"] as const).map((a) => ({ value: a, label: a }))} onChoose={(aspect) => { onOptions({ aspect }); }} />
           {!captioned && <Choices legend="Place" value={options.place} choices={[{ value: "city", label: "City only" }, { value: "exact", label: "Exact name" }, { value: "hidden", label: "Hidden" }]} onChoose={(place) => { onOptions({ place }); }} />}
@@ -378,7 +505,6 @@ function LayoutStep({ trip, urls, selection, known, pending, step, options, setu
           <div className="share-toggles">
             {!captioned && shareCount.logs === 1 && <Toggle label="Time" checked={options.time} onChange={(time) => { onOptions({ time }); }} />}
             {!captioned && <Toggle label="Trip title" checked={options.title} onChange={(title) => { onOptions({ title }); }} />}
-            {layout === "route" && <Toggle label="Map" checked={options.map} onChange={(map) => { onOptions({ map }); }} />}
             <Toggle label="TravelKept mark" checked={options.mark} onChange={(mark) => { onOptions({ mark }); }} />
           </div>
           <Choices legend="Theme" value={options.theme} choices={[{ value: "light", label: "Light" }, { value: "dark", label: "Dark" }]} onChoose={(theme) => { onOptions({ theme }); }} />

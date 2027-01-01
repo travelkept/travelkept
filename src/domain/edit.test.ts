@@ -2,6 +2,7 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
   addedPhotoFate,
+  chosenCover,
   confirmEstimates,
   confirmTime,
   correctClock,
@@ -651,6 +652,17 @@ describe("regroupUnplaced", () => {
     const after = regroupUnplaced(dealt, 30, NOW + 1);
     expect(logIn(after, u3)).toEqual(logIn(dealt, u3));
     expect(rows(after)).toEqual(["u1,u2", "u3", "u4"]);
+  });
+
+  // photo-import.md, "The to-do list": "a row the user placed, edited, split or chose a cover for
+  // stays as it is".
+  it("leaves a row the user chose a cover for as it is", () => {
+    const u3 = hashLog(unplaced, "u3") ?? "";
+    const cover = unplaced.photos.find((p) => p.logId === u3)?.id;
+    const dealt = withLog(u3, { cover }, unplaced);
+    const after = regroupUnplaced(dealt, 30, NOW + 1);
+    expect(rows(after)).toEqual(["u1,u2", "u3", "u4"]);
+    expect(logIn(after, u3)).toEqual(logIn(dealt, u3));
   });
 
   it("leaves logs that are not on the list for no place as they were", () => {
@@ -1848,5 +1860,113 @@ describe("editing a stop of a group", () => {
     expect(between.groups).toEqual(contents.groups);
     const after = edited("lunch", { moves: [{ photoIds: pids("l2"), to: { kind: "new" } }] }, contents);
     expect(shown(after)).toEqual([["g", ["morning", "lunch"]]]);
+  });
+});
+
+// spec/features/timeline.md, "A log's own cover": "A chosen cover stays chosen only while its photo
+// is in the log. When the photo leaves (removed in the edit form, moved to another log, moved into
+// a new log by "Move to…", or taken into another log by "Add photo"), the log goes back to the rule".
+describe("editing a log with a chosen cover", () => {
+  const covered = (id: string, cover: string, contents: TripContents = trip) => withLog(id, { cover: cover as PhotoId }, contents);
+
+  it("keeps the chosen cover through an edit that leaves its photo in the log", () => {
+    expect(logIn(edited("morning", { description: "Deer", title: "Breakfast" }, covered("morning", "m3")), "morning").cover).toBe("m3");
+    expect(logIn(removed("morning", ["m1"], covered("morning", "m3")), "morning").cover).toBe("m3");
+    expect(logIn(edited("morning", { moves: [{ photoIds: pids("m1"), to: { kind: "log", id: "lunch" as LogId } }] }, covered("morning", "m3")), "morning").cover).toBe("m3");
+  });
+
+  // "Editing a log", "Removing photos": "When a removed photo was the log's chosen cover, the log's
+  // cover follows the rule again".
+  it("goes back to the rule when the chosen cover is removed", () => {
+    expect(logIn(removed("morning", ["m3"], covered("morning", "m3")), "morning").cover).toBeUndefined();
+  });
+
+  // "A log whose chosen cover Save moves out, to another log or to a new one, follows the rule
+  // again, and the log the photo joins keeps its own cover".
+  it("goes back to the rule when the chosen cover moves to another log, which keeps its own cover", () => {
+    const contents = covered("lunch", "l2", covered("morning", "m3"));
+    const after = edited("morning", { moves: [{ photoIds: pids("m3"), to: { kind: "log", id: "lunch" as LogId } }] }, contents);
+    expect(logIn(after, "morning").cover).toBeUndefined();
+    expect(logIn(after, "lunch").cover).toBe("l2");
+  });
+
+  it("gives the log the photo joins no cover of its own when it had none", () => {
+    const after = edited("morning", { moves: [{ photoIds: pids("m3"), to: { kind: "log", id: "lunch" as LogId } }] }, covered("morning", "m3"));
+    expect(logIn(after, "lunch").cover).toBeUndefined();
+  });
+
+  // "Moving photos": a new log "has no title of its own and no chosen cover, even when a moved photo
+  // was the log's chosen cover".
+  it("gives a new log split off no chosen cover, even when the chosen cover moved into it", () => {
+    const after = edited("morning", { moves: [{ photoIds: pids("m2", "m3"), to: { kind: "new" } }] }, covered("morning", "m3"));
+    expect(logIn(after, "morning").cover).toBeUndefined();
+    expect(logIn(after, "new-log-1").cover).toBeUndefined();
+  });
+
+  it("keeps the chosen cover of a log split when the chosen cover stays", () => {
+    const after = edited("morning", { moves: [{ photoIds: pids("m3"), to: { kind: "new" } }] }, covered("morning", "m1"));
+    expect(logIn(after, "morning").cover).toBe("m1");
+    expect(logIn(after, "new-log-1").cover).toBeUndefined();
+  });
+
+  // "Adding photos": Save moves it as "Move to…" does, "and when it was that log's chosen cover,
+  // that log's cover follows the rule again".
+  it("sends the log a photo is taken from by Add photo back to the rule when it was its chosen cover", () => {
+    const contents = covered("lunch", "l1", covered("morning", "m3"));
+    const after = added("lunch", [readingOf("m3", contents)], contents);
+    expect(photoIn(after, "m3").logId).toBe("lunch");
+    expect(logIn(after, "morning").cover).toBeUndefined();
+    expect(logIn(after, "lunch").cover).toBe("l1");
+  });
+
+  it("keeps the chosen cover of the log a photo is taken from when it was another photo", () => {
+    const contents = covered("morning", "m1");
+    const after = added("lunch", [readingOf("m3", contents)], contents);
+    expect(logIn(after, "morning").cover).toBe("m1");
+  });
+
+  // concepts.md, "Invariants": a log with "a cover of their choosing is theirs too". An edit that
+  // never touches the cover leaves every other log's chosen cover as it was.
+  it("leaves every other log's chosen cover as it was", () => {
+    const contents = covered("lunch", "l2", covered("burst", "b2"));
+    const after = edited("morning", { moves: [{ photoIds: pids("m3"), to: { kind: "new" } }], remove: pids("m1") }, contents);
+    expect(logIn(after, "lunch").cover).toBe("l2");
+    expect(logIn(after, "burst").cover).toBe("b2");
+  });
+});
+
+// spec/features/timeline.md, "A group's own cover": "the photo removed in its log's edit form or
+// moved to a log that is not a stop ... Moving the photo to another stop of the same group keeps it".
+describe("editing a stop of a group with a chosen cover", () => {
+  const coveredGroup = (cover: string): TripContents => ({ ...trip, groups: [{ id: "g" as GroupId, tripId, name: "Nara", logIds: ["morning", "lunch"] as LogId[], cover: cover as PhotoId }] });
+  // As it is read: a group's cover naming a photo not in its stops is ignored (spec/trip-format.md,
+  // "A cover is read from its photos").
+  const groupCoverOf = (c: TripContents) => chosenCover(c, { group: "g" as GroupId });
+
+  it("keeps the group's cover through an edit that leaves its photo in a stop", () => {
+    expect(groupCoverOf(edited("morning", { description: "Deer" }, coveredGroup("m3")))).toBe("m3");
+    expect(groupCoverOf(removed("morning", ["m1"], coveredGroup("m3")))).toBe("m3");
+  });
+
+  it("keeps the group's cover when its photo moves to another stop of the group", () => {
+    const after = edited("morning", { moves: [{ photoIds: pids("m3"), to: { kind: "log", id: "lunch" as LogId } }] }, coveredGroup("m3"));
+    expect(groupCoverOf(after)).toBe("m3");
+  });
+
+  it("drops the group's cover when its photo is removed", () => {
+    expect(groupCoverOf(removed("morning", ["m3"], coveredGroup("m3")))).toBeUndefined();
+  });
+
+  it("drops the group's cover when its photo moves to a log that is not a stop", () => {
+    const after = edited("morning", { moves: [{ photoIds: pids("m3"), to: { kind: "log", id: "note" as LogId } }] }, coveredGroup("m3"));
+    // The note, written by hand, keeps its time at 19:00, after the group's span.
+    expect(groupCoverOf(after)).toBeUndefined();
+  });
+
+  it("drops the group's cover when Add photo takes its photo into a log that is not a stop", () => {
+    const contents = coveredGroup("l1");
+    const after = added("note", [readingOf("l1", contents)], contents);
+    expect(photoIn(after, "l1").logId).toBe("note");
+    expect(groupCoverOf(after)).toBeUndefined();
   });
 });

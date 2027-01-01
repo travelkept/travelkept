@@ -127,8 +127,8 @@ export function GroupTitle({ view }: { view: GroupView }) {
 function GroupPhotos({ view, viewedIndex, onView }: { view: GroupView; viewedIndex: number | undefined; onView: (index: number) => void }) {
   const self = useRef<HTMLDivElement>(null);
   const near = useNear(self);
-  usePreferredPhotos(useNear(self, IN_VIEW) ? "in view" : "", () => coversFirst([view.photos]));
-  const [shown, setShown] = useShownPhoto(view.photos, viewedIndex);
+  usePreferredPhotos(useNear(self, IN_VIEW) ? "in view" : "", () => coversFirst([view.photos], new Set(view.mosaic.slice(0, 1).map((p) => p.id))));
+  const [shown, setShown] = useShownPhoto(view.photos, viewedIndex, view.mosaic[0]?.id);
   return (
     <div ref={self} className="group-photos">
       <CardPhotos photos={view.photos} index={shown} near={near} position={groupPosition(view, shown)} onShow={setShown} onOpen={() => { onView(shown); }} />

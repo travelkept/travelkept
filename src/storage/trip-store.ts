@@ -2,7 +2,7 @@
  * Trips kept as folders (spec/trip-format.md): `<trip id>/trip.json` and `<trip id>/photos/`.
  * The store works on any `Folder`, so the device, a test and later Drive share one layout.
  */
-import { changeTime, copyName, expired, inRecentlyDeleted, markDeleted, markRestored, renameTrip, stampChanges, tripSummary, type Deleted, type ChangeTime, type KeptHistory, type Photo, type PhotoId, type Trip, type TripContents, type TripId, type TripSummary } from "../domain";
+import { changeTime, copyName, expired, inRecentlyDeleted, keepCovers, markDeleted, markRestored, renameTrip, stampChanges, tripSummary, type Deleted, type ChangeTime, type KeptHistory, type Photo, type PhotoId, type Trip, type TripContents, type TripId, type TripSummary } from "../domain";
 import type { Folder } from "./folder";
 import { findPhotoFile, findPhotoFiles, photoBaseName } from "./photo-names";
 import { exportArchive, readArchive, writeNewTrip, writeOverTrip, type CheckedArchive, type Refusal } from "./trip-archive";
@@ -238,7 +238,8 @@ export class TripStore {
    * undefined only for a trip with no earlier version.
    */
   async save(file: TripFile, base: TripContents | undefined): Promise<TripContents> {
-    const contents = stampChanges(base, file.contents, this.now());
+    // Dropped after stamping: dropping a cover is no edit (spec/features/sync.md, "Conflicts").
+    const contents = keepCovers(stampChanges(base, file.contents, this.now()));
     const text = writeTripFile({ ...file, contents });
     await this.folder.write(`${contents.trip.id}/trip.json`, new Blob([text], { type: "application/json" }));
     this.changed();

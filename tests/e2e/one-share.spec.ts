@@ -199,7 +199,9 @@ test.describe("cities", () => {
   test("labels the image with each place's city, in city mode", async ({ page }) => {
     await cityFromStart(page);
     await openTaiwan(page);
-    await shareLogs(page, "Taipei 101", "Pier-2 Art Center");
+    const two = await shareLogs(page, "Taipei 101", "Pier-2 Art Center");
+    // A trip route starts at Exact name (PR 7 plan): the cities show in City only.
+    await two.getByRole("radio", { name: "City only", exact: true }).click();
 
     await expect.poll(() => modelText(page)).toContain("臺北市");
     const text = await modelText(page);
@@ -213,10 +215,11 @@ test.describe("cities", () => {
     await cityFromStart(page, { fail: "Failed to fetch" });
     await openTaiwan(page);
     const dialog = await shareLogs(page, "Taipei 101", "Pier-2 Art Center");
+    // The trip route fits whatever the cities (PR 7 plan), and starts at Exact name.
+    await expect(dialog.getByRole("radio", { name: "Trip route", exact: true })).toBeChecked();
+    await dialog.getByRole("radio", { name: "City only", exact: true }).click();
 
     await expect(dialog.getByText("City not known for 2 places")).toBeVisible();
-    // 300 km apart, so the trip route still fits with the cities unknown.
-    await expect(dialog.getByRole("radio", { name: "Trip route", exact: true })).toBeChecked();
     const text = await modelText(page);
     for (const name of ["臺北市", "高雄市", "Taipei 101", "Pier-2"]) expect(text).not.toContain(name);
   });
@@ -267,26 +270,6 @@ test.describe("cities", () => {
 
     await expect.poll(async () => (await cityAsks(page)).some((p) => near(p, points.pier))).toBe(true);
   });
-
-  // Revision 3, A: step 2 never waits; the trip route's fit is decided as step 2 is entered, with the
-  // cities known then, and again only when it is entered again.
-  test("decides whether a trip route fits as step 2 opens, and again only when it is opened again", async ({ page }) => {
-    await cityFromStart(page, { afterMs: 2000 });
-    await openTaiwan(page);
-    // 13 km apart, both in 臺北市: the 10 km rule fits while the cities are unknown; the cities don't.
-    const two = await shareLogs(page, "Taipei 101", "Beitou Hot Spring");
-    const route = two.getByRole("radio", { name: "Trip route", exact: true });
-    await expect(route).toBeChecked();
-
-    await expect.poll(() => modelText(page), { timeout: 5000 }).toContain("臺北市");
-    await expect(route).toBeEnabled();
-    await expect(route).toBeChecked();
-
-    await two.getByRole("button", { name: "Back", exact: true }).click();
-    await stepOne(page).getByRole("button", { name: "Next", exact: true }).click();
-    await expect(stepTwo(page).getByRole("radio", { name: "Trip route", exact: true })).toBeDisabled();
-    await expect(stepTwo(page).getByRole("radio", { name: "Postcard", exact: true })).toBeChecked();
-  });
 });
 
 // sharing.md, "Cities": how lookups stand is said in "City only".
@@ -309,7 +292,7 @@ test("keeps the layout picked while cities arrive", async ({ page }) => {
   await expect(two.getByRole("radio", { name: "Postcard", exact: true })).toBeChecked();
 });
 
-test("offers a collage no place, time, title or map, only what it draws", async ({ page }) => {
+test("offers a collage no place, time or title, only what it draws", async ({ page }) => {
   await cityFromStart(page);
   await openTaiwan(page);
   const one = await openShare(page);

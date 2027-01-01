@@ -3,6 +3,7 @@
  * the stops inside a shaded outline zoomed in. What is where is here; the screen only projects and
  * draws.
  */
+import type { CoverCandidate } from "./cover-rule";
 import type { GroupStops } from "./groups";
 import { groupSummary } from "./groups";
 import { unwrapLongitudes } from "./longitudes";
@@ -15,7 +16,7 @@ export const STREET_ZOOM = 17;
 /** How many markers' width a group's places may spread over and still show as one. */
 const MARKERS_APART = 3;
 
-type CoverPhoto = Pick<Photo, "logId" | "time" | "timeSource" | "contentHash">;
+type CoverPhoto = CoverCandidate & Pick<Photo, "logId" | "time" | "timeSource" | "contentHash">;
 
 /** A group as the map draws it. Only groups with at least one stop at a place have one. */
 export interface GroupMark<P extends CoverPhoto = Photo> {
@@ -46,7 +47,7 @@ export function groupMarks<P extends CoverPhoto = Photo>(
     if (!first || stopPlaceIds.length === 0) return [];
     const own = new Set(stops.map((s) => s.id));
     const placeIds = stopPlaceIds.filter((id) => contents.logs.every((l) => l.placeId !== id || own.has(l.id)));
-    const cover = groupSummary(contents, stops).mosaic[0];
+    const cover = groupSummary(contents, stops, group.cover).mosaic[0];
     const middle = middleOfBox(placeIds.flatMap((id) => places.get(id) ?? []));
     return [{ group, placeIds, stopPlaceIds, day: days.get(first.id) ?? 1, stops: stops.length, ...(cover && { cover }), ...(middle && { middle }) }];
   });

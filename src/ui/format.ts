@@ -36,6 +36,17 @@ export function formatDayMonth(date: LocalDate): string {
 const dayMonthYear = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
 /**
+ * A trip's span where room is short, in the phone's trip header: "5 Mar", "20 – 24 Oct", "28 Oct –
+ * 2 Nov", with the month said once when both ends share it and no weekday or year.
+ */
+export function formatShortSpan(first: LocalDate, last: LocalDate): string {
+  const end = dayMonth.format(Date.parse(last));
+  if (first === last) return end;
+  const start = first.slice(0, 7) !== last.slice(0, 7) ? dayMonth.format(Date.parse(first)) : String(Number(first.slice(8, 10)));
+  return `${start} – ${end}`;
+}
+
+/**
  * A trip's span on its row of the list (spec/features/trips.md, "Several trips"): "5 Mar 2026",
  * "20 – 24 Oct 2026", "28 Oct – 2 Nov 2026", "28 Dec 2026 – 2 Jan 2027". The year and month are
  * said once when both ends share them.

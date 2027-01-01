@@ -6,7 +6,7 @@ import { groupSummary, localDate, type Day, type Group, type GroupStops, type Lo
 import { formatTime, plural } from "./format";
 import { dayAndDate, logTitle, photoPosition, type Card } from "./log-parts";
 import type { PhotoRun } from "./PhotoViewer";
-import type { ShownPhoto } from "./shown-photos";
+import { asCandidate, type ShownPhoto } from "./shown-photos";
 
 export interface GroupView {
   group: Group;
@@ -37,12 +37,17 @@ function groupTime(start: LocalTime, end: LocalTime | undefined): string {
   return `${first}–${last}${days === 0 ? "" : ` ${days > 0 ? "+" : ""}${String(days)}`}`;
 }
 
+/** The cards' photos as `groupSummary` reads them, the same for a group's card and its marker. */
+export function photosToSummarize(cards: readonly Card[]) {
+  return cards.flatMap((c) => c.photos.map((p) => ({ ...p, ...asCandidate(p), logId: c.entry.log.id, contentHash: p.id })));
+}
+
 function viewOf({ group, stops }: GroupStops, cards: ReadonlyMap<LogId, Card>, day: Day): GroupView {
   const own = stops.flatMap((s) => cards.get(s.id) ?? []).map((card): Card =>
     // A stop from a later day stays with its group, marked against the group's day.
     card.day === day ? card : { ...card, day, entry: { ...card.entry, dateShift: daysFrom(day.date, card.entry.log.time) } });
   const shown = new Map<PhotoId, ShownPhoto>(own.flatMap((c) => c.photos.map((p) => [p.id, p])));
-  const summary = groupSummary({ photos: own.flatMap((c) => c.photos.map((p) => ({ ...p, logId: c.entry.log.id, contentHash: p.id }))) }, stops);
+  const summary = groupSummary({ photos: photosToSummarize(own) }, stops, group.cover);
   const photos = summary.photos;
   return {
     group,

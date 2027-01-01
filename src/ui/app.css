@@ -28,6 +28,8 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 .trip-bar { position: absolute; z-index: 2; top: 12px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 16px; border-radius: 16px; background: rgba(255, 255, 255, 0.92); white-space: nowrap; }
 .trip-bar h1 { font-size: 17px; }
 .trip-bar span { font-size: 12px; color: var(--muted); }
+.trip-title .span-short { display: none; }
+.trip-title .span-long, .trip-title .span-short { font-size: inherit; }
 /* The trip menu sits beside the title and holds what acts on the whole trip, such as exporting it. */
 .trip-title { display: flex; flex-direction: column; align-items: center; }
 .trip-menu { position: relative; }
@@ -254,7 +256,7 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 .thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
 
 /* The photo viewer, over the whole window; the notices stay above it. */
-.viewer { position: fixed; z-index: 8; inset: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); background: rgba(12, 14, 13, 0.96); color: #fff; }
+.viewer { position: fixed; z-index: 8; inset: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); background: rgba(12, 14, 13, 0.96); color: #fff; }
 .viewer:focus { outline: none; }
 .viewer-head { display: flex; align-items: center; gap: 16px; padding: 14px 18px; }
 .viewer-head > div { flex: 1; min-width: 0; }
@@ -262,6 +264,13 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 .viewer-head p { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 2px 0 0; font-size: 13px; color: #c8c8c2; }
 .viewer-count { font-size: 14px; font-weight: 600; }
 .viewer .close { color: var(--ink); }
+/* The cover control, beside Close: a label for what the photo already is, and its buttons. */
+.viewer-cover { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; min-width: 0; }
+.viewer-cover-mark { font-size: 13px; font-weight: 600; }
+.viewer-cover-button { min-height: 40px; padding: 4px 14px; border: 1px solid var(--line); border-radius: 20px; background: var(--surface); color: var(--ink); cursor: pointer; }
+.viewer-cover-button:disabled { opacity: 0.5; cursor: default; }
+.viewer-cover-menu { position: relative; }
+.add-menu.viewer-cover-items { position: absolute; z-index: 5; top: calc(100% + 6px); right: 0; width: max-content; max-width: min(280px, 80vw); color: var(--ink); }
 /* The photo takes its own size, shrunk to fit, so the dark area around it is the stage's own. */
 .viewer-stage { position: relative; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; min-height: 0; padding: 0 72px 24px; cursor: zoom-out; }
 .viewer-stage .large-photo { width: auto; height: auto; max-width: 100%; max-height: 100%; cursor: auto; }
@@ -269,7 +278,13 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 /* On a phone the viewer is black edge to edge and gestures move the photo: its head shows the time
    and position and Close, the title only names the dialog, and the stage keeps the finger. */
 .viewer.phone { background: #000; }
-.viewer.phone .viewer-head { justify-content: space-between; padding: 10px 14px; }
+.viewer.phone .viewer-head { justify-content: space-between; gap: 10px; padding: 10px 14px; }
+.viewer.phone .viewer-cover { flex: 1; }
+/* Two named buttons do not fit beside Close: they take their own row, a line each. */
+.viewer.phone .viewer-head { flex-wrap: wrap; }
+.viewer.phone .viewer-cover:has(.viewer-cover-button + .viewer-cover-button) { order: 3; flex-basis: 100%; justify-content: flex-start; }
+.viewer.phone .viewer-cover-button { font-size: 14px; }
+.viewer-cover-button { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .viewer.phone .viewer-head > div { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .viewer.phone .viewer-stage { padding: 0 0 16px; touch-action: none; }
 .viewer.phone .viewer-stage .large-photo { transform: translate(var(--zoom-x, 0), var(--zoom-y, 0)) scale(var(--zoom-scale, 1)); }
@@ -651,7 +666,9 @@ button.todo-photos { padding: 0; border: 0; background: none; cursor: pointer; }
   /* The name and dates sit on a faint frosted pill the size of the text, centred between the
      buttons by auto margins, so the map still fills the screen. */
   .trip-title { flex: 0 1 auto; min-width: 0; margin: 0 auto; padding: 4px 12px; text-align: center; border-radius: 14px; background: rgba(255, 255, 255, 0.86); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12); }
-  .trip-title h1 { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .trip-title h1, .trip-title > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .trip-title .span-long { display: none; }
+  .trip-title .span-short { display: inline; }
   /* As much room left of the name as Share takes on its right, so the name stays in the middle. */
   .trip-bar:has(.share-button) .back-button { margin-right: 52px; }
   .trip-bar .back-button, .trip-bar .trip-menu-button { width: 44px; height: 44px; border-radius: 22px; background: var(--surface); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18); }
@@ -1012,6 +1029,20 @@ textarea.find-box[readonly] { font-family: ui-monospace, monospace; background: 
 .share-photo.loading { background: #e8e8e4; }
 .share-photo input { position: absolute; z-index: 1; top: 4px; left: 4px; }
 .share-photo.missing { display: grid; place-items: center; box-sizing: border-box; padding: 16px 2px 2px; background: #eeeeea; color: var(--muted); font-size: 10px; text-align: center; cursor: default; }
+.share-group { display: flex; flex-direction: column; gap: 8px; flex: none; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; }
+.share-group-row { display: flex; align-items: center; gap: 10px; }
+.share-group-row .share-log-row { flex: 1; min-width: 0; }
+.share-mosaic { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; gap: 2px; flex: none; width: 48px; height: 48px; overflow: hidden; border-radius: 8px; }
+.share-mosaic > * { width: 100%; height: 100%; min-height: 0; object-fit: cover; background: #e8e8e4; }
+.share-mosaic > :only-child { grid-column: span 2; grid-row: span 2; }
+.share-mosaic > :first-child:nth-last-child(2), .share-mosaic > :last-child:nth-child(2) { grid-row: span 2; }
+.share-mosaic > :first-child:nth-last-child(3) { grid-row: span 2; }
+.share-chevron { display: grid; place-items: center; flex: none; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 18px; background: transparent; cursor: pointer; }
+.share-chevron svg { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.share-chevron.open svg { transform: rotate(180deg); }
+.share-photo-row .share-photos { width: 100%; max-height: 168px; overflow-y: auto; }
+button.share-photo { box-sizing: border-box; padding: 0; border: 3px solid transparent; background: #e8e8e4; }
+button.share-photo[aria-pressed="true"] { border-color: var(--current); }
 .share-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
 .share-preview { flex: none; align-self: center; max-width: 100%; max-height: 36vh; border: 1px solid var(--line); border-radius: 8px; }
 .share-choices { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 16px; flex: none; margin: 0; padding: 0; border: 0; }

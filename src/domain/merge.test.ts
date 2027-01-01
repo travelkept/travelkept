@@ -2,6 +2,7 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
   canMerge,
+  chosenCover,
   groupsWithStops,
   instantFromWallClock,
   mergeCheck,
@@ -1653,5 +1654,54 @@ describe("for every choice of logs one after another, and every time kept", () =
         expect(() => mergeLogs(contents, ids, undefined, instant)).toThrow();
       }),
     );
+  });
+});
+
+// spec/features/timeline.md, "The merged log": "Its cover is the kept log's chosen cover, when it
+// had one whose photo is among the merged log's photos. Any other chosen log's chosen cover is
+// dropped, so without the kept log's the merged log's cover follows the rule".
+describe("the merged log's cover", () => {
+  const P = (id: string) => id as PhotoId;
+
+  it("is the kept log's chosen cover", () => {
+    const { log: merged } = mergeLogs(withLogs({ y10: { cover: P("a2") }, y11: { cover: P("b1") } }), L("y11", "y10"));
+    expect(merged.id).toBe("y10");
+    expect(merged.cover).toBe("a2");
+  });
+
+  it("drops another chosen log's chosen cover, following the rule when the kept log had none", () => {
+    const { log: merged, contents } = mergeLogs(withLogs({ y11: { cover: P("b1") }, y12: { cover: P("c1") } }), L("y10", "y11", "y12"));
+    expect(merged.cover).toBeUndefined();
+    expect(logIn(contents, "y10")?.cover).toBeUndefined();
+  });
+
+  it("keeps the kept log's chosen cover when merging logs at different places", () => {
+    const { log: merged } = mergeLogs(withLogs({ y12: { cover: P("c1") }, tea: { cover: P("t1") } }), L("y12", "tea"), yu.id);
+    expect(merged.cover).toBe("c1");
+  });
+
+  it("leaves the chosen cover of every log not merged as it was", () => {
+    const { contents } = mergeLogs(withLogs({ tea: { cover: P("t1") } }), L("y10", "y11"));
+    expect(logIn(contents, "tea")?.cover).toBe("t1");
+  });
+
+  // timeline.md, "A group's own cover": the group's cover follows the rule when its photo's log is
+  // "merged into a log of another group" (a merged log is a stop when any chosen log was).
+  describe("and a group's cover", () => {
+    const group = (id: string, cover: string | undefined, ...logIds: string[]): Group => ({ id: id as GroupId, tripId, name: `Group ${id}`, logIds: L(...logIds), ...(cover ? { cover: P(cover) } : {}) });
+    // The group's chosen cover as it is read: one naming a photo not in its stops is ignored
+    // (spec/trip-format.md, "A cover is read from its photos").
+    const coverOf = (c: TripContents, id: string) => chosenCover(c, { group: id as GroupId });
+
+    it("stays when its photo's log merges with another stop of the same group", () => {
+      const { contents } = mergeLogs({ ...trip, groups: [group("g", "c1", "y10", "y11", "y12", "tea")] }, L("y11", "y12"));
+      expect(coverOf(contents, "g")).toBe("c1");
+    });
+
+    it("goes when its photo's log merges into a stop of another group", () => {
+      const { contents } = mergeLogs({ ...trip, groups: [group("a", undefined, "y10", "y11"), group("b", "c1", "y12", "tea", "y14")] }, L("y11", "y12"));
+      expect(coverOf(contents, "b")).toBeUndefined();
+      expect(coverOf(contents, "a")).toBeUndefined();
+    });
   });
 });

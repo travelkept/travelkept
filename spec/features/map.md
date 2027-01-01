@@ -443,7 +443,8 @@ prototype).
 - **Zoomed out**, while the places of its stops would fit within about three markers' width on
   screen, across and down, and the map is zoomed out further than street level (zoom 17, the zoom
   opening the group reaches at most, below), the group shows as one marker at the middle of those places, in place of their
-  markers: a rounded square, not a round pin, showing the group's cover (its card's first photo)
+  markers: a rounded square, not a round pin, showing the group's cover (its card's first photo: the photo the user chose for
+  the group, else its first stop's cover, [timeline.md](timeline.md), "A group's own cover")
   and ringed in its first stop's day's color, with a tag under it giving its name and its stops,
   "故宫博物院 · 12", counted as its card counts them, stops without a place included. The tag is drawn above place pins, so a pin
   beside the group never covers it. A tap on the tag opens the group as the marker does, unless a
