@@ -6,7 +6,7 @@ import { descriptionField, openEdit } from "./edit-helpers";
 import { beijingTrip, groupCard, hideStops, moreButton, openGroupTrip, palaceGroup, renameGroup, showStops } from "./group-helpers";
 import { addControl } from "./import-helpers";
 import { openLongTrip } from "./long-trip-helpers";
-import { centre, dragMap, expectInView, mapArea, pin, settledCentre } from "./map-helpers";
+import { centre, dragMap, expectInView, mapArea, pin, settledCentre, zoomOutToSee } from "./map-helpers";
 import { allCheckboxes, bar, beijingTrip as beijingMerges, checkbox, choose, mergeButton, mergeTrip, menuItem, openMergeTrip, shot, startMerging, tick, tripMenu } from "./merge-helpers";
 
 // The size of the phone's cards (spec/features/timeline.md, "Layout", "On a phone", "Card size";
@@ -617,6 +617,9 @@ for (const size of SIZES) {
     await chooseSize(page, size);
     await choose(page, "y10");
     await expect(bar(page)).toBeVisible();
+    // Ticking scrolls the row to Yu Garden, which centres the map on it and can leave the teahouse
+    // off the map; zoomed out until it shows.
+    await zoomOutToSee(page, "Teahouse");
 
     await expect.poll(() => pinsUnderBar(page)).toBe("");
     await pin(page, "Yu Garden, 6 visits").click({ trial: true, timeout: 2000 });
@@ -629,6 +632,9 @@ for (const size of SIZES) {
     await openMergeTrip(page);
     await choose(page, "y10");
     await expect(bar(page)).toBeVisible();
+    // Ticking scrolls the row to Yu Garden, which centres the map on it and can leave the teahouse
+    // off the map; zoomed out until it shows.
+    await zoomOutToSee(page, "Teahouse");
     await chooseSize(page, size === "Medium" ? "Large" : "Medium");
     await chooseSize(page, size);
 

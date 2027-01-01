@@ -2,7 +2,7 @@ import { expect, test, type Browser, type Page } from "@playwright/test";
 import { logById } from "./card-helpers";
 import { beijingTrip, groupCard, openGroupTrip, palaceGroup, showStops } from "./group-helpers";
 import { openLongTrip } from "./long-trip-helpers";
-import { mapArea, pin } from "./map-helpers";
+import { mapArea, pin, zoomOutToSee } from "./map-helpers";
 import { shot, tripMenu } from "./merge-helpers";
 import { touchDownAndMove } from "./touch-helpers";
 
@@ -229,6 +229,8 @@ test("a marker's log that cannot reach the middle keeps the lift, not the card a
   await chooseSize(page, "Large");
   await expect(mapArea(page).locator(".maplibregl-canvas")).toBeVisible();
 
+  // The row scrolled to Stop 20 centres the map on it, which can leave Stop 39 off the map.
+  await zoomOutToSee(page, name);
   const marker = pin(page, name);
   await marker.click();
   await expect(marker).toHaveAttribute("aria-current", "location");
