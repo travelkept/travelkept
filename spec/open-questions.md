@@ -58,27 +58,14 @@ When an item is settled, remove it from here and record the outcome in that spec
   user went elsewhere and only took photos without coordinates. Importing location history does
   not split that log, as it never splits or merges logs already in the trip; its stays keep apart
   only the photos it places.
-- [ ] **Telling two places apart a short walk from each other.** On a trip to Arashiyama
-  (December 2026) a café at 10:20 and the station at 16:57 were 67 m apart, so the later visit
-  reused the café's place (within the distance to an existing place) and the pin read as one
-  place visited twice. Distance alone cannot tell this from the Kibune shrine, where two bursts
-  56 m apart were one place; time can. A proposal for when the points-of-interest service
-  exists ([map.md](features/map.md), "Map provider"): use points of interest only to keep places
-  apart, never to join them. Visits within the visit's gap join by distance, as now. A later
-  visit near an existing place gets a place of its own when both have one clear nearest point of
-  interest and they differ; otherwise the distance rule holds. The place keeps the photos'
-  coordinates and takes its name from the point of interest. Points of interest now name the
-  places an import makes ([photo-import.md](features/photo-import.md), "Placing photos"), and
-  "Map provider" says that their points are sent. Still open: how sure "clear" must be on a
-  busy street where photo coordinates are tens of meters off, and what an import without the
-  network does (it falls back to distance, and later imports never undo it). Until then, the user
-  fixes such a place by editing (moving a log to another place). Since visits at one place on the
-  same day now join one log, such a pair also becomes one log, "10:20 – 16:57", when nothing
-  elsewhere was photographed in between. The opposite also happens: a long site such as the Bund
-  in Shanghai (December 2026) gets several places, each at least the distance to an existing
-  place apart, and walking back and forth between them keeps their logs apart. Location history
-  cannot tell the café from the station either: a stay at one, between photos the history placed
-  at the other, would go to the same place, so it ends no visit.
+- [x] **Telling two places apart a short walk from each other.** Settled (the user's decision,
+  January 2027): points of interest keep places apart at import, never join them, when both have
+  one clear nearest point of interest and they differ, and the pair is on "Places to check"
+  ([photo-import.md](features/photo-import.md), "Places a short walk apart"). Still open: whether
+  30 m is the right "clear" on a busy street where photo coordinates are tens of meters off; an
+  import without the network still falls back to distance, and later imports never undo it. The
+  opposite case stays open: a long site such as the Bund in Shanghai (December 2026) gets several
+  places, each at least the distance to an existing place apart.
 - [ ] **A view by place.** The timeline shows each visit as its own log, so a restaurant visited
   on the first and the last day is two logs at one place, one marker. A view listing places,
   each with all its visits together, may help looking back. A marker showing how many visits its

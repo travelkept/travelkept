@@ -119,6 +119,37 @@ point with an address is the fallback, not the goal.
 - **Near an existing place:** if any photo of a visit is within a short walking distance of a
   place already in the trip, the visit's log points at that place. Two visits to the same hotel
   share its place.
+- **Places a short walk apart** (the user's decision, January 2027, after a café and the station
+  at Arashiyama, 67 m apart, became one place visited twice, while two bursts 56 m apart at the
+  Kibune shrine were rightly one place). Points of interest only ever keep places apart, never
+  join them. A visit that the rule above puts at an existing place, one already in the trip or one
+  this import made for an earlier visit, gets a place of its own when both that place and the
+  visit have one clear nearest point of interest and the two differ. A point has one clear nearest
+  point of interest when exactly one is within 30 m of it, among those found within 75 m (the rule
+  kept for naming, below); two differ when their provider identifiers differ. So at Kibune both
+  bursts have the shrine's grounds at 0 m and stay one place; at Arashiyama the café is the one
+  point of interest within 30 m of the café's photos, and the station the one within 30 m of the
+  station's, so the station visit gets a place of its own; on a busy street, where two or more are
+  within 30 m of either, the distance rule holds.
+  - The answers come with the import's naming of its new places, in the same asks ("Asking for many
+    places at once", [map.md](map.md)), with no other service: the point of each visit the rule
+    above put at an existing place (its first photo placed from its own coordinates, the point a
+    new place would have taken), and the existing place's point when its nearest point of interest
+    is not already known. It is known from the place's provider identifier, when it has one (the
+    place was named after a point of interest or a search result), or from the candidates an
+    unnamed place keeps; a place this import made is asked about anyway, for its name.
+  - The split is applied with the names, in the import's second change: the visit's photos leave
+    the existing place, and the log they joined there ("One log per visit"), for a log at the new
+    place, whose time is its earliest photo's. The visit's own log moves with them when it holds
+    nothing else. Two visits whose clear point of interest is the same one share one new place.
+  - The new place is inferred, at the visit's point, and named after its point of interest, with
+    its provider identifier: the one place the app names on its own ("The app names no place on
+    its own", below). It keeps no candidates and is not on "Name places". It is on "Places to
+    check" with the place it was kept apart from ("Dealing with the to-do list").
+  - Offline, while "Look up names automatically" is Off, or when an ask fails, is busy or does not
+    answer, the distance rule holds for the visits not yet decided. Only the import that put a visit
+    at an existing place can keep it apart: looking up names later, on the to-do list, never does,
+    and a later import never undoes a join ("Later imports fill in, never undo").
 - **Otherwise a new place**, marked as inferred so the user can tell it from a place they chose.
   Once the import is saved, the points-of-interest service is asked, for each new place, for
   named points of interest near the place's point, such as sights, restaurants, shops and
@@ -142,7 +173,8 @@ point with an address is the fallback, not the goal.
     Nara: a breakfast photo named after the hotel next door, a deer photo after a monument). Every
     name looked up, by an import or later ("Looking up names", "Look up again"), is only a
     candidate on "Name places", for the user to choose. Places the app named before keep their
-    names.
+    names. The one exception is a place kept apart from a place a short walk away ("Places a short
+    walk apart", above), named after the point of interest that told them apart.
     - The rule kept for once the app names places on its own again: when exactly one candidate is within 30 m,
       it is clearly the likely one and the place takes its name (a first rule,
       [open-questions.md](../open-questions.md), "When one nearby candidate is clearly the likely
@@ -309,7 +341,9 @@ Import ends by saying what happened, not with a silent result.
   the import also placed photos left on the to-do list by an earlier import, it says how many. It
   says how many new places it named from points of interest (none while the app names no place on
   its own, "Placing photos") and how many it left to name, with
-  how many photos those hold, in the unit of the to-do count ("1 place to name · 2 photos"): every
+  how many photos those hold, in the unit of the to-do count ("1 place to name · 2 photos"), and
+  how many places it kept apart from a place a short walk away, on "Places to check" ("1 place to
+  check"; "Placing photos", "Places a short walk apart"): every
   new place left without a name counts, whether it had candidates, none, or was not asked about,
   or its name was found but could not be saved; a place the import reused that still has no name
   is not counted here, since the import did not make it, though its new photos in logs without a
@@ -737,6 +771,30 @@ offered everywhere.
   marked for it ("Marks in the timeline"), and a place with no name and no such log at it is not
   on the list: when every log at it has its own title, it leaves "Name places" and the count. A
   place with some of its logs untitled stays, for those logs.
+- **Places to check** (the user's decision, January 2027). One row per place an import kept apart
+  from a place a short walk away ("Placing photos", "Places a short walk apart"), while both places
+  are in the trip and the place kept apart has a log with photos. The heading counts its rows
+  ("Places to check · 1"). A row names the two places and how far apart their points are, the
+  earlier place first ("% Arabica Kyoto Arashiyama and 嵐山駅 · 67 m apart"), then, side by side,
+  each place's photos (its first three), the time of its first log and its name. Rows run in the
+  order of the later place's first log. The photos of the logs at the place kept apart count in
+  the to-do count, and those logs' cards carry the "to do" mark, as any log on the list does; the
+  map and the pin card show nothing else for it ([map.md](map.md), "Overview").
+  - **Keep apart**, the primary button, filled, takes the row off the list, saved at once: the two
+    places stay apart. There is no way back from it but editing, moving a log to another place
+    ([timeline.md](timeline.md), "Editing a log").
+  - **Same place** opens a dialog, "Same place?", asking "Keep which name?" with a choice for each
+    place's name (or its coordinates, for an unnamed one), the earlier place chosen, as merging logs
+    asks "Keep which place?" ([timeline.md](timeline.md), "Merging logs"), with Cancel and "Same
+    place". Confirming saves at once: every log at the other place moves to the place whose name
+    was kept, which keeps its point, and the other place is removed. Logs at the kept place then
+    join as visits at one place do ("One log per visit"): two on the same day with nothing
+    elsewhere between, neither written by hand nor with a time the user set, become one log, the
+    earlier one keeping its title, description and cover, and taking the later one's photos, so the
+    café and the station become one log again, "10:20 – 16:57".
+  - Leaving a row alone changes nothing: the places stay apart, and the row stays. Whether a row was
+    dealt with is part of the trip, so it syncs ([sync.md](sync.md), "Conflicts"): Keep apart and
+    Same place are edits of the place kept apart, as a rename is.
 - **Places to find.** The group's heading counts its rows ("Places to find · 6"); its logs count in
   the to-do count like any other. It offers "Find points with an assistant" ([map.md](map.md),
   "Finding points with an assistant"); each row offers "Give it a place" for all its logs, and a
