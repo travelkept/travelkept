@@ -120,7 +120,7 @@ test("a device that never chose shows Medium cards, marked in the trip menu", as
 });
 
 // "after the location history items and before 'Rename trip'".
-test("the trip menu holds the card size row after the location history items and just before Rename trip", async ({ page }) => {
+test("the trip menu holds the card size row after the location history items, with only the name lookup row between it and Rename trip", async ({ page }) => {
   await openLongTrip(page);
   await tripMenu(page).click();
   const history = page.getByRole("button", { name: /^Import location history(…|\.\.\.)$/ });
@@ -131,17 +131,18 @@ test("the trip menu holds the card size row after the location history items and
   expect(await comesBefore(history, sizeRow(page)), "after the location history items").toBe(true);
   expect(await comesBefore(sizeItem(page, "Small"), sizeItem(page, "Medium")), "Small before Medium").toBe(true);
   expect(await comesBefore(sizeItem(page, "Medium"), sizeItem(page, "Large")), "Medium before Large").toBe(true);
-  // Nothing else of the menu sits between the row and Rename trip.
+  // The row "Look up names automatically" comes after it (timeline.md, "Card size"), and nothing
+  // else of the menu sits between the row and Rename trip.
   const between = await sizeItem(page, "Large").evaluate((large, renameEl) => {
     let n = 0;
     for (const b of document.querySelectorAll("button")) {
       const after = (large.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
       const before = (b.compareDocumentPosition(renameEl) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
-      if (after && before && b.checkVisibility()) n += 1;
+      if (after && before && b.checkVisibility() && !b.closest('[role="group"]')?.textContent.startsWith("Look up names automatically")) n += 1;
     }
     return n;
   }, await rename.elementHandle());
-  expect(between, "no item between the card size row and Rename trip").toBe(0);
+  expect(between, "no other item between the card size row and Rename trip").toBe(0);
 });
 
 // "A tap changes the cards at once; the menu stays open ... and closes as any menu does".

@@ -15,7 +15,8 @@ map when it can, and puts everything it could not decide in front of the user.
    earlier visit to the same place that day with nothing elsewhere in between ("One log per
    visit"). A visit gets a place: an existing
    place of the trip if one is close enough, otherwise a new place matched against nearby points
-   of interest, marked as inferred.
+   of interest, marked as inferred; the app does not ask while "Look up names automatically" is
+   Off ([timeline.md](timeline.md), "Looking up names automatically").
 4. A photo without coordinates joins the visit the photos around it in time agree on, marked as
    estimated; otherwise it goes into a log without a place, on the to-do list.
 5. The app says what happened (see "After import").
@@ -55,7 +56,8 @@ Import starts from the trip's add menu, or the empty trip's "Import photos" ([ti
 - While the import runs, the trip screen it was started from shows its progress where the
   timeline would be ([timeline.md](timeline.md), "Adding to a trip"): "Importing photos", how many
   files are done ("3 of 12") and a bar, then "Placing photos…" while the photos are placed and
-  saved, then "Naming places…" while names are looked up for the new places ("Placing photos"). The count counts every file chosen or dropped, skipped ones too. A few photos are read at
+  saved, then "Naming places…" while names are looked up for the new places ("Placing photos"; not
+  said while "Look up names automatically" is Off). The count counts every file chosen or dropped, skipped ones too. A few photos are read at
   once, each reduced as it is decoded, so large photos import quickly without holding many in
   memory. Reading them and writing their stored copies happens in the background, away from the
   screen, so the map, the panel and the progress keep responding during a large import
@@ -127,13 +129,21 @@ point with an address is the fallback, not the goal.
   a temple's grounds, as nearly as the service can tell ([map.md](map.md), "Points of interest
   need no key"). Candidates are looked for within 75 m. What the app learns is saved as a
   second change, so an import cut short while names are looked up is kept, its places unnamed.
+  - **Turned off by the user** (the user's decision, January 2027). While the trip menu's "Look up
+    names automatically" is Off ([timeline.md](timeline.md), "Looking up names automatically"), an import asks nothing
+    about its new places and says no "Naming places…": they are saved unnamed, with no candidates
+    and owed no lookup, and are on "Name places". Off is checked before the network, so an import
+    offline with it Off says Off, not offline. It is read before each ask, so turning it Off while
+    an import names places stops before the next one: the answers already received are kept, and
+    the places not yet asked about stay owed a lookup and are not asked about while it is Off. The
+    same holds for the places a location history import makes, and those placed from kept history.
   - **The app names no place on its own** until the rule for "clearly the likely one" is tuned (the
     user's decision, December 2026, after names landed on the wrong places of a trip to Kyoto and
     Nara: a breakfast photo named after the hotel next door, a deer photo after a monument). Every
     name looked up, by an import or later ("Looking up names", "Look up again"), is only a
     candidate on "Name places", for the user to choose. Places the app named before keep their
     names.
-    - The rule kept for when naming is turned back on: when exactly one candidate is within 30 m,
+    - The rule kept for once the app names places on its own again: when exactly one candidate is within 30 m,
       it is clearly the likely one and the place takes its name (a first rule,
       [open-questions.md](../open-questions.md), "When one nearby candidate is clearly the likely
       one"), and keeps its provider identifier. Its source stays inferred: its point still came
@@ -312,7 +322,9 @@ Import ends by saying what happened, not with a silent result.
   offline, also that new places were left unnamed; when the service was busy or did not answer,
   a line, not an error: "The place-lookup service is busy, so the app will look again for the places
   left to name" ("didn't answer" in place of "is busy"), and the app looks again as on the to-do
-  list ("Looking up names"); when the lookup failed for another reason, the error in plain words,
+  list ("Looking up names"); when looking names up automatically is Off, or was turned off before
+  every new place was asked about, the line "Place names weren't looked up: turned off in the trip
+  menu.", in place of the offline or busy line (the user's decision, January 2027); when the lookup failed for another reason, the error in plain words,
   "Couldn't look up place names: something went wrong with the map service. These places are on
   the to-do list under Name places." (the second part only when some are left to name;
   [map.md](map.md), "A busy service"), with what went wrong a click away. When
@@ -445,7 +457,7 @@ offered everywhere.
   the trip or a new one by the rules of that Move, and saves at once like the rest, a new place
   taking the result's or the link's name. The search is biased around the row's first log's day,
   and sends nothing until the user types. Any other picked point, or a suggestion with no name, is a new
-  place with no name, so its row moves to "Name places" ("No nearby place found"), and the to-do
+  place with no name, so its row moves to "Name places" ("No suggested names"), and the to-do
   count stays the same until it is named; a log with its own title leaves the list instead, as it
   needs no place named ("Name places").
 - **Time may be wrong.** The reason also clears when a photo added by hand gives the log a time
@@ -471,7 +483,7 @@ offered everywhere.
     see what was there). When the log's place is on "Name places" (it has no name and the user has
     not said it needs none) and the log counts for it (it holds photos and has no title of its
     own), the row also says what its "Name places" row says about the name ("Several places
-    nearby", "No nearby place found", and while a lookup is owed "Looking up", "Waiting" or
+    nearby", "No suggested names", and while a lookup is owed "Looking up", "Waiting" or
     "Waiting for network", "One status line"; the status line itself stays at the top of "Name
     places"), with the same candidate buttons, nearest
     first, and "Open in maps" by the same rules, before "Confirm <place>". "Type a name" and "No
@@ -492,7 +504,8 @@ offered everywhere.
   led by its short weekday; past five times the rest are "and 2 more" ("…, 15:10 and 2 more"). A row with one visit
   shows neither line. One row per place that has no name,
   however it came to have none: an import that found several candidates, one too far to be sure,
-  or none, or that asked nothing because it was offline or the lookup failed; a point dropped on
+  or none, or that asked nothing because it was offline, looking up names was turned off or the lookup
+  failed; a point dropped on
   the map and never named; a name cleared by a rename (the user's decision, December 2026, after a
   trip to Shanghai where a place found nothing nearby and had no way onto the list). The row's
   words say which:
@@ -502,15 +515,19 @@ offered everywhere.
     first, each with its kind and distance ("Arashiyama Station · Station · 18 m"), and "Type a
     name". Choosing a candidate saves at once: the place takes its name and provider identifier,
     keeping its source, and the row goes, for every log at the place.
-  - Without candidates it says "No nearby place found" and offers "Type a name", or, while a
-    lookup is owed, what looking up says about it ("Looking up names"). The user can have such
-    rows looked up again ("Look up again").
+  - Without candidates it says "No suggested names" and offers "Type a name", or, while a
+    lookup is owed, what looking up says about it ("Looking up names"). The words are the same
+    whether or not the place was ever asked about, so they claim no search (the user's decision,
+    January 2027: a place made while looking up is turned off was never asked about). The user
+    can have such rows looked up again ("Look up again").
   - **Looking up names** (the user's decision, December 2026, after the points-of-interest
     service kept answering "at capacity" on a real trip). The places to look up are the unnamed
     places owed a lookup: those an import or a location history import made and could not ask
     about, offline or because the ask was busy, did not answer or failed, or whose names could not
     be saved; a point picked on the map and saved without a name; and an unnamed place the user moved, whose candidates were
-    dropped. The mark is saved with the place ([trip-format.md](../trip-format.md), "trip.json")
+    dropped. While "Look up names automatically" is Off, the app marks none of these on its own: the
+    places an import makes, a point picked on the map and an unnamed place moved are saved owed no
+    lookup (the user's decision, January 2027). The mark is saved with the place ([trip-format.md](../trip-format.md), "trip.json")
     and clears once a lookup answers for it, whatever it found, the place gets a name, or the user
     says it needs none ("No name needed"). A name
     the user cleared is not owed one, so the app never asks about what the user chose to leave
@@ -526,7 +543,7 @@ offered everywhere.
     asks of the service as it can ([map.md](map.md), "Asking for many places at once"), and
     applies each answer by the import's rule ("Placing photos"): the candidates found become the
     row's, nearest five first, and it offers them, and the app names no place on its own; with
-    none the row stays, "No nearby place found". With naming turned back on, one candidate within
+    none the row stays, "No suggested names". Once the app names places on its own again, one candidate within
     30 m names the place and gives it the candidate's provider identifier, keeping its source (a
     point picked by hand included), and the row goes.
     What each ask learns is saved at once, so an ask that answers is kept even when a later one
@@ -542,6 +559,17 @@ offered everywhere.
     nothing found is no longer owed a lookup, so it is not asked about again unless the user asks
     with "Look up again". It waits while the trip has an import or other
     work running, and starts when it ends.
+    - **While "Look up names automatically" is Off** (the user's decision, January 2027) none of
+      this happens: nothing is asked when the trip opens, when the device comes back online or for
+      the note's Undo, and a wait to look again is given up. A lookup running when it is turned Off
+      applies the answer of the ask already sent and asks nothing more. The places keep the mark
+      they have. Turning it On asks nothing by itself: places still owed a lookup are asked about
+      when a trip next opens or the device next comes back online, and until then "Look up again"
+      is offered. A place made while it was Off and never asked about was never owed a lookup, so
+      the app never looks it up on its own, even once it is On again; only "Look up again" asks
+      about it. One the user did ask about that way and got no answer for stays owed, so the app
+      looks it up on its own once it is On. The user's own lookups are unchanged: "Look up again",
+      "Nearby places" and searches.
   - **One status line** at the top of the group says where looking up stands, in place of any
     button on the rows:
     - looking: a grey bar with a spinner, "Looking up names for 3 places…", counting the places
@@ -563,6 +591,13 @@ offered everywhere.
       up; a place that was given candidates is neither, as its row now offers them;
     - offline, before or during an ask: "No network, will look again when connected"; the rows
       say "Waiting for network". A network lost during an ask is not an error.
+    While "Look up names automatically" is Off (the user's decision, January 2027) the line shows
+    only for the user's own "Look up again": the grey bar while it runs, counting the places it
+    asks about, and, when it gets no answer, what happened, with no countdown and no "Look again
+    now": "The place-lookup service is busy", "The place-lookup service didn't answer" or
+    "Couldn't look up names" in the orange bar, or "No network" offline, which goes when the device
+    is back online. "Look up again" is offered again, the rows say "No suggested names", and
+    nothing is tried again by itself.
     A busy service, or one that does not answer, is never shown as an error.
     When a lookup ends with nothing left to look up, the bar goes; when the schedule named
     places (again only while the app names places on its own), a short note on the trip page, whether or not the list is open, says so for a few
@@ -572,15 +607,19 @@ offered everywhere.
     and show no bar.
   - **Look up again** (the user's decision, December 2026, after a trip to Japan imported before
     the mark existed listed 28 places as "No nearby place found", most never asked about, with no
-    way to ask again). When the group has rows without candidates and no place on the list is
-    owed a lookup, a "Look up again" button sits at the top of the group, where the status line
-    would be. It asks about every unnamed place on the list that has no candidates, however it
+    way to ask again). When the group has rows without candidates and no lookup is running or due
+    to run by itself (looking, waiting to look again, or waiting for the network), a "Look up
+    again" button sits at the top of the group, where the status line would be. That includes
+    places still owed a lookup that nothing is about to ask about, as after "Look up names
+    automatically" is turned On, and any time it is Off (the user's decision, January 2027). While
+    it is Off the button is one attempt, with no retries, and a place it got no answer for stays
+    owed a lookup. It asks about every unnamed place on the list that has no candidates, however it
     came to have none: never asked, answered with nothing found, a name the user cleared, or a
     point from location history. It marks them as owed a lookup, saved with each place, and
-    looks them up as "Look again now" does: the same asks, status line, waits while busy and
-    looks again on the same schedule, the rows saying what looking up says about them. Because the
+    looks them up as "Look again now" does: the same asks and status line and, while it is On, the
+    same waits while busy and looks again on the same schedule, the rows saying what looking up says about them. Because the
     user asked, each answer is applied by the usual rule: the candidates become the row's choices,
-    and with none the row stays, "No nearby place found", no longer owed, so the button shows
+    and with none the row stays, "No suggested names", no longer owed, so the button shows
     again. A place with candidates is not asked about
     again: its row already offers them.
     - A place from location history made from a point while moving is asked about too. At first
@@ -594,7 +633,7 @@ offered everywhere.
       asked and the button stays.
   - **No name needed** (the user's decision, December 2026, from a prototype, after photos taken
     in passing, from a train window or of the sky, became unnamed places that sat on the list
-    forever as "No nearby place found"). Every row, with candidates or without, offers a third,
+    forever as "No suggested names"). Every row, with candidates or without, offers a third,
     quiet text-style button, "No name needed", after "Open in maps" and "Type a name", on a line of
     its own when it does not fit beside them. Tapping it saves at once: the row leaves the list,
     for every log at the place, its photos leave the to-do counts (the list's heading and the trip

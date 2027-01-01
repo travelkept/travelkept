@@ -31,7 +31,7 @@ import { tianzifang, dapuqiao, shikumen, xintiandi, tripOf, stops, lane, corner,
 //   look again when connected"; while waiting
 //   it holds the button "Look again now"; no line when nothing is going on;
 // - a row owed a lookup says "Looking up", "Waiting" or "Waiting for network" by the line; a row
-//   without candidates and owed none says "No nearby place found"; no row has "Look up again";
+//   without candidates and owed none says "No suggested names"; no row has "Look up again";
 // - a non-busy failure is an alert holding "something went wrong with the map service", with
 //   "View details".
 //
@@ -124,7 +124,7 @@ async function loseNetwork(page: Page, context: BrowserContext): Promise<void> {
 
 // "Looking up names": "The app looks them up all at once ... applies each answer by the import's
 // rule ... the candidates found become the row's ... and the app names no place on its own; with
-// none the row stays, "No nearby place found"". "When it looks": "When the trip opens".
+// none the row stays, "No suggested names"". "When it looks": "When the trip opens".
 test("opening a trip asks once about every place owed a lookup, in one ask, and offers or leaves each by the import's rule, naming none", async ({ page }) => {
   await poiFromStart(page, { byPoint: walkAnswers });
   await openTrip(page, walk);

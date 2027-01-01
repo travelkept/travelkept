@@ -181,7 +181,7 @@ export async function expectMarkedBox(box: Locator, todo: number): Promise<void>
   await expect(chips(box)).toHaveCount(0);
   await expect(box.getByRole("button", { name: "Look up again", exact: true })).toHaveCount(0);
   await expect(openInMaps(box)).toHaveCount(0);
-  await expect(box).not.toContainText(/No nearby place found|Several places nearby/);
+  await expect(box).not.toContainText(/No suggested names|Several places nearby/);
   // "No name needed · Undo" reads as one line.
   await expect.poll(async () => {
     const state = await box.getByText("No name needed", { exact: false }).first().boundingBox();

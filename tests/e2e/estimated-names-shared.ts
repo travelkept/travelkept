@@ -124,7 +124,7 @@ export const amapHref = (p: { lat: number; lng: number }) =>
 export const several = "Several places nearby";
 
 /** Every state a place to name can be in, in its row's words. */
-export const stateWords = /Several places nearby|A place nearby|No nearby place found|Looking up|Waiting/;
+export const stateWords = /Several places nearby|A place nearby|No suggested names|Looking up|Waiting/;
 
 /** The row offers nothing but "Confirm <place>": no state words, no candidates, no map link. */
 export async function expectConfirmAlone(row: Locator, place: string): Promise<void> {

@@ -3,6 +3,7 @@ export { TripStore, type DeletedTrip, type KeptRead, type ListedTrip, type ReadA
 export type { TripFile } from "./trip-file";
 export { mergeTripFiles } from "./merge-files";
 export { readCardSize, saveCardSize, type CardSize } from "./card-size";
+export { readNameLookup, saveNameLookup, type NameLookup } from "./name-lookup-setting";
 export { forgetAccount, readAccount, saveAccount } from "./account";
 export {
   addRemoval, answerQuestion, countWaiting, hasSynced, hasSyncedTo, isUploaded, isKeptHere, keptFrom, keptOnDevice, uploadKept, lastAccount, newSyncState, noteBinned, pendingQuestion, readSyncState, saveSyncState, signingIn, syncedAt,
