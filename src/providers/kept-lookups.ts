@@ -10,8 +10,18 @@ import { metersTo } from "./photon-poi";
 import { candidates, CIRCLE_METERS, finite, isObject, kindOf, text, type Found, type CirclePointsOfInterest, type PoiCircle, type PoiOptions, type PointsOfInterest } from "./points-of-interest";
 
 type Point = { lat: number; lng: number };
+/** Where a point's answer came from: its own kept answer, another point's circle, or the service. */
+export type AnsweredFrom = "exact" | "circle" | "fresh";
+
 interface Env {
   now: () => number;
+  /** Told for each point of an ask that was answered, so what keeping saves can be counted. */
+  answered?: (from: AnsweredFrom) => void;
+}
+
+interface Answer {
+  found: PoiCandidate[];
+  from: AnsweredFrom;
 }
 
 export interface KeptPointsOfInterest extends PointsOfInterest {
@@ -74,16 +84,19 @@ export function keptPointsOfInterest(inner: CirclePointsOfInterest, memory: Look
    * The answer for `point` from what is kept. A circle holding it is measured from the point itself,
    * so it goes before the point's own entry, which may be of a point some centimetres off.
    */
-  async function kept(point: Point, names: string, circles: () => Promise<{ key: string; circle: KeptCircle }[]>): Promise<PoiCandidate[] | undefined> {
-    const entry = await ifItCan(() => memory.get("poi", `${names} ${pointKey(point)}`, trip));
+  async function kept(point: Point, names: string, circles: () => Promise<{ key: string; circle: KeptCircle }[]>): Promise<Answer | undefined> {
+    const own = `${names} ${pointKey(point)}`;
+    const entry = await ifItCan(() => memory.get("poi", own, trip));
     const exact = entry && fresh("poi", entry.writtenAt) ? entry : undefined;
     // A damaged entry is asked about again rather than answered from somewhere else.
     if (exact && !(Array.isArray(exact.value) && exact.value.every(isCandidate))) return undefined;
-    const holding = (await circles()).find(({ circle }) => covers(circle, point));
-    if (!holding) return exact && (exact.value as PoiCandidate[]).map((c) => ({ ...c }));
+    const covering = (await circles()).filter(({ circle }) => covers(circle, point));
+    const holding = covering.find(({ key }) => key === own) ?? covering[0];
+    if (!holding) return exact && { found: (exact.value as PoiCandidate[]).map((c) => ({ ...c })), from: "exact" };
     // Read to record that this trip asked too.
     await ifItCan(() => memory.get("circle", holding.key, trip));
-    return from(holding.circle, point);
+    // The point's own circle is its own answer, kept whole.
+    return { found: from(holding.circle, point), from: holding.key === own ? "exact" : "circle" };
   }
 
   /** Asks the service about `points`, and keeps each answer. */
@@ -122,14 +135,17 @@ export function keptPointsOfInterest(inner: CirclePointsOfInterest, memory: Look
     const send = async (batch: typeof misses) => {
       if (batch.length === 0) return;
       const got = await askAfresh(batch.map((m) => m.point), options, signal);
-      for (const [k, { i }] of batch.entries()) answers[i] = got[k];
+      for (const [k, { i }] of batch.entries()) answers[i] = { found: got[k] ?? [], from: "fresh" };
     };
     await send(first);
     // What was just asked is in the memory now, if it could be written.
     listed = undefined;
     for (const { point, i } of later) answers[i] = await kept(point, options.names, circles);
     await send(later.filter(({ i }) => !answers[i]));
-    return answers.map((a) => a ?? []);
+    return answers.map((a) => {
+      if (a) env.answered?.(a.from);
+      return a?.found ?? [];
+    });
   }
 
   return {

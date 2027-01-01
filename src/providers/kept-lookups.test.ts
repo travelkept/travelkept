@@ -543,8 +543,6 @@ async function nameAll(poi: { nearEach: (points: Point[], options: { names: "loc
   return answers;
 }
 
-const same = (a: Point, b: Point) => Math.abs(a.lat - b.lat) < 1e-7 && Math.abs(a.lng - b.lng) < 1e-7;
-
 /** Requests without memory and with it, and how each stop was answered, for a first trip and then a second over the same stops. */
 async function compare(label: string, features: readonly Feature[], stops: Point[]) {
   const without = fakePhoton(features);
@@ -553,13 +551,19 @@ async function compare(label: string, features: readonly Feature[], stops: Point
   const withMemory = fakePhoton(features);
   const e = env();
   const m = mapMemory(e.now);
-  const kept = await nameAll(keptPointsOfInterest(photonPointsOfInterest(withMemory.fetch, undefined, noPace), m.memory, tripA, e), stops);
+  /** The wrapper's own count of where each stop's answer came from, over one trip's asks. */
+  const counting = () => {
+    const from = { circle: 0, exact: 0, fresh: 0 };
+    return { from, env: { ...e, answered: (source: keyof typeof from) => { from[source] += 1; } } };
+  };
+  const first = counting();
+  const kept = await nameAll(keptPointsOfInterest(photonPointsOfInterest(withMemory.fetch, undefined, noPace), m.memory, tripA, first.env), stops);
   expect(kept, `${label}: the same names with memory as without`).toEqual(plain);
-  const fresh = stops.filter((s) => withMemory.asked.some((a) => same(a, s)));
   const firstRequests = withMemory.asked.length;
 
   // The same photos imported again into a second trip.
-  const again = await nameAll(keptPointsOfInterest(photonPointsOfInterest(withMemory.fetch, undefined, noPace), m.memory, tripB, e), stops);
+  const second = counting();
+  const again = await nameAll(keptPointsOfInterest(photonPointsOfInterest(withMemory.fetch, undefined, noPace), m.memory, tripB, second.env), stops);
   expect(again).toEqual(plain);
   const secondRequests = withMemory.asked.length - firstRequests;
 
@@ -568,13 +572,22 @@ async function compare(label: string, features: readonly Feature[], stops: Point
     stops: stops.length,
     without: without.asked.length,
     with: firstRequests,
-    fromCircle: stops.length - fresh.length,
-    fresh: fresh.length,
-    secondTrip: { without: without.asked.length, with: secondRequests, exact: fresh.length, fromCircle: stops.length - fresh.length },
+    fromCircle: first.from.circle,
+    exact: first.from.exact,
+    fresh: first.from.fresh,
+    secondTrip: { with: secondRequests, fromCircle: second.from.circle, exact: second.from.exact, fresh: second.from.fresh },
   };
+  // Every stop is counted once, and a request is a stop answered fresh.
+  for (const [counts, requests] of [[row, row.with], [row.secondTrip, row.secondTrip.with]] as const) {
+    expect(counts.fromCircle + counts.exact + counts.fresh).toBe(stops.length);
+    expect(counts.fresh).toBe(requests);
+  }
   // Printed for the pull request's table.
-  console.log(`| ${label} | ${String(row.stops)} stops | without memory ${String(row.without)} | with memory ${String(row.with)} | from a kept circle ${String(row.fromCircle)} | exact point 0 | fresh ${String(row.fresh)} |`);
-  console.log(`| ${label}, imported again into a second trip | ${String(row.stops)} stops | without memory ${String(row.secondTrip.without)} | with memory ${String(row.secondTrip.with)} | from a kept circle ${String(row.secondTrip.fromCircle)} | exact point ${String(row.secondTrip.exact)} | fresh 0 |`);
+  const print = (name: string, requests: number, counts: { fromCircle: number; exact: number; fresh: number }) => {
+    console.log(`| ${name} | ${String(row.stops)} stops | without memory ${String(row.without)} | with memory ${String(requests)} | from a kept circle ${String(counts.fromCircle)} | exact point ${String(counts.exact)} | fresh ${String(counts.fresh)} |`);
+  };
+  print(label, row.with, row);
+  print(`${label}, imported again into a second trip`, row.secondTrip.with, row.secondTrip);
   return row;
 }
 
@@ -586,7 +599,6 @@ describe("requests with and without memory, for the pull request's table", () =>
     const stops = Array.from({ length: 40 }, (_, i) => offset({ lat: 39.9125, lng: 116.3968 }, i * 22 + random() * 8, (random() - 0.5) * 120));
     const row = await compare("故宫, dense", features, stops);
     expect(row.with).toBeLessThanOrEqual(row.without);
-    expect(row.with).toBe(row.fresh);
     expect(row.secondTrip.with).toBe(0);
   });
 
