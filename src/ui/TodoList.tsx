@@ -110,7 +110,7 @@ function estimateLines(estimated: readonly ShownPhoto[], of: number, place: stri
  */
 function rowTimes(log: Log, own: readonly ShownPhoto[]): string {
   const { start, end } = cardTimeRange(log, own);
-  return end ? formatTimes(start, end) : formatTime({ time: start });
+  return end ? formatTimes("en", start, end) : formatTime("en", { time: start });
 }
 
 const onList = (log: Log) => (log.todo ?? []).length > 0;
@@ -204,7 +204,7 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
 }) {
   // Days are numbered over the whole trip, so a row says the same day as the timeline.
   const rows = useMemo(
-    () => timeline(logs).flatMap((day) => day.entries.map(({ log, dateShift }) => ({ log, day: day.number, date: formatDate(day.date, dateShift) }))),
+    () => timeline(logs).flatMap((day) => day.entries.map(({ log, dateShift }) => ({ log, day: day.number, date: formatDate("en", day.date, dateShift) }))),
     [logs],
   );
   const placeById = useMemo(() => new Map(places.map((p) => [p.id, p])), [places]);

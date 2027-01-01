@@ -17,6 +17,8 @@ import { errorReport, type ErrorReport } from "./ErrorNotice";
 import { FindPoints, type AcceptedName, type AcceptedPoint } from "./FindPoints";
 import { exportFileName, plural } from "./format";
 import type { PageLayer } from "./history-layers";
+import { useLanguage, useWords } from "./language-context";
+import { brands } from "./words";
 import { HistorySummary } from "./HistorySummary";
 import { ImportSummary } from "./ImportSummary";
 import { InstallDialog, useInstallHint } from "./Install";
@@ -94,6 +96,8 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
   /** Deletes the trip and leaves it; failures are reported by the caller. */
   onDelete: () => Promise<void>;
 }) {
+  const language = useLanguage();
+  const words = useWords();
   const [trip, setTrip] = useState(opened);
   // Read again from the device, as when a sync changed it.
   const [seen, setSeen] = useState(opened);
@@ -551,22 +555,22 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
     {/* Gone while logs are chosen to merge, like To do: the map keeps only Draw (map.md, "Lasso"). */}
     {!choosing && <ShareButton trip={view} onCity={saveCity} onError={onError} sharing={shareStage} onSharing={setShareStage} />}
     <Menu
-      label="Trip menu"
+      label={words.trip.menu}
       icon={<MoreIcon />}
       className="trip-menu"
       buttonClassName="trip-menu-button"
       itemsClassName="add-menu trip-menu-items"
       items={[
-        { label: "Merge logs…", disabled: waiting || showTodo || !mergeOffered(contents), onChoose: () => { startChoosing(); } },
-        { label: "Camera clocks…", disabled: choosing, onChoose: () => { setClocks({ kind: "list" }); } },
-        { label: "Import location history…", disabled: waiting, onChoose: () => { historyPicker.current?.click(); } },
-        ...(kept ? [{ label: keptLabel(kept), onChoose: () => { setShowKept(true); } }] : []),
+        { label: words.trip.mergeLogs, disabled: waiting || showTodo || !mergeOffered(contents), onChoose: () => { startChoosing(); } },
+        { label: words.trip.cameraClocks, disabled: choosing, onChoose: () => { setClocks({ kind: "list" }); } },
+        { label: words.trip.importHistory, disabled: waiting, onChoose: () => { historyPicker.current?.click(); } },
+        ...(kept ? [{ label: keptLabel(kept, language), onChoose: () => { setShowKept(true); } }] : []),
         ...cardSize.items(arrangement),
-        { label: "Rename trip", disabled: waiting || showTodo, onChoose: () => { setRenamingTrip(true); } },
-        { label: "Export trip", onChoose: () => { void track(exportTrip()); } },
-        { label: "Delete trip", disabled: busy || choosing, onChoose: () => { setConfirmDelete(true); } },
+        { label: words.trip.rename, disabled: waiting || showTodo, onChoose: () => { setRenamingTrip(true); } },
+        { label: words.trip.export, onChoose: () => { void track(exportTrip()); } },
+        { label: words.trip.delete, disabled: busy || choosing, onChoose: () => { setConfirmDelete(true); } },
         ...(installHint
-          ? [{ label: installHint === "get-android-app" ? "Get the Android app" : "Install app", onChoose: () => { if (installHint === "prompt") void promptInstall(); else setInstallSteps(true); } }]
+          ? [{ label: installHint === "get-android-app" ? words.install.getApp(brands.android) : words.install.install, onChoose: () => { if (installHint === "prompt") void promptInstall(); else setInstallSteps(true); } }]
           : []),
       ]}
     />
@@ -575,7 +579,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
   const tools = (
     <>
       {todo > 0 && progress === undefined && !choosing && (
-        <button type="button" className="todo-button" disabled={editing || finding} onClick={openTodoList}>{`To do · ${String(todo)}`}</button>
+        <button type="button" className="todo-button" disabled={editing || finding} onClick={openTodoList}>{words.trip.toDoCount(todo)}</button>
       )}
       <input
         ref={picker}
@@ -624,7 +628,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
   };
 
   const back = (
-    <button type="button" className="back-button" aria-label="Back to trips" onClick={onBack}>
+    <button type="button" className="back-button" aria-label={words.trip.back} onClick={onBack}>
       <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
     </button>
   );

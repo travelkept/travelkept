@@ -219,7 +219,7 @@ export function LogEditForm({ card, contents, draft, update, picking, asking, sa
             {card.photos.map((p, i) => {
               if (!kept.includes(p)) return null;
               const on = selected.has(p.id);
-              const time = formatTime(p);
+              const time = formatTime("en", p);
               if (draft.removed.includes(p.id)) {
                 return (
                   <div key={p.id} className="pick-photo">
@@ -253,10 +253,10 @@ export function LogEditForm({ card, contents, draft, update, picking, asking, sa
             })}
             {newPhotos.map(({ a, time }) => (
               <div key={a.reading.contentHash} className="pick-photo">
-                <div className="pick-thumb new-photo" role="img" aria-label={`New photo, ${formatTime({ time })}`} style={{ backgroundImage: `url("${a.url}")` }}>
+                <div className="pick-thumb new-photo" role="img" aria-label={`New photo, ${formatTime("en", { time })}`} style={{ backgroundImage: `url("${a.url}")` }}>
                   <span className="new-mark">new</span>
                 </div>
-                <span className="pick-time">{formatTime({ time })}</span>
+                <span className="pick-time">{formatTime("en", { time })}</span>
               </div>
             ))}
           </div>

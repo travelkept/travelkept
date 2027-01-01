@@ -1070,3 +1070,7 @@ button.share-photo[aria-pressed="true"] { border-color: var(--current); }
   .share-layout .share-preview { max-width: 440px; max-height: 100%; }
   .share-layout .share-scroll { padding-right: 4px; }
 }
+
+/* Chinese has no capitals, and letters spaced apart read as separate words
+   (spec/platform.md, "The interface language"). */
+:lang(zh) :is(.todo-group h3, .todo-box-title, .version-label, .field-label) { letter-spacing: normal; }

@@ -29,10 +29,10 @@ const daysFrom = (from: string, time: LocalTime) => (Date.parse(localDate(time))
 
 /** "11:18–13:27", with "+1" when it ends a day later than the day it sits in starts. */
 function groupTime(start: LocalTime, end: LocalTime | undefined): string {
-  const first = formatTime({ time: start });
+  const first = formatTime("en", { time: start });
   if (!end) return first;
   const days = daysFrom(localDate(start), end);
-  const last = formatTime({ time: end });
+  const last = formatTime("en", { time: end });
   if (days === 0 && first === last) return first;
   return `${first}–${last}${days === 0 ? "" : ` ${days > 0 ? "+" : ""}${String(days)}`}`;
 }
@@ -63,7 +63,7 @@ function viewOf({ group, stops }: GroupStops, cards: ReadonlyMap<LogId, Card>, d
 /** "Hall of Supreme Harmony · 11:42 · 3 / 20": the line under an open group's large photo. */
 export function groupPosition(view: GroupView, i: number): string {
   const stop = view.stopOf[i];
-  return `${stop ? `${logTitle(stop)} · ` : ""}${photoPosition(view.photos, i)}`;
+  return `${stop ? `${logTitle(stop)} · ` : ""}${photoPosition(view.photos, i, "en")}`;
 }
 
 /** The group's photos as the viewer shows them, each captioned with its stop. */
@@ -73,7 +73,7 @@ export function groupRun(view: GroupView): PhotoRun {
     photos: view.photos,
     caption: (i) => {
       const stop = view.stopOf[i];
-      return stop && { stop: logTitle(stop), day: dayAndDate(stop) };
+      return stop && { stop: logTitle(stop), day: dayAndDate(stop, "en") };
     },
   };
 }

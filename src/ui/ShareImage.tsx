@@ -19,6 +19,7 @@ import { canvasBlob, loadImage, paintShareImage } from "./share-paint";
 import { asCandidate, coverIndex } from "./shown-photos";
 import { usePreferredPhotos } from "./preferred-photos";
 import { Dialog } from "./TripDialogs";
+import { useWords } from "./language-context";
 import type { TripView } from "./TripScreen";
 
 interface ShareProps {
@@ -39,11 +40,12 @@ export const sharingLayers = (sharing: Sharing | undefined): ("share" | "share-l
 
 export function ShareButton({ sharing, onSharing, ...props }: ShareProps & { sharing: Sharing | undefined; onSharing: (sharing: Sharing | undefined) => void }) {
   const setup = useContext(ShareContext);
+  const words = useWords();
   // An empty trip has nothing to choose from.
   if (!setup || props.trip.logs.length === 0) return null;
   return (
     <>
-      <button type="button" className="share-button" aria-label="Share" onClick={() => { onSharing({}); }}>
+      <button type="button" className="share-button" aria-label={words.trip.share} onClick={() => { onSharing({}); }}>
         <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4m0 0L8 8m4-4l4 4M6 11H5v9h14v-9h-1" /></svg>
       </button>
       {sharing && createPortal(<ShareDialog {...props} setup={setup} step2={sharing.step} onStep={(step) => { onSharing({ step }); }} onClose={() => { onSharing(undefined); }} />, document.body)}
@@ -216,7 +218,7 @@ function PickLog({ log, trip, urls, selection, onSelect }: PickProps & { log: Lo
       <label className="share-log-row">
         <input type="checkbox" aria-label={title} checked={selection.logs.has(log.id)} onChange={() => { onSelect(toggleShareLog(trip, selection, log.id)); }} />
         <span className="share-log-title">{title}</span>
-        <span className="share-log-time">{formatTime(log)}</span>
+        <span className="share-log-time">{formatTime("en", log)}</span>
       </label>
       {photos.length > 0 && (
         <div className="share-photos">
@@ -291,7 +293,7 @@ function PickList({ opened, onOpen, ...pick }: PickProps & { opened: ReadonlySet
     <div className="share-scroll">
       {days.map((day) => (
         <section key={day.number} className="share-day">
-          <h3>{`Day ${String(day.number)} ${formatDate(day.date)}`}</h3>
+          <h3>{`Day ${String(day.number)} ${formatDate("en", day.date)}`}</h3>
           {day.entries.map(({ log, group }) =>
             group ? (
               <PickGroup

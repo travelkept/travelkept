@@ -4,15 +4,21 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import type { GroupId, LogId, NameLanguage, PlaceId, TripId } from "./domain";
 import {
-  appAuthorize, appSignOut, browserUpdates, canDrawMap, canWorkInBackground, deviceStorageTop, deviceZone, howToSignIn, isOnline, keepStorage, noUpdates, onOnline, photoLocations, readyUpdates, saveDownload, watchInstallOffers,
+  appAuthorize, appSignOut, browserUpdates, canDrawMap, canWorkInBackground, deviceLanguages, deviceStorageTop, deviceZone, howToSignIn, isOnline, keepStorage, noUpdates, onOnline, photoLocations, readyUpdates, saveDownload, watchInstallOffers,
 } from "./platform";
 import { appSignIn, fakeCityLookup, photonCity, photonPacer, fakePlaceSearch, fakePointsOfInterest, fakeRemoteTrips, fakeReverseGeocoder, fakeSignIn, firstThenFallback, googleDrive, googleSignIn, openFreeMap, overpass, photon, photonPointsOfInterest, photonReverse, photoWorkers, plainMap, rankedSearch, zoneAt, type RemoteTrips, type SignIn } from "./providers";
-import { addRemoval, isUploaded, readSyncState, saveSyncState, TripStore, deviceFolder } from "./storage";
-import { App, errorReport, type MapSetup, type ShareSetup, type Start } from "./ui";
+import { addRemoval, isUploaded, readSyncState, saveSyncState, TripStore, deviceFolder, visitLanguage } from "./storage";
+import { App, chosenLanguage, errorReport, htmlLang, LanguageContext, previewFromAddress, type MapSetup, type ShareSetup, type Start } from "./ui";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("index.html has no #root element");
 const container = root;
+
+// The interface's language, chosen once as the app opens and marked on the page before anything is
+// drawn (spec/platform.md, "The interface language"). The device's languages are not followed until
+// every screen has its Chinese; until then it is only asked for in the address.
+const language = chosenLanguage({ device: deviceLanguages(), preview: visitLanguage(previewFromAddress(location.search)), chineseLive: false });
+document.documentElement.lang = htmlLang[language];
 
 // Before anything else, since the browser can offer install as soon as the page loads.
 // In development, "/?served-at=<address>" says where the site is served, so the Android app's
@@ -165,7 +171,9 @@ async function load(): Promise<Start> {
 function render(start: Start) {
   createRoot(container).render(
     <StrictMode>
-      <App start={start} updates={updates} map={map} share={share} />
+      <LanguageContext value={language}>
+        <App start={start} updates={updates} map={map} share={share} />
+      </LanguageContext>
     </StrictMode>,
   );
 }

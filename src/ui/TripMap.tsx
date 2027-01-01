@@ -8,6 +8,7 @@ import type { BaseMap } from "../providers";
 import type { CardSize } from "../storage";
 import type { ErrorReport } from "./ErrorNotice";
 import { layoutGroups, MARKER_WIDTH, type GroupLayout, type MapGroup } from "./group-layer";
+import { useWords } from "./language-context";
 import { LassoLayer, type LassoOnMap } from "./LassoLayer";
 import { loadBaseMap, outlineData, routeData, type Spot } from "./map-drawing";
 import { hasRoom } from "./map-fit";
@@ -258,6 +259,7 @@ function LibreMap({ pins, space, segments, groups, onOpenGroup, current, follow,
   currentPlace: PlaceId | undefined;
   setup: MapEnv;
 }) {
+  const words = useWords();
   const area = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<MapLibre>();
 
@@ -326,7 +328,8 @@ function LibreMap({ pins, space, segments, groups, onOpenGroup, current, follow,
       container: el,
       attributionControl: false,
       // MapLibre names its canvas "Map", which would make two; the region around it is the map.
-      locale: { "Map.Title": "Streets and places" },
+      // The language does not change while the app is open, so the map is not made again for it.
+      locale: { "Map.Title": words.map.title, "AttributionControl.ToggleAttribution": words.map.attribution, "Marker.Title": words.map.marker },
     });
     // The map never turns: a right-drag would otherwise rotate it and could be taken for the
     // right-click that opens the map's menu, and a north-up map is all a trip needs.
@@ -743,7 +746,7 @@ function LibreMap({ pins, space, segments, groups, onOpenGroup, current, follow,
   const cardPin = card ? pinById.get(card) : undefined;
   const cardRename = rename && { waiting: rename.waiting, onRename: (id: PlaceId) => { onCard?.(undefined); rename.onRename(id); } };
   return (
-    <div className={`map${compact ? " compact" : ""}${picking ? " picking" : ""}`} aria-label="Map">
+    <div className={`map${compact ? " compact" : ""}${picking ? " picking" : ""}`} aria-label={words.map.label}>
       <div ref={area} className="map-canvas" />
       {anchors.map(([id, el]) => {
         const pin = pinById.get(id);

@@ -18,8 +18,8 @@ export function visitLines(visits: readonly { time: LocalTime }[], photoCount: n
   for (const time of shown) {
     const date = localDate(time);
     const last = days.at(-1);
-    if (last?.date === date) last.times.push(formatTime({ time }));
-    else days.push({ date, times: [formatTime({ time })] });
+    if (last?.date === date) last.times.push(formatTime("en", { time }));
+    else days.push({ date, times: [formatTime("en", { time })] });
   }
   const groups = days.map((day, i) => `${i === 0 ? "" : `${weekday(day.date)} `}${day.times.join(", ")}`);
   const more = times.length - shown.length;
@@ -30,4 +30,4 @@ export function visitLines(visits: readonly { time: LocalTime }[], photoCount: n
 }
 
 /** "Fri" for a calendar date: the first word of its short date. */
-const weekday = (date: string): string => formatDate(date).split(" ")[0] ?? "";
+const weekday = (date: string): string => formatDate("en", date).split(" ")[0] ?? "";

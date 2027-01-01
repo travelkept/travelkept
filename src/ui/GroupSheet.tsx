@@ -59,7 +59,7 @@ export function GroupSheet({ view, viewedIndex, onView, onClose }: {
                 type="button"
                 className={i === shown ? "thumb on" : "thumb"}
                 style={{ backgroundImage: p.url ? `url("${p.url}")` : undefined }}
-                aria-label={thumbLabel(p, i)}
+                aria-label={thumbLabel(p, i, "en")}
                 aria-pressed={i === shown}
                 onClick={() => { setShown(i); }}
               >

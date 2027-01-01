@@ -124,7 +124,7 @@ export function FindPoints(props: {
         onClose={props.onClose}
         words={findWords}
         total={findRows.length}
-        listed={findRows.map((r) => ({ key: r.id, label: r.area ? `${r.name} · ${r.area}` : r.name, date: r.logs[0] ? formatDate(localDate(r.logs[0].time)) : "" }))}
+        listed={findRows.map((r) => ({ key: r.id, label: r.area ? `${r.name} · ${r.area}` : r.name, date: r.logs[0] ? formatDate("en", localDate(r.logs[0].time)) : "" }))}
         text={findListText(findRows)}
         read={(text) => readFound(text, findRows, contents)}
       />
@@ -138,7 +138,7 @@ export function FindPoints(props: {
       onClose={props.onClose}
       words={nameWords}
       total={names.length}
-      listed={names.map((r) => ({ key: r.id, label: coordinates(r), date: `${formatDate(localDate(r.first))} ${formatTime({ time: r.first })}` }))}
+      listed={names.map((r) => ({ key: r.id, label: coordinates(r), date: `${formatDate("en", localDate(r.first))} ${formatTime("en", { time: r.first })}` }))}
       text={nameListText(names)}
       read={(text) => readNamed(text, names, days)}
     />
@@ -162,7 +162,7 @@ function readFound(text: string, rows: readonly ToFindRow[], contents: TripConte
           `Found: ${point.name ?? "no name given"}`,
           `Source: ${point.source ?? "none given"}`,
           ...(point.sure !== undefined ? [point.sure ? "Assistant sure" : "Assistant unsure"] : []),
-          ...(near ? [`${formatDistance(near.meters)} from ${placeName(near.place)}`] : []),
+          ...(near ? [`${formatDistance("en", near.meters)} from ${placeName(near.place)}`] : []),
         ];
       },
       accept: (at) => ({ row: row.id, lat: at.lat, lng: at.lng }),
@@ -185,7 +185,7 @@ function readNamed(text: string, rows: readonly NameRow[], days: ReturnType<type
       at: { lat: row.lat, lng: row.lng },
       movable: false,
       facts: () => [
-        ...(day ? [`Day ${String(day.number)} · ${formatTime({ time: row.first })}`] : []),
+        ...(day ? [`Day ${String(day.number)} · ${formatTime("en", { time: row.first })}`] : []),
         `Name: ${found.name}`,
         ...(found.kind ? [`Kind: ${found.kind}`] : []),
         `Source: ${found.source ?? "none given"}`,

@@ -5,7 +5,9 @@
 import { useState } from "react";
 import type { KeptRead } from "../storage";
 import { ErrorDetails, errorReport, type ErrorReport } from "./ErrorNotice";
-import { formatKeptDays } from "./format";
+import { formatKeptDays, formatTripSpan } from "./format";
+import type { Language } from "./language";
+import { wordsFor } from "./words";
 import { Dialog } from "./TripDialogs";
 import { KEPT_UNREADABLE } from "./summary-lines";
 
@@ -22,8 +24,12 @@ export function KeptError({ report }: { report: ErrorReport }) {
 }
 
 /** The trip menu item's label for what is kept. */
-export function keptLabel(kept: KeptRead): string {
-  return `Location history: ${kept.ok ? formatKeptDays(kept.kept.days) : "can't be read"}…`;
+export function keptLabel(kept: KeptRead, language: Language): string {
+  const words = wordsFor(language);
+  if (!kept.ok) return words.trip.keptHistory(words.trip.keptUnreadable);
+  // `formatKeptDays` writes English only until the location history has its Chinese.
+  const days = language === "en" ? formatKeptDays(kept.kept.days) : kept.kept.days.map((d) => formatTripSpan(language, d.first, d.last)).join("、");
+  return words.trip.keptHistory(days);
 }
 
 export function KeptHistoryDialog({ kept, busy, onForget, onClose }: {

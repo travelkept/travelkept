@@ -10,6 +10,12 @@ export async function deviceStorageTop(): Promise<FileSystemDirectoryHandle | un
   return storage.getDirectory();
 }
 
+/** The device's languages, as the browser lists them in order of preference. */
+export function deviceLanguages(): readonly string[] {
+  // The list is empty in a few embedded browsers that still name one language.
+  return navigator.languages.length > 0 ? navigator.languages : [navigator.language];
+}
+
 /** What an error report says about where it happened. */
 export function environment(): string {
   return navigator.userAgent;
