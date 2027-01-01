@@ -7,13 +7,18 @@ import { expectedLogs, fixtureBytes } from "./import-helpers";
 
 export const logs = expectedLogs();
 
-/** Every file in the browser's file storage, by path, as base64, read straight from it. */
+/**
+ * Every file of the trips' folders in the browser's file storage, by path, as base64, read straight
+ * from it. The app's own folders beside them, whose names start with a dot (`.lookups`, `.history`),
+ * are no part of any trip and are left out (spec/trip-format.md, "Where the folders live").
+ */
 export function deviceFiles(page: Page): Promise<Record<string, string>> {
   return page.evaluate(async () => {
     type Dir = FileSystemDirectoryHandle & { entries(): AsyncIterable<[string, FileSystemHandle]> };
     const files: Record<string, string> = {};
     const walk = async (dir: FileSystemDirectoryHandle, prefix: string) => {
       for await (const [name, handle] of (dir as Dir).entries()) {
+        if (prefix === "" && name.startsWith(".")) continue;
         if (handle instanceof FileSystemDirectoryHandle) await walk(handle, `${prefix}${name}/`);
         else {
           let binary = "";

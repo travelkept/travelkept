@@ -63,6 +63,8 @@ test("exports a trip as one zip, named by the trip and its first day, holding it
   const files = zipFiles(exported.path);
   expect(Object.keys(files).every((name) => name.startsWith(`${tripId ?? "?"}/`))).toBe(true);
   expect(files).toEqual(await deviceFiles(page));
+  // The import's lookups are kept on the device and never exported.
+  expect(Object.keys(files).filter((name) => name.includes(".lookups"))).toEqual([]);
   expect(Object.keys(files).filter((name) => name.includes("/photos/"))).toHaveLength(imported.length);
 });
 
