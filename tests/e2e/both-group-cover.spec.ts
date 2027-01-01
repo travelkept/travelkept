@@ -1,20 +1,28 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import {
-  card, chooseCoverFor, closeLog, coverChoice, coverLabel, coverTrip, expectScene, group, groupCoverLabel, groupMarker, hall, openCoverTrip, openLogViewer, palaceCard, savedCovers, setAsCover, useAutomatic,
+  aTitle, card, changeCover, closePicker, closeSheet, coverTrip, expectNotPressed, expectPressed, expectScene, group, groupMarker, hall, openCoverTrip, openGroupPicker, openLogPicker,
+  palaceCard, picker, pickCover, pickerTiles, savedCovers, tile,
 } from "./cover-shared";
 import { onPhone } from "./edit-helpers";
-import { anyViewer, closeViewer, groupThumbnails, hideStops, largePhoto, openGroup, palaceGroup, showStops } from "./group-helpers";
+import { anyViewer, groupThumbnails, hideStops, largePhoto, openGroup, palaceGroup, showStops } from "./group-helpers";
 
-// A group's own cover, what the layout decides: spec/features/timeline.md, "A log's own cover" (for
-// a stop of a group, and in the viewer opened from a group, "Set as cover" offers "Cover of <log>"
-// and "Cover of <group>"; the labels "Cover", "Group cover"; "Use automatic cover of <name>" when
-// both show), "A group's own cover" (its marker, the first photo of its card, the one an open group
-// starts on; the other tiles keep each stop's own cover); spec/features/map.md, "Groups on the map"
-// (the square shows the group's cover). What is saved and when a group's cover goes is in
-// one-group-cover.spec.ts.
+// A group's own cover, what the layout decides: spec/features/timeline.md, "A group's own cover"
+// ("Change cover": the open group's large photo, in a phone's group sheet and on a desktop's group
+// card, carries the button; a phone's collapsed group card has none; its picker is a log's with the
+// group's name under its title, "Automatic" showing the first stop's cover, chosen or by the rule,
+// then every photo of the group named "Photo 5 of 9, Hall of Supreme Harmony, 11:55"; the group's
+// card, marker and open group follow; its marker, the first photo of its card, the one an open
+// group starts on; the other tiles keep each stop's own cover), "A log's own cover" (a stop carries
+// only its log's button; the first stop's cover is the group's when it has none), "A group in the
+// timeline" ("Its card", "Opening a group"); spec/features/map.md, "Groups on the map" (the square
+// shows the group's cover). What is saved and when a group's cover goes is in
+// one-group-cover.spec.ts; the desktop's expanded group in desktop-group-cover.spec.ts.
 test.use({ timezoneId: "Asia/Shanghai" });
 
 const shot = (page: Page, name: string) => page.screenshot({ path: test.info().outputPath(name), animations: "disabled" });
+/** Waits until every picture in `where` has loaded, so a screenshot shows none blank. */
+const photosLoaded = (where: Locator) =>
+  expect.poll(() => where.locator("img").evaluateAll((imgs) => imgs.every((i) => i instanceof HTMLImageElement && i.complete && i.naturalWidth > 0))).toBe(true);
 
 /** The palace trip, its group expanded so its stops' cards show. */
 async function openPalace(page: Page, covers: Record<string, string> = {}): Promise<void> {
@@ -24,105 +32,127 @@ async function openPalace(page: Page, covers: Record<string, string> = {}): Prom
   await expect(card(page, "hall")).toBeVisible();
 }
 
-// "Set as cover offers two choices, named with the log's title as its card shows it and the
-// group's name"; "A group's cover ... shows as the group's marker on the map, as the first photo of
-// its card ... The other tiles of its card keep each stop's own cover".
-test("a stop's photo can be the group's cover: the square and the group's card show it, the stop keeps its own", async ({ page }) => {
-  await openPalace(page);
-  // By the rule, the first stop's cover: a1, the skyline; shown with the group closed, as after.
-  await hideStops(page).click();
+// "The open group's large photo ... carries the same "Change cover" button ...; a phone's collapsed
+// group card in the row has none. Its picker is a log's, with the group's name under its title ...
+// A choice is saved at once as an edit of the group ..., and the group's card, marker and open
+// group follow"; "the other tiles of its card keep each stop's own cover".
+test("the open group's Change cover sets the group's cover: the open group, the card and the square show it, the stop keeps its own", async ({ page }) => {
+  await openCoverTrip(page, coverTrip([palaceGroup]));
+  // By the rule, the first stop's cover: a1, the skyline.
   await expectScene(groupMarker(page), "skyline");
   await expectScene(palaceCard(page), "skyline");
+  await photosLoaded(palaceCard(page));
   await shot(page, "group-cover-card-before.png");
-  await showStops(palaceCard(page)).click();
+  if (onPhone()) await expect(changeCover(palaceCard(page)), "none on a phone's collapsed group card").toHaveCount(0);
 
-  await openLogViewer(page, "hall", hall, 3);
-  await setAsCover(page).click();
-  await expect(coverChoice(page, hall)).toBeVisible();
-  await expect(coverChoice(page, group)).toBeVisible();
-  await shot(page, "group-cover-choices.png");
-  await coverChoice(page, group).click();
+  const open = await openGroupPicker(page);
+  await expect(anyViewer(page)).toHaveCount(0);
+  await expect(picker(page)).toContainText("Change cover");
+  await expect(picker(page)).toContainText(group);
+  // Automatic, then the nine photos of the group in the open group's order: a1, a2, h1, h2, h3, ...
+  await expect(pickerTiles(page)).toHaveCount(10);
+  await expect(pickerTiles(page).first()).toHaveAccessibleName("Automatic");
+  await expect(tile(page, 5)).toHaveAccessibleName("Photo 5 of 9, Hall of Supreme Harmony, 11:55");
+  await expectPressed(tile(page, "Automatic"));
+  await expectScene(tile(page, "Automatic"), "skyline");
+  await expectScene(tile(page, 5), "hill");
+  await photosLoaded(picker(page));
+  await shot(page, "group-cover-picker.png");
 
-  await expect(groupCoverLabel(page)).toBeVisible();
-  await expect(coverLabel(page)).toHaveCount(0);
-  await expect(useAutomatic(page)).toBeVisible();
-  // Still offered for the log, "leaving out one the photo already is".
-  await expect(setAsCover(page)).toBeVisible();
-  await setAsCover(page).click();
-  await expect(coverChoice(page, hall)).toBeVisible();
-  await expect(coverChoice(page, group)).toHaveCount(0);
-  await setAsCover(page).click();
-  await expect(coverChoice(page, hall)).toHaveCount(0);
-  await expect(anyViewer(page)).toBeVisible();
-  await expectScene(groupMarker(page), "hill");
-  await shot(page, "group-cover-chosen-viewer.png");
+  await pickCover(page, 5);
+  await expect(changeCover(open)).toBeFocused();
+  await expectScene(open, "hill");
   await expect.poll(async () => await savedCovers(page)).toEqual({ logs: {}, groups: { [palaceGroup.id]: "h3" } });
+  await changeCover(open).click();
+  await expectPressed(tile(page, 5));
+  await expectNotPressed(tile(page, "Automatic"));
+  await closePicker(page).click();
+  await expect(picker(page)).toHaveCount(0);
 
-  await closeLog(page);
+  await closeSheet(page);
   await expectScene(palaceCard(page), "hill");
-  // The stop's own card keeps its own cover, h1.
-  // On a desktop the stop's card shows the photo its viewer was left on ("It opens on the photo the
-  // card shows, moves the card's photo with it"), so there its own cover is read after the reload.
-  if (onPhone()) await expectScene(card(page, "hall"), "sea");
-  // Shown as before, with the group closed: its square and the first photo of its card.
-  await hideStops(page).click();
-  await expectScene(groupMarker(page), "hill");
-  await shot(page, "group-cover-card.png");
-  await showStops(palaceCard(page)).click();
 
   await page.reload();
   await expectScene(groupMarker(page), "hill");
   await expectScene(palaceCard(page), "hill");
+  await photosLoaded(palaceCard(page));
+  await shot(page, "group-cover-card-after.png");
+  // The open group starts on its cover, the group's fifth photo.
+  const again = await openGroup(page, palaceCard(page), group, /^Forbidden City · /);
+  await expect(largePhoto(again)).toHaveAccessibleName(/^Photo 5 of 9\b/);
+  await closeSheet(page);
+  // The hall's own card keeps its own cover, h1.
   await showStops(palaceCard(page)).click();
   await expectScene(card(page, "hall"), "sea");
 });
 
-// "in the viewer opened from a group ("A group in the timeline", "The photo viewer"), the control
-// covers the group too"; "the one an open group starts on".
-test("the viewer opened from the group sets the group's cover, which the open group then starts on", async ({ page }) => {
+// "A group's own cover": "the group's card, marker and open group follow"; "One tap chooses" ("A
+// log's own cover"): the open group shows the new cover even when the user had moved to another photo.
+test("after a choice the open group shows the new cover even after moving to another photo", async ({ page }) => {
   await openCoverTrip(page, coverTrip([palaceGroup]));
   const open = await openGroup(page, palaceCard(page), group, /^Forbidden City · /);
-  // a1, a2, h1, h2, h3: the hall's third photo is the group's fifth.
-  await groupThumbnails(open).nth(4).click();
-  await largePhoto(open).click();
-  await expect(anyViewer(page)).toBeVisible();
-  await chooseCoverFor(page, group);
-  await expect(groupCoverLabel(page)).toBeVisible();
-  // The open group frames its stops, where the map shows their own pins, not its square; the
-  // square's photo is checked once the group is closed (above).
-  await shot(page, "group-cover-group-viewer.png");
-  await expect.poll(async () => (await savedCovers(page)).groups).toEqual({ [palaceGroup.id]: "h3" });
+  await groupThumbnails(open).nth(1).click();
+  await expect(largePhoto(open)).toHaveAccessibleName(/^Photo 2 of 9\b/);
+  await expectScene(open, "mountain");
 
-  await page.reload();
-  const again = await openGroup(page, palaceCard(page), group, /^Forbidden City · /);
-  await expect(largePhoto(again)).toHaveAccessibleName(/^Photo 5 of 9\b/);
+  await changeCover(open).click();
+  await expect(picker(page)).toBeVisible();
+  await pickCover(page, 5);
+  await expect(largePhoto(open)).toHaveAccessibleName(/^Photo 5 of 9\b/);
+  await expectScene(open, "hill");
 });
 
-// "The labels say "Cover", "Group cover" or both, and each chosen cover has its own "Use automatic
-// cover", named the same way when both show".
-test("a photo that is both covers says so, and each goes back to automatic on its own", async ({ page }) => {
+// "A log's own cover": a log's cover shows as "its group's cover when it is the first stop and the
+// group has no cover of its own"; "Automatic shows the first stop's cover, chosen or by the rule".
+test("the first stop's chosen cover becomes the group's square, card and Automatic while the group has none", async ({ page }) => {
+  await openPalace(page);
+  await openLogPicker(page, "a", aTitle);
+  await pickCover(page, 2);
+  await expect.poll(async () => await savedCovers(page)).toEqual({ logs: { a: "a2" }, groups: {} });
+  await closeSheet(page);
+
+  // a2, the mountain.
+  await hideStops(page).click();
+  await expectScene(groupMarker(page), "mountain");
+  await expectScene(palaceCard(page), "mountain");
+
+  await openGroupPicker(page);
+  await expectPressed(tile(page, "Automatic"));
+  await expectScene(tile(page, "Automatic"), "mountain");
+});
+
+// A photo that is both the hall's and the group's cover: each is its own choice ("A log's own
+// cover", "A group's own cover").
+test("the group's Automatic leaves the stop's own cover on the same photo", async ({ page }) => {
   await openPalace(page, { hall: "h3", [`group:${palaceGroup.id}`]: "h3" });
   await expectScene(groupMarker(page), "hill");
 
-  await openLogViewer(page, "hall", hall, 3);
-  await expect(coverLabel(page)).toBeVisible();
-  await expect(groupCoverLabel(page)).toBeVisible();
-  await expect(setAsCover(page)).toHaveCount(0);
-  await expect(useAutomatic(page, hall)).toBeVisible();
-  await expect(useAutomatic(page, group)).toBeVisible();
-  // Each named button reads whole, on one line, inside the screen with Close, at either size.
-  for (const button of [useAutomatic(page, hall), useAutomatic(page, group), closeViewer(page)]) {
-    const fit = await button.evaluate((b) => ({ cut: b.scrollWidth > b.clientWidth, tall: b.getBoundingClientRect().height, right: b.getBoundingClientRect().right, screen: document.documentElement.clientWidth }));
-    expect(fit.cut).toBe(false);
-    expect(fit.tall).toBeLessThan(48);
-    expect(fit.right).toBeLessThanOrEqual(fit.screen);
-  }
-  await shot(page, "group-cover-both.png");
-
-  await useAutomatic(page, group).click();
-  await expect(groupCoverLabel(page)).toHaveCount(0);
-  await expect(coverLabel(page)).toBeVisible();
-  await expect(useAutomatic(page)).toBeVisible();
-  await expectScene(groupMarker(page), "skyline");
+  await hideStops(page).click();
+  await openGroupPicker(page);
+  await expectPressed(tile(page, 5));
+  await pickCover(page, "Automatic");
   await expect.poll(async () => await savedCovers(page)).toEqual({ logs: { hall: "h3" }, groups: {} });
+  await closeSheet(page);
+  await expectScene(palaceCard(page), "skyline");
+
+  await showStops(palaceCard(page)).click();
+  await openLogPicker(page, "hall", hall);
+  await expectPressed(tile(page, 3));
+});
+
+test("the stop's Automatic leaves the group's cover on the same photo", async ({ page }) => {
+  await openPalace(page, { hall: "h3", [`group:${palaceGroup.id}`]: "h3" });
+
+  await openLogPicker(page, "hall", hall);
+  await expectPressed(tile(page, 3));
+  await pickCover(page, "Automatic");
+  await expect.poll(async () => await savedCovers(page)).toEqual({ logs: {}, groups: { [palaceGroup.id]: "h3" } });
+  await closeSheet(page);
+  await expectScene(card(page, "hall"), "sea");
+
+  await hideStops(page).click();
+  await expectScene(groupMarker(page), "hill");
+  await expectScene(palaceCard(page), "hill");
+  await openGroupPicker(page);
+  await expectPressed(tile(page, 5));
 });

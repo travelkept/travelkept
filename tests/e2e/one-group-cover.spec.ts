@@ -1,8 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
-import { anotherDevice, aTitle, chooseCoverFor, closeLog, coverTrip, expectScene, exportZip, group, groupMarker, hall, openCoverTrip, openLogViewer, palaceCard, savedCovers } from "./cover-shared";
+import {
+  anotherDevice, aTitle, closePicker, closeSheet, copyEnd, coverTrip, expectNotPressed, expectPressed, expectScene, exportZip, group, groupMarker, hall, openCoverTrip, openGroupPicker,
+  openLogPicker, palaceCard, picker, pickCover, savedCovers, tile,
+} from "./cover-shared";
 import { startChoosingAt } from "./delete-helpers";
 import { importTrip } from "./export-shared";
 import { fromGroupMenu, groupNote, hideStops, palaceGroup, removeFromGroup, savedGroups, showStops, titles, undoIn } from "./group-helpers";
+import { gatePhotoReads } from "./photos-fill-in-shared";
 import { groupBlock, logBox, next, openShare, openStops, settledModel } from "./share-helpers";
 
 // A group's own cover, the behaviour the same at either size: spec/features/timeline.md, "A group's
@@ -33,11 +37,48 @@ test("the first stop's chosen cover is the group's cover while the group has non
 test("a group's cover in the file naming a photo outside its stops shows the first stop's cover, and the next save drops it", async ({ page }) => {
   await openCoverTrip(page, coverTrip([palaceGroup], { [`group:${palaceGroup.id}`]: "j1" }));
   await expectScene(groupMarker(page), "skyline");
+  // Ignored, so its picker tells Automatic as the choice.
+  await openGroupPicker(page);
+  await expectPressed(tile(page, "Automatic"));
+  await closePicker(page).click();
+  await expect(picker(page)).toHaveCount(0);
+  await closeSheet(page);
+  // Opening the group moved the map to its stops; reloaded, the map shows the group's square again
+  // and the file still names j1, since only a choice is written.
+  await page.reload();
+  await expectScene(groupMarker(page), "skyline");
   await expand(page);
-  await openLogViewer(page, "a", aTitle, 2);
-  await chooseCoverFor(page, aTitle);
+  await openLogPicker(page, "a", aTitle);
+  await pickCover(page, 2);
   await expect.poll(async () => await savedCovers(page)).toEqual({ logs: { a: "a2" }, groups: {} });
   await expectScene(groupMarker(page), "mountain");
+});
+
+// "Loading follows a log's cover ...: a chosen cover ... whose copy fails to load gives way to the
+// rule and stays chosen"; "A log's own cover": "A chosen cover whose copy did not load has its tile
+// ticked and shown as a photo not loaded ..., while Automatic, the card and the pin show the rule's
+// photo", the same for a group's picker ("Its picker is a log's").
+test("a group's chosen cover whose copy fails to load gives way to the first stop's cover and stays chosen in the picker", async ({ page }) => {
+  const trip = coverTrip([palaceGroup], { [`group:${palaceGroup.id}`]: "h3" });
+  await gatePhotoReads(page, { held: false, failing: [copyEnd(trip, "h3")] });
+  await openCoverTrip(page, trip);
+  await expectScene(palaceCard(page), "skyline");
+  await expectScene(groupMarker(page), "skyline");
+  expect(await groupCovers(page)).toEqual({ [palaceGroup.id]: "h3" });
+  // The failed read is said as itself (spec/implementation-guidelines.md, "Errors"); dismissed here.
+  await page.getByRole("alert").getByRole("button", { name: "Dismiss", exact: true }).click();
+  const open = await openGroupPicker(page);
+  await expectPressed(tile(page, 5));
+  await expect(tile(page, 5)).toContainText("Photo not loaded");
+  await expectNotPressed(tile(page, "Automatic"));
+  await expectNotPressed(tile(page, 1));
+  await expectScene(tile(page, "Automatic"), "skyline");
+  await closePicker(page).click();
+  await expect(picker(page)).toHaveCount(0);
+  await expectScene(open, "skyline");
+  await closeSheet(page);
+  await expectScene(palaceCard(page), "skyline");
+  expect(await groupCovers(page)).toEqual({ [palaceGroup.id]: "h3" });
 });
 
 // "When the photo leaves the group the group's cover follows the rule again: ... its log ...
@@ -97,12 +138,12 @@ test("a postcard of only the group's photos shows the group's cover", async ({ p
 // trip-format.md: a group's `cover`, "written only when set".
 test("a group's cover chosen is written to the trip file, and comes with the trip exported and imported on another device", async ({ page, browser }) => {
   await openCoverTrip(page, coverTrip([palaceGroup]));
-  await expand(page);
-  await openLogViewer(page, "hall", hall, 3);
-  await chooseCoverFor(page, group);
+  // The hall's third photo is the group's fifth.
+  await openGroupPicker(page);
+  await pickCover(page, 5);
   await expect.poll(() => groupCovers(page)).toEqual({ [palaceGroup.id]: "h3" });
-  // The viewer covers the trip's menu; it stays open after a cover is chosen.
-  await closeLog(page);
+  // The open group's sheet covers the trip's menu.
+  await closeSheet(page);
 
   const zip = await exportZip(page);
   const other = await anotherDevice(browser);
