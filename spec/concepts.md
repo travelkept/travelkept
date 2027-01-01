@@ -30,7 +30,8 @@ A trip is one journey and the workspace that holds it.
   stays on the device it was imported on and never travels
   ([location-history.md](features/location-history.md), "What is kept").
 - Deleting a trip deletes everything in it, everywhere, after 30 days in Recently deleted or at once with "Delete now"
-  ([sync.md](features/sync.md), "Deleting a trip"), and the location history kept for it.
+  ([sync.md](features/sync.md), "Deleting a trip"), the location history kept for it, and the
+  place lookups only it asked for ([map.md](features/map.md), "Lookups kept on the device").
 
 The time zone is the default for interpreting times that carry none (see "Time" below).
 

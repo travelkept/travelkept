@@ -3,6 +3,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { unzipSync } from "fflate";
 import { logById } from "./card-helpers";
 import { descriptionField, openEdit } from "./edit-helpers";
+import { deviceFiles } from "./export-shared";
 import { beijingTrip, groupCard, hideStops, moreButton, openGroupTrip, palaceGroup, renameGroup, showStops } from "./group-helpers";
 import { addControl } from "./import-helpers";
 import { openLongTrip } from "./long-trip-helpers";
@@ -304,26 +305,6 @@ test("a current place low on the map stays in view above the cards when they gro
 });
 
 // ---- It changes nothing in the trip
-
-/** Every file in the browser's file storage, by path, as base64, read straight from it. */
-function deviceFiles(page: Page): Promise<Record<string, string>> {
-  return page.evaluate(async () => {
-    type Dir = FileSystemDirectoryHandle & { entries(): AsyncIterable<[string, FileSystemHandle]> };
-    const files: Record<string, string> = {};
-    const walk = async (dir: FileSystemDirectoryHandle, prefix: string) => {
-      for await (const [name, handle] of (dir as Dir).entries()) {
-        if (handle instanceof FileSystemDirectoryHandle) await walk(handle, `${prefix}${name}/`);
-        else {
-          let binary = "";
-          for (const b of new Uint8Array(await (await handle.getFile()).arrayBuffer())) binary += String.fromCharCode(b);
-          files[`${prefix}${name}`] = btoa(binary);
-        }
-      }
-    };
-    await walk(await navigator.storage.getDirectory(), "");
-    return files;
-  });
-}
 
 /** Exports the trip from the trip menu and gives the archive's files by path, as base64. */
 async function exportedFiles(page: Page): Promise<Record<string, string>> {

@@ -201,6 +201,13 @@ export const logBox = (dialog: Locator, title: string) => dialog.getByRole("chec
 export const photoBox = (dialog: Locator, n: number, title: string) => dialog.getByRole("checkbox", { name: `Photo ${String(n)} of ${title}`, exact: true });
 export const preview = (dialog: Locator) => dialog.getByRole("img", { name: "Preview" });
 
+/**
+ * The pixels the preview canvas holds, as a PNG data URL: for comparing two drawings. A screenshot
+ * of the element is not used, as its rounded edge shades differently when the dialog's layout puts
+ * it at another fraction of a pixel.
+ */
+export const previewPixels = (dialog: Locator) => preview(dialog).evaluate((canvas) => (canvas as HTMLCanvasElement).toDataURL("image/png"));
+
 /** Opens the share dialog from the trip header, at step 1. */
 export async function openShare(page: Page): Promise<Locator> {
   await shareButton(page).click();

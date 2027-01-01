@@ -155,16 +155,20 @@ describe("photonPointsOfInterest: what is sent", () => {
     expect(sent[0]?.body ?? undefined).toBeUndefined();
   });
 
-  it("sends only the point, 75 m as 0.075 km, at most 20 results, the place's own names and the kinds looked for", async () => {
+  // The plan's "PR B FINAL design (PM 09:08)": Photon is asked a 100 m circle, so an answer of at
+  // most 15 results can be kept and answer later points within 25 m of it; dedupe=0 where Photon
+  // honours it.
+  it("sends only the point, 100 m as 0.1 km, at most 20 results, the place's own names and the kinds looked for", async () => {
     const { fetch, sent } = serving(() => json(arashiyamaAnswer));
     await photonPointsOfInterest(fetch).near(arashiyamaPoint, { names: "local" }, signal());
     const params = sent[0]?.url.searchParams ?? new URLSearchParams();
-    expect([...new Set(params.keys())].sort()).toEqual(["lang", "lat", "limit", "lon", "osm_tag", "radius"]);
+    expect([...new Set(params.keys())].filter((k) => k !== "dedupe").sort()).toEqual(["lang", "lat", "limit", "lon", "osm_tag", "radius"]);
+    expect(params.getAll("dedupe").every((d) => d === "0")).toBe(true);
     expect(Number(params.get("lat"))).toBeCloseTo(arashiyamaPoint.lat, 5);
     expect(Number(params.get("lon"))).toBeCloseTo(arashiyamaPoint.lng, 5);
     expect(params.getAll("lat")).toHaveLength(1);
     expect(params.getAll("lon")).toHaveLength(1);
-    expect(Number(params.get("radius"))).toBe(0.075);
+    expect(Number(params.get("radius"))).toBe(0.1);
     expect(Number(params.get("limit"))).toBe(20);
     expect(params.getAll("lang")).toEqual(["default"]);
     expect(params.getAll("osm_tag").sort()).toEqual([...KINDS].sort());
@@ -352,6 +356,20 @@ describe("photonPointsOfInterest: reading the answer", () => {
     );
     const found = await ask(JSON.stringify(answer), templePoint);
     expect(found.map((c) => c.providerId).sort()).toEqual(["osm:N5101", "osm:W4001"]);
+  });
+});
+
+// An answer worked out on the device from a kept circle must be the live one (map.md, "Lookups kept
+// on the device"), so the order cannot depend on how the service listed things at one spot.
+describe("photonPointsOfInterest: things at one spot", () => {
+  it("answers in the same order whichever way Photon lists them", async () => {
+    const feature = (id: number) => ({
+      type: "Feature",
+      geometry: { type: "Point", coordinates: [arashiyamaPoint.lng, arashiyamaPoint.lat] },
+      properties: { osm_type: "N", osm_id: id, osm_key: "amenity", osm_value: "cafe", name: `Place ${String(id)}` },
+    });
+    const listed = (ids: number[]) => ask(JSON.stringify({ type: "FeatureCollection", features: ids.map(feature) }), arashiyamaPoint);
+    expect(await listed([2, 1])).toEqual(await listed([1, 2]));
   });
 });
 

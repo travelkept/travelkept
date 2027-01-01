@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   canTickPhoto,
   noSelection,
+  photoTicked,
   selectAllToShare,
   shareCounts,
   toggleShareLog,
@@ -180,6 +181,32 @@ describe("choosing what to share, for every sequence of taps", () => {
     fc.assert(
       fc.property(fc.constantFrom("a", "b", "c", "d"), (id) => {
         expect(ticked(toggleShareLog(trip, toggleShareLog(trip, noSelection, L(id)), L(id)))).toEqual({ logs: [], photos: [] });
+      }),
+    );
+  });
+});
+
+// "Select all" while a photo is still being read ticks it, as it may be here. Once it turns out to
+// have no copy on this device, its box shows unticked, as it is neither counted nor drawn.
+describe("a photo ticked while it was being read", () => {
+  const reading: ShareTrip = { ...trip, photos: trip.photos.map((p) => ({ ...p, onDevice: true })) };
+  const all = selectAllToShare(reading);
+
+  it("shows ticked while it may be here", () => {
+    expect(photoTicked(reading, all, P("b2"))).toBe(true);
+  });
+
+  it("shows unticked, and is not counted, once it is not on this device", () => {
+    expect(photoTicked(trip, all, P("b2"))).toBe(false);
+    expect(photoTicked(trip, all, P("b1"))).toBe(true);
+    expect(shareCounts(trip, all).photos).toBe(shareCounts(trip, selectAllToShare(trip)).photos);
+  });
+
+  it("shows ticked exactly the photos that are counted, for any selection", () => {
+    fc.assert(
+      fc.property(fc.subarray(trip.photos.map((p) => p.id)), (ids) => {
+        const selection: ShareSelection = { logs: new Set(), photos: new Set(ids) };
+        expect(trip.photos.filter((p) => photoTicked(trip, selection, p.id)).length).toBe(shareCounts(trip, selection).photos);
       }),
     );
   });

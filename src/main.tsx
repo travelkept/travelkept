@@ -6,8 +6,8 @@ import type { GroupId, LogId, NameLanguage, PlaceId, TripId } from "./domain";
 import {
   appAuthorize, appSignOut, browserUpdates, canDrawMap, canWorkInBackground, deviceLanguages, deviceStorageTop, deviceZone, howToSignIn, isOnline, keepStorage, noUpdates, onOnline, photoLocations, readyUpdates, saveDownload, watchInstallOffers,
 } from "./platform";
-import { appSignIn, fakeCityLookup, photonCity, photonPacer, fakePlaceSearch, fakePointsOfInterest, fakeRemoteTrips, fakeReverseGeocoder, fakeSignIn, firstThenFallback, googleDrive, googleSignIn, openFreeMap, overpass, photon, photonPointsOfInterest, photonReverse, photoWorkers, plainMap, rankedSearch, zoneAt, type RemoteTrips, type SignIn } from "./providers";
-import { addRemoval, isUploaded, readSyncState, saveSyncState, TripStore, deviceFolder, readLanguageChoice, visitLanguage, endVisitLanguage } from "./storage";
+import { appSignIn, fakeCityLookup, photonCity, photonPacer, fakePlaceSearch, fakePointsOfInterest, fakePreloader, fakeRemoteTrips, fakeReverseGeocoder, fakeSignIn, firstThenFallback, googleDrive, googleSignIn, keptCity, keptPointsOfInterest, openFreeMap, overpass, overpassPreloader, photon, photonPointsOfInterest, photonReverse, photoWorkers, plainMap, rankedSearch, zoneAt, type RemoteTrips, type SignIn } from "./providers";
+import { addRemoval, isUploaded, lookupStore, readSyncState, saveSyncState, TripStore, deviceFolder, readLanguageChoice, visitLanguage, endVisitLanguage } from "./storage";
 import { App, chosenLanguage, errorReport, htmlLang, LanguageProvider, previewFromAddress, type MapSetup, type ShareSetup, type Start } from "./ui";
 
 const root = document.getElementById("root");
@@ -88,9 +88,12 @@ const photonPace = photonPacer();
 // Points of interest, which name the places an import makes, come from Photon first and from
 // Overpass only when Photon fails or is busy, and in e2e mode from a fake.
 const pointsOfInterest = e2e ? fakePointsOfInterest(E2E_TIMEOUT_MS, E2E_TIMEOUT_MS) : firstThenFallback(photonPointsOfInterest(undefined, undefined, photonPace), overpass());
+// Before an import names its places, Overpass is asked about them together, and in e2e mode a fake
+// of its own, 2 to a query, so a few photos show the queries.
+const preload = e2e ? { preloader: fakePreloader(), preloadChunk: 2 } : { preloader: overpassPreloader() };
 // The city of each place, for the image a trip is shared as (spec/features/sharing.md).
 const cityLookup = e2e ? fakeCityLookup(undefined, E2E_TIMEOUT_MS) : photonCity(undefined, undefined, photonPace);
-if (e2e) Object.assign(window, { placeSearch: searchService, reverseGeocoder, pointsOfInterest, cityLookup });
+if (e2e) Object.assign(window, { placeSearch: searchService, reverseGeocoder, pointsOfInterest, cityLookup, poiPreload: preload.preloader });
 const share: ShareSetup = {
   cityLookup,
   names,
@@ -151,8 +154,13 @@ async function load(): Promise<Start> {
   }
   // Without file storage nothing would survive a reload, so the app does not pretend to work.
   if (!top) return { kind: "no-storage" };
-  const store = new TripStore(deviceFolder(top), {
+  const folder = deviceFolder(top);
+  // The place lookups kept on the device, which only the device's own trips read and add to.
+  const env = { now: () => Date.now() };
+  const lookups = lookupStore(folder, env);
+  const store = new TripStore(folder, {
     now: Date.now,
+    lookups,
     inDrive: (id) => isUploaded(readSyncState(), id),
     recordRemoval: (id, at) => { saveSyncState(addRemoval(readSyncState(), id, at)); },
   });
@@ -171,7 +179,10 @@ async function load(): Promise<Start> {
       newIds: () => ({ place: crypto.randomUUID() as PlaceId, log: crypto.randomUUID() as LogId, group: crypto.randomUUID() as GroupId }),
       placeSearch,
       reverseGeocoder,
-      pointsOfInterest,
+      lookups: (trip) => ({
+        pointsOfInterest: keptPointsOfInterest(pointsOfInterest, lookups, trip, { ...env, ...preload }),
+        cityLookup: keptCity(cityLookup, lookups, trip, env),
+      }),
       names,
       isOnline,
       onOnline,

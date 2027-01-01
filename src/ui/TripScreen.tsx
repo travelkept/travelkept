@@ -1,5 +1,6 @@
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
-import { canMerge, chosenCover, countsForNaming, groupCheck, groupCovers, groupMarks, groupsWithStops, localDate, makeGroup, removeFromGroup, renameGroup, ungroup, mergeCheck, mergeDefaultTime, mergeLogs, mergeOffered, mergePlaces, mergeSpread, mergeTimes, placeAtPoint, placesToName, routeSegments, timeline, type Group, type GroupCheck, type GroupId, type CoverTarget, type GroupStops, type ImportFrame, type Log, type LogEdit, type LogId, type MapView, type Place, type PhotoId, type PlaceChoice, type PlaceId, type TripContents, type PoiCandidate } from "../domain";
+import type { Nearby } from "./NearbyPlaces";
+import { canMerge, chosenCover, countsForNaming, groupCheck, groupCovers, groupMarks, groupsWithStops, localDate, makeGroup, removeFromGroup, renameGroup, ungroup, mergeCheck, mergeDefaultTime, mergeLogs, mergeOffered, mergePlaces, mergeSpread, mergeTimes, placeAtPoint, placesToName, routeSegments, timeline, type Group, type GroupCheck, type GroupId, type CoverTarget, type GroupStops, type ImportFrame, type Log, type LogEdit, type LogId, type MapView, type Place, type PhotoId, type PlaceChoice, type PlaceId, type TripContents } from "../domain";
 import type { ReadPhoto } from "../providers";
 import type { CardSize } from "../storage";
 import { DesktopCard, LargePhoto, useShownPhoto } from "./DesktopCard";
@@ -152,7 +153,7 @@ export interface EditActions {
   /** Whether the cover picker is open, which holds sync as a form does (spec/features/sync.md, "Failure"). */
   onCovering: (open: boolean) => void;
   /** What is near a point, for "Nearby places" in the form. */
-  nearby: (point: { lat: number; lng: number }, signal: AbortSignal) => Promise<PoiCandidate[]>;
+  nearby: Nearby;
   /** What the form's "To do" box does; absent where nothing can be saved or looked up. */
   todo?: TodoInEdit | undefined;
   /** The services "Choose a place"'s search field asks (spec/features/timeline.md, "Searching for the place to move to"). */
@@ -216,7 +217,7 @@ export interface MergeActions extends LoopChoice {
 export interface GroupActions {
   newId: () => GroupId;
   /** What is near a point, for the names to pick from. */
-  nearby: (point: { lat: number; lng: number }, signal: AbortSignal) => Promise<PoiCandidate[]>;
+  nearby: Nearby;
   /**
    * Saves the changed trip in one save; false when it failed, which the page has reported. With
    * `undo`, a note says what was done and its Undo puts the groups back, then calls `restoreView`.

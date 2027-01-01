@@ -209,8 +209,11 @@ test("once photos are at an owed place, it is looked up when the trip opens", as
   expect((await savedPlace(page, "ghost"))?.candidates).toBeUndefined();
   await page.reload();
   await expect(page.getByRole("heading", { name: "Note at A", exact: true })).toBeVisible();
-  await expect.poll(async () => (await poiAsks(page)).some((a) => carried(a, [atA])), { message: "asked about the place once photos were at it" }).toBe(true);
-  await expect.poll(async () => (await savedPlace(page, "ghost"))?.candidates).toEqual([tianzifang]);
+  // The import's answer at spot A is kept on the device (map.md, "Lookups kept on the device"), so
+  // the place is answered from it when the trip opens, asking nothing more.
+  await expect.poll(async () => (await savedPlace(page, "ghost"))?.candidates, { message: "the place is looked up once photos are at it" }).toEqual([tianzifang]);
+  // The asks counted since the reload.
+  expect(await poiAsks(page)).toHaveLength(0);
   expect((await savedPlace(page, "ghost"))?.name).toBeUndefined();
   expect((await savedPlace(page, "ghost"))?.lookUp).toBeUndefined();
 });

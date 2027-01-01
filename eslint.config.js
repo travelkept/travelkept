@@ -150,6 +150,9 @@ export default tseslint.config(
         "error",
         { "ts-expect-error": true, "ts-ignore": true, "ts-nocheck": true, "ts-check": false },
       ],
+      // `const { at, ...rest } = thing` is how a field is left out of a copy, so the named one is
+      // meant to go unused.
+      "@typescript-eslint/no-unused-vars": ["error", { ignoreRestSiblings: true }],
       // Adding a case to a union must fail everywhere the new case is not handled.
       "@typescript-eslint/switch-exhaustiveness-check": "error",
       // Comments mark deferred work with TODO: and deliberate limits with NOTE:

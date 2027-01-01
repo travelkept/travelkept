@@ -110,6 +110,11 @@ so a device whose trips are all there has none.
 - **Back** from the screen: opening it adds a history entry, as opening a trip from the list
   does ("Several trips"), so the browser's back and "Back to trips" both return to the list, or
   to the new-trip form it was opened from. A reload there opens the list, or the new-trip form.
+- **Removing a trip for good**, by "Delete now", after the 30 days, or because sync or another
+  device removed it, also removes the kept lookups only it asked for ([map.md](map.md), "Lookups
+  kept on the device"). Those another trip asked for stay, one in Recently deleted included. A
+  trip kept under a new identifier keeps its own. When they cannot be cleared the removal fails,
+  and is tried again.
 - **Restore** brings the trip back to the list as it was, with no message.
 - **Delete now** removes the trip for good after a confirm, "Delete <name> for good?" ("Delete
   this trip for good?" for one that cannot be read), "It is removed for good from this device.

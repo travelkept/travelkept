@@ -157,3 +157,43 @@ describe("runHistoryImport with looking up names automatically turned off", () =
     expect(madeBy(await savedContents()).map((p) => p.lookUp)).toEqual([true, true]);
   });
 });
+
+// The preload at import (the plan's "PR B addition: preload at import"; spec/features/photo-import.md,
+// "Placing photos"; location-history.md, "What the app does": new places are named as an import
+// names them): the places a location history import makes are preloaded once, before they are asked about.
+describe("runHistoryImport preloading the places it will ask about", () => {
+  // In time order, the shrine at noon before the lake in the afternoon: the preload joins
+  // consecutive stops into runs (the plan's preload revision 4, item 5).
+  it("preloads the new places' points once, in time order, before the first ask", async () => {
+    const { store } = await storeWith(waitingDay);
+    const { poi, asked } = asking();
+    const preloaded: { lat: number; lng: number }[][] = [];
+    const preload = (points: { lat: number; lng: number }[], options: { names: string; waiting?: true }) => {
+      expect(asked, "preloaded before the first ask").toEqual([]);
+      expect(options).toEqual({ names: "local", waiting: true });
+      preloaded.push(points.map((p) => ({ lat: p.lat, lng: p.lng })));
+      return Promise.resolve();
+    };
+
+    await runHistoryImport(track(), { contents: waitingDay, store, now: 1_000, pointsOfInterest: { ...poi, preload }, isOnline: () => true, names: "local" });
+
+    expect(preloaded).toHaveLength(1);
+    expect(preloaded[0]).toHaveLength(2);
+    expect(near(preloaded[0]?.[0] ?? { lat: 0, lng: 0 }, shrine) && near(preloaded[0]?.[1] ?? { lat: 0, lng: 0 }, lake), "the shrine, then the lake").toBe(true);
+    expect(asked).toHaveLength(2);
+  });
+
+  it("preloads nothing while looking up names automatically is Off", async () => {
+    const { store } = await storeWith(waitingDay);
+    const { poi } = asking();
+    let preloads = 0;
+    const preload = () => {
+      preloads += 1;
+      return Promise.resolve();
+    };
+
+    await runHistoryImport(track(), { contents: waitingDay, store, now: 1_000, pointsOfInterest: { ...poi, preload }, isOnline: () => true, names: "local", lookUpAutomatically: () => false });
+
+    expect(preloads).toBe(0);
+  });
+});

@@ -1,10 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { chooseCover,
   addLogToFind, addPlaceLog, applyFoundPoints, applyNames, cameraTodos, cameras, clearNoNameNeeded, confirmEstimates, joinPlaces, keepApart, placesToCheck, correctClock, deleteLogs, importFrame, confirmTime, editLog, logsAtPlace, markGroupNoNameNeeded, markNoNameNeeded, markPickedPoints, markToLookUpAgain, mergeLogs, nameFromCandidate, placeLog, placeRow, placesToFind, placesToName, regroupUnplaced, renamePlace, renameTrip, restoreGroups, runTap, timeline,
-  setPlaceCity, type Group, type GroupId, type ImportFrame, type LogEdit, type LogId, type Photo, type PhotoId, type PlaceChoice, type PlaceCity, type PlaceId, type TripContents, type Zone,
-} from "../domain";
+  setPlaceCity, type Group, type GroupId, type ImportFrame, type LogEdit, type LogId, type Photo, type PhotoId, type PlaceChoice, type PlaceCity, type PlaceId, type TripContents, type Zone, placesOwedLookup, type TripId } from "../domain";
 import { promptInstall, type PhotoLocations } from "../platform";
-import type { PointsOfInterest, ReadPhoto } from "../providers";
+import type { CityLookup, KeptPointsOfInterest, ReadPhoto } from "../providers";
 import type { KeptRead, TripStore } from "../storage";
 import { AddPlace, type AddedPlace, type AddedToFind } from "./AddPlace";
 import type { PlaceServices } from "./PlaceSearchField";
@@ -39,6 +38,8 @@ import { RenamePlace } from "./PlaceDialogs";
 import { ImportProgress, type ImportStage } from "./ImportProgress";
 import { TodoList, addsTodo, todoCount } from "./TodoList";
 import { DeleteTripDialog, RenameTripDialog } from "./TripDialogs";
+import { ShareContext } from "./share-context";
+import type { Nearby } from "./NearbyPlaces";
 import { TripScreen, type ScreenControls, type TodoInEdit } from "./TripScreen";
 import type { Track } from "./UpdateNotice";
 import type { DrawnLoop, Refused } from "./use-lasso";
@@ -67,8 +68,15 @@ export interface TripServices extends PlaceServices {
   saveDownload: SaveDownload;
   /** What this device lets photo imports know of locations, for the summary's note. */
   photoLocations: () => Promise<PhotoLocations>;
-  /** Names the places an import makes (spec/features/photo-import.md, "Placing photos"). */
-  pointsOfInterest: PointsOfInterest;
+  /**
+   * The lookups of one stored trip, answered from what the device keeps where it can (spec/features/map.md,
+   * "Lookups kept on the device"). Only a stored trip has them, so the demo neither reads nor keeps any.
+   */
+  lookups: (trip: TripId) => {
+    /** Names the places an import makes (spec/features/photo-import.md, "Placing photos"). */
+    pointsOfInterest: KeptPointsOfInterest;
+    cityLookup: CityLookup;
+  };
   /** Calls back each time the device comes back online, until the returned function is called. */
   onOnline: (callback: () => void) => () => void;
 }
@@ -234,6 +242,9 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
   const cameraList = useMemo(() => cameras(contents), [contents]);
 
   const tripId = contents.trip.id;
+  const { pointsOfInterest, cityLookup } = useMemo(() => services.lookups(tripId), [services, tripId]);
+  const share = useContext(ShareContext);
+  const keptShare = useMemo(() => share && { ...share, cityLookup }, [share, cityLookup]);
   const loadKept = useCallback(async () => { setKept(await services.store.keptHistory(tripId)); }, [services, tripId]);
   useEffect(() => { void loadKept(); }, [loadKept]);
   const forgetHistory: Forget = async () => {
@@ -273,7 +284,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
         onProgress: (done, total) => { setProgress({ kind: "reading", done, total }); },
         onPlacing: () => { setProgress({ kind: "placing" }); },
         onNaming: () => { setProgress({ kind: "naming" }); },
-        pointsOfInterest: services.pointsOfInterest,
+        pointsOfInterest,
         isOnline: services.isOnline,
         names: services.names,
         lookUpAutomatically: looksUpNames,
@@ -313,7 +324,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
         store: services.store,
         now: Date.now(),
         onNaming: () => { setProgress({ kind: "naming" }); },
-        pointsOfInterest: services.pointsOfInterest,
+        pointsOfInterest,
         isOnline: services.isOnline,
         names: services.names,
         lookUpAutomatically: looksUpNames,
@@ -400,6 +411,8 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
     if (!marked) return;
     latest.current = { ...trip, file: { ...trip.file, contents: marked } };
     setTrip(latest.current);
+    // The user asks afresh, so what was kept for these places goes first.
+    await pointsOfInterest.forget(placesOwedLookup(marked).filter((p) => only?.has(p.id) ?? true));
     lookup.lookAgain(only);
   };
   const newIds = { newPlace: () => services.newIds().place, newLog: () => services.newIds().log };
@@ -457,7 +470,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
     return () => { onHeld(false); };
   }, [held]);
   // Looks up names for the places owed a lookup while this trip is open (photo-import.md, "Looking up names").
-  const lookup = useNameLookup({ latest, setTrip, services, lookUpAutomatically: looksUpNames, working, track, inTurn, onError }, contents);
+  const lookup = useNameLookup({ latest, setTrip, services: { ...services, pointsOfInterest }, lookUpAutomatically: looksUpNames, working, track, inTurn, onError }, contents);
 
   // A city the app fills in is saved with its place, and is no edit of it (spec/features/sync.md, "Conflicts").
   const saveCity = (placeId: PlaceId, city: PlaceCity) => {
@@ -771,190 +784,194 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
   ) : undefined;
 
   // One point, asked as the to-do list asks, with its longer wait (spec/features/map.md, "A service that does not answer").
-  const nearby = async (point: { lat: number; lng: number }, signal: AbortSignal) =>
-    (await services.pointsOfInterest.nearEach([point], { names: services.names }, signal))[0] ?? [];
+  const nearby: Nearby = async (point, signal, afresh) => {
+    if (afresh) await pointsOfInterest.forget([point]);
+    return (await pointsOfInterest.nearEach([point], { names: services.names }, signal))[0] ?? [];
+  };
 
   return (
-    <PreferPhotos.Provider value={photos.prefer}>
-      <TripScreen
-        trip={view}
-        cardSize={cardSize.size}
-        tools={tools}
-        menu={menu}
-        panel={panel}
-        back={back}
-        layers={{
-          below: showTodo || todoBehind || away ? ["todo"] : [],
-          above: [...clocks ? ["clock" as const] : [], ...joined ? ["same-place" as const] : [], ...sheet ? ["assistant" as const] : [], ...sharingLayers(shareStage)],
-          close: closeLayer,
-          onBackClosed: () => { closedByBack.current = true; },
-        }}
-        add={add}
-        edit={{ contents, waiting: working || addingPlace !== undefined || finding, onSave: saveEdit, onCover: (target, photo) => { void persisted((c) => chooseCover(c, target, photo, Date.now()), "Couldn't save the cover"); }, readPhoto: services.readPhoto, makeUrl: (blob) => urls.make(blob), onError, onEditing: setEditing, onCovering: setCovering, nearby, todo: todoInEdit, places: services }}
-        rename={{ onRename: setRenaming, waiting: working || finding }}
-        merge={{
-          contents,
-          chosen: merging?.chosen,
-          drawn: merging?.drawn,
-          start: startChoosing,
-          toggle: toggleChosen,
-          take: (ticked, drawn) => { setMerging({ chosen: new Set(ticked), drawn }); },
-          clear: () => { setMerging({ chosen: new Set() }); },
-          end: () => { setMerging(undefined); },
-          // One plain save: photo files keep their names, which follow each photo's own time.
-          save: (ids, keep, time) => {
-            const merged = mergeLogs(contents, ids, keep, time).contents;
-            return persisted(() => merged, "Couldn't merge the logs");
-          },
-          // Logs and their photos go in one save; the files go once trip.json is written.
-          delete: async (ids) => {
-            try {
-              const result = deleteLogs(contents, ids);
-              const saved = await track(services.store.saveRemovingPhotos({ contents: result.contents, unknown: trip.file.unknown }, result.photos, contents));
-              setTrip({ ...trip, file: { ...trip.file, contents: saved } });
-              setGrouped(undefined);
-              setDeleted({ logs: ids.length });
-              return true;
-            } catch (e) {
-              onError(errorReport("Couldn't delete the logs", e));
-              return false;
-            }
-          },
-          // As "Select logs…" waits.
-          canStart: !waiting && !showTodo && !todoBehind,
-          working,
-        }}
-        groups={{ newId: () => services.newIds().group, nearby, save: saveGroups }}
-        frame={frame}
-        overlay={addingPlace ? (controls) => (
-          <AddPlace
-            contents={contents}
-            controls={controls}
-            services={services}
-            at={addingPlace.at}
-            onAdd={(added) => addPlace(added, controls)}
-            onAddToFind={(added) => addToFind(added, controls)}
-            onClose={() => { setAddingPlace(undefined); }}
+    <ShareContext value={keptShare}>
+      <PreferPhotos.Provider value={photos.prefer}>
+        <TripScreen
+          trip={view}
+          cardSize={cardSize.size}
+          tools={tools}
+          menu={menu}
+          panel={panel}
+          back={back}
+          layers={{
+            below: showTodo || todoBehind || away ? ["todo"] : [],
+            above: [...clocks ? ["clock" as const] : [], ...joined ? ["same-place" as const] : [], ...sheet ? ["assistant" as const] : [], ...sharingLayers(shareStage)],
+            close: closeLayer,
+            onBackClosed: () => { closedByBack.current = true; },
+          }}
+          add={add}
+          edit={{ contents, waiting: working || addingPlace !== undefined || finding, onSave: saveEdit, onCover: (target, photo) => { void persisted((c) => chooseCover(c, target, photo, Date.now()), "Couldn't save the cover"); }, readPhoto: services.readPhoto, makeUrl: (blob) => urls.make(blob), onError, onEditing: setEditing, onCovering: setCovering, nearby, todo: todoInEdit, places: services }}
+          rename={{ onRename: setRenaming, waiting: working || finding }}
+          merge={{
+            contents,
+            chosen: merging?.chosen,
+            drawn: merging?.drawn,
+            start: startChoosing,
+            toggle: toggleChosen,
+            take: (ticked, drawn) => { setMerging({ chosen: new Set(ticked), drawn }); },
+            clear: () => { setMerging({ chosen: new Set() }); },
+            end: () => { setMerging(undefined); },
+            // One plain save: photo files keep their names, which follow each photo's own time.
+            save: (ids, keep, time) => {
+              const merged = mergeLogs(contents, ids, keep, time).contents;
+              return persisted(() => merged, "Couldn't merge the logs");
+            },
+            // Logs and their photos go in one save; the files go once trip.json is written.
+            delete: async (ids) => {
+              try {
+                const result = deleteLogs(contents, ids);
+                const saved = await track(services.store.saveRemovingPhotos({ contents: result.contents, unknown: trip.file.unknown }, result.photos, contents));
+                setTrip({ ...trip, file: { ...trip.file, contents: saved } });
+                setGrouped(undefined);
+                setDeleted({ logs: ids.length });
+                return true;
+              } catch (e) {
+                onError(errorReport("Couldn't delete the logs", e));
+                return false;
+              }
+            },
+            // As "Select logs…" waits.
+            canStart: !waiting && !showTodo && !todoBehind,
+            working,
+          }}
+          groups={{ newId: () => services.newIds().group, nearby, save: saveGroups }}
+          frame={frame}
+          overlay={addingPlace ? (controls) => (
+            <AddPlace
+              contents={contents}
+              controls={controls}
+              services={services}
+              at={addingPlace.at}
+              onAdd={(added) => addPlace(added, controls)}
+              onAddToFind={(added) => addToFind(added, controls)}
+              onClose={() => { setAddingPlace(undefined); }}
+            />
+          ) : sheet === "find" ? (controls) => (
+            <FindPoints mode="find" contents={contents} controls={controls} working={working} onApply={applyPoints} onClose={closeSheet} />
+          ) : sheet === "name" ? (controls) => (
+            <FindPoints mode="name" contents={contents} controls={controls} working={working} onApply={applyNamed} onClose={closeSheet} />
+          ) : undefined}
+          // As "Add a place" from the add menu: not while other work runs or the panel is open, where
+          // the preview is dragged instead (spec/features/map.md, "Adding a place on the map").
+          onAddAt={busy || addingPlace || editing || finding || choosing ? undefined : (at) => { setAddingPlace({ at }); }}
+          notes={<>
+            {deleted !== undefined && <p className="found-note" role="status">{deletedNote(deleted.logs)}</p>}
+            {lookup.foundNote !== undefined && (
+              <p className="found-note" role="status">{`Found names for ${String(lookup.foundNote)} ${plural(lookup.foundNote, "place", "places")}`}</p>
+            )}
+            {grouped !== undefined && (
+              <p className={lookup.foundNote === undefined ? "found-note undo-note" : "found-note undo-note above-found"} role="status">
+                <span>{grouped.words}</span>
+                <button type="button" className="link-button" disabled={working} onClick={() => { void undoGroups(); }}>Undo</button>
+              </p>
+            )}
+            {removed !== undefined && (
+              <p className={lookup.foundNote === undefined ? "found-note undo-note" : "found-note undo-note above-found"} role="status">
+                <span className="undo-note-text">Removed from to do</span>
+                <button type="button" className="link-button" disabled={working} onClick={() => { void undoRemoved(); }}>Undo</button>
+              </p>
+            )}
+          </>}
+        />
+        {renamingTrip && (
+          <RenameTripDialog
+            name={contents.trip.name}
+            busy={working}
+            onCancel={() => { setRenamingTrip(false); }}
+            onSave={(name) => {
+              void persist((c) => renameTrip(c, name), "Couldn't rename the trip").then((saved) => { if (saved) setRenamingTrip(false); });
+            }}
           />
-        ) : sheet === "find" ? (controls) => (
-          <FindPoints mode="find" contents={contents} controls={controls} working={working} onApply={applyPoints} onClose={closeSheet} />
-        ) : sheet === "name" ? (controls) => (
-          <FindPoints mode="name" contents={contents} controls={controls} working={working} onApply={applyNamed} onClose={closeSheet} />
-        ) : undefined}
-        // As "Add a place" from the add menu: not while other work runs or the panel is open, where
-        // the preview is dragged instead (spec/features/map.md, "Adding a place on the map").
-        onAddAt={busy || addingPlace || editing || finding || choosing ? undefined : (at) => { setAddingPlace({ at }); }}
-        notes={<>
-          {deleted !== undefined && <p className="found-note" role="status">{deletedNote(deleted.logs)}</p>}
-          {lookup.foundNote !== undefined && (
-            <p className="found-note" role="status">{`Found names for ${String(lookup.foundNote)} ${plural(lookup.foundNote, "place", "places")}`}</p>
-          )}
-          {grouped !== undefined && (
-            <p className={lookup.foundNote === undefined ? "found-note undo-note" : "found-note undo-note above-found"} role="status">
-              <span>{grouped.words}</span>
-              <button type="button" className="link-button" disabled={working} onClick={() => { void undoGroups(); }}>Undo</button>
-            </p>
-          )}
-          {removed !== undefined && (
-            <p className={lookup.foundNote === undefined ? "found-note undo-note" : "found-note undo-note above-found"} role="status">
-              <span className="undo-note-text">Removed from to do</span>
-              <button type="button" className="link-button" disabled={working} onClick={() => { void undoRemoved(); }}>Undo</button>
-            </p>
-          )}
-        </>}
-      />
-      {renamingTrip && (
-        <RenameTripDialog
-          name={contents.trip.name}
-          busy={working}
-          onCancel={() => { setRenamingTrip(false); }}
-          onSave={(name) => {
-            void persist((c) => renameTrip(c, name), "Couldn't rename the trip").then((saved) => { if (saved) setRenamingTrip(false); });
-          }}
-        />
-      )}
-      {renaming !== undefined && (
-        <RenamePlace
-          name={contents.places.find((p) => p.id === renaming)?.name ?? ""}
-          logs={logsAtPlace(contents, renaming)}
-          onRename={(name) => {
-            const id = renaming;
-            setRenaming(undefined);
-            void persist((c) => renamePlace(c, id, name), "Couldn't rename the place");
-          }}
-          onClose={() => { setRenaming(undefined); }}
-        />
-      )}
-      {clocks?.kind === "list" && (
-        <CameraClocksDialog
-          cameras={cameraList}
-          onChoose={waiting ? undefined : (camera) => { setClocks({ kind: "correct", camera }); }}
-          onClose={() => { setClocks(undefined); }}
-        />
-      )}
-      {clocks?.kind === "correct" && (
-        <CorrectClockDialog
-          contents={contents}
-          camera={clocks.camera}
-          waiting={waiting}
-          onMove={(offset) => { void moveClock(clocks.camera, offset); }}
-          onClose={() => { setClocks(undefined); }}
-        />
-      )}
-      {joined && (
-        <SamePlaceDialog
-          row={joined}
-          logs={contents.logs}
-          working={working}
-          onCancel={() => { setJoining(undefined); }}
-          onConfirm={(keep) => {
-            setJoining(undefined);
-            void persist((c) => joinPlaces(c, joined.place.id, keep), "Couldn't save the change");
-          }}
-        />
-      )}
-      {confirmDelete && (
-        <DeleteTripDialog
-          name={contents.trip.name}
-          synced={synced}
-          from={keptFrom}
-          busy={busy}
-          onCancel={() => { setConfirmDelete(false); }}
-          onExport={() => { void track(exportTrip()); }}
-          onDelete={() => { void onDelete(); }}
-        />
-      )}
-      {showKept && kept && <KeptHistoryDialog kept={kept} busy={working} onForget={forgetHistory} onClose={() => { setShowKept(false); }} />}
-      {installSteps && installHint && installHint !== "prompt" && <InstallDialog hint={installHint} onClose={() => { setInstallSteps(false); }} />}
-      {outcome && (
-        <ImportSummary
-          outcome={outcome}
-          locations={locations ?? "lost-on-this-device"}
-          todo={addsTodo(outcome.contents.logs, outcome.contents.photos, (id) => outcome.copies.has(id)) || outcome.naming.toName > 0 || (outcome.naming.toCheck ?? 0) > 0 || newCamera ? todo : 0}
-          onClose={() => { setOutcome(undefined); setFrame(undefined); }}
-          onOpenTodo={() => {
-            setOutcome(undefined);
-            setFrame(undefined);
-            setShowTodo(true);
-          }}
-          onImportHistory={outcome.summary.toPlace > 0 && !working ? () => { historyPicker.current?.click(); } : undefined}
-        />
-      )}
-      {historyOutcome && (
-        <HistorySummary
-          outcome={historyOutcome}
-          todo={todo}
-          busy={working}
-          onForget={forgetHistory}
-          onClose={() => { setHistoryOutcome(undefined); setFrame(undefined); }}
-          onOpenTodo={() => {
-            setHistoryOutcome(undefined);
-            setFrame(undefined);
-            setShowTodo(true);
-          }}
-        />
-      )}
-    </PreferPhotos.Provider>
+        )}
+        {renaming !== undefined && (
+          <RenamePlace
+            name={contents.places.find((p) => p.id === renaming)?.name ?? ""}
+            logs={logsAtPlace(contents, renaming)}
+            onRename={(name) => {
+              const id = renaming;
+              setRenaming(undefined);
+              void persist((c) => renamePlace(c, id, name), "Couldn't rename the place");
+            }}
+            onClose={() => { setRenaming(undefined); }}
+          />
+        )}
+        {clocks?.kind === "list" && (
+          <CameraClocksDialog
+            cameras={cameraList}
+            onChoose={waiting ? undefined : (camera) => { setClocks({ kind: "correct", camera }); }}
+            onClose={() => { setClocks(undefined); }}
+          />
+        )}
+        {clocks?.kind === "correct" && (
+          <CorrectClockDialog
+            contents={contents}
+            camera={clocks.camera}
+            waiting={waiting}
+            onMove={(offset) => { void moveClock(clocks.camera, offset); }}
+            onClose={() => { setClocks(undefined); }}
+          />
+        )}
+        {joined && (
+          <SamePlaceDialog
+            row={joined}
+            logs={contents.logs}
+            working={working}
+            onCancel={() => { setJoining(undefined); }}
+            onConfirm={(keep) => {
+              setJoining(undefined);
+              void persist((c) => joinPlaces(c, joined.place.id, keep), "Couldn't save the change");
+            }}
+          />
+        )}
+        {confirmDelete && (
+          <DeleteTripDialog
+            name={contents.trip.name}
+            synced={synced}
+            from={keptFrom}
+            busy={busy}
+            onCancel={() => { setConfirmDelete(false); }}
+            onExport={() => { void track(exportTrip()); }}
+            onDelete={() => { void onDelete(); }}
+          />
+        )}
+        {showKept && kept && <KeptHistoryDialog kept={kept} busy={working} onForget={forgetHistory} onClose={() => { setShowKept(false); }} />}
+        {installSteps && installHint && installHint !== "prompt" && <InstallDialog hint={installHint} onClose={() => { setInstallSteps(false); }} />}
+        {outcome && (
+          <ImportSummary
+            outcome={outcome}
+            locations={locations ?? "lost-on-this-device"}
+            todo={addsTodo(outcome.contents.logs, outcome.contents.photos, (id) => outcome.copies.has(id)) || outcome.naming.toName > 0 || (outcome.naming.toCheck ?? 0) > 0 || newCamera ? todo : 0}
+            onClose={() => { setOutcome(undefined); setFrame(undefined); }}
+            onOpenTodo={() => {
+              setOutcome(undefined);
+              setFrame(undefined);
+              setShowTodo(true);
+            }}
+            onImportHistory={outcome.summary.toPlace > 0 && !working ? () => { historyPicker.current?.click(); } : undefined}
+          />
+        )}
+        {historyOutcome && (
+          <HistorySummary
+            outcome={historyOutcome}
+            todo={todo}
+            busy={working}
+            onForget={forgetHistory}
+            onClose={() => { setHistoryOutcome(undefined); setFrame(undefined); }}
+            onOpenTodo={() => {
+              setHistoryOutcome(undefined);
+              setFrame(undefined);
+              setShowTodo(true);
+            }}
+          />
+        )}
+      </PreferPhotos.Provider>
+    </ShareContext>
   );
 }
 

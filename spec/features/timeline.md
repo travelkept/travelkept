@@ -451,7 +451,9 @@ log is split by moving its later photos to a new log.
     it as a typed name. A candidate's name saved as it was chosen also gives the place that
     candidate's provider identifier, as choosing it on the to-do list does; a name typed, or
     changed after choosing, is the user's and leaves the identifier as Rename does. Tapping
-    "Nearby places" again asks again.
+    "Nearby places" again asks again. The first tap may be answered from what the device keeps
+    ([map.md](map.md), "Lookups kept on the device"); a second, once it has shown an answer,
+    forgets that and asks the service.
   - A lookup that cannot be made says so on that line: "Couldn't look up nearby places: the map
     service is busy." or "…didn't answer.", which are not errors, or "…something went wrong with
     the map service.", with the whole error a click away ([map.md](map.md), "A busy service").

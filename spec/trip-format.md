@@ -178,6 +178,12 @@ that cannot be read can be deleted all the same.
   folder a stopped import left. It holds the days kept, as ranges of local dates, and the stays and
   recorded positions within them, and is checked when read, as `trip.json` is; one that fails the
   check is an error, never read as nothing kept.
+- **Kept lookups** ([map.md](features/map.md), "Lookups kept on the device") are files on the
+  device only, in `.lookups/` at the top of the app's storage: `poi.json` (an answer for a point),
+  `circle.json` (a circle's places) and `city.json` (a cell's city), each entry with when it was
+  written and the trips that asked. A dot cannot start a trip's identifier, so it is never read as
+  a trip. They are a cache, never exported or uploaded, and unlike `.history` a file that fails its
+  check is dropped.
 - **In Drive**, in the app's hidden space, one folder per trip, named by the trip's identifier, with
   `trip.json`, `deleted.json` and `photos/` as the device keeps them; a shared trip's folder is
   copied to a visible folder ([sync.md](features/sync.md), "Read-only sharing"). Photo files are
@@ -226,7 +232,8 @@ that cannot be read can be deleted all the same.
   - **Deleting** a trip first moves it to Recently deleted, which keeps its folder and its kept
     location history as they are and writes only `deleted.json`. "Delete now" and the removal
     after 30 days ([sync.md](features/sync.md), "Deleting a trip") remove it for good: its kept
-    location history first, then its `trip.json`, then its folder, so a removal that stops
+    location history first, then the kept lookups only it asked for (a failure there fails the
+    removal, which is tried again), then its `trip.json`, then its folder, so a removal that stops
     halfway leaves a folder that is not a trip, and never a kept history for a trip that is gone.
     A trip the account's Drive holds is first recorded as removed, on the device until Drive has it
     ([sync.md](features/sync.md), "Deleting a trip").

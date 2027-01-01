@@ -2,7 +2,7 @@
  * Trips kept as folders (spec/trip-format.md): `<trip id>/trip.json` and `<trip id>/photos/`.
  * The store works on any `Folder`, so the device, a test and later Drive share one layout.
  */
-import { changeTime, copyName, expired, inRecentlyDeleted, keepCovers, markDeleted, markRestored, renameTrip, stampChanges, tripSummary, type Deleted, type ChangeTime, type KeptHistory, type Photo, type PhotoId, type Trip, type TripContents, type TripId, type TripSummary } from "../domain";
+import { changeTime, copyName, expired, inRecentlyDeleted, keepCovers, markDeleted, markRestored, renameTrip, stampChanges, tripSummary, type Deleted, type ChangeTime, type KeptHistory, type LookupMemory, type Photo, type PhotoId, type Trip, type TripContents, type TripId, type TripSummary } from "../domain";
 import type { Folder } from "./folder";
 import { findPhotoFile, findPhotoFiles, photoBaseName } from "./photo-names";
 import { exportArchive, readArchive, writeNewTrip, writeOverTrip, type CheckedArchive, type Refusal } from "./trip-archive";
@@ -54,6 +54,8 @@ export interface TripStoreOptions {
    * this one last heard, so only the sync run removes it when its 30 days end.
    */
   inDrive?: (id: TripId) => boolean;
+  /** The place lookups kept on the device, which go with the trips that asked for them. */
+  lookups?: Pick<LookupMemory, "dropTrip" | "retag">;
 }
 
 /** A trip's two files as they are on disk, each undefined when there is none. */
@@ -66,16 +68,18 @@ export class TripStore {
   private readonly now: () => number;
   private readonly recordRemoval: TripStoreOptions["recordRemoval"];
   private readonly inDrive: TripStoreOptions["inDrive"];
+  private readonly lookups: TripStoreOptions["lookups"];
   private readonly listeners = new Set<() => void>();
 
   constructor(
     /** Read and written directly only by the sync run, which carries files as they are. */
     readonly folder: Folder,
-    { now = Date.now, recordRemoval, inDrive }: TripStoreOptions = {},
+    { now = Date.now, recordRemoval, inDrive, lookups }: TripStoreOptions = {},
   ) {
     this.now = now;
     this.recordRemoval = recordRemoval;
     this.inDrive = inDrive;
+    this.lookups = lookups;
   }
 
   /** Calls `listener` after each change the user makes to a trip, until the returned function is called. */
@@ -181,8 +185,9 @@ export class TripStore {
 
   /**
    * Removes a trip with its photos for good (spec/features/trips.md, "Deleting a trip"). Its kept location
-   * history goes first, so none is ever left for a trip that is gone; then trip.json, so a delete that stops halfway leaves a folder that is not a trip, never a trip without
-   * its photos. A trip that cannot be read is removed the same way.
+   * history goes first, so none is ever left for a trip that is gone; then the lookups only it asked
+   * for, whose failure fails the removal so it is tried again; then trip.json, so a delete that stops
+   * halfway leaves a folder that is not a trip, never a trip without its photos. A trip that cannot be read is removed the same way.
    */
   async removeForGood(id: TripId): Promise<void> {
     await this.recordRemoval?.(id, changeTime(this.now()));
@@ -193,6 +198,7 @@ export class TripStore {
   /** `removeForGood` without the record, for sync, which has its own. */
   async purge(id: TripId): Promise<void> {
     await this.forgetHistory(id);
+    await this.lookups?.dropTrip(id);
     await this.folder.remove(`${id}/trip.json`);
     await this.folder.remove(id);
   }
@@ -447,6 +453,8 @@ export class TripStore {
     // Last, so a stop before it leaves the old trip whole and no half of the new one listed.
     const json = new Uint8Array(await (await this.folder.read(`${id}/trip.json`))?.arrayBuffer() ?? new ArrayBuffer(0));
     await this.folder.write(`${newId}/trip.json`, renamed(json, newId, name));
+    // Before the purge, which would drop what is still tagged with the old identifier.
+    await this.lookups?.retag(id, newId);
     await this.purge(id);
   }
 

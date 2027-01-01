@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { chinaCities, cityFromStart, closeStops, groupBlock, logBox, next, openChina, openShare, openStops, preview, settledModel, shareLogs, shareModel, shareShot, stepTwo, textsOfRole } from "./share-helpers";
+import { chinaCities, cityFromStart, closeStops, groupBlock, logBox, next, openChina, openShare, openStops, previewPixels, settledModel, shareLogs, shareModel, shareShot, stepTwo, textsOfRole } from "./share-helpers";
 
 // The trip route, variant a, at phone and desktop sizes (spec/features/sharing.md, "Step 2",
 // "Reading it on a phone", as the PR 7 plan, item 3, and its revisions 1 to 3 change it): one
@@ -89,13 +89,13 @@ test("draws the same image again for the same choices, on the map, credited", as
   expect(model.route?.parts.every((p) => p.map !== undefined)).toBe(true);
   expect(new Set(model.texts.map((t) => t.role))).toEqual(new Set(["title", "summary", "tile-label", "mark", "credit"]));
   await expect(stepTwo(page).getByRole("button", { name: /^(Share|Download)$/ }).first()).toBeEnabled();
-  const first = await preview(stepTwo(page)).screenshot({ animations: "disabled" });
+  const first = await previewPixels(stepTwo(page));
 
   await stepTwo(page).getByRole("button", { name: "Back", exact: true }).click();
   await next(page);
   await expect(stepTwo(page).getByRole("button", { name: /^(Share|Download)$/ }).first()).toBeEnabled();
-  const again = await preview(stepTwo(page)).screenshot({ animations: "disabled" });
-  expect(again.equals(first)).toBe(true);
+  const again = await previewPixels(stepTwo(page));
+  expect(again === first).toBe(true);
 });
 
 // sharing.md, "Trip route": with the place hidden, the drawn background, a pale pattern labelled
@@ -109,11 +109,11 @@ test("draws the made-up pattern with the place hidden, labelled by no text, the 
   expect(new Set(model.texts.map((t) => t.role))).toEqual(new Set(["title", "summary", "mark"]));
   await expect(two.getByText("Loading map…")).toHaveCount(0);
   await expect(two.getByRole("button", { name: /^(Share|Download)$/ }).first()).toBeEnabled();
-  const first = await preview(two).screenshot({ animations: "disabled" });
+  const first = await previewPixels(two);
 
   await two.getByRole("radio", { name: "1:1", exact: true }).click();
   await two.getByRole("radio", { name: "4:5", exact: true }).click();
   await expect(two.getByRole("button", { name: /^(Share|Download)$/ }).first()).toBeEnabled();
-  const again = await preview(two).screenshot({ animations: "disabled" });
-  expect(again.equals(first)).toBe(true);
+  const again = await previewPixels(two);
+  expect(again === first).toBe(true);
 });

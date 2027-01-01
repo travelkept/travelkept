@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
-import { photoOf, placeChoices, timeline, type PhotoId, type PlaceChoice, type PoiCandidate, type TripContents } from "../domain";
+import { photoOf, placeChoices, timeline, type PhotoId, type PlaceChoice, type TripContents } from "../domain";
 import type { ReadPhoto } from "../providers";
 import { addedLine } from "./added-lines";
 import { draftPlace, draftPlaceholder, followingPhotos, photosKept, photosLeft, searchedChoice, searchedNewPlace, timeIsSet, withAdded, withCandidate, withPlace, withRenameApplied, withRenameOpen, withRemoval, withTimeInputs, type AddedPhoto, type Draft, type RejectedFile } from "./edit-draft";
@@ -7,7 +7,7 @@ import { errorReport, type ErrorReport } from "./ErrorNotice";
 import { removeNote } from "./delete-words";
 import { formatTime } from "./format";
 import type { Card } from "./log-parts";
-import { NearbyPlaces } from "./NearbyPlaces";
+import { NearbyPlaces, type Nearby } from "./NearbyPlaces";
 import { ChoosePlace, MovePhotos, type MoveTarget, type PlaceSearching } from "./PlaceDialogs";
 import { TodoBox, type TodoBoxProps } from "./TodoBox";
 
@@ -39,7 +39,7 @@ export function LogEditForm({ card, contents, draft, update, picking, asking, sa
   /** How files chosen for "Add photo" are read, and where one that cannot be is reported. */
   reader: { read: (file: File) => Promise<ReadPhoto>; makeUrl: (blob: Blob) => string; onError: (report: ErrorReport) => void };
   /** Asks the points-of-interest service what is near a point, for "Nearby places" under Rename's input. */
-  nearby: (point: { lat: number; lng: number }, signal: AbortSignal) => Promise<PoiCandidate[]>;
+  nearby: Nearby;
   /** What "Choose a place"'s search field needs, besides the log it moves. */
   search: Omit<PlaceSearching, "log" | "onChoose">;
   /** The place's "To do" box under it; undefined for a log whose place is not waiting for a name (spec/features/timeline.md, "Editing a log"). */

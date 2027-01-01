@@ -112,9 +112,11 @@ test("a later import at a place the user named keeps the name", async ({ page })
   await importFiles(page, fixturePaths(["visit-a-second.jpg"]));
 
   await expect(summary(page)).not.toContainText("Named");
-  // A typed name says nothing of what is nearest, so the place's point is asked about, only to tell
-  // whether the visit is a place of its own ("Places a short walk apart").
-  expect(await poiCalls(page)).toHaveLength(2);
+  // A typed name says nothing of what is nearest, so the place's point is looked up, only to tell
+  // whether the visit is a place of its own ("Places a short walk apart"). The first import asked
+  // about that point, and its answer is kept on the device (map.md, "Lookups kept on the device"),
+  // so nothing more is sent.
+  expect(await poiCalls(page)).toHaveLength(1);
   await closeSummary(page);
   await expect(cardAt(page, "10:00")).toContainText("Our hotel");
   await expect(cardAt(page, "10:00").locator(".photo-count")).toHaveText("2 photos");
