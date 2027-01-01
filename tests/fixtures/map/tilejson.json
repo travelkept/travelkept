@@ -6,7 +6,9 @@
   "maxzoom": 14,
   "bounds": [-180, -85.0511, 180, 85.0511],
   "vector_layers": [
-    { "id": "water", "fields": {} },
+    { "id": "water", "fields": { "class": "String" } },
+    { "id": "park", "fields": { "class": "String" } },
+    { "id": "transportation", "fields": { "class": "String" } },
     { "id": "water_name", "fields": { "class": "String", "name": "String", "name:latin": "String", "name_en": "String", "name:en": "String" } },
     { "id": "transportation_name", "fields": { "class": "String", "name": "String", "name:latin": "String", "name_en": "String", "name:en": "String", "ref": "String", "ref_length": "Number" } },
     { "id": "poi", "fields": { "class": "String", "subclass": "String", "name": "String", "name:latin": "String", "name_en": "String", "name:en": "String" } },

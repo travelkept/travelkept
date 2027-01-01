@@ -1,7 +1,8 @@
 /**
  * The trip route on a shared image (spec/features/sharing.md, "Step 2: Layout"): one numbered point
- * per ticked log, merged down to what stays readable, and where each dot, tile and line goes. No map
- * is drawn, so nothing here is to scale once dots have been moved apart.
+ * per ticked log, merged down to what stays readable, and where each dot, tile and line goes. On the
+ * map each dot stands at its place's true position, moved only as far as overlapping needs; on the
+ * drawn background, used where there is no map, nothing is to scale.
  */
 import { distanceMeters } from "./distance";
 import { unwrapLongitudes } from "./longitudes";
@@ -24,6 +25,19 @@ interface LatLng {
   lat: number;
   lng: number;
 }
+
+/** The view of a Web Mercator map drawn over a part's whole box at `MAP_PIXEL_RATIO`. */
+export interface PartMapView {
+  center: LatLng;
+  zoom: number;
+}
+
+/** The map is drawn at this many image pixels to each of its own, so its labels read on a phone. */
+export const MAP_PIXEL_RATIO = 2.5;
+/** How wide the world is, in image pixels, on a part's map at zoom 0. */
+const WORLD = 512 * MAP_PIXEL_RATIO;
+/** No closer than a few streets, however near each other the places are. */
+const MAX_ZOOM = 16;
 
 export interface RoutePoint {
   number: number;
@@ -151,7 +165,8 @@ export function routePoints(trip: ShareTrip, selection: ShareSelection, mode: Pl
 export interface RouteDrawing {
   /** The painter draws a pale pattern behind, which says nothing about geography. */
   decoration: boolean;
-  parts: { box: ShareBox }[];
+  /** `map` is the view of the part's map, set when the route lies on the map. */
+  parts: { box: ShareBox; map?: PartMapView }[];
   dots: { number: number; x: number; y: number; radius: number; part: number }[];
   tiles: { number: number; box: ShareBox; photo?: PhotoId; label?: string; part: number }[];
   leaders: { number: number; from: XY; to: XY }[];
@@ -246,6 +261,47 @@ const mercator = (lat: number, lng: number): XY => {
   return { x: (lng + 180) / 360, y: 0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI) };
 };
 
+/** Where `at` falls, in image pixels, on the map of `view` drawn over `box`. */
+export function mapPoint(view: PartMapView, box: ShareBox, at: LatLng): XY {
+  const centre = mercator(view.center.lat, view.center.lng);
+  const spot = mercator(at.lat, at.lng);
+  const scale = WORLD * 2 ** view.zoom;
+  // The short way round, across the 180th meridian too.
+  const east = spot.x - centre.x - Math.round(spot.x - centre.x);
+  return { x: box.x + box.width / 2 + east * scale, y: box.y + box.height / 2 + (spot.y - centre.y) * scale };
+}
+
+/** The latitude and longitude of a spot in turns of the world, as `mercator` gives it. */
+const fromMercator = ({ x, y }: XY): LatLng => ({
+  lat: (Math.asin(Math.tanh((0.5 - y) * 2 * Math.PI)) * 180) / Math.PI,
+  lng: (x - Math.floor(x)) * 360 - 180,
+});
+
+/**
+ * The points to scale, filling `area` as far as the closest zoom allows, and the view of the map
+ * over `box` that puts each place under its point.
+ */
+function fitToMap(points: readonly LatLng[], area: ShareBox, box: ShareBox): { spots: XY[]; view: PartMapView } {
+  const lngs = unwrapLongitudes(points);
+  const flat = points.map((p, i) => mercator(p.lat, lngs[i] ?? p.lng));
+  const xs = flat.map((f) => f.x), ys = flat.map((f) => f.y);
+  const mid = (v: readonly number[]) => (Math.min(...v) + Math.max(...v)) / 2;
+  const extent = (v: readonly number[]) => Math.max(...v) - Math.min(...v);
+  const middle = { x: mid(xs), y: mid(ys) };
+  // Places at one spot have no extent to divide by, and take the closest zoom.
+  const scale = Math.min(WORLD * 2 ** MAX_ZOOM, area.width / extent(xs), area.height / extent(ys));
+  const centre = { x: area.x + area.width / 2, y: area.y + area.height / 2 };
+  // The map's centre is the middle of the box, which the area need not share: one column of tiles
+  // leaves the dots to one side.
+  const view = {
+    center: fromMercator({ x: middle.x + (box.x + box.width / 2 - centre.x) / scale, y: middle.y + (box.y + box.height / 2 - centre.y) / scale }),
+    zoom: Math.log2(scale / WORLD),
+  };
+  return { spots: flat.map((f) => ({ x: centre.x + (f.x - middle.x) * scale, y: centre.y + (f.y - middle.y) * scale })), view };
+}
+
+const shrunk = ({ x, y, width, height }: ShareBox, by: number): ShareBox => ({ x: x + by, y: y + by, width: Math.max(0, width - 2 * by), height: Math.max(0, height - 2 * by) });
+
 /** Each value's place among the distinct ones, from 0 to 1. */
 function ranks(values: readonly number[]): number[] {
   const distinct = [...new Set(values)].sort((a, b) => a - b);
@@ -337,7 +393,7 @@ function untangle<T extends { dot?: XY | undefined }>(side: readonly T[], end: (
  * One part: tiles down its left and right edges, the dots between them. A straight line from a dot
  * to the inner edge of its tile stays between the columns, so it can cross no tile.
  */
-function drawPart(box: ShareBox, points: readonly RoutePoint[], part: number) {
+function drawPart(box: ShareBox, points: readonly RoutePoint[], part: number, background: "map" | "drawn") {
   const columns = columnsIn(points.length, box.width);
   const width = Math.min(TILE_MAX.width, (box.width - Math.max(DRAWING_MIN, box.width * 0.36)) / columns);
   const between = box.width - columns * width;
@@ -350,7 +406,11 @@ function drawPart(box: ShareBox, points: readonly RoutePoint[], part: number) {
     height: Math.max(0, box.height - 2 * DOT),
   };
   const pointed = points.flatMap((p) => (p.point ? [{ number: p.number, point: p.point }] : []));
-  const spots = apart(project(pointed.map((p) => p.point), drawing), drawing);
+  const places = pointed.map((p) => p.point);
+  // On the map a dot's centre keeps a dot's width clear of the tile columns, moved apart or not.
+  const area = background === "map" ? shrunk(drawing, DOT) : drawing;
+  const map = background === "map" && places.length > 0 ? fitToMap(places, area, box) : undefined;
+  const spots = apart(map?.spots ?? project(places, area), area);
   const dots = pointed.map((p, i) => ({ number: p.number, ...(spots[i] ?? { x: drawing.x, y: drawing.y }), radius: DOT, part }));
   const dotOf = new Map(dots.map((d) => [d.number, d]));
 
@@ -375,7 +435,7 @@ function drawPart(box: ShareBox, points: readonly RoutePoint[], part: number) {
       if (dot) leaders.push({ number, from: { x: dot.x, y: dot.y }, to: end(i) });
     });
   });
-  return { box, dots, tiles, leaders };
+  return { box, dots, tiles, leaders, ...present({ map: map?.view }) };
 }
 
 /**
@@ -395,12 +455,12 @@ function detour(from: XY, to: XY, a: ShareBox, b: ShareBox, area: ShareBox): XY[
   return [from, { x: from.x, y: out }, { x: margin, y: out }, { x: margin, y: into }, { x: to.x, y: into }, to];
 }
 
-export function drawRoute(points: readonly RoutePoint[], area: ShareBox, side: "stacked" | "side by side"): RouteDrawing {
+export function drawRoute(points: readonly RoutePoint[], area: ShareBox, side: "stacked" | "side by side", background: "map" | "drawn"): RouteDrawing {
   const partOf = clusters(points);
   const groups = Array.from({ length: Math.max(0, ...partOf) + 1 }, (_, part) => points.filter((_p, i) => partOf[i] === part));
   const counts = groups.map((g) => g.length);
   const cells = arrange(area, counts, side);
-  const parts = groups.map((group, i) => drawPart(cells[i] ?? area, group, i));
+  const parts = groups.map((group, i) => drawPart(cells[i] ?? area, group, i, background));
   const inOrder = <T extends { number: number }>(items: T[]) => items.sort((a, b) => a.number - b.number);
   // The route follows time, so it leaves a part by a connector whenever the next point is elsewhere.
   const lines: RouteDrawing["lines"] = [];
@@ -414,8 +474,8 @@ export function drawRoute(points: readonly RoutePoint[], area: ShareBox, side: "
     if (before && before.part !== part && a && b) connectors.push({ points: detour({ x: before.x, y: before.y }, { x, y }, a, b, area) });
   });
   return {
-    decoration: true,
-    parts: parts.map(({ box }) => ({ box })),
+    decoration: background === "drawn",
+    parts: parts.map(({ box, map }) => ({ box, ...present({ map }) })),
     dots,
     tiles: inOrder(parts.flatMap((p) => p.tiles)),
     leaders: inOrder(parts.flatMap((p) => p.leaders)),

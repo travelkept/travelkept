@@ -8,7 +8,7 @@ const fixtures = new URL("../fixtures/map/", import.meta.url);
 const fixture = (name: string) => readFileSync(new URL(name, fixtures));
 /**
  * The vector tile at z/x/y from tests/fixtures/map/tiles (made by `npm run map-fixtures`: labelled
- * things in Kyoto and Beijing), or an empty tile, valid and with no layers, anywhere else.
+ * things in Kyoto and Beijing, and roads, water and parks in Beijing and Shanghai), or an empty tile, valid and with no layers, anywhere else.
  */
 function tile(pathname: string): Buffer {
   const at = /\/(\d+)\/(\d+)\/(\d+)\.pbf$/.exec(pathname);

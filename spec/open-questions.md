@@ -173,9 +173,15 @@ When an item is settled, remove it from here and record the outcome in that spec
   OpenFreeMap's own. Check by hand that the real OpenFreeMap map renders with its attribution,
   credited once, with labels in the local language (Kyoto and Beijing), at phone and desktop sizes, and that a
   trip viewed before going offline shows its streets offline ([map.md](features/map.md), "Map
-  provider").
+  provider"). The same for a trip route shared as an image ([sharing.md](features/sharing.md),
+  "Trip route"): its map, its labels readable at zoom 16 on a phone, and its credit.
 
 ## To decide
+
+- [ ] **A map with hidden places.** A trip route shared with the place "Hidden" is drawn on the
+  drawn background, with no map, as a map would show where the places are
+  ([sharing.md](features/sharing.md), "Trip route"). Asked of the user, December 2026: or a map
+  without labels, or the map as with names.
 
 - [ ] **Another language for place names.** Labels and looked-up names are the place's own today
   ([map.md](features/map.md), "Labels in the local language"), as the user chose for trips in
