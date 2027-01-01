@@ -156,8 +156,9 @@ A label too long for its tile is cut short, keeping its "+2".
 - The JPEG is made as soon as the preview is drawn, since a share sheet opens only straight from a
   tap; "Share" and "Download" wait for it. The PNG is made only when "Copy image" is tapped.
 - The file is named by the trip and its first day, "Japan 2026-10-20.jpg".
-- In the Android app "Download" saves to Downloads ([platform.md](../platform.md), "Its
-  capabilities"). A native share sheet there comes later.
+- In the Android app "Download" saves the image to Pictures/TravelKept, an album in the phone's
+  gallery and Google Photos, and Android says "Saved to Pictures/TravelKept"
+  ([platform.md](../platform.md), "Its capabilities"). A native share sheet there comes later.
 
 ### Privacy
 

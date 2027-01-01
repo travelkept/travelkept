@@ -9,7 +9,7 @@ import { expect, type Page } from "@playwright/test";
 // The protocol it plays:
 // - the page posts {type:"hello"} once; the app answers
 //   {type:"photo-access", state:"granted"|"limited"|"refused", arrayBuffers};
-// - saving: {type:"save-start", name, size}, then the file's bytes in order, each chunk an
+// - saving: {type:"save-start", name, size, mime}, then the file's bytes in order, each chunk an
 //   ArrayBuffer (when arrayBuffers is true) or {type:"save-chunk", base64}, at most 512 KB of
 //   file bytes each, then {type:"save-end"}; the app answers {type:"save-done"} or
 //   {type:"save-failed", message}.
@@ -51,6 +51,8 @@ export interface SavedFile {
   name: string;
   /** The size `save-start` announced. */
   size: number;
+  /** The type `save-start` announced, which the app saves the file as. */
+  mime: string | undefined;
   /** The reassembled file, as base64. */
   base64: string;
   /** The file bytes in each chunk, in order. */
@@ -79,7 +81,7 @@ export async function runInApp(page: Page, options: Partial<BridgeOptions> = {})
   await page.addInitScript(
     ({ settings, failureMessage }) => {
       const record = { received: [] as unknown[], saves: [] as unknown[] };
-      let current: { name: string; size: number; parts: Uint8Array[]; chunkSizes: number[]; chunkKinds: string[] } | undefined;
+      let current: { name: string; size: number; mime: string | undefined; parts: Uint8Array[]; chunkSizes: number[]; chunkKinds: string[] } | undefined;
       let held: (() => void) | undefined;
       // Sign-in replies the test queued before the page asked, and requests the page made before
       // the test queued a reply: one of the two is always empty.
@@ -111,7 +113,7 @@ export async function runInApp(page: Page, options: Partial<BridgeOptions> = {})
             record.received.push({ kind: "other", type: Object.prototype.toString.call(data) });
             throw new TypeError("the bridge takes a string or an ArrayBuffer");
           }
-          const message = JSON.parse(data) as { type: string; name?: string; size?: number; base64?: string };
+          const message = JSON.parse(data) as { type: string; name?: string; size?: number; mime?: string; base64?: string };
           if (message.type === "save-chunk") {
             const bytes = fromBase64(message.base64 ?? "");
             record.received.push({ kind: "message", data: { type: "save-chunk", size: bytes.length } });
@@ -130,7 +132,7 @@ export async function runInApp(page: Page, options: Partial<BridgeOptions> = {})
             if (reply === undefined) signInWaiting += 1;
             else this.answer(reply);
           } else if (message.type === "save-start") {
-            current = { name: message.name ?? "", size: message.size ?? -1, parts: [], chunkSizes: [], chunkKinds: [] };
+            current = { name: message.name ?? "", size: message.size ?? -1, mime: message.mime, parts: [], chunkSizes: [], chunkKinds: [] };
           } else if (message.type === "save-end" && current) {
             const file = current;
             current = undefined;
@@ -140,7 +142,7 @@ export async function runInApp(page: Page, options: Partial<BridgeOptions> = {})
               all.set(part, at);
               at += part.length;
             }
-            record.saves.push({ name: file.name, size: file.size, base64: toBase64(all), chunkSizes: file.chunkSizes, chunkKinds: file.chunkKinds });
+            record.saves.push({ name: file.name, size: file.size, mime: file.mime, base64: toBase64(all), chunkSizes: file.chunkSizes, chunkKinds: file.chunkKinds });
             const reply = () => {
               this.answer(settings.save === "fail" ? { type: "save-failed", message: failureMessage } : { type: "save-done" });
             };
