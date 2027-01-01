@@ -84,6 +84,11 @@ export function canTickPhoto(trip: ShareTrip, id: PhotoId): boolean {
   return trip.photos.some((p) => p.id === id && p.onDevice);
 }
 
+/** Whether a photo's box shows ticked: only a photo that is here, as only those are counted and drawn. */
+export function photoTicked(trip: ShareTrip, selection: ShareSelection, id: PhotoId): boolean {
+  return selection.photos.has(id) && canTickPhoto(trip, id);
+}
+
 export function toggleShareLog(trip: ShareTrip, selection: ShareSelection, id: LogId): ShareSelection {
   const logs = new Set(selection.logs);
   const photos = new Set(selection.photos);

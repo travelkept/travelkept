@@ -7,7 +7,7 @@
 import { useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
-  canTickPhoto, defaultLayout, defaultPlace, defaultShareOptions, groupCovers, groupState, groupsWithStops, knownCities, layoutFits, noSelection, placesToLookUpCity, postcardChoices, postcardPhoto, selectAllToShare, shareCounts, shareGroupMosaic, shareImageModel, sharePickList, timeline, toggleShareGroup, toggleShareLog, toggleSharePhoto, unknownCityCount,
+  canTickPhoto, defaultLayout, photoTicked, defaultPlace, defaultShareOptions, groupCovers, groupState, groupsWithStops, knownCities, layoutFits, noSelection, placesToLookUpCity, postcardChoices, postcardPhoto, selectAllToShare, shareCounts, shareGroupMosaic, shareImageModel, sharePickList, timeline, toggleShareGroup, toggleShareLog, toggleSharePhoto, unknownCityCount,
   type LayoutFit, type Log, type LogId, type Place, type PlaceMode, type PhotoId, type PlaceCity, type PlaceId, type ShareGroup, type ShareImageModel, type ShareLayoutKind, type ShareOptions, type ShareSelection, type ShareTrip,
 } from "../domain";
 import { canCopyImage, canShareImages, copyImage, shareImage } from "../platform";
@@ -233,7 +233,7 @@ function PickLog({ log, trip, urls, selection, onSelect }: PickProps & { log: Lo
                 <input
                   type="checkbox"
                   aria-label={`Photo ${String(i + 1)} of ${title}`}
-                  checked={selection.photos.has(photo.id)}
+                  checked={photoTicked(trip, selection, photo.id)}
                   disabled={!canTickPhoto(trip, photo.id)}
                   onChange={() => { onSelect(toggleSharePhoto(trip, selection, photo.id)); }}
                 />
