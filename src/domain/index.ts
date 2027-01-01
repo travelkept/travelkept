@@ -2,7 +2,7 @@ export { importPhotos, photoOf, regroupUnplaced, type ImportResult, type PhotoRe
 export { addedPhotoFate, confirmEstimates, confirmTime, editLog, logsAtPlace, placeAtPoint, placeChoices, placeLog, renamePlace, type AddedFate, type LogEdit, type PlaceChoice } from "./edit";
 export { renameTrip } from "./rename-trip";
 export { chooseCover, chosenCover, groupCover, keepCovers, logCover, type CoverTarget } from "./cover";
-export { coverAt, type CoverCandidate } from "./cover-rule";
+export { coverAt, groupCovers, type CoverCandidate } from "./cover-rule";
 export { insideLoop, lassoRun, loopIsTooSmall, runTap } from "./lasso";
 export { classifyCoords, type PhotoCoords } from "./photo-coords";
 export { changeTime } from "./model";
@@ -35,6 +35,8 @@ export { justGranted, skippedFailure, syncStatus, waitingTrips, TOKEN_MARGIN_MS,
 export { daysLeft, expired, inRecentlyDeleted, markDeleted, markRestored, mergeDeleted, type Deleted } from "./recently-deleted";
 export { onCameraClock } from "./model";
 export {
-  canTickPhoto, collageCounts, defaultLayout, defaultShareOptions, DOT_RADIUS, knownCities, layoutFits, layoutPhotos, noSelection, placesToLookUpCity, routeStops, selectAllToShare, setPlaceCity, shareCounts, shareImageModel, sharePickList, stopRuns, toggleShareLog, toggleSharePhoto, unknownCityCount, validCity,
-  type KnownCities, type LayoutFit, type ShareImageModel, type ShareLayoutKind, type ShareOptions, type SharePhoto, type ShareSelection, type ShareText, type ShareTrip,
+  canTickPhoto, collagePhotos, defaultLayout, defaultPlace, groupState, knownCities, layoutFits, noSelection, placesToLookUpCity, postcardChoices, postcardPhoto, selectAllToShare, setPlaceCity, shareCounts, shareGroupCover, shareGroupMosaic, sharePickList, toggleShareGroup, toggleShareLog, toggleSharePhoto, unknownCityCount, validCity,
+  type KnownCities, type LayoutFit, type PlaceMode, type ShareGroup, type ShareLayoutKind, type SharePhoto, type ShareSelection, type ShareTrip,
 } from "./share";
+export { defaultShareOptions, shareImageModel, type ShareImageModel, type ShareOptions, type ShareText } from "./share-image";
+export { routeCap, routeCities, routePoints } from "./share-route";
