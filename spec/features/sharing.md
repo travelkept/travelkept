@@ -118,7 +118,8 @@ cover", "A group's own cover").
   went, with no labels, and so no credit.
 - Each point has a tile with its number, its label and a photo: the log's cover if ticked, else its
   first ticked photo, else none. Tiles stand in columns at the sides, each joined to its dot by a
-  thin line that crosses no tile. A tile stands on its dot's side while the columns have room, and
+  thin line that crosses no tile; in the dark theme the line is light and a little thicker, edged
+  dark, so it reads over the darkened map. A tile stands on its dot's side while the columns have room, and
   no two lines to one column cross.
 - Places in clusters more than 150 km apart each get a part of the drawing with its own tiles, in
   the order of their first points: stacked top to bottom on a 4:5 or 9:16 image, side by side on a

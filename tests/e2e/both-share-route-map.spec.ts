@@ -201,6 +201,18 @@ function magenta(p: Pixels): number {
   return n;
 }
 
+/** The lightest and darkest pixel round the middle of the longest leader, over the map between the tile columns. */
+async function leaderPixels(page: Page, model: ShareModel): Promise<{ lightest: number; darkest: number }> {
+  const leaders = model.route?.leaders ?? [];
+  const longest = leaders.reduce<(typeof leaders)[number] | undefined>((a, l) => (!a || Math.hypot(l.to.x - l.from.x, l.to.y - l.from.y) > Math.hypot(a.to.x - a.from.x, a.to.y - a.from.y) ? l : a), undefined);
+  if (!longest) throw new Error("no leader");
+  const mid = { x: (longest.from.x + longest.to.x) / 2, y: (longest.from.y + longest.to.y) / 2 };
+  const p = await previewPixels(page, model.width, square(mid, 4));
+  const lum: number[] = [];
+  for (let i = 0; i < p.data.length; i += 4) lum.push(0.299 * (p.data[i] ?? 0) + 0.587 * (p.data[i + 1] ?? 0) + 0.114 * (p.data[i + 2] ?? 0));
+  return { lightest: Math.max(...lum), darkest: Math.min(...lum) };
+}
+
 /** Whether a frame is drawn round the part: a line 8 px outside its box's left edge, darker than the paper beyond it. */
 async function framed(page: Page, model: ShareModel, part: number): Promise<boolean> {
   const box = model.route?.parts[part]?.box;
@@ -302,6 +314,8 @@ test.describe("a trip route on OpenFreeMap's map", () => {
     const lightPart = light.route?.parts[0];
     if (!lightPart) throw new Error("no route");
     const [lightRed] = mean(await previewPixels(page, light.width, square(onMap(lightPart, check), 2)));
+    // In the light theme a leader is a grey line, darker than the pale map round it.
+    expect((await leaderPixels(page, light)).darkest, "a leader reads on the light map").toBeLessThan(175);
     await two.getByRole("radio", { name: "Dark", exact: true }).click();
     await expect.poll(async () => (await shareModel(page))?.theme).toBe("dark");
     const model = await mapModel(page);
@@ -313,6 +327,10 @@ test.describe("a trip route on OpenFreeMap's map", () => {
       .toBeLessThan(lightRed - 40);
     const [r, g] = mean(await previewPixels(page, model.width, square(onMap(part, check), 2)));
     expect(r - g, "still red").toBeGreaterThan(30);
+    // In the dark theme a leader is a light line, edged dark, that stands out over the darkened map.
+    const leader = await leaderPixels(page, model);
+    expect(leader.lightest, "a leader is light on the dark map").toBeGreaterThan(170);
+    expect(leader.lightest - leader.darkest, "and edged dark").toBeGreaterThan(110);
     await expectActions(two, true);
     await shareShot(page, "share-route-map-dark.png");
   });

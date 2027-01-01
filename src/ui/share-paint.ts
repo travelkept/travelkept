@@ -7,8 +7,10 @@ import type { PhotoId, ShareImageModel, ShareLayoutKind, ShareText } from "../do
 const FONT = 'Inter, system-ui, -apple-system, "Segoe UI", sans-serif';
 const ACCENT = "#0d9488";
 const THEMES = {
-  light: { wash: 0.3, paper: "#ffffff", ink: "#1c1c1a", muted: "#5c5c57", tile: "#e6eef1", road: "#f0efea", water: "#e8f1f5", leader: "#8a8a84" },
-  dark: { wash: 0.55, paper: "#17191b", ink: "#f2f2ee", muted: "#a9a9a2", tile: "#252b30", road: "#22262a", water: "#1c2429", leader: "#77776f" },
+  light: { wash: 0.3, paper: "#ffffff", ink: "#1c1c1a", muted: "#5c5c57", tile: "#e6eef1", road: "#f0efea", water: "#e8f1f5", leader: "#8a8a84", frame: "#8a8a84", leaderWidth: 2, leaderRim: 0 },
+  // A leader over the darkened map is light and thicker, edged in the paper's colour, so it reads
+  // over the map's pale roads and its dark ground alike.
+  dark: { wash: 0.55, paper: "#17191b", ink: "#f2f2ee", muted: "#a9a9a2", tile: "#252b30", road: "#22262a", water: "#1c2429", leader: "#d9d9d2", frame: "#77776f", leaderWidth: 3, leaderRim: 7 },
 };
 type Theme = (typeof THEMES)["light"];
 type Box = ShareImageModel["photos"][number]["box"];
@@ -181,7 +183,7 @@ function drawRoute(context: CanvasRenderingContext2D, model: ShareImageModel, ro
   });
   // Places far apart are drawings of their own, each in a frame, as is any map.
   if (route.parts.length > 1 || route.parts.some((p) => p.map)) {
-    context.strokeStyle = theme.leader;
+    context.strokeStyle = theme.frame;
     context.lineWidth = 2;
     for (const { box } of route.parts) {
       context.beginPath();
@@ -195,7 +197,8 @@ function drawRoute(context: CanvasRenderingContext2D, model: ShareImageModel, ro
   // A rim of paper keeps the decoration off the line.
   for (const { points } of route.lines) stroke(context, points, theme.paper, 14);
   for (const { points } of route.lines) stroke(context, points, ACCENT, 6);
-  for (const { from, to } of route.leaders) stroke(context, [from, to], theme.leader, 2);
+  if (theme.leaderRim > 0) for (const { from, to } of route.leaders) stroke(context, [from, to], theme.paper, theme.leaderRim);
+  for (const { from, to } of route.leaders) stroke(context, [from, to], theme.leader, theme.leaderWidth);
   for (const dot of route.dots) numbered(context, dot.number, dot.x, dot.y, dot.radius);
   for (const { number, box, photo, label } of route.tiles) {
     context.save();

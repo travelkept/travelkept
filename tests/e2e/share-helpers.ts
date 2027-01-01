@@ -178,7 +178,7 @@ export interface ShareModel {
     parts: { box: ShareBox; map?: { center: { lat: number; lng: number }; zoom: number } }[];
     dots: { number: number; x: number; y: number; radius: number; part: number }[];
     tiles: { number: number; box: ShareBox; photo?: string; label?: string; part: number }[];
-    leaders: { number: number }[];
+    leaders: { number: number; from: { x: number; y: number }; to: { x: number; y: number } }[];
   };
 }
 
