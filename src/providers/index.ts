@@ -4,13 +4,13 @@ export { fakePlaceSearch, photon, type PlaceResult, type PlaceSearch } from "./p
 export { rankedSearch } from "./ranked-search";
 export { fakeReverseGeocoder, photonReverse, type ReverseGeocoder } from "./reverse-geocoder";
 export { zoneAt } from "./zone-lookup";
-export { fakePointsOfInterest, MANY_TIMEOUT_MS, overpass, type PointsOfInterest } from "./points-of-interest";
+export { fakePointsOfInterest, fakePreloader, MANY_TIMEOUT_MS, overpass, overpassPreloader, type PointsOfInterest, type Preloader } from "./points-of-interest";
 export { photoWorkers, type WorkerLike } from "./photo-workers";
 export { readLocationHistory } from "./location-history";
 export { heicExif } from "./heic";
 export { firstThenFallback, photonPacer, photonPointsOfInterest } from "./photon-poi";
 export { fakeCityLookup, photonCity, type CityLookup } from "./city-lookup";
-export { keptCity, keptPointsOfInterest, type KeptPointsOfInterest } from "./kept-lookups";
+export { keptCity, keptPointsOfInterest, PRELOAD_BUDGET_MS, type KeptPointsOfInterest } from "./kept-lookups";
 export { fakeSignIn, googleSignIn, SIGN_IN_SCOPES, type FakeSignIn, type GoogleAccountsLike, type SignIn, type SignInAnswer, type TokenResponseLike } from "./sign-in";
 export { fakeRemoteTrips, type FakeRemoteTrips, type RemoteTrips } from "./remote-trips";
 export { googleDrive } from "./google-drive";

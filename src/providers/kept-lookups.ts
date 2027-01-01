@@ -6,8 +6,9 @@
  */
 import { cellKey, covers, KEPT_FOR_MS, pointKey, type LookupKind, type LookupMemory, type PoiCandidate, type TripId } from "../domain";
 import type { CityLookup } from "./city-lookup";
+import { giveUpAfter } from "./give-up";
 import { metersTo } from "./photon-poi";
-import { candidates, CIRCLE_METERS, finite, isObject, kindOf, text, type Found, type CirclePointsOfInterest, type PoiCircle, type PoiOptions, type PointsOfInterest } from "./points-of-interest";
+import { candidates, CIRCLE_METERS, finite, isObject, kindOf, text, type Found, type CirclePointsOfInterest, type PoiCircle, type PoiOptions, type PointsOfInterest, type Preloader } from "./points-of-interest";
 
 type Point = { lat: number; lng: number };
 /** Where a point's answer came from: its own kept answer, another point's circle, or the service. */
@@ -17,7 +18,17 @@ interface Env {
   now: () => number;
   /** Told for each point of an ask that was answered, so what keeping saves can be counted. */
   answered?: (from: AnsweredFrom) => void;
+  /** Asks about many points at once before an import names them; absent, `preload` does nothing. */
+  preloader?: Preloader;
+  /** The most points one preload query carries; 25 when absent. */
+  preloadChunk?: number;
 }
+
+/** How long an import waits for its whole preload before naming goes on without it. */
+export const PRELOAD_BUDGET_MS = 8000;
+const PRELOAD_CHUNK = 25;
+/** The longest a preload query asks Overpass to work, a second inside the budget so an answer can still arrive. */
+const PRELOAD_SERVER_SECONDS = 7;
 
 interface Answer {
   found: PoiCandidate[];
@@ -27,6 +38,12 @@ interface Answer {
 export interface KeptPointsOfInterest extends PointsOfInterest {
   /** Forgets the answers kept for these points and every kept circle holding one of them. */
   forget(points: readonly Point[]): Promise<void>;
+  /**
+   * Asks the preloader about the points nothing kept answers, and keeps its circles, so the asks
+   * that follow are answered on the device. It only saves asks: the first query that fails ends
+   * it, as does `goOn` saying no before one. Rejects only once `signal` aborts.
+   */
+  preload(points: readonly Point[], options: PoiOptions, signal: AbortSignal, goOn: () => boolean): Promise<void>;
 }
 
 /** A circle as it is kept: its places with where they are, and no distances, which depend on who asks. */
@@ -97,6 +114,45 @@ export function keptPointsOfInterest(inner: CirclePointsOfInterest, memory: Look
     return { found: from(holding.circle, point), from: holding.key === own ? "exact" : "circle" };
   }
 
+  /** Keeps what a service answered about `point`. */
+  function keep(point: Point, names: string, circle: PoiCircle): void {
+    // Not waited for: the answer is here, and a slow disk must not hold back what is done with it.
+    // The memory takes its calls in turn, so a later read still finds what is being written.
+    void ifItCan(() => memory.put("poi", `${names} ${pointKey(point)}`, circle.answer, trip));
+    const whole = keepable(circle);
+    if (whole) void ifItCan(() => memory.put("circle", `${names} ${pointKey(whole.centre)}`, whole, trip));
+  }
+
+  async function preload(points: readonly Point[], options: PoiOptions, signal: AbortSignal, goOn: () => boolean): Promise<void> {
+    const { preloader, preloadChunk = PRELOAD_CHUNK } = env;
+    if (!preloader) return;
+    const started = env.now();
+    let listed: ReturnType<typeof keptCircles> | undefined;
+    const circles = () => (listed ??= keptCircles(options.names));
+    const answers = await Promise.all(points.map((point) => kept(point, options.names, circles)));
+    const missing = points.filter((_, i) => !answers[i]);
+    for (let i = 0; i < missing.length; i += preloadChunk) {
+      signal.throwIfAborted();
+      const left = PRELOAD_BUDGET_MS - (env.now() - started);
+      const serverSeconds = Math.min(PRELOAD_SERVER_SECONDS, Math.floor(left / 1000) - 1);
+      if (serverSeconds < 1 || !goOn()) return;
+      const chunk = missing.slice(i, i + preloadChunk);
+      let got: PoiCircle[];
+      try {
+        got = await giveUpAfter("Overpass", left, signal, (giveUp) => preloader.circles(chunk, options, serverSeconds, giveUp));
+      } catch (error) {
+        if (signal.aborted) throw error;
+        // Nothing to report: these points and the rest are asked about as if there were no preload.
+        return;
+      }
+      signal.throwIfAborted();
+      for (const [k, point] of chunk.entries()) {
+        const circle = got[k];
+        if (circle) keep(point, options.names, circle);
+      }
+    }
+  }
+
   /** Asks the service about `points`, and keeps each answer. */
   async function askAfresh(points: Point[], options: PoiOptions, signal: AbortSignal): Promise<PoiCandidate[][]> {
     // Only what is sent takes a turn of the service's pace.
@@ -106,11 +162,7 @@ export function keptPointsOfInterest(inner: CirclePointsOfInterest, memory: Look
     for (const [i, point] of points.entries()) {
       const circle = live[i];
       if (!circle) throw new Error("the lookup answered for fewer places than it was asked about");
-      // Not waited for: the answer is here, and a slow disk must not hold back what is done with it.
-      // The memory takes its calls in turn, so a later read still finds what is being written.
-      void ifItCan(() => memory.put("poi", `${options.names} ${pointKey(point)}`, circle.answer, trip));
-      const whole = keepable(circle);
-      if (whole) void ifItCan(() => memory.put("circle", `${options.names} ${pointKey(whole.centre)}`, whole, trip));
+      keep(point, options.names, circle);
       answers.push(circle.answer);
     }
     return answers;
@@ -150,6 +202,7 @@ export function keptPointsOfInterest(inner: CirclePointsOfInterest, memory: Look
     // One point is always waited on (spec/features/map.md, "A service that does not answer").
     near: async (point, options, signal) => (await ask([point], { ...options, waiting: true }, signal))[0] ?? [],
     nearEach: ask,
+    preload,
     async forget(points) {
       // A forgotten circle takes its centre's own entry with it, which is the same answer.
       const circles = (await ifItCan(() => memory.list("circle"))) ?? [];

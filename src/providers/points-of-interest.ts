@@ -128,12 +128,15 @@ function query(point: Point): string {
   return ["[out:json][timeout:8];", ...statements(point, "")].join("\n");
 }
 
+/** How long the fallback asks Overpass to finish a query for several points within. */
+const MANY_SERVER_SECONDS = 25;
+
 /**
  * One query for several points. Overpass echoes `make sep i=<k>; out;` back as an element, so the
  * answer is split at those markers into what belongs to each point.
  */
-function queryEach(points: Point[]): string {
-  return ["[out:json][timeout:25];", ...points.flatMap((p, k) => [`make sep i=${String(k)}; out;`, ...statements(p, String(k))])].join("\n");
+function queryEach(points: readonly Point[], serverSeconds: number): string {
+  return [`[out:json][timeout:${String(serverSeconds)}];`, ...points.flatMap((p, k) => [`make sep i=${String(k)}; out;`, ...statements(p, String(k))])].join("\n");
 }
 
 type Json = Record<string, unknown>;
@@ -225,8 +228,8 @@ function elementsIn(body: unknown): unknown[] {
 
 /**
  * The candidates among what was found: within 75 m, each thing once, at its nearer distance. Nearest
- * first, a tie by identifier, not as the service happened to list them, so an answer worked out from
- * a kept circle is the live one.
+ * first, a tie by name (spec/features/photo-import.md, "Placing photos") and then by identifier, not
+ * as the service happened to list them, so an answer worked out from a kept circle is the live one.
  */
 export function candidates(found: readonly Found[]): PoiCandidate[] {
   const once = new Map<string, PoiCandidate>();
@@ -235,7 +238,7 @@ export function candidates(found: readonly Found[]): PoiCandidate[] {
     const seen = once.get(providerId);
     if (!seen || distanceMeters < seen.distanceMeters) once.set(providerId, { name, tag, distanceMeters, providerId });
   }
-  return [...once.values()].sort((a, b) => a.distanceMeters - b.distanceMeters || a.providerId.localeCompare(b.providerId));
+  return [...once.values()].sort((a, b) => a.distanceMeters - b.distanceMeters || a.name.localeCompare(b.name) || a.providerId.localeCompare(b.providerId));
 }
 
 /** What counts among `elements`, measured from `point`. */
@@ -312,6 +315,62 @@ function retryAfterMs(response: Response): number | undefined {
   return Number.isNaN(at) ? undefined : Math.max(0, at - Date.now());
 }
 
+/** What one request to Overpass came back with. */
+type Reply = { ok: true; body: unknown } | { ok: false; status: number; retryAfter: number | undefined };
+
+/** Sends one query. The answer is read here too, so whoever gives up on the ask gives up on a body that never ends. */
+async function post(send: typeof globalThis.fetch, data: string, signal: AbortSignal): Promise<Reply> {
+  let response: Response;
+  try {
+    response = await send(OVERPASS, { method: "POST", body: new URLSearchParams({ data }), signal });
+  } catch (error) {
+    // An answer the browser cannot read at all ("Failed to fetch"), as Overpass's busy and
+    // time-out pages without their headers are, counts as busy (map.md, "A busy service").
+    if (error instanceof TypeError && !signal.aborted) return { ok: false, status: 503, retryAfter: undefined };
+    throw error;
+  }
+  // What the service wrote on failure is never read: it is long, in English, and says nothing to act on.
+  return response.ok
+    ? { ok: true, body: (await response.json()) as unknown }
+    : { ok: false, status: response.status, retryAfter: retryAfterMs(response) };
+}
+
+const failed = (status: number) => new Error(`Overpass answered ${String(status)}`);
+const stillBusy = () => new BusyError("Overpass is busy");
+
+/** Each point's circle out of the answer to `queryEach`: Overpass gives everything in it. */
+function circlesIn(elements: unknown[], points: readonly Point[], names: NameLanguage): PoiCircle[] {
+  const parts = splitByMarker(elements, points.length);
+  return points.map((centre, k) => {
+    const found = foundIn(parts[k] ?? [], centre, names);
+    return { centre, radiusMeters: CIRCLE_METERS, complete: true, found, answer: candidates(found) };
+  });
+}
+
+/**
+ * Asks about many places in one query before an import names them (spec/features/map.md, "Lookups
+ * kept on the device").
+ */
+export interface Preloader {
+  /**
+   * The circle around each point. Overpass is asked to finish within `serverSeconds`, and asked
+   * only once: how long to wait is the caller's, by aborting `signal`.
+   */
+  circles(points: Point[], options: PoiOptions, serverSeconds: number, signal: AbortSignal): Promise<PoiCircle[]>;
+}
+
+/** The fallback's query, endpoint and filters, with no retry: a preload that is not answered at once is done without. */
+export function overpassPreloader(send: typeof globalThis.fetch = fetch): Preloader {
+  return {
+    async circles(points, options, serverSeconds, signal) {
+      const reply = await post(send, queryEach(points, serverSeconds), signal);
+      signal.throwIfAborted();
+      if (!reply.ok) throw BUSY.has(reply.status) ? stillBusy() : failed(reply.status);
+      return circlesIn(elementsIn(reply.body), points, options.names);
+    },
+  };
+}
+
 /**
  * Overpass (overpass-api.de), which needs no key. Its public service asks for fair use, so when it
  * is busy (429, 502, 503, 504) it is asked again after a pause that grows, or the pause its
@@ -323,35 +382,17 @@ export function overpass(send: typeof globalThis.fetch = fetch, timeoutMs = SERV
   /** Asks `data` until it is answered or given up on after `waitMs` each time, and returns the answer's elements. */
   async function ask(data: string, waitMs: number, signal: AbortSignal): Promise<unknown[]> {
     for (let attempt = 0; ; attempt++) {
-      // The answer is read within the same time, so a body that never ends is given up on too.
-      const answer = await giveUpAfter("Overpass", waitMs, signal, async (giveUp) => {
-        let response: Response;
-        try {
-          response = await send(OVERPASS, { method: "POST", body: new URLSearchParams({ data }), signal: giveUp });
-        } catch (error) {
-          // An answer the browser cannot read at all ("Failed to fetch"), as Overpass's busy and
-          // time-out pages without their headers are, counts as busy (map.md, "A busy service").
-          if (error instanceof TypeError && !giveUp.aborted) return { ok: false as const, status: 503, retryAfter: undefined };
-          throw error;
-        }
-        // What the service wrote on failure is never read: it is long, in English, and says nothing to act on.
-        return response.ok
-          ? { ok: true as const, body: (await response.json()) as unknown }
-          : { ok: false as const, status: response.status, retryAfter: retryAfterMs(response) };
-      });
+      const answer = await giveUpAfter("Overpass", waitMs, signal, (giveUp) => post(send, data, giveUp));
       if (answer.ok) return elementsIn(answer.body);
-      if (!BUSY.has(answer.status)) throw new Error(`Overpass answered ${String(answer.status)}`);
+      if (!BUSY.has(answer.status)) throw failed(answer.status);
       const pause = answer.retryAfter ?? retry.backoffMs[attempt];
-      if (attempt >= retry.backoffMs.length || pause === undefined || pause > retry.mostWaitMs) throw new BusyError("Overpass is busy");
+      if (attempt >= retry.backoffMs.length || pause === undefined || pause > retry.mostWaitMs) throw stillBusy();
       await wait(pause, signal);
     }
   }
   async function circles(points: Point[], options: PoiOptions, signal: AbortSignal): Promise<PoiCircle[]> {
-    const parts = splitByMarker(await ask(queryEach(points), options.waiting ? timeoutMs : manyTimeoutMs, signal), points.length);
-    return points.map((centre, k) => {
-      const found = foundIn(parts[k] ?? [], centre, options.names);
-      return { centre, radiusMeters: CIRCLE_METERS, complete: true, found, answer: candidates(found) };
-    });
+    const data = queryEach(points, MANY_SERVER_SECONDS);
+    return circlesIn(await ask(data, options.waiting ? timeoutMs : manyTimeoutMs, signal), points, options.names);
   }
   return {
     async near(point, options, signal) {
@@ -442,5 +483,38 @@ export function fakePointsOfInterest(
       return (await askEach(points, options, signal, options.waiting ? timeoutMs : manyTimeoutMs)).map((c) => c.answer);
     },
     circles: (points, options, signal) => askEach(points, options, signal, options.waiting ? timeoutMs : manyTimeoutMs),
+  };
+}
+
+interface FakePreloader extends Preloader {
+  /** Every ask made, in order, with its points and the server timeout it carried. */
+  readonly calls: readonly { points: Point[]; options: PoiOptions; serverSeconds: number }[];
+  /** As `fakePointsOfInterest`'s; also undoes the failure it starts with. */
+  answer: FakePointsOfInterest["answer"];
+  /** Every later ask rejects with it; undefined undoes that. */
+  fail(error: Error | undefined): void;
+}
+
+/**
+ * The preload with no network. It fails until told otherwise, so a test that does not set it up
+ * sees an import as it is without a preload. Its circles are complete, as Overpass's are.
+ */
+export function fakePreloader(): FakePreloader {
+  const service = fakePointsOfInterest(MANY_TIMEOUT_MS, MANY_TIMEOUT_MS, { completeUpTo: Infinity });
+  service.fail(new Error("preload off"));
+  const calls: { points: Point[]; options: PoiOptions; serverSeconds: number }[] = [];
+  return {
+    calls,
+    answer(found, after) {
+      service.fail(undefined);
+      service.answer(found, after);
+    },
+    fail(error) {
+      service.fail(error);
+    },
+    circles(points, options, serverSeconds, signal) {
+      calls.push({ points: points.map((p) => ({ lat: p.lat, lng: p.lng })), options, serverSeconds });
+      return service.circles(points, options, signal);
+    },
   };
 }

@@ -3,7 +3,7 @@
  * read each file, place the photos, write their reduced copies, then `trip.json` last.
  */
 import { applyLookups, awaitsName, chooseName, importPhotos, knownNearest, placeFromHistory, placesMadeBy, splitApart, type ImportResult, type LogId, type NameLanguage, type Photo, type Place, type PhotoId, type PhotoReading, type PlaceId, type PoiCandidate, type TripContents } from "../domain";
-import type { PointsOfInterest, ReadPhoto } from "../providers";
+import type { KeptPointsOfInterest, PointsOfInterest, ReadPhoto } from "../providers";
 import type { KeptRead, TripFile, TripStore } from "../storage";
 
 /**
@@ -72,8 +72,11 @@ export interface ImportOutcome {
 export interface NamingDeps {
   /** Said once, when names start being looked up for the new places; not said when none is asked. */
   onNaming?: () => void;
-  /** Asked, for each new place, for points of interest near it. */
-  pointsOfInterest: PointsOfInterest;
+  /**
+   * Asked, for each new place, for points of interest near it. One that keeps its answers on the
+   * device can first `preload` them all.
+   */
+  pointsOfInterest: PointsOfInterest & Partial<Pick<KeptPointsOfInterest, "preload">>;
   /** Whether the device says it has a network: offline, nothing is asked. */
   isOnline: () => boolean;
   /** Which names places are looked up in. */
@@ -317,6 +320,7 @@ async function nameNewPlaces(before: TripContents, after: TripContents, joins: I
   const nearPlaces = new Map<PlaceId, PoiCandidate[]>();
   const nearJoins = new Map<number, PoiCandidate[]>();
   const signal = new AbortController().signal;
+  await deps.pointsOfInterest.preload?.(asks.map((a) => ({ lat: a.lat, lng: a.lng })), { names: deps.names, waiting: true }, signal, () => looksUp(deps));
   for (let i = 0; i < asks.length; i += PLACES_PER_ASK) {
     const chunk = asks.slice(i, i + PLACES_PER_ASK);
     // The places not yet asked about keep the mark they were saved with, for when it is On again.

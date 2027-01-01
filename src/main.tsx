@@ -6,7 +6,7 @@ import type { GroupId, LogId, NameLanguage, PlaceId, TripId } from "./domain";
 import {
   appAuthorize, appSignOut, browserUpdates, canDrawMap, canWorkInBackground, deviceStorageTop, deviceZone, howToSignIn, isOnline, keepStorage, noUpdates, onOnline, photoLocations, readyUpdates, saveDownload, watchInstallOffers,
 } from "./platform";
-import { appSignIn, fakeCityLookup, photonCity, photonPacer, fakePlaceSearch, fakePointsOfInterest, fakeRemoteTrips, fakeReverseGeocoder, fakeSignIn, firstThenFallback, googleDrive, googleSignIn, keptCity, keptPointsOfInterest, openFreeMap, overpass, photon, photonPointsOfInterest, photonReverse, photoWorkers, plainMap, rankedSearch, zoneAt, type RemoteTrips, type SignIn } from "./providers";
+import { appSignIn, fakeCityLookup, photonCity, photonPacer, fakePlaceSearch, fakePointsOfInterest, fakePreloader, fakeRemoteTrips, fakeReverseGeocoder, fakeSignIn, firstThenFallback, googleDrive, googleSignIn, keptCity, keptPointsOfInterest, openFreeMap, overpass, overpassPreloader, photon, photonPointsOfInterest, photonReverse, photoWorkers, plainMap, rankedSearch, zoneAt, type RemoteTrips, type SignIn } from "./providers";
 import { addRemoval, isUploaded, lookupStore, readSyncState, saveSyncState, TripStore, deviceFolder } from "./storage";
 import { App, errorReport, type MapSetup, type ShareSetup, type Start } from "./ui";
 
@@ -69,9 +69,12 @@ const photonPace = photonPacer();
 // Points of interest, which name the places an import makes, come from Photon first and from
 // Overpass only when Photon fails or is busy, and in e2e mode from a fake.
 const pointsOfInterest = e2e ? fakePointsOfInterest(E2E_TIMEOUT_MS, E2E_TIMEOUT_MS) : firstThenFallback(photonPointsOfInterest(undefined, undefined, photonPace), overpass());
+// Before an import names its places, Overpass is asked about them together, and in e2e mode a fake
+// of its own, 2 to a query, so a few photos show the queries.
+const preload = e2e ? { preloader: fakePreloader(), preloadChunk: 2 } : { preloader: overpassPreloader() };
 // The city of each place, for the image a trip is shared as (spec/features/sharing.md).
 const cityLookup = e2e ? fakeCityLookup(undefined, E2E_TIMEOUT_MS) : photonCity(undefined, undefined, photonPace);
-if (e2e) Object.assign(window, { placeSearch: searchService, reverseGeocoder, pointsOfInterest, cityLookup });
+if (e2e) Object.assign(window, { placeSearch: searchService, reverseGeocoder, pointsOfInterest, cityLookup, poiPreload: preload.preloader });
 const share: ShareSetup = {
   cityLookup,
   names,
@@ -158,7 +161,7 @@ async function load(): Promise<Start> {
       placeSearch,
       reverseGeocoder,
       lookups: (trip) => ({
-        pointsOfInterest: keptPointsOfInterest(pointsOfInterest, lookups, trip, env),
+        pointsOfInterest: keptPointsOfInterest(pointsOfInterest, lookups, trip, { ...env, ...preload }),
         cityLookup: keptCity(cityLookup, lookups, trip, env),
       }),
       names,
