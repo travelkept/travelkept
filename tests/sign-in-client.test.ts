@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import config from "../vite.config";
@@ -87,9 +88,15 @@ describe("a variable that is not a client ID", () => {
 });
 
 describe("what the build bundles", () => {
-  // Vite inlines every `define` into the bundle, so the client ID is the only thing defined.
-  it("defines one constant, the client ID, and nothing else", () => {
-    expect(Object.keys(config.define ?? {})).toEqual(["__SIGN_IN_CLIENT_ID__"]);
+  // Vite inlines every `define` into the bundle, so only the client ID and the app's version, both
+  // public (spec/platform.md, "Hosting and keys", "Versions"), are defined.
+  it("defines two constants, the client ID and the app's version, and nothing else", () => {
+    expect(Object.keys(config.define ?? {}).sort()).toEqual(["__APP_VERSION__", "__SIGN_IN_CLIENT_ID__"]);
+  });
+
+  it("defines the version as package.json's, as a string", () => {
+    const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string };
+    expect(JSON.parse(String(config.define?.__APP_VERSION__))).toBe(version);
   });
 
   it("defines it as the client this environment names, as a string", () => {

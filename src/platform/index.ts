@@ -17,6 +17,11 @@ export function deviceLanguages(): readonly string[] {
 }
 
 /** What an error report says about where it happened. */
+/** The app's version, such as "0.1.0" (spec/platform.md, "Versions"). */
+export function appVersion(): string {
+  return __APP_VERSION__;
+}
+
 export function environment(): string {
   return navigator.userAgent;
 }

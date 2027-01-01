@@ -17,6 +17,7 @@ export const en = {
   },
   menu: {
     button: "Menu",
+    version: (v: string) => `TravelKept ${v}`,
   },
   language: {
     label: "Language",

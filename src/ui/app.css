@@ -314,6 +314,8 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 .trip-tools { position: absolute; z-index: 2; top: 76px; right: 12px; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
 .todo-button { min-height: 40px; padding: 0 14px; border: 1px solid var(--todo-border); border-radius: 20px; background: var(--todo-bg); color: var(--shift-ink); font-size: 13px; font-weight: 600; cursor: pointer; }
 .todo-button:disabled { cursor: default; opacity: 0.6; }
+/* The app's version under a menu's items: quiet, not a choice. */
+.menu-footer { margin: 4px 0 0; padding: 8px 10px 4px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
 .add-menu { display: flex; flex-direction: column; width: 220px; padding: 6px; border-radius: 12px; background: var(--surface); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18); }
 .add-menu button { min-height: 44px; padding: 0 12px; border: 0; border-radius: 8px; background: var(--surface); text-align: left; font-size: 14px; font-weight: 500; cursor: pointer; }
 .add-menu button:hover { background: #f4f4f1; }

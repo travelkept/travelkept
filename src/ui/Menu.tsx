@@ -122,12 +122,14 @@ export function useMenuSlot(id: string): { isOpen: boolean; open: (root: () => E
  * choice is made, on a tap outside it (which does nothing else), on Escape, or when its button is
  * tapped again. Escape and choosing return focus to the button (spec/features/trips.md, "Menus").
  */
-export function Menu({ label, icon, items, disabled = false, className, buttonClassName, itemsClassName }: {
+export function Menu({ label, icon, items, footer, disabled = false, className, buttonClassName, itemsClassName }: {
   /** The button's accessible name. */
   label: string;
   /** What the button shows; given whether the menu is open, for a button that changes then. */
   icon: ReactNode | ((open: boolean) => ReactNode);
   items: (MenuItem | MenuChoices)[];
+  /** A line of plain text under the items, such as the app's version. */
+  footer?: string | undefined;
   disabled?: boolean;
   className: string;
   buttonClassName: string;
@@ -179,6 +181,7 @@ export function Menu({ label, icon, items, disabled = false, className, buttonCl
               {item.label}
             </button>
           )))}
+          {footer !== undefined && <p className="menu-footer">{footer}</p>}
         </div>
       )}
     </div>

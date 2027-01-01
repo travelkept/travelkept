@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { copyText, environment } from "../platform";
+import { appVersion, copyText, environment } from "../platform";
 
 /**
  * An error as the user sees it (spec/implementation-guidelines.md, "Errors"): one line saying what
@@ -20,7 +20,7 @@ export function errorReport(what: string, error: unknown, said?: string): ErrorR
   const stack = error instanceof Error ? error.stack ?? "" : "";
   return {
     summary: said ?? `${what}: ${reason}`,
-    details: [what, reason, stack, `Time: ${new Date().toISOString()}`, `Browser: ${environment()}`].filter(Boolean).join("\n\n"),
+    details: [what, reason, stack, `Version: TravelKept ${appVersion()}`, `Time: ${new Date().toISOString()}`, `Browser: ${environment()}`].filter(Boolean).join("\n\n"),
   };
 }
 

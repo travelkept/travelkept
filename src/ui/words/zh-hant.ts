@@ -26,6 +26,7 @@ export const zhHant: Words = {
   },
   menu: {
     button: "選單",
+    version: (v: string) => `TravelKept ${v}`,
   },
   language: {
     label: "語言",

@@ -389,3 +389,19 @@ way, at its own address; it is a first-class way to run the app.
   The Drive key for opening shared trips, when it is built, is bundled the same way
   ([sync.md](features/sync.md), "Read-only sharing").
 - **The demo trip is not in the build.** It is for development only.
+
+## Versions
+
+The app carries one version number, which testers quote when they report a problem (the user's
+decision, January 2027).
+
+- **The numbers.** 0.1.0 is alpha 1, and 0.1.1, 0.1.2 and so on are its fixes; 0.2.0 is alpha 2.
+  Versions stay at 0.x through beta, and 1.0.0 is the launch.
+- **One source.** The version is the `version` field of `package.json`. The web app is built
+  with it, and the Android app's version name is read from the same file. The Android app's
+  version code stays the build's run number, so each release installs over the last.
+- **Where it shows.** At the foot of the trip list's menu, as "TravelKept 0.1.0", the same in
+  every interface language, and in the details an error gives ("View details", "Copy error"), so
+  a pasted error says which version it came from.
+- **Releases.** A version that goes to testers is tagged `vX.Y.Z` on GitHub, with release notes
+  saying what changed. The tag is made at release, not by the change that sets the number.
