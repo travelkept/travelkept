@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { PhotoLocations } from "../platform";
-import { cardTimeRange, countsForNaming, estimateRowPlaceToName, nameRowsByGroup, placeChoices, placesOwedLookup, placesToLookUpAgain, timeline, type Group, type Log, type LogId, type NameItem, type Photo, type PhotoId, type Place, type PlaceChoice, type PlaceId, type ToFindRow, type TodoReason, type TripContents } from "../domain";
+import { cardTimeRange, countsForNaming, estimateRowPlaceToName, nameRowsByGroup, placeChoices, placesToLookUpAgain, timeline, type Group, type Log, type LogId, type NameItem, type Photo, type PhotoId, type Place, type PlaceChoice, type PlaceId, type ToFindRow, type TodoReason, type TripContents } from "../domain";
 import type { CameraRow } from "./camera-rows";
 import { dayColor, formatDate, formatTime, formatTimes, plural } from "./format";
 import { gapHint, gapOptions } from "./gap-options";
@@ -9,9 +9,10 @@ import { CandidateChips } from "./CandidateChips";
 import { LookupLine } from "./LookupLine";
 import type { LookupStatus } from "./lookup-schedule";
 import { nameStateWords } from "./name-state";
-import { pickedChoice } from "./edit-draft";
+import { pickedChoice, searchedNewPlace } from "./edit-draft";
 import { OpenInMaps } from "./OpenInMaps";
 import { ChoosePlace } from "./PlaceDialogs";
+import type { PlaceServices } from "./PlaceSearchField";
 import type { PhotoRun } from "./PhotoViewer";
 import { usePreferredPhotos } from "./preferred-photos";
 import type { ShownPhoto } from "./shown-photos";
@@ -32,6 +33,8 @@ export interface TodoActions {
   onPlace: (logId: LogId, choice: PlaceChoice) => void;
   /** Gives every log of a place to find's row the place (by the row's id). */
   onPlaceRow: (rowId: LogId, choice: PlaceChoice) => void;
+  /** What "Give it a place"'s search field asks (spec/features/photo-import.md, "Dealing with the to-do list", "No place"). */
+  places: PlaceServices;
   /** Closes the list and opens "Find points with an assistant". */
   onFindPoints: () => void;
   /** Opens the picker for a location history file, which places the photos without a place. */
@@ -42,6 +45,8 @@ export interface TodoActions {
   onEditLog: (logId: LogId) => void;
   /** "Look again now": looks up every place owed a lookup at once and starts the schedule again. */
   onLookAgain: () => void;
+  /** No lookup of the places owed one is running or due by itself, so "Look up again" may be offered. */
+  offersLookUp: boolean;
   /** Marks every place with no candidates as owed a lookup, then looks them up. */
   onLookUpAgain: () => void;
   /** Closes the list and opens "Name places with an assistant". */
@@ -421,8 +426,8 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
             {/* Counts its rows, which are places; their photos count in the to-do count (spec/features/photo-import.md, "Name places"). */}
             <h3>{`Name places · ${String(nameRows.length)}`}</h3>
             <LookupLine status={lookup} {...(actions && { onLookAgain: actions.onLookAgain, disabled: actions.waiting })} />
-            {/* Only when nothing is owed a lookup: otherwise a lookup is already on its way. */}
-            {actions && placesToLookUpAgain(actions.contents).length > 0 && placesOwedLookup(actions.contents).length === 0 && (
+            {/* Not while a lookup is on its way; places merely owed one are reason to offer it. */}
+            {actions && placesToLookUpAgain(actions.contents).length > 0 && actions.offersLookUp && (
               <button type="button" className="secondary group-button" disabled={actions.waiting} onClick={actions.onLookUpAgain}>Look up again</button>
             )}
             {actions && <button type="button" className="secondary find-points" disabled={actions.waiting} onClick={actions.onNamePlaces}>Name places with an assistant</button>}
@@ -530,6 +535,16 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
           onChoose={(id) => {
             setPlacing(undefined);
             (placing.row ? actions.onPlaceRow : actions.onPlace)(placing.id, { kind: "existing", id });
+          }}
+          search={{
+            contents: actions.contents,
+            controls: actions.controls,
+            services: actions.places,
+            log: placing.id,
+            onChoose: ({ candidate }) => {
+              setPlacing(undefined);
+              (placing.row ? actions.onPlaceRow : actions.onPlace)(placing.id, searchedNewPlace(actions.contents, candidate));
+            },
           }}
           onPick={actions.controls.canPick ? () => { startPick(placing); } : undefined}
           onClose={() => { setPlacing(undefined); }}

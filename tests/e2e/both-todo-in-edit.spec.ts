@@ -10,7 +10,7 @@ import { at, dec4, stamp, tianzifang, lane, corner, alley, shanghaiTrip, openSha
 //   own and holds photos at a place on "Name places", and the form has neither changed the log's
 //   place nor renamed it. It holds, in order: the header "Name this place · <coordinates>"; the
 //   place's state in its row's words ("Several places nearby", "A place nearby, not close enough
-//   to be sure", with candidates as buttons; "No nearby place found"; "Looking up", "Waiting",
+//   to be sure", with candidates as buttons; "No suggested names"; "Looking up", "Waiting",
 //   "Waiting for network" while owed); a text input "Type a name" with OK and the hint "Names it
 //   in every log there (N logs)"; a row of "Open in maps" and "Look up again" (shown when the
 //   list's would be and the place has no candidates); at its foot "See all to do (N)", which
@@ -91,12 +91,12 @@ test("a log at a place with candidates shows the To do box in the place field's 
   await shot(page, "todo-in-edit-box.png");
 });
 
-test("a place without candidates says no nearby place found, with 'Look up again' and 'Open in maps'", async ({ page }) => {
+test("a place without candidates says no suggested names, with 'Look up again' and 'Open in maps'", async ({ page }) => {
   await poiFromStart(page, { otherwise: [] });
   await openShanghai(page);
   const box = todoBox(await openForm(page, "lane-1"));
 
-  await expect(box).toContainText("No nearby place found");
+  await expect(box).toContainText("No suggested names");
   await expect(chips(box)).toHaveCount(0);
   await expect(lookUpAgainIn(box)).toBeVisible();
   await expect(lookUpAgainIn(box)).toBeEnabled();
@@ -119,9 +119,9 @@ test("while a place on the list is owed a lookup, the box says what looking up s
   await cancelButton(formOf(page, "alley-1")).click();
   if (onPhone()) await page.getByRole("button", { name: "Close", exact: true }).first().click();
 
-  // The lane is owed nothing: no nearby place found, but nothing to press while the alley is on its way.
+  // The lane is owed nothing: no suggested names, but nothing to press while the alley is on its way.
   const laneBox = todoBox(await openForm(page, "lane-1"));
-  await expect(laneBox).toContainText("No nearby place found");
+  await expect(laneBox).toContainText("No suggested names");
   await expect(laneBox).not.toContainText(/Waiting|Looking up/);
   await expect(lookUpAgainIn(laneBox)).toHaveCount(0);
 });
@@ -240,7 +240,7 @@ test("the box holds, in order, the header, the state, 'Type a name' with OK and 
   await poiFromStart(page, { otherwise: [] });
   await openShanghai(page);
   const box = todoBox(await openForm(page, "lane-1"));
-  const state = box.getByText("No nearby place found", { exact: true });
+  const state = box.getByText("No suggested names", { exact: true });
   const input = nameInput(box);
   const ok = okButton(box);
   const hint = box.getByText(namesHint(3), { exact: true });
@@ -279,7 +279,7 @@ test("with candidates, the box holds the header, the state, the candidates, then
   await shot(page, "place-section-several.png");
 });
 
-test("the box with no nearby place found is as wide as the form's fields (screenshot)", async ({ page }) => {
+test("the box with no suggested names is as wide as the form's fields (screenshot)", async ({ page }) => {
   await poiFromStart(page, { otherwise: [] });
   await openShanghai(page);
   const form = await openForm(page, "lane-1");

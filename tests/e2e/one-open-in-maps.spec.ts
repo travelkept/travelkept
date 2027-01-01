@@ -49,7 +49,7 @@ test("'Open in maps' on a row without candidates opens the point in a new tab, t
   expect(page.url()).toBe(address);
   await expect(todoHeading(page)).toBeVisible();
   await expect(placeRows(page)).toHaveCount(3);
-  await expect(laneRow(page)).toContainText("No nearby place found");
+  await expect(laneRow(page)).toContainText("No suggested names");
   await page.waitForTimeout(300);
   expect(await tripNow(page)).toEqual(before);
 });

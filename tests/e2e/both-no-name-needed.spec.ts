@@ -198,7 +198,7 @@ test("the To do box's 'No name needed' saves at once; the box then says so with 
   await openTrip(page);
   const form = await openForm(page, "lane-1");
   const box = todoBox(form);
-  await expect(box).toContainText("No nearby place found");
+  await expect(box).toContainText("No suggested names");
   await expect(noNameNeeded(box)).toBeVisible();
   // In the box's row of smaller buttons, after "Open in maps", below "Type a name".
   // Measured in one frame, as a desktop card may still be scrolling into view.

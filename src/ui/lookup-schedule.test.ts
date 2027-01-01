@@ -159,3 +159,19 @@ describe("rowWords", () => {
     expect(rowWords({ kind: "idle" })).toBeUndefined();
   });
 });
+
+// photo-import.md, "One status line", while "Look up names automatically" is Off: what happened,
+// with no countdown and nothing of looking again.
+describe("statusText for a lookup that will not be tried again by itself", () => {
+  it.each([
+    ["busy", "The place-lookup service is busy"],
+    ["timeout", "The place-lookup service didn't answer"],
+    ["failed", "Couldn't look up names"],
+  ] as const)("says only what happened when %s", (why, words) => {
+    expect(statusText({ kind: "stopped", why }, 0)).toBe(words);
+  });
+
+  it("says only that there is no network", () => {
+    expect(statusText({ kind: "no-network" }, 0)).toBe("No network");
+  });
+});

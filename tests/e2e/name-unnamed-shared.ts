@@ -151,7 +151,7 @@ export const leftLine = (page: Page) => page.locator(".todo-title p");
 /** A place's pin, by the start of its name ("31.208, 121.464, 2 visits"). */
 export const pinStarting = (page: Page, start: string) => mapArea(page).getByRole("button", { name: new RegExp(`^${start.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`) });
 
-export const noneFound = "No nearby place found";
+export const noneFound = "No suggested names";
 
 export const assistantButton = (page: Page) => page.getByRole("button", { name: "Name places with an assistant", exact: true });
 

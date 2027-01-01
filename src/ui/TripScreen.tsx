@@ -1,5 +1,5 @@
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
-import { canMerge, chosenCover, countsForNaming, groupCheck, groupCovers, groupMarks, groupsWithStops, localDate, makeGroup, removeFromGroup, renameGroup, ungroup, mergeCheck, mergeDefaultTime, mergeLogs, mergeOffered, mergePlaces, mergeSpread, mergeTimes, placeAtPoint, placesOwedLookup, placesToName, routeSegments, timeline, type Group, type GroupCheck, type GroupId, type CoverTarget, type GroupStops, type ImportFrame, type Log, type LogEdit, type LogId, type MapView, type Place, type PhotoId, type PlaceChoice, type PlaceId, type TripContents, type PoiCandidate } from "../domain";
+import { canMerge, chosenCover, countsForNaming, groupCheck, groupCovers, groupMarks, groupsWithStops, localDate, makeGroup, removeFromGroup, renameGroup, ungroup, mergeCheck, mergeDefaultTime, mergeLogs, mergeOffered, mergePlaces, mergeSpread, mergeTimes, placeAtPoint, placesToName, routeSegments, timeline, type Group, type GroupCheck, type GroupId, type CoverTarget, type GroupStops, type ImportFrame, type Log, type LogEdit, type LogId, type MapView, type Place, type PhotoId, type PlaceChoice, type PlaceId, type TripContents, type PoiCandidate } from "../domain";
 import type { ReadPhoto } from "../providers";
 import type { CardSize } from "../storage";
 import { DesktopCard, LargePhoto, useShownPhoto } from "./DesktopCard";
@@ -147,6 +147,8 @@ export interface EditActions {
   onCover: (target: CoverTarget, photo: PhotoId | undefined) => void;
   /** Told when a form opens or closes, so the page can make what must wait wait. */
   onEditing: (editing: boolean) => void;
+  /** Whether the cover picker is open, which holds sync as a form does (spec/features/sync.md, "Failure"). */
+  onCovering: (open: boolean) => void;
   /** What is near a point, for "Nearby places" in the form. */
   nearby: (point: { lat: number; lng: number }, signal: AbortSignal) => Promise<PoiCandidate[]>;
   /** What the form's "To do" box does; absent where nothing can be saved or looked up. */
@@ -159,6 +161,8 @@ export interface EditActions {
 export interface TodoInEdit {
   /** Where looking up names stands, which the box says for a place owed a lookup. */
   lookup: LookupStatus;
+  /** No lookup of the places owed one is running or due by itself, so the box may offer "Look up again". */
+  offersLookUp: boolean;
   /** The trip page's to-do count. */
   count: number;
   /** The trip has work running: the candidates and "Look up again" wait. */
@@ -1070,8 +1074,8 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
         count: edit.todo.count,
         working: edit.todo.working,
         saving,
-        // Only when the list's own button would show: no place is owed a lookup, so none is on its way.
-        canLookUpAgain: placesOwedLookup(edit.contents).length === 0 && (boxPlace.candidates?.length ?? 0) === 0,
+        // Only when the list's own button would show: no lookup is on its way.
+        canLookUpAgain: edit.todo.offersLookUp && (boxPlace.candidates?.length ?? 0) === 0,
         onName: (providerId) => { edit.todo?.onName(boxPlace.id, providerId); },
         onLookUp: () => { edit.todo?.onLookUp(boxPlace.id); },
         onNoNameNeeded: () => { edit.todo?.onNoNameNeeded(boxPlace.id); },
@@ -1122,6 +1126,9 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
   };
   const covering = coverChoices();
   if (coverAsk && !covering) setCoverAsk(undefined);
+  const isCovering = covering !== undefined;
+  const onCovering = edit?.onCovering;
+  useEffect(() => { onCovering?.(isCovering); }, [isCovering, onCovering]);
   const closeCover = useCallback(() => { setCoverAsk(undefined); }, []);
   const pickCover = (photo: PhotoId | undefined) => {
     if (!edit || !coverAsk) return;

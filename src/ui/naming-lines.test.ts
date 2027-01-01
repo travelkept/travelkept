@@ -101,3 +101,50 @@ describe("a failed lookup in plain words", () => {
     }
   });
 });
+
+// Looking up names automatically turned off in the trip menu (spec/features/timeline.md, "Card
+// size", the row "Look up names automatically  On · Off"; spec/features/photo-import.md, "After
+// import"; spec/features/location-history.md, "The result", whose naming lines are an import's):
+// the summary counts the new places left to name, as ever, and says why none was looked up in a
+// line, not an error: "Place names weren't looked up: turned off in the trip menu.". Off is checked
+// before the network, so the outcome says Off and not offline.
+//
+// NamingOutcome (src/ui/run-import.ts) gains, from the plan, `off?: true`.
+describe("namingLines with looking up names turned off", () => {
+  const offLine = "Place names weren't looked up: turned off in the trip menu.";
+
+  it("says the names weren't looked up because it is turned off, beside how many places are left to name", () => {
+    const lines = namingLines({ named: 0, toName: 2, toNamePhotos: 3, off: true });
+    expect(lines).toContain(offLine);
+    expect(lines).toContain("2 places to name · 3 photos");
+    expect(lines).toHaveLength(2);
+  });
+
+  it("says it for one place too, in the singular count", () => {
+    const lines = namingLines({ named: 0, toName: 1, toNamePhotos: 1, off: true });
+    expect(lines).toContain(offLine);
+    expect(lines).toContain("1 place to name · 1 photo");
+  });
+
+  it("is a line, never an error", () => {
+    expect(namingFailures({ named: 0, toName: 2, toNamePhotos: 2, off: true })).toEqual([]);
+  });
+
+  it("says nothing of being offline or of a busy service when it is turned off", () => {
+    for (const line of namingLines({ named: 0, toName: 2, toNamePhotos: 2, off: true })) {
+      expect(line).not.toMatch(/offline|busy|didn't answer|look again/);
+    }
+  });
+
+  // Revision 1, "Changing while something runs": turned Off partway, the places an earlier ask
+  // answered hold candidates and count to name like the rest, with the Off line.
+  it("says it when it was turned off partway, the places asked about and those not all counted to name", () => {
+    const lines = namingLines({ named: 0, toName: 12, toNamePhotos: 12, off: true });
+    expect(lines).toEqual(expect.arrayContaining(["12 places to name · 12 photos", offLine]));
+  });
+
+  it("says nothing of it when it is On", () => {
+    expect(namingLines({ named: 0, toName: 2, toNamePhotos: 2 })).not.toContain(offLine);
+    expect(namingLines({ named: 0, toName: 2, toNamePhotos: 2, offline: true })).not.toContain(offLine);
+  });
+});

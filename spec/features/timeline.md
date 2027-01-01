@@ -41,8 +41,8 @@ On a phone:
   its last photo, or a time the user set alone, as "Logs in the timeline" says; an end on a later date is marked
   "+1", "+2", and the log stays in the day of its own time), date shift and photo count over it. A log without photos is a plain card with the same text.
 - **Card size** (the user's decision, December 2026: the cards covered too much of the map). The
-  trip menu holds one row, "Card size  S · M · L", after the location history items and before
-  "Rename trip": a segmented control of three buttons, named Small, Medium and Large for assistive
+  trip menu holds the row "Card size  S · M · L", after the location history items and before
+  "Rename trip" (followed by the row "Look up names automatically", below): a segmented control of three buttons, named Small, Medium and Large for assistive
   technology, the size in use shown selected and told as pressed. A tap changes the cards at once;
   the menu stays open, so another size can be tried, and closes as any menu does. There is no
   settings page yet; the choice may move to one once the account and sync page exists. Large is the size cards had before, 220 × 210 px;
@@ -64,6 +64,19 @@ On a phone:
   this device" and its details. It changes nothing in the trip, so it never waits: not while logs
   are chosen, a form is open or work runs. It is offered only while the timeline is a row, in the
   demo and the read-only view too; a desktop's list of cards has no size to choose.
+- **Looking up names automatically** (the user's decision, January 2027). The trip menu holds the
+  row "Look up names automatically  On · Off", a segmented control like "Card size", right after
+  it (on a desktop, which has no card size, before "Rename trip"). It is On until the user turns
+  it Off. Off stops every lookup of place names the app makes on its own, after an import and for
+  the to-do list; what the user asks for still looks up ([photo-import.md](photo-import.md), "Name
+  places", "When it looks"). It takes effect at once, before the next ask. It is kept on this
+  device, for every trip, and never synced or exported; where the device cannot be read it is On.
+  A choice that could not be kept still holds until the app is closed, on purpose, so that nothing
+  the user turned off is sent meanwhile, with the error "Couldn't keep this setting on this
+  device: names will be looked up automatically again next time the app opens." and its details
+  ("Couldn't keep this setting on this device" when it was On that could not be kept). It changes
+  nothing in the trip, so it never waits. It is offered on the device's own trips only: the demo
+  and the read-only view look nothing up.
 - **The current card is lifted** (the user's decision, December 2026, from a prototype: while
   swiping, which card the map would show was not clear). In the row, the current log's card (its
   group's card while the group is collapsed; an expanded group's card stays marked current, as
@@ -459,8 +472,8 @@ log is split by moving its later photos to a new log.
   - the header "Name this place · 40.009, 116.463", with the place's coordinates, in capitals as
     the box's titles are;
   - the place's state in the words of its row in the list: "Several places nearby", "A place
-    nearby", or "A place nearby, not close enough to be sure", with the candidates as buttons; "No nearby place
-    found"; or, while a lookup is owed, what looking up says about it ("Looking up", "Waiting",
+    nearby", or "A place nearby, not close enough to be sure", with the candidates as buttons; "No suggested
+    names"; or, while a lookup is owed, what looking up says about it ("Looking up", "Waiting",
     "Waiting for network"). Choosing a candidate names the place at once, as in the list, apart
     from the form's Save and Cancel: the box goes, and the place shows its new name;
   - a text input "Type a name" with OK, and under it the hint "Names it in every log there (3
@@ -473,8 +486,9 @@ log is split by moving its later photos to a new log.
     candidate chosen, or a lookup, names the place, Save keeps that name;
   - a row of smaller buttons: "Open in maps", as on the row; "Look up again", which asks about
     this one place as the list's "Look up again" asks about all of them, shown when the list's own
-    would be (no place on the list is owed a lookup, so none is on its way) and this place has no
-    candidates; and "No name needed", as on the row, which saves at once, apart from the form's
+    would be (no lookup is running or due to run by itself, the user's decision, January 2027) and
+    this place has no candidates (if, while "Look up names automatically" is On, it gets no answer,
+    the app looks again as on the list, at every place owed a lookup); and "No name needed", as on the row, which saves at once, apart from the form's
     Save and Cancel, and leaves the box in its marked state, below, with no note on the trip page;
   - for a log at a place the user marked "No name needed" ([photo-import.md](photo-import.md),
     "No name needed"), and otherwise shown as above, the box keeps its header, "Type a name" with

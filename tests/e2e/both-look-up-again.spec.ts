@@ -24,7 +24,7 @@ import { tianzifang, dapuqiao, shikumen, xintiandi, lane, corner, market, cleare
 // places · N" group, above its rows (and above "Name places with an assistant"), disabled while the
 // trip has other work running. The rest is as tests/e2e/both-lookup-names.spec.ts says: the status
 // line (role "status") at the top of the group, the rows' "Looking up", "Waiting", "Waiting for
-// network" and "No nearby place found", and no "Found names" note, since the app names no
+// network" and "No suggested names", and no "Found names" note, since the app names no
 // place on its own.
 //
 // The trips here are as one saved before the mark existed: their unnamed places carry no `lookUp`

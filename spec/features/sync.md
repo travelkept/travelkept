@@ -244,9 +244,11 @@ is built.
   can't be read", with "Try again". "Check for update" is offered only when every one of them is
   from a newer version.
 
-- A trip with work running, a form or the share dialog open on it, or changed while the sync read
-  it, is left for the next run. The share dialog holds sync because the cities it finds are saved to
-  the trip ([sharing.md](sharing.md), "Cities").
+- A trip with work running, a form, the cover picker or the share dialog open on it, or changed
+  while the sync read it, is left for the next run. The share dialog holds sync because the cities
+  it finds are saved to the trip ([sharing.md](sharing.md), "Cities"). The cover picker holds it
+  because a sync is work on the trip, which would make its tiles wait under the user's tap
+  ([timeline.md](timeline.md), "A log's own cover").
 - Signing out stops sync and keeps the local copy. Signing in on a new device pulls everything. A
   first sign-in on a device with trips of its own asks before anything syncs ("Signing in").
 - Drive quota or permission errors are shown as such, with the action the user can take
