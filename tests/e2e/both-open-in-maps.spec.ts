@@ -154,6 +154,9 @@ test("on a desktop, each Name places row has its buttons on their own line, each
 // trip, which is drawn above place pins (spec/features/map.md, "Groups on the map"): zoomed in
 // until its pin is its own to tap.
 test("the demo's pin card of its place with no name does not offer 'Open in maps'", async ({ page }) => {
+  // Zooming in one wheel notch at a time, each left to settle, takes about 18 s on a phone-sized
+  // page even on a fast machine, too close to the 30 s default on a busy CI runner.
+  test.slow();
   await page.goto("/?demo");
   await expect(page.locator("[data-log-id]").first()).toBeVisible();
   const current = mapArea(page).locator('button[aria-current="location"]');
