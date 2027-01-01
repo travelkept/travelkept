@@ -1,19 +1,23 @@
 import { expect, test } from "@playwright/test";
 import {
-  anotherDevice, aTitle, card, closeLog, copyEnd, coverButtons, coverLabel, coverTrip, expectScene, exportZip, hall, hallPin, holdCopies, openCoverTrip, openLogViewer, releaseCopies, savedCovers, sceneOf, setAsCover, useAutomatic,
+  anotherDevice, aTitle, card, changeCover, closePicker, closeSheet, copyEnd, coverTrip, expectNotPressed, expectPressed, expectScene, exportZip, hall, hallPin, holdCopies, openCoverTrip,
+  openLogPicker, openLogSurface, picker, pickCover, pickerTiles, releaseCopies, savedCovers, sceneOf, tile,
 } from "./cover-shared";
 import { removePhoto } from "./delete-helpers";
-import { moveButton, moveDialog, openEdit, openTodo, photoToggle, save, saved } from "./edit-helpers";
+import { cancelButton, moveButton, moveDialog, openEdit, openTodo, photoToggle, save, saved, todoHeading } from "./edit-helpers";
 import { importTrip } from "./export-shared";
-import { anyViewer } from "./group-helpers";
 import { choose, installSaveControl, openConfirm } from "./merge-helpers";
 import { gatePhotoReads } from "./photos-fill-in-shared";
 import { settledModel, shareLogs } from "./share-helpers";
-import { openFrom, rowAt } from "./todo-viewer-shared";
+import { showButton } from "./todo-show-log-shared";
+import { rowAt } from "./todo-viewer-shared";
 
 // A log's own cover, the behaviour the same at either size: spec/features/timeline.md, "A log's
-// own cover" (saved at once as an edit of the log; it waits while the trip has work running; not in
-// the to-do list's viewer; it stays chosen only while its photo is in the log), "Editing a log"
+// own cover" ("Change cover": not shown while the log's edit form is open, waits while the trip has
+// work running, the to-do list leads to a log showing its button as usual; "One tap chooses": saved
+// at once as an edit of the log, the rule's photo's own tile records a choice, one photo gives
+// Automatic and that photo; a chosen cover whose copy did not load; it stays chosen only while its
+// photo is in the log), "Editing a log"
 // (removing it, moving it out, a new log made by "Move to…" has no chosen cover), "The merged log"
 // (the kept log's chosen cover); spec/features/photo-import.md, "Marks in the timeline" (a chosen
 // cover still loading keeps its place; one whose copy fails gives way to the rule and stays
@@ -26,10 +30,10 @@ test.use({ timezoneId: "Asia/Shanghai" });
 // trips.md, "Exporting a trip": the zip holds the trip's folder as it is.
 test("a cover chosen is written to the trip file, and comes with the trip exported and imported on another device", async ({ page, browser }) => {
   await openCoverTrip(page, coverTrip());
-  await openLogViewer(page, "hall", hall, 3);
-  await setAsCover(page).click();
+  await openLogPicker(page, "hall", hall);
+  await pickCover(page, 3);
   await expect.poll(async () => (await savedCovers(page)).logs).toEqual({ hall: "h3" });
-  await closeLog(page);
+  await closeSheet(page);
 
   const zip = await exportZip(page);
   const other = await anotherDevice(browser);
@@ -46,14 +50,15 @@ test("a cover chosen is written to the trip file, and comes with the trip export
 test("a cover in the file naming a photo of another log shows the rule's photo, and the next save drops it", async ({ page }) => {
   await openCoverTrip(page, coverTrip([], { hall: "a1" }));
   await expectScene(card(page, "hall"), "sea");
-  await openLogViewer(page, "hall", hall, 1);
-  await expect(coverLabel(page)).toBeVisible();
-  await expect(useAutomatic(page)).toHaveCount(0);
-  await closeLog(page);
+  await openLogPicker(page, "hall", hall);
+  await expectPressed(tile(page, "Automatic"));
+  await expectNotPressed(tile(page, 1));
+  await closePicker(page).click();
+  await closeSheet(page);
 
   // Any save: here, a's own cover.
-  await openLogViewer(page, "a", aTitle, 2);
-  await setAsCover(page).click();
+  await openLogPicker(page, "a", aTitle);
+  await pickCover(page, 2);
   await expect.poll(async () => (await savedCovers(page)).logs).toEqual({ a: "a2" });
 });
 
@@ -144,9 +149,10 @@ test("a chosen cover still loading keeps its place, with no other photo shown th
 });
 
 // "One whose copy fails to load gives way to the earliest photo as above and stays chosen: showing
-// that photo writes nothing to the trip"; timeline.md: "A chosen cover whose copy did not load still
-// shows "Cover" and "Use automatic cover" there, while the card shows the rule's photo".
-test("a chosen cover whose copy fails to load gives way to the rule's photo and stays chosen", async ({ page }) => {
+// that photo writes nothing to the trip"; timeline.md, "A log's own cover": "A chosen cover whose copy
+// did not load has its tile ticked and shown as a photo not loaded ..., while Automatic, the card and
+// the pin show the rule's photo".
+test("a chosen cover whose copy fails to load gives way to the rule's photo and stays chosen in the picker", async ({ page }) => {
   const trip = coverTrip([], { hall: "h3" });
   await gatePhotoReads(page, { held: false, failing: [copyEnd(trip, "h3")] });
   await openCoverTrip(page, trip);
@@ -155,41 +161,94 @@ test("a chosen cover whose copy fails to load gives way to the rule's photo and 
   expect((await savedCovers(page)).logs).toEqual({ hall: "h3" });
   // The failed read is said as itself (spec/implementation-guidelines.md, "Errors"); dismissed here.
   await page.getByRole("alert").getByRole("button", { name: "Dismiss", exact: true }).click();
-  await openLogViewer(page, "hall", hall, 3);
-  await expect(coverLabel(page)).toBeVisible();
-  await expect(useAutomatic(page)).toBeVisible();
-  await closeLog(page);
-  // The rule's photo stands in on the card, but the cover is still h3: h1 can be set as it.
-  await openLogViewer(page, "hall", hall, 1);
-  await expect(setAsCover(page)).toBeVisible();
-  await expect(coverLabel(page)).toHaveCount(0);
+  const where = await openLogPicker(page, "hall", hall);
+  await expectPressed(tile(page, 3));
+  await expect(tile(page, 3)).toContainText("Photo not loaded");
+  await expectNotPressed(tile(page, "Automatic"));
+  await expectNotPressed(tile(page, 1));
+  await expectScene(tile(page, "Automatic"), "sea");
+  await closePicker(page).click();
+  await expectScene(where, "sea");
+  expect((await savedCovers(page)).logs).toEqual({ hall: "h3" });
 });
 
-// "While the trip has work running, its buttons wait, as Edit does".
-test("the cover buttons wait while a save is running", async ({ page }) => {
+// "Change cover": "It waits while the trip has work running"; "One tap chooses. A tile tapped is
+// saved at once ... and closes the picker".
+test("Change cover waits while a save is running", async ({ page }) => {
   await installSaveControl(page);
   await openCoverTrip(page, coverTrip());
   await page.evaluate(() => { (window as unknown as { holdSaving: boolean }).holdSaving = true; });
-  await openLogViewer(page, "hall", hall, 2);
-  await setAsCover(page).click();
-  await expect(coverButtons(page).first()).toBeVisible();
-  for (const button of await coverButtons(page).all()) await expect(button).toBeDisabled();
+  const where = await openLogPicker(page, "hall", hall);
+  await pickCover(page, 2);
+  // The save is held: the button waits, here and on another log.
+  await expect(changeCover(where)).toBeDisabled();
+  await closeSheet(page);
+  await expect(changeCover(await openLogSurface(page, "a", aTitle))).toBeDisabled();
   await page.evaluate(() => {
     const control = window as unknown as { holdSaving: boolean; releaseSaving?: () => void };
     control.holdSaving = false;
     control.releaseSaving?.();
   });
-  await expect(useAutomatic(page)).toBeEnabled();
-  await expect(coverLabel(page)).toBeVisible();
   await expect.poll(async () => (await savedCovers(page)).logs).toEqual({ hall: "h2" });
+  await expect(changeCover(await openLogSurface(page, "a", aTitle))).toBeEnabled();
 });
 
-// "The viewer opened from the to-do list shows photos of several logs and has no cover control".
-test("the to-do list's viewer has no cover control", async ({ page }) => {
+// "Change cover": "The to-do list offers no cover control; a log it leads to shows its button in its
+// sheet or card as usual".
+test("a log reached from a to-do row shows Change cover", async ({ page }) => {
   await openCoverTrip(page, coverTrip());
   await openTodo(page);
-  await openFrom(rowAt(page, "11:18"));
-  await expect(anyViewer(page)).toBeVisible();
-  await expect(anyViewer(page).getByRole("button", { name: /^(Set as cover|Use automatic cover)/ })).toHaveCount(0);
-  await expect(coverLabel(page)).toHaveCount(0);
+  // a's "Name places" row, at 11:18.
+  await showButton(rowAt(page, "11:18")).click();
+  await expect(todoHeading(page)).toHaveCount(0);
+  await expect(changeCover(await openLogSurface(page, "a", aTitle))).toBeVisible();
+});
+
+// "Tapping the tile of the photo the rule picks records a choice: that tile is ticked, not
+// Automatic".
+test("the rule's own photo tapped is written as the cover and ticked instead of Automatic", async ({ page }) => {
+  await openCoverTrip(page, coverTrip());
+  const where = await openLogPicker(page, "hall", hall);
+  await expectPressed(tile(page, "Automatic"));
+  await pickCover(page, 1);
+  await expect.poll(async () => (await savedCovers(page)).logs).toEqual({ hall: "h1" });
+  await expectScene(where, "sea");
+  await changeCover(where).click();
+  await expectPressed(tile(page, 1));
+  await expectNotPressed(tile(page, "Automatic"));
+});
+
+// "With one photo its tile and Automatic look alike and differ only this way"; not shown "for a log
+// without photos".
+test("a log with one photo offers Change cover with Automatic and that photo, and a log without photos none", async ({ page }) => {
+  await openCoverTrip(page, coverTrip());
+  // The gate, Tiananmen, has one photo at 10:30.
+  const where = await openLogPicker(page, "gate", "Tiananmen");
+  await expect(pickerTiles(page)).toHaveCount(2);
+  await expect(pickerTiles(page).nth(0)).toHaveAccessibleName("Automatic");
+  await expect(pickerTiles(page).nth(1)).toHaveAccessibleName("Photo 1 of 1, 10:30");
+  await expectPressed(tile(page, "Automatic"));
+  await expectNotPressed(tile(page, 1));
+  await pickCover(page, 1);
+  await expect.poll(async () => (await savedCovers(page)).logs).toEqual({ gate: "g1" });
+  await changeCover(where).click();
+  await expectPressed(tile(page, 1));
+  await expectNotPressed(tile(page, "Automatic"));
+  await closePicker(page).click();
+  await closeSheet(page);
+
+  // The tea break, written by hand, has none.
+  const tea = await openLogSurface(page, "tea", "Tea break");
+  await expect(tea).toContainText("Jasmine tea by the moat");
+  await expect(changeCover(tea)).toHaveCount(0);
+});
+
+// "It is not shown while that log's edit form is open (the form hides the photo)".
+test("Change cover is not shown while the log's edit form is open, and is back after", async ({ page }) => {
+  await openCoverTrip(page, coverTrip());
+  const form = await openEdit(page, "hall", hall);
+  await expect(changeCover(form)).toHaveCount(0);
+  await cancelButton(form).click();
+  await expect(changeCover(form)).toBeVisible();
+  await expect(picker(page)).toHaveCount(0);
 });

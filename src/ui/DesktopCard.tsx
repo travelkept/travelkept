@@ -1,5 +1,6 @@
 import { memo, useEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
-import type { LogId, PhotoId } from "../domain";
+import type { CoverTarget, LogId, PhotoId } from "../domain";
+import { ChangeCover, type CoverState } from "./CoverPicker";
 import { dayColor, plural } from "./format";
 import { cardTimes, ChoiceBox, EstimateRing, EstimateTag, Marks, photoLabel, logTitle, NoPoint, photoPosition, SetByYou, ShiftMark, thumbLabel, type Card, type Choice } from "./log-parts";
 import { usePreferredPhotos } from "./preferred-photos";
@@ -57,13 +58,19 @@ export const IN_VIEW = "200px";
 
 /**
  * The photo a card or sheet shows: the cover, also as it changes while photos load, until the user
- * moves through the photos, here or in the viewer open on them.
+ * moves through the photos, here or in the viewer open on them. `picks` counts the covers chosen
+ * in the picker: each one brings the new cover back into view.
  */
-export function useShownPhoto(photos: readonly ShownPhoto[], viewedIndex: number | undefined, cover: PhotoId | undefined): [number, (i: number) => void] {
+export function useShownPhoto(photos: readonly ShownPhoto[], viewedIndex: number | undefined, cover: PhotoId | undefined, picks: number): [number, (i: number) => void] {
   // Mounted under an open viewer, as when the window changes size, it has been moved through if
   // the viewer is not on the cover.
   const [chosen, setChosen] = useState(() => (viewedIndex === coverIndex(photos, cover) ? undefined : viewedIndex));
   const [viewed, setViewed] = useState(viewedIndex);
+  const [picked, setPicked] = useState(picks);
+  if (picks !== picked) {
+    setPicked(picks);
+    setChosen(undefined);
+  }
   if (viewedIndex !== viewed) {
     setViewed(viewedIndex);
     // Opening the viewer is no move; a step inside it is.
@@ -98,7 +105,7 @@ export function PhotoSteps({ photos, index, onShow }: { photos: readonly ShownPh
  * A desktop card's photos, a log's or a group's: the one shown large with previous and next, and
  * the thumbnails under it.
  */
-export function CardPhotos({ photos, index, near, position, onShow, onOpen }: {
+export function CardPhotos({ photos, index, near, position, onShow, onOpen, cover }: {
   photos: readonly ShownPhoto[];
   index: number;
   near: boolean;
@@ -106,6 +113,8 @@ export function CardPhotos({ photos, index, near, position, onShow, onOpen }: {
   position: string;
   onShow: (i: number) => void;
   onOpen: () => void;
+  /** The "Change cover" button over the large photo. */
+  cover: ReactNode;
 }) {
   const photo = photos[index];
   return (
@@ -115,6 +124,7 @@ export function CardPhotos({ photos, index, near, position, onShow, onOpen }: {
         {photo?.estimated !== undefined && <EstimateTag key={index} kind={photo.estimated} />}
         <PhotoSteps photos={photos} index={index} onShow={onShow} />
         <span className="count">{position}</span>
+        {cover}
       </div>
       {photos.length > 1 && (
         <div className="log-thumbs">
@@ -147,7 +157,7 @@ export function CardPhotos({ photos, index, near, position, onShow, onOpen }: {
  * re-renders that card alone; it is memoized for the same reason, since a trip can hold many.
  * `viewedIndex` is the photo the viewer shows while it is open on this log, which the card follows.
  */
-export const DesktopCard = memo(function DesktopCard({ card, current, viewedIndex, onSelect, onView, edit, onEdit, form, heading, choice, onToggle }: {
+export const DesktopCard = memo(function DesktopCard({ card, current, viewedIndex, onSelect, onView, edit, onEdit, form, heading, choice, onToggle, coverState, coverPicks, onChangeCover }: {
   card: Card;
   current: boolean;
   viewedIndex: number | undefined;
@@ -163,13 +173,16 @@ export const DesktopCard = memo(function DesktopCard({ card, current, viewedInde
   /** While logs are chosen: a click ticks the card instead of making it current. */
   choice: Choice | undefined;
   onToggle: ((id: LogId) => void) | undefined;
+  coverState: CoverState;
+  coverPicks: number;
+  onChangeCover: (target: CoverTarget, button: HTMLElement) => void;
 }) {
   const id = card.entry.log.id;
   const photos = card.photos;
   const self = useRef<HTMLElement>(null);
   const near = useNear(self);
   usePreferredPhotos(useNear(self, IN_VIEW) ? "in view" : "", () => coversFirst([photos], new Set(card.entry.log.cover === undefined ? [] : [card.entry.log.cover])));
-  const [shown, setShown] = useShownPhoto(photos, viewedIndex, card.entry.log.cover);
+  const [shown, setShown] = useShownPhoto(photos, viewedIndex, card.entry.log.cover, coverPicks);
   const photo = photos[shown];
 
   // A click anywhere on the card makes it current, except on its photo controls, which act on the
@@ -209,7 +222,7 @@ export const DesktopCard = memo(function DesktopCard({ card, current, viewedInde
       )}
       {form}
       {!form && card.entry.log.description && <p className="log-note">{card.entry.log.description}</p>}
-      {!form && photo && <CardPhotos photos={photos} index={shown} near={near} position={photoPosition(photos, shown)} onShow={setShown} onOpen={() => { onView(id, shown); }} />}
+      {!form && photo && <CardPhotos photos={photos} index={shown} near={near} position={photoPosition(photos, shown)} onShow={setShown} onOpen={() => { onView(id, shown); }} cover={<ChangeCover state={coverState} onOpen={(button) => { onChangeCover({ log: id }, button); }} />} />}
     </article>
   );
 });
