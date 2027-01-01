@@ -11,7 +11,7 @@ import { oldName, newName, title, renameItem, dialog, nameField, saveButton, ope
 // before "Export trip"; a dialog as a place's rename, the name prefilled and selected; Enter saves,
 // Escape cancels; surrounding spaces dropped, no Save for a name that leaves nothing; only the name
 // saved; the title, the row, the list's order and later exports follow; a failed save says so; not
-// offered while work runs, while the trip is busy as for "Merge logs…", for a trip that cannot be
+// offered while work runs, while the trip is busy as for "Select logs…", for a trip that cannot be
 // read, or in the demo) and "Several trips" ("A menu on each row"); spec/features/timeline.md,
 // "Merging logs", "Choosing"; spec/platform.md, "Working offline", "Never cutting off work". What
 // the trip stores is checked in src/storage/trip-store.test.ts, the rule in

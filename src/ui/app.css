@@ -731,6 +731,7 @@ button.todo-photos { padding: 0; border: 0; background: none; cursor: pointer; }
 
 /* The steps that choose a place or photos' new log: full-width choices, a dashed one for what is new. */
 .choices { display: flex; flex-direction: column; gap: 8px; max-height: 50vh; overflow-y: auto; }
+.choose-search { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
 .choice { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; box-sizing: border-box; width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); text-align: left; cursor: pointer; }
 .choice:hover { background: #f4f4f1; }
 .choice.dashed { border: 1px dashed var(--current); color: var(--current); font-weight: 600; }

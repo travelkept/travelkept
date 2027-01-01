@@ -1,10 +1,11 @@
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
-import { canMerge, chosenCover, countsForNaming, groupCheck, groupCovers, groupMarks, groupsWithStops, localDate, makeGroup, removeFromGroup, renameGroup, ungroup, mergeCheck, mergeDefaultTime, mergeLogs, mergeOffered, mergePlaces, mergeSpread, mergeTimes, placeAtPoint, placesOwedLookup, placesToName, routeSegments, timeline, type Group, type GroupCheck, type GroupId, type CoverTarget, type GroupStops, type ImportFrame, type Log, type LogEdit, type LogId, type MapView, type Place, type PhotoId, type PlaceId, type TripContents, type PoiCandidate } from "../domain";
+import { canMerge, chosenCover, countsForNaming, groupCheck, groupCovers, groupMarks, groupsWithStops, localDate, makeGroup, removeFromGroup, renameGroup, ungroup, mergeCheck, mergeDefaultTime, mergeLogs, mergeOffered, mergePlaces, mergeSpread, mergeTimes, placeAtPoint, placesOwedLookup, placesToName, routeSegments, timeline, type Group, type GroupCheck, type GroupId, type CoverTarget, type GroupStops, type ImportFrame, type Log, type LogEdit, type LogId, type MapView, type Place, type PhotoId, type PlaceChoice, type PlaceId, type TripContents, type PoiCandidate } from "../domain";
 import type { ReadPhoto } from "../providers";
 import type { CardSize } from "../storage";
 import { DesktopCard, LargePhoto, useShownPhoto } from "./DesktopCard";
 import type { DroppedItem } from "./dropped-files";
 import { draftPlaceholder, hasChanges as draftHasChanges, pickedChoice, pixelsToWrite, startDraft, logEditOf, withPlace, type Draft } from "./edit-draft";
+import type { PlaceServices } from "./PlaceSearchField";
 import type { ErrorReport } from "./ErrorNotice";
 import { GroupCard, GroupTitle, type GroupChanges } from "./GroupCard";
 import { cardInMiddle, GroupHeadingControls, useNamedGroups } from "./GroupHeading";
@@ -150,6 +151,8 @@ export interface EditActions {
   nearby: (point: { lat: number; lng: number }, signal: AbortSignal) => Promise<PoiCandidate[]>;
   /** What the form's "To do" box does; absent where nothing can be saved or looked up. */
   todo?: TodoInEdit | undefined;
+  /** The services "Choose a place"'s search field asks (spec/features/timeline.md, "Searching for the place to move to"). */
+  places: PlaceServices;
 }
 
 /** What the "To do" box in a log's edit form needs of the page (spec/features/timeline.md, "Editing a log"). */
@@ -528,11 +531,12 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
     }
     return formEnded.current;
   };
-  const pickForForm = () => {
+  // The log's place, unless the form asks for the point for something else (moved photos' new log).
+  const pickForForm = (use: (choice: PlaceChoice) => (draft: Draft) => Draft = (choice) => (d) => withPlace(d, choice)) => {
     if (!edit) return;
     pick((picked) => {
       stopPicking();
-      updateDraft((d) => withPlace(d, pickedChoice(edit.contents, picked)));
+      updateDraft(use(pickedChoice(edit.contents, picked)));
     }, { text: "Tap the map to pick a point", onCancel: stopPicking });
   };
   const save = async () => {
@@ -790,7 +794,7 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
   }, [loopStart, isList, hold]);
   const toggleChoice = lasso.toggle;
   // Starting to choose, or ticking while choosing, from a long press or a right click on a card
-  // (spec/features/timeline.md, "Choosing logs", "Starting"). Starting waits as "Merge logs…" does,
+  // (spec/features/timeline.md, "Choosing logs", "Starting"). Starting waits as "Select logs…" does,
   // bar that one log is enough.
   const canStartChoosing = merge?.canStart === true && !prompt && picking === undefined && !panelNode && cards.length > 0;
   const canPress = merge !== undefined && (merging ? !confirming && !grouping && deleteAsk === undefined : canStartChoosing);
@@ -1058,6 +1062,7 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
       moveTargets={moveTargets}
       reader={{ read: edit.readPhoto, makeUrl: edit.makeUrl, onError: edit.onError }}
       nearby={edit.nearby}
+      search={{ contents: edit.contents, controls, services: edit.places }}
       actions={isList ? { saving, canSave, onSave: () => { void save(); } } : undefined}
       todoBox={boxPlace && edit.todo && {
         place: boxPlace,

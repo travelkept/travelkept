@@ -9,9 +9,10 @@ import { CandidateChips } from "./CandidateChips";
 import { LookupLine } from "./LookupLine";
 import type { LookupStatus } from "./lookup-schedule";
 import { nameStateWords } from "./name-state";
-import { pickedChoice } from "./edit-draft";
+import { pickedChoice, searchedNewPlace } from "./edit-draft";
 import { OpenInMaps } from "./OpenInMaps";
 import { ChoosePlace } from "./PlaceDialogs";
+import type { PlaceServices } from "./PlaceSearchField";
 import type { PhotoRun } from "./PhotoViewer";
 import { usePreferredPhotos } from "./preferred-photos";
 import type { ShownPhoto } from "./shown-photos";
@@ -32,6 +33,8 @@ export interface TodoActions {
   onPlace: (logId: LogId, choice: PlaceChoice) => void;
   /** Gives every log of a place to find's row the place (by the row's id). */
   onPlaceRow: (rowId: LogId, choice: PlaceChoice) => void;
+  /** What "Give it a place"'s search field asks (spec/features/photo-import.md, "Dealing with the to-do list", "No place"). */
+  places: PlaceServices;
   /** Closes the list and opens "Find points with an assistant". */
   onFindPoints: () => void;
   /** Opens the picker for a location history file, which places the photos without a place. */
@@ -530,6 +533,16 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
           onChoose={(id) => {
             setPlacing(undefined);
             (placing.row ? actions.onPlaceRow : actions.onPlace)(placing.id, { kind: "existing", id });
+          }}
+          search={{
+            contents: actions.contents,
+            controls: actions.controls,
+            services: actions.places,
+            log: placing.id,
+            onChoose: ({ candidate }) => {
+              setPlacing(undefined);
+              (placing.row ? actions.onPlaceRow : actions.onPlace)(placing.id, searchedNewPlace(actions.contents, candidate));
+            },
           }}
           onPick={actions.controls.canPick ? () => { startPick(placing); } : undefined}
           onClose={() => { setPlacing(undefined); }}

@@ -39,7 +39,7 @@ available to them.
 | Pin places, write logs | yes | yes | yes |
 | Add a single photo | yes, place confirmed by hand | yes | yes |
 | Bulk photo import with coordinates | **no** (see below) | yes, once all photos are allowed | yes |
-| Save an export | yes, as a download | yes, to Downloads | yes |
+| Save an export | yes, as a download | yes, to Downloads (a shared image to Pictures/TravelKept) | yes |
 | Sync | yes | yes, with Google Play services ("The Android app") | yes |
 
 The expected workflow is: on the phone, use the Android app, which logs and pins during the trip
@@ -111,10 +111,18 @@ browser on Android cannot do, and for saving files, which the app's own page can
     photo-location limit"), so every browser answers that locations are lost on this device. The
     import summary and the to-do list word their notes by the answer
     ([photo-import.md](features/photo-import.md), "Platform limits").
-  - **Saving a file to Downloads**: the app saves an export under its name and Android says
-    "Saved to Downloads". An image a trip is shared as is saved the same way
-    ([sharing.md](features/sharing.md), "Output"). In the app this replaces the browser's download, which does nothing
-    inside an app's embedded page. The page sends the file in pieces, so a large export neither
+  - **Saving a file to Downloads or Pictures**: the app saves an export to the phone's Downloads under its
+    name and Android says "Saved to Downloads". An image a trip is shared as
+    ([sharing.md](features/sharing.md), "Output") is saved with the phone's pictures instead, in
+    Pictures/TravelKept, so the gallery and Google Photos show it in a TravelKept album, and
+    Android says "Saved to Pictures/TravelKept". Neither needs a permission: the app runs on
+    Android 10 and later, where an app may add its own files there. The file keeps exactly the
+    name it was given, with a type that matches it: a JPEG or PNG is saved as an image and an
+    export as a zip, so it opens and Android adds no extension of its own. The page says the
+    type, and the app reads it from the name's extension when a page older than the app does
+    not; anything but a JPEG, PNG or zip is saved to Downloads as plain data. An app older than
+    this saves every file to Downloads as a zip, whatever the page says. In the app this replaces
+    the browser's download, which does nothing inside an app's embedded page. The page sends the file in pieces, so a large export neither
     freezes the page nor must fit in one message, and learns whether the save succeeded, so a
     failure is shown. A save the page abandons part-way leaves no partial file
     ([trips.md](features/trips.md), "Exporting a trip").
@@ -163,7 +171,7 @@ Rules for the app:
   product.
 - Builds happen in continuous integration, not on a maintainer's machine, so contributing to the
   web app never requires native toolchains. What it cannot test, such as permissions and saving to
-  Downloads, is on a hand checklist ([implementation-guidelines.md](implementation-guidelines.md),
+  Downloads and Pictures, is on a hand checklist ([implementation-guidelines.md](implementation-guidelines.md),
   "Verification by running").
 
 ## Installing

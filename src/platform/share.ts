@@ -19,7 +19,7 @@ export async function shareImage(file: File): Promise<void> {
   }
 }
 
-/** In a browser only: the Android app saves to Downloads instead, though its page has a clipboard. */
+/** In a browser only: the Android app saves to Pictures instead, though its page has a clipboard. */
 export function canCopyImage(): boolean {
   if (inAndroidApp()) return false;
   const clipboard = navigator.clipboard as Partial<Clipboard> | undefined;

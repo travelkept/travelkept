@@ -432,14 +432,19 @@ offered everywhere.
   Changing it regroups the rows at once, the same way an import chains them again, but only rows
   nobody has dealt with: a row the user placed, edited, split or chose a cover for stays as it is, since a later
   choice never undoes an earlier decision ([concepts.md](../concepts.md), "Invariants").
-  Regrouping only chains again; it estimates nothing. Each row has "Give it a place", which offers
-  the trip's places that have a log, nearest in time first, and "Pick a point on the map", picked as
+  Regrouping only chains again; it estimates nothing. Each row has "Give it a place", which opens
+  "Choose a place": the search field of the edit form's Move at its top (the user's decision,
+  January 2027; [timeline.md](timeline.md), "Editing a log", "Searching for the place to move
+  to"), then the trip's places that have a log, nearest in time first, and "Pick a point on the map", picked as
   in "Add a place" ([map.md](map.md), "Adding a place on the map"), the pin showing the tapped point
   until "Use this point" ([map.md](map.md), "Picking a point"); on a phone the list hides while
   the point is picked. Choosing a place offered, or "Use this point" or "Use this place" after a tap, saves at once: the log is at that place, its "no place" reason
   clears, and it vouches for the place at its own time in later imports. A picked point within a few
   meters of one of the trip's places that has a log is that place, as in the edit form's Move
-  ([timeline.md](timeline.md), "Editing a log"); any other picked point is a new
+  ([timeline.md](timeline.md), "Editing a log"); a suggestion from the search field is a place of
+  the trip or a new one by the rules of that Move, and saves at once like the rest, a new place
+  taking the result's or the link's name. The search is biased around the row's first log's day,
+  and sends nothing until the user types. Any other picked point, or a suggestion with no name, is a new
   place with no name, so its row moves to "Name places" ("No nearby place found"), and the to-do
   count stays the same until it is named; a log with its own title leaves the list instead, as it
   needs no place named ("Name places").

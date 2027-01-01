@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { chooseCover,
-  addLogToFind, addPlaceLog, applyFoundPoints, applyNames, cameraTodos, cameras, clearNoNameNeeded, confirmEstimates, correctClock, deleteLogs, importFrame, confirmTime, editLog, logsAtPlace, markGroupNoNameNeeded, markNoNameNeeded, markPickedPoints, markToLookUpAgain, mergeLogs, mergeOffered, nameFromCandidate, placeLog, placeRow, placesToFind, placesToName, regroupUnplaced, renamePlace, renameTrip, restoreGroups, runTap, timeline,
+  addLogToFind, addPlaceLog, applyFoundPoints, applyNames, cameraTodos, cameras, clearNoNameNeeded, confirmEstimates, correctClock, deleteLogs, importFrame, confirmTime, editLog, logsAtPlace, markGroupNoNameNeeded, markNoNameNeeded, markPickedPoints, markToLookUpAgain, mergeLogs, nameFromCandidate, placeLog, placeRow, placesToFind, placesToName, regroupUnplaced, renamePlace, renameTrip, restoreGroups, runTap, timeline,
   setPlaceCity, type Group, type GroupId, type ImportFrame, type LogEdit, type LogId, type Photo, type PhotoId, type PlaceChoice, type PlaceCity, type PlaceId, type TripContents, type Zone,
 } from "../domain";
 import { promptInstall, type PhotoLocations } from "../platform";
 import type { PointsOfInterest, ReadPhoto } from "../providers";
 import type { KeptRead, TripStore } from "../storage";
-import { AddPlace, type AddedPlace, type AddedToFind, type PlaceServices } from "./AddPlace";
+import { AddPlace, type AddedPlace, type AddedToFind } from "./AddPlace";
+import type { PlaceServices } from "./PlaceSearchField";
 import { CameraClocksDialog, CorrectClockDialog } from "./CameraClock";
 import { cameraRows } from "./camera-rows";
 import { useCardSize } from "./card-size-setting";
@@ -557,7 +558,8 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
       buttonClassName="trip-menu-button"
       itemsClassName="add-menu trip-menu-items"
       items={[
-        { label: "Merge logs…", disabled: waiting || showTodo || !mergeOffered(contents), onChoose: () => { startChoosing(); } },
+        // Choosing logs also deletes and groups them, so one log is enough (timeline.md, "Choosing logs", "Starting").
+        { label: "Select logs…", disabled: waiting || showTodo || contents.logs.length === 0, onChoose: () => { startChoosing(); } },
         { label: "Camera clocks…", disabled: choosing, onChoose: () => { setClocks({ kind: "list" }); } },
         { label: "Import location history…", disabled: waiting, onChoose: () => { historyPicker.current?.click(); } },
         ...(kept ? [{ label: keptLabel(kept), onChoose: () => { setShowKept(true); } }] : []),
@@ -707,6 +709,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
         waiting: working,
         onGap: (minutes) => { void persist((c) => regroupUnplaced(c, minutes, Date.now()), "Couldn't save the change"); },
         onPlace: (logId: LogId, choice: PlaceChoice) => { void persist((c) => markPickedPoints(c, placeLog(c, logId, choice, services.newIds().place)), "Couldn't save the place"); },
+        places: services,
         onPlaceRow: (rowId: LogId, choice: PlaceChoice) => { void persist((c) => markPickedPoints(c, placeRow(c, rowId, choice, services.newIds().place)), "Couldn't save the place"); },
         onLookAgain: lookup.lookAgain,
         onLookUpAgain: () => { void lookUpAgain(); },
@@ -754,7 +757,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
           onBackClosed: () => { closedByBack.current = true; },
         }}
         add={add}
-        edit={{ contents, waiting: working || addingPlace !== undefined || finding, onSave: saveEdit, onCover: (target, photo) => { void persisted((c) => chooseCover(c, target, photo, Date.now()), "Couldn't save the cover"); }, readPhoto: services.readPhoto, makeUrl: (blob) => urls.make(blob), onError, onEditing: setEditing, nearby, todo: todoInEdit }}
+        edit={{ contents, waiting: working || addingPlace !== undefined || finding, onSave: saveEdit, onCover: (target, photo) => { void persisted((c) => chooseCover(c, target, photo, Date.now()), "Couldn't save the cover"); }, readPhoto: services.readPhoto, makeUrl: (blob) => urls.make(blob), onError, onEditing: setEditing, nearby, todo: todoInEdit, places: services }}
         rename={{ onRename: setRenaming, waiting: working || finding }}
         merge={{
           contents,
@@ -784,7 +787,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
               return false;
             }
           },
-          // As "Merge logs…" waits, though one log is enough to start from a card.
+          // As "Select logs…" waits.
           canStart: !waiting && !showTodo && !todoBehind,
           working,
         }}

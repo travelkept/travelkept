@@ -4,7 +4,6 @@ import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
 import android.net.Uri;
-import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.MediaStore;
@@ -31,8 +30,9 @@ import java.util.concurrent.Executors;
  * except file bytes, which are ArrayBuffers where the WebView takes them.
  *
  * The page says {"type":"hello"} and is told {"type":"photo-access","state":...,"arrayBuffers":...}.
- * To save a file it sends save-start (name, size), the bytes in chunks (an ArrayBuffer each, or
- * {"type":"save-chunk","base64":...}), then save-end, and is told save-done or
+ * To save a file it sends save-start (name, size, and mime, the file's type, which a page older
+ * than this app leaves out, so SaveTypes reads it from the name), the bytes in chunks (an
+ * ArrayBuffer each, or {"type":"save-chunk","base64":...}), then save-end, and is told save-done or
  * {"type":"save-failed","message":...}. If the page fails while sending it says
  * {"type":"save-abort"} instead of save-end, and the partial file is deleted.
  *
@@ -61,6 +61,7 @@ final class AppBridge implements WebViewCompat.WebMessageListener {
         OutputStream out;
         long size;
         long written;
+        String type;
         String failure;
     }
 
@@ -104,7 +105,8 @@ final class AppBridge implements WebViewCompat.WebMessageListener {
             case "save-start": {
                 final String name = json.optString("name", "TravelKept.zip");
                 final long size = json.optLong("size", -1);
-                io.execute(() -> start(name, size));
+                final String type = SaveTypes.of(name, nullable(json, "mime"));
+                io.execute(() -> start(name, size, type));
                 break;
             }
             case "save-chunk": {
@@ -181,24 +183,31 @@ final class AppBridge implements WebViewCompat.WebMessageListener {
         return json.isNull(key) ? null : json.optString(key, null);
     }
 
-    private void start(String name, long size) {
+    private void start(String name, long size, String type) {
         abandon();
         Session s = new Session();
         s.size = size;
+        s.type = type;
         session = s;
         ContentResolver resolver = context.getContentResolver();
         try {
             ContentValues values = new ContentValues();
             // A name with a slash would put the file in a folder of its own.
-            values.put(MediaStore.Downloads.DISPLAY_NAME, name.replace('/', '_'));
-            values.put(MediaStore.Downloads.MIME_TYPE, "application/zip");
-            values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+            values.put(MediaStore.MediaColumns.DISPLAY_NAME, name.replace('/', '_'));
+            // A type that does not match the name makes Android add its own extension to the name.
+            values.put(MediaStore.MediaColumns.MIME_TYPE, type);
+            // An image goes with the phone's pictures, so the gallery shows it as an album. Saving
+            // the app's own files needs no permission from Android 10, the oldest the app runs on.
+            values.put(MediaStore.MediaColumns.RELATIVE_PATH, SaveTypes.folder(type));
             // Hidden from other apps until it is whole.
-            values.put(MediaStore.Downloads.IS_PENDING, 1);
-            s.uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
-            if (s.uri == null) throw new IOException("Android would not make a file in Downloads");
+            values.put(MediaStore.MediaColumns.IS_PENDING, 1);
+            Uri collection = SaveTypes.isImage(type)
+                    ? MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+                    : MediaStore.Downloads.EXTERNAL_CONTENT_URI;
+            s.uri = resolver.insert(collection, values);
+            if (s.uri == null) throw new IOException("Android would not make a file in " + SaveTypes.folder(type));
             s.out = resolver.openOutputStream(s.uri);
-            if (s.out == null) throw new IOException("Android would not open the file in Downloads");
+            if (s.out == null) throw new IOException("Android would not open the file in " + SaveTypes.folder(type));
         } catch (IOException | RuntimeException e) {
             s.failure = describe(e);
         }
@@ -235,7 +244,7 @@ final class AppBridge implements WebViewCompat.WebMessageListener {
                     throw new IOException("The file came through incomplete");
                 }
                 ContentValues done = new ContentValues();
-                done.put(MediaStore.Downloads.IS_PENDING, 0);
+                done.put(MediaStore.MediaColumns.IS_PENDING, 0);
                 resolver.update(s.uri, done, null, null);
             } catch (IOException | RuntimeException e) {
                 s.failure = describe(e);
@@ -246,7 +255,8 @@ final class AppBridge implements WebViewCompat.WebMessageListener {
             answer(reply, "save-failed", "message", s.failure);
             return;
         }
-        main.post(() -> Toast.makeText(context, "Saved to Downloads", Toast.LENGTH_SHORT).show());
+        final String notice = SaveTypes.savedNotice(s.type);
+        main.post(() -> Toast.makeText(context, notice, Toast.LENGTH_SHORT).show());
         answer(reply, "save-done", null, null);
     }
 
