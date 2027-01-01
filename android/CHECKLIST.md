@@ -54,7 +54,8 @@ and a few photos that have locations. Start from a clean install, so uninstall t
       file opens.
 - [ ] Export from a trip's menu on the list as well as from inside the trip.
 - [ ] Share a trip as an image: tap Share at the top of a trip, tick a log, "Next", then
-      "Download". Android shows "Saved to Downloads", and the picture opens from the Files app. There
+      "Download". Android shows "Saved to Pictures/TravelKept", the picture is in a TravelKept album
+      in the gallery and Google Photos, named as the browser would name it (no ".zip"), and opens. There
       is no "Copy image" button, and the back button goes from step 2 to step 1, then closes.
 
 ## Moving around

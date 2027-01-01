@@ -3,9 +3,9 @@ import { appUserAgent, failureMessage, runInApp, savedFile } from "./android-hel
 import { cityFromStart, imageName, jpegStart, openTaiwan, settledModel, shareLogs } from "./share-helpers";
 
 // Sharing a trip as an image inside the Android app (spec/features/sharing.md, written in this
-// change; spec/platform.md, "Its capabilities": the Downloads bridge also saves shared images). The
-// app's page cannot share files, so the image goes by Download, which in the app is the bridge's
-// save to Downloads, reached by capability with no branch for Android. The app exists on Android
+// change; spec/platform.md, "Its capabilities": the bridge saves shared images to Pictures/TravelKept).
+// The app's page cannot share files, so the image goes by Download, which in the app is the
+// bridge's save, reached by capability with no branch for Android. The app exists on Android
 // phones only, so this runs at phone size.
 test.use({ timezoneId: "Asia/Taipei", userAgent: appUserAgent });
 
@@ -29,6 +29,7 @@ test("saves the image to Downloads through the app, named as the browser's downl
 
   const file = await savedFile(page);
   expect(file.name).toBe(imageName);
+  expect(file.mime, "saved as a JPEG, so Android adds no .zip to its name").toBe("image/jpeg");
   const bytes = Buffer.from(file.base64, "base64");
   expect(file.size).toBe(bytes.length);
   expect([...bytes.subarray(0, 3)]).toEqual(jpegStart);
