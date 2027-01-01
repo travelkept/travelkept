@@ -41,11 +41,17 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 .trip-menu-items { position: absolute; z-index: 5; top: calc(100% + 6px); right: 0; width: 180px; }
 
 .map { position: absolute; inset: 0 0 auto; height: 100%; color: var(--route); transition: height 0.25s;
-  /* Space the map keeps clear when fitting places: below the trip name and the To do button, above
-     the cards and the + that float over its lower part, and inside the edges for pins. */
-  --fit-top: 176px; --fit-side: 40px; --fit-bottom: 330px; }
+  /* Space the map keeps clear when fitting and centring places: what spans the map, the trip's bar
+     (which ends 56px down) above and the row of cards (its top 16px above its height, measured
+     while it shows, so a panel in its place moves nothing) below, each with room for a whole
+     marker, its visit count and a small gap: 32px above the marker's centre, 26px below it. The buttons in the map's corners are not kept clear here: a fit
+     makes room for one only where a marker would lie under it (map-fit.ts). */
+  --fit-top: 88px; --fit-side: 40px; --fit-bottom: calc(var(--cards-height, 240px) + 42px);
+  /* What a pin's card and the map's menu keep inside: clear of the corner buttons too, which are
+     drawn over them. */
+  --float-top: 176px; --float-bottom: 330px; }
 /* With a log open on a phone the map is a strip between the title and the sheet, which overlaps its last 20px. */
-.map.compact { height: 32%; --fit-top: 72px; --fit-bottom: 40px; }
+.map.compact { height: 32%; --fit-top: 72px; --fit-bottom: 40px; --float-top: 72px; --float-bottom: 40px; }
 .map > .route { position: absolute; inset: 0; width: 100%; height: 100%; }
 /* MapLibre's container: it fills the map and holds the pins and the attribution. */
 /* Isolated, so the markers' z-indexes (the card's above every pin's) order them among themselves
@@ -64,7 +70,7 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 .marker .pin { position: relative; display: block; transform: none; }
 /* How many visits a place visited more than once has, on its pin's upper right. */
 .pin-count { position: absolute; top: -8px; right: -10px; min-width: 18px; height: 18px; padding: 0 4px; box-sizing: border-box; border: 2px solid #fff; border-radius: 9px; background: var(--ink); color: #fff; font-size: 11px; font-weight: 600; line-height: 14px; text-align: center; }
-.marker.current { z-index: 1; }
+.marker.current { z-index: 3; }
 /* A pin is round: the square corners of its marker are the map's, so a tap there reaches the pin
    beneath, or the map, rather than nothing. */
 .maplibregl-marker.marker { pointer-events: none; }
@@ -81,6 +87,8 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
    never takes a tap meant for the group (the user's decision, December 2026); below the preview and
    the card. */
 .maplibregl-marker.marker.group-marker { z-index: 2; }
+/* The current log's marker, a pin or a group's, is in front of every group's marker and tag. */
+.maplibregl-marker.marker.group-marker.current { z-index: 3; }
 /* Its name and count, a marker of its own under it: above every pin, so a pin beside the group never
    covers it, and below the preview and the card. A tap on it opens the group, or reaches the pin
    under that point if there is one (map-parts.tsx). */
@@ -204,7 +212,13 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
   .trip-bar h1 { font-size: 20px; }
   .trip-title { align-items: flex-start; }
 
-  .map { grid-area: map; position: relative; inset: auto; height: auto; --fit-top: 128px; --fit-bottom: 48px; }
+  .map { grid-area: map; position: relative; inset: auto; height: auto;
+    /* Nothing spans a desktop's map: only a marker's own room inside its edges. */
+    --fit-top: 32px; --fit-bottom: 26px; --float-top: 128px; --float-bottom: 48px; }
+  /* While picking, places stay below the picking bar, which ends 99px down, so each can be tapped. */
+  .trip.pick-away .map { --fit-top: 132px; }
+  /* Where the map cannot be drawn, the note saying so lies across its bottom. */
+  .map:has(> .map-note) { --fit-bottom: 58px; }
   .map-note { top: auto; bottom: 14px; }
   .trip > .found-note { grid-area: map; bottom: 24px; }
   .trip > .undo-note.above-found { bottom: 76px; }
@@ -628,9 +642,9 @@ button.todo-photos { padding: 0; border: 0; background: none; cursor: pointer; }
    round photo pin so it is not taken for one, and above every pin so none hides it. The white dot
    is drawn by the pin itself, so the pin is what a tap at its middle reaches. */
 .preview-mark { display: block; width: 30px; height: 30px; box-sizing: border-box; margin-bottom: 6px; border: 3px solid #fff; border-radius: 50% 50% 50% 0; background: radial-gradient(circle, #fff 0 4px, #dc2626 5px); transform: rotate(-45deg); box-shadow: -2px 2px 6px rgba(0, 0, 0, 0.35); }
-.marker.preview { z-index: 3; }
+.marker.preview { z-index: 4; }
 /* A pin's card is a marker of its own, the size of a pin so the card's offsets hold, above every other marker. */
-.marker.card-marker { z-index: 4; width: 36px; height: 36px; }
+.marker.card-marker { z-index: 5; width: 36px; height: 36px; }
 .map > .preview-mark { position: absolute; z-index: 2; margin: 0; transform: translate(-50%, calc(-100% - 6px)) rotate(-45deg); }
 /* The sheet holds the bottom, with its buttons, so the notices move to the top. */
 @media (max-width: 899px) {
@@ -937,12 +951,20 @@ textarea.find-box[readonly] { font-family: ui-monospace, monospace; background: 
   /* A group's card measures as a log's, border included. The space under it is the line under an
      open group's stops, so the row, held at the bottom, does not lift its headings when one opens. */
   .group-card { box-sizing: border-box; flex-basis: var(--card-w); height: var(--card-h); margin-bottom: 6px; }
-  /* What the map keeps clear of follows the cards' top. */
-  .trip.cards-medium .map:not(.compact) { --fit-bottom: 260px; }
-  .trip.cards-small .map:not(.compact) { --fit-bottom: 225px; }
+  /* A card and the map's menu follow the cards' top too. */
+  .trip.cards-medium .map:not(.compact) { --float-bottom: 260px; }
+  .trip.cards-small .map:not(.compact) { --float-bottom: 225px; }
   /* While logs are chosen their bar floats over the map just above the cards: at every size places
-     stay clear of it, however many lines it has (330px at Medium for a bar of one line of buttons). */
-  .trip:has(> .merge-bar) .map:not(.compact) { --fit-bottom: calc(var(--strip-height, 171px) + var(--bar-height, 40px) + 119px); }
+     stay clear of it, however many lines it has. It starts 28px above the row's measured height. */
+  .trip:has(> .merge-bar) .map:not(.compact) {
+    --fit-bottom: calc(var(--cards-height, 171px) + var(--bar-height, 40px) + 54px);
+    --float-bottom: calc(var(--strip-height, 171px) + var(--bar-height, 40px) + 119px);
+  }
+  /* While picking, the picking bar spans the map's top, ending 147px down: a map fitted then, as
+     when the sheet gives way to it, keeps the places below it. */
+  .trip.pick-away .map { --fit-top: 180px; }
+  /* Where the map cannot be drawn, the note saying so lies across its top. */
+  .map:has(> .map-note):not(.compact) { --fit-top: 140px; }
 
   /* A smaller card keeps all it shows, in smaller text. */
   .trip:is(.cards-medium, .cards-small) .card-text { gap: 2px; padding: 5px 7px; }
