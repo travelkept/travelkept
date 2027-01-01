@@ -5,7 +5,7 @@ import { expectNoMoreAsks } from "./look-up-again-shared";
 import { tripOf, type SavedPlace } from "./lookup-names-shared";
 import { keepTrip, reopen } from "./name-lookup-setting-shared";
 import { carried, expectAsks, poiFromStart, type Candidate } from "./poi-helpers";
-import { askToBinFromRow, askToDeleteNow, binEntry, binRow, deletedFile, openBin, pressButton } from "./recently-deleted-shared";
+import { askToBinFromRow, askToDeleteNow, binEntry, binHeading, binLink, binRow, deletedFile, openBin, pressButton } from "./recently-deleted-shared";
 import { ana, answerNext, guardGoogle } from "./sign-in-shared";
 import { attachDrive, closePanel, expectNotInDrive, secondDevice, sharedDrive, signInAndUpload, SYNC_MS, syncNow } from "./sync-shared";
 import { backToTrips, listHeading, row, seed, tripHeading } from "./trip-list-shared";
@@ -116,7 +116,11 @@ test("the answers a trip in Recently deleted asked about are kept when another t
   await askFromBoth(page);
   await bin(page, "Keeper walk");
   await bin(page, "Doomed walk");
-  await deleteNow(page, "Doomed walk");
+  // With every trip binned the app shows the new-trip form, whose link has no count (trips.md,
+  // "Deleting a trip").
+  await binLink(page).click();
+  await expect(binHeading(page)).toBeVisible();
+  await pressButton(await askToDeleteNow(binEntry(page, "Doomed walk")), "Delete now");
   await expect.poll(() => storedTripIds(page)).not.toContain("doomed");
 
   await expectOnlyPFetched(page);
@@ -152,7 +156,8 @@ test("when the kept answers cannot be cleared, 'Delete now' fails, the trip stay
   await deleteNow(page, "Doomed walk");
   await expect(page.getByRole("alert")).toContainText("Couldn't delete the trip");
   await page.getByRole("alert").getByRole("button", { name: "View details" }).click();
-  await expect(page.getByText(/The disk is full \(test\)/)).toBeVisible();
+  // The alert's summary and its details both carry it.
+  await expect(page.getByText(/The disk is full \(test\)/).first()).toBeVisible();
   expect(await storedTripIds(page)).toContain("doomed");
 
   await page.goto("/");
@@ -206,12 +211,16 @@ test("a removal arriving from another device clears there the answers only that 
   await expectAsks(b, 2);
   await backToTrips(b).click();
 
-  // Device a removes the doomed trip for good.
-  await page.reload();
+  // Device a removes the doomed trip for good. Not reloaded first: a reload loses the token, and
+  // nothing would be sent without a tap (sync.md, "Renewing in a browser").
   await bin(page, "Doomed walk");
   await deleteNow(page, "Doomed walk");
   await expect.poll(() => shared.drive.paths(), { timeout: SYNC_MS }).toContain("removed/doomed.json");
 
+  // Device b was reloaded to open its trips, so it takes a tap to sync again.
+  await answerNext(b, { kind: "granted", email: ana });
+  await b.getByRole("button", { name: "Account" }).click();
+  await b.getByRole("button", { name: "Sync now" }).click();
   await expect.poll(async () => {
     await syncNow(b);
     return storedTripIds(b);
@@ -230,7 +239,9 @@ test("a trip kept as a copy, as sync keeps one removed elsewhere, keeps its answ
   await page.goto("/");
   await keepTrip(page, doomed);
   await openByAddress(page, "doomed", "Doomed walk");
-  await expectAsks(page, 2);
+  // P and Q go in one ask (map.md, "Asking for many places at once").
+  const [both] = await expectAsks(page, 1);
+  expect(carried(both, [p, q])).toBe(true);
   await backToTrips(page).click();
 
   await shared.drive.writeRemoval({ id: "doomed" as TripId, at: changeTime(Date.now() - DAY) });
