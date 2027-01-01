@@ -426,6 +426,8 @@ describe("splitApart: a visit gets a place of its own when both sides have one c
     // Café, station, café again, station again: each later visit is put at the café's place.
     const r = importPhotos(empty, [reading("c1", 5, 10, 20, cafe), reading("s1", 5, 12, 0, station), reading("c2", 5, 13, 0, cafe), reading("s2", 5, 16, 57, station)], NOW);
     expect(r.contents.places).toHaveLength(1);
+    // The four visits went into one log at the café, so both station visits came from one log.
+    expect(together(r.contents, "s1", "s2")).toBe(true);
     const cafePlace = madePlace(r, "c1");
     const answerFor = (j: ImportResult["joins"][number]) => (near(j, station) ? stationSide : cafeSide);
 
@@ -436,7 +438,7 @@ describe("splitApart: a visit gets a place of its own when both sides have one c
     expect(placeOf(after, "s1")?.name).toBe("嵐山駅");
     expect(placeOf(after, "c2")?.id).toBe(cafePlace.id);
     // "Photos that went from one log go to one log."
-    if (together(r.contents, "s1", "s2")) expect(together(after, "s1", "s2")).toBe(true);
+    expect(together(after, "s1", "s2")).toBe(true);
     expectNoPhotoLost(r.contents, after);
   });
 

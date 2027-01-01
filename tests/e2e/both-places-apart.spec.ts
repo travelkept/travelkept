@@ -7,7 +7,7 @@ import { unnamedPin } from "./pick-helpers";
 import { carried, expectAsks, poiAsks, poiFromStart } from "./poi-helpers";
 import {
   arashiyamaFiles, arashiyamaTrip, cafe, cafeButton, cafeFiles, cafeName, cafeSide, cardAt, cards, checkHeading, checkRows, closeSummary, expectKeptApart, keepApart, kibuneAnswers, kibuneFiles,
-  nameChoice, nameChoices, nameRows, pairWords, samePlace, samePlaceDialog, savedPlaceAt, savedPlaces, shrine, station, stationName, stationOnlyJson, stationOnlyPhotos, summary, upper,
+  nameChoice, nameChoices, nameRows, pairJson, pairPhotos, pairWords, samePlace, samePlaceDialog, savedPlaceAt, savedPlaces, shrine, station, stationName, stationOnlyJson, stationOnlyPhotos, summary, upper,
 } from "./places-apart-shared";
 import { openFromList, seed } from "./trip-list-shared";
 
@@ -148,6 +148,8 @@ test("with looking up names automatically Off, an import keeps the café and the
   await expect(cards(page)).toHaveCount(1);
   await expect(cardAt(page, "10:20")).toContainText("10:20 – 16:57");
   expect(await savedPlaces(page)).toHaveLength(1);
+  // The distance rule alone, as every import joined them before: the "today" beside apart-map.png.
+  await shot(page, "apart-map-today.png");
   await openTodo(page);
   await expect(checkHeading(page)).toHaveCount(0);
 });
@@ -276,4 +278,56 @@ test("the café imported after the station already in the trip is kept apart and
   await expect(checkRows(page).first()).toContainText(pairWords(cafeName, stationName));
   await samePlace(checkRows(page).first()).click();
   await expect(nameChoice(samePlaceDialog(page), cafeName)).toBeChecked();
+});
+
+// "Cancel, Escape and back close it with nothing changed" (spec/features/photo-import.md, "Places to
+// check"); spec/features/timeline.md, "Layout": each layer adds a step to history, and back closes the top one.
+test("back with the Same place? dialog open closes only the dialog, changing nothing, the list still open with its row", async ({ page }) => {
+  await seed(page, { arashiyama: { json: pairJson, photos: pairPhotos } });
+  await openFromList(page, "Arashiyama");
+  await openTodo(page);
+  await samePlace(checkRows(page).first()).click();
+  await expect(samePlaceDialog(page)).toBeVisible();
+
+  await page.goBack();
+
+  await expect(samePlaceDialog(page)).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "To do", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Places to check · 1", exact: true })).toBeVisible();
+  await expect(checkRows(page)).toHaveCount(1);
+  await expect(checkRows(page).first()).toContainText(pairWords(cafeName, stationName));
+  const places = await savedPlaces(page);
+  expect(places).toHaveLength(2);
+  expect(places.find((p) => p.id === "station")?.apartFrom).toBe("cafe");
+});
+
+// "After import": the summary "opens [the to-do list], when this import left ... places to check".
+test("after the Arashiyama import the summary opens the to-do list, on Places to check", async ({ page }) => {
+  await arashiyamaTrip(page);
+  await importFiles(page, fixturePaths(arashiyamaFiles));
+  // The café's two photos to name and the station's one to check.
+  const open = summary(page).getByRole("button", { name: "Open to-do list (3)", exact: true });
+  await expect(open).toBeVisible();
+
+  await open.click();
+
+  await expect(summary(page)).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Places to check · 1", exact: true })).toBeVisible();
+  await expect(checkRows(page).first()).toContainText(/ and 嵐山駅 · 67 m apart/);
+});
+
+test("an import whose only thing left to do is a place to check still offers to open the to-do list", async ({ page }) => {
+  await poiFromStart(page, { byPoint: [{ at: cafe, found: cafeSide }] });
+  await seed(page, { arashiyama: { json: stationOnlyJson, photos: stationOnlyPhotos } });
+  await openFromList(page, "Arashiyama");
+  await importFiles(page, fixturePaths(cafeFiles));
+  await expect(summary(page)).not.toContainText("to name");
+  // The café kept apart: its two photos are all the list counts.
+  const open = summary(page).getByRole("button", { name: "Open to-do list (2)", exact: true });
+  await expect(open).toBeVisible();
+
+  await open.click();
+
+  await expect(page.getByRole("heading", { name: "Places to check · 1", exact: true })).toBeVisible();
+  await expect(checkRows(page).first()).toContainText(pairWords(cafeName, stationName));
 });

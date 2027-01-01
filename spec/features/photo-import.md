@@ -140,7 +140,8 @@ point with an address is the fallback, not the goal.
     map data, `osm:` and the object), or from the candidates an unnamed place keeps. An unnamed place
     with no candidates that owes no lookup (it was looked up and found none, was saved while "Look
     up names automatically" was Off, or was said to need no name) has no clear one, and is not asked
-    about. A place this import
+    about; nor are the visits put at a place known to have no clear one, since they could not be
+    kept apart. A place this import
     made is asked about anyway, for its name. An existing place asked about only for this check
     takes nothing from the answer: it is not named, gets no candidates and keeps what it owed, so
     "Only places the import made are named" holds.
@@ -157,7 +158,10 @@ point with an address is the fallback, not the goal.
     its own", below). It keeps no candidates and is not on "Name places". It is on "Places to
     check" with the place it was kept apart from ("Dealing with the to-do list").
   - Offline, while "Look up names automatically" is Off, or when an ask fails, is busy or does not
-    answer, the distance rule holds for the visits not yet decided. Only the import that put a visit
+    answer, the distance rule holds for the visits not yet decided. The summary says this as it
+    does for naming ("After import"), except that an import that made no new place and asked only
+    points to check says nothing of being offline, Off, busy or not answered, since nothing is
+    owed; a failure is still shown as the error it is. Only the import that put a visit
     at an existing place can keep it apart: looking up names later, on the to-do list, never does,
     and a later import never undoes a join ("Later imports fill in, never undo").
 - **Otherwise a new place**, marked as inferred so the user can tell it from a place they chose.
@@ -381,8 +385,8 @@ Import ends by saying what happened, not with a silent result.
   photos reached the phone; in the app without that access, to allow it in Android's settings
   and import again. When photos are left to place, it offers importing location
   history ([location-history.md](location-history.md)). It closes, or, when this import left photos on the to-do list with no place or a time from
-  the file, or places to name, or a camera whose clock may be wrong that was not on the list
-  before it, opens it; what earlier imports left is reached from the trip page.
+  the file, or places to name, or places to check, or a camera whose clock may be wrong that was
+  not on the list before it, opens it; what earlier imports left is reached from the trip page.
 - **The map shows the import.** When the summary opens, the map behind it frames the places this
   import placed photos at: the places of the logs holding its new photos, whether placed from
   their own coordinates, by estimate or from kept location history, and of the logs that gained
@@ -470,9 +474,10 @@ Import ends by saying what happened, not with a silent result.
   whose card says "No point on the map" instead ([map.md](map.md), "Places without a point"). Marks are recorded at import,
   or when a time the user set places a log ("A time the user sets on a log with no place")
   ([trip-format.md](../trip-format.md), "trip.json"), so a log written by hand is never marked,
-  and a mark clears when the user deals with it. The one exception is a log holding photos at a
+  and a mark clears when the user deals with it. The two exceptions are a log holding photos at a
   place to name and no title of its own, whose mark is worked out from the place ("Name places"),
-  however the log and the place came about.
+  however the log and the place came about, and a log holding photos at a place on "Places to
+  check", whose mark is worked out from that place.
 
 ## Dealing with the to-do list
 
@@ -786,7 +791,8 @@ offered everywhere.
 - **Places to check** (the user's decision, January 2027). One row per place an import kept apart
   from a place a short walk away ("Placing photos", "Places a short walk apart"), while both places
   are in the trip and the place kept apart has a log with photos. The heading counts its rows
-  ("Places to check · 1"). A row names the two places and how far apart their points are, the
+  ("Places to check · 1"). A row's words lead nowhere, unlike other rows' ("After import"); each
+  place's photos open in the photo viewer. A row names the two places and how far apart their points are, the
   earlier place first, the one whose first log is earlier ("% Arabica Kyoto Arashiyama and 嵐山駅 ·
   67 m apart"), then, side by side in that order, each place's photos (its first three), the time of
   its first log and its name (or its coordinates, for an unnamed one). Rows run in the order of the

@@ -1403,4 +1403,140 @@ describe("runImport keeping apart places a short walk apart", () => {
     expect(unstamped(await savedContents())).toEqual(unstamped(split.contents));
     expect(outcome.naming.toCheck).toBe(0);
   });
+
+  // "when an ask ... does not answer, the distance rule holds for the visits not yet decided".
+  it("keeps the distance rule when the ask does not answer: one place, nothing to check", async () => {
+    const { store, savedContents } = await seededStore();
+    const slow = fakePointsOfInterest(30, 30);
+    slow.answer((point) => (near(point, station) ? stationSide : cafeSide), 60_000);
+    const { files, readPhoto } = arashiyama();
+
+    const outcome = await runImport(files, { contents, store, readPhoto, ...online(slow) });
+
+    expect(slow.calls).toHaveLength(1);
+    const saved = await savedContents();
+    expect(saved.places).toHaveLength(1);
+    expect(saved.places[0]?.apartFrom).toBeUndefined();
+    expect(placeWith(saved, "s1")?.id).toBe(placeWith(saved, "c1")?.id);
+    expect(outcome.naming).toMatchObject({ busy: "timeout", toCheck: 0 });
+  });
+
+  // "Offline ... the distance rule holds"; "A network lost while an ask is out counts as offline too".
+  it("keeps the distance rule when the network is lost while the ask is out: one place, nothing to check", async () => {
+    const { store, savedContents } = await seededStore();
+    let up = true;
+    const lost = new TypeError("Failed to fetch");
+    const { poi, calls } = answeringByPoint([{ at: cafe, found: lost }, { at: station, found: lost }], () => { up = false; });
+    const { files, readPhoto } = arashiyama();
+
+    const outcome = await runImport(files, { contents, store, readPhoto, ...online(poi), isOnline: () => up });
+
+    expect(calls).toHaveLength(1);
+    const saved = await savedContents();
+    expect(saved.places).toHaveLength(1);
+    expect(saved.places[0]?.apartFrom).toBeUndefined();
+    expect(placeWith(saved, "s1")?.id).toBe(placeWith(saved, "c1")?.id);
+    expect(outcome.naming).toMatchObject({ offline: true, toCheck: 0 });
+  });
+
+  // "The summary says this as it does for naming ("After import"), except that an import that made
+  // no new place and asked only points to check says nothing of being offline, Off, busy or not
+  // answered, since nothing is owed; a failure is still shown as the error it is."
+  describe("an import that made no new place, only a point to check", () => {
+    /** The café already in the trip, named from its point of interest, so only the station visit's point is asked. */
+    async function cafeNamed() {
+      const { trip: offline, cafePlace } = await cafeImportedOffline();
+      const trip: TripContents = {
+        ...offline,
+        places: offline.places.map((p) => (p.id === cafePlace.id ? { id: p.id, tripId, lat: p.lat, lng: p.lng, source: p.source, name: "% Arabica Kyoto Arashiyama", providerId: "osm:N5001" } : p)),
+      };
+      const { store, savedContents } = await seededStore(trip);
+      return { trip, store, savedContents };
+    }
+
+    const busy = Object.assign(new Error("Overpass is busy"), { name: "BusyError" });
+    const saysNothing = (naming: Awaited<ReturnType<typeof runImport>>["naming"]) => {
+      expect(naming).toMatchObject({ named: 0, toName: 0, toCheck: 0 });
+      expect(naming.offline).toBeUndefined();
+      expect(naming.off).toBeUndefined();
+      expect(naming.busy).toBeUndefined();
+      expect(naming.error).toBeUndefined();
+      expect(namingLines(naming)).toEqual([]);
+      expect(namingFailures(naming)).toEqual([]);
+    };
+
+    it("says nothing of a busy service, the station joined to the café", async () => {
+      const { trip, store, savedContents } = await cafeNamed();
+      const { poi, calls } = answeringByPoint([{ at: station, found: busy }]);
+      const { files, readPhoto } = photoFiles(stationReading);
+
+      const outcome = await runImport(files, { contents: trip, store, readPhoto, ...online(poi) });
+
+      expect(calls).toEqual([{ points: [station], names: "local" }]);
+      expect((await savedContents()).places).toHaveLength(1);
+      saysNothing(outcome.naming);
+    });
+
+    it("says nothing of a service that does not answer", async () => {
+      const { trip, store, savedContents } = await cafeNamed();
+      const slow = fakePointsOfInterest(30, 30);
+      slow.answer(stationSide, 60_000);
+      const { files, readPhoto } = photoFiles(stationReading);
+
+      const outcome = await runImport(files, { contents: trip, store, readPhoto, ...online(slow) });
+
+      expect(slow.calls).toHaveLength(1);
+      expect((await savedContents()).places).toHaveLength(1);
+      saysNothing(outcome.naming);
+    });
+
+    it("says nothing of a network lost while the ask is out", async () => {
+      const { trip, store, savedContents } = await cafeNamed();
+      let up = true;
+      const { poi } = answeringByPoint([{ at: station, found: new TypeError("Failed to fetch") }], () => { up = false; });
+      const { files, readPhoto } = photoFiles(stationReading);
+
+      const outcome = await runImport(files, { contents: trip, store, readPhoto, ...online(poi), isOnline: () => up });
+
+      expect((await savedContents()).places).toHaveLength(1);
+      saysNothing(outcome.naming);
+    });
+
+    it("says nothing of being offline, asking nothing", async () => {
+      const { trip, store, savedContents } = await cafeNamed();
+      const { poi, calls } = answeringByPoint(answers);
+      const { files, readPhoto } = photoFiles(stationReading);
+
+      const outcome = await runImport(files, { contents: trip, store, readPhoto, ...online(poi), isOnline: () => false });
+
+      expect(calls).toEqual([]);
+      expect((await savedContents()).places).toHaveLength(1);
+      saysNothing(outcome.naming);
+    });
+
+    it("says nothing of looking up names automatically being Off, asking nothing", async () => {
+      const { trip, store, savedContents } = await cafeNamed();
+      const { poi, calls } = answeringByPoint(answers);
+      const { files, readPhoto } = photoFiles(stationReading);
+
+      const outcome = await runImport(files, { contents: trip, store, readPhoto, ...online(poi), lookUpAutomatically: () => false });
+
+      expect(calls).toEqual([]);
+      expect((await savedContents()).places).toHaveLength(1);
+      saysNothing(outcome.naming);
+    });
+
+    it("still shows an ask that fails as the error it is", async () => {
+      const { trip, store, savedContents } = await cafeNamed();
+      const down = Object.assign(new Error("Overpass answered 500"), { name: "Error" });
+      const { poi } = answeringByPoint([{ at: station, found: down }]);
+      const { files, readPhoto } = photoFiles(stationReading);
+
+      const outcome = await runImport(files, { contents: trip, store, readPhoto, ...online(poi) });
+
+      expect((await savedContents()).places).toHaveLength(1);
+      expect(outcome.naming).toMatchObject({ toName: 0, toCheck: 0, error: down });
+      expect(namingFailures(outcome.naming).map((f) => f.error)).toEqual([down]);
+    });
+  });
 });
