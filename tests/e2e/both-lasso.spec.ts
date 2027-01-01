@@ -233,6 +233,24 @@ test("the line is drawn in the color of the day being viewed, and so is the loop
   await expectLightFill(keptLoop(page), day2Color);
 });
 
+// "Scrolling the cards still changes the current log, but the map stays still, so a loop is drawn
+// over the view the user set" (the user's decision, January 2027). Only a phone's row makes a log
+// current by scrolling; a desktop's list does not.
+test("while choosing, scrolling the cards makes another log current and leaves the map still", async ({ page }) => {
+  test.skip(!onPhone(), "scrolling a desktop's list changes no current log");
+  await openLassoTrip(page);
+  await startChoosing(page);
+  const snacksBefore = await settledCentre(placePin(page, places.snacks));
+
+  for (const id of ["h2", "north"]) {
+    await logById(page, id).evaluate((el) => { el.scrollIntoView({ inline: "center", block: "nearest" }); });
+    await page.waitForTimeout(1500);
+  }
+
+  await expect(currentPin(page)).toHaveAttribute("aria-label", places.north);
+  expectNear(await settledCentre(placePin(page, places.snacks)), snacksBefore, "the map stayed where it was");
+});
+
 // ---- What a loop catches
 
 // "What the loop catches", "The logs between", "After a loop catches logs"; "Following the map".

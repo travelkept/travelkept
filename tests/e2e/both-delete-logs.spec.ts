@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { logById, mainPhoto, thumbnails, viewer } from "./card-helpers";
 import { cancelDelete, confirmDelete, contextMenus, deleteButton, deleteDialog, deletedNote, gestureHere, gesturesHere, longPress, mouseHold, openDelete, photosLine, press, redParts, startChoosingAt, watchContextMenus, type Gesture } from "./delete-helpers";
 import { openEdit } from "./edit-helpers";
-import { mapArea, pin, zoomOutToSee } from "./map-helpers";
+import { mapArea, pin } from "./map-helpers";
 import { allCheckboxes, barCancel, cards, checkbox, choose, expectNotChoosing, installSaveControl, mergeButton, mergeTrip, onPhone, openMergeTrip, photoFiles, reason, selectLogsItem, shot, startHeldExport, startMerging, tick, tripMenu, type MergeTrip } from "./merge-helpers";
 import { tripHeading, listHeading, yuPin, filesOf, expectUnchanged, savedWithout, openFromList } from "./delete-logs-shared";
 
@@ -343,7 +343,6 @@ test("the current log stays current when it was not deleted", async ({ page }) =
   await openMergeTrip(page);
   await choose(page, "y14", "y15");
   // A marker makes its log current while choosing, ticking nothing.
-  await zoomOutToSee(page, "Teahouse");
   await pin(page, "Teahouse").click();
   await expect(pin(page, "Teahouse")).toHaveAttribute("aria-current", "location");
   const dialog = await openDelete(page, "Delete 2 logs and 2 photos?");
@@ -357,7 +356,6 @@ test("the current log stays current when it was not deleted", async ({ page }) =
 test("when the current log is deleted, the first log after it that is left becomes current", async ({ page }) => {
   await openMergeTrip(page);
   await choose(page, "tea", "y14");
-  await zoomOutToSee(page, "Teahouse");
   await pin(page, "Teahouse").click();
   await expect(pin(page, "Teahouse")).toHaveAttribute("aria-current", "location");
   const dialog = await openDelete(page, "Delete 2 logs and 2 photos?");
@@ -370,7 +368,6 @@ test("when the current log is deleted, the first log after it that is left becom
 test("when the current log and every log after it are deleted, the last log left becomes current", async ({ page }) => {
   await openMergeTrip(page);
   await choose(page, "tea", "y14", "y15", "y2", "lost", "lost2");
-  await zoomOutToSee(page, "Teahouse");
   await pin(page, "Teahouse").click();
   await expect(pin(page, "Teahouse")).toHaveAttribute("aria-current", "location");
   const dialog = await openDelete(page, "Delete 6 logs and 7 photos?");

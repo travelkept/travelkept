@@ -571,7 +571,9 @@ The map and the timeline are two views of the same ordered logs:
   place well in view where it was). A place far off screen is reached with a flight that eases
   out and back in to the same zoom. A log the app makes current itself (an import's or a group's
   frame, a loop drawn around places, merging, grouping, editing or deleting logs) moves the map
-  only when its place is out of view, so the frame the app has just set stays.
+  only when its place is out of view, so the frame the app has just set stays. While logs are
+  chosen, the map stays still as the cards are scrolled, so a loop is drawn over the view the user
+  set (the user's decision, January 2027; [timeline.md](timeline.md), "Choosing logs").
 - The move is an animation the eye can follow, longer for a longer way, up to a couple of
   seconds, and it stays even when the device asks to reduce motion, since it only pans. On
   arriving, the place's marker pulses once, except when the device asks to reduce motion.

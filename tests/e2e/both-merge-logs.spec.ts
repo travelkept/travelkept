@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { logById } from "./card-helpers";
 import { backToTrip, noPlace, openEdit, saveButton, todoButton, openTodo } from "./edit-helpers";
 import { expectAddingWaits } from "./import-helpers";
-import { pin, zoomOutToSee } from "./map-helpers";
+import { pin } from "./map-helpers";
 import { bar, barCancel, cards, checkbox, choose, chooseOneWithPlace, chooseTwoOrMore, expectMenuItemOffered, expectMenuItemWaits, expectNotChoosing, installSaveControl, menuItem, mergeButton, selectLogsItem, mergeTrip, mergeWith, oneMergeable, onPhone, openConfirm, openMergeTrip, photoFiles, placeChoices, placeGroup, timeChoice, timeChoices, placelessOnly, reason, saved, shot, startHeldExport, startMerging, tick } from "./merge-helpers";
 import { mergeable, tripHeading, expectUnchanged, openFromList } from "./merge-logs-shared";
 
@@ -336,7 +336,6 @@ test("while choosing, the trip menu's items that change the trip wait", async ({
 test("a marker tapped while choosing makes its log current and ticks nothing", async ({ page }) => {
   await openMergeTrip(page);
   await choose(page, "y10");
-  await zoomOutToSee(page, "Teahouse");
   await pin(page, "Teahouse").click();
 
   await expect(pin(page, "Teahouse")).toHaveAttribute("aria-current", "location");

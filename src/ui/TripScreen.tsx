@@ -729,7 +729,9 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
     const id = stops ? (stops.some((s) => s.id === currentId) ? currentId : stops[0]?.id) : (middle.dataset.logId as LogId);
     if (id !== undefined && id !== currentId) {
       setCurrentId(id);
-      setFollow("centre");
+      // While logs are chosen the map stays still, so a loop is drawn over the view the user set
+      // (spec/features/map.md, "Map and timeline together").
+      setFollow(merging ? "none" : "centre");
     }
   };
 
