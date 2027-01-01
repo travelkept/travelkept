@@ -1,7 +1,7 @@
 import fc from "fast-check";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { type LookupKind, type LookupMemory, type PoiCandidate, type TripId } from "../domain";
-import { fakeCityLookup, fakePointsOfInterest, firstThenFallback, keptCity, keptPointsOfInterest, photonPointsOfInterest } from "./index";
+import { fakeCityLookup, fakePointsOfInterest, fakePreloader, firstThenFallback, keptCity, keptPointsOfInterest, overpass, overpassPreloader, photonPointsOfInterest, PRELOAD_BUDGET_MS, type Preloader } from "./index";
 
 // Keeping place lookups on the device, the wrappers (the plan's "PR B FINAL design (PM 09:08)",
 // approved by the user; spec/features/map.md, "Map provider", "What is sent", "A busy service",
@@ -487,6 +487,380 @@ describe("keptPointsOfInterest: forgetting, expiry and failures", () => {
   });
 });
 
+// ---- Preload at import (the plan's "PR B addition: preload at import", revisions 1 and 2, the
+// user's decision via the PM, January 2027; spec/features/map.md, "Lookups kept on the device",
+// "What is sent", "Asking for many places at once", "A busy service", "A service that does not
+// answer", "Points of interest need no key"; spec/features/photo-import.md, "Placing photos"):
+//
+// - Before an import names its stops, Overpass is asked once, or a few times, for every stop memory
+//   does not already answer, in chunks of at most 25 (`preloadChunk`), one after another. Each
+//   circle it answers is kept as a complete 100 m circle, so the stops are then named on the device
+//   without asking Photon.
+// - The whole preload has one budget, PRELOAD_BUDGET_MS (8 s). Each chunk asks Overpass to finish
+//   within the budget left, in whole seconds rounded down, less 1 s, and at most 7. With under 2 s
+//   left nothing more is sent. The client gives up on a chunk when the budget runs out.
+// - The first chunk that fails, is busy, does not answer or runs out of the budget stops the
+//   preload: its stops, and every later chunk's, are asked one by one as before, and later chunks
+//   are never sent. Nothing that failed is kept. `goOn` (the setting "Look up names automatically")
+//   is read before each chunk.
+// - `preload` never rejects, except with an AbortError once its signal aborts.
+//
+// Signatures (the plan, revision 2):
+//
+//   // src/providers/points-of-interest.ts
+//   interface Preloader { circles(points: Point[], options: PoiOptions, serverSeconds: number, signal: AbortSignal): Promise<PoiCircle[]> }
+//   function overpassPreloader(send?: typeof fetch): Preloader
+//   function fakePreloader(): Preloader & { calls: readonly { points; options; serverSeconds }[]; answer(found | (point) => Found[], after?): void; fail(error | undefined): void }
+//     // answers like fakePointsOfInterest with completeUpTo Infinity; fails by default with an Error "preload off"
+//   // src/providers/kept-lookups.ts
+//   const PRELOAD_BUDGET_MS = 8000
+//   keptPointsOfInterest(inner, memory, trip, env: { now; answered?; preloader?: Preloader; preloadChunk?: number /* 25 */ })
+//   KeptPointsOfInterest.preload(points, options, signal, goOn: () => boolean): Promise<void>
+//
+// The budget is measured with `env.now` and given up on with the global timers, which the timeout
+// tests fake.
+
+const waiting = { names: "local", waiting: true } as const;
+/** `n` stops, each 500 m east of the last from the museum: no stop's circle holds another. */
+const spreadOut = (n: number) => Array.from({ length: n }, (_, i) => offset(gugong, 0, 500 * i));
+const samePoint = (a: Point, b: Point) => Math.abs(a.lat - b.lat) < 1e-9 && Math.abs(a.lng - b.lng) < 1e-9;
+const among = (points: readonly Point[]) => (p: Point) => points.some((q) => samePoint(p, q));
+/** A preloader answering from `things`, a complete 100 m circle around each point, as Overpass does. */
+function preloading(things: readonly Thing[]) {
+  const pre = fakePreloader();
+  pre.answer(around(things));
+  return pre;
+}
+/** Counts where each stop's answer came from. */
+function counted() {
+  const from = { exact: 0, circle: 0, fresh: 0 };
+  return { from, answered: (source: keyof typeof from) => { from[source] += 1; } };
+}
+const puts = (m: ReturnType<typeof mapMemory>) => m.calls.filter((c) => c.op === "put").length;
+/** A preloader that answers nothing until its signal aborts, recording each signal and server timeout it was given. */
+function silentPreloader(answerFirst?: { afterMs: number; things: readonly Thing[] }) {
+  const asked: { signal: AbortSignal; serverSeconds: number; points: Point[] }[] = [];
+  const preloader: Preloader = {
+    circles(points, _options, serverSeconds, signal) {
+      asked.push({ signal, serverSeconds, points: [...points] });
+      return new Promise((resolve, reject) => {
+        const aborted = () => { reject(signal.reason instanceof Error ? signal.reason : new DOMException("aborted (test)", "AbortError")); };
+        if (signal.aborted) aborted();
+        else signal.addEventListener("abort", aborted, { once: true });
+        if (answerFirst && asked.length === 1) {
+          setTimeout(() => {
+            const found = points.map((centre) => {
+              const there = around(answerFirst.things)(centre);
+              return { centre, radiusMeters: 100, complete: true, found: there, answer: there.map(({ at: _at, ...c }) => c).filter((c) => c.distanceMeters <= 75) };
+            });
+            resolve(found);
+          }, answerFirst.afterMs);
+        }
+      });
+    },
+  };
+  return { preloader, asked };
+}
+
+describe("keptPointsOfInterest: preload at import", () => {
+  it("names every stop the preload answered without asking the service, each as a live answer there would", async () => {
+    const e = env();
+    const inner = service(palace);
+    const pre = preloading(palace);
+    const count = counted();
+    const poi = keptPointsOfInterest(inner, mapMemory(e.now).memory, tripA, { ...e, answered: count.answered, preloader: pre });
+    const stops = [gugong, offset(gugong, 0, 400), offset(gugong, 60, 0)];
+
+    await poi.preload(stops, waiting, signal(), () => true);
+    expect(pre.calls).toHaveLength(1);
+    expect(pre.calls[0]?.points).toEqual(stops);
+    expect(pre.calls[0]?.options).toMatchObject({ names: "local" });
+
+    const answers = await poi.nearEach(stops, waiting, signal());
+    stops.forEach((p, i) => { expectAnswer(answers[i] ?? [], liveAt(palace, p)); });
+    expect(inner.calls).toHaveLength(0);
+    expect(count.from.fresh).toBe(0);
+    expect(count.from.exact + count.from.circle).toBe(stops.length);
+  });
+
+  // "Kept as a complete 100 m circle": a later point within 25 m is measured on the device.
+  it("answers a point 20 m from a preloaded stop from its circle, with distances worked out on the device", async () => {
+    const e = env();
+    const inner = service(palace);
+    const count = counted();
+    const poi = keptPointsOfInterest(inner, mapMemory(e.now).memory, tripA, { ...e, answered: count.answered, preloader: preloading(palace) });
+    await poi.preload([gugong], waiting, signal(), () => true);
+    const twenty = offset(gugong, -20, 0);
+
+    const [answer] = await poi.nearEach([twenty], waiting, signal());
+    expectAnswer(answer ?? [], liveAt(palace, twenty));
+    expect(count.from).toEqual({ exact: 0, circle: 1, fresh: 0 });
+    expect(inner.calls).toHaveLength(0);
+  });
+
+  // Overpass gives everything in its circle, so a preloaded circle is complete whatever it holds,
+  // unlike Photon's, complete only up to 15.
+  it("keeps a preloaded circle of 16 things as complete, and answers a point 10 m off from it", async () => {
+    const e = env();
+    const sixteen = Array.from({ length: 16 }, (_, i) => thing(`osm:N${String(6300 + i)}`, `Stall ${String(i)}`, "shop=gift", offset(gugong, 5 * i - 40, 10)));
+    const inner = service(sixteen);
+    const poi = keptPointsOfInterest(inner, mapMemory(e.now).memory, tripA, { ...e, preloader: preloading(sixteen) });
+    await poi.preload([gugong], waiting, signal(), () => true);
+    const ten = offset(gugong, 10, 0);
+
+    expectAnswer(await poi.near(ten, local, signal()), liveAt(sixteen, ten));
+    expect(inner.calls).toHaveLength(0);
+  });
+
+  it("sends no stop memory already answers, exactly or from a kept circle", async () => {
+    const e = env();
+    const inner = service(palace);
+    const pre = preloading(palace);
+    const poi = keptPointsOfInterest(inner, mapMemory(e.now).memory, tripA, { ...e, preloader: pre });
+    await poi.near(gugong, local, signal());
+    const far = offset(gugong, 0, 400);
+
+    await poi.preload([gugong, offset(gugong, 10, 5), far], waiting, signal(), () => true);
+    expect(pre.calls.map((c) => c.points)).toEqual([[far]]);
+
+    await poi.preload([gugong, far], waiting, signal(), () => true);
+    expect(pre.calls, "everything kept: nothing sent").toHaveLength(1);
+  });
+
+  // map.md, "A busy service": busy and any failure are never kept; the import goes on as before.
+  it.each<[string, () => Error]>([
+    ["busy", () => named("BusyError", "Overpass is busy")],
+    ["failing otherwise", () => named("Error", "Overpass answered 500")],
+    ["offline", () => new TypeError("Failed to fetch")],
+  ])("keeps nothing from a preload %s, does not reject, and the stops are then asked of the service", async (_, error) => {
+    const e = env();
+    const inner = service(palace);
+    const pre = preloading(palace);
+    pre.fail(error());
+    const m = mapMemory(e.now);
+    const poi = keptPointsOfInterest(inner, m.memory, tripA, { ...e, preloader: pre });
+    const stops = spreadOut(3);
+
+    await expect(poi.preload(stops, waiting, signal(), () => true)).resolves.toBeUndefined();
+    expect(puts(m)).toBe(0);
+    expect(pre.calls).toHaveLength(1);
+
+    const answers = await poi.nearEach(stops, waiting, signal());
+    expect(inner.calls.flatMap((c) => c.points)).toEqual(stops);
+    stops.forEach((p, i) => { expectAnswer(answers[i] ?? [], liveAt(palace, p)); });
+  });
+
+  it("does nothing, and does not reject, when it has no preloader", async () => {
+    const e = env();
+    const inner = service(palace);
+    const m = mapMemory(e.now);
+    const poi = keptPointsOfInterest(inner, m.memory, tripA, e);
+    await expect(poi.preload(spreadOut(3), waiting, signal(), () => true)).resolves.toBeUndefined();
+    expect(puts(m)).toBe(0);
+    await poi.nearEach(spreadOut(3), waiting, signal());
+    expect(inner.calls.flatMap((c) => c.points)).toEqual(spreadOut(3));
+  });
+
+  // "at most 25 to a query", one after another.
+  it("sends 60 stops as chunks of 25, 25 and 10, each once the one before has answered", async () => {
+    const e = env();
+    const inner = service(palace);
+    const pre = fakePreloader();
+    // How many chunks had been sent each time one was answered.
+    const sentWhenAnswered = new Set<number>();
+    pre.answer((p) => {
+      sentWhenAnswered.add(pre.calls.length);
+      return around(palace)(p);
+    });
+    const poi = keptPointsOfInterest(inner, mapMemory(e.now).memory, tripA, { ...e, preloader: pre });
+    const stops = spreadOut(60);
+
+    await poi.preload(stops, waiting, signal(), () => true);
+    expect(pre.calls.map((c) => c.points.length)).toEqual([25, 25, 10]);
+    expect(pre.calls.flatMap((c) => c.points)).toEqual(stops);
+    expect([...sentWhenAnswered], "each chunk answered before the next was sent").toEqual([1, 2, 3]);
+
+    await nameAll(poi, stops);
+    expect(inner.calls).toHaveLength(0);
+  });
+
+  it("sends chunks of the size it is given", async () => {
+    const e = env();
+    const pre = preloading(palace);
+    const poi = keptPointsOfInterest(service(palace), mapMemory(e.now).memory, tripA, { ...e, preloader: pre, preloadChunk: 2 });
+    await poi.preload(spreadOut(5), waiting, signal(), () => true);
+    expect(pre.calls.map((c) => c.points.length)).toEqual([2, 2, 1]);
+  });
+
+  // Revision 2, item 1: the first failed chunk stops the preload.
+  it("stops at the first chunk that fails: of 60 stops with the 2nd chunk busy, the 3rd is never sent, and the 35 stops of chunks 2 and 3 are asked of the service", async () => {
+    const e = env();
+    const inner = service(palace);
+    const stops = spreadOut(60);
+    const inSecond = among(stops.slice(25, 50));
+    const pre = fakePreloader();
+    pre.answer((p) => {
+      if (inSecond(p)) throw named("BusyError", "Overpass is busy");
+      return around(palace)(p);
+    });
+    const m = mapMemory(e.now);
+    const poi = keptPointsOfInterest(inner, m.memory, tripA, { ...e, preloader: pre });
+
+    await poi.preload(stops, waiting, signal(), () => true);
+    expect(pre.calls.map((c) => c.points.length)).toEqual([25, 25]);
+
+    const answers = await nameAll(poi, stops);
+    expect(inner.calls.flatMap((c) => c.points)).toEqual(stops.slice(25));
+    stops.forEach((p, i) => { expectAnswer(answers[i] ?? [], liveAt(palace, p)); });
+  });
+
+  // Revision 2, item 2: each chunk's server timeout is the budget left, rounded down, less 1 s, at most 7.
+  it("asks the first chunk to finish within 7 s", async () => {
+    const e = env();
+    const pre = preloading(palace);
+    const poi = keptPointsOfInterest(service(palace), mapMemory(e.now).memory, tripA, { ...e, preloader: pre });
+    await poi.preload(spreadOut(3), waiting, signal(), () => true);
+    expect(pre.calls.map((c) => c.serverSeconds)).toEqual([7]);
+  });
+
+  it.each([
+    [3000, [7, 4]],
+    [4500, [7, 2]],
+    [6000, [7, 1]],
+  ])("asks a chunk sent %i ms into the budget to finish within the seconds left less one: %j", async (elapsed, seconds) => {
+    const e = env();
+    const pre = fakePreloader();
+    pre.answer((p) => {
+      if (pre.calls.length === 1) e.set(t0 + elapsed);
+      return around(palace)(p);
+    });
+    const poi = keptPointsOfInterest(service(palace), mapMemory(e.now).memory, tripA, { ...e, preloader: pre, preloadChunk: 2 });
+    await poi.preload(spreadOut(4), waiting, signal(), () => true);
+    expect(pre.calls.map((c) => c.serverSeconds)).toEqual(seconds);
+  });
+
+  it("sends nothing more with under 2 s of the budget left, and those stops are asked of the service", async () => {
+    const e = env();
+    const inner = service(palace);
+    const pre = fakePreloader();
+    pre.answer((p) => {
+      e.set(t0 + 6500);
+      return around(palace)(p);
+    });
+    const stops = spreadOut(6);
+    const poi = keptPointsOfInterest(inner, mapMemory(e.now).memory, tripA, { ...e, preloader: pre, preloadChunk: 2 });
+
+    await poi.preload(stops, waiting, signal(), () => true);
+    expect(pre.calls).toHaveLength(1);
+    await nameAll(poi, stops);
+    expect(inner.calls.flatMap((c) => c.points)).toEqual(stops.slice(2));
+  });
+
+  // Revision 1, item 1: "a preload that never answers is given up on within 8 s in total".
+  it("gives up on a preload that never answers once the budget runs out, keeps nothing, and the stops are asked of the service", async () => {
+    const stops = spreadOut(3);
+    const silent = silentPreloader();
+    const inner = service(palace);
+    const m = mapMemory(() => Date.now());
+    vi.useFakeTimers({ now: t0 });
+    try {
+      const poi = keptPointsOfInterest(inner, m.memory, tripA, { now: () => Date.now(), preloader: silent.preloader });
+      let done = false;
+      const preloaded = poi.preload(stops, waiting, signal(), () => true).then(() => { done = true; });
+      await vi.advanceTimersByTimeAsync(PRELOAD_BUDGET_MS - 1000);
+      expect(done, "still waiting inside the budget").toBe(false);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(done, "given up on once the budget ran out").toBe(true);
+      await preloaded;
+      expect(silent.asked[0]?.signal.aborted).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(puts(m)).toBe(0);
+    await keptPointsOfInterest(inner, m.memory, tripA, env()).nearEach(stops, waiting, signal());
+    expect(inner.calls.flatMap((c) => c.points)).toEqual(stops);
+  });
+
+  it("gives the whole preload one budget: a first chunk answering after 5 s leaves the second the rest, not a budget of its own", async () => {
+    const stops = spreadOut(4);
+    const silent = silentPreloader({ afterMs: 5000, things: palace });
+    const inner = service(palace);
+    const m = mapMemory(() => Date.now());
+    vi.useFakeTimers({ now: t0 });
+    try {
+      const poi = keptPointsOfInterest(inner, m.memory, tripA, { now: () => Date.now(), preloader: silent.preloader, preloadChunk: 2 });
+      let done = false;
+      const preloaded = poi.preload(stops, waiting, signal(), () => true).then(() => { done = true; });
+      await vi.advanceTimersByTimeAsync(PRELOAD_BUDGET_MS);
+      expect(done).toBe(true);
+      await preloaded;
+      expect(silent.asked.map((a) => a.serverSeconds)).toEqual([7, 2]);
+      expect(silent.asked[1]?.signal.aborted).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+    await keptPointsOfInterest(inner, m.memory, tripA, env()).nearEach(stops, waiting, signal());
+    expect(inner.calls.flatMap((c) => c.points), "the first chunk's stops kept, the second's asked").toEqual(stops.slice(2));
+  });
+
+  // Revision 1, item 4: "Look up names automatically" turned Off stops the preload before its next chunk.
+  it("sends no further chunk once told not to go on", async () => {
+    const e = env();
+    const pre = fakePreloader();
+    let on = true;
+    pre.answer((p) => {
+      on = false;
+      return around(palace)(p);
+    });
+    const poi = keptPointsOfInterest(service(palace), mapMemory(e.now).memory, tripA, { ...e, preloader: pre });
+    await poi.preload(spreadOut(60), waiting, signal(), () => on);
+    expect(pre.calls).toHaveLength(1);
+  });
+
+  it("sends nothing when told not to go on from the start", async () => {
+    const e = env();
+    const pre = preloading(palace);
+    const poi = keptPointsOfInterest(service(palace), mapMemory(e.now).memory, tripA, { ...e, preloader: pre });
+    await poi.preload(spreadOut(3), waiting, signal(), () => false);
+    expect(pre.calls).toHaveLength(0);
+  });
+
+  it("rejects with the abort once its signal aborts, keeping nothing", async () => {
+    const e = env();
+    const pre = fakePreloader();
+    pre.answer(around(palace), 50);
+    const m = mapMemory(e.now);
+    const poi = keptPointsOfInterest(service(palace), m.memory, tripA, { ...e, preloader: pre });
+    const controller = new AbortController();
+    const preloaded = poi.preload(spreadOut(3), waiting, controller.signal, () => true);
+    await Promise.resolve();
+    controller.abort();
+    await expect(preloaded).rejects.toMatchObject({ name: "AbortError" });
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    expect(puts(m)).toBe(0);
+  });
+
+  // A preload only saves asks: whether it answers, fails at any stop or is not there, every stop is
+  // answered as a live answer at it would be.
+  it("never changes what a stop is answered with, whichever chunk fails and whatever the chunk size", async () => {
+    const spot = fc.record({ north: fc.double({ min: -300, max: 300, noNaN: true }), east: fc.double({ min: -300, max: 300, noNaN: true }) });
+    await fc.assert(fc.asyncProperty(fc.array(spot, { minLength: 1, maxLength: 12 }), fc.integer({ min: 1, max: 5 }), fc.option(fc.nat()), async (spots, chunk, poison) => {
+      const stops = spots.map((s) => offset(gugong, s.north, s.east));
+      const failing = poison === null ? undefined : stops[poison % stops.length];
+      const pre = fakePreloader();
+      pre.answer((p) => {
+        if (failing && samePoint(p, failing)) throw named("BusyError", "Overpass is busy");
+        return around(palace)(p);
+      });
+      const e = env();
+      const poi = keptPointsOfInterest(service(palace), mapMemory(e.now).memory, tripA, { ...e, preloader: pre, preloadChunk: chunk });
+      await poi.preload(stops, waiting, signal(), () => true);
+      const answers = await nameAll(poi, stops);
+      stops.forEach((p, i) => { expectAnswer(answers[i] ?? [], liveAt(palace, p)); });
+    }), { numRuns: 60 });
+  });
+});
+
 // ---- The comparison for the pull request (the plan: "before/after table from running the real
 // naming code against a fake Photon with realistic POI density"). The real Photon provider, over a
 // fake Photon that answers from a dataset as Photon does (nearest first, at most `limit`, within
@@ -543,6 +917,65 @@ async function nameAll(poi: { nearEach: (points: Point[], options: { names: "loc
   return answers;
 }
 
+/**
+ * A fake Overpass interpreter over `features`: answers a query of several places, each after its
+ * marker (`make sep i=<k>; out;`) with the things within its `around` radius as nodes, as Overpass
+ * does; or, given a status, answers every query with it. Records every query.
+ */
+function fakeOverpass(features: readonly Feature[], status = 200) {
+  const asked: string[] = [];
+  const fetch: typeof globalThis.fetch = (_input, init) => {
+    const body = init?.body;
+    const data = new URLSearchParams(typeof body === "string" ? body : body instanceof URLSearchParams ? body.toString() : "").get("data") ?? "";
+    asked.push(data);
+    if (status !== 200) return Promise.resolve(new Response("This Overpass API server is currently at capacity (test)", { status }));
+    const elements: unknown[] = [];
+    for (const m of data.matchAll(/make\s+sep\s+i\s*=\s*(\d+)\s*;\s*out\s*;[\s\S]*?around:\s*(\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)/g)) {
+      const [, k = "0", radius = "0", lat = "0", lng = "0"] = m;
+      const point = { lat: Number(lat), lng: Number(lng) };
+      elements.push({ type: "sep", id: Number(k) + 1, tags: { i: k } });
+      for (const f of features) {
+        if (metres(point, f) <= Number(radius)) elements.push({ type: "node", id: f.id, lat: f.lat, lon: f.lng, tags: { name: f.name, [f.key]: f.value } });
+      }
+    }
+    return Promise.resolve(new Response(JSON.stringify({ version: 0.6, elements }), { status: 200, headers: { "content-type": "application/json" } }));
+  };
+  return { fetch, asked };
+}
+
+/** What an import with the preload asks, over a first trip and then a second over the same stops. */
+async function withPreload(label: string, features: readonly Feature[], stops: Point[], overpassUp: boolean, plain: PoiCandidate[][]) {
+  const photon = fakePhoton(features);
+  const overpassService = fakeOverpass(features, overpassUp ? 200 : 503);
+  const e = env();
+  const m = mapMemory(e.now);
+  const trip = async (id: TripId) => {
+    const before = { photon: photon.asked.length, overpass: overpassService.asked.length };
+    const from = { circle: 0, exact: 0, fresh: 0 };
+    const poi = keptPointsOfInterest(photonPointsOfInterest(photon.fetch, undefined, noPace), m.memory, id, {
+      ...e,
+      answered: (source: keyof typeof from) => { from[source] += 1; },
+      preloader: overpassPreloader(overpassService.fetch),
+    });
+    // As an import does: the preload, then the asks of 5.
+    await poi.preload(stops, { names: "local", waiting: true }, signal(), () => true);
+    const answers = await nameAll(poi, stops);
+    return { answers, from, photon: photon.asked.length - before.photon, overpass: overpassService.asked.length - before.overpass };
+  };
+  const first = await trip(tripA);
+  const second = await trip(tripB);
+  if (overpassUp) {
+    // Named from Overpass's circles: what Overpass asked live at each stop gives, which may hold
+    // more than Photon's 20 nearest did.
+    const live = await nameAll(overpass(fakeOverpass(features).fetch), stops);
+    for (const answers of [first.answers, second.answers]) stops.forEach((_, i) => { expectAnswer(answers[i] ?? [], live[i] ?? []); });
+  } else {
+    expect(first.answers, `${label}: with Overpass down, the same names as with memory alone`).toEqual(plain);
+    expect(second.answers).toEqual(plain);
+  }
+  return { first, second };
+}
+
 /** Requests without memory and with it, and how each stop was answered, for a first trip and then a second over the same stops. */
 async function compare(label: string, features: readonly Feature[], stops: Point[]) {
   const without = fakePhoton(features);
@@ -582,12 +1015,32 @@ async function compare(label: string, features: readonly Feature[], stops: Point
     expect(counts.fromCircle + counts.exact + counts.fresh).toBe(stops.length);
     expect(counts.fresh).toBe(requests);
   }
+
+  // With the preload (the plan's "PR B addition: preload at import"): Photon requests, and the
+  // preload's Overpass requests counted apart.
+  const up = await withPreload(label, features, stops, true, plain);
+  const down = await withPreload(label, features, stops, false, plain);
+  for (const trip of [up.first, up.second, down.first, down.second]) {
+    expect(trip.from.circle + trip.from.exact + trip.from.fresh).toBe(stops.length);
+    expect(trip.from.fresh, "a Photon request is a stop answered fresh").toBe(trip.photon);
+  }
+  // Overpass up: every stop is sent, at most 25 to a query, and Photon is asked nothing.
+  expect(up.first.overpass).toBe(Math.ceil(stops.length / 25));
+  expect(up.first.photon).toBe(0);
+  // Overpass down: its one busy answer ends the preload, and Photon is asked as with memory alone.
+  expect(down.first.overpass).toBe(1);
+  expect(down.first.photon).toBe(row.with);
+  // A second trip: every stop is kept, so nothing is sent to either.
+  for (const trip of [up.second, down.second]) expect([trip.photon, trip.overpass]).toEqual([0, 0]);
+
   // Printed for the pull request's table.
-  const print = (name: string, requests: number, counts: { fromCircle: number; exact: number; fresh: number }) => {
-    console.log(`| ${name} | ${String(row.stops)} stops | without memory ${String(row.without)} | with memory ${String(requests)} | from a kept circle ${String(counts.fromCircle)} | exact point ${String(counts.exact)} | fresh ${String(counts.fresh)} |`);
+  const preloadColumns = (upTrip: typeof up.first, downTrip: typeof down.first) =>
+    `with preload (Overpass up) ${String(upTrip.photon)} (Overpass ${String(upTrip.overpass)}) | with preload (Overpass down) ${String(downTrip.photon)} (Overpass ${String(downTrip.overpass)})`;
+  const print = (name: string, requests: number, counts: { fromCircle: number; exact: number; fresh: number }, preload: string) => {
+    console.log(`| ${name} | ${String(row.stops)} stops | without memory ${String(row.without)} | with memory ${String(requests)} | from a kept circle ${String(counts.fromCircle)} | exact point ${String(counts.exact)} | fresh ${String(counts.fresh)} | ${preload} |`);
   };
-  print(label, row.with, row);
-  print(`${label}, imported again into a second trip`, row.secondTrip.with, row.secondTrip);
+  print(label, row.with, row, preloadColumns(up.first, down.first));
+  print(`${label}, imported again into a second trip`, row.secondTrip.with, row.secondTrip, preloadColumns(up.second, down.second));
   return row;
 }
 

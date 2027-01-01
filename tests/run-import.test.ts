@@ -1256,6 +1256,25 @@ describe("runImport keeping apart places a short walk apart", () => {
     expect(outcome.naming).toMatchObject({ named: 0, toName: 1, toNamePhotos: 2, toCheck: 1 });
   });
 
+  // The preload at import carries every point the import will ask about, the visits' points too.
+  it("preloads the station visit's point with the café's new place, before asking", async () => {
+    const { store } = await seededStore();
+    const { poi, calls } = answeringByPoint(answers);
+    const preloaded: { lat: number; lng: number }[][] = [];
+    const preload = (points: { lat: number; lng: number }[]) => {
+      expect(calls, "preloaded before the first ask").toEqual([]);
+      preloaded.push(points.map((p) => ({ lat: p.lat, lng: p.lng })));
+      return Promise.resolve();
+    };
+    const { files, readPhoto } = arashiyama();
+
+    await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: { ...poi, preload }, isOnline: () => true, names: "local" });
+
+    expect(preloaded).toHaveLength(1);
+    expect(sameSpots(preloaded[0] ?? [], [cafe, station])).toBe(true);
+    expect(calls).toEqual([{ points: [cafe, station], names: "local" }]);
+  });
+
   it("carries the visits' points in the asks of 5 with the new places, each point once", async () => {
     const { store } = await seededStore();
     const { poi, calls } = answeringByPoint(answers);
@@ -1538,5 +1557,139 @@ describe("runImport keeping apart places a short walk apart", () => {
       expect(outcome.naming).toMatchObject({ toName: 0, toCheck: 0, error: down });
       expect(namingFailures(outcome.naming).map((f) => f.error)).toEqual([down]);
     });
+  });
+});
+
+// The preload at import (the plan's "PR B addition: preload at import", revisions 1 and 2;
+// spec/features/photo-import.md, "Placing photos", "Turned off by the user"; spec/features/map.md,
+// "What is sent"): once "Naming places…" is said, and before the first ask, the import hands every
+// point it will ask about to the points of interest's `preload`, once, so that Overpass can answer
+// them together and the asks be answered on the device. The preload never fails the import: what
+// it did not answer is asked as before. It is not called while "Look up names automatically" is
+// Off, nor offline, and it is told to stop once the setting is turned Off.
+//
+// NamingDeps' pointsOfInterest may have, from the plan:
+//   preload?(points: { lat: number; lng: number }[], options: PoiOptions, signal: AbortSignal, goOn: () => boolean): Promise<void>
+//     // called with { names, waiting: true } and goOn = () => looksUp(deps)
+describe("runImport preloading the places it will ask about", () => {
+  const twoSpots = { "later.jpg": readingAt("b", 16, spotB), "earlier.jpg": readingAt("a", 10, spotA) };
+  type Point = { lat: number; lng: number };
+  /** A preload that answers nothing, recording what it was given and what happened before it. */
+  function recordingPreload(during: (goOn: () => boolean) => void = () => undefined) {
+    const given: { points: Point[]; options: { names: string; waiting?: true } }[] = [];
+    const preload = (points: Point[], options: { names: string; waiting?: true }, _signal: AbortSignal, goOn: () => boolean) => {
+      given.push({ points: points.map((p) => ({ lat: p.lat, lng: p.lng })), options });
+      during(goOn);
+      return Promise.resolve();
+    };
+    return { preload, given };
+  }
+
+  it("preloads every new place's point once, after saying 'Naming places…' and before the first ask", async () => {
+    const { store } = await seededStore();
+    const events: string[] = [];
+    const { poi } = answeringByPoint([], () => { events.push("ask"); });
+    const { preload, given } = recordingPreload(() => { events.push("preload"); });
+    const { files, readPhoto } = photoFiles(twoSpots);
+
+    await runImport(files, {
+      contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: { ...poi, preload }, isOnline: () => true, names: "local",
+      onPlacing: () => events.push("placing"),
+      onNaming: () => events.push("naming"),
+    });
+
+    expect(events).toEqual(["placing", "naming", "preload", "ask"]);
+    expect(given).toEqual([{ points: [spotA, spotB], options: { names: "local", waiting: true } }]);
+  });
+
+  it("preloads all of many new places in one call, in time order, and still asks 5 to an ask", async () => {
+    const spots = Array.from({ length: 12 }, (_, i) => ({ lat: 24 + i / 100, lng: 121 + i / 100 }));
+    const { store } = await seededStore();
+    const { poi, calls } = answeringByPoint([]);
+    const { preload, given } = recordingPreload();
+    const { files, readPhoto } = photoFiles(Object.fromEntries(spots.map((spot, i): [string, PhotoReading] => [`${String(11 - i).padStart(2, "0")}.jpg`, {
+      contentHash: i.toString(16).padStart(64, "d"),
+      capturedAt: { year: 2026, month: 10, day: 1, hour: i, minute: 0, second: 0 },
+      offset: { kind: "offset", minutes: 540 },
+      coords: { kind: "present", ...spot },
+      modifiedAt: 0,
+    }])));
+
+    await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: { ...poi, preload }, isOnline: () => true, names: "local" });
+
+    expect(given.map((g) => g.points)).toEqual([spots]);
+    expect(calls.map((c) => c.points.length)).toEqual([5, 5, 2]);
+  });
+
+  it.each<[string, { isOnline: () => boolean; lookUpAutomatically?: () => boolean }]>([
+    ["Off", { isOnline: () => true, lookUpAutomatically: () => false }],
+    ["offline", { isOnline: () => false }],
+    ["Off and offline", { isOnline: () => false, lookUpAutomatically: () => false }],
+  ])("preloads nothing while %s", async (_, state) => {
+    const { store } = await seededStore();
+    const { poi } = answeringByPoint([]);
+    const { preload, given } = recordingPreload();
+    const { files, readPhoto } = photoFiles(twoSpots);
+
+    await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: { ...poi, preload }, names: "local", ...state });
+
+    expect(given).toEqual([]);
+  });
+
+  it("preloads nothing when the same photos are imported again, as nothing is asked", async () => {
+    const { store } = await seededStore();
+    const { poi } = answeringByPoint([]);
+    const { files, readPhoto } = photoFiles(twoSpots);
+    const first = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => true, names: "local" });
+    const { preload, given } = recordingPreload();
+
+    await runImport(files, { contents: first.contents, store, readPhoto, writeCopy, now: 2_000, pointsOfInterest: { ...poi, preload }, isOnline: () => true, names: "local" });
+
+    expect(given).toEqual([]);
+  });
+
+  it("comes to the same outcome with a preload that answers nothing as without one", async () => {
+    const answers = [{ at: spotA, found: [ximen, market] }, { at: spotB, found: [fongDa] }];
+    const without = await seededStore();
+    const plain = answeringByPoint(answers);
+    const a = photoFiles(twoSpots);
+    const expected = await runImport(a.files, { contents, store: without.store, readPhoto: a.readPhoto, writeCopy, now: 1_000, pointsOfInterest: plain.poi, isOnline: () => true, names: "local" });
+
+    const withIt = await seededStore();
+    const preloaded = answeringByPoint(answers);
+    const { preload, given } = recordingPreload();
+    const b = photoFiles(twoSpots);
+    const outcome = await runImport(b.files, { contents, store: withIt.store, readPhoto: b.readPhoto, writeCopy, now: 1_000, pointsOfInterest: { ...preloaded.poi, preload }, isOnline: () => true, names: "local" });
+
+    expect(given).toHaveLength(1);
+    expect(outcome.naming).toEqual(expected.naming);
+    expect(preloaded.calls).toEqual(plain.calls);
+    const byPlace = (c: TripContents) => [spotA, spotB].map((spot) => {
+      const p = placeAt(c, spot);
+      return [p?.name, p?.candidates, p?.lookUp];
+    });
+    expect(byPlace(await withIt.savedContents())).toEqual(byPlace(await without.savedContents()));
+  });
+
+  // Revision 1, item 4: turned Off during the preload, the outcome says Off as today.
+  it("turned Off during the preload, tells the preload to stop, asks nothing, and says Off with the places owed a lookup", async () => {
+    const { store, savedContents } = await seededStore();
+    let on = true;
+    const { poi, calls } = answeringByPoint([{ at: spotA, found: [ximen] }]);
+    const goOnSaid: boolean[] = [];
+    const { preload } = recordingPreload((goOn) => {
+      goOnSaid.push(goOn());
+      on = false;
+      goOnSaid.push(goOn());
+    });
+    const { files, readPhoto } = photoFiles(twoSpots);
+
+    const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: { ...poi, preload }, isOnline: () => true, names: "local", lookUpAutomatically: () => on });
+
+    expect(goOnSaid, "goOn follows the setting").toEqual([true, false]);
+    expect(calls).toEqual([]);
+    expect(outcome.naming).toEqual({ named: 0, toCheck: 0, toName: 2, toNamePhotos: 2, off: true });
+    const saved = await savedContents();
+    expect(saved.places.map((p) => [p.candidates, p.lookUp])).toEqual([[undefined, true], [undefined, true]]);
   });
 });

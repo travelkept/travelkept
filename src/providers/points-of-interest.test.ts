@@ -2,8 +2,8 @@ import { readFileSync } from "node:fs";
 import fc from "fast-check";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { chooseName, type PoiCandidate } from "../domain";
-import { fakePointsOfInterest, firstThenFallback, MANY_TIMEOUT_MS, overpass, photonPointsOfInterest, type PointsOfInterest } from "./index";
-import { kindOf } from "./points-of-interest";
+import { fakePointsOfInterest, fakePreloader, firstThenFallback, MANY_TIMEOUT_MS, overpass, overpassPreloader, photonPointsOfInterest, type PointsOfInterest } from "./index";
+import { BusyError, kindOf } from "./points-of-interest";
 
 // spec/features/map.md, "Map provider" ("Points of interest need no key", "What is sent") and
 // spec/features/photo-import.md, "Placing photos": once an import is saved, the app asks, one new
@@ -1230,5 +1230,104 @@ describe("overpass: street furniture is never a candidate", () => {
     const found = await overpass(fetch).near(kuramaGate, { names: "local" }, signal());
     expect(chooseName(found)).toMatchObject({ kind: "choose", candidates: [{ name: "鞍馬寺", providerId: "osm:W8001" }] });
     expect(chooseName(found, "name-one-close")).toMatchObject({ kind: "named", candidate: { name: "鞍馬寺", providerId: "osm:W8001" } });
+  });
+});
+
+// ---- The preload at import (the plan's "PR B addition: preload at import", revisions 1 and 2;
+// spec/features/map.md, "Asking for many places at once", "A busy service", "Points of interest
+// need no key"): Overpass is asked about up to 25 places in one query, the same query, endpoint and
+// filters as the fallback's, but asked to finish within the seconds the import can still wait, and
+// never asked again: busy means the import goes on without it at once.
+//
+//   interface Preloader { circles(points, options, serverSeconds: number, signal): Promise<PoiCircle[]> }
+//   function overpassPreloader(send?: typeof fetch): Preloader
+//   function fakePreloader(): Preloader & { calls; answer(found | (point) => Found[], after?); fail(error | undefined) }
+
+describe("overpassPreloader", () => {
+  it.each([7, 4, 1])("asks Overpass to finish within the %i s it is given", async (seconds) => {
+    const { fetch, asked } = recordingFetch(json(threePointsAnswer));
+    await overpassPreloader(fetch).circles(threePoints, { names: "local", waiting: true }, seconds, signal());
+    expect(asked).toHaveLength(1);
+    expect(asked[0]?.query).toContain(`[timeout:${String(seconds)}]`);
+    expect(asked[0]?.query.match(/\[timeout:\d+\]/g)).toHaveLength(1);
+  });
+
+  it("sends the fallback's query to the fallback's endpoint, the server timeout aside", async () => {
+    const fallback = recordingFetch(json(threePointsAnswer));
+    await overpass(fallback.fetch).nearEach(threePoints, { names: "local" }, signal());
+    const preload = recordingFetch(json(threePointsAnswer));
+    await overpassPreloader(preload.fetch).circles(threePoints, { names: "local", waiting: true }, 7, signal());
+    const sent = (a: Asked | undefined) => ({ url: a?.url.href, method: a?.method, fields: a?.fields, query: a?.query.replace(/\[timeout:\d+\]/, "[timeout:N]") });
+    expect(sent(preload.asked[0])).toEqual(sent(fallback.asked[0]));
+  });
+
+  it("answers each place with a complete 100 m circle, what the fallback finds there", async () => {
+    const { fetch } = recordingFetch(json(threePointsAnswer));
+    const circles = await overpassPreloader(fetch).circles(threePoints, { names: "local", waiting: true }, 7, signal());
+    const live = await overpass(recordingFetch(json(threePointsAnswer)).fetch).nearEach(threePoints, { names: "local" }, signal());
+    expect(circles.map((c) => c.centre)).toEqual(threePoints);
+    for (const c of circles) expect([c.radiusMeters, c.complete]).toEqual([100, true]);
+    expect(circles.map((c) => c.answer)).toEqual(live);
+  });
+
+  // Revision 1, item 7: "A busy preload makes exactly one Overpass request, with no retry."
+  it.each([429, 502, 503, 504])("makes exactly one request when Overpass answers %i, and rejects as busy", async (status) => {
+    const { fetch, asked } = recordingFetch(inTurn(busy(status), json(threePointsAnswer)));
+    const circles = overpassPreloader(fetch).circles(threePoints, { names: "local", waiting: true }, 7, signal());
+    await expect(circles).rejects.toBeInstanceOf(BusyError);
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(asked).toHaveLength(1);
+  });
+
+  it("makes one request whatever Retry-After asks, and rejects as busy", async () => {
+    const { fetch, asked } = recordingFetch(inTurn(busy(429, { "Retry-After": "0" }), json(threePointsAnswer)));
+    await expect(overpassPreloader(fetch).circles(threePoints, { names: "local", waiting: true }, 7, signal())).rejects.toMatchObject({ name: "BusyError" });
+    expect(asked).toHaveLength(1);
+  });
+
+  it("rejects with an error, not as busy, on another failure, after one request", async () => {
+    const { fetch, asked } = recordingFetch(() => new Response("Internal Server Error", { status: 500 }));
+    const circles = overpassPreloader(fetch).circles(threePoints, { names: "local", waiting: true }, 7, signal());
+    await expect(circles).rejects.toBeInstanceOf(Error);
+    await expect(circles).rejects.not.toBeInstanceOf(BusyError);
+    expect(asked).toHaveLength(1);
+  });
+
+  it("gives up when its signal aborts, rejecting with the abort", async () => {
+    const controller = new AbortController();
+    const circles = overpassPreloader(recordingFetch(json(threePointsAnswer)).fetch).circles(threePoints, { names: "local", waiting: true }, 7, controller.signal);
+    controller.abort();
+    await expect(circles).rejects.toMatchObject({ name: "AbortError" });
+  });
+});
+
+describe("fakePreloader", () => {
+  it("fails by default, so a preload nobody set up changes nothing", async () => {
+    const pre = fakePreloader();
+    await expect(pre.circles([arashiyamaPoint], { names: "local", waiting: true }, 7, signal())).rejects.toThrow("preload off");
+    expect(pre.calls).toHaveLength(1);
+  });
+
+  it("answers as told, a complete circle however much it holds, and records each ask with its server timeout", async () => {
+    const pre = fakePreloader();
+    const many = Array.from({ length: 20 }, (_, i) => ({ ...cafe, name: `Café ${String(i)}`, providerId: `osm:N${String(9100 + i)}` }));
+    pre.answer(many);
+    const [circle] = await pre.circles([arashiyamaPoint], { names: "local", waiting: true }, 4, signal());
+    expect(circle).toMatchObject({ centre: arashiyamaPoint, radiusMeters: 100, complete: true });
+    expect(circle?.answer).toHaveLength(20);
+    expect(pre.calls).toEqual([{ points: [arashiyamaPoint], options: { names: "local", waiting: true }, serverSeconds: 4 }]);
+  });
+
+  it("rejects the whole ask when told to fail, or when the answer throws for one of its points", async () => {
+    const pre = fakePreloader();
+    pre.answer((p) => {
+      if (samePoint(p, templePoint)) throw Object.assign(new Error("Overpass is busy"), { name: "BusyError" });
+      return [station];
+    });
+    await expect(pre.circles([arashiyamaPoint, templePoint], { names: "local", waiting: true }, 7, signal())).rejects.toMatchObject({ name: "BusyError" });
+    pre.fail(new Error("down (test)"));
+    await expect(pre.circles([arashiyamaPoint], { names: "local", waiting: true }, 7, signal())).rejects.toThrow("down (test)");
+    pre.fail(undefined);
+    expect((await pre.circles([arashiyamaPoint], { names: "local", waiting: true }, 7, signal()))[0]?.answer).toEqual([station]);
   });
 });

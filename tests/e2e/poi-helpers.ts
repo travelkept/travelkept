@@ -150,6 +150,81 @@ export async function expectAsks(page: Page, n: number, message?: string): Promi
   return poiAsks(page);
 }
 
+// ---- The preload at import (the plan's "PR B addition: preload at import"; spec/features/map.md,
+// "Lookups kept on the device", "What is sent"). src/main.tsx puts a second fake on
+// `window.poiPreload` in e2e mode (src/providers/points-of-interest.ts, `fakePreloader`), which the
+// kept lookups ask, 2 places to a chunk in e2e mode, before an import names its places; by default
+// every ask of it fails ("preload off"), so a spec that does not set it up sees the import as before.
+// What the tests use of it:
+//
+//   calls: { points: Point[]; options: { names: string; waiting?: boolean }; serverSeconds: number }[]
+//   answer(found: Candidate[] | ((point) => Candidate[]), after?: number): void
+//   fail(error: Error | undefined): void
+
+/** One ask of the preload: the places it carried, and the seconds Overpass was asked to finish within. */
+export interface PreloadAsk {
+  points: Point[];
+  options: { names: string; waiting?: boolean };
+  serverSeconds: number;
+}
+/** What the preload answers: per point, else `otherwise` (nothing by default); or every ask fails. */
+export interface PreloadSetup {
+  byPoint?: PointAnswer[];
+  otherwise?: Candidate[];
+  fail?: Failure;
+}
+interface FakePreload {
+  calls: PreloadAsk[];
+  answer(found: Candidate[] | ((point: Point) => Candidate[]), after?: number): void;
+  fail(error: Error | undefined): void;
+}
+const missingPreload = "No fake preload on window.poiPreload: src/main.tsx puts fakePreloader() there in e2e mode";
+
+/**
+ * Sets the preload's fake up before the app's own code runs, on every load of the page, as
+ * `poiFromStart` does for the points of interest. Call before the page is loaded.
+ */
+export async function preloadFromStart(page: Page, setup: PreloadSetup): Promise<void> {
+  await page.addInitScript((setup: PreloadSetup) => {
+    const configure = (fake: FakePreload) => {
+      if (setup.fail) {
+        fake.fail(Object.assign(new Error(setup.fail.message), { name: setup.fail.name }));
+        return;
+      }
+      fake.fail(undefined);
+      const same = (a: Point, b: Point) => Math.abs(a.lat - b.lat) < 1e-6 && Math.abs(a.lng - b.lng) < 1e-6;
+      fake.answer((point) => {
+        const hit = (setup.byPoint ?? []).find((a) => same(a.at, point));
+        if (hit && "fails" in hit) throw Object.assign(new Error(hit.fails.message), { name: hit.fails.name });
+        return hit ? hit.found : (setup.otherwise ?? []);
+      }, 0);
+    };
+    let fake: FakePreload | undefined;
+    Object.defineProperty(window, "poiPreload", {
+      configurable: true,
+      get: () => fake,
+      set: (value: FakePreload) => {
+        fake = value;
+        try {
+          configure(value);
+        } catch (e) {
+          Object.assign(window, { preloadSetupError: String(e) });
+        }
+      },
+    });
+  }, setup);
+}
+
+/** Every ask the preload's fake was given since the page loaded, in order. */
+export const preloadAsks = (page: Page): Promise<PreloadAsk[]> =>
+  page.evaluate((missing) => {
+    const setupError = (window as Window & { preloadSetupError?: string }).preloadSetupError;
+    if (setupError !== undefined) throw new Error(`The fake preload could not be set up: ${setupError}`);
+    const fake = (window as Window & { poiPreload?: FakePreload }).poiPreload;
+    if (!fake) throw new Error(missing);
+    return JSON.parse(JSON.stringify(fake.calls)) as PreloadAsk[];
+  }, missingPreload);
+
 // ---- What the to-do list shows of looking up names (spec/features/photo-import.md, "Name places",
 // "One status line"). The status line is an element with role "status" at the top of the "Name
 // places" group, holding its words and, when waiting, the button "Look again now". The note on
