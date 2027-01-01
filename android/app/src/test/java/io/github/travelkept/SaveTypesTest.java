@@ -34,6 +34,21 @@ public class SaveTypesTest {
     }
 
     @Test
+    public void savesImagesToAnAlbumInPictures() {
+        assertEquals("Pictures/TravelKept", SaveTypes.folder(SaveTypes.of("202612 大陸行 2026-12-12.jpg", "image/jpeg")));
+        assertEquals("Pictures/TravelKept", SaveTypes.folder(SaveTypes.of("a.png", null)));
+        assertEquals("Saved to Pictures/TravelKept", SaveTypes.savedNotice("image/jpeg"));
+    }
+
+    @Test
+    public void savesTripFilesAndAnythingElseToDownloads() {
+        assertEquals("Download", SaveTypes.folder(SaveTypes.of("Kyoto weekend 2026-10-22.zip", "application/zip")));
+        assertEquals("Download", SaveTypes.folder(SaveTypes.of("notes.txt", null)));
+        assertEquals("Saved to Downloads", SaveTypes.savedNotice("application/zip"));
+        assertEquals("Saved to Downloads", SaveTypes.savedNotice("application/octet-stream"));
+    }
+
+    @Test
     public void givesAnUnknownFileAPlainType() {
         assertEquals("application/octet-stream", SaveTypes.of("notes.txt", null));
         assertEquals("application/octet-stream", SaveTypes.of("TravelKept", null));

@@ -1,7 +1,7 @@
 // The Android app's bridge, seen from the page (spec/platform.md, "The Android app"). The app puts
 // an object named `TravelKeptAndroid` on the page, which takes strings and ArrayBuffers, and
 // answers with strings. Every message here is JSON text. Without it, every browser lacks all three
-// capabilities: saving a file to Downloads, reading photo locations, and Google sign-in that is
+// capabilities: saving a file to Downloads (an image to Pictures), reading photo locations, and Google sign-in that is
 // not the web's.
 
 /** Whether the page runs inside the Android app: its bridge is on the page. */
