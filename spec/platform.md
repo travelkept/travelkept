@@ -115,10 +115,10 @@ browser on Android cannot do, and for saving files, which the app's own page can
     "Saved to Downloads". An image a trip is shared as is saved the same way
     ([sharing.md](features/sharing.md), "Output"). The file keeps exactly the name it was given,
     with a type that matches it: a JPEG image is saved as an image and an export as a zip, so it
-    opens from Downloads and Android adds no extension of its own. The page says the type; an
-    app or a page older than the other still agrees on it, since the app reads it from the
-    name's extension when the page does not say, and anything but a JPEG, PNG or zip is saved
-    as plain data. In the app this replaces the browser's download, which does nothing
+    opens from Downloads and Android adds no extension of its own. The page says the type, and
+    the app reads it from the name's extension when a page older than the app does not; anything
+    but a JPEG, PNG or zip is saved as plain data. An app older than this saves every file as a
+    zip, whatever the page says. In the app this replaces the browser's download, which does nothing
     inside an app's embedded page. The page sends the file in pieces, so a large export neither
     freezes the page nor must fit in one message, and learns whether the save succeeded, so a
     failure is shown. A save the page abandons part-way leaves no partial file
