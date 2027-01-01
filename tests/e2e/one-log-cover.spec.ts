@@ -90,7 +90,7 @@ test("moving the chosen cover into a new log leaves neither log a chosen cover",
   const form = await openEdit(page, "hall", hall);
   await photoToggle(form, "11:55").click();
   await moveButton(form).click();
-  await moveDialog(page, 1).getByRole("button", { name: /^A new log/ }).click();
+  await moveDialog(page, 1).getByRole("button", { name: /^A new log(?! at another place)/ }).click();
   await save(form);
   await expect.poll(async () => (await saved(page)).photos.find((p) => p.id === "h3")?.logId).not.toBe("hall");
   expect((await savedCovers(page)).logs).toEqual({});
