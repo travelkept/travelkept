@@ -709,6 +709,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
         waiting: working,
         onGap: (minutes) => { void persist((c) => regroupUnplaced(c, minutes, Date.now()), "Couldn't save the change"); },
         onPlace: (logId: LogId, choice: PlaceChoice) => { void persist((c) => markPickedPoints(c, placeLog(c, logId, choice, services.newIds().place)), "Couldn't save the place"); },
+        places: services,
         onPlaceRow: (rowId: LogId, choice: PlaceChoice) => { void persist((c) => markPickedPoints(c, placeRow(c, rowId, choice, services.newIds().place)), "Couldn't save the place"); },
         onLookAgain: lookup.lookAgain,
         onLookUpAgain: () => { void lookUpAgain(); },
