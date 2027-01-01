@@ -217,10 +217,10 @@ function linesOf(element: Json): Spot[][] {
   return finite(element.lat) && finite(element.lon) ? [[{ lat: element.lat, lon: element.lon }]] : [];
 }
 
-export const METERS_PER_DEGREE = 111_195;
+const METERS_PER_DEGREE = 111_195;
 
 /** Metres from `from` to the nearest point of any line, reading a line of one point as that point. */
-export function distanceTo(from: { lat: number; lng: number }, lines: Spot[][]): number | undefined {
+function distanceTo(from: { lat: number; lng: number }, lines: Spot[][]): number | undefined {
   // Flat, around the point: right to well under a metre over a few dozen metres.
   const east = Math.cos((from.lat * Math.PI) / 180) * METERS_PER_DEGREE;
   const flat = (s: Spot) => ({ x: (s.lon - from.lng) * east, y: (s.lat - from.lat) * METERS_PER_DEGREE });
