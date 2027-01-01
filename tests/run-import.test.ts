@@ -1,7 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import type { LogId, PhotoId, PhotoReading, PlaceId, PoiCandidate, TripContents, TripId } from "../src/domain";
-import { fakePointsOfInterest, type PointsOfInterest } from "../src/providers";
+import type { LogId, LookupKind, LookupMemory, PhotoId, PhotoReading, PlaceId, PoiCandidate, TripContents, TripId } from "../src/domain";
+import { fakePointsOfInterest, keptPointsOfInterest, overpassPreloader, type PointsOfInterest } from "../src/providers";
 import { TripStore } from "../src/storage";
 import { fakeFolder } from "../src/storage/trip-store";
 import { runImport } from "../src/ui";
@@ -59,6 +59,30 @@ async function folderFailing(fails: (path: string, photoWrites: number) => boole
 /** Points of interest that find nothing, for the tests about other things than naming places. */
 const findsNothing: PointsOfInterest = { near: () => Promise.resolve([]), nearEach: (points) => Promise.resolve(points.map(() => [])) };
 const noNaming = () => ({ pointsOfInterest: findsNothing, isOnline: () => true, names: "local" as const });
+
+/** The device's kept lookups, held in a map, for the tests that run the real kept points of interest. */
+function mapMemory(): LookupMemory {
+  const entries = new Map<string, { value: unknown; writtenAt: number; trips: Set<TripId> }>();
+  const id = (kind: LookupKind, key: string) => `${kind} ${key}`;
+  return {
+    get: (kind, key, trip) => {
+      const found = entries.get(id(kind, key));
+      found?.trips.add(trip);
+      return Promise.resolve(found && { value: found.value, writtenAt: found.writtenAt });
+    },
+    list: (kind) => Promise.resolve([...entries].filter(([k]) => k.startsWith(`${kind} `)).map(([k, e]) => ({ key: k.slice(kind.length + 1), value: e.value, writtenAt: e.writtenAt }))),
+    put: (kind, key, value, trip) => {
+      entries.set(id(kind, key), { value, writtenAt: 1_000, trips: new Set([trip]) });
+      return Promise.resolve();
+    },
+    forget: (kind, key) => {
+      entries.delete(id(kind, key));
+      return Promise.resolve();
+    },
+    dropTrip: () => Promise.resolve(),
+    retag: () => Promise.resolve(),
+  };
+}
 
 const run = (store: TripStore, current = contents) => runImport(files, { contents: current, store, readPhoto, writeCopy, now: 1_000, ...noNaming() });
 
@@ -1256,8 +1280,10 @@ describe("runImport keeping apart places a short walk apart", () => {
     expect(outcome.naming).toMatchObject({ named: 0, toName: 1, toNamePhotos: 2, toCheck: 1 });
   });
 
-  // The preload at import carries every point the import will ask about, the visits' points too.
-  it("preloads the station visit's point with the café's new place, before asking", async () => {
+  // The preload at import carries every point the import will ask about, the visits' points too,
+  // in time order, since the preload joins consecutive stops into runs (the plan's preload revision
+  // 4, item 5: "Runs are formed over all stops in time order").
+  it("preloads the station visit's point with the café's new place, in time order, before asking", async () => {
     const { store } = await seededStore();
     const { poi, calls } = answeringByPoint(answers);
     const preloaded: { lat: number; lng: number }[][] = [];
@@ -1270,9 +1296,72 @@ describe("runImport keeping apart places a short walk apart", () => {
 
     await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: { ...poi, preload }, isOnline: () => true, names: "local" });
 
-    expect(preloaded).toHaveLength(1);
-    expect(sameSpots(preloaded[0] ?? [], [cafe, station])).toBe(true);
+    expect(preloaded).toEqual([[cafe, station]]);
     expect(calls).toEqual([{ points: [cafe, station], names: "local" }]);
+  });
+
+  // Revision 4, item 5: the preload's runs are consecutive stops in visit order, so a visit put at
+  // an existing place goes between the new places by its time, not after them all.
+  it("preloads new places and the visits to check together in one time order", async () => {
+    const { store } = await seededStore();
+    const { poi } = answeringByPoint(answers);
+    const preloaded: { lat: number; lng: number }[][] = [];
+    const preload = (points: { lat: number; lng: number }[]) => {
+      preloaded.push(points.map((p) => ({ lat: p.lat, lng: p.lng })));
+      return Promise.resolve();
+    };
+    // Breakfast a kilometre south at 08:00, the café, the station at 16:57, then dinner a kilometre north at 19:00.
+    const breakfast = { lat: cafe.lat - 0.009, lng: cafe.lng };
+    const dinner = { lat: station.lat + 0.009, lng: cafe.lng };
+    const { files, readPhoto } = photoFiles({
+      "breakfast.jpg": kyoto("b1", 5, 8, 0, breakfast),
+      ...cafeReadings,
+      ...stationReading,
+      "dinner.jpg": kyoto("d1", 5, 19, 0, dinner),
+    });
+
+    await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: { ...poi, preload }, isOnline: () => true, names: "local" });
+
+    expect(preloaded).toEqual([[breakfast, cafe, station, dinner]]);
+  });
+
+  // Revision 4, item 1, and revision 5, item 2 (photo-import.md, "Places a short walk apart"): the
+  // preload searches along the run's line and does not look up the areas a stop lies in, so grounds
+  // whose edge is more than 100 m from both bursts are not found. Each burst then has its own café
+  // as its one clear nearest point of interest, and the later burst is kept apart.
+  it("keeps apart two bursts deep inside grounds the preload does not find, each with its own café, the first place offering its own café first", async () => {
+    const { store, savedContents } = await seededStore();
+    // Photon, asked only if the preload did not answer, finds the grounds at 0 m from both bursts, as a box holding them.
+    const photon = fakePointsOfInterest();
+    photon.answer([{ ...kibune, at: shrine, extent: [shrine.lng - 0.003, shrine.lat + 0.003, shrine.lng + 0.003, shrine.lat - 0.003] }]);
+    // Overpass, asked along the two bursts' line within 100 m: the two cafés; the grounds' outline is farther.
+    const lowerCafe = { lat: shrine.lat + 10 / 111_195, lng: shrine.lng };
+    const upperCafe = { lat: upper.lat + 8 / 111_195, lng: upper.lng };
+    const overpassAnswer = { version: 0.6, elements: [
+      { type: "node", id: 5101, lat: lowerCafe.lat, lon: lowerCafe.lng, tags: { name: "兵衛Cafe", amenity: "cafe" } },
+      { type: "node", id: 5102, lat: upperCafe.lat, lon: upperCafe.lng, tags: { name: "貴船茶屋", amenity: "cafe" } },
+    ] };
+    const sent: string[] = [];
+    const send: typeof globalThis.fetch = (_input, init) => {
+      sent.push(init?.body instanceof URLSearchParams ? init.body.toString() : typeof init?.body === "string" ? init.body : "");
+      return Promise.resolve(new Response(JSON.stringify(overpassAnswer), { status: 200, headers: { "content-type": "application/json" } }));
+    };
+    const pointsOfInterest = keptPointsOfInterest(photon, mapMemory(), tripId, { now: () => 1_000, preloader: overpassPreloader(send) });
+    const { files, readPhoto } = photoFiles({ "k1.jpg": kyoto("k1", 6, 11, 0, shrine), "k2.jpg": kyoto("k2", 6, 11, 3, shrine), "k3.jpg": kyoto("k3", 6, 11, 20, upper) });
+
+    const outcome = await runImport(files, { contents, store, readPhoto, ...online(pointsOfInterest) });
+
+    expect(sent, "one preload query").toHaveLength(1);
+    expect(photon.calls, "Photon asked nothing").toEqual([]);
+    const saved = await savedContents();
+    expect(saved.places).toHaveLength(2);
+    const lower = placeWith(saved, "k1");
+    const kept = placeWith(saved, "k3");
+    expect(kept).toMatchObject({ name: "貴船茶屋", providerId: "osm:N5102", source: "inferred", apartFrom: lower?.id });
+    expect(lower?.name, "nothing named on its own").toBeUndefined();
+    expect(lower?.candidates?.[0]).toMatchObject({ name: "兵衛Cafe", providerId: "osm:N5101" });
+    expect(lower?.candidates?.[0]?.distanceMeters).toBeCloseTo(10, 0);
+    expect(outcome.naming).toMatchObject({ named: 0, toCheck: 1 });
   });
 
   it("carries the visits' points in the asks of 5 with the new places, each point once", async () => {

@@ -1,7 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it, vi } from "vitest";
 import { type LookupKind, type LookupMemory, type PoiCandidate, type TripId } from "../domain";
-import { fakeCityLookup, fakePointsOfInterest, fakePreloader, firstThenFallback, keptCity, keptPointsOfInterest, overpass, overpassPreloader, photonPointsOfInterest, PRELOAD_BUDGET_MS, type Preloader } from "./index";
+import { fakeCityLookup, fakePointsOfInterest, fakePreloader, firstThenFallback, keptCity, keptPointsOfInterest, overpass, overpassPreloader, photonPointsOfInterest, PRELOAD_BUDGET_MS, PRELOAD_RUN_GAP_METERS, preloadRuns, type Preloader } from "./index";
 
 // Keeping place lookups on the device, the wrappers (the plan's "PR B FINAL design (PM 09:08)",
 // approved by the user; spec/features/map.md, "Map provider", "What is sent", "A busy service",
@@ -487,28 +487,38 @@ describe("keptPointsOfInterest: forgetting, expiry and failures", () => {
   });
 });
 
-// ---- Preload at import (the plan's "PR B addition: preload at import", revisions 1 and 2, the
-// user's decision via the PM, January 2027; spec/features/map.md, "Lookups kept on the device",
-// "What is sent", "Asking for many places at once", "A busy service", "A service that does not
-// answer", "Points of interest need no key"; spec/features/photo-import.md, "Placing photos"):
+// ---- Preload at import (the plan's "PR B addition: preload at import", revisions 1 to 5, the
+// user's decisions via the PM, January 2027: preload at import, then preload runs of stops, boxes;
+// spec/features/map.md, "Lookups kept on the device", "What is sent", "Asking for many places at
+// once", "A busy service", "A service that does not answer", "Points of interest need no key";
+// spec/features/photo-import.md, "Placing photos", "Places a short walk apart"):
 //
-// - Before an import names its stops, Overpass is asked once, or a few times, for every stop memory
-//   does not already answer, in chunks of at most 25 (`preloadChunk`), one after another. Each
-//   circle it answers is kept as a complete 100 m circle, so the stops are then named on the device
-//   without asking Photon.
+// - Before an import names its stops, runs are formed over all its stops in the order given (the
+//   visit order): consecutive stops under 150 m apart are joined. The stops memory does not already
+//   answer, from runs of 2 or more, are sent to Overpass, in chunks of at most 25 of them
+//   (`preloadChunk`), one after another; a lone stop is not sent, and goes to the service (Photon)
+//   as before. A run cut by a chunk's end goes on in the next chunk. Each circle the preload answers
+//   is kept as a complete 100 m circle, so the stops are then named on the device.
+// - A thing with a box (a way or relation the preload found, or one the Overpass fallback gave with
+//   its outline) is kept with it and measured to it: 0 m inside, else to the box's edge. So a kept
+//   answer is never farther than the live one measured to the outline, and misses nothing within
+//   75 m. A circle holding an area the fallback found as one the point lies in is not reused.
 // - The whole preload has one budget, PRELOAD_BUDGET_MS (8 s). Each chunk asks Overpass to finish
 //   within the budget left, in whole seconds rounded down, less 1 s, and at most 7. With under 2 s
 //   left nothing more is sent. The client gives up on a chunk when the budget runs out.
 // - The first chunk that fails, is busy, does not answer or runs out of the budget stops the
-//   preload: its stops, and every later chunk's, are asked one by one as before, and later chunks
-//   are never sent. Nothing that failed is kept. `goOn` (the setting "Look up names automatically")
-//   is read before each chunk.
+//   preload: its stops, and every later chunk's, are asked as before, and later chunks are never
+//   sent. Nothing that failed is kept. `goOn` (the setting "Look up names automatically") is read
+//   before each chunk.
 // - `preload` never rejects, except with an AbortError once its signal aborts.
 //
-// Signatures (the plan, revision 2):
+// Signatures (the plan, revisions 2 to 5):
 //
-//   // src/providers/points-of-interest.ts
+//   // src/providers/points-of-interest.ts, exported from src/providers/index.ts
+//   function preloadRuns(points: Point[], gapMeters: number): Point[][]
+//   const PRELOAD_RUN_GAP_METERS = 150
 //   interface Preloader { circles(points: Point[], options: PoiOptions, serverSeconds: number, signal: AbortSignal): Promise<PoiCircle[]> }
+//     // `points` are a chunk's stops in order; the provider forms the runs itself
 //   function overpassPreloader(send?: typeof fetch): Preloader
 //   function fakePreloader(): Preloader & { calls: readonly { points; options; serverSeconds }[]; answer(found | (point) => Found[], after?): void; fail(error | undefined): void }
 //     // answers like fakePointsOfInterest with completeUpTo Infinity; fails by default with an Error "preload off"
@@ -521,8 +531,10 @@ describe("keptPointsOfInterest: forgetting, expiry and failures", () => {
 // tests fake.
 
 const waiting = { names: "local", waiting: true } as const;
-/** `n` stops, each 500 m east of the last from the museum: no stop's circle holds another. */
-const spreadOut = (n: number) => Array.from({ length: n }, (_, i) => offset(gugong, 0, 500 * i));
+/** `n` stops, each 500 m east of the last from the museum: no stop's circle holds another, and each is a lone stop. */
+const spreadOut = (n: number, from: Point = gugong) => Array.from({ length: n }, (_, i) => offset(from, 0, 500 * i));
+/** `n` stops, each 120 m east of the last: one run, and no stop's circle holds another. */
+const inRun = (n: number, from: Point = gugong) => Array.from({ length: n }, (_, i) => offset(from, 0, 120 * i));
 const samePoint = (a: Point, b: Point) => Math.abs(a.lat - b.lat) < 1e-9 && Math.abs(a.lng - b.lng) < 1e-9;
 const among = (points: readonly Point[]) => (p: Point) => points.some((q) => samePoint(p, q));
 /** A preloader answering from `things`, a complete 100 m circle around each point, as Overpass does. */
@@ -537,6 +549,12 @@ function counted() {
   return { from, answered: (source: keyof typeof from) => { from[source] += 1; } };
 }
 const puts = (m: ReturnType<typeof mapMemory>) => m.calls.filter((c) => c.op === "put").length;
+/** A service that fails if asked: what a test expects to be answered on the device. */
+function notToBeAsked() {
+  const inner = fakePointsOfInterest();
+  inner.fail(new Error("the service was asked (test): this point should have been answered on the device"));
+  return inner;
+}
 /** A preloader that answers nothing until its signal aborts, recording each signal and server timeout it was given. */
 function silentPreloader(answerFirst?: { afterMs: number; things: readonly Thing[] }) {
   const asked: { signal: AbortSignal; serverSeconds: number; points: Point[] }[] = [];
@@ -562,14 +580,135 @@ function silentPreloader(answerFirst?: { afterMs: number; things: readonly Thing
   return { preloader, asked };
 }
 
+// ---- A fake Overpass interpreter over shapes: nodes, and ways and relations with an outline. It
+// understands the fallback's query (after each marker `make sep i=<k>; out;`, the things whose
+// geometry is within the `around` radius of that point, ways with their outline as `out tags geom`
+// gives it, and the areas the point lies in, from `is_in`) and the preload's (`out tags bb`: every
+// thing whose geometry is within the radius of any `around` line, once, nodes by their point and
+// ways and relations by their bounds). Records every query.
+
+interface Shape {
+  id: number;
+  type: "node" | "way" | "relation";
+  tags: Record<string, string>;
+  /** A node's one point; a way's or relation's outline, closed when it ends where it starts. */
+  outline: Point[];
+  /** Overpass knows it as an area too, which `is_in` finds when a point lies inside its outline. */
+  area?: true;
+}
+
+/** Flat metres around `ref`. */
+const flatAround = (ref: Point) => (p: Point) => ({ x: (p.lng - ref.lng) * METERS_PER_DEGREE * Math.cos((ref.lat * Math.PI) / 180), y: (p.lat - ref.lat) * METERS_PER_DEGREE });
+type XY = { x: number; y: number };
+function toSegment(p: XY, a: XY, b: XY): number {
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const length = dx * dx + dy * dy;
+  const t = length === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / length));
+  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+}
+const side = (a: XY, b: XY, c: XY) => Math.sign((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x));
+const crosses = (a: XY, b: XY, c: XY, d: XY) => side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0;
+/** Metres between two lines (a line of one point is that point), as Overpass's `around` measures a way. */
+function lineToLine(one: readonly Point[], two: readonly Point[]): number {
+  const flat = flatAround(one[0] ?? gugong);
+  const segments = (points: readonly Point[]) => {
+    const xy = points.map(flat);
+    const only = xy[0];
+    return only && xy.length === 1 ? [[only, only] as [XY, XY]] : xy.slice(1).map((b, i) => [xy[i] ?? b, b] as [XY, XY]);
+  };
+  let best = Infinity;
+  for (const [a, b] of segments(one)) {
+    for (const [c, d] of segments(two)) {
+      if (crosses(a, b, c, d)) return 0;
+      best = Math.min(best, toSegment(a, c, d), toSegment(b, c, d), toSegment(c, a, b), toSegment(d, a, b));
+    }
+  }
+  return best;
+}
+/** Whether `p` lies inside the closed outline. */
+function inside(p: Point, outline: readonly Point[]): boolean {
+  let within = false;
+  for (let i = 0, j = outline.length - 1; i < outline.length; j = i++) {
+    const a = outline[i], b = outline[j];
+    if (!a || !b) continue;
+    if (a.lat > p.lat !== b.lat > p.lat && p.lng < ((b.lng - a.lng) * (p.lat - a.lat)) / (b.lat - a.lat) + a.lng) within = !within;
+  }
+  return within;
+}
+const boundsOf = (outline: readonly Point[]) => ({
+  minlat: Math.min(...outline.map((p) => p.lat)), minlon: Math.min(...outline.map((p) => p.lng)),
+  maxlat: Math.max(...outline.map((p) => p.lat)), maxlon: Math.max(...outline.map((p) => p.lng)),
+});
+const NUMBER = String.raw`-?\d+(?:\.\d+)?(?:e-?\d+)?`;
+
+function fakeOverpass(shapes: readonly Shape[], status = 200) {
+  const asked: string[] = [];
+  const fetch: typeof globalThis.fetch = (_input, init) => {
+    const body = init?.body;
+    const data = new URLSearchParams(typeof body === "string" ? body : body instanceof URLSearchParams ? body.toString() : "").get("data") ?? "";
+    asked.push(data);
+    if (status !== 200) return Promise.resolve(new Response("This Overpass API server is currently at capacity (test)", { status }));
+    const elements: unknown[] = [];
+    const first = (s: Shape) => s.outline[0] ?? gugong;
+    if (/out\s+tags\s+bb\s*;/.test(data)) {
+      const lines = [...data.matchAll(new RegExp(String.raw`around:(${NUMBER})((?:,${NUMBER})+)\)`, "g"))].map((m) => {
+        const numbers = (m[2] ?? "").split(",").slice(1).map(Number);
+        const points: Point[] = [];
+        for (let i = 0; i + 1 < numbers.length; i += 2) points.push({ lat: numbers[i] ?? NaN, lng: numbers[i + 1] ?? NaN });
+        return { radius: Number(m[1]), points };
+      });
+      for (const s of shapes) {
+        if (!lines.some((l) => lineToLine(s.outline, l.points) <= l.radius)) continue;
+        elements.push(s.type === "node" ? { type: "node", id: s.id, lat: first(s).lat, lon: first(s).lng, tags: s.tags } : { type: s.type, id: s.id, bounds: boundsOf(s.outline), tags: s.tags });
+      }
+    } else {
+      for (const m of data.matchAll(new RegExp(String.raw`make\s+sep\s+i\s*=\s*(\d+)\s*;\s*out\s*;[\s\S]*?around:\s*(${NUMBER})\s*,\s*(${NUMBER})\s*,\s*(${NUMBER})`, "g"))) {
+        const [, k = "0", radius = "0", lat = "0", lng = "0"] = m;
+        const point = { lat: Number(lat), lng: Number(lng) };
+        elements.push({ type: "sep", id: Number(k) + 1, tags: { i: k } });
+        for (const s of shapes) {
+          if (lineToLine([point], s.outline) > Number(radius)) continue;
+          elements.push(s.type === "node"
+            ? { type: "node", id: s.id, lat: first(s).lat, lon: first(s).lng, tags: s.tags }
+            : { type: s.type, id: s.id, tags: s.tags, ...(s.type === "way" ? { geometry: s.outline.map((p) => ({ lat: p.lat, lon: p.lng })) } : { members: [{ type: "way", geometry: s.outline.map((p) => ({ lat: p.lat, lon: p.lng })) }] }) });
+        }
+        if (/is_in/.test(data)) {
+          for (const s of shapes) if (s.area && inside(point, s.outline)) elements.push({ type: "area", id: (s.type === "relation" ? 3_600_000_000 : 2_400_000_000) + s.id, tags: s.tags });
+        }
+      }
+    }
+    return Promise.resolve(new Response(JSON.stringify({ version: 0.6, elements }), { status: 200, headers: { "content-type": "application/json" } }));
+  };
+  return { fetch, asked };
+}
+
+/** The places of the fake dataset above as Overpass gives them, each at its one point (the hall a way of one point). */
+const nodesOf = (things: readonly Thing[]): Shape[] => things.map((t) => {
+  const [key = "", value = ""] = t.tag.split("=");
+  return { id: Number(t.providerId.replace(/\D/g, "")), type: t.providerId.startsWith("osm:W") ? "way" : "node", tags: { name: t.name, [key]: value }, outline: [t.at] };
+});
+/** A rectangle's outline from `from`'s offsets in metres: south, west, north, east, closed. */
+const rectangle = (from: Point, south: number, west: number, north: number, east: number): Point[] =>
+  [offset(from, south, west), offset(from, north, west), offset(from, north, east), offset(from, south, east), offset(from, south, west)];
+/** Each `around` of a query: its coordinates as points, in order. */
+const aroundsIn = (query: string | undefined): Point[][] =>
+  [...(query ?? "").matchAll(new RegExp(String.raw`around:${NUMBER}((?:,${NUMBER})+)\)`, "g"))].map((m) => {
+    const numbers = (m[1] ?? "").split(",").slice(1).map(Number);
+    const points: Point[] = [];
+    for (let i = 0; i + 1 < numbers.length; i += 2) points.push({ lat: numbers[i] ?? NaN, lng: numbers[i + 1] ?? NaN });
+    return points;
+  });
+const near6 = (a: Point | undefined, b: Point) => a !== undefined && Math.abs(a.lat - b.lat) < 1e-6 && Math.abs(a.lng - b.lng) < 1e-6;
+const sameLine = (line: Point[] | undefined, points: Point[]) => line?.length === points.length && points.every((p, i) => near6(line[i], p));
+
 describe("keptPointsOfInterest: preload at import", () => {
-  it("names every stop the preload answered without asking the service, each as a live answer there would", async () => {
+  it("names every stop of a run the preload answered without asking the service, each as a live answer there would", async () => {
     const e = env();
     const inner = service(palace);
     const pre = preloading(palace);
     const count = counted();
     const poi = keptPointsOfInterest(inner, mapMemory(e.now).memory, tripA, { ...e, answered: count.answered, preloader: pre });
-    const stops = [gugong, offset(gugong, 0, 400), offset(gugong, 60, 0)];
+    const stops = [gugong, offset(gugong, 60, 0), offset(gugong, 120, 30)];
 
     await poi.preload(stops, waiting, signal(), () => true);
     expect(pre.calls).toHaveLength(1);
@@ -583,13 +722,49 @@ describe("keptPointsOfInterest: preload at import", () => {
     expect(count.from.exact + count.from.circle).toBe(stops.length);
   });
 
+  // Revision 3: "Lone stops are not sent": a stop with no neighbour under 150 m goes straight to Photon.
+  it("sends no lone stop, and the lone stops are then asked of the service, the run's stops not", async () => {
+    const e = env();
+    const inner = service(palace);
+    const pre = preloading(palace);
+    const poi = keptPointsOfInterest(inner, mapMemory(e.now).memory, tripA, { ...e, preloader: pre });
+    const west = offset(gugong, 0, -1000);
+    const run = [gugong, offset(gugong, 100, 0)];
+    const east = offset(gugong, 100, 1000);
+    const stops = [west, ...run, east];
+
+    await poi.preload(stops, waiting, signal(), () => true);
+    expect(pre.calls.map((c) => c.points)).toEqual([run]);
+
+    const answers = await poi.nearEach(stops, waiting, signal());
+    expect(inner.calls.flatMap((c) => c.points)).toEqual([west, east]);
+    stops.forEach((p, i) => { expectAnswer(answers[i] ?? [], liveAt(palace, p)); });
+  });
+
+  it("sends nothing at all when every stop is lone", async () => {
+    const e = env();
+    const pre = preloading(palace);
+    const poi = keptPointsOfInterest(service(palace), mapMemory(e.now).memory, tripA, { ...e, preloader: pre });
+    await poi.preload(spreadOut(4), waiting, signal(), () => true);
+    expect(pre.calls).toHaveLength(0);
+  });
+
+  // Runs follow the order given: two stops close together, with a far one between them, are lone.
+  it("forms runs in the order given, not by who is near whom", async () => {
+    const e = env();
+    const pre = preloading(palace);
+    const poi = keptPointsOfInterest(service(palace), mapMemory(e.now).memory, tripA, { ...e, preloader: pre });
+    await poi.preload([gugong, offset(gugong, 0, 3000), offset(gugong, 50, 0)], waiting, signal(), () => true);
+    expect(pre.calls).toHaveLength(0);
+  });
+
   // "Kept as a complete 100 m circle": a later point within 25 m is measured on the device.
   it("answers a point 20 m from a preloaded stop from its circle, with distances worked out on the device", async () => {
     const e = env();
     const inner = service(palace);
     const count = counted();
     const poi = keptPointsOfInterest(inner, mapMemory(e.now).memory, tripA, { ...e, answered: count.answered, preloader: preloading(palace) });
-    await poi.preload([gugong], waiting, signal(), () => true);
+    await poi.preload([gugong, offset(gugong, 100, 0)], waiting, signal(), () => true);
     const twenty = offset(gugong, -20, 0);
 
     const [answer] = await poi.nearEach([twenty], waiting, signal());
@@ -605,26 +780,90 @@ describe("keptPointsOfInterest: preload at import", () => {
     const sixteen = Array.from({ length: 16 }, (_, i) => thing(`osm:N${String(6300 + i)}`, `Stall ${String(i)}`, "shop=gift", offset(gugong, 5 * i - 40, 10)));
     const inner = service(sixteen);
     const poi = keptPointsOfInterest(inner, mapMemory(e.now).memory, tripA, { ...e, preloader: preloading(sixteen) });
-    await poi.preload([gugong], waiting, signal(), () => true);
+    await poi.preload([gugong, offset(gugong, 0, 100)], waiting, signal(), () => true);
     const ten = offset(gugong, 10, 0);
 
     expectAnswer(await poi.near(ten, local, signal()), liveAt(sixteen, ten));
     expect(inner.calls).toHaveLength(0);
   });
 
-  it("sends no stop memory already answers, exactly or from a kept circle", async () => {
+  it("sends no stop memory already answers, exactly or from a kept circle, only the rest of the run", async () => {
     const e = env();
     const inner = service(palace);
     const pre = preloading(palace);
     const poi = keptPointsOfInterest(inner, mapMemory(e.now).memory, tripA, { ...e, preloader: pre });
     await poi.near(gugong, local, signal());
-    const far = offset(gugong, 0, 400);
+    // One run: the museum, 11 m from it (its kept circle answers it), then two stops 120 m apart.
+    const rest = [offset(gugong, 0, 120), offset(gugong, 0, 240)];
+    const stops = [gugong, offset(gugong, 10, 5), ...rest];
 
-    await poi.preload([gugong, offset(gugong, 10, 5), far], waiting, signal(), () => true);
-    expect(pre.calls.map((c) => c.points)).toEqual([[far]]);
+    await poi.preload(stops, waiting, signal(), () => true);
+    expect(pre.calls.map((c) => c.points)).toEqual([rest]);
 
-    await poi.preload([gugong, far], waiting, signal(), () => true);
+    await poi.preload(stops, waiting, signal(), () => true);
     expect(pre.calls, "everything kept: nothing sent").toHaveLength(1);
+  });
+
+  // Revision 4, item 5, and revision 5, item 1: runs are formed before the kept stops are dropped.
+  // A, B and C are one run, B kept, A to C over 150 m: A and C are each sent as a point of their own.
+  it("forms runs before dropping kept stops: with B of A, B, C kept and A to C over 150 m, one query carries A and C each as its own point, and the service is asked about neither", async () => {
+    const e = env();
+    const a = gugong, b = offset(gugong, 0, 100), c = offset(gugong, 0, 200);
+    const inner = service(palace);
+    const overpassService = fakeOverpass(nodesOf(palace));
+    const poi = keptPointsOfInterest(inner, mapMemory(e.now).memory, tripA, { ...e, preloader: overpassPreloader(overpassService.fetch) });
+    await poi.near(b, local, signal());
+    expect(inner.calls).toHaveLength(1);
+
+    await poi.preload([a, b, c], waiting, signal(), () => true);
+    expect(overpassService.asked).toHaveLength(1);
+    const arounds = aroundsIn(overpassService.asked[0]);
+    expect(arounds, "A and C, each a point, no line between them").toHaveLength(2);
+    expect(sameLine(arounds[0], [a])).toBe(true);
+    expect(sameLine(arounds[1], [c])).toBe(true);
+
+    const answers = await poi.nearEach([a, b, c], waiting, signal());
+    expect(inner.calls, "neither A nor C asked of the service").toHaveLength(1);
+    [a, b, c].forEach((p, i) => { expectAnswer(answers[i] ?? [], liveAt(palace, p)); });
+  });
+
+  // Revision 3: the query holds one line along each run, filtered once, with no is_in.
+  it("sends a run as one line along its stops, through the real preloader", async () => {
+    const e = env();
+    const overpassService = fakeOverpass(nodesOf(palace));
+    const run = inRun(3);
+    const poi = keptPointsOfInterest(notToBeAsked(), mapMemory(e.now).memory, tripA, { ...e, preloader: overpassPreloader(overpassService.fetch) });
+    await poi.preload(run, waiting, signal(), () => true);
+    expect(overpassService.asked).toHaveLength(1);
+    const arounds = aroundsIn(overpassService.asked[0]);
+    expect(arounds).toHaveLength(1);
+    expect(sameLine(arounds[0], run)).toBe(true);
+    expect(overpassService.asked[0]).not.toMatch(/is_in/);
+    const answers = await poi.nearEach(run, waiting, signal());
+    run.forEach((p, i) => { expectAnswer(answers[i] ?? [], liveAt(palace, p)); });
+  });
+
+  // Revision 4, item 8: "A run cut by the chunk boundary: the next query starts mid-run, and a part
+  // of 1 stop becomes a point."
+  it("goes on with a run cut by a chunk's end in the next chunk, sending a part of one stop as a point", async () => {
+    const e = env();
+    const overpassService = fakeOverpass(nodesOf(palace));
+    const first = inRun(3);
+    const second = inRun(3, offset(gugong, 5000, 0));
+    const [a1, a2, a3] = first as [Point, Point, Point];
+    const [b1, b2, b3] = second as [Point, Point, Point];
+    const pre = overpassPreloader(overpassService.fetch);
+    const chunks: Point[][] = [];
+    const recording: Preloader = { circles: (points, options, seconds, s) => { chunks.push([...points]); return pre.circles(points, options, seconds, s); } };
+    const poi = keptPointsOfInterest(notToBeAsked(), mapMemory(e.now).memory, tripA, { ...e, preloader: recording, preloadChunk: 2 });
+
+    await poi.preload([...first, ...second], waiting, signal(), () => true);
+    expect(chunks).toEqual([[a1, a2], [a3, b1], [b2, b3]]);
+    const queries = overpassService.asked.map(aroundsIn);
+    expect(queries.map((q) => q.map((line) => line.length))).toEqual([[2], [1, 1], [2]]);
+    expect(sameLine(queries[1]?.[0], [a3]) && sameLine(queries[1]?.[1], [b1]), "the second query starts mid-run, each part a point").toBe(true);
+    const answers = await poi.nearEach([...first, ...second], waiting, signal());
+    [...first, ...second].forEach((p, i) => { expectAnswer(answers[i] ?? [], liveAt(palace, p)); });
   });
 
   // map.md, "A busy service": busy and any failure are never kept; the import goes on as before.
@@ -639,7 +878,7 @@ describe("keptPointsOfInterest: preload at import", () => {
     pre.fail(error());
     const m = mapMemory(e.now);
     const poi = keptPointsOfInterest(inner, m.memory, tripA, { ...e, preloader: pre });
-    const stops = spreadOut(3);
+    const stops = inRun(3);
 
     await expect(poi.preload(stops, waiting, signal(), () => true)).resolves.toBeUndefined();
     expect(puts(m)).toBe(0);
@@ -655,14 +894,14 @@ describe("keptPointsOfInterest: preload at import", () => {
     const inner = service(palace);
     const m = mapMemory(e.now);
     const poi = keptPointsOfInterest(inner, m.memory, tripA, e);
-    await expect(poi.preload(spreadOut(3), waiting, signal(), () => true)).resolves.toBeUndefined();
+    await expect(poi.preload(inRun(3), waiting, signal(), () => true)).resolves.toBeUndefined();
     expect(puts(m)).toBe(0);
-    await poi.nearEach(spreadOut(3), waiting, signal());
-    expect(inner.calls.flatMap((c) => c.points)).toEqual(spreadOut(3));
+    await poi.nearEach(inRun(3), waiting, signal());
+    expect(inner.calls.flatMap((c) => c.points)).toEqual(inRun(3));
   });
 
   // "at most 25 to a query", one after another.
-  it("sends 60 stops as chunks of 25, 25 and 10, each once the one before has answered", async () => {
+  it("sends a run of 60 stops as chunks of 25, 25 and 10, each once the one before has answered", async () => {
     const e = env();
     const inner = service(palace);
     const pre = fakePreloader();
@@ -673,7 +912,7 @@ describe("keptPointsOfInterest: preload at import", () => {
       return around(palace)(p);
     });
     const poi = keptPointsOfInterest(inner, mapMemory(e.now).memory, tripA, { ...e, preloader: pre });
-    const stops = spreadOut(60);
+    const stops = inRun(60);
 
     await poi.preload(stops, waiting, signal(), () => true);
     expect(pre.calls.map((c) => c.points.length)).toEqual([25, 25, 10]);
@@ -684,19 +923,33 @@ describe("keptPointsOfInterest: preload at import", () => {
     expect(inner.calls).toHaveLength(0);
   });
 
+  // Revision 3: "chunks of 25 count only run stops".
+  it("counts only the stops of runs toward a chunk's 25: a run of 20, 10 lone stops and a run of 10 make chunks of 25 and 5", async () => {
+    const e = env();
+    const pre = preloading(palace);
+    const poi = keptPointsOfInterest(service(palace), mapMemory(e.now).memory, tripA, { ...e, preloader: pre });
+    const first = inRun(20);
+    const lone = spreadOut(10, offset(gugong, 5000, 0));
+    const second = inRun(10, offset(gugong, 10_000, 0));
+
+    await poi.preload([...first, ...lone, ...second], waiting, signal(), () => true);
+    expect(pre.calls.map((c) => c.points.length)).toEqual([25, 5]);
+    expect(pre.calls.flatMap((c) => c.points)).toEqual([...first, ...second]);
+  });
+
   it("sends chunks of the size it is given", async () => {
     const e = env();
     const pre = preloading(palace);
     const poi = keptPointsOfInterest(service(palace), mapMemory(e.now).memory, tripA, { ...e, preloader: pre, preloadChunk: 2 });
-    await poi.preload(spreadOut(5), waiting, signal(), () => true);
+    await poi.preload(inRun(5), waiting, signal(), () => true);
     expect(pre.calls.map((c) => c.points.length)).toEqual([2, 2, 1]);
   });
 
   // Revision 2, item 1: the first failed chunk stops the preload.
-  it("stops at the first chunk that fails: of 60 stops with the 2nd chunk busy, the 3rd is never sent, and the 35 stops of chunks 2 and 3 are asked of the service", async () => {
+  it("stops at the first chunk that fails: of a run of 60 stops with the 2nd chunk busy, the 3rd is never sent, and the 35 stops of chunks 2 and 3 are asked of the service", async () => {
     const e = env();
     const inner = service(palace);
-    const stops = spreadOut(60);
+    const stops = inRun(60);
     const inSecond = among(stops.slice(25, 50));
     const pre = fakePreloader();
     pre.answer((p) => {
@@ -719,7 +972,7 @@ describe("keptPointsOfInterest: preload at import", () => {
     const e = env();
     const pre = preloading(palace);
     const poi = keptPointsOfInterest(service(palace), mapMemory(e.now).memory, tripA, { ...e, preloader: pre });
-    await poi.preload(spreadOut(3), waiting, signal(), () => true);
+    await poi.preload(inRun(3), waiting, signal(), () => true);
     expect(pre.calls.map((c) => c.serverSeconds)).toEqual([7]);
   });
 
@@ -735,7 +988,7 @@ describe("keptPointsOfInterest: preload at import", () => {
       return around(palace)(p);
     });
     const poi = keptPointsOfInterest(service(palace), mapMemory(e.now).memory, tripA, { ...e, preloader: pre, preloadChunk: 2 });
-    await poi.preload(spreadOut(4), waiting, signal(), () => true);
+    await poi.preload(inRun(4), waiting, signal(), () => true);
     expect(pre.calls.map((c) => c.serverSeconds)).toEqual(seconds);
   });
 
@@ -747,7 +1000,7 @@ describe("keptPointsOfInterest: preload at import", () => {
       e.set(t0 + 6500);
       return around(palace)(p);
     });
-    const stops = spreadOut(6);
+    const stops = inRun(6);
     const poi = keptPointsOfInterest(inner, mapMemory(e.now).memory, tripA, { ...e, preloader: pre, preloadChunk: 2 });
 
     await poi.preload(stops, waiting, signal(), () => true);
@@ -758,7 +1011,7 @@ describe("keptPointsOfInterest: preload at import", () => {
 
   // Revision 1, item 1: "a preload that never answers is given up on within 8 s in total".
   it("gives up on a preload that never answers once the budget runs out, keeps nothing, and the stops are asked of the service", async () => {
-    const stops = spreadOut(3);
+    const stops = inRun(3);
     const silent = silentPreloader();
     const inner = service(palace);
     const m = mapMemory(() => Date.now());
@@ -782,7 +1035,7 @@ describe("keptPointsOfInterest: preload at import", () => {
   });
 
   it("gives the whole preload one budget: a first chunk answering after 5 s leaves the second the rest, not a budget of its own", async () => {
-    const stops = spreadOut(4);
+    const stops = inRun(4);
     const silent = silentPreloader({ afterMs: 5000, things: palace });
     const inner = service(palace);
     const m = mapMemory(() => Date.now());
@@ -813,7 +1066,7 @@ describe("keptPointsOfInterest: preload at import", () => {
       return around(palace)(p);
     });
     const poi = keptPointsOfInterest(service(palace), mapMemory(e.now).memory, tripA, { ...e, preloader: pre });
-    await poi.preload(spreadOut(60), waiting, signal(), () => on);
+    await poi.preload(inRun(60), waiting, signal(), () => on);
     expect(pre.calls).toHaveLength(1);
   });
 
@@ -821,7 +1074,7 @@ describe("keptPointsOfInterest: preload at import", () => {
     const e = env();
     const pre = preloading(palace);
     const poi = keptPointsOfInterest(service(palace), mapMemory(e.now).memory, tripA, { ...e, preloader: pre });
-    await poi.preload(spreadOut(3), waiting, signal(), () => false);
+    await poi.preload(inRun(3), waiting, signal(), () => false);
     expect(pre.calls).toHaveLength(0);
   });
 
@@ -832,12 +1085,33 @@ describe("keptPointsOfInterest: preload at import", () => {
     const m = mapMemory(e.now);
     const poi = keptPointsOfInterest(service(palace), m.memory, tripA, { ...e, preloader: pre });
     const controller = new AbortController();
-    const preloaded = poi.preload(spreadOut(3), waiting, controller.signal, () => true);
+    const preloaded = poi.preload(inRun(3), waiting, controller.signal, () => true);
     await Promise.resolve();
     controller.abort();
     await expect(preloaded).rejects.toMatchObject({ name: "AbortError" });
     await new Promise((resolve) => setTimeout(resolve, 80));
     expect(puts(m)).toBe(0);
+  });
+
+  // Revision 4, item 7: an element with neither a point nor a box.
+  it("keeps each stop's own answer when an element came with neither a point nor a box, but does not reuse its circle for a point near by", async () => {
+    const e = env();
+    const stops = [gugong, offset(gugong, 100, 0)];
+    const answer = JSON.stringify({ version: 0.6, elements: [
+      { type: "node", id: 1002, lat: cafe.at.lat, lon: cafe.at.lng, tags: { name: cafe.name, amenity: "cafe" } },
+      { type: "way", id: 1099, tags: { name: "Somewhere", tourism: "attraction" } },
+    ] });
+    const send: typeof globalThis.fetch = () => Promise.resolve(new Response(answer, { status: 200, headers: { "content-type": "application/json" } }));
+    const inner = service(palace);
+    const poi = keptPointsOfInterest(inner, mapMemory(e.now).memory, tripA, { ...e, preloader: overpassPreloader(send) });
+
+    await poi.preload(stops, waiting, signal(), () => true);
+    const [atMuseum] = await poi.nearEach(stops, waiting, signal());
+    expect(inner.calls, "each stop answered from its own kept answer").toHaveLength(0);
+    expect(atMuseum?.map((c) => c.providerId)).toEqual(["osm:N1002"]);
+
+    await poi.near(offset(gugong, 10, 0), local, signal());
+    expect(inner.calls, "a point 10 m off is asked, the circle not being whole").toHaveLength(1);
   });
 
   // A preload only saves asks: whether it answers, fails at any stop or is not there, every stop is
@@ -857,6 +1131,135 @@ describe("keptPointsOfInterest: preload at import", () => {
       await poi.preload(stops, waiting, signal(), () => true);
       const answers = await nameAll(poi, stops);
       stops.forEach((p, i) => { expectAnswer(answers[i] ?? [], liveAt(palace, p)); });
+    }), { numRuns: 60 });
+  });
+
+  // Revision 3: "only runs of 2 or more stops are sent", over any stops in any order.
+  it("sends exactly the stops of runs of 2 or more, each once and in order, and never a lone stop, for any stops", async () => {
+    // Steps of at least a metre, so no two stops are the same point.
+    const step = fc.record({ north: fc.double({ min: -250, max: 250, noNaN: true }), east: fc.double({ min: -250, max: 250, noNaN: true }) }).filter((s) => Math.hypot(s.north, s.east) >= 1);
+    await fc.assert(fc.asyncProperty(fc.array(step, { minLength: 1, maxLength: 14 }), fc.integer({ min: 1, max: 6 }), async (steps, chunk) => {
+      const stops: Point[] = [];
+      for (const s of steps) stops.push(offset(stops.at(-1) ?? gugong, s.north, s.east));
+      const pre = preloading(palace);
+      const e = env();
+      const poi = keptPointsOfInterest(service(palace), mapMemory(e.now).memory, tripA, { ...e, preloader: pre, preloadChunk: chunk });
+      await poi.preload(stops, waiting, signal(), () => true);
+      const expected = preloadRuns(stops, PRELOAD_RUN_GAP_METERS).filter((run) => run.length >= 2).flat();
+      // Stops a stop sent before already answers, from its kept circle, are not sent again.
+      const sent = pre.calls.flatMap((c) => c.points);
+      for (const p of sent) expect(expected.some((q) => samePoint(p, q)), "only stops of runs are sent").toBe(true);
+      expect(sent.filter((p, i) => sent.findIndex((q) => samePoint(p, q)) !== i), "each stop once").toEqual([]);
+      for (const c of pre.calls) expect(c.points.length).toBeLessThanOrEqual(chunk);
+      const order = sent.map((p) => expected.findIndex((q) => samePoint(p, q)));
+      expect(order).toEqual([...order].sort((x, y) => x - y));
+    }), { numRuns: 80 });
+  });
+});
+
+// ---- Reuse of things with a box (revisions 3 and 4): kept with their box and measured to it, 0 m
+// inside it, else to its edge, so a kept answer may be nearer than the live one measured to the
+// outline, never farther, and misses nothing within 75 m of the outline. A circle holding an area
+// found as one the point lies in (the fallback's `is_in`) is still its stop's answer only.
+
+describe("keptPointsOfInterest: places with a box", () => {
+  // A park 50 m north of the museum, 200 m wide and 100 m deep: its box is its outline.
+  const park: Shape = { id: 4101, type: "way", tags: { name: "景山公园", leisure: "park" }, outline: rectangle(gugong, 50, -100, 150, 100) };
+  /** The fallback: Photon failing, so each ask goes to the fake Overpass, which gives ways with their outline. */
+  const fallbackOver = (shapes: Shape[]) => {
+    const overpassService = fakeOverpass(shapes);
+    return { inner: overpass(overpassService.fetch), asked: overpassService.asked };
+  };
+
+  it("answers a point 20 m from a preloaded stop from a kept way's box, measured to the box, without asking", async () => {
+    const e = env();
+    const overpassService = fakeOverpass([park, ...nodesOf(palace)]);
+    const poi = keptPointsOfInterest(notToBeAsked(), mapMemory(e.now).memory, tripA, { ...e, preloader: overpassPreloader(overpassService.fetch) });
+    await poi.preload([gugong, offset(gugong, 0, 100)], waiting, signal(), () => true);
+
+    const answer = await poi.near(offset(gugong, 20, 0), local, signal());
+    const found = answer.find((c) => c.providerId === "osm:W4101");
+    expect(found?.distanceMeters).toBeCloseTo(30, 1);
+  });
+
+  // Revision 3: "The Overpass fallback's ways and relations (out geom) get a box from their outline and become keepable."
+  it("keeps the fallback's circle holding a way, and answers a point 20 m off from it without asking", async () => {
+    const e = env();
+    const { inner, asked } = fallbackOver([park, ...nodesOf(palace)]);
+    const poi = keptPointsOfInterest(inner, mapMemory(e.now).memory, tripA, e);
+    await poi.near(gugong, local, signal());
+    expect(asked).toHaveLength(1);
+
+    const answer = await poi.near(offset(gugong, 20, 0), local, signal());
+    expect(asked, "answered from the kept circle").toHaveLength(1);
+    expect(answer.find((c) => c.providerId === "osm:W4101")?.distanceMeters).toBeCloseTo(30, 1);
+  });
+
+  // Revision 4, item 2: asking the same point again, its own exact entry answers, not the box.
+  it("answers its own centre again with what the fallback said, 40 m to the way's outline, not 0 m to its box", async () => {
+    const e = env();
+    // An L: 40 m north of the museum from 200 m west to 200 m east, then 240 m south. Its box holds the museum.
+    const wall: Shape = { id: 4102, type: "way", tags: { name: "紫禁城城墙", historic: "city_wall" }, outline: [offset(gugong, 40, -200), offset(gugong, 40, 200), offset(gugong, -200, 200)] };
+    const { inner, asked } = fallbackOver([wall]);
+    const poi = keptPointsOfInterest(inner, mapMemory(e.now).memory, tripA, e);
+    const first = await poi.near(gugong, local, signal());
+    expect(first.map((c) => [c.providerId, Math.round(c.distanceMeters)])).toEqual([["osm:W4102", 40]]);
+
+    const again = await poi.near(gugong, local, signal());
+    expect(asked).toHaveLength(1);
+    expect(again.map((c) => [c.providerId, Math.round(c.distanceMeters)])).toEqual([["osm:W4102", 40]]);
+
+    // A point 20 m south lies in the box: the kept circle answers it at 0 m, nearer than the outline's 60 m.
+    const inBox = await poi.near(offset(gugong, -20, 0), local, signal());
+    expect(asked, "the way's circle is kept").toHaveLength(1);
+    expect(inBox.find((c) => c.providerId === "osm:W4102")?.distanceMeters).toBe(0);
+  });
+
+  it("does not reuse the fallback's circle holding an area the point lies in, and asks about a point 20 m off", async () => {
+    const e = env();
+    const grounds: Shape = { id: 4103, type: "way", tags: { name: "故宫", tourism: "attraction" }, outline: rectangle(gugong, -300, -300, 300, 300), area: true };
+    const { inner, asked } = fallbackOver([grounds, ...nodesOf(palace)]);
+    const poi = keptPointsOfInterest(inner, mapMemory(e.now).memory, tripA, e);
+    const first = await poi.near(gugong, local, signal());
+    expect(first[0]).toMatchObject({ providerId: "osm:W4103", distanceMeters: 0 });
+
+    await poi.near(offset(gugong, 20, 0), local, signal());
+    expect(asked).toHaveLength(2);
+  });
+
+  // Revision 4, item 3: the guarantee, stated against outlines.
+  it("answers any point within 25 m of a preloaded stop with every thing whose outline is within 75 m, each no farther than its outline, without asking", async () => {
+    const KINDS_HERE = ["amenity=cafe", "tourism=attraction", "leisure=park", "historic=monument", "shop=gift"] as const;
+    const vertex = fc.record({ north: fc.double({ min: -160, max: 160, noNaN: true }), east: fc.double({ min: -160, max: 160, noNaN: true }) });
+    const shape = fc.record({
+      node: fc.boolean(),
+      vertices: fc.array(vertex, { minLength: 1, maxLength: 5 }),
+      closed: fc.boolean(),
+      kind: fc.constantFrom(...KINDS_HERE),
+    });
+    const near = fc.record({ north: fc.double({ min: -16, max: 16, noNaN: true }), east: fc.double({ min: -16, max: 16, noNaN: true }) });
+    await fc.assert(fc.asyncProperty(fc.array(shape, { maxLength: 8 }), near, async (made, at) => {
+      const shapes: Shape[] = made.map((s, i) => {
+        const [key = "", value = ""] = s.kind.split("=");
+        const points = s.vertices.map((v) => offset(gugong, v.north, v.east));
+        const outline = s.node || points.length === 1 ? [points[0] ?? gugong] : s.closed ? [...points, points[0] ?? gugong] : points;
+        return { id: 8000 + i, type: s.node || points.length === 1 ? "node" : "way", tags: { name: `Thing ${String(i)}`, [key]: value }, outline };
+      });
+      const overpassService = fakeOverpass(shapes);
+      const e = env();
+      const poi = keptPointsOfInterest(notToBeAsked(), mapMemory(e.now).memory, tripA, { ...e, preloader: overpassPreloader(overpassService.fetch) });
+      await poi.preload([gugong, offset(gugong, 60, 0)], waiting, signal(), () => true);
+
+      const point = offset(gugong, at.north, at.east);
+      const answer = await poi.near(point, local, signal());
+      for (const s of shapes) {
+        const live = lineToLine([point], s.outline);
+        if (live > 75) continue;
+        const id = `osm:${s.type === "node" ? "N" : "W"}${String(s.id)}`;
+        const kept = answer.find((c) => c.providerId === id);
+        expect(kept, `${id}, ${live.toFixed(1)} m from the point by its outline, is in the kept answer`).toBeDefined();
+        expect(kept?.distanceMeters ?? Infinity).toBeLessThanOrEqual(live + 0.01);
+      }
     }), { numRuns: 60 });
   });
 });
@@ -886,6 +1289,8 @@ function dataset(count: number, south: number, west: number, north: number, east
   });
 }
 type Feature = ReturnType<typeof dataset>[number];
+/** The dataset as Overpass's nodes. */
+const shapesOf = (features: readonly Feature[]): Shape[] => features.map((f) => ({ id: f.id, type: "node", tags: { name: f.name, [f.key]: f.value }, outline: [{ lat: f.lat, lng: f.lng }] }));
 
 /** A fake Photon /reverse over `features`: records the point of every request. */
 function fakePhoton(features: readonly Feature[]) {
@@ -917,36 +1322,13 @@ async function nameAll(poi: { nearEach: (points: Point[], options: { names: "loc
   return answers;
 }
 
-/**
- * A fake Overpass interpreter over `features`: answers a query of several places, each after its
- * marker (`make sep i=<k>; out;`) with the things within its `around` radius as nodes, as Overpass
- * does; or, given a status, answers every query with it. Records every query.
- */
-function fakeOverpass(features: readonly Feature[], status = 200) {
-  const asked: string[] = [];
-  const fetch: typeof globalThis.fetch = (_input, init) => {
-    const body = init?.body;
-    const data = new URLSearchParams(typeof body === "string" ? body : body instanceof URLSearchParams ? body.toString() : "").get("data") ?? "";
-    asked.push(data);
-    if (status !== 200) return Promise.resolve(new Response("This Overpass API server is currently at capacity (test)", { status }));
-    const elements: unknown[] = [];
-    for (const m of data.matchAll(/make\s+sep\s+i\s*=\s*(\d+)\s*;\s*out\s*;[\s\S]*?around:\s*(\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)/g)) {
-      const [, k = "0", radius = "0", lat = "0", lng = "0"] = m;
-      const point = { lat: Number(lat), lng: Number(lng) };
-      elements.push({ type: "sep", id: Number(k) + 1, tags: { i: k } });
-      for (const f of features) {
-        if (metres(point, f) <= Number(radius)) elements.push({ type: "node", id: f.id, lat: f.lat, lon: f.lng, tags: { name: f.name, [f.key]: f.value } });
-      }
-    }
-    return Promise.resolve(new Response(JSON.stringify({ version: 0.6, elements }), { status: 200, headers: { "content-type": "application/json" } }));
-  };
-  return { fetch, asked };
-}
+/** The stops of runs of 2 or more, which the preload sends; the rest are lone. */
+const runStopsOf = (stops: Point[]) => preloadRuns(stops, PRELOAD_RUN_GAP_METERS).filter((run) => run.length >= 2).flat();
 
 /** What an import with the preload asks, over a first trip and then a second over the same stops. */
 async function withPreload(label: string, features: readonly Feature[], stops: Point[], overpassUp: boolean, plain: PoiCandidate[][]) {
   const photon = fakePhoton(features);
-  const overpassService = fakeOverpass(features, overpassUp ? 200 : 503);
+  const overpassService = fakeOverpass(shapesOf(features), overpassUp ? 200 : 503);
   const e = env();
   const m = mapMemory(e.now);
   const trip = async (id: TripId) => {
@@ -965,10 +1347,17 @@ async function withPreload(label: string, features: readonly Feature[], stops: P
   const first = await trip(tripA);
   const second = await trip(tripB);
   if (overpassUp) {
-    // Named from Overpass's circles: what Overpass asked live at each stop gives, which may hold
-    // more than Photon's 20 nearest did.
-    const live = await nameAll(overpass(fakeOverpass(features).fetch), stops);
-    for (const answers of [first.answers, second.answers]) stops.forEach((_, i) => { expectAnswer(answers[i] ?? [], live[i] ?? []); });
+    // A stop of a run is named from Overpass's circle: what Overpass asked live at it gives, which
+    // may hold more than Photon's 20 nearest did. A lone stop is named as with memory alone, or,
+    // when a preloaded circle holds it, from that circle.
+    const live = await nameAll(overpass(fakeOverpass(shapesOf(features)).fetch), stops);
+    const inRuns = among(runStopsOf(stops));
+    for (const answers of [first.answers, second.answers]) {
+      stops.forEach((p, i) => {
+        const expected = inRuns(p) || JSON.stringify(answers[i]) !== JSON.stringify(plain[i]) ? live[i] : plain[i];
+        expectAnswer(answers[i] ?? [], expected ?? []);
+      });
+    }
   } else {
     expect(first.answers, `${label}: with Overpass down, the same names as with memory alone`).toEqual(plain);
     expect(second.answers).toEqual(plain);
@@ -1016,19 +1405,21 @@ async function compare(label: string, features: readonly Feature[], stops: Point
     expect(counts.fresh).toBe(requests);
   }
 
-  // With the preload (the plan's "PR B addition: preload at import"): Photon requests, and the
-  // preload's Overpass requests counted apart.
+  // With the preload (the plan's "PR B addition: preload at import", revisions 3 to 5): Photon
+  // requests, and the preload's Overpass requests counted apart.
   const up = await withPreload(label, features, stops, true, plain);
   const down = await withPreload(label, features, stops, false, plain);
   for (const trip of [up.first, up.second, down.first, down.second]) {
     expect(trip.from.circle + trip.from.exact + trip.from.fresh).toBe(stops.length);
     expect(trip.from.fresh, "a Photon request is a stop answered fresh").toBe(trip.photon);
   }
-  // Overpass up: every stop is sent, at most 25 to a query, and Photon is asked nothing.
-  expect(up.first.overpass).toBe(Math.ceil(stops.length / 25));
-  expect(up.first.photon).toBe(0);
+  const runStops = runStopsOf(stops).length;
+  // Overpass up: only the stops of runs are sent, at most 25 to a query, and Photon is asked at
+  // most about the lone stops.
+  expect(up.first.overpass).toBe(Math.ceil(runStops / 25));
+  expect(up.first.photon).toBeLessThanOrEqual(stops.length - runStops);
   // Overpass down: its one busy answer ends the preload, and Photon is asked as with memory alone.
-  expect(down.first.overpass).toBe(1);
+  expect(down.first.overpass).toBe(runStops > 0 ? 1 : 0);
   expect(down.first.photon).toBe(row.with);
   // A second trip: every stop is kept, so nothing is sent to either.
   for (const trip of [up.second, down.second]) expect([trip.photon, trip.overpass]).toEqual([0, 0]);
@@ -1037,7 +1428,7 @@ async function compare(label: string, features: readonly Feature[], stops: Point
   const preloadColumns = (upTrip: typeof up.first, downTrip: typeof down.first) =>
     `with preload (Overpass up) ${String(upTrip.photon)} (Overpass ${String(upTrip.overpass)}) | with preload (Overpass down) ${String(downTrip.photon)} (Overpass ${String(downTrip.overpass)})`;
   const print = (name: string, requests: number, counts: { fromCircle: number; exact: number; fresh: number }, preload: string) => {
-    console.log(`| ${name} | ${String(row.stops)} stops | without memory ${String(row.without)} | with memory ${String(requests)} | from a kept circle ${String(counts.fromCircle)} | exact point ${String(counts.exact)} | fresh ${String(counts.fresh)} | ${preload} |`);
+    console.log(`| ${name} | ${String(row.stops)} stops (${String(runStops)} in runs) | without memory ${String(row.without)} | with memory ${String(requests)} | from a kept circle ${String(counts.fromCircle)} | exact point ${String(counts.exact)} | fresh ${String(counts.fresh)} | ${preload} |`);
   };
   print(label, row.with, row, preloadColumns(up.first, down.first));
   print(`${label}, imported again into a second trip`, row.secondTrip.with, row.secondTrip, preloadColumns(up.second, down.second));

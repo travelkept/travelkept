@@ -162,7 +162,9 @@ describe("runHistoryImport with looking up names automatically turned off", () =
 // "Placing photos"; location-history.md, "What the app does": new places are named as an import
 // names them): the places a location history import makes are preloaded once, before they are asked about.
 describe("runHistoryImport preloading the places it will ask about", () => {
-  it("preloads the new places' points once, before the first ask", async () => {
+  // In time order, the shrine at noon before the lake in the afternoon: the preload joins
+  // consecutive stops into runs (the plan's preload revision 4, item 5).
+  it("preloads the new places' points once, in time order, before the first ask", async () => {
     const { store } = await storeWith(waitingDay);
     const { poi, asked } = asking();
     const preloaded: { lat: number; lng: number }[][] = [];
@@ -177,7 +179,7 @@ describe("runHistoryImport preloading the places it will ask about", () => {
 
     expect(preloaded).toHaveLength(1);
     expect(preloaded[0]).toHaveLength(2);
-    expect([shrine, lake].every((spot) => preloaded[0]?.some((p) => near(p, spot)))).toBe(true);
+    expect(near(preloaded[0]?.[0] ?? { lat: 0, lng: 0 }, shrine) && near(preloaded[0]?.[1] ?? { lat: 0, lng: 0 }, lake), "the shrine, then the lake").toBe(true);
     expect(asked).toHaveLength(2);
   });
 

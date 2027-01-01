@@ -2,8 +2,8 @@ import { readFileSync } from "node:fs";
 import fc from "fast-check";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { chooseName, type PoiCandidate } from "../domain";
-import { fakePointsOfInterest, fakePreloader, firstThenFallback, MANY_TIMEOUT_MS, overpass, overpassPreloader, photonPointsOfInterest, type PointsOfInterest } from "./index";
-import { BusyError, kindOf } from "./points-of-interest";
+import { fakePointsOfInterest, fakePreloader, firstThenFallback, MANY_TIMEOUT_MS, overpass, overpassPreloader, photonPointsOfInterest, PRELOAD_RUN_GAP_METERS, preloadRuns, type PointsOfInterest } from "./index";
+import { BusyError, kindOf, type PoiCircle } from "./points-of-interest";
 
 // spec/features/map.md, "Map provider" ("Points of interest need no key", "What is sent") and
 // spec/features/photo-import.md, "Placing photos": once an import is saved, the app asks, one new
@@ -1233,69 +1233,304 @@ describe("overpass: street furniture is never a candidate", () => {
   });
 });
 
-// ---- The preload at import (the plan's "PR B addition: preload at import", revisions 1 and 2;
-// spec/features/map.md, "Asking for many places at once", "A busy service", "Points of interest
-// need no key"): Overpass is asked about up to 25 places in one query, the same query, endpoint and
-// filters as the fallback's, but asked to finish within the seconds the import can still wait, and
-// never asked again: busy means the import goes on without it at once.
+// ---- The preload at import (the plan's "PR B addition: preload at import", revisions 1 to 5; the
+// user's decision, January 2027: preload runs of stops; spec/features/map.md, "Lookups kept on the
+// device", "What is sent", "Asking for many places at once", "A busy service", "Points of interest
+// need no key"; spec/features/photo-import.md, "Placing photos", "Places a short walk apart"):
 //
+// - The stops of a chunk, in the order given, form runs: consecutive stops under 150 m apart
+//   (PRELOAD_RUN_GAP_METERS) are joined, so exactly 150 m splits. `preloadRuns` is that rule.
+// - One query per chunk: one `nwr(around:100,lat1,lon1,lat2,lon2,…)["name"]` per run, a line along
+//   its stops (a part of 1 stop is a point), their union filtered once by the kinds looked for,
+//   `out tags bb;`, no `is_in`, `[timeout:N]` as asked. Asked once: busy means done without.
+// - The answer is split on the device: for each stop, the things within 100 m, a node by its point,
+//   a way or relation by its box (0 m inside it, else to the box's edge). One complete 100 m circle
+//   per stop; `found` carries `at` (the node's point, or the box's centre) and `extent`
+//   `[minLon, maxLat, maxLon, minLat]`; `answer` is what is within 75 m. An element with neither a
+//   point nor a box makes its stop's circle incomplete.
+//
+//   function preloadRuns(points: Point[], gapMeters: number): Point[][]
+//   const PRELOAD_RUN_GAP_METERS = 150
 //   interface Preloader { circles(points, options, serverSeconds: number, signal): Promise<PoiCircle[]> }
 //   function overpassPreloader(send?: typeof fetch): Preloader
 //   function fakePreloader(): Preloader & { calls; answer(found | (point) => Found[], after?); fail(error | undefined) }
 
+/** A point `north` and `east` metres from `from`, flat, as the providers measure. */
+const moved = (from: { lat: number; lng: number }, north: number, east: number) => ({
+  lat: from.lat + north / 111_195,
+  lng: from.lng + east / (111_195 * Math.cos((from.lat * Math.PI) / 180)),
+});
+/** A box `[minLon, maxLat, maxLon, minLat]` from `from`'s offsets in metres: south, west, north, east. */
+const boxAround = (from: { lat: number; lng: number }, south: number, west: number, north: number, east: number): [number, number, number, number] => {
+  const sw = moved(from, south, west), ne = moved(from, north, east);
+  return [sw.lng, ne.lat, ne.lng, sw.lat];
+};
+type Element = Record<string, unknown>;
+/** A node as `out tags bb` gives it: its point. */
+const bbNode = (id: number, at: { lat: number; lng: number }, tags: Record<string, string>): Element => ({ type: "node", id, lat: at.lat, lon: at.lng, tags });
+/** A way as `out tags bb` gives it: its bounds and no geometry. */
+const bbWay = (id: number, [minLon, maxLat, maxLon, minLat]: [number, number, number, number], tags: Record<string, string>, type = "way"): Element => ({
+  type, id, bounds: { minlat: minLat, minlon: minLon, maxlat: maxLat, maxlon: maxLon }, tags,
+});
+const bbAnswer = (elements: Element[]) => json(JSON.stringify({ version: 0.6, elements }));
+const local = { names: "local", waiting: true } as const;
+/** Each `nwr(around:R,…)["name"]` of a query: its radius and its coordinates as points, in order. */
+function aroundsIn(query: string): { radius: number; points: { lat: number; lng: number }[] }[] {
+  return [...query.matchAll(/nwr\(around:([\d.]+)((?:,-?[\d.]+)+)\)\["name"\]/g)].map((m) => {
+    const numbers = (m[2] ?? "").split(",").slice(1).map(Number);
+    const points = [];
+    for (let i = 0; i + 1 < numbers.length; i += 2) points.push({ lat: numbers[i] ?? NaN, lng: numbers[i + 1] ?? NaN });
+    return { radius: Number(m[1]), points };
+  });
+}
+const expectSpots = (actual: { lat: number; lng: number }[] | undefined, expected: { lat: number; lng: number }[]) => {
+  expect(actual).toHaveLength(expected.length);
+  expected.forEach((p, i) => {
+    expect(actual?.[i]?.lat).toBeCloseTo(p.lat, 6);
+    expect(actual?.[i]?.lng).toBeCloseTo(p.lng, 6);
+  });
+};
+
+describe("preloadRuns", () => {
+  const start = { lat: 35.0116, lng: 135.7681 };
+  // Metres on a meridian, a micrometre over where a formula's rounding could matter.
+  const north = (m: number) => moved(start, m + 1e-6, 0);
+
+  it("joins two stops 149 m apart into one run", () => {
+    expect(preloadRuns([start, north(149)], PRELOAD_RUN_GAP_METERS)).toEqual([[start, north(149)]]);
+  });
+
+  it("splits two stops exactly 150 m apart into two runs of one", () => {
+    expect(preloadRuns([start, north(150)], PRELOAD_RUN_GAP_METERS)).toEqual([[start], [north(150)]]);
+  });
+
+  it("splits two stops 151 m apart into two runs of one", () => {
+    expect(preloadRuns([start, north(151)], PRELOAD_RUN_GAP_METERS)).toEqual([[start], [north(151)]]);
+  });
+
+  it("is 150 m", () => {
+    expect(PRELOAD_RUN_GAP_METERS).toBe(150);
+  });
+
+  // Runs follow the order given, the visit order: stops close together but not consecutive are not joined.
+  it("joins only consecutive stops, in the order given, so coming back near an earlier stop starts a new run", () => {
+    const far = north(1000);
+    const back = north(20);
+    expect(preloadRuns([start, north(100), far, back], PRELOAD_RUN_GAP_METERS)).toEqual([[start, north(100)], [far], [back]]);
+  });
+
+  it("chains a run from stop to stop, however long it grows", () => {
+    const chain = [0, 140, 280, 420, 560].map((m) => north(m));
+    expect(preloadRuns(chain, PRELOAD_RUN_GAP_METERS)).toEqual([chain]);
+  });
+
+  it("gives no runs for no stops", () => {
+    expect(preloadRuns([], PRELOAD_RUN_GAP_METERS)).toEqual([]);
+  });
+
+  it("keeps every stop once, in order, and joins exactly the consecutive pairs under the gap, for any stops", () => {
+    const step = fc.record({ north: fc.double({ min: -400, max: 400, noNaN: true }), east: fc.double({ min: -400, max: 400, noNaN: true }) });
+    fc.assert(fc.property(fc.array(step, { maxLength: 15 }), (steps) => {
+      const stops: { lat: number; lng: number }[] = [];
+      for (const s of steps) stops.push(moved(stops.at(-1) ?? start, s.north, s.east));
+      const runs = preloadRuns(stops, PRELOAD_RUN_GAP_METERS);
+      expect(runs.flat()).toEqual(stops);
+      for (const run of runs) expect(run.length).toBeGreaterThan(0);
+      // Within a run each step is under the gap; between runs it is not. Measured as the providers do, flat.
+      const flat = (a: { lat: number; lng: number }, b: { lat: number; lng: number }) => Math.hypot((b.lat - a.lat) * 111_195, (b.lng - a.lng) * 111_195 * Math.cos((a.lat * Math.PI) / 180));
+      let k = 0;
+      for (const run of runs) {
+        for (let i = 1; i < run.length; i += 1) expect(flat(stops[k + i - 1] ?? start, stops[k + i] ?? start)).toBeLessThan(150.01);
+        const next = stops[k + run.length];
+        if (next) expect(flat(stops[k + run.length - 1] ?? start, next)).toBeGreaterThan(149.99);
+        k += run.length;
+      }
+    }));
+  });
+});
+
 describe("overpassPreloader", () => {
+  const start = { lat: 35.0116, lng: 135.7681 };
+  /** A run of three stops 100 m apart going north, then, 2 km east, a run of two 60 m apart. */
+  const runOne = [start, moved(start, 100, 0), moved(start, 200, 0)];
+  const runTwo = [moved(start, 0, 2000), moved(start, 60, 2000)];
+  const chunk = [...runOne, ...runTwo];
+  const KIND_FILTERS = ['["amenity"]', '["tourism"]', '["shop"]', '["leisure"]', '["historic"]', '["railway"="station"]', '["public_transport"="station"]', '["building"="train_station"]'];
+
   it.each([7, 4, 1])("asks Overpass to finish within the %i s it is given", async (seconds) => {
-    const { fetch, asked } = recordingFetch(json(threePointsAnswer));
-    await overpassPreloader(fetch).circles(threePoints, { names: "local", waiting: true }, seconds, signal());
+    const { fetch, asked } = recordingFetch(bbAnswer([]));
+    await overpassPreloader(fetch).circles(chunk, local, seconds, signal());
     expect(asked).toHaveLength(1);
     expect(asked[0]?.query).toContain(`[timeout:${String(seconds)}]`);
     expect(asked[0]?.query.match(/\[timeout:\d+\]/g)).toHaveLength(1);
   });
 
-  it("sends the fallback's query to the fallback's endpoint, the server timeout aside", async () => {
+  // Revision 3, "Query": one search along each run, no look at the areas a stop lies in.
+  it("posts one query to the fallback's endpoint with one search along each run, filtered once, and out tags bb, with no is_in", async () => {
+    const { fetch, asked } = recordingFetch(bbAnswer([]));
     const fallback = recordingFetch(json(threePointsAnswer));
     await overpass(fallback.fetch).nearEach(threePoints, { names: "local" }, signal());
-    const preload = recordingFetch(json(threePointsAnswer));
-    await overpassPreloader(preload.fetch).circles(threePoints, { names: "local", waiting: true }, 7, signal());
-    const sent = (a: Asked | undefined) => ({ url: a?.url.href, method: a?.method, fields: a?.fields, query: a?.query.replace(/\[timeout:\d+\]/, "[timeout:N]") });
-    expect(sent(preload.asked[0])).toEqual(sent(fallback.asked[0]));
+    await overpassPreloader(fetch).circles(chunk, local, 7, signal());
+
+    expect(asked).toHaveLength(1);
+    const sent = asked[0];
+    expect([sent?.url.href, sent?.method, sent?.fields]).toEqual([fallback.asked[0]?.url.href, fallback.asked[0]?.method, fallback.asked[0]?.fields]);
+    const query = sent?.query ?? "";
+    const arounds = aroundsIn(query);
+    expect(arounds.map((a) => a.radius)).toEqual([100, 100]);
+    expectSpots(arounds[0]?.points, runOne);
+    expectSpots(arounds[1]?.points, runTwo);
+    expect(query.match(/around:/g), "one around per run, nothing else").toHaveLength(2);
+    expect(query).not.toMatch(/is_in/);
+    expect(query).not.toMatch(/make\s+sep/);
+    expect(query).not.toMatch(/out tags geom/);
+    expect(query.match(/out tags bb;/g)).toHaveLength(1);
+    for (const filter of KIND_FILTERS) expect(query.split(filter).length - 1, `${filter} once`).toBe(1);
   });
 
-  it("answers each place with a complete 100 m circle, what the fallback finds there", async () => {
-    const { fetch } = recordingFetch(json(threePointsAnswer));
-    const circles = await overpassPreloader(fetch).circles(threePoints, { names: "local", waiting: true }, 7, signal());
-    const live = await overpass(recordingFetch(json(threePointsAnswer)).fetch).nearEach(threePoints, { names: "local" }, signal());
-    expect(circles.map((c) => c.centre)).toEqual(threePoints);
-    for (const c of circles) expect([c.radiusMeters, c.complete]).toEqual([100, true]);
-    expect(circles.map((c) => c.answer)).toEqual(live);
+  // Revision 3: "a run cut by the chunk boundary goes on in the next chunk; a part of 1 stop is a point".
+  it("sends a stop with no neighbour under 150 m in its chunk as a point of its own, not a line to the next", async () => {
+    const { fetch, asked } = recordingFetch(bbAnswer([]));
+    const lone = [start, moved(start, 200, 0)];
+    await overpassPreloader(fetch).circles(lone, local, 7, signal());
+    const arounds = aroundsIn(asked[0]?.query ?? "");
+    expect(arounds).toHaveLength(2);
+    expectSpots(arounds[0]?.points, [lone[0] ?? start]);
+    expectSpots(arounds[1]?.points, [lone[1] ?? start]);
+  });
+
+  // Revision 3, "Answer: split on the device"; revision 4, item 8.
+  describe("splitting the answer on the device, stop by stop", () => {
+    const s1 = start;
+    const s2 = moved(start, 100, 0);
+    const cafe = bbNode(7001, moved(s1, 0, 60), { name: "Café Sixty", amenity: "cafe" });
+    const tooFar = bbNode(7002, moved(s1, 0, -101), { name: "Kiosk 101", shop: "kiosk" });
+    const grounds = bbWay(7003, boxAround(s1, -30, -30, 30, 30), { name: "Shrine grounds", amenity: "place_of_worship" });
+    // 800 m wide and 10 m deep, 50 m north of s2 along its whole width: s2 is off it in latitude only.
+    const longBox = bbWay(7004, boxAround(s1, 150, -400, 160, 400), { name: "Long arcade", shop: "mall" });
+    const eighty = bbWay(7005, boxAround(s1, -100, -10, -80, 10), { name: "Park Eighty", leisure: "park" }, "relation");
+    const oneTwenty = bbWay(7006, boxAround(s1, -10, 120, 10, 140), { name: "Museum 120", tourism: "museum" });
+    const answer = bbAnswer([cafe, tooFar, grounds, longBox, eighty, oneTwenty]);
+    const ask = async () => overpassPreloader(recordingFetch(answer).fetch).circles([s1, s2], local, 7, signal());
+    const byId = (circle: PoiCircle | undefined) => new Map((circle?.found ?? []).map((f) => [f.providerId, f]));
+
+    it("gives one complete 100 m circle per stop, in the order of the stops", async () => {
+      const circles = await ask();
+      expect(circles.map((c) => [c.centre, c.radiusMeters, c.complete])).toEqual([[s1, 100, true], [s2, 100, true]]);
+    });
+
+    it("puts a node 60 m off in that stop's circle, and not in the circle of a stop 117 m from it", async () => {
+      const [first, second] = await ask();
+      expect(byId(first).get("osm:N7001")?.distanceMeters).toBeCloseTo(60, 0);
+      expect(byId(second).has("osm:N7001")).toBe(false);
+    });
+
+    it("leaves out a node 101 m away", async () => {
+      const circles = await ask();
+      for (const c of circles) expect(byId(c).has("osm:N7002")).toBe(false);
+    });
+
+    it("puts a box the stop lies in at 0 m", async () => {
+      const [first] = await ask();
+      expect(byId(first).get("osm:W7003")?.distanceMeters).toBe(0);
+    });
+
+    it("measures a box to its edge: 70 m from a stop north of it", async () => {
+      const [, second] = await ask();
+      expect(byId(second).get("osm:W7003")?.distanceMeters).toBeCloseTo(70, 0);
+    });
+
+    it("measures a long, narrow box from a stop off it in one axis straight across, 50 m, not to its centre or a corner", async () => {
+      const [first, second] = await ask();
+      expect(byId(second).get("osm:W7004")?.distanceMeters).toBeCloseTo(50, 0);
+      expect(byId(first).has("osm:W7004"), "150 m from the first stop").toBe(false);
+    });
+
+    it("keeps a box 80 m away in the circle but not in the answer", async () => {
+      const [first] = await ask();
+      expect(byId(first).get("osm:R7005")?.distanceMeters).toBeCloseTo(80, 0);
+      expect(first?.answer.some((c) => c.providerId === "osm:R7005")).toBe(false);
+    });
+
+    it("leaves out a box 120 m away", async () => {
+      const circles = await ask();
+      for (const c of circles) expect(byId(c).has("osm:W7006")).toBe(false);
+    });
+
+    it("answers each stop with what is within 75 m, nearest first, without points", async () => {
+      const [first, second] = await ask();
+      expect(first?.answer.map((c) => [c.providerId, Math.round(c.distanceMeters)])).toEqual([["osm:W7003", 0], ["osm:N7001", 60]]);
+      expect(second?.answer.map((c) => [c.providerId, Math.round(c.distanceMeters)])).toEqual([["osm:W7004", 50], ["osm:W7003", 70]]);
+      for (const c of [...(first?.answer ?? []), ...(second?.answer ?? [])]) expect("at" in c || "extent" in c).toBe(false);
+    });
+
+    it("gives a node its point, and a way or relation its box's centre and its box", async () => {
+      const [first] = await ask();
+      const node = byId(first).get("osm:N7001");
+      expect(node?.at).toEqual({ lat: cafe.lat, lng: cafe.lon });
+      expect(node?.extent).toBeUndefined();
+      const way = byId(first).get("osm:W7003");
+      const box = boxAround(s1, -30, -30, 30, 30);
+      expect(way?.extent).toEqual(box);
+      expect(way?.at?.lat).toBeCloseTo((box[1] + box[3]) / 2, 9);
+      expect(way?.at?.lng).toBeCloseTo((box[0] + box[2]) / 2, 9);
+      expect(byId(first).get("osm:R7005")?.extent).toEqual(boxAround(s1, -100, -10, -80, 10));
+    });
+
+    it("still leaves out what is no point of interest, such as an information board, and what has no name", async () => {
+      const board = bbNode(7010, moved(s1, 0, 5), { name: "Map board", tourism: "information" });
+      const unnamed = bbNode(7011, moved(s1, 0, 6), { amenity: "cafe" });
+      const [first] = await overpassPreloader(recordingFetch(bbAnswer([board, unnamed, cafe])).fetch).circles([s1], local, 7, signal());
+      expect(first?.found.map((f) => f.providerId)).toEqual(["osm:N7001"]);
+    });
+  });
+
+  // Revision 4, item 7.
+  it("makes the circle incomplete when an element comes with neither a point nor a box, and still answers what it could place", async () => {
+    const cafe = bbNode(7020, moved(start, 10, 0), { name: "Café Ten", amenity: "cafe" });
+    const unplaced: Element = { type: "way", id: 7021, tags: { name: "Somewhere", tourism: "attraction" } };
+    const [circle] = await overpassPreloader(recordingFetch(bbAnswer([cafe, unplaced])).fetch).circles([start], local, 7, signal());
+    expect(circle?.complete).toBe(false);
+    expect(circle?.answer.map((c) => c.providerId)).toEqual(["osm:N7020"]);
+  });
+
+  it("answers no circle holding anything where Overpass found nothing, each still complete", async () => {
+    const circles = await overpassPreloader(recordingFetch(bbAnswer([])).fetch).circles(chunk, local, 7, signal());
+    expect(circles).toHaveLength(chunk.length);
+    for (const c of circles) expect([c.complete, c.found, c.answer]).toEqual([true, [], []]);
   });
 
   // Revision 1, item 7: "A busy preload makes exactly one Overpass request, with no retry."
   it.each([429, 502, 503, 504])("makes exactly one request when Overpass answers %i, and rejects as busy", async (status) => {
-    const { fetch, asked } = recordingFetch(inTurn(busy(status), json(threePointsAnswer)));
-    const circles = overpassPreloader(fetch).circles(threePoints, { names: "local", waiting: true }, 7, signal());
+    const { fetch, asked } = recordingFetch(inTurn(busy(status), bbAnswer([])));
+    const circles = overpassPreloader(fetch).circles(chunk, local, 7, signal());
     await expect(circles).rejects.toBeInstanceOf(BusyError);
     await new Promise((resolve) => setTimeout(resolve, 30));
     expect(asked).toHaveLength(1);
   });
 
   it("makes one request whatever Retry-After asks, and rejects as busy", async () => {
-    const { fetch, asked } = recordingFetch(inTurn(busy(429, { "Retry-After": "0" }), json(threePointsAnswer)));
-    await expect(overpassPreloader(fetch).circles(threePoints, { names: "local", waiting: true }, 7, signal())).rejects.toMatchObject({ name: "BusyError" });
+    const { fetch, asked } = recordingFetch(inTurn(busy(429, { "Retry-After": "0" }), bbAnswer([])));
+    await expect(overpassPreloader(fetch).circles(chunk, local, 7, signal())).rejects.toMatchObject({ name: "BusyError" });
     expect(asked).toHaveLength(1);
   });
 
   it("rejects with an error, not as busy, on another failure, after one request", async () => {
     const { fetch, asked } = recordingFetch(() => new Response("Internal Server Error", { status: 500 }));
-    const circles = overpassPreloader(fetch).circles(threePoints, { names: "local", waiting: true }, 7, signal());
+    const circles = overpassPreloader(fetch).circles(chunk, local, 7, signal());
     await expect(circles).rejects.toBeInstanceOf(Error);
     await expect(circles).rejects.not.toBeInstanceOf(BusyError);
     expect(asked).toHaveLength(1);
   });
 
+  it("rejects when Overpass's answer says the query failed on its side", async () => {
+    const { fetch } = recordingFetch(json(JSON.stringify({ version: 0.6, elements: [], remark: "runtime error: Query timed out in \"query\" at line 3 after 7 seconds." })));
+    await expect(overpassPreloader(fetch).circles(chunk, local, 7, signal())).rejects.toThrow(/Overpass/);
+  });
+
   it("gives up when its signal aborts, rejecting with the abort", async () => {
     const controller = new AbortController();
-    const circles = overpassPreloader(recordingFetch(json(threePointsAnswer)).fetch).circles(threePoints, { names: "local", waiting: true }, 7, controller.signal);
+    const circles = overpassPreloader(recordingFetch(bbAnswer([])).fetch).circles(chunk, local, 7, controller.signal);
     controller.abort();
     await expect(circles).rejects.toMatchObject({ name: "AbortError" });
   });
@@ -1329,5 +1564,19 @@ describe("fakePreloader", () => {
     await expect(pre.circles([arashiyamaPoint], { names: "local", waiting: true }, 7, signal())).rejects.toThrow("down (test)");
     pre.fail(undefined);
     expect((await pre.circles([arashiyamaPoint], { names: "local", waiting: true }, 7, signal()))[0]?.answer).toEqual([station]);
+  });
+
+  // Revision 3: the fake stands in for the preload whose circles carry each thing's `at` and, for a
+  // way or relation, its box, as Overpass's now do, so a test can preload places with outlines.
+  it("records each chunk's stops as given, and keeps a thing's point and box in the circle it answers", async () => {
+    const pre = fakePreloader();
+    const box: [number, number, number, number] = [135.6735, 35.0159, 135.6741, 35.0153];
+    const grounds = { ...tenryuji, at: { lat: 35.0156, lng: 135.6738 }, extent: box };
+    pre.answer([grounds]);
+    const stops = [templePoint, { lat: templePoint.lat + 0.0005, lng: templePoint.lng }];
+    const circles = await pre.circles(stops, { names: "local", waiting: true }, 7, signal());
+    expect(pre.calls[0]?.points).toEqual(stops);
+    expect(circles[0]?.found).toEqual([grounds]);
+    expect(circles[0]?.answer).toEqual([tenryuji]);
   });
 });
