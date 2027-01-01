@@ -308,12 +308,16 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
   const cards = useMemo(
     () =>
       days.flatMap((day) =>
-        day.entries.map((entry): Card => ({
-          entry,
-          day,
-          place: entry.log.placeId ? placeById.get(entry.log.placeId) : undefined,
-          photos: trip.photos[entry.log.id] ?? [],
-        })),
+        day.entries.map((entry): Card => {
+          const place = entry.log.placeId ? placeById.get(entry.log.placeId) : undefined;
+          return {
+            entry,
+            day,
+            place,
+            photos: trip.photos[entry.log.id] ?? [],
+            ...(place?.apartFrom !== undefined && placeById.has(place.apartFrom) && { toCheck: true as const }),
+          };
+        }),
       ),
     [days, placeById, trip.photos],
   );
@@ -1185,6 +1189,7 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
     switch (layer) {
       case "todo":
       case "clock":
+      case "same-place":
       case "assistant":
       case "share":
       case "share-layout":

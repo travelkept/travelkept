@@ -36,6 +36,11 @@ export interface ImportResult {
   contents: TripContents;
   /** The photos this import added, in time order: the ones whose copies need writing. */
   newPhotoIds: PhotoId[];
+  /**
+   * The visits the distance rule put at a place of the trip or of an earlier visit, each with the
+   * point a new place would have taken, for "Places a short walk apart" to look at.
+   */
+  joins: { placeId: PlaceId; photoIds: PhotoId[]; lat: number; lng: number }[];
   /** Counts of photos, never of logs (spec/features/photo-import.md, "After import"). */
   summary: {
     selected: number;
@@ -93,7 +98,14 @@ export function importPhotos(contents: TripContents, readings: PhotoReading[], n
 
   // Visits: photos whose place and time can both be trusted. Every visit's place is decided before
   // any joins, so whether a visit may join a log can see what this import's later visits vouch for.
-  const placed = visits(added.filter(vouches)).map((visit) => ({ visit, placeId: plan.placeNear(visit).id }));
+  const joins: ImportResult["joins"] = [];
+  const placed = visits(added.filter(vouches)).map((visit) => {
+    const points = visit.flatMap((p) => (p.coords.kind === "present" ? [p.coords] : []));
+    const near = plan.nearby(points);
+    const [first] = points;
+    if (near && first) joins.push({ placeId: near.id, photoIds: visit.map((p) => p.id), lat: first.lat, lng: first.lng });
+    return { visit, placeId: (near ?? plan.placeAt(visit)).id };
+  });
   const stops = plan.stops(placed);
   for (const { visit, placeId } of placed) {
     const logId = plan.joinableLog(visit, placeId, stops) ?? plan.newLog(visit, { placeId });
@@ -117,6 +129,7 @@ export function importPhotos(contents: TripContents, readings: PhotoReading[], n
   return {
     contents: after,
     newPhotoIds: added.map((p) => p.id),
+    joins,
     summary: {
       selected: readings.length,
       placed: newPhotos.filter((p) => p.coords.kind === "present").length,
@@ -213,7 +226,7 @@ export type Shot = Omit<Photo, "logId"> & { logId?: LogId };
 type Estimate = Exclude<EstimateKind, "other">;
 
 /** A photo vouches for a place when it was placed from its own coordinates, at a time it carries. */
-const vouches = (p: Shot) => p.coords.kind === "present" && p.timeSource === "metadata" && p.estimated === undefined;
+export const vouches = (p: Shot) => p.coords.kind === "present" && p.timeSource === "metadata" && p.estimated === undefined;
 
 /** The decisions of one import, applied to the trip only at the end. */
 export class Plan {

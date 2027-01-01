@@ -8,6 +8,8 @@ import {
 // "Reading it on a phone", as the PR 7 plan changes it): its words are sized by the image's width,
 // and the trip route draws at most 16 numbered tiles, 12 at 1:1, merging points past that, so no
 // number of logs makes its tiles or words smaller. (The stop list and its "+N more" are gone.)
+// The TravelKept mark and, on a trip route's map, the map's credit are the only small words
+// (the route-map plan: the credit is 0.024 of the image's width).
 
 /** `n` stops, each a log with a photo at its own named place, far enough apart for a trip route. */
 function tripOf(n: number): ShareTrip {
@@ -26,7 +28,7 @@ const shapes: ShareOptions["aspect"][] = ["1:1", "4:5", "9:16"];
 describe.each([1, 4, 9, 40])("the image of %i stops", (n) => {
   const trip = tripOf(n);
   const models = (["postcard", "route", "collage"] as const).flatMap((layout) =>
-    shapes.map((aspect) => ({ layout, aspect, model: shareImageModel(trip, selectAllToShare(trip), layout, { ...defaultShareOptions, aspect, place: "exact", caption: "Autumn" }, new Map()) })),
+    shapes.map((aspect) => ({ layout, aspect, model: shareImageModel(trip, selectAllToShare(trip), layout, { ...defaultShareOptions, aspect, place: "exact", caption: "Autumn" }, new Map(), { kind: "drawn" }) })),
   );
 
   it("has no text too small to read on a phone", () => {
@@ -50,10 +52,24 @@ describe("a long trip route", () => {
   it("draws at most 16 numbered tiles, 12 at 1:1, and labels the merged ones '+N'", () => {
     const trip = tripOf(40);
     for (const aspect of shapes) {
-      const { route, texts } = shareImageModel(trip, selectAllToShare(trip), "route", { ...defaultShareOptions, aspect, place: "exact" }, new Map());
+      const { route, texts } = shareImageModel(trip, selectAllToShare(trip), "route", { ...defaultShareOptions, aspect, place: "exact" }, new Map(), { kind: "drawn" });
       expect(route?.tiles).toHaveLength(aspect === "1:1" ? 12 : 16);
       expect(route?.dots).toHaveLength(aspect === "1:1" ? 12 : 16);
       expect(texts.some((t) => t.role === "tile-label" && / \+\d+$/.test(t.text))).toBe(true);
+    }
+  });
+});
+
+describe("a trip route on the map", () => {
+  it("writes the map's credit small, and every other word but the mark large enough to read", () => {
+    const trip = tripOf(9);
+    for (const aspect of shapes) {
+      const model = shareImageModel(trip, selectAllToShare(trip), "route", { ...defaultShareOptions, aspect, place: "exact" }, new Map(), { kind: "map", credit: "OpenFreeMap © OpenMapTiles Data from OpenStreetMap" });
+      const credit = model.texts.find((t) => t.role === "credit");
+      expect(credit, aspect).toBeDefined();
+      expect((credit?.box.height ?? 0) / model.width, aspect).toBeGreaterThanOrEqual(0.023);
+      expect((credit?.box.height ?? 0) / model.width, aspect).toBeLessThan(0.035);
+      for (const t of model.texts.filter((x) => x.role !== "credit")) expect(t.box.height / model.width, `${t.role} "${t.text}" at ${aspect}`).toBeGreaterThanOrEqual(t.role === "mark" ? 0.035 : 0.045);
     }
   });
 });

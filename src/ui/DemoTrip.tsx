@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { placesToFind, placesToName, type LogId } from "../domain";
+import { placesToCheck, placesToFind, placesToName, type LogId } from "../domain";
 import { ReadOnlyCameraClocks } from "./CameraClock";
 import { useCardSize } from "./card-size-setting";
 import type { ErrorReport } from "./ErrorNotice";
@@ -30,7 +30,12 @@ export function DemoTrip({ trip, onError }: { trip: TripView; onError: (report: 
     () => placesToName({ places: trip.places, logs: trip.logs, photos: Object.entries(trip.photos).flatMap(([logId, shown]) => (shown ?? []).map(() => ({ logId: logId as LogId }))) }),
     [trip],
   );
-  const todo = todoCount(trip.logs, trip.photos, new Set(toName.map((p) => p.id)), new Set());
+  // As the stored trip counts it, places to check included (spec/features/photo-import.md, "Places to check").
+  const toCheck = useMemo(
+    () => new Set(placesToCheck({ places: trip.places, logs: trip.logs, photos: Object.entries(trip.photos).flatMap(([logId, shown]) => (shown ?? []).map(() => ({ logId: logId as LogId }))) }).map((c) => c.place.id)),
+    [trip],
+  );
+  const todo = todoCount(trip.logs, trip.photos, new Set(toName.map((p) => p.id)), new Set(), toCheck);
   // Nothing in a read-only trip takes the kept step away.
   const { away, setAway, memory } = useTodoAway(showTodo, false);
   const openTodoList = () => {

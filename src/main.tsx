@@ -61,10 +61,12 @@ const names: NameLanguage = "local";
 
 // The map is OpenFreeMap's (spec/features/map.md, "Map provider"). The development server's e2e
 // mode draws the plain one instead, so end-to-end tests reach no network; a production build is
-// never in that mode.
+// never in that mode. A test that answers OpenFreeMap itself asks for it on the window.
 const e2e = import.meta.env.DEV && import.meta.env.MODE === "e2e";
+const plainForTests = e2e && (window as { e2eBaseMap?: string }).e2eBaseMap !== "openfreemap";
+const base = plainForTests ? plainMap() : openFreeMap();
 const map: MapSetup = {
-  base: e2e ? plainMap() : openFreeMap(),
+  base,
   plain: plainMap(),
   names,
   canDraw: canDrawMap(),
@@ -93,6 +95,9 @@ const share: ShareSetup = {
   cityLookup,
   names,
   saveDownload,
+  // The end-to-end tests of a map that never answers need not wait the full 10 seconds, though
+  // longer than a map delayed on purpose takes, over one round trip after another.
+  map: { base, names, canDraw: canDrawMap(), isOnline, waitMs: e2e ? 7000 : 10_000 },
   // The end-to-end tests read what the preview shows.
   ...(e2e && { onPreview: (model) => { Object.assign(window, { shareModel: model }); } }),
 };

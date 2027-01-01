@@ -102,6 +102,11 @@ export interface Place {
    * up for, so that moving the place makes it stale (`validCity`).
    */
   city?: PlaceCity;
+  /**
+   * For a place an import kept apart from a place a short walk away and not yet checked: that
+   * place (spec/features/photo-import.md, "Places to check"). It may name a place no longer there.
+   */
+  apartFrom?: PlaceId;
 }
 
 export interface PlaceCity {

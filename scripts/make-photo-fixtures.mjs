@@ -303,6 +303,19 @@ const spotC = gps([25, 1], [121, 30]);
 const spotD = gps([25, 1], [121, 31]);
 // Kaohsiung, about 300 km south-west of spots A and B.
 const kaohsiung = gps([22, 37], [120, 18]);
+/** A point given to the hundredth of a second of arc, north and east. */
+const gpsSeconds = ([latDeg, latMin, latSec], [lngDeg, lngMin, lngSec]) => ({
+  [piexif.GPSIFD.GPSLatitudeRef]: "N",
+  [piexif.GPSIFD.GPSLatitude]: [[latDeg, 1], [latMin, 1], [Math.round(latSec * 100), 100]],
+  [piexif.GPSIFD.GPSLongitudeRef]: "E",
+  [piexif.GPSIFD.GPSLongitude]: [[lngDeg, 1], [lngMin, 1], [Math.round(lngSec * 100), 100]],
+});
+// Arashiyama: a café, and the station 2.17 seconds of latitude, about 67 m, north of it.
+const arashiyamaCafe = gpsSeconds([35, 0, 51], [135, 40, 39]);
+const arashiyamaStation = gpsSeconds([35, 0, 53.17], [135, 40, 39]);
+// Kibune: the shrine, and 1.81 seconds of latitude, about 56 m, north of it in its grounds.
+const kibuneShrine = gpsSeconds([35, 7, 18], [135, 45, 47]);
+const kibuneUpper = gpsSeconds([35, 7, 19.81], [135, 45, 47]);
 // What Android leaves when it redacts location: the fields remain, every rational is 0/0.
 const zeroed = {
   [piexif.GPSIFD.GPSLatitudeRef]: "",
@@ -321,6 +334,7 @@ const takenOnDay2 = (time) => ({ [piexif.ExifIFD.DateTimeOriginal]: `2026:10:02 
 const takenOnDay3 = (time) => ({ [piexif.ExifIFD.DateTimeOriginal]: `2026:10:03 ${time}`, [OFFSET_TIME_ORIGINAL]: "+08:00" });
 // The camera's clock records no offset, as many cameras do: its zone is the trip's.
 const takenOnDay3NoZone = (time) => ({ [piexif.ExifIFD.DateTimeOriginal]: `2026:10:03 ${time}` });
+const takenInKyoto = (day, time) => ({ [piexif.ExifIFD.DateTimeOriginal]: `2026:10:0${String(day)} ${time}`, [OFFSET_TIME_ORIGINAL]: "+09:00" });
 const madeBy = (make, model) => ({ [piexif.ImageIFD.Make]: make, [piexif.ImageIFD.Model]: model });
 
 /** The JPEG `base` with `exif` inserted. */
@@ -482,6 +496,21 @@ const cases = [
     coords: "absent", captureTime: false, zoneOffset: false, wholeSet: false, make: "SONY", model: "ILCE-6000", camera: "SONY ILCE-6000", modifiedAt: "2026-10-03T10:00:00Z",
     outcome: "to-place", todo: ["no-place", "time-from-file"], localTime: "2026-10-03 18:00:00", zone: "Asia/Taipei", zoneSource: "trip", log: "clock-file-time",
   },
+  // Places a short walk apart (spec/features/photo-import.md, "Placing photos"): at Arashiyama a
+  // café in the morning and the station 67 m away in the afternoon, and at Kibune two bursts 56 m
+  // apart in the shrine's grounds. Day 5 and day 6, at +09:00.
+  ...[["cafe", "10:20"], ["cafe", "10:31"], ["station", "16:57"]].map(([spot, time]) => ({
+    file: `arashiyama-${spot}-${time.replace(":", "")}.jpg`,
+    bytes: withExif(blankJpeg, { GPS: spot === "cafe" ? arashiyamaCafe : arashiyamaStation, Exif: takenInKyoto(5, `${time}:00`) }),
+    coords: "present", captureTime: true, zoneOffset: true, wholeSet: false,
+    outcome: "placed", todo: [], localTime: `2026-10-05 ${time}:00`, zone: "+09:00", zoneSource: "metadata", log: `arashiyama-${spot}`,
+  })),
+  ...[["shrine", "11:00"], ["shrine", "11:03"], ["upper", "11:20"]].map(([spot, time]) => ({
+    file: `kibune-${spot}-${time.replace(":", "")}.jpg`,
+    bytes: withExif(blankJpeg, { GPS: spot === "shrine" ? kibuneShrine : kibuneUpper, Exif: takenInKyoto(6, `${time}:00`) }),
+    coords: "present", captureTime: true, zoneOffset: true, wholeSet: false,
+    outcome: "placed", todo: [], localTime: `2026-10-06 ${time}:00`, zone: "+09:00", zoneSource: "metadata", log: "kibune",
+  })),
   { file: "clip.mp4", bytes: mp4Signature(), wholeSet: false, outcome: "not-a-photo" },
   { file: "notes.txt", bytes: Buffer.from("Day 1: the temple, then noodles.\nDay 2: the market.\n"), wholeSet: false, outcome: "not-a-photo" },
 ];
@@ -551,6 +580,13 @@ for (const { file, bytes: given, jpeg: heicSource, ...expected } of cases) {
   if (expected.duplicateOf !== undefined) assert.ok(bytes.equals(written.get(expected.duplicateOf)), `${file}: byte-identical`);
 
   manifest.push({ file, ...expected });
+}
+// The places a short walk apart are as far apart as their comments say, on the app's own sphere.
+for (const [a, b, meters] of [["arashiyama-cafe-1020.jpg", "arashiyama-station-1657.jpg", 67], ["kibune-shrine-1100.jpg", "kibune-upper-1120.jpg", 56]]) {
+  const [p, q] = await Promise.all([a, b].map((f) => exifr.parse(written.get(f), { translateValues: false })));
+  const rad = Math.PI / 180;
+  const h = Math.sin(((q.latitude - p.latitude) * rad) / 2) ** 2 + Math.cos(p.latitude * rad) * Math.cos(q.latitude * rad) * Math.sin(((q.longitude - p.longitude) * rad) / 2) ** 2;
+  assert.equal(Math.round(2 * 6_371_000 * Math.asin(Math.sqrt(h))), meters, `${a} and ${b}: ${String(meters)} m apart`);
 }
 for (const [name, [width, height, color]] of Object.entries(scenes)) writeFileSync(new URL(`scene-${name}.jpg`, outDir), sceneJpeg(width, height, color));
 writeFileSync(new URL("manifest.json", outDir), `${JSON.stringify(manifest, null, 2)}\n`);

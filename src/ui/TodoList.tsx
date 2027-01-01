@@ -1,10 +1,11 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { PhotoLocations } from "../platform";
-import { cardTimeRange, countsForNaming, estimateRowPlaceToName, nameRowsByGroup, placeChoices, placesToLookUpAgain, timeline, type Group, type Log, type LogId, type NameItem, type Photo, type PhotoId, type Place, type PlaceChoice, type PlaceId, type ToFindRow, type TodoReason, type TripContents } from "../domain";
+import { cardTimeRange, countsForNaming, estimateRowPlaceToName, nameRowsByGroup, placeChoices, placesToCheck, placesToLookUpAgain, timeline, type Group, type Log, type LogId, type NameItem, type Photo, type PhotoId, type Place, type PlaceChoice, type PlaceId, type ToFindRow, type TodoReason, type TripContents } from "../domain";
 import type { CameraRow } from "./camera-rows";
 import { dayColor, formatDate, formatTime, formatTimes, plural } from "./format";
 import { gapHint, gapOptions } from "./gap-options";
 import { placeName, titleOf } from "./log-parts";
+import { earlierFirst } from "./place-pair";
 import { CandidateChips } from "./CandidateChips";
 import { LookupLine } from "./LookupLine";
 import type { LookupStatus } from "./lookup-schedule";
@@ -55,6 +56,10 @@ export interface TodoActions {
   onNameFromCandidate: (placeId: PlaceId, providerId: string) => void;
   /** Says places need no name: one, or those of a group's row. They leave the list. */
   onNoNameNeeded: (placeIds: PlaceId[]) => void;
+  /** Says a place kept apart is rightly apart: its row leaves the list. */
+  onKeepApart: (placeId: PlaceId) => void;
+  /** Asks which name to keep before joining a place kept apart with the other. */
+  onSamePlace: (placeId: PlaceId) => void;
   /** Opens a camera's correction, at the suggestion. */
   onCorrectClock: (camera: string) => void;
   /** Records that a camera's clock is right, a correction of none. */
@@ -148,23 +153,24 @@ function photoCount(logs: readonly Log[], photos: PhotosByLog): number {
 
 /**
  * How many photos are on the to-do list: those, the estimated ones not yet confirmed, those at
- * places to name, and the photos of the cameras whose clock may be wrong, `cameraPhotos`. A photo
- * counts once, whatever else it is listed for.
+ * places to name, those at places to check, `toCheck`, and the photos of the cameras whose clock may
+ * be wrong, `cameraPhotos`. A photo counts once, whatever else it is listed for.
  */
-export function todoCount(logs: readonly Log[], photos: PhotosByLog, toName: ReadonlySet<PlaceId>, cameraPhotos: ReadonlySet<PhotoId>): number {
-  const left = todoLeft(logs, photos, toName, cameraPhotos);
+export function todoCount(logs: readonly Log[], photos: PhotosByLog, toName: ReadonlySet<PlaceId>, cameraPhotos: ReadonlySet<PhotoId>, toCheck: ReadonlySet<PlaceId> = new Set()): number {
+  const left = todoLeft(logs, photos, toName, cameraPhotos, toCheck);
   return left.photos + left.places;
 }
 
 /** What `todoCount` counts, apart: the photos, and the logs on the list without photos, each a place. */
-function todoLeft(logs: readonly Log[], photos: PhotosByLog, toName: ReadonlySet<PlaceId>, cameraPhotos: ReadonlySet<PhotoId>): TodoLeft {
+function todoLeft(logs: readonly Log[], photos: PhotosByLog, toName: ReadonlySet<PlaceId>, cameraPhotos: ReadonlySet<PhotoId>, toCheck: ReadonlySet<PlaceId>): TodoLeft {
   const counted = new Set<PhotoId>(cameraPhotos);
   let withoutPhotos = 0;
   for (const l of logs) {
     const own = photos[l.id] ?? [];
     // A log on the list with no photos (one a newer app wrote) counts as one.
     if ((onList(l) || toFindLog(l)) && own.length === 0) withoutPhotos += 1;
-    for (const p of atPlaceToName(l, toName, photos) || onList(l) || toFindLog(l) ? own : estimatedIn(own)) counted.add(p.id);
+    const atCheck = l.placeId !== undefined && toCheck.has(l.placeId);
+    for (const p of atCheck || atPlaceToName(l, toName, photos) || onList(l) || toFindLog(l) ? own : estimatedIn(own)) counted.add(p.id);
   }
   return { photos: counted.size, places: withoutPhotos };
 }
@@ -220,7 +226,18 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
     [places, logs, photos],
   );
   const cameraPhotoIds = useMemo(() => new Set(cameraRows.flatMap((r) => r.photos.map((p) => p.id))), [cameraRows]);
-  const left = todoLeft(logs, photos, toNameIds, cameraPhotoIds);
+  // Shown for reading too, as every group is; only the buttons need the list to act.
+  const checks = useMemo(() => placesToCheck(namingTrip), [namingTrip]);
+  const left = todoLeft(logs, photos, toNameIds, cameraPhotoIds, new Set(checks.map((c) => c.place.id)));
+  // Each row's two places, the earlier first, with their first three photos and first log.
+  const checkRows = checks.map((check) => ({
+    ...check,
+    sides: earlierFirst(check, logs).map((place) => {
+      const visits = rows.filter((r) => r.log.placeId === place.id);
+      const shown = visits.flatMap((r) => photos[r.log.id] ?? []).sort((a, b) => a.time.instant - b.time.instant);
+      return { place, first: visits[0]?.log, shown: shown.slice(0, 3) };
+    }),
+  }));
   // One row per place, with the photos of every log at it and its first visit's day and time.
   const nameRows = toName.flatMap((place) => {
     const visits = rows.filter((r) => r.log.placeId === place.id && countsForNaming(r.log, (photos[r.log.id]?.length ?? 0) > 0));
@@ -245,6 +262,7 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
     const runs = [
       ...groups.flatMap(({ key }) => rowsIn(key).map((r) => (key === "estimated" ? estimatedIn(photos[r.log.id] ?? []) : photos[r.log.id] ?? []))),
       ...nameRows.map((r) => r.shown),
+      ...checkRows.flatMap((r) => r.sides.map((side) => side.shown)),
       ...cameraRows.map((r) => r.photos),
     ];
     return [...runs.flatMap((run) => run.slice(0, 4)), ...runs.flat()].map((p) => p.id);
@@ -499,6 +517,34 @@ export function TodoList({ tripName, logs, places, toName, toFind, photos, camer
                   </li>
                 );
               })}
+            </ul>
+          </section>
+        )}
+        {checkRows.length > 0 && (
+          <section className="todo-group">
+            {/* Counts its rows, which are pairs of places (spec/features/photo-import.md, "Places to check"). */}
+            <h3>{`Places to check · ${String(checkRows.length)}`}</h3>
+            <ul>
+              {checkRows.map(({ place, meters, sides }) => (
+                <li key={place.id} className="todo-row">
+                  <span className="todo-find-name todo-pair-words">{`${sides.map((s) => placeName(s.place)).join(" and ")} · ${String(Math.round(meters))} m apart`}</span>
+                  <div className="todo-pair">
+                    {sides.map((side) => (
+                      <div key={side.place.id} className="todo-side">
+                        {photosOf(side.shown, placeName(side.place))}
+                        <span className="todo-time">{side.first && rowTimes(side.first, photos[side.first.id] ?? [])}</span>
+                        <span className="todo-why">{placeName(side.place)}</span>
+                      </div>
+                    ))}
+                  </div>
+                  {actions && (
+                    <span className="todo-actions">
+                      <button type="button" className="primary" disabled={actions.waiting} onClick={() => { actions.onKeepApart(place.id); }}>Keep apart</button>
+                      <button type="button" className="secondary" disabled={actions.waiting} onClick={() => { actions.onSamePlace(place.id); }}>Same place</button>
+                    </span>
+                  )}
+                </li>
+              ))}
             </ul>
           </section>
         )}

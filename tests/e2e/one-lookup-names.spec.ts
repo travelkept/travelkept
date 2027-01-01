@@ -202,8 +202,11 @@ test("once photos are at an owed place, it is looked up when the trip opens", as
     return tripJson.photos.some((p) => logs.find((l) => l.id === p.logId)?.placeId === "ghost");
   }, { message: "the imported photo is at the owed place" }).toBe(true);
 
-  // The import made no place, so it asked nothing.
-  expect((await poiAsks(page)).length).toBe(0);
+  // The import made no place, so it asks only to tell whether the visit is a place of its own
+  // ("Places a short walk apart"), and the owed place takes nothing from the answer.
+  expect((await poiAsks(page)).length).toBe(1);
+  expect(await savedPlace(page, "ghost")).toMatchObject({ lookUp: true });
+  expect((await savedPlace(page, "ghost"))?.candidates).toBeUndefined();
   await page.reload();
   await expect(page.getByRole("heading", { name: "Note at A", exact: true })).toBeVisible();
   await expect.poll(async () => (await poiAsks(page)).some((a) => carried(a, [atA])), { message: "asked about the place once photos were at it" }).toBe(true);

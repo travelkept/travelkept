@@ -38,6 +38,8 @@ test("an import that reuses a place named in English leaves its name as it was",
   expect(trip.places).toHaveLength(3);
   await expect(pin(page, "Ximen Station")).toBeVisible();
   await expect(pin(page, "西門站")).toHaveCount(0);
-  // A reused place is not asked about at all, in any language.
-  expect(askedAbout(await poiAsks(page), [ximen])).toBe(false);
+  // A reused place whose nearest point of interest is not known is asked about only to keep places a
+  // short walk apart (photo-import.md, "Places a short walk apart"), and takes nothing from the answer:
+  // its name stays as it was, checked above.
+  expect(askedAbout(await poiAsks(page), [ximen])).toBe(true);
 });

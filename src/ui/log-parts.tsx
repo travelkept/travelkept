@@ -15,6 +15,8 @@ export interface Card {
   day: Day;
   place: Place | undefined;
   photos: ShownPhoto[];
+  /** Its place was kept apart from a place still in the trip, and is on "Places to check". */
+  toCheck?: true;
 }
 
 /** The card's cover photo, if it has any. */
@@ -112,10 +114,12 @@ export function EstimateRing() {
  * Whether a log's card carries the "to do" mark. A log holding photos at a place to name, without a
  * title of its own, is on the list too; one written by hand or titled there is not, for that reason.
  * A place to find says "No point on the map" instead (spec/features/map.md, "Places without a point").
+ * A log with photos at a place to check is on the list too (photo-import.md, "Places to check").
  */
 export const hasTodoMark = (card: Card): boolean =>
   (card.entry.log.toFind === undefined && (card.entry.log.todo ?? []).length > 0) ||
-  (card.place !== undefined && toBeNamed(card.place) && countsForNaming(card.entry.log, card.photos.length > 0));
+  (card.place !== undefined && toBeNamed(card.place) && countsForNaming(card.entry.log, card.photos.length > 0)) ||
+  (card.toCheck === true && card.photos.length > 0);
 
 /**
  * What the import left on a log (spec/features/timeline.md, "Reviewing imported logs"): how many

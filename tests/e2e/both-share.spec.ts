@@ -128,23 +128,22 @@ test("shows many photos as a collage when chosen, previewed at 4:5", async ({ pa
   await shot(page, "share-collage.png");
 });
 
-test("offers the options, starting with the exact name for a route, title and mark on, light, and no Map", async ({ page }) => {
+test("offers the options, starting with the exact name for a route, title and mark on, and no Map or theme", async ({ page }) => {
   const dialog = await shareLogs(page, "Taipei 101", "Pier-2 Art Center");
-  for (const name of ["1:1", "4:5", "9:16", "City only", "Exact name", "Hidden", "Light", "Dark"]) await expect(dialog.getByRole("radio", { name, exact: true })).toBeAttached();
+  for (const name of ["1:1", "4:5", "9:16", "City only", "Exact name", "Hidden"]) await expect(dialog.getByRole("radio", { name, exact: true })).toBeAttached();
   await expect(dialog.getByRole("radio", { name: "Exact name", exact: true })).toBeChecked();
-  await expect(dialog.getByRole("radio", { name: "Light", exact: true })).toBeChecked();
+  // The image is always light: no theme to choose (the user's decision, January 2027).
+  for (const name of ["Light", "Dark"]) await expect(dialog.getByRole("radio", { name, exact: true })).toHaveCount(0);
   for (const name of ["Trip title", "TravelKept mark"]) await expect(dialog.getByRole("checkbox", { name, exact: true })).toBeChecked();
   // The drawing is the route: no Map toggle.
   await expect(dialog.getByRole("checkbox", { name: "Map", exact: true })).toHaveCount(0);
 
-  await dialog.getByRole("radio", { name: "Dark", exact: true }).click();
-  await expect.poll(async () => (await shareModel(page))?.theme).toBe("dark");
   await dialog.getByRole("radio", { name: "9:16", exact: true }).click();
   await expect.poll(async () => {
     const box = await preview(dialog).boundingBox();
     return box ? box.height / box.width : 0;
   }).toBeCloseTo(16 / 9, 1);
-  await shot(page, "share-options-dark.png");
+  await shot(page, "share-options-tall.png");
 
   await dialog.getByRole("checkbox", { name: "Trip title", exact: true }).click();
   await expect.poll(async () => (await shareModel(page))?.texts.map((t) => t.text)).not.toContain("Taiwan");

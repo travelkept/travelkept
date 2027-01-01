@@ -440,7 +440,7 @@ describe("runImport naming the places it made", () => {
 
     const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => true, names: "local" });
 
-    expect(outcome.naming).toEqual({ named: 0, toName: 2, toNamePhotos: 2 });
+    expect(outcome.naming).toEqual({ named: 0, toCheck: 0, toName: 2, toNamePhotos: 2 });
     const likely = placeAt(outcome.contents, spotA);
     expect(likely).toMatchObject({ source: "inferred", ...spotA, candidates: [ximen, market] });
     expect(likely?.name).toBeUndefined();
@@ -460,7 +460,7 @@ describe("runImport naming the places it made", () => {
 
     const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => true, names: "local" });
 
-    expect(outcome.naming).toEqual({ named: 0, toName: 2, toNamePhotos: 2 });
+    expect(outcome.naming).toEqual({ named: 0, toCheck: 0, toName: 2, toNamePhotos: 2 });
     for (const p of (await savedContents()).places) {
       expect(p.name).toBeUndefined();
       expect(p.candidates ?? []).toEqual([]);
@@ -477,7 +477,7 @@ describe("runImport naming the places it made", () => {
     const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => true, names: "local" });
 
     expect(outcome.contents.places).toHaveLength(2);
-    expect(outcome.naming).toEqual({ named: 0, toName: 2, toNamePhotos: 3 });
+    expect(outcome.naming).toEqual({ named: 0, toCheck: 0, toName: 2, toNamePhotos: 3 });
   });
 
   // "Choosing photos": "then "Naming places…" while names are looked up for the new places".
@@ -508,7 +508,7 @@ describe("runImport naming the places it made", () => {
     expect(calls).toEqual([]);
     expect(naming).toBe(0);
     // Not asked about, the new places still count to name.
-    expect(outcome.naming).toEqual({ named: 0, toName: 2, toNamePhotos: 2, offline: true });
+    expect(outcome.naming).toEqual({ named: 0, toCheck: 0, toName: 2, toNamePhotos: 2, offline: true });
     expect((await savedContents()).places.map((p) => p.name)).toEqual([undefined, undefined]);
     expect((await savedContents()).photos).toHaveLength(2);
     // Not asked about, both are owed a lookup ("Name places", "Looking up names"), as saved.
@@ -526,7 +526,7 @@ describe("runImport naming the places it made", () => {
     const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => true, names: "local" });
 
     expect(calls).toHaveLength(1);
-    expect(outcome.naming).toEqual({ named: 0, toName: 2, toNamePhotos: 2, error: down });
+    expect(outcome.naming).toEqual({ named: 0, toCheck: 0, toName: 2, toNamePhotos: 2, error: down });
     const saved = await savedContents();
     expect(saved.photos).toHaveLength(2);
     expect(saved.places.map((p) => p.name)).toEqual([undefined, undefined]);
@@ -588,7 +588,7 @@ describe("runImport naming the places it made", () => {
     const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: slow, isOnline: () => true, names: "local" });
 
     expect(slow.calls).toHaveLength(1);
-    expect(outcome.naming).toEqual({ named: 0, toName: 2, toNamePhotos: 2, busy: "timeout" });
+    expect(outcome.naming).toEqual({ named: 0, toCheck: 0, toName: 2, toNamePhotos: 2, busy: "timeout" });
     const saved = await savedContents();
     expect(saved.places.map((p) => p.name)).toEqual([undefined, undefined]);
     expect(saved.places.map((p) => p.lookUp)).toEqual([true, true]);
@@ -607,7 +607,7 @@ describe("runImport naming the places it made", () => {
 
     expect(Date.now() - started).toBeLessThan(900);
     expect(slow.calls[0]?.options).toEqual({ names: "local", waiting: true });
-    expect(outcome.naming).toEqual({ named: 0, toName: 2, toNamePhotos: 2, busy: "timeout" });
+    expect(outcome.naming).toEqual({ named: 0, toCheck: 0, toName: 2, toNamePhotos: 2, busy: "timeout" });
     const saved = await savedContents();
     expect(saved.places.map((p) => p.lookUp)).toEqual([true, true]);
   });
@@ -622,7 +622,7 @@ describe("runImport naming the places it made", () => {
 
     const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => online, names: "local" });
 
-    expect(outcome.naming).toEqual({ named: 0, toName: 2, toNamePhotos: 2, offline: true });
+    expect(outcome.naming).toEqual({ named: 0, toCheck: 0, toName: 2, toNamePhotos: 2, offline: true });
     const saved = await savedContents();
     expect(saved.places.map((p) => p.lookUp)).toEqual([true, true]);
   });
@@ -635,7 +635,7 @@ describe("runImport naming the places it made", () => {
 
     const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => true, names: "local" });
 
-    expect(outcome.naming).toEqual({ named: 0, toName: 2, toNamePhotos: 2, busy: "busy" });
+    expect(outcome.naming).toEqual({ named: 0, toCheck: 0, toName: 2, toNamePhotos: 2, busy: "busy" });
     expect((await savedContents()).places.map((p) => p.lookUp)).toEqual([true, true]);
   });
 
@@ -666,7 +666,7 @@ describe("runImport naming the places it made", () => {
 
   // "Only places the import made are named. A place the import reuses is never renamed, so a name
   // the user gave is never overwritten."
-  it("asks nothing about a place the import reused, named by the user or still unnamed", async () => {
+  it("names no place the import reused, named by the user or still unnamed", async () => {
     const first = await seededStore();
     const quiet = answeringByPoint([]);
     const once = photoFiles({ "a.jpg": readingAt("a", 10, spotA), "b.jpg": readingAt("b", 16, spotB) });
@@ -682,10 +682,12 @@ describe("runImport naming the places it made", () => {
     const outcome = await runImport(again.files, { contents: named, store, readPhoto: again.readPhoto, writeCopy, now: 2_000, pointsOfInterest: poi, isOnline: () => true, names: "local" });
 
     expect(outcome.contents.places).toHaveLength(2);
-    expect(calls).toEqual([]);
+    // The hotel's name was typed, so what is nearest to it is not known: its point is asked about
+    // only to tell whether the visit is a place of its own ("Places a short walk apart").
+    expect(calls).toEqual([{ points: [spotA], names: "local" }]);
     // The reused place at spot B is still unnamed, but the import did not make it, so the summary
     // does not count it ("After import"); its new photo counts on the to-do list.
-    expect(outcome.naming).toEqual({ named: 0, toName: 0 });
+    expect(outcome.naming).toEqual({ named: 0, toCheck: 0, toName: 0 });
     expect(placeAt(outcome.contents, spotA)?.name).toBe("Our hotel");
     expect(placeAt(outcome.contents, spotB)?.name).toBeUndefined();
   });
@@ -726,7 +728,7 @@ describe("runImport naming the places it made", () => {
     const second = await runImport(files, { contents: first.contents, ...deps, now: 2_000 });
 
     expect(calls).toHaveLength(1);
-    expect(second.naming).toEqual({ named: 0, toName: 0 });
+    expect(second.naming).toEqual({ named: 0, toCheck: 0, toName: 0 });
     expect(second.contents).toEqual(first.contents);
   });
 
@@ -743,7 +745,7 @@ describe("runImport naming the places it made", () => {
     const expected = await once(Object.keys(byName));
     expect(expected.asked).toEqual([[spotA, spotB, spotC]]);
     // A and B have candidates and C none: all are left to name.
-    expect(expected.naming).toEqual({ named: 0, toName: 3, toNamePhotos: 3 });
+    expect(expected.naming).toEqual({ named: 0, toCheck: 0, toName: 3, toNamePhotos: 3 });
 
     await fc.assert(
       fc.asyncProperty(fc.shuffledSubarray(Object.keys(byName), { minLength: 3, maxLength: 3 }), async (order) => {
@@ -793,7 +795,7 @@ describe("runImport naming many new places", () => {
     expect(outcome.contents.places).toHaveLength(n);
     expect(calls.map((c) => c.points.length)).toEqual(sizes);
     expect(calls.flatMap((c) => c.points)).toEqual(spots);
-    expect(outcome.naming).toEqual({ named: 0, toName: n, toNamePhotos: n });
+    expect(outcome.naming).toEqual({ named: 0, toCheck: 0, toName: n, toNamePhotos: n });
   });
 
   it("keeps what an earlier ask found when a later one is busy, asks nothing after it, and leaves the rest owed a lookup", async () => {
@@ -812,7 +814,7 @@ describe("runImport naming many new places", () => {
     const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => true, names: "local" });
 
     expect(calls.map((c) => c.points.length)).toEqual([5, 5, 5]);
-    expect(outcome.naming).toEqual({ named: 0, toName: 23, toNamePhotos: 23, busy: "busy" });
+    expect(outcome.naming).toEqual({ named: 0, toCheck: 0, toName: 23, toNamePhotos: 23, busy: "busy" });
     const saved = await savedContents();
     expect(saved).toEqual(outcome.contents);
     spots.forEach((spot, i) => {
@@ -834,7 +836,7 @@ describe("runImport naming many new places", () => {
 
     const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => true, names: "local" });
 
-    expect(outcome.naming).toEqual({ named: 0, toName: 12, toNamePhotos: 12, busy: "timeout" });
+    expect(outcome.naming).toEqual({ named: 0, toCheck: 0, toName: 12, toNamePhotos: 12, busy: "timeout" });
     const saved = await savedContents();
     expect(placeAt(saved, spots[0] ?? spotA)?.candidates).toEqual([clear(0)]);
     expect(saved.places.filter((p) => p.lookUp === true)).toHaveLength(2);
@@ -851,7 +853,7 @@ describe("runImport naming many new places", () => {
 
     // Asks of 5: the sixteenth place is in the fourth ask, and nothing is asked after it.
     expect(calls).toHaveLength(4);
-    expect(outcome.naming).toEqual({ named: 0, toName: 25, toNamePhotos: 25, error: down });
+    expect(outcome.naming).toEqual({ named: 0, toCheck: 0, toName: 25, toNamePhotos: 25, error: down });
     const saved = await savedContents();
     spots.forEach((spot, i) => {
       expect([i, placeAt(saved, spot)?.lookUp]).toEqual([i, i < 15 ? undefined : true]);
@@ -914,7 +916,7 @@ describe("runImport with looking up names automatically turned off", () => {
 
     expect(calls).toEqual([]);
     expect(naming).toBe(0);
-    expect(outcome.naming).toEqual({ named: 0, toName: 2, toNamePhotos: 2, off: true });
+    expect(outcome.naming).toEqual({ named: 0, toCheck: 0, toName: 2, toNamePhotos: 2, off: true });
     const saved = await savedContents();
     expect(saved).toEqual(outcome.contents);
     expect(saved.photos).toHaveLength(2);
@@ -933,7 +935,7 @@ describe("runImport with looking up names automatically turned off", () => {
     const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => false, names: "local", lookUpAutomatically: () => false });
 
     expect(calls).toEqual([]);
-    expect(outcome.naming).toEqual({ named: 0, toName: 2, toNamePhotos: 2, off: true });
+    expect(outcome.naming).toEqual({ named: 0, toCheck: 0, toName: 2, toNamePhotos: 2, off: true });
     expect(outcome.naming.offline).toBeUndefined();
     expect((await savedContents()).places.map((p) => p.lookUp)).toEqual([undefined, undefined]);
   });
@@ -946,7 +948,7 @@ describe("runImport with looking up names automatically turned off", () => {
     const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => true, names: "local", lookUpAutomatically: () => true });
 
     expect(calls).toEqual([{ points: [spotA, spotB], names: "local" }]);
-    expect(outcome.naming).toEqual({ named: 0, toName: 2, toNamePhotos: 2 });
+    expect(outcome.naming).toEqual({ named: 0, toCheck: 0, toName: 2, toNamePhotos: 2 });
   });
 
   // Revision 1, "Changing while something runs": "an import's naming stops before its next chunk;
@@ -964,7 +966,7 @@ describe("runImport with looking up names automatically turned off", () => {
     const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => true, names: "local", lookUpAutomatically: () => on });
 
     expect(calls.map((c) => c.points.length)).toEqual([5]);
-    expect(outcome.naming).toEqual({ named: 0, toName: 12, toNamePhotos: 12, off: true });
+    expect(outcome.naming).toEqual({ named: 0, toCheck: 0, toName: 12, toNamePhotos: 12, off: true });
     const saved = await savedContents();
     expect(saved).toEqual(outcome.contents);
     spots.forEach((spot, i) => {
@@ -1014,7 +1016,7 @@ describe("runImport with looking up names automatically turned off", () => {
         const outcome = await runImport(files, { contents, store, readPhoto, writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => online, names: "local", lookUpAutomatically: () => false });
 
         expect(calls).toEqual([]);
-        expect(outcome.naming).toEqual({ named: 0, toName: n, toNamePhotos: n, off: true });
+        expect(outcome.naming).toEqual({ named: 0, toCheck: 0, toName: n, toNamePhotos: n, off: true });
         expect((await savedContents()).places.filter((p) => p.lookUp === true)).toEqual([]);
       }),
       { numRuns: 15 },
@@ -1170,5 +1172,371 @@ describe("runImport passing on why the background photo reader did not start", (
     });
 
     expect(outcome.startError).toBeUndefined();
+  });
+});
+
+// spec/features/photo-import.md, "Placing photos", "Places a short walk apart": "The answers come
+// with the import's naming of its new places, in the same asks ..., with no other service: the point
+// of each visit the rule above put at an existing place ..., and the existing place's point when its
+// nearest point of interest is not already known." "A place this import made is asked about anyway,
+// for its name. An existing place asked about only for this check takes nothing from the answer."
+// "The split is applied with the names, in the import's second change." "Offline, while "Look up
+// names automatically" is Off, or when an ask fails, is busy or does not answer, the distance rule
+// holds ... a later import never undoes a join." "After import": "how many places it kept apart
+// from a place a short walk away, on "Places to check" ("1 place to check")", not among the named.
+//
+// NamingOutcome (src/ui/run-import.ts) gains, from the plan:
+//   toCheck: number   // the places this import kept apart, on "Places to check"
+describe("runImport keeping apart places a short walk apart", () => {
+  // Arashiyama's café, and its station 67 m north; a point 1 km south; Kibune's shrine and its grounds 56 m north.
+  const cafe = { lat: 35 + 51 / 3600, lng: 135 + 40 / 60 + 39 / 3600 };
+  const station = { lat: 35 + 53.17 / 3600, lng: cafe.lng };
+  const shrine = { lat: 35 + 7 / 60 + 18 / 3600, lng: 135 + 45 / 60 + 47 / 3600 };
+  const upper = { lat: shrine.lat + 1.81 / 3600, lng: shrine.lng };
+  const arabica = (distanceMeters: number): PoiCandidate => ({ name: "% Arabica Kyoto Arashiyama", tag: "amenity=cafe", distanceMeters, providerId: "osm:N5001" });
+  const ekimae = (distanceMeters: number): PoiCandidate => ({ name: "嵐山駅", tag: "railway=station", distanceMeters, providerId: "osm:N5002" });
+  const kibune: PoiCandidate = { name: "Kibune Shrine", tag: "amenity=place_of_worship", distanceMeters: 0, providerId: "osm:W5003" };
+  const cafeSide = [arabica(6), ekimae(61)];
+  const stationSide = [ekimae(4), arabica(63)];
+  const answers = [{ at: cafe, found: cafeSide }, { at: station, found: stationSide }, { at: shrine, found: [kibune] }, { at: upper, found: [kibune] }];
+
+  /** A content hash named for the photo, in hex as a real one is. */
+  const hashOf = (name: string) => Buffer.from(name, "latin1").toString("hex").padEnd(64, "0");
+  const kyoto = (hash: string, day: number, hour: number, minute: number, spot: { lat: number; lng: number }): PhotoReading => ({
+    contentHash: hashOf(hash),
+    capturedAt: { year: 2026, month: 10, day, hour, minute, second: 0 },
+    offset: { kind: "offset", minutes: 540 },
+    coords: { kind: "present", ...spot },
+    modifiedAt: 0,
+  });
+  const cafeReadings = { "c1.jpg": kyoto("c1", 5, 10, 20, cafe), "c2.jpg": kyoto("c2", 5, 10, 31, cafe) };
+  const stationReading = { "s1.jpg": kyoto("s1", 5, 16, 57, station) };
+  const arashiyama = () => photoFiles({ ...cafeReadings, ...stationReading });
+  const online = (poi: PointsOfInterest) => ({ writeCopy, now: 1_000, pointsOfInterest: poi, isOnline: () => true, names: "local" as const });
+
+  const placeWith = (c: TripContents, hash: string) => {
+    const photo = c.photos.find((p) => p.contentHash === hashOf(hash));
+    const log = c.logs.find((l) => l.id === photo?.logId);
+    return c.places.find((p) => p.id === log?.placeId);
+  };
+  const asked = (calls: { points: { lat: number; lng: number }[] }[]) => calls.flatMap((c) => c.points);
+  const sameSpots = (a: { lat: number; lng: number }[], b: { lat: number; lng: number }[]) => a.length === b.length && b.every((p) => a.some((q) => near(p, q)));
+
+  /** A trip holding the café's two photos, imported with the service not asked, as offline. */
+  async function cafeImportedOffline() {
+    const first = await seededStore();
+    const once = photoFiles(cafeReadings);
+    const imported = await runImport(once.files, { contents, store: first.store, readPhoto: once.readPhoto, ...online(answeringByPoint([]).poi), isOnline: () => false });
+    const cafePlace = placeWith(imported.contents, "c1");
+    if (!cafePlace) throw new Error("no place for the café");
+    return { trip: imported.contents, cafePlace };
+  }
+
+  it("asks the station visit's point in the same ask as the café's new place, and keeps the station apart, named from its point of interest", async () => {
+    const { store, savedContents } = await seededStore();
+    const { poi, calls } = answeringByPoint(answers);
+    const { files, readPhoto } = arashiyama();
+
+    const outcome = await runImport(files, { contents, store, readPhoto, ...online(poi) });
+
+    expect(calls).toEqual([{ points: [cafe, station], names: "local" }]);
+    const saved = await savedContents();
+    expect(saved).toEqual(outcome.contents);
+    expect(saved.places).toHaveLength(2);
+    const cafePlace = placeWith(saved, "c1");
+    const stationPlace = placeWith(saved, "s1");
+    expect(stationPlace).toMatchObject({ name: "嵐山駅", providerId: "osm:N5002", source: "inferred", apartFrom: cafePlace?.id });
+    expect(stationPlace?.candidates).toBeUndefined();
+    expect(stationPlace?.lookUp).toBeUndefined();
+    // The café, a place the import made, was asked for its name: it keeps what was found, unnamed.
+    expect(cafePlace?.name).toBeUndefined();
+    expect(cafePlace?.candidates).toEqual(cafeSide);
+    expect(cafePlace?.lookUp).toBeUndefined();
+    // The place kept apart counts to check, not among the places named.
+    expect(outcome.naming).toMatchObject({ named: 0, toName: 1, toNamePhotos: 2, toCheck: 1 });
+  });
+
+  it("carries the visits' points in the asks of 5 with the new places, each point once", async () => {
+    const { store } = await seededStore();
+    const { poi, calls } = answeringByPoint(answers);
+    // Four stops before Arashiyama, each about a kilometre from the last.
+    const before = Array.from({ length: 4 }, (_, i) => ({ lat: 35.05 + i / 100, lng: 135.7 + i / 100 }));
+    const { files, readPhoto } = photoFiles({
+      ...Object.fromEntries(before.map((spot, i) => [`early-${String(i)}.jpg`, kyoto(`e${String(i)}`, 5, 7, i * 10, spot)])),
+      ...cafeReadings,
+      ...stationReading,
+    });
+
+    const outcome = await runImport(files, { contents, store, readPhoto, ...online(poi) });
+
+    expect(calls.map((c) => c.points.length)).toEqual([5, 1]);
+    expect(sameSpots(asked(calls), [...before, cafe, station])).toBe(true);
+    expect(outcome.naming.toCheck).toBe(1);
+  });
+
+  it("asks nothing offline, and the distance rule holds: one place, nothing to check", async () => {
+    const { store, savedContents } = await seededStore();
+    const { poi, calls } = answeringByPoint(answers);
+    const { files, readPhoto } = arashiyama();
+
+    const outcome = await runImport(files, { contents, store, readPhoto, ...online(poi), isOnline: () => false });
+
+    expect(calls).toEqual([]);
+    expect((await savedContents()).places).toHaveLength(1);
+    expect(placeWith(await savedContents(), "s1")?.id).toBe(placeWith(await savedContents(), "c1")?.id);
+    expect(outcome.naming).toMatchObject({ offline: true, toCheck: 0 });
+  });
+
+  it("asks nothing while looking up names automatically is Off, and the distance rule holds", async () => {
+    const { store, savedContents } = await seededStore();
+    const { poi, calls } = answeringByPoint(answers);
+    const { files, readPhoto } = arashiyama();
+
+    const outcome = await runImport(files, { contents, store, readPhoto, ...online(poi), lookUpAutomatically: () => false });
+
+    expect(calls).toEqual([]);
+    expect((await savedContents()).places).toHaveLength(1);
+    expect(outcome.naming).toMatchObject({ off: true, toCheck: 0 });
+  });
+
+  it.each([
+    ["fails", Object.assign(new Error("Overpass answered 500"), { name: "Error" })],
+    ["is busy", Object.assign(new Error("Overpass is busy"), { name: "BusyError" })],
+  ])("keeps the distance rule when the ask %s: one place, nothing to check", async (_, failure) => {
+    const { store, savedContents } = await seededStore();
+    const { poi } = answeringByPoint([{ at: cafe, found: cafeSide }, { at: station, found: failure }]);
+    const { files, readPhoto } = arashiyama();
+
+    const outcome = await runImport(files, { contents, store, readPhoto, ...online(poi) });
+
+    const saved = await savedContents();
+    expect(saved.places).toHaveLength(1);
+    expect(saved.places[0]?.apartFrom).toBeUndefined();
+    expect(placeWith(saved, "s1")?.id).toBe(placeWith(saved, "c1")?.id);
+    expect(outcome.naming.toCheck).toBe(0);
+  });
+
+  it("asks about an existing place still owed a lookup for the check, which takes nothing from the answer", async () => {
+    const { trip, cafePlace } = await cafeImportedOffline();
+    expect(cafePlace.lookUp).toBe(true);
+    const { store, savedContents } = await seededStore(trip);
+    const { poi, calls } = answeringByPoint(answers);
+    const { files, readPhoto } = photoFiles(stationReading);
+
+    const outcome = await runImport(files, { contents: trip, store, readPhoto, ...online(poi) });
+
+    expect(calls).toHaveLength(1);
+    expect(sameSpots(asked(calls), [cafe, station])).toBe(true);
+    const saved = await savedContents();
+    expect(placeWith(saved, "s1")).toMatchObject({ name: "嵐山駅", apartFrom: cafePlace.id });
+    // "it is not named, gets no candidates and keeps what it owed".
+    expect(saved.places.find((p) => p.id === cafePlace.id)).toEqual(cafePlace);
+    expect(outcome.naming).toMatchObject({ named: 0, toName: 0, toCheck: 1 });
+  });
+
+  it("asks only the visit's point when the existing place's nearest is known from its provider identifier", async () => {
+    const { trip: offline, cafePlace } = await cafeImportedOffline();
+    const trip: TripContents = {
+      ...offline,
+      places: offline.places.map((p) => (p.id === cafePlace.id ? { id: p.id, tripId, lat: p.lat, lng: p.lng, source: p.source, name: "% Arabica Kyoto Arashiyama", providerId: "osm:N5001" } : p)),
+    };
+    const { store, savedContents } = await seededStore(trip);
+    const { poi, calls } = answeringByPoint(answers);
+    const { files, readPhoto } = photoFiles(stationReading);
+
+    await runImport(files, { contents: trip, store, readPhoto, ...online(poi) });
+
+    expect(calls).toEqual([{ points: [station], names: "local" }]);
+    expect(placeWith(await savedContents(), "s1")).toMatchObject({ name: "嵐山駅", apartFrom: cafePlace.id });
+  });
+
+  it("asks about an existing place the user named by typing, and leaves its name as it was", async () => {
+    const { trip: offline, cafePlace } = await cafeImportedOffline();
+    const typed = { id: cafePlace.id, tripId, lat: cafePlace.lat, lng: cafePlace.lng, source: "manual" as const, name: "Our café" };
+    const trip: TripContents = { ...offline, places: offline.places.map((p) => (p.id === cafePlace.id ? typed : p)) };
+    const { store, savedContents } = await seededStore(trip);
+    const { poi, calls } = answeringByPoint(answers);
+    const { files, readPhoto } = photoFiles(stationReading);
+
+    await runImport(files, { contents: trip, store, readPhoto, ...online(poi) });
+
+    expect(sameSpots(asked(calls), [cafe, station])).toBe(true);
+    const saved = await savedContents();
+    expect(placeWith(saved, "s1")).toMatchObject({ name: "嵐山駅", apartFrom: cafePlace.id });
+    expect(saved.places.find((p) => p.id === cafePlace.id)).toEqual(typed);
+  });
+
+  // "Only the import that put a visit at an existing place can keep it apart ... a later import
+  // never undoes a join."
+  it("never keeps apart a visit an earlier import put at a place, nor asks about it again", async () => {
+    const first = await seededStore();
+    const once = arashiyama();
+    const offline = await runImport(once.files, { contents, store: first.store, readPhoto: once.readPhoto, ...online(answeringByPoint([]).poi), isOnline: () => false });
+    expect(offline.contents.places).toHaveLength(1);
+    const { store, savedContents } = await seededStore(offline.contents);
+    const { poi, calls } = answeringByPoint(answers);
+    const later = photoFiles({ "k1.jpg": kyoto("k1", 6, 11, 0, shrine), "k3.jpg": kyoto("k3", 6, 11, 20, upper) });
+
+    const outcome = await runImport(later.files, { contents: offline.contents, store, readPhoto: later.readPhoto, ...online(poi) });
+
+    expect(sameSpots(asked(calls), [shrine, upper])).toBe(true);
+    const saved = await savedContents();
+    expect(placeWith(saved, "s1")?.id).toBe(placeWith(saved, "c1")?.id);
+    // Kibune's shrine is the clear nearest of both bursts: they stay one place too.
+    expect(placeWith(saved, "k3")?.id).toBe(placeWith(saved, "k1")?.id);
+    expect(saved.places).toHaveLength(2);
+    expect(outcome.naming.toCheck).toBe(0);
+  });
+
+  it("changes nothing and asks nothing when the same photos are imported again after a split", async () => {
+    const first = await seededStore();
+    const once = arashiyama();
+    const split = await runImport(once.files, { contents, store: first.store, readPhoto: once.readPhoto, ...online(answeringByPoint(answers).poi) });
+    expect(split.contents.places).toHaveLength(2);
+    const { store, savedContents } = await seededStore(split.contents);
+    const { poi, calls } = answeringByPoint(answers);
+    const again = arashiyama();
+
+    const outcome = await runImport(again.files, { contents: split.contents, store, readPhoto: again.readPhoto, ...online(poi) });
+
+    expect(calls).toEqual([]);
+    expect(unstamped(await savedContents())).toEqual(unstamped(split.contents));
+    expect(outcome.naming.toCheck).toBe(0);
+  });
+
+  // "when an ask ... does not answer, the distance rule holds for the visits not yet decided".
+  it("keeps the distance rule when the ask does not answer: one place, nothing to check", async () => {
+    const { store, savedContents } = await seededStore();
+    const slow = fakePointsOfInterest(30, 30);
+    slow.answer((point) => (near(point, station) ? stationSide : cafeSide), 60_000);
+    const { files, readPhoto } = arashiyama();
+
+    const outcome = await runImport(files, { contents, store, readPhoto, ...online(slow) });
+
+    expect(slow.calls).toHaveLength(1);
+    const saved = await savedContents();
+    expect(saved.places).toHaveLength(1);
+    expect(saved.places[0]?.apartFrom).toBeUndefined();
+    expect(placeWith(saved, "s1")?.id).toBe(placeWith(saved, "c1")?.id);
+    expect(outcome.naming).toMatchObject({ busy: "timeout", toCheck: 0 });
+  });
+
+  // "Offline ... the distance rule holds"; "A network lost while an ask is out counts as offline too".
+  it("keeps the distance rule when the network is lost while the ask is out: one place, nothing to check", async () => {
+    const { store, savedContents } = await seededStore();
+    let up = true;
+    const lost = new TypeError("Failed to fetch");
+    const { poi, calls } = answeringByPoint([{ at: cafe, found: lost }, { at: station, found: lost }], () => { up = false; });
+    const { files, readPhoto } = arashiyama();
+
+    const outcome = await runImport(files, { contents, store, readPhoto, ...online(poi), isOnline: () => up });
+
+    expect(calls).toHaveLength(1);
+    const saved = await savedContents();
+    expect(saved.places).toHaveLength(1);
+    expect(saved.places[0]?.apartFrom).toBeUndefined();
+    expect(placeWith(saved, "s1")?.id).toBe(placeWith(saved, "c1")?.id);
+    expect(outcome.naming).toMatchObject({ offline: true, toCheck: 0 });
+  });
+
+  // "The summary says this as it does for naming ("After import"), except that an import that made
+  // no new place and asked only points to check says nothing of being offline, Off, busy or not
+  // answered, since nothing is owed; a failure is still shown as the error it is."
+  describe("an import that made no new place, only a point to check", () => {
+    /** The café already in the trip, named from its point of interest, so only the station visit's point is asked. */
+    async function cafeNamed() {
+      const { trip: offline, cafePlace } = await cafeImportedOffline();
+      const trip: TripContents = {
+        ...offline,
+        places: offline.places.map((p) => (p.id === cafePlace.id ? { id: p.id, tripId, lat: p.lat, lng: p.lng, source: p.source, name: "% Arabica Kyoto Arashiyama", providerId: "osm:N5001" } : p)),
+      };
+      const { store, savedContents } = await seededStore(trip);
+      return { trip, store, savedContents };
+    }
+
+    const busy = Object.assign(new Error("Overpass is busy"), { name: "BusyError" });
+    const saysNothing = (naming: Awaited<ReturnType<typeof runImport>>["naming"]) => {
+      expect(naming).toMatchObject({ named: 0, toName: 0, toCheck: 0 });
+      expect(naming.offline).toBeUndefined();
+      expect(naming.off).toBeUndefined();
+      expect(naming.busy).toBeUndefined();
+      expect(naming.error).toBeUndefined();
+      expect(namingLines(naming)).toEqual([]);
+      expect(namingFailures(naming)).toEqual([]);
+    };
+
+    it("says nothing of a busy service, the station joined to the café", async () => {
+      const { trip, store, savedContents } = await cafeNamed();
+      const { poi, calls } = answeringByPoint([{ at: station, found: busy }]);
+      const { files, readPhoto } = photoFiles(stationReading);
+
+      const outcome = await runImport(files, { contents: trip, store, readPhoto, ...online(poi) });
+
+      expect(calls).toEqual([{ points: [station], names: "local" }]);
+      expect((await savedContents()).places).toHaveLength(1);
+      saysNothing(outcome.naming);
+    });
+
+    it("says nothing of a service that does not answer", async () => {
+      const { trip, store, savedContents } = await cafeNamed();
+      const slow = fakePointsOfInterest(30, 30);
+      slow.answer(stationSide, 60_000);
+      const { files, readPhoto } = photoFiles(stationReading);
+
+      const outcome = await runImport(files, { contents: trip, store, readPhoto, ...online(slow) });
+
+      expect(slow.calls).toHaveLength(1);
+      expect((await savedContents()).places).toHaveLength(1);
+      saysNothing(outcome.naming);
+    });
+
+    it("says nothing of a network lost while the ask is out", async () => {
+      const { trip, store, savedContents } = await cafeNamed();
+      let up = true;
+      const { poi } = answeringByPoint([{ at: station, found: new TypeError("Failed to fetch") }], () => { up = false; });
+      const { files, readPhoto } = photoFiles(stationReading);
+
+      const outcome = await runImport(files, { contents: trip, store, readPhoto, ...online(poi), isOnline: () => up });
+
+      expect((await savedContents()).places).toHaveLength(1);
+      saysNothing(outcome.naming);
+    });
+
+    it("says nothing of being offline, asking nothing", async () => {
+      const { trip, store, savedContents } = await cafeNamed();
+      const { poi, calls } = answeringByPoint(answers);
+      const { files, readPhoto } = photoFiles(stationReading);
+
+      const outcome = await runImport(files, { contents: trip, store, readPhoto, ...online(poi), isOnline: () => false });
+
+      expect(calls).toEqual([]);
+      expect((await savedContents()).places).toHaveLength(1);
+      saysNothing(outcome.naming);
+    });
+
+    it("says nothing of looking up names automatically being Off, asking nothing", async () => {
+      const { trip, store, savedContents } = await cafeNamed();
+      const { poi, calls } = answeringByPoint(answers);
+      const { files, readPhoto } = photoFiles(stationReading);
+
+      const outcome = await runImport(files, { contents: trip, store, readPhoto, ...online(poi), lookUpAutomatically: () => false });
+
+      expect(calls).toEqual([]);
+      expect((await savedContents()).places).toHaveLength(1);
+      saysNothing(outcome.naming);
+    });
+
+    it("still shows an ask that fails as the error it is", async () => {
+      const { trip, store, savedContents } = await cafeNamed();
+      const down = Object.assign(new Error("Overpass answered 500"), { name: "Error" });
+      const { poi } = answeringByPoint([{ at: station, found: down }]);
+      const { files, readPhoto } = photoFiles(stationReading);
+
+      const outcome = await runImport(files, { contents: trip, store, readPhoto, ...online(poi) });
+
+      expect((await savedContents()).places).toHaveLength(1);
+      expect(outcome.naming).toMatchObject({ toName: 0, toCheck: 0, error: down });
+      expect(namingFailures(outcome.naming).map((f) => f.error)).toEqual([down]);
+    });
   });
 });

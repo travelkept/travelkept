@@ -584,6 +584,9 @@ button.todo-photos { padding: 0; border: 0; background: none; cursor: pointer; }
 /* On a desktop the notices sit in the bottom-right corner, over the map, clear of the list. */
 @media (min-width: 900px) {
   .error-stack { left: auto; right: 16px; bottom: 16px; width: 420px; }
+  /* The share dialog's buttons are at its bottom right, and an error can arrive while it is open, as
+     when its map cannot load, so the notices keep to the other corner. */
+  body:has(.share-dialog) .error-stack { left: 16px; right: auto; }
 }
 
 /* A new version is waiting (spec/platform.md, "Working offline"), in the notices' place, styled
@@ -768,6 +771,9 @@ button.todo-photos { padding: 0; border: 0; background: none; cursor: pointer; }
    their words on one line, moving to the next line when there is no room; only a candidate, a
    place's name, may wrap. */
 .todo-actions { display: flex; flex: 1 0 100%; flex-wrap: wrap; gap: 8px; }
+.todo-pair-words { flex: 1 0 100%; }
+.todo-pair { display: grid; flex: 1 0 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.todo-side { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
 .todo-actions .primary, .todo-actions .secondary { flex: 0 0 auto; max-width: 100%; height: auto; white-space: nowrap; text-align: left; min-height: 36px; padding: 6px 14px; font-size: 13px; }
 .todo-actions .todo-candidate { flex-shrink: 1; white-space: normal; overflow-wrap: anywhere; }
 /* Quiet beside the row's buttons: the muted grey of the row's words, not the link teal. */
