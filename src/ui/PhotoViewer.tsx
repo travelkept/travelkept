@@ -28,14 +28,12 @@ export interface PhotoRun {
  * stays as the dialog's name for assistive technology), and touch takes the place of the step
  * buttons: swipes, pinch and double tap ("On a phone").
  */
-export function PhotoViewer({ run, index, phone, onShow, onClose, coverControl }: {
+export function PhotoViewer({ run, index, phone, onShow, onClose }: {
   run: PhotoRun;
   index: number;
   phone: boolean;
   onShow: (i: number) => void;
   onClose: () => void;
-  /** What stands before Close for the photo shown, where the opener offers a cover. */
-  coverControl?: ReactNode;
 }) {
   const dialog = useRef<HTMLElement>(null);
   const close = useRef<HTMLButtonElement>(null);
@@ -68,11 +66,6 @@ export function PhotoViewer({ run, index, phone, onShow, onClose, coverControl }
   useEffect(() => {
     if (dialog.current && !dialog.current.contains(document.activeElement)) dialog.current.focus();
   }, [index]);
-  // A cover button that went, or that waits while the choice is saved, drops focus too.
-  useEffect(() => {
-    const active = document.activeElement;
-    if (active === document.body || active?.matches(":disabled")) dialog.current?.focus();
-  });
 
   // Tab and Shift+Tab wrap around inside the viewer rather than reach the page behind it.
   const trapTab = (e: KeyboardEvent) => {
@@ -98,7 +91,6 @@ export function PhotoViewer({ run, index, phone, onShow, onClose, coverControl }
           {subtitle !== undefined && <p>{subtitle}</p>}
         </div>
         <span className="viewer-count">{caption && phone ? `${caption.stop} · ${position}` : position}</span>
-        {coverControl && <span className="viewer-cover">{coverControl}</span>}
         <button ref={close} type="button" className="close" onClick={onClose}>Close</button>
       </header>
       {/* The dark area around the photo closes the viewer; the photo and the controls on it do not. */}
