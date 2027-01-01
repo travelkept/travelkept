@@ -3,7 +3,7 @@ import { logById } from "./card-helpers";
 import { backToTrip, noPlace, openEdit, saveButton, todoButton, openTodo } from "./edit-helpers";
 import { expectAddingWaits } from "./import-helpers";
 import { pin } from "./map-helpers";
-import { bar, barCancel, cards, checkbox, choose, chooseOneWithPlace, chooseTwoOrMore, expectMenuItemOffered, expectMenuItemWaits, expectNotChoosing, installSaveControl, menuItem, mergeButton, mergeMenuItem, mergeTrip, mergeWith, oneMergeable, onPhone, openConfirm, openMergeTrip, photoFiles, placeChoices, placeGroup, timeChoice, timeChoices, placelessOnly, reason, saved, shot, startHeldExport, startMerging, tick } from "./merge-helpers";
+import { bar, barCancel, cards, checkbox, choose, chooseOneWithPlace, chooseTwoOrMore, expectMenuItemOffered, expectMenuItemWaits, expectNotChoosing, installSaveControl, menuItem, mergeButton, selectLogsItem, mergeTrip, mergeWith, oneMergeable, onPhone, openConfirm, openMergeTrip, photoFiles, placeChoices, placeGroup, timeChoice, timeChoices, placelessOnly, reason, saved, shot, startHeldExport, startMerging, tick } from "./merge-helpers";
 import { mergeable, tripHeading, expectUnchanged, openFromList } from "./merge-logs-shared";
 
 // Merging logs by hand: spec/features/timeline.md, "Merging logs" (starting, choosing, what can be
@@ -198,11 +198,12 @@ test("'Merge with…' is offered for a log without a place and starts with it ch
   await expect(mergeButton(page)).toBeEnabled();
 });
 
-// "Either is offered only while the trip has two or more logs that can be merged, at least one of
-// them with a place."
-test("neither 'Merge logs…' nor 'Merge with…' is offered while no log that can be merged has a place", async ({ page }) => {
+// "'Merge with…' is offered only for a log that can be merged, while the trip has two or more logs
+// that can be, at least one of them with a place"; "'Select logs…' ... is offered whenever the trip
+// has a log".
+test("'Merge with…' is not offered while no log that can be merged has a place, though 'Select logs…' is", async ({ page }) => {
   await openMergeTrip(page, placelessOnly);
-  await expectMenuItemWaits(page, mergeMenuItem(page));
+  await expectMenuItemOffered(page, selectLogsItem(page));
   const form = await openEdit(page, "lost", "Note");
   await expect(saveButton(form)).toBeVisible();
   await expect(mergeWith(form)).toHaveCount(0);
@@ -281,36 +282,36 @@ for (const way of ["Cancel", "Escape", "back"] as const) {
 
 test("'Merge with…' is not offered for a log that cannot be merged", async ({ page }) => {
   await openMergeTrip(page);
-  await expectMenuItemOffered(page, mergeMenuItem(page));
+  await expectMenuItemOffered(page, selectLogsItem(page));
   const form = await openEdit(page, "note", "The Bund");
   await expect(saveButton(form)).toBeVisible();
   await expect(mergeWith(form)).toHaveCount(0);
 });
 
-// "Either is offered only while the trip has two or more logs that can be merged."
-test("neither 'Merge logs…' nor 'Merge with…' is offered while only one log can be merged", async ({ page }) => {
+// "'Merge with…' is offered only ... while the trip has two or more logs that can be".
+test("'Merge with…' is not offered while only one log can be merged, though 'Select logs…' is", async ({ page }) => {
   await openMergeTrip(page, oneMergeable);
-  await expectMenuItemWaits(page, mergeMenuItem(page));
+  await expectMenuItemOffered(page, selectLogsItem(page));
   const form = await openEdit(page, "y10", "Yu Garden");
   await expect(saveButton(form)).toBeVisible();
   await expect(mergeWith(form)).toHaveCount(0);
 });
 
-// ---- When "Merge logs…" waits.
+// ---- When "Select logs…" waits.
 
-test("'Merge logs…' waits while a form is open", async ({ page }) => {
+test("'Select logs…' waits while a form is open", async ({ page }) => {
   await openMergeTrip(page);
-  await expectMenuItemOffered(page, mergeMenuItem(page));
+  await expectMenuItemOffered(page, selectLogsItem(page));
   await openEdit(page, "y10", "Yu Garden");
-  await expectMenuItemWaits(page, mergeMenuItem(page));
+  await expectMenuItemWaits(page, selectLogsItem(page));
 });
 
-test("'Merge logs…' waits while the to-do list is open", async ({ page }) => {
+test("'Select logs…' waits while the to-do list is open", async ({ page }) => {
   await openMergeTrip(page);
-  await expectMenuItemOffered(page, mergeMenuItem(page));
+  await expectMenuItemOffered(page, selectLogsItem(page));
   await openTodo(page);
   // A phone's to-do list lies over the trip page, menu included.
-  await expectMenuItemWaits(page, mergeMenuItem(page), { covered: onPhone() });
+  await expectMenuItemWaits(page, selectLogsItem(page), { covered: onPhone() });
 });
 
 // ---- While logs are chosen.
@@ -364,10 +365,10 @@ test("keeps the choice and the bar when the width crosses", async ({ page }) => 
 
 // ---- While the trip has work running (an export held so it never ends).
 
-// "'Merge logs…' waits while the trip has work running".
-test("'Merge logs…' waits while an export runs", async ({ page }) => {
+// "'Select logs…' waits while the trip has work running".
+test("'Select logs…' waits while an export runs", async ({ page }) => {
   await openMergeTrip(page);
-  await expectMenuItemOffered(page, mergeMenuItem(page));
+  await expectMenuItemOffered(page, selectLogsItem(page));
   await startHeldExport(page);
-  await expectMenuItemWaits(page, mergeMenuItem(page));
+  await expectMenuItemWaits(page, selectLogsItem(page));
 });

@@ -1,5 +1,5 @@
 export { importPhotos, photoOf, regroupUnplaced, type ImportResult, type PhotoReading, type TripContents } from "./import";
-export { addedPhotoFate, confirmEstimates, confirmTime, editLog, logsAtPlace, placeAtPoint, placeChoices, placeLog, renamePlace, type AddedFate, type LogEdit, type PlaceChoice } from "./edit";
+export { addedPhotoFate, confirmEstimates, confirmTime, editLog, logsAtPlace, placeAtPoint, placeChoices, placeForCandidate, placeLog, renamePlace, type AddedFate, type LogEdit, type PlaceChoice } from "./edit";
 export { renameTrip } from "./rename-trip";
 export { chooseCover, chosenCover, groupCover, keepCovers, logCover, type CoverTarget } from "./cover";
 export { coverAt, groupCovers, type CoverCandidate } from "./cover-rule";

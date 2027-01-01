@@ -396,6 +396,12 @@ that searches the web (the user's decisions on the prototype, December 2026).
 
 - Name and coordinates are editable. Dragging a marker moves the place.
 - Moving or renaming a place affects every log that references it ([concepts.md](../concepts.md)).
+- A single log is moved to another place from its edit form's "Choose a place", which has this
+  page's search field at its top (the user's decision, January 2027): a name searched for, what a
+  map app shares or a pair of coordinates, each offered as a suggestion, then "Pick a point on the
+  map" and the trip's places ([timeline.md](timeline.md), "Editing a log", "Searching for the
+  place to move to"). A suggestion is the trip's place when "The same place is not added twice"
+  says it is, else a new place made on Save.
 - Renaming is offered on the pin card ("Rename", saved at once) and in a log's edit form
   ([timeline.md](timeline.md), "Editing a log"). It says how many logs it renames the place in. An
   empty name leaves the place unnamed, shown by its coordinates, and on the to-do list to be named

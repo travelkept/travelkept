@@ -10,7 +10,7 @@ import {
   expectMenuItemOffered,
   expectMenuItemWaits,
   mergeButton,
-  mergeMenuItem,
+  selectLogsItem,
   mergeWith,
   openMergeTrip,
   startHeldExport,
@@ -129,24 +129,24 @@ test("'Merge with…' waits while an export runs", async ({ page }) => {
   await expect(descriptionField(form)).toBeVisible();
 });
 
-// "'Merge logs…' waits while ... 'Add a place' ... is open".
-test("'Merge logs…' waits while 'Add a place' is open", async ({ page }) => {
+// "'Select logs…' waits while ... 'Add a place' ... is open".
+test("'Select logs…' waits while 'Add a place' is open", async ({ page }) => {
   await openMergeTrip(page);
-  await expectMenuItemOffered(page, mergeMenuItem(page));
+  await expectMenuItemOffered(page, selectLogsItem(page));
   await openAddPlace(page);
   await tripMenu(page).click();
   // Looked at with "Add a place" still open: the menu's item waits.
   await expect(panel(page)).toBeVisible();
-  await expect.poll(async () => (await mergeMenuItem(page).count()) === 0 || (await mergeMenuItem(page).isDisabled())).toBe(true);
+  await expect.poll(async () => (await selectLogsItem(page).count()) === 0 || (await selectLogsItem(page).isDisabled())).toBe(true);
 });
 
-// "'Merge logs…' waits while ... 'Find points with an assistant' is open".
-test("'Merge logs…' waits while 'Find points with an assistant' is open", async ({ page }) => {
+// "'Select logs…' waits while ... 'Find points with an assistant' is open".
+test("'Select logs…' waits while 'Find points with an assistant' is open", async ({ page }) => {
   await openMergeTrip(page);
-  await expectMenuItemOffered(page, mergeMenuItem(page));
+  await expectMenuItemOffered(page, selectLogsItem(page));
   await openTodo(page);
   await page.getByRole("button", { name: "Find points with an assistant", exact: true }).click();
   const sheet = page.getByRole("dialog", { name: "Find points with an assistant", exact: true });
   await expect(sheet).toBeVisible();
-  await expectMenuItemWaits(page, mergeMenuItem(page));
+  await expectMenuItemWaits(page, selectLogsItem(page));
 });

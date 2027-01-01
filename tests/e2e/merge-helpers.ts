@@ -3,8 +3,8 @@
 // from an exact state; what the app saved is read back the same way.
 //
 // What the screens are expected to offer, by role and name, so the implementation follows them:
-// - the trip menu ("Trip menu") has a button "Merge logs…". It is disabled (or absent) while the
-//   trip has fewer than two logs that can be merged, while work runs, while a form is open, while
+// - the trip menu ("Trip menu") has a button "Select logs…" (once "Merge logs…"). It is disabled
+//   (or absent) while the trip has no log, while work runs, while a form is open, while
 //   "Add a place" or "Find points with an assistant" is open, while the to-do list is open, and
 //   while a point is picked. It is not in the demo's menu;
 // - a log's edit form has, at its foot, a button "Merge with…" for a log that can be merged (at
@@ -289,13 +289,13 @@ export const allCheckboxes = (page: Page) => cards(page).getByRole("checkbox");
 
 export const tripMenu = (page: Page) => page.getByRole("button", { name: "Trip menu" });
 const menuEntry = (page: Page, name: RegExp) => page.getByRole("button", { name }).or(page.getByRole("menuitem", { name }));
-export const mergeMenuItem = (page: Page) => menuEntry(page, /^Merge logs(…|\.\.\.)$/);
+export const selectLogsItem = (page: Page) => menuEntry(page, /^Select logs(…|\.\.\.)$/);
 export const menuItem = (page: Page, label: string) => menuEntry(page, new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(…|\\.\\.\\.)?$`));
 
 /** Starts choosing from the trip menu. */
 export async function startMerging(page: Page): Promise<void> {
   await tripMenu(page).click();
-  await mergeMenuItem(page).click();
+  await selectLogsItem(page).click();
   await expect(mergeButton(page)).toBeVisible();
 }
 

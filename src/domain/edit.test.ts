@@ -12,6 +12,7 @@ import {
   instantFromWallClock,
   logsAtPlace,
   placeChoices,
+  placeForCandidate,
   placeLog,
   regroupUnplaced,
   renamePlace,
@@ -24,6 +25,8 @@ import {
   type PhotoId,
   type PhotoReading,
   type Place,
+  type PlaceCandidate,
+  type PlaceChoice,
   type PlaceId,
   type TripContents,
   type TripId,
@@ -1968,5 +1971,309 @@ describe("editing a stop of a group with a chosen cover", () => {
     const after = added("note", [readingOf("l1", contents)], contents);
     expect(photoIn(after, "l1").logId).toBe("note");
     expect(groupCoverOf(after)).toBeUndefined();
+  });
+});
+
+// spec/features/timeline.md, "Editing a log", "Searching for the place to move to": "a result with
+// the provider identifier of a place the trip has is that place, even one left with no logs, so the
+// trip never holds one place twice; otherwise the nearest place that has a log within a few meters
+// (25 m) is, unless both have provider identifiers and they differ" (map.md, "The same place is not
+// added twice", without "Add as a new place").
+describe("placeForCandidate", () => {
+  /** `trip` with providers' identifiers on some of its places. */
+  const withIds = (ids: Record<string, string>, contents: TripContents = trip): TripContents => ({
+    ...contents,
+    places: contents.places.map((p) => {
+      const providerId = ids[p.id];
+      return providerId ? { ...p, providerId } : p;
+    }),
+  });
+  const result = (at: { lat: number; lng: number }, fields: Partial<PlaceCandidate> = {}): PlaceCandidate => ({ ...at, name: "Found", source: "search", ...fields });
+
+  it("is the place with the result's provider identifier, however far from it the result is", () => {
+    const contents = withIds({ hotel: "osm:N500" });
+    // A few km from the hotel, beside the pier.
+    expect(placeForCandidate(contents, result(northOf(pier, 5), { providerId: "osm:N500" }))?.id).toBe(hotel.id);
+  });
+
+  it("is the place with the result's provider identifier even when no log is at it", () => {
+    const contents = withIds({ pier: "osm:W77" });
+    expect(placeForCandidate(contents, result(northOf(hotel, 2000), { providerId: "osm:W77" }))?.id).toBe(pier.id);
+  });
+
+  it("is a place with a log within 25 m when the result has an identifier and the place none", () => {
+    expect(placeForCandidate(trip, result(northOf(shop, 15), { providerId: "osm:N42" }))?.id).toBe(shop.id);
+  });
+
+  it("is a place with a log within 25 m for a point from a link or coordinates", () => {
+    expect(placeForCandidate(trip, { ...northOf(hotel, 10), source: "manual" })?.id).toBe(hotel.id);
+  });
+
+  it("is none for a result within 25 m of a place no log is at, with no identifier in common", () => {
+    expect(placeForCandidate(trip, result(northOf(pier, 5), { providerId: "osm:N42" }))).toBeUndefined();
+    expect(placeForCandidate(trip, { ...northOf(pier, 5), source: "manual" })).toBeUndefined();
+  });
+
+  it("is none for a result within 25 m of a place with a log when both have identifiers and they differ", () => {
+    const contents = withIds({ shop: "osm:N1" });
+    expect(placeForCandidate(contents, result(northOf(shop, 10), { providerId: "osm:N2" }))).toBeUndefined();
+  });
+
+  it("is none for a result 25 m or more from every place with a log", () => {
+    expect(placeForCandidate(trip, result(northOf(shop, 40), { providerId: "osm:N42" }))).toBeUndefined();
+  });
+
+  it("is the nearest of two places with a log within 25 m", () => {
+    // A kiosk 20 m north of the shop, with a log of its own.
+    const kiosk: Place = { id: "kiosk" as PlaceId, tripId, ...northOf(shop, 20), name: "Kiosk", source: "manual" };
+    const contents: TripContents = { ...trip, places: [...trip.places, kiosk], logs: [...trip.logs, log("snack", at(13), { placeId: kiosk.id })] };
+    expect(placeForCandidate(contents, result(northOf(shop, 14)))?.id).toBe(kiosk.id);
+    expect(placeForCandidate(contents, result(northOf(shop, 6)))?.id).toBe(shop.id);
+  });
+
+  it("is a place of the trip, whatever the candidate", () => {
+    // Points up to 60 m north of one of the places, so that some fall within 25 m and some do not.
+    const candidate = fc.record({
+      near: fc.constantFrom(hotel, shop, pier),
+      meters: fc.double({ min: 0, max: 60, noNaN: true }),
+      providerId: fc.option(fc.constantFrom("osm:N500", "osm:N1", "osm:N2"), { nil: undefined }),
+      source: fc.constantFrom("search" as const, "manual" as const),
+    }).map(({ near, meters, ...rest }): PlaceCandidate => ({ ...northOf(near, meters), ...rest }));
+    const contents = withIds({ hotel: "osm:N500", shop: "osm:N1" });
+    fc.assert(
+      fc.property(candidate, (c) => {
+        const found = placeForCandidate(contents, c);
+        if (found) expect(contents.places).toContainEqual(found);
+      }),
+    );
+  });
+});
+
+// spec/features/timeline.md, "Editing a log", "Searching for the place to move to": "Otherwise it
+// is a new place, made on Save, named as the result or the shared link names it and editable with
+// Rename before Save; a search result's place takes its provider identifier and the source
+// `search`, one read from a link or coordinates the source `manual`. A result with no name ... makes
+// an unnamed place".
+describe("editLog with a suggestion chosen in 'Choose a place'", () => {
+  const far = { lat: 34.75, lng: 135.9 };
+  const searched: PlaceCandidate = { ...far, name: "Kasuga Taisha", providerId: "osm:W9001", source: "search" };
+  const fromLink: PlaceCandidate = { ...far, name: "Nishiki Market", source: "manual" };
+  const bare: PlaceCandidate = { ...far, source: "manual" };
+
+  it("makes a search result a new place with its name, provider identifier and the source search", () => {
+    const after = edited("morning", { place: { kind: "candidate", place: searched } });
+    expect(logIn(after, "morning")).toMatchObject({ placeId: "new-place-1", placeSetByUser: true });
+    expect(placeIn(after, "new-place-1")).toEqual({ id: "new-place-1", tripId, ...far, name: "Kasuga Taisha", providerId: "osm:W9001", source: "search" });
+    expect(after.places).toHaveLength(trip.places.length + 1);
+  });
+
+  it("makes a point read from a link a new hand-placed place with the link's name", () => {
+    const after = edited("morning", { place: { kind: "candidate", place: fromLink } });
+    expect(placeIn(after, "new-place-1")).toEqual({ id: "new-place-1", tripId, ...far, name: "Nishiki Market", source: "manual" });
+  });
+
+  it("makes bare coordinates a new hand-placed place with no name", () => {
+    const after = edited("morning", { place: { kind: "candidate", place: bare } });
+    expect(placeIn(after, "new-place-1")).toEqual({ id: "new-place-1", tripId, ...far, source: "manual" });
+  });
+
+  it("gives a log with no place a place and clears 'no place'", () => {
+    const after = edited("burst", { place: { kind: "candidate", place: searched } });
+    expect(logIn(after, "burst")).toMatchObject({ placeId: "new-place-1", placeSetByUser: true });
+    expect(logIn(after, "burst").todo ?? []).toEqual([]);
+  });
+
+  it("moves the log to the trip's place the result is, making no new place", () => {
+    const known: TripContents = { ...trip, places: trip.places.map((p) => (p.id === shop.id ? { ...p, providerId: "osm:W9001" } : p)) };
+    const after = edited("morning", { place: { kind: "candidate", place: searched } }, known);
+    expect(logIn(after, "morning")).toMatchObject({ placeId: shop.id, placeSetByUser: true });
+    expect(after.places).toEqual(known.places);
+  });
+
+  it("moves the log to a place no log is at when the result has its provider identifier", () => {
+    const known: TripContents = { ...trip, places: trip.places.map((p) => (p.id === pier.id ? { ...p, providerId: "osm:W9001" } : p)) };
+    const after = edited("morning", { place: { kind: "candidate", place: searched } }, known);
+    expect(logIn(after, "morning").placeId).toBe(pier.id);
+    expect(after.places).toEqual(known.places);
+  });
+
+  it("moves the log to a place with a log within 25 m of a point from a link", () => {
+    const after = edited("burst", { place: { kind: "candidate", place: { ...northOf(shop, 10), name: "Shop entrance", source: "manual" } } });
+    expect(logIn(after, "burst").placeId).toBe(shop.id);
+    expect(after.places).toEqual(trip.places);
+  });
+
+  it("names the new place as renamed before Save, keeping its source and provider identifier", () => {
+    const after = edited("morning", { place: { kind: "candidate", place: searched }, placeName: { name: "Kasuga shrine" } });
+    expect(placeIn(after, "new-place-1")).toEqual({ id: "new-place-1", tripId, ...far, name: "Kasuga shrine", providerId: "osm:W9001", source: "search" });
+  });
+
+  it("makes no new place and changes nothing else when the same suggestion is saved twice", () => {
+    const once = edited("morning", { place: { kind: "candidate", place: searched } });
+    const twice = editLog(once, { logId: "morning" as LogId, time: { kind: "kept" }, place: { kind: "candidate", place: searched }, moves: [] }, ids(), NOW);
+    expect(twice).toEqual(once);
+  });
+});
+
+// spec/features/timeline.md, "Editing a log", "A new log at another place": photos moved on Save
+// into a new log at the place chosen in "Choose a place", made as "A new log" is but at that place,
+// which is the user's, with no "to do" mark for no place and no place to find. A suggestion or a
+// picked point is that place or a new one by the rules of moving the log itself ("Searching for the
+// place to move to"), the new place made on Save.
+describe("editLog moving photos to a new log at another place", () => {
+  const far = { lat: 34.75, lng: 135.9 };
+  const searched: PlaceCandidate = { ...far, name: "Kasuga Taisha", providerId: "osm:W9001", source: "search" };
+  const fromLink: PlaceCandidate = { ...far, name: "Nishiki Market", source: "manual" };
+  const bare: PlaceCandidate = { ...far, source: "manual" };
+  const moved = (photoIds: string[], place: PlaceChoice) => ({ photoIds: pids(...photoIds), to: { kind: "new" as const, place } });
+  // burst, with its two photos and no place, as if written down with a place to find.
+  const finding = withLog("burst", { todo: undefined, toFind: { name: "Tofu stall", area: "Saga" } });
+
+  it.each<[string, PlaceChoice]>([
+    ["a place the trip has", { kind: "existing", id: shop.id }],
+    ["a point picked on the map", { kind: "point", ...far }],
+    ["a search result", { kind: "candidate", place: searched }],
+  ])("moves the photos into a new log at %s, the user's, timed by its earliest photo", (_, place) => {
+    const after = edited("morning", { moves: [moved(["m3", "m2"], place)] });
+    const made = logIn(after, "new-log-1");
+    expect(made).toMatchObject({ tripId, time: at(9, 10), createdAt: NOW, placeSetByUser: true, photosSetByUser: true });
+    expect(made.placeId).not.toBe(hotel.id);
+    expect(made.timeSetByUser).toBeUndefined();
+    expect(made.todo ?? []).toEqual([]);
+    expect(made).not.toHaveProperty("toFind");
+    expect(photosOf(after, "new-log-1")).toEqual(["m2", "m3"]);
+    expect(photosOf(after, "morning")).toEqual(["m1"]);
+    expect(logIn(after, "morning")).toMatchObject({ placeId: hotel.id, time: at(9), photosSetByUser: true });
+  });
+
+  it("puts the new log at the place the trip has that was chosen, making no place", () => {
+    const after = edited("morning", { moves: [moved(["m3"], { kind: "existing", id: shop.id })] });
+    expect(logIn(after, "new-log-1").placeId).toBe(shop.id);
+    expect(after.places).toEqual(trip.places);
+  });
+
+  it("gives photos moved from a log on the list for no place a new log with no 'no place' mark", () => {
+    const after = edited("burst", { moves: [moved(["b2"], { kind: "existing", id: hotel.id })] });
+    const made = logIn(after, "new-log-1");
+    expect(made).toMatchObject({ placeId: hotel.id, placeSetByUser: true, photosSetByUser: true });
+    expect(made.todo ?? []).toEqual([]);
+    expect(made.time.instant).toBe(at(15, 4).instant);
+    expect(logIn(after, "burst").todo).toEqual(["no-place"]);
+  });
+
+  it.each<[string, PlaceChoice]>([
+    ["a place the trip has", { kind: "existing", id: shop.id }],
+    ["a point picked on the map", { kind: "point", ...far }],
+    ["a search result", { kind: "candidate", place: searched }],
+  ])("gives photos moved from a log with a place to find a new log at %s with none to find", (_, place) => {
+    const after = edited("burst", { moves: [moved(["b2"], place)] }, finding);
+    const made = logIn(after, "new-log-1");
+    expect(made.placeId).toBeDefined();
+    expect(made).not.toHaveProperty("toFind");
+    expect(made.todo ?? []).toEqual([]);
+    expect(logIn(after, "burst").toFind).toEqual({ name: "Tofu stall", area: "Saga" });
+  });
+
+  describe("a point picked on the map", () => {
+    it("makes a new hand-placed unnamed place at the point, made on Save", () => {
+      const after = edited("morning", { moves: [moved(["m3"], { kind: "point", ...far })] });
+      expect(logIn(after, "new-log-1").placeId).toBe("new-place-1");
+      expect(placeIn(after, "new-place-1")).toEqual({ id: "new-place-1", tripId, ...far, source: "manual" });
+      expect(after.places).toHaveLength(trip.places.length + 1);
+    });
+
+    it("is the trip's place with a log within a few meters, making no place", () => {
+      const after = edited("morning", { moves: [moved(["m3"], { kind: "point", ...northOf(shop, 10) })] });
+      expect(logIn(after, "new-log-1").placeId).toBe(shop.id);
+      expect(after.places).toEqual(trip.places);
+    });
+  });
+
+  describe("a suggestion from the search field", () => {
+    it("makes a search result a new place with its name, provider identifier and the source search", () => {
+      const after = edited("morning", { moves: [moved(["m3"], { kind: "candidate", place: searched })] });
+      expect(logIn(after, "new-log-1").placeId).toBe("new-place-1");
+      expect(placeIn(after, "new-place-1")).toEqual({ id: "new-place-1", tripId, ...far, name: "Kasuga Taisha", providerId: "osm:W9001", source: "search" });
+    });
+
+    it("makes a point read from a link a new hand-placed place with the link's name", () => {
+      const after = edited("morning", { moves: [moved(["m3"], { kind: "candidate", place: fromLink })] });
+      expect(placeIn(after, "new-place-1")).toEqual({ id: "new-place-1", tripId, ...far, name: "Nishiki Market", source: "manual" });
+    });
+
+    it("makes bare coordinates a new hand-placed place with no name", () => {
+      const after = edited("morning", { moves: [moved(["m3"], { kind: "candidate", place: bare })] });
+      expect(placeIn(after, "new-place-1")).toEqual({ id: "new-place-1", tripId, ...far, source: "manual" });
+    });
+
+    it("is the trip's place with the result's provider identifier, even one no log is at", () => {
+      const known: TripContents = { ...trip, places: trip.places.map((p) => (p.id === pier.id ? { ...p, providerId: "osm:W9001" } : p)) };
+      const after = edited("morning", { moves: [moved(["m3"], { kind: "candidate", place: searched })] }, known);
+      expect(logIn(after, "new-log-1").placeId).toBe(pier.id);
+      expect(after.places).toEqual(known.places);
+    });
+
+    it("is the trip's place with a log within 25 m of a point from a link", () => {
+      const after = edited("burst", { moves: [moved(["b2"], { kind: "candidate", place: { ...northOf(shop, 10), name: "Shop entrance", source: "manual" } })] });
+      expect(logIn(after, "new-log-1").placeId).toBe(shop.id);
+      expect(after.places).toEqual(trip.places);
+    });
+
+    it("is the place placeForCandidate says it is, or a new one when it says none", () => {
+      const withIds: TripContents = { ...trip, places: trip.places.map((p) => (p.id === hotel.id ? { ...p, providerId: "osm:N500" } : p)) };
+      const candidate = fc.record({
+        near: fc.constantFrom(hotel, shop, pier),
+        meters: fc.double({ min: 0, max: 60, noNaN: true }),
+        name: fc.option(fc.constantFrom("Found", "Stall"), { nil: undefined }),
+        providerId: fc.option(fc.constantFrom("osm:N500", "osm:N1"), { nil: undefined }),
+        source: fc.constantFrom("search" as const, "manual" as const),
+      }).map(({ near, meters, ...rest }): PlaceCandidate => ({ ...northOf(near, meters), ...rest }));
+      fc.assert(
+        fc.property(candidate, (c) => {
+          const after = edited("morning", { moves: [moved(["m3"], { kind: "candidate", place: c })] }, withIds);
+          const expected = placeForCandidate(withIds, c);
+          expect(logIn(after, "new-log-1").placeId).toBe(expected?.id ?? "new-place-1");
+          expect(after.places).toHaveLength(withIds.places.length + (expected ? 0 : 1));
+        }),
+      );
+    });
+
+    it("makes one place when two moves in one edit go to the same search result", () => {
+      const after = edited("morning", {
+        moves: [moved(["m2"], { kind: "candidate", place: searched }), moved(["m3"], { kind: "candidate", place: searched })],
+      });
+      expect(after.places).toHaveLength(trip.places.length + 1);
+      expect(photoIn(after, "m2").logId).not.toBe(photoIn(after, "m3").logId);
+      const placeOfPhoto = (id: string) => logIn(after, photoIn(after, id).logId).placeId;
+      expect(placeOfPhoto("m2")).toBe("new-place-1");
+      expect(placeOfPhoto("m3")).toBe("new-place-1");
+    });
+
+    it("makes one place when the log and photos moved from it go to the same search result", () => {
+      const after = edited("morning", { place: { kind: "candidate", place: searched }, moves: [moved(["m3"], { kind: "candidate", place: searched })] });
+      expect(after.places).toHaveLength(trip.places.length + 1);
+      expect(logIn(after, "morning").placeId).toBe(logIn(after, "new-log-1").placeId);
+    });
+  });
+
+  // concepts.md, "Invariants": the trip never holds one place twice; timeline.md, "A new log at
+  // another place": the new log is at the chosen place, the user's, with no 'no place' mark.
+  it("makes the new log at a place of the trip, the user's and unmarked, whatever the log and the choice", () => {
+    const choice = fc.oneof(
+      fc.constantFrom(hotel, shop, pier).map((p): PlaceChoice => ({ kind: "existing", id: p.id })),
+      fc.record({ near: fc.constantFrom(hotel, shop, pier), meters: fc.double({ min: 0, max: 60, noNaN: true }) }).map(({ near, meters }): PlaceChoice => ({ kind: "point", ...northOf(near, meters) })),
+      fc.constantFrom(searched, fromLink, bare).map((place): PlaceChoice => ({ kind: "candidate", place })),
+    );
+    const source = fc.constantFrom<[string, string]>(["morning", "m3"], ["lunch", "l2"], ["burst", "b2"]);
+    fc.assert(
+      fc.property(source, choice, ([logId, photoId], place) => {
+        const after = edited(logId, { moves: [moved([photoId], place)] });
+        const made = logIn(after, "new-log-1");
+        expect(after.places.map((p) => p.id)).toContain(made.placeId);
+        expect(made).toMatchObject({ placeSetByUser: true, photosSetByUser: true, time: photoIn(trip, photoId).time });
+        expect(made.todo ?? []).not.toContain("no-place");
+        expect(new Set(after.places.map((p) => p.id)).size).toBe(after.places.length);
+      }),
+    );
   });
 });

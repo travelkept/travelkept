@@ -1,4 +1,5 @@
 import { useRef, type MouseEvent, type ReactNode } from "react";
+import { ChangeCover, type CoverState } from "./CoverPicker";
 import { CardPhotos, IN_VIEW, useNear, useShownPhoto } from "./DesktopCard";
 import { dayColor } from "./format";
 import { groupPosition, type GroupView } from "./group-views";
@@ -33,7 +34,7 @@ export function GroupMenu({ name, changes, ...classes }: { name: string; changes
  * not inside it: when expanded their own cards follow it. A tap anywhere but the chevron and the
  * menu opens it, as a log opens.
  */
-export function GroupCard({ view, list, current, expanded, choosing, onExpand, onCollapse, onOpen, changes, viewedIndex, onView }: {
+export function GroupCard({ view, list, current, expanded, choosing, onExpand, onCollapse, onOpen, changes, viewedIndex, onView, coverState, coverPicks, onChangeCover }: {
   view: GroupView;
   /** A desktop's list, rather than a phone's row. */
   list: boolean;
@@ -52,6 +53,9 @@ export function GroupCard({ view, list, current, expanded, choosing, onExpand, o
   viewedIndex: number | undefined;
   /** Opens the viewer on a desktop's large photo. */
   onView: (index: number) => void;
+  coverState: CoverState;
+  coverPicks: number;
+  onChangeCover: (button: HTMLElement) => void;
 }) {
   const { group, cards, counts, mosaic } = view;
   const color = dayColor(cards[0]?.day.number ?? 1);
@@ -98,7 +102,7 @@ export function GroupCard({ view, list, current, expanded, choosing, onExpand, o
             <div className="group-words">{words}</div>
             {menu}
           </div>
-          {view.photos.length > 0 && <GroupPhotos view={view} viewedIndex={viewedIndex} onView={onView} />}
+          {view.photos.length > 0 && <GroupPhotos view={view} viewedIndex={viewedIndex} onView={onView} coverState={coverState} coverPicks={coverPicks} onChangeCover={onChangeCover} />}
         </>
       ) : (
         <>
@@ -124,14 +128,21 @@ export function GroupTitle({ view }: { view: GroupView }) {
 }
 
 /** A desktop's card holds every photo of the group, shown as a log's card shows its own. */
-function GroupPhotos({ view, viewedIndex, onView }: { view: GroupView; viewedIndex: number | undefined; onView: (index: number) => void }) {
+function GroupPhotos({ view, viewedIndex, onView, coverState, coverPicks, onChangeCover }: {
+  view: GroupView;
+  viewedIndex: number | undefined;
+  onView: (index: number) => void;
+  coverState: CoverState;
+  coverPicks: number;
+  onChangeCover: (button: HTMLElement) => void;
+}) {
   const self = useRef<HTMLDivElement>(null);
   const near = useNear(self);
   usePreferredPhotos(useNear(self, IN_VIEW) ? "in view" : "", () => coversFirst([view.photos], new Set(view.mosaic.slice(0, 1).map((p) => p.id))));
-  const [shown, setShown] = useShownPhoto(view.photos, viewedIndex, view.mosaic[0]?.id);
+  const [shown, setShown] = useShownPhoto(view.photos, viewedIndex, view.mosaic[0]?.id, coverPicks);
   return (
     <div ref={self} className="group-photos">
-      <CardPhotos photos={view.photos} index={shown} near={near} position={groupPosition(view, shown)} onShow={setShown} onOpen={() => { onView(shown); }} />
+      <CardPhotos photos={view.photos} index={shown} near={near} position={groupPosition(view, shown)} onShow={setShown} onOpen={() => { onView(shown); }} cover={<ChangeCover state={coverState} onOpen={onChangeCover} />} />
     </div>
   );
 }

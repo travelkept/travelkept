@@ -1,29 +1,17 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import {
-  defaultLogTime, matchingPlace, outsideTrip, readPlaceInput, searchBias, timeline,
-  type LocalTime, type NameLanguage, type PlaceCandidate, type PlaceId, type PlaceToFind, type TripContents, type Zone,
+  defaultLogTime, matchingPlace, outsideTrip, readPlaceInput,
+  type LocalTime, type PlaceCandidate, type PlaceId, type PlaceToFind, type TripContents,
 } from "../domain";
-import type { PlaceResult, PlaceSearch, ReverseGeocoder } from "../providers";
-import { ErrorDetails, ErrorNotice, errorReport, type ErrorReport } from "./ErrorNotice";
+import type { PlaceResult } from "../providers";
+import { ErrorDetails, errorReport, type ErrorReport } from "./ErrorNotice";
 import { coordinatesText, formatZone, plural } from "./format";
 import { placeName } from "./log-parts";
 import type { LatLng, Picked } from "./map-parts";
 import { placeZone } from "./place-zone";
+import { PlaceSearchField, pointChosen, type FieldText, type PlaceServices, type ToFindStart } from "./PlaceSearchField";
 import { inputsAt, instantOf } from "./wall-clock-inputs";
 import type { ScreenControls } from "./TripScreen";
-
-/** What "Add a place" needs from the rest of the app; the composition root supplies it. */
-export interface PlaceServices {
-  placeSearch: PlaceSearch;
-  /** What is at a point picked on the map (spec/features/map.md, "What is there"). */
-  reverseGeocoder: ReverseGeocoder;
-  /** Which names places are looked up in. */
-  names: NameLanguage;
-  /** Whether the device says it has a network: searching needs one. */
-  isOnline: () => boolean;
-  /** The zone at a point, from the zone table, or undefined when the browser does not know it. */
-  zoneAt: (lat: number, lng: number) => Zone | undefined;
-}
 
 /** What confirming adds: the place, whether to keep it apart from a place nearby, and the log's time. */
 export interface AddedPlace {
@@ -38,12 +26,6 @@ export interface AddedPlace {
 export interface AddedToFind {
   toFind: PlaceToFind;
   time: LocalTime;
-}
-
-/** A name to write down without a point, and the area shared beside it, if any. */
-interface ToFindStart {
-  name: string;
-  area: string;
 }
 
 /** A place picked or read, with the line that places it on the confirm step. */
@@ -77,32 +59,11 @@ const moved = (chosen: Chosen, to: LatLng): Chosen => ({
   lookUp: true,
 });
 
-/**
- * What the field holds, and whether it came from a paste: a pasted point goes straight to the
- * confirm step, while one being typed is only offered, since "35.0, 1" is a point on the way to
- * another.
- */
-interface FieldText {
-  text: string;
-  pasted: boolean;
-}
-
-/** A search's answer, kept with the text it answered so only the latest is ever shown. */
-type Found =
-  | { for: string; kind: "results"; results: PlaceResult[] }
-  | { for: string; kind: "offline" }
-  | { for: string; kind: "failed"; report: ErrorReport };
-
-/** A pause in typing this long sends a search, so one is not sent for every letter. */
-const TYPING_PAUSE_MS = 300;
-
 /** What is near a point picked or moved on the map, kept with the point it answered. */
 type Nearby =
   | { for: string; kind: "asking" }
   | { for: string; kind: "found"; result: PlaceResult }
   | { for: string; kind: "failed"; report: ErrorReport };
-
-const isAbort = (e: unknown) => e instanceof Error && e.name === "AbortError";
 
 /**
  * "Add a place" (spec/features/map.md, "Adding a place"): one field that searches by name, or
@@ -263,157 +224,37 @@ function Find({ contents, controls, services, input, pickLost, onInput, onChoose
   onPick: (() => void) | undefined;
   onCancel: () => void;
 }) {
-  const fieldId = useId();
-  const pasting = useRef(false);
-  const [found, setFound] = useState<Found | undefined>();
-  // The text a search has been sent for and not yet answered, so a slow service is seen to be slow.
-  const [searching, setSearching] = useState<string>();
-  const read = useMemo(() => readPlaceInput(input.text), [input.text]);
-
-  /** Searching is biased around the current log's day, else the trip, else the map's view. */
-  const bias = () => {
-    const day = timeline(contents.logs).find((d) => d.entries.some((e) => e.log.id === controls.current));
-    const byId = new Map(contents.places.map((p) => [p.id, p]));
-    const dayPlaces = day?.entries.flatMap((e) => {
-      const place = e.log.placeId === undefined ? undefined : byId.get(e.log.placeId);
-      return place ? [place] : [];
-    }) ?? [];
-    return searchBias({ day: dayPlaces, trip: contents.places, view: controls.view() });
-  };
-
-  useEffect(() => {
-    if (read.kind !== "search" || read.text === "") return;
-    const text = read.text;
-    if (!services.isOnline()) {
-      setFound({ for: text, kind: "offline" });
-      return;
-    }
-    // A newer text aborts the search for the older one, so only the latest answer is shown.
-    const controller = new AbortController();
-    const timer = setTimeout(() => {
-      setSearching(text);
-      services.placeSearch.search(text, { bias: bias(), names: services.names }, controller.signal).then(
-        (results) => {
-          setSearching(undefined);
-          setFound({ for: text, kind: "results", results });
-        },
-        // A service that did not answer is a failure like any other; only a superseded search is dropped.
-        (e: unknown) => {
-          if (isAbort(e)) return;
-          setSearching(undefined);
-          setFound({ for: text, kind: "failed", report: errorReport("Couldn't search", e) });
-        },
-      );
-    }, input.pasted ? 0 : TYPING_PAUSE_MS);
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-      setSearching(undefined);
-    };
-  }, [input]);
-
-  const choosePoint = (point: Extract<typeof read, { kind: "point" }>) => {
-    onChoose({
-      candidate: { lat: point.lat, lng: point.lng, name: point.name, source: "manual" },
-      line: point.address ?? coordinatesText(point.lat, point.lng),
-    });
-  };
-
-  const shown = read.kind === "search" && found?.for === read.text ? found : undefined;
-  // A short link can be opened in a new tab on a desktop, where its full link can then be copied
-  // from the address bar. On a phone it opens the map app, which gives no full link to copy.
-  const canOpenLinks = controls.arrangement === "list";
-  const address = read.kind === "search" || read.kind === "no-position" ? read.address : undefined;
-  // A name with nothing to pick: a search that found nothing or failed, offline, or a link with no
-  // point that has a name beside it. A short link alone and a link not read hold no name.
-  const nothingToPick = shown?.kind === "failed" || shown?.kind === "offline" || (shown?.kind === "results" && shown.results.length === 0);
-  const toFindName = read.kind === "no-position" ? read.name : read.kind === "search" && nothingToPick && read.text !== "" ? read.text : undefined;
-
   return (
-    <>
-      <label htmlFor={fieldId} className="add-place-label">Name, link or coordinates</label>
-      {/* A text area, so the lines a map app shares stay apart when pasted. */}
-      <textarea
-        id={fieldId}
-        className="add-place-field"
-        rows={2}
-        autoFocus
-        value={input.text}
-        onPaste={() => { pasting.current = true; }}
-        onChange={(e) => {
-          const pasted = pasting.current;
-          pasting.current = false;
-          const text = e.target.value;
-          onInput({ text, pasted });
-          const next = readPlaceInput(text);
-          if (pasted && next.kind === "point") choosePoint(next);
-        }}
-      />
-      {read.kind === "point" && (
-        <div role="listbox" aria-label="Places" className="suggestions">
-          <button type="button" role="option" aria-selected="false" className="suggestion" onClick={() => { choosePoint(read); }}>
-            <span className="suggestion-name">{read.name ?? "This point"}</span>
-            <span className="suggestion-line">{read.address ?? coordinatesText(read.lat, read.lng)}</span>
-          </button>
-        </div>
+    <PlaceSearchField
+      contents={contents}
+      controls={controls}
+      services={services}
+      around={controls.current}
+      input={input}
+      autoFocus
+      // Something pasted that holds a point goes straight to the confirm step.
+      onInput={(next) => {
+        onInput(next);
+        const read = readPlaceInput(next.text);
+        if (next.pasted && read.kind === "point") onChoose(pointChosen(read));
+      }}
+      onChoose={onChoose}
+    >
+      {(toFind) => (
+        <>
+          {pickLost && <p className="add-place-note">The map couldn't load, so a point can't be picked on it. A full map link or coordinates still work.</p>}
+          <div className="summary-actions">
+            <button type="button" className="secondary" onClick={onCancel}>Cancel</button>
+            {toFind !== undefined && (
+              <button type="button" className="secondary" onClick={() => { onWithoutPoint(toFind); }}>Add without a point</button>
+            )}
+            {/* NOTE: pasting coordinates is the way to place a point without a pointer (spec/features/map.md). */}
+            {onPick && <button type="button" className="secondary" onClick={onPick}>Pick on the map</button>}
+          </div>
+        </>
       )}
-      {read.kind === "short-link" && (canOpenLinks ? (
-        <Warning>
-          This short link can't be read here. Open it, and once the map has loaded, copy the full link from the address bar and paste it here.
-          <a className="secondary add-place-open" href={input.text.trim()} target="_blank" rel="noopener noreferrer">Open link</a>
-        </Warning>
-      ) : (
-        <Warning>This short link can't be read here. Type the place's name instead.</Warning>
-      ))}
-      {read.kind === "no-position" && <Warning>This link has no position in it. Open the place itself and copy its link.</Warning>}
-      {read.kind === "unknown-link" && (
-        <Warning>This app reads links from Google Maps and Amap, and coordinates. Paste one of those, or the place's name.</Warning>
-      )}
-      {read.kind === "not-coordinates" && (
-        <Warning>That can't be a point on Earth. Latitude comes first, between -90 and 90, then longitude, between -180 and 180.</Warning>
-      )}
-      {read.kind === "search" && searching === read.text && <p className="add-place-note" role="status">Searching…</p>}
-      {shown?.kind === "offline" && <p className="add-place-note">Searching needs the network. A full map link or coordinates still work offline.</p>}
-      {shown?.kind === "failed" && <ErrorNotice report={shown.report} />}
-      {shown?.kind === "results" && shown.results.length === 0 && (
-        <p className="add-place-note">Nothing found. A full map link or coordinates can place what search doesn't know.</p>
-      )}
-      {shown?.kind === "results" && shown.results.length > 0 && (
-        <div role="listbox" aria-label="Places" className="suggestions">
-          {shown.results.map((r) => (
-            <button
-              key={r.id}
-              type="button"
-              role="option"
-              aria-selected="false"
-              className="suggestion"
-              onClick={() => { onChoose({ candidate: { lat: r.lat, lng: r.lng, name: r.name, providerId: r.id, source: "search" }, line: address ?? r.line }); }}
-            >
-              <span className="suggestion-name">{r.name}</span>
-              <span className="suggestion-line">{r.line}</span>
-            </button>
-          ))}
-        </div>
-      )}
-      {pickLost && <p className="add-place-note">The map couldn't load, so a point can't be picked on it. A full map link or coordinates still work.</p>}
-      <div className="summary-actions">
-        <button type="button" className="secondary" onClick={onCancel}>Cancel</button>
-        {toFindName !== undefined && (
-          <button type="button" className="secondary" onClick={() => { onWithoutPoint({ name: toFindName, area: address ?? "" }); }}>Add without a point</button>
-        )}
-        {/* NOTE: pasting coordinates is the way to place a point without a pointer (spec/features/map.md). */}
-        {onPick && <button type="button" className="secondary" onClick={onPick}>Pick on the map</button>}
-      </div>
-    </>
+    </PlaceSearchField>
   );
-}
-
-/**
- * Something pasted that cannot be read, set apart from the field's ordinary notes, such as
- * "Nothing found", so it reads as "this did not work" at a glance.
- */
-function Warning({ children }: { children: ReactNode }) {
-  return <div className="add-place-warning" role="alert">{children}</div>;
 }
 
 function Confirm({ chosen, contents, controls, panel, services, onAdd, onMove, onBack, onCancel }: {
@@ -602,6 +443,8 @@ function WithoutPoint({ start, contents, controls, onAdd, onBack, onCancel }: {
  * ask for the older. Nothing found, offline or no point gives undefined. An ask under way, and a
  * failure (a service that did not answer included), are kept to be said, the failure quietly.
  */
+const isAbort = (e: unknown) => e instanceof Error && e.name === "AbortError";
+
 function useNearby(point: LatLng | undefined, services: PlaceServices): Nearby | undefined {
   const key = point && `${String(point.lat)},${String(point.lng)}`;
   const [nearby, setNearby] = useState<Nearby>();

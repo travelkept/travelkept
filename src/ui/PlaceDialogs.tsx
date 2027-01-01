@@ -1,6 +1,7 @@
 import { useId, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import type { LogId, Place, PlaceId } from "../domain";
+import type { LogId, Place, PlaceId, TripContents } from "../domain";
+import { PlaceSearchField, type FieldChoice, type FieldText, type PlaceServices, type SearchControls } from "./PlaceSearchField";
 import { plural } from "./format";
 import { placeName } from "./log-parts";
 import { Dialog } from "./TripDialogs";
@@ -18,20 +19,47 @@ const Over = ({ title, onClose, children }: { title: string; onClose: () => void
     document.body,
   );
 
+/** What "Choose a place" needs to search: the trip, the services, and the log it moves. */
+export interface PlaceSearching {
+  contents: TripContents;
+  controls: SearchControls;
+  services: PlaceServices;
+  /** The log being moved, whose day the search is biased around. */
+  log: LogId;
+  onChoose: (chosen: FieldChoice) => void;
+}
+
 /**
- * "Choose a place": picking a point on the map where the map can be picked on, then the places the
- * trip has a log at, in the order given, the current one marked.
+ * "Choose a place": the search field of "Add a place" where given (spec/features/timeline.md,
+ * "Searching for the place to move to"), then picking a point on the map where the map can be
+ * picked on, then the places the trip has a log at, in the order given, the current one marked.
  */
-export function ChoosePlace({ choices, current, onChoose, onPick, onClose }: {
+export function ChoosePlace({ choices, current, search, onChoose, onPick, onClose }: {
   choices: { place: Place; logs: number }[];
   current: PlaceId | undefined;
+  /** The search field at the top; undefined for none. */
+  search?: PlaceSearching | undefined;
   onChoose: (id: PlaceId) => void;
   /** Starts picking on the map; undefined where the map cannot be picked on. */
   onPick: (() => void) | undefined;
   onClose: () => void;
 }) {
+  const [input, setInput] = useState<FieldText>({ text: "", pasted: false });
   return (
     <Over title="Choose a place" onClose={onClose}>
+      {search && (
+        <div className="choose-search">
+          <PlaceSearchField
+            contents={search.contents}
+            controls={search.controls}
+            services={search.services}
+            around={search.log}
+            input={input}
+            onInput={setInput}
+            onChoose={search.onChoose}
+          />
+        </div>
+      )}
       <div className="choices">
         {onPick && <button type="button" className="choice dashed" onClick={onPick}>Pick a point on the map</button>}
         {choices.map(({ place, logs }) => {
@@ -57,13 +85,15 @@ export interface MoveTarget {
   photos: number;
 }
 
-/** "Move 2 photos to": a new log at the log's place, then the logs nearest in time. */
-export function MovePhotos({ count, newAt, targets, onChoose, onClose }: {
+/** "Move 2 photos to": a new log at the log's place, a new log at another place, then the logs nearest in time. */
+export function MovePhotos({ count, newAt, targets, onChoose, onAnother, onClose }: {
   count: number;
   /** The name of the place a new log would be at; undefined for none. */
   newAt: string | undefined;
   targets: MoveTarget[];
   onChoose: (to: { kind: "new" } | { kind: "log"; id: LogId }) => void;
+  /** "A new log at another place…", which goes on to "Choose a place" (spec/features/timeline.md, "A new log at another place"). */
+  onAnother: () => void;
   onClose: () => void;
 }) {
   return (
@@ -72,6 +102,7 @@ export function MovePhotos({ count, newAt, targets, onChoose, onClose }: {
         <button type="button" className="choice dashed" onClick={() => { onChoose({ kind: "new" }); }}>
           {newAt === undefined ? "A new log with no place" : `A new log at ${newAt}`}
         </button>
+        <button type="button" className="choice dashed" onClick={onAnother}>A new log at another place…</button>
         {targets.map((t) => (
           <button key={t.id} type="button" className="choice" onClick={() => { onChoose({ kind: "log", id: t.id }); }}>
             <span className="choice-title">{t.title}</span>{" "}

@@ -9,7 +9,8 @@ import { tripHeading, listHeading, discardDialog, openFromList } from "./back-la
 
 // The back button closes what is open over the trip page, one layer at a time
 // (spec/features/timeline.md, "Layout", the paragraph on the back button; "Editing a log" for
-// back on a form; spec/platform.md, "The Android app"): the photo viewer first, then an open edit
+// back on a form; spec/platform.md, "The Android app"): the photo viewer first, then the cover
+// picker ("A log's own cover"), then an open edit
 // form, then a phone's sheet, and only then does back leave the trip. A layer closed some other
 // way leaves no step behind; reloading and links open the trip with nothing open; the trip's own
 // round back button leaves in one press.
@@ -89,6 +90,53 @@ for (const way of ["Close", "Escape"] as const) {
     await expectList(page);
   });
 }
+
+// The cover picker is a layer between the photo viewer and a delete's confirmation ("A log's own
+// cover", "The cover picker": back closes it without a change); a tile chosen takes its step away.
+const coverPicker = (page: Page) => page.getByRole("dialog", { name: "Change cover", exact: true });
+
+/** Opens the morning's cover picker from its "Change cover": in the sheet on a phone (opening it first), on the card on a desktop. */
+async function openCoverPicker(page: Page): Promise<Locator> {
+  const where = onPhone() ? await openSheet(page) : logById(page, "morning");
+  await where.getByRole("button", { name: "Change cover", exact: true }).click();
+  await expect(coverPicker(page)).toBeVisible();
+  return coverPicker(page);
+}
+
+test("closes the cover picker with back, changing nothing, then a phone's sheet, then leaves the trip", async ({ page }) => {
+  await openFromList(page);
+  await openCoverPicker(page);
+
+  await page.goBack();
+  await expect(coverPicker(page)).toHaveCount(0);
+  await expect(tripHeading(page)).toBeVisible();
+  expect(await savedLog(page, "morning")).not.toHaveProperty("cover");
+  if (onPhone()) {
+    await expect(sheet(page)).toBeVisible();
+    await page.goBack();
+  }
+  await expectBareTrip(page);
+
+  await page.goBack();
+  await expectList(page);
+});
+
+test("goes straight on to the next layer after a cover is chosen in the picker", async ({ page }) => {
+  await openFromList(page);
+  const picker = await openCoverPicker(page);
+
+  await picker.getByRole("button", { name: /^Photo 3 of 3\b/ }).click();
+  await expect(coverPicker(page)).toHaveCount(0);
+  await expect.poll(async () => ((await savedLog(page, "morning")) as { cover?: string } | undefined)?.cover).toBe("m3");
+
+  if (onPhone()) {
+    await expect(sheet(page)).toBeVisible();
+    await page.goBack();
+    await expectBareTrip(page);
+  }
+  await page.goBack();
+  await expectList(page);
+});
 
 test("leaves the trip with one back after a phone's sheet is closed with Close", async ({ page }) => {
   test.skip(!onPhone(), "the sheet is a phone's");

@@ -16,13 +16,15 @@ test("offers a new log, then the logs nearest in time in time order, each with i
   await moveButton(form).click();
 
   const options = moveDialog(page, 1).getByRole("button").filter({ hasText: /\d\d:\d\d|A new log/ });
-  await expect(options).toHaveCount(6);
+  await expect(options).toHaveCount(7);
   await expect(options.nth(0)).toHaveText(/^A new log at Temple/);
-  await expect(options.nth(1)).toContainText(/Garden.*Thu 1 Oct.*12:00.*1 photo/s);
-  await expect(options.nth(2)).toContainText(/15:00 – 15:04.*2 photos/s);
-  await expect(options.nth(3)).toContainText(/15:20.*1 photo/s);
-  await expect(options.nth(4)).toContainText(/Garden.*18:00.*1 photo/s);
-  await expect(options.nth(5)).toContainText(/Temple.*19:00/s);
+  // "under 'A new log', 'Move to…' offers a second dashed choice, 'A new log at another place…'".
+  await expect(options.nth(1)).toHaveText("A new log at another place…");
+  await expect(options.nth(2)).toContainText(/Garden.*Thu 1 Oct.*12:00.*1 photo/s);
+  await expect(options.nth(3)).toContainText(/15:00 – 15:04.*2 photos/s);
+  await expect(options.nth(4)).toContainText(/15:20.*1 photo/s);
+  await expect(options.nth(5)).toContainText(/Garden.*18:00.*1 photo/s);
+  await expect(options.nth(6)).toContainText(/Temple.*19:00/s);
   await expect(moveDialog(page, 1)).not.toContainText("10:00 – 10:20");
 });
 
