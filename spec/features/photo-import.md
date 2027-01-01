@@ -137,8 +137,10 @@ point with an address is the fallback, not the goal.
     new place would have taken), and the existing place's point when its nearest point of interest
     is not already known. It is known from the place's provider identifier, when it has one (the
     place was named after a point of interest or a search result, whose identifiers name the same
-    map data, `osm:` and the object), or from the candidates an unnamed place keeps; an unnamed place
-    that was looked up and found none has no clear one, and is not asked about. A place this import
+    map data, `osm:` and the object), or from the candidates an unnamed place keeps. An unnamed place
+    with no candidates that owes no lookup (it was looked up and found none, was saved while "Look
+    up names automatically" was Off, or was said to need no name) has no clear one, and is not asked
+    about. A place this import
     made is asked about anyway, for its name. An existing place asked about only for this check
     takes nothing from the answer: it is not named, gets no candidates and keeps what it owed, so
     "Only places the import made are named" holds.
@@ -214,7 +216,8 @@ point with an address is the fallback, not the goal.
     named before it; nothing more is asked in that import. Places left unnamed this way are on
     the to-do list too, where the app looks them up again ("Dealing with the to-do list",
     "Looking up names"). An import never asks again for places
-    an earlier import made: what it asks about is only its own new places.
+    an earlier import made: what it asks about is only its own new places, and the points it checks
+    for "Places a short walk apart", above.
   - Only places the import made are named. A place the import reuses is never renamed, so a name
     the user gave is never overwritten.
   - The place keeps the visit's own coordinates, not the candidate's. They came from the user's
@@ -799,7 +802,7 @@ offered everywhere.
     place". Cancel, Escape and back close it with nothing changed. Confirming saves at once: every
     log at the other place moves to the place whose name was kept, which keeps its point, as moving
     a log to another place does ([timeline.md](timeline.md), "Editing a log"), and the other place
-    is removed. Then each moved log joins a log at the kept place as a visit would ("One log per
+    is removed. Then each moved log, in time order, joins a log at the kept place as a visit would ("One log per
     visit"): the nearest in time on the same day, or within its gap across midnight, with nothing
     elsewhere between, neither written by hand nor with a time the user set. The user chose this, so
     it is a merge the user confirmed ([concepts.md](../concepts.md), "Invariants"): the joined log
@@ -809,10 +812,12 @@ offered everywhere.
     joined with each other.
   - Leaving a row alone changes nothing: the places stay apart, and the row stays. Whether a row was
     dealt with is part of the trip, so it syncs ([sync.md](sync.md), "Conflicts"): Keep apart is an
-    edit of the place kept apart, as a rename is; Same place edits the logs it moves and joins and
-    removes the other place. When one device keeps apart and another says same place, the place
-    they disagree on may come back with no logs, and stays hidden as any place without logs does
-    ([map.md](map.md), "Editing a place"); a row whose place has no log with photos is not shown.
+    edit of the place kept apart, as a rename is; Same place edits the logs it moves and joins,
+    removes the other place, and edits the kept place when it is the one kept apart, which then no
+    longer is. When one device keeps apart and another says same place, the place they disagree on
+    may come back with no logs: like any place left with no logs it has no marker and is not offered
+    when choosing a place for a log ([map.md](map.md), "Editing a place"), and a row whose place has
+    no log with photos is not shown.
 - **Places to find.** The group's heading counts its rows ("Places to find · 6"); its logs count in
   the to-do count like any other. It offers "Find points with an assistant" ([map.md](map.md),
   "Finding points with an assistant"); each row offers "Give it a place" for all its logs, and a
