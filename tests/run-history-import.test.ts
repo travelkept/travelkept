@@ -113,7 +113,7 @@ describe("runHistoryImport with looking up names automatically turned off", () =
 
     expect(outcome.summary.fromHistory).toBe(2);
     expect(asked).toEqual([]);
-    expect(outcome.naming).toEqual({ named: 0, toName: 2, toNamePhotos: 2, off: true });
+    expect(outcome.naming).toEqual({ named: 0, toCheck: 0, toName: 2, toNamePhotos: 2, off: true });
     const saved = await savedContents();
     const made = madeBy(saved);
     expect(made.some((p) => near(p, shrine))).toBe(true);
@@ -129,7 +129,7 @@ describe("runHistoryImport with looking up names automatically turned off", () =
     const outcome = await runHistoryImport(track(), { contents: waitingDay, store, now: 1_000, pointsOfInterest: poi, isOnline: () => false, names: "local", lookUpAutomatically: () => false });
 
     expect(asked).toEqual([]);
-    expect(outcome.naming).toEqual({ named: 0, toName: 2, toNamePhotos: 2, off: true });
+    expect(outcome.naming).toEqual({ named: 0, toCheck: 0, toName: 2, toNamePhotos: 2, off: true });
     expect(outcome.naming.offline).toBeUndefined();
     expect(madeBy(await savedContents()).map((p) => p.lookUp ?? null)).toEqual([null, null]);
   });

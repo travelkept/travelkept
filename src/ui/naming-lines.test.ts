@@ -148,3 +148,25 @@ describe("namingLines with looking up names turned off", () => {
     expect(namingLines({ named: 0, toName: 2, toNamePhotos: 2, offline: true })).not.toContain(offLine);
   });
 });
+
+// spec/features/photo-import.md, "After import": the summary says "how many places it kept apart
+// from a place a short walk away, on "Places to check" ("1 place to check")", after the places named
+// and left to name; "The one exception ... the summary counts it as a place to check, not among the
+// places named". NamingOutcome gains `toCheck: number` (src/ui/run-import.ts, from the plan).
+describe("namingLines for places kept apart", () => {
+  it("says 1 place to check, after the places left to name", () => {
+    expect(namingLines({ named: 0, toName: 1, toNamePhotos: 2, toCheck: 1 })).toEqual(["1 place to name · 2 photos", "1 place to check"]);
+  });
+
+  it("says places to check in the plural", () => {
+    expect(namingLines({ named: 0, toName: 0, toCheck: 2 })).toEqual(["2 places to check"]);
+  });
+
+  it("says nothing of places to check when none was kept apart", () => {
+    expect(namingLines({ named: 0, toName: 1, toNamePhotos: 1, toCheck: 0 })).toEqual(["1 place to name · 1 photo"]);
+  });
+
+  it("says nothing of places to check offline, when none could be", () => {
+    expect(namingLines({ named: 0, toName: 0, offline: true, toCheck: 0 })).toEqual(["You were offline, so new places were left unnamed"]);
+  });
+});

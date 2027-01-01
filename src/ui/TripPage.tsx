@@ -1,6 +1,6 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { chooseCover,
-  addLogToFind, addPlaceLog, applyFoundPoints, applyNames, cameraTodos, cameras, clearNoNameNeeded, confirmEstimates, correctClock, deleteLogs, importFrame, confirmTime, editLog, logsAtPlace, markGroupNoNameNeeded, markNoNameNeeded, markPickedPoints, markToLookUpAgain, mergeLogs, nameFromCandidate, placeLog, placeRow, placesToFind, placesToName, regroupUnplaced, renamePlace, renameTrip, restoreGroups, runTap, timeline,
+  addLogToFind, addPlaceLog, applyFoundPoints, applyNames, cameraTodos, cameras, clearNoNameNeeded, confirmEstimates, joinPlaces, keepApart, placesToCheck, correctClock, deleteLogs, importFrame, confirmTime, editLog, logsAtPlace, markGroupNoNameNeeded, markNoNameNeeded, markPickedPoints, markToLookUpAgain, mergeLogs, nameFromCandidate, placeLog, placeRow, placesToFind, placesToName, regroupUnplaced, renamePlace, renameTrip, restoreGroups, runTap, timeline,
   setPlaceCity, type Group, type GroupId, type ImportFrame, type LogEdit, type LogId, type Photo, type PhotoId, type PlaceChoice, type PlaceCity, type PlaceId, type TripContents, type Zone, placesOwedLookup, type TripId } from "../domain";
 import { promptInstall, type PhotoLocations } from "../platform";
 import type { CityLookup, KeptPointsOfInterest, ReadPhoto } from "../providers";
@@ -25,6 +25,7 @@ import type { LatLng } from "./map-parts";
 import { Menu, MoreIcon } from "./Menu";
 import { looksUpNames, useNameLookupSetting } from "./name-lookup-setting";
 import { downloadTrip, type OpenTrip, type SaveDownload, type TripUrls } from "./open-trip";
+import { SamePlaceDialog } from "./SamePlaceDialog";
 import { runHistoryImport, type HistoryOutcome } from "./run-history-import";
 import { runImport, type ImportOutcome } from "./run-import";
 import { ShareButton, sharingLayers, type Sharing } from "./ShareImage";
@@ -227,7 +228,12 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
   const clockTodos = useMemo(() => cameraTodos(contents), [contents]);
   const clockRows = useMemo(() => cameraRows(contents, clockTodos, shown), [contents, clockTodos, shown]);
   const clockPhotoIds = useMemo(() => new Set(clockRows.flatMap((r) => r.photos.map((p) => p.id))), [clockRows]);
-  const todo = todoCount(contents.logs, shown, toNameIds, clockPhotoIds);
+  const toCheck = useMemo(() => placesToCheck(contents), [contents]);
+  const toCheckIds = useMemo(() => new Set(toCheck.map((r) => r.place.id)), [toCheck]);
+  const todo = todoCount(contents.logs, shown, toNameIds, clockPhotoIds, toCheckIds);
+  // The pair "Same place" is asking about, while its dialog is open; gone with its row.
+  const [joining, setJoining] = useState<PlaceId>();
+  const joined = toCheck.find((r) => r.place.id === joining);
   const cameraList = useMemo(() => cameras(contents), [contents]);
 
   const tripId = contents.trip.id;
@@ -453,7 +459,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
   // Work is running on the trip: what saves it waits.
   const working = busy || progress !== undefined || reading;
   const waiting = working || addingPlace !== undefined || editing || finding || choosing;
-  const held = sharing || covering || addingPlace !== undefined || editing || finding || choosing || renamingTrip || renaming !== undefined || clocks !== undefined;
+  const held = sharing || covering || addingPlace !== undefined || editing || finding || choosing || renamingTrip || renaming !== undefined || clocks !== undefined || joined !== undefined;
   useEffect(() => {
     onHeld(held);
     return () => { onHeld(false); };
@@ -671,6 +677,9 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
       case "clock":
         setClocks(undefined);
         return true;
+      case "same-place":
+        setJoining(undefined);
+        return true;
       case "share":
         setShareStage(undefined);
         return true;
@@ -750,6 +759,8 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
         onConfirmEstimates: (logId) => { void persist((c) => confirmEstimates(c, logId), "Couldn't save the change"); },
         onNameFromCandidate: (placeId, providerId) => { void persist((c) => nameFromCandidate(c, placeId, providerId), "Couldn't save the name"); },
         onNoNameNeeded: (placeIds) => { void dismiss(placeIds); },
+        onKeepApart: (placeId) => { void persist((c) => keepApart(c, placeId), "Couldn't save the change"); },
+        onSamePlace: setJoining,
         onCorrectClock: (camera) => { setClocks({ kind: "correct", camera }); },
         onClockIsRight: (camera) => { void persist((c) => correctClock(c, camera, 0, Date.now()), "Couldn't save the change"); },
         onImportHistory: () => { historyPicker.current?.click(); },
@@ -780,7 +791,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
           back={back}
           layers={{
             below: showTodo || todoBehind || away ? ["todo"] : [],
-            above: [...clocks ? ["clock" as const] : [], ...sheet ? ["assistant" as const] : [], ...sharingLayers(shareStage)],
+            above: [...clocks ? ["clock" as const] : [], ...joined ? ["same-place" as const] : [], ...sheet ? ["assistant" as const] : [], ...sharingLayers(shareStage)],
             close: closeLayer,
             onBackClosed: () => { closedByBack.current = true; },
           }}
@@ -896,6 +907,18 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
             onClose={() => { setClocks(undefined); }}
           />
         )}
+        {joined && (
+          <SamePlaceDialog
+            row={joined}
+            logs={contents.logs}
+            working={working}
+            onCancel={() => { setJoining(undefined); }}
+            onConfirm={(keep) => {
+              setJoining(undefined);
+              void persist((c) => joinPlaces(c, joined.place.id, keep), "Couldn't save the change");
+            }}
+          />
+        )}
         {confirmDelete && (
           <DeleteTripDialog
             name={contents.trip.name}
@@ -913,7 +936,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
           <ImportSummary
             outcome={outcome}
             locations={locations ?? "lost-on-this-device"}
-            todo={addsTodo(outcome.contents.logs, outcome.contents.photos, (id) => outcome.copies.has(id)) || outcome.naming.toName > 0 || newCamera ? todo : 0}
+            todo={addsTodo(outcome.contents.logs, outcome.contents.photos, (id) => outcome.copies.has(id)) || outcome.naming.toName > 0 || (outcome.naming.toCheck ?? 0) > 0 || newCamera ? todo : 0}
             onClose={() => { setOutcome(undefined); setFrame(undefined); }}
             onOpenTodo={() => {
               setOutcome(undefined);
