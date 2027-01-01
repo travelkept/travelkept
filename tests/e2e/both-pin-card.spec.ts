@@ -6,7 +6,7 @@ import {
 } from "./edit-helpers";
 import {
   apart, bareMapPoint, centre, dragMap, inView, isPhone, kyotoDay, makeCurrent, mapArea, openStoredTrip, pierTwice, pin, pinCard, settledCentre, tapMap, zoomInAt,
-  marketSixTimes, type StoredTrip, untilStill,
+  marketSixTimes, type StoredTrip, untilStill, zoomOutUntil,
 } from "./map-helpers";
 import { pinch, swipe } from "./touch-helpers";
 import { expectCurrent } from "./pin-visits-shared";
@@ -196,8 +196,9 @@ test("stays for a log made current whose place is already at the centre, and clo
   await settle(page);
   await expectCardAtPin(page, "Temple", "Temple, 2 visits");
 
-  // The garden, in view, made current: the map pans to it.
-  await expect.poll(() => inView(page, "Garden")).toBe(true);
+  // The garden, in view, made current: the map pans to it. Centring the temple can leave the
+  // garden off a tightly fitted map, so the map is zoomed out until it shows.
+  await zoomOutUntil(page, () => inView(page, "Garden"));
   await makeCurrent(page, "garden");
   await expect(pin(page, "Garden")).toHaveAttribute("aria-current", "location");
   await expect(pinCard(page, "Temple")).toHaveCount(0);

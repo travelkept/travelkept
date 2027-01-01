@@ -4,7 +4,7 @@ import { addButton, openAddPlace, panel } from "./add-place-helpers";
 import { logById } from "./card-helpers";
 import { openEdit, openTodo, saveButton, todoHeading } from "./edit-helpers";
 import { beijingTrip, dec5, hideStops, openGroupTrip, palaceGroup, pinAt, ptA, savedGroupTrip, showStops, titles, type GroupTrip, type SavedGroup } from "./group-helpers";
-import { centre, dragMap, isPhone, makeCurrent, mapArea, pin, pinCard, settledCentre, untilStill, wheelNotch } from "./map-helpers";
+import { centre, dragMap, isPhone, makeCurrent, mapArea, pin, pinCard, settledCentre, untilStill, wheelNotch, zoomOutUntil } from "./map-helpers";
 import { shot } from "./merge-helpers";
 import { startPicking, tapAt } from "./pick-helpers";
 import { ptB, ptC, ptD, stopPoints, groupMarker, tag, outlineName, palaceMarker, palaceCard, openedGroup, expectNotOpened, extraLog, style } from "./group-map-shared";
@@ -272,6 +272,9 @@ test("selecting the group's marker opens the group, expands its card to its firs
   await openGroupTrip(page, beijingTrip([palaceGroup]));
   await makeCurrent(page, "heaven");
   await expect(pin(page, "Temple of Heaven")).toHaveAttribute("aria-current", "location");
+  // The temple centred can leave the palace off the map: zoomed out until its marker is clear.
+  await untilStill(page);
+  await zoomOutUntil(page, () => clearInMap(page, palaceMarker(page)));
 
   await palaceMarker(page).click();
 

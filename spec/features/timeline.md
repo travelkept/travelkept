@@ -701,8 +701,8 @@ prototype, after the Forbidden City on Day 5 of a trip to Beijing became fifteen
   between", counting every ticked log and then how many of them carry the tag, or "15 logs" when
   none does. The timeline scrolls so the first ticked card is the first in view, on a phone at the
   row's left beside the day's heading, and that log becomes current: it stays current, though
-  not in the middle, until the row is scrolled by hand ("Following the map"), and the map follows it as for any current log, which moves nothing while its place
-  is in view. A collapsed group any of whose stops a loop ticks expands, as a tap on its card does
+  not in the middle, until the row is scrolled by hand ("Following the map"), and the map follows it as for a log the app makes current, which moves nothing while its
+  place is in view ([map.md](map.md), "Map and timeline together"). A collapsed group any of whose stops a loop ticks expands, as a tap on its card does
   while choosing ("A group in the timeline", "What a tap does").
   Each place the loop caught is ringed in teal on the map while a log of it caught by the loop
   stays ticked. The loop stays drawn on the map until the choice is cleared, the next loop that

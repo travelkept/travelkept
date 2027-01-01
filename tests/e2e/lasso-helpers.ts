@@ -44,7 +44,7 @@
 import { expect, test, type CDPSession, type Locator, type Page } from "@playwright/test";
 import { logById, storeTrip, titleButton, type StoredTripJson } from "./card-helpers";
 import { dayHeading } from "./group-helpers";
-import { mapArea, settledCentre } from "./map-helpers";
+import { mapArea, settledCentre, untilStill, zoomOutUntil } from "./map-helpers";
 import { bar, startMerging } from "./merge-helpers";
 
 export const onPhone = () => test.info().project.name === "phone";
@@ -276,10 +276,23 @@ export async function viewDay(page: Page, n: 1 | 2 | 3): Promise<void> {
   if (onPhone()) {
     await logById(page, first).evaluate((el) => { el.scrollIntoView({ inline: "center", block: "nearest" }); });
     await page.waitForTimeout(400);
+    // Scrolling the row centres the map on that card's place at the zoom it has (map.md, "Map and
+    // timeline together"), which can take other places off a phone's map: the user zooms out to
+    // have them all to draw around, as they were when the trip opened.
+    await untilStill(page);
+    await zoomOutUntil(page, () => everyPlaceOnMap(page));
   } else {
     await scrollListTo(page, first);
   }
   await expect(dayHeading(page, n)).toBeInViewport();
+}
+
+/** Every place's pin lies on the map, far enough inside its edges for a loop to go round it. */
+async function everyPlaceOnMap(page: Page): Promise<boolean> {
+  const map = await mapArea(page).boundingBox();
+  if (!map) return false;
+  const margin = 40;
+  return (await pinCentres(page, Object.values(places))).every(({ at: p }) => p !== null && p.x > map.x + margin && p.x < map.x + map.width - margin && p.y > map.y + margin && p.y < map.y + map.height - margin);
 }
 
 /** On a desktop, scrolls the list so the card sits just under the top, below its day's heading. */
