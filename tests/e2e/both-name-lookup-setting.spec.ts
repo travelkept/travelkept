@@ -2,7 +2,11 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { storeTrip } from "./card-helpers";
 import { isPhone } from "./map-helpers";
 import { menuItem, tripMenu } from "./merge-helpers";
-import { expectLookup, lookupChoice, lookupRow, rowLabel, settingsTrip } from "./name-lookup-setting-shared";
+import { openTodo, todoHeading } from "./edit-helpers";
+import { chooseImport, fixturePaths } from "./import-helpers";
+import { bund, tripOf } from "./lookup-names-shared";
+import { expectLookup, lookupChoice, lookupRow, offLine, openWhileOff, rowLabel, settingsTrip } from "./name-lookup-setting-shared";
+import { lookUpAgain, namePlaces, poiAsks, poiFromStart, statusLine } from "./poi-helpers";
 
 // The trip menu's row that turns off the place names the app looks up on its own, at phone and
 // desktop sizes (spec/features/timeline.md, "Card size": the trip menu's one row of settings, and
@@ -113,4 +117,27 @@ test("the demo's menu has no such row", async ({ page }) => {
   await expect(page.getByText(/^Camera clocks(…|\.\.\.)$/)).toBeVisible();
   await expect(lookupRow(page)).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^(On|Off)$/ })).toHaveCount(0);
+});
+
+// What turning it Off looks like after an import, at both sizes: the summary's line, then the
+// to-do list's rows saying "No suggested names", with "Look up again" and no status line
+// (spec/features/photo-import.md, "After import", "Name places").
+test("shows an import's summary line and the to-do list's rows while it is Off", async ({ page }) => {
+  await poiFromStart(page, { otherwise: [] });
+  await openWhileOff(page, tripOf("off-shots", "Off shots", [{ place: bund, hhmm: "15:00" }]));
+  await chooseImport(page, fixturePaths(["gps-and-zone.jpg", "large.jpg"]));
+  const summary = page.getByRole("dialog", { name: /photos? imported$/ });
+  await expect(summary).toBeVisible({ timeout: 30_000 });
+  await expect(summary).toContainText(offLine);
+  await shot(page, "name-lookup-off-summary.png");
+
+  await summary.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(summary).toHaveCount(0);
+  if (!(await todoHeading(page).isVisible())) await openTodo(page);
+  await expect(page.getByRole("heading", { name: "Name places · 2", exact: true })).toBeVisible();
+  await expect(namePlaces(page)).toContainText("No suggested names");
+  await expect(lookUpAgain(namePlaces(page))).toBeVisible();
+  await expect(statusLine(page)).toHaveCount(0);
+  expect(await poiAsks(page)).toEqual([]);
+  await shot(page, "name-lookup-off-todo.png");
 });
