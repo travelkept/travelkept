@@ -77,7 +77,7 @@ cover", "A group's own cover").
   no point has its tile and number, and no dot.
 - The route lies on the real map, the trip's own base map with the same look and the same labels
   in the local language ([map.md](map.md), "Map provider"): a line through the dots in log order, as
-  on the trip's map. Each part's map fills the part, under its tiles, up to its frame, and is
+  on the trip's map. Each part's map fills the part, under its tiles, with a thin rim of paper inside its frame, and is
   fitted to its dots, north up, so that every dot's centre is at least a dot's width inside the
   space between the tile columns. A part with one place, or places very close together, is shown
   no closer than a few streets around them (zoom 16 on a map drawn at 2.5 times its pixels, so its
@@ -108,8 +108,9 @@ cover", "A group's own cover").
     a drawn background is used". While online, this is also an error, shown as the trip's map
     shows one ([map.md](map.md), "Map provider").
   Online, once the map's style has loaded, a piece of its data that fails, a tile say, leaves that
-  piece of the map plain, as on the trip's map, and is an error; the map is kept. Once
-  fallen back, the dialog stays on the drawn background until it is closed, through going back to
+  piece of the map plain, as on the trip's map, and is an error; the map is kept. An error's
+  notice covers none of the dialog's buttons (on a wide screen it sits at the bottom left while the
+  dialog is open). Once fallen back, the dialog stays on the drawn background until it is closed, through going back to
   step 1 and on again.
 - The drawn background is not to scale: north stays up and east right, but crowded places are spread
   out over the drawing, and dots are moved apart so that none overlap. Behind it lies a pale pattern

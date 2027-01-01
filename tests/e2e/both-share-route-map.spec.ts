@@ -183,6 +183,34 @@ function reddish(p: Pixels): number {
 
 const square = (at: { x: number; y: number }, half: number): ShareBox => ({ x: at.x - half, y: at.y - half, width: 2 * half, height: 2 * half });
 
+/** The mean colour of the pixels. */
+function mean(p: Pixels): [number, number, number] {
+  const sum = [0, 0, 0];
+  const n = p.data.length / 4;
+  for (let i = 0; i < p.data.length; i += 4) for (let c = 0; c < 3; c++) sum[c] = (sum[c] ?? 0) + (p.data[i + c] ?? 0);
+  return [(sum[0] ?? 0) / n, (sum[1] ?? 0) / n, (sum[2] ?? 0) / n];
+}
+
+/** How many pixels are the fixture's magenta place label, muted: red and blue well above green. */
+function magenta(p: Pixels): number {
+  let n = 0;
+  for (let i = 0; i < p.data.length; i += 4) {
+    const [r, g, b] = [p.data[i] ?? 0, p.data[i + 1] ?? 0, p.data[i + 2] ?? 0];
+    if (r - g > 50 && b - g > 50) n += 1;
+  }
+  return n;
+}
+
+/** Whether a frame is drawn round the part: a line 8 px outside its box's left edge, darker than the paper beyond it. */
+async function framed(page: Page, model: ShareModel, part: number): Promise<boolean> {
+  const box = model.route?.parts[part]?.box;
+  if (!box) throw new Error("no such part");
+  const y = box.y + box.height / 2;
+  const line = mean(await previewPixels(page, model.width, { x: box.x - 10, y, width: 4, height: 40 }));
+  const paper = mean(await previewPixels(page, model.width, { x: box.x - 20, y, width: 4, height: 40 }));
+  return Math.abs(line[0] - paper[0]) > 12;
+}
+
 // ---- Answers held back or refused, for what the image's map asks once the trip's map is settled.
 
 const openFreeMapStyle = "https://tiles.openfreemap.org/styles/**";
@@ -221,6 +249,15 @@ test.describe("a trip route on OpenFreeMap's map", () => {
     for (const [dx, dy] of [[-24, 0], [24, 0], [0, -24], [0, 24]] as const) {
       expect(reddish(await previewPixels(page, model.width, square({ x: at.x + dx, y: at.y + dy }, 3))), `no red ${String(dx)}, ${String(dy)} px off`).toBe(0);
     }
+    // Muted: the square's pure red is paler, under less colour and a wash, yet still red.
+    const [r, g] = mean(await previewPixels(page, model.width, square(at, 2)));
+    expect(r, "the red is muted").toBeLessThan(235);
+    expect(g, "the red is washed").toBeGreaterThan(40);
+    expect(r - g, "still red").toBeGreaterThan(60);
+    // The place's label reads its own name, 北京市, in the fixture style's magenta (built-local-labels.spec.ts).
+    const label = onMap(part, { lat: 39.925, lng: 116.387 });
+    expect(magenta(await previewPixels(page, model.width, { x: label.x - 50, y: label.y - 25, width: 100, height: 50 })), "北京市 is on the map").toBeGreaterThan(10);
+    expect(await framed(page, model, 0), "a lone part with a map is framed").toBe(true);
 
     await expect(two.getByText(loading)).toHaveCount(0);
     await expect(page.getByRole("alert")).toHaveCount(0);
@@ -261,9 +298,21 @@ test.describe("a trip route on OpenFreeMap's map", () => {
     await openOnMap(page, context);
     const two = await shareOf(page, Object.keys(beijingStops));
     await mapModel(page);
+    const light = await mapModel(page);
+    const lightPart = light.route?.parts[0];
+    if (!lightPart) throw new Error("no route");
+    const [lightRed] = mean(await previewPixels(page, light.width, square(onMap(lightPart, check), 2)));
     await two.getByRole("radio", { name: "Dark", exact: true }).click();
     await expect.poll(async () => (await shareModel(page))?.theme).toBe("dark");
-    await mapModel(page);
+    const model = await mapModel(page);
+    const part = model.route?.parts[0];
+    if (!part) throw new Error("no route");
+    // Under the dark theme's darker wash the red square is darker than in the light theme, and still red.
+    await expect
+      .poll(async () => mean(await previewPixels(page, model.width, square(onMap(part, check), 2)))[0], { message: "the map is washed darker" })
+      .toBeLessThan(lightRed - 40);
+    const [r, g] = mean(await previewPixels(page, model.width, square(onMap(part, check), 2)));
+    expect(r - g, "still red").toBeGreaterThan(30);
     await expectActions(two, true);
     await shareShot(page, "share-route-map-dark.png");
   });
@@ -319,6 +368,7 @@ test.describe("a trip route on OpenFreeMap's map", () => {
     expect(model.route?.decoration).toBe(true);
     expect(model.route?.parts.every((p) => p.map === undefined)).toBe(true);
     expect(await textsOfRole(page, "credit")).toEqual([]);
+    expect(await framed(page, model, 0), "a lone part on the drawn background has no frame").toBe(false);
     await expect(two.getByText(loading)).toHaveCount(0);
     for (const note of [offlineNote, noWebGLNote, failedNote]) await expect(two.getByText(note)).toHaveCount(0);
     await wait(1000);
@@ -342,6 +392,14 @@ test.describe("a trip route whose map cannot be drawn", () => {
     expect(await textsOfRole(page, "credit")).toEqual([]);
     await expectActions(two, true);
     await shareShot(page, "share-route-map-failed.png");
+    // The error notice covers none of the dialog's buttons.
+    const notice = await page.getByRole("alert").filter({ hasText: mapError }).boundingBox();
+    for (const button of await two.getByRole("button").all()) {
+      const b = await button.boundingBox();
+      if (!notice || !b) continue;
+      const apart = b.x + b.width <= notice.x || notice.x + notice.width <= b.x || b.y + b.height <= notice.y || notice.y + notice.height <= b.y;
+      expect(apart, `the notice clears "${(await button.textContent()) ?? ""}"`).toBe(true);
+    }
 
     // Back to step 1 and on again: still the drawn background, and the map not tried again.
     const tried = asked;
@@ -352,6 +410,10 @@ test.describe("a trip route whose map cannot be drawn", () => {
     await expect.poll(async () => (await shareModel(page))?.route?.decoration).toBe(true);
     await wait(1000);
     expect(asked, "no new style request").toBe(tried);
+
+    // Hidden has no map to miss: the note goes.
+    await again.getByRole("radio", { name: "Hidden", exact: true }).click();
+    await expect(again.getByText(failedNote)).toHaveCount(0);
   });
 
   test("falls back when the map is not drawn in time, says so and shows the error", async ({ page, context }) => {

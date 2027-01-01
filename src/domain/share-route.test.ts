@@ -1327,6 +1327,12 @@ describe("a trip route on the map", () => {
       });
       expect(Math.max(...moved), aspect).toBeGreaterThan(2 * (route.dots[0]?.radius ?? 0));
       expect(Math.min(...moved), aspect).toBeLessThanOrEqual(1);
+      // And no further: a dot that moved stands just clear of another, within one step of the search.
+      route.dots.forEach((a, i) => {
+        if ((moved[i] ?? 0) <= 1) return;
+        const nearest = Math.min(...route.dots.filter((b) => b !== a).map((b) => Math.hypot(a.x - b.x, a.y - b.y) - a.radius - b.radius));
+        expect(nearest, `dot ${String(a.number)} at ${aspect}`).toBeLessThanOrEqual(4 + 4 + tol);
+      });
       expectMargin(route);
     }
   });
