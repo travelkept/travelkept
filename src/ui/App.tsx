@@ -9,6 +9,7 @@ import { ShareContext, type ShareSetup } from "./share-context";
 import { MapContext, type MapSetup } from "./TripMap";
 import type { TripView } from "./TripScreen";
 import { UpdateNotice, type Track } from "./UpdateNotice";
+import { UpdateCheckContext } from "./update-check";
 import { useCancelFileDrops } from "./use-file-drop";
 
 /** What the app opens on; the composition root decides it. */
@@ -89,7 +90,9 @@ export function App({ start, updates, map, share }: { start: Start; updates: Upd
       return (
         <MapContext value={mapEnv}>
           <ShareContext value={share}>
-            <Device services={start.services} initialTrips={start.trips} initialDeleted={start.recentlyDeleted} checkForUpdate={updates.checkForUpdate} onError={add} track={track} />
+            <UpdateCheckContext value={updates.checkNow}>
+              <Device services={start.services} initialTrips={start.trips} initialDeleted={start.recentlyDeleted} checkForUpdate={updates.checkForUpdate} onError={add} track={track} />
+            </UpdateCheckContext>
           </ShareContext>
           {notices}
         </MapContext>

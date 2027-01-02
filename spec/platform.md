@@ -307,6 +307,16 @@ the map needs none beyond the base map it was picked on ([map.md](features/map.m
   an imported trip, a trip being renamed or deleted, or a place being added are being processed (the saving,
   not the open "Add a place" panel). When another window starts the new version, this
   window shows the same notice and never reloads by itself.
+- **"Check for updates".** The menu at the top of the trip list, and of the first screen before
+  any trip, offers "Check for updates" just above the version (the user's decision, January 2027).
+  It runs the same check at once. A new version brings the notice above, with its rules
+  unchanged. Otherwise a short message says "You're on the latest version (0.1.0 · a1b2c3d)". A
+  check that fails, as offline, says "Couldn't check for updates. Check your connection.", with
+  the error one tap away ([implementation-guidelines.md](implementation-guidelines.md),
+  "Errors"). While it checks, the item says so and cannot be chosen again. Where there is no
+  service worker, as in development or a browser without one, nothing can tell whether a newer
+  version exists, so the item is not offered. The Android app runs the same check on its page;
+  looking for a new app from the store or a download is not part of it.
 - **"Update the app".** When a trip was saved by a newer version, the refusal also checks for a
   new version at once, so the notice and its Reload are how the user updates.
 - **Without a service worker** (a browser that has none), the app works as before, online only,

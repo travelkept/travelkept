@@ -23,9 +23,10 @@ interface Scan {
   skip?: readonly string[];
 }
 
-/** Always let through: the app's name, time zones' standard names (platform.md). */
+/** Always let through: the app's name, the build's short commit beside its version, time zones' standard names (platform.md). */
 const always: readonly RegExp[] = [
   /TravelKept/g,
+  /· [0-9a-f]{7}\b/g,
   /\b(?:Africa|America|Antarctica|Arctic|Asia|Atlantic|Australia|Europe|Indian|Pacific|Etc)\/[A-Za-z0-9_+\-/]+/g,
   /\b(?:UTC|GMT)(?=[+\-−\s)]|$)/g,
 ];

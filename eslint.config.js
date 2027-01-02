@@ -129,7 +129,6 @@ const TO_MOVE = [
   "src/ui/TripMap.tsx",
   "src/ui/TripPage.tsx",
   "src/ui/TripScreen.tsx",
-  "src/ui/UpdateNotice.tsx",
   "src/ui/map-parts.tsx",
 ];
 

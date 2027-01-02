@@ -28,6 +28,16 @@ export const zhHant: Words = {
     button: "選單",
     version: (v: string) => `TravelKept ${v}`,
   },
+  update: {
+    check: "檢查更新",
+    checking: "正在檢查更新…",
+    latest: (v: string) => `已是最新版本（${v}）`,
+    failed: "目前無法檢查更新，請確認網路連線。",
+    ok: "好",
+    ready: "新版本已準備好",
+    finishFirst: "請先完成匯入、匯出、刪除或新增地點",
+    reload: "重新載入",
+  },
   language: {
     label: "語言",
     automatic: "自動（裝置語言）",

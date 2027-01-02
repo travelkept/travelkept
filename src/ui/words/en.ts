@@ -19,6 +19,16 @@ export const en = {
     button: "Menu",
     version: (v: string) => `TravelKept ${v}`,
   },
+  update: {
+    check: "Check for updates",
+    checking: "Checking for updates…",
+    latest: (v: string) => `You're on the latest version (${v})`,
+    failed: "Couldn't check for updates. Check your connection.",
+    ok: "OK",
+    ready: "A new version is ready",
+    finishFirst: "Finish the import, export, delete or new place first",
+    reload: "Reload",
+  },
   language: {
     label: "Language",
     automatic: "Automatic (device language)",

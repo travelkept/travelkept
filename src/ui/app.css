@@ -611,6 +611,9 @@ button.todo-photos { padding: 0; border: 0; background: none; cursor: pointer; }
 .update-text { margin: 0; font-size: 14px; font-weight: 600; }
 .update-wait { margin: 2px 0 0; font-size: 13px; }
 .update-notice .secondary { min-height: 40px; flex: none; }
+/* "You're on the latest version", after "Check for updates": where the notices are. */
+.check-note-stack { position: fixed; z-index: 10; left: 12px; right: 12px; bottom: 12px; display: flex; flex-direction: column; }
+@media (min-width: 900px) { .check-note-stack { left: auto; right: 16px; bottom: 16px; width: 420px; } }
 .update-notice .secondary:disabled { cursor: default; opacity: 0.55; }
 
 /* "Add a place" (spec/features/map.md, "Adding a place"): a sheet over the bottom of the screen on a
