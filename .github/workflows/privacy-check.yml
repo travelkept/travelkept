@@ -1,0 +1,37 @@
+name: privacy check
+
+# Walks a whole session against the built app, with every outside service faked, and fails on a
+# request to an unlisted host or on user data going anywhere but the user's own Drive
+# (spec/platform.md, "Where data goes"). The run's summary shows what went where.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# The same sign-in client as verify.yml bakes in, so the walk covers the build that ships.
+env:
+  GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
+
+jobs:
+  privacy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e -- --project=built tests/e2e/built-privacy.spec.ts
+      - if: always()
+        run: node scripts/privacy-summary.ts test-results/privacy-report.json >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: privacy-check
+          path: test-results/
+          if-no-files-found: ignore
