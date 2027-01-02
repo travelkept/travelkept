@@ -1,15 +1,9 @@
-import { expect, test, type Locator } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { createTrip, savedTrip } from "./import-helpers";
-import { form } from "./new-trip-shared";
+import { form, setZone } from "./new-trip-shared";
 
 // spec/features/trips.md, "Creating a trip" and "Several trips".
 test.use({ timezoneId: "Asia/Taipei" });
-
-/** Sets the home zone field, whether it is typed into or chosen from a list. */
-async function setZone(field: Locator, zone: string) {
-  if ((await field.evaluate((el) => el.tagName)) === "SELECT") await field.selectOption(zone);
-  else await field.fill(zone);
-}
 
 test("prefills the home zone with the device's zone", async ({ page }) => {
   await page.goto("/");
