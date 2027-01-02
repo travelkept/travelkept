@@ -45,8 +45,8 @@ Open **https://travelkept.github.io/travelkept/** and install it when the app of
 iPhone: Share, then Add to Home Screen).
 
 - Your trips and photos stay on your device unless you sign in and sync them to your own Google
-  Drive. Google Drive sync is in internal testing (invited testers only). Keys for maps, when those come, are your own, entered in the app and kept on your
-  device.
+  Drive. Google Drive sync is in internal testing (invited testers only). Keys for maps, when
+  those come, are your own, entered in the app and kept on your device.
 - Trips belong to the address you used. If the address changes, export your trips and import them
   at the new one.
 
