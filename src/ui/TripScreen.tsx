@@ -59,6 +59,8 @@ export interface PageLayers {
   below: readonly PageLayer[];
   /** Open over the screen's layers, lowest first: a camera clock's dialog, an assistant's sheet. */
   above: readonly PageLayer[];
+  /** Open over everything, a pin's card included: Settings, which closes nothing as it opens. */
+  top: readonly PageLayer[];
   /** Closes one for the back button; false when it stays. */
   close: (layer: PageLayer) => boolean;
   /** The back button closed the screen's edit form, or its choosing of logs to merge. */
@@ -1182,7 +1184,7 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
   if (lasso.drawing) layers.push("draw");
   // A point picked for a form is the form's to stop, as Escape does.
   if (prompt && !editing) layers.push("pick");
-  // A pin's card is the top layer while it is open, and closes as anything else opens over the trip
+  // A pin's card is the top layer while it is open, but for Settings above it, and closes as anything else opens over the trip
   // (spec/features/map.md, "Map and timeline together"): once a layer is open that was not when the
   // card opened. The layers are compared, never counted: one closing as another opens leaves the
   // count as it was. A phone's sheet is the exception: the card stays above its marker in the strip
@@ -1197,6 +1199,7 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
   // What was under the card and has closed is no longer under it, so opening it again is a new layer.
   else if (cardOpen && cardOpen.under.some((l) => !under.includes(l))) setCardOpen({ ...cardOpen, under: cardOpen.under.filter((l) => under.includes(l)) });
   if (card !== undefined) layers.push("card");
+  layers.push(...pageLayers?.top ?? []);
   useBackLayers(layers, (layer) => {
     switch (layer) {
       case "todo":
@@ -1205,6 +1208,7 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
       case "assistant":
       case "share":
       case "share-layout":
+      case "settings":
         return pageLayers?.close(layer) ?? true;
       case "draw":
         lasso.stop();

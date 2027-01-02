@@ -559,7 +559,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
   const { away, setAway, memory } = useTodoAway(
     showTodo || todoBehind,
     todo === 0 || progress !== undefined || addingPlace !== undefined || renamingTrip || renaming !== undefined
-      || confirmDelete || showKept || settings.open || outcome !== undefined || historyOutcome !== undefined,
+      || confirmDelete || showKept || outcome !== undefined || historyOutcome !== undefined,
   );
   // Also how the list comes back from a log it showed, in the step it kept.
   const openTodoList = () => {
@@ -674,6 +674,9 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
       case "share-layout":
         setShareStage({});
         return true;
+      case "settings":
+        settings.close();
+        return true;
       case "assistant": {
         const closed = escapeCloses(sheetClosed);
         if (closed) closedByBack.current = true;
@@ -777,6 +780,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
         layers={{
           below: showTodo || todoBehind || away ? ["todo"] : [],
           above: [...clocks ? ["clock" as const] : [], ...joined ? ["same-place" as const] : [], ...sheet ? ["assistant" as const] : [], ...sharingLayers(shareStage)],
+          top: settings.open ? ["settings"] : [],
           close: closeLayer,
           onBackClosed: () => { closedByBack.current = true; },
         }}

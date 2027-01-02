@@ -155,7 +155,8 @@ browser on Android cannot do, and for saving files, which the app's own page can
   a pin at a point), handed to Android, which opens the Amap app; on a phone without
   Amap the app opens the same point as a `geo:` link, read from the Amap link's `lat` and `lon`,
   and with neither the tap does nothing. The app hands Android only web links, `geo:` links and `androidamap:` links; a
-  link of any other kind does nothing. The back button goes back within the app and closes it at the trip list.
+  link of any other kind does nothing. The back button goes back within the app and closes it at the trip list; an open Settings sheet
+  closes first, on the list and the new-trip form too ([trips.md](features/trips.md), "Settings").
   On a trip, what is open closes first, one layer at a time, such as the photo viewer, an edit form, the
   log's sheet, then the to-do list ([timeline.md](features/timeline.md), "Layout"). The page adds a history step for
   each layer it opens, and the app's back walks the page's history, so the app itself needs
