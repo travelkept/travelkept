@@ -15,6 +15,7 @@
     "fixtures": "node scripts/make-photo-fixtures.mjs",
     "map-fixtures": "node scripts/make-map-fixtures.mjs",
     "icons": "node scripts/make-icons.mjs",
+    "readme-shots": "README_SHOTS=1 playwright test both-readme-shots",
     "checks": "npm run typecheck && npm run lint && npm run boundaries && npm run unused && npm run test && npm run build",
     "verify": "npm run checks && npm run e2e",
     "verify:local": "npm run checks && npm run e2e -- --only-changed=origin/main --pass-with-no-tests",

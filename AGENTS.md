@@ -85,6 +85,7 @@ on the prototype, and hands each settled line to `/feature-flow`.
 | `npm run fixtures` | Regenerate `tests/fixtures/photos` after editing `scripts/make-photo-fixtures.mjs` |
 | `npm run map-fixtures` | Regenerate `tests/fixtures/map/tiles` after editing `scripts/make-map-fixtures.mjs` |
 | `npm run icons` | Regenerate `public/icons` after editing `scripts/make-icons.mjs` |
+| `npm run readme-shots` | Regenerate the README's pictures in `docs/images` from the demo trip, after a screen they show changes |
 
 `tools/exif-test.html` is a standalone page for checking by hand whether a device keeps photo location;
 see `spec/platform.md`.
