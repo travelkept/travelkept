@@ -57,3 +57,9 @@ test("before any trip, the first screen's menu has no version line, and its Sett
   await settingsItem(page).click();
   await expect(page.getByRole("dialog").getByText(`TravelKept ${shownVersion}`, { exact: true })).toBeVisible();
 });
+
+test("the demo's Settings sheet shows the version line too", async ({ page }) => {
+  await page.goto("/?demo");
+  const sheet = await openSettings(page, "trip");
+  await expect(sheet.getByText(`TravelKept ${shownVersion}`, { exact: true })).toBeVisible();
+});
