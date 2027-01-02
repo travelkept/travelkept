@@ -133,6 +133,21 @@ for (const { stays, top, from } of cases) {
   });
 }
 
+// Laying the card out again, when its text grows, measures the list at its full height: the place
+// it was scrolled to is kept, not thrown back to the first visit.
+test("a scrolled list of 8 visits keeps its place when the card's text grows", async ({ page }) => {
+  await openHotelCard(page, 8, false, 350);
+  const list = mapArea(page).getByRole("list", { name: hotel, exact: true });
+  await list.evaluate((ul) => { ul.scrollTop = 60; });
+  const before = await list.evaluate((ul) => ul.scrollTop);
+  expect(before, "the list scrolled").toBeGreaterThan(0);
+  await page.addStyleTag({ content: ".pin-card.visits button { font-size: 17px; line-height: 1.6; }" });
+  // The card is laid out again for the larger text: its list grows to the new row height.
+  await expect.poll(() => list.evaluate((ul) => ul.scrollTop)).toBeGreaterThanOrEqual(before);
+  await page.waitForTimeout(300);
+  expect(await list.evaluate((ul) => ul.scrollTop), "the list keeps its place").toBeGreaterThanOrEqual(before);
+});
+
 // "A name too wide for the map wraps, and the card moves sideways to stay on the map."
 test("a name too wide for the map wraps, whole, and the card stays on the map", async ({ page }) => {
   const long = "ANDO HOTEL 奈良若草山 Nara Wakakusayama Annex by the Deer Park, East Wing";
