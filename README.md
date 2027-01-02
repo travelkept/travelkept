@@ -33,7 +33,7 @@ iPhone: Share, then Add to Home Screen).
 | `tiles.openfreemap.org` | The map area in view | Viewing the map, or sharing a route as an image |
 | `photon.komoot.io` | Coordinates, plus the words you type when you search | Searching, picking a point, looking up names |
 | `overpass-api.de` | The coordinates of places to name | Looking up names when Photon is busy |
-| `accounts.google.com`, `www.googleapis.com`, `oauth2.googleapis.com` | Sign-in, and your trips to your own Google Drive | Only if you sign in to sync |
+| `accounts.google.com`, `www.googleapis.com`, `oauth2.googleapis.com` | Sign-in, and your trips to your own Google Drive | Only if you're an invited tester of Drive sync (internal testing) |
 
 Nothing else receives your trip names, notes, photos or their metadata, or your location history.
 "Open in maps" and the Android download are links you choose to open. The browser is held to this
