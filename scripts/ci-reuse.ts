@@ -9,8 +9,8 @@
 //
 // A build names the commit it is made from (spec/platform.md, "Versions"), and a pull request's run
 // builds GitHub's test merge while main builds the squashed commit: the same tree, another commit.
-// So the hash compared is of the same checkout built again with a placeholder commit, which differs
-// from <dir> only in the commit it names.
+// So <dir> is first checked to be exactly this checkout's build, and the hash compared is of the
+// same checkout built again with a placeholder commit, which differs from <dir> only in that.
 
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -99,18 +99,24 @@ export function comparableEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 }
 
 /**
- * The hash of the build in `dir` that a pull request's run and main's can share: `build` makes the
- * same checkout again into a fresh folder, with `comparableEnv`, and that folder is hashed. `dir`
- * must hold a build, so a step that built nothing fails rather than compare a fresh one.
+ * The hash of the build in `dir` that a pull request's run and main's can share. `build` makes the
+ * checkout again twice into fresh folders: with `env`, which must give exactly the files in `dir`,
+ * so `dir` is this code's build and nothing else; then with `comparableEnv`, whose folder is hashed.
  */
 export function comparableHash(dir: string, build: (outDir: string, env: NodeJS.ProcessEnv) => void, env: NodeJS.ProcessEnv = process.env): string {
   if (!existsSync(join(dir, "index.html"))) throw new Error(`${dir} holds no build`);
-  const outDir = mkdtempSync(join(tmpdir(), "comparable-dist-"));
+  const again = mkdtempSync(join(tmpdir(), "rebuilt-dist-"));
+  const comparable = mkdtempSync(join(tmpdir(), "comparable-dist-"));
   try {
-    build(outDir, comparableEnv(env));
-    return distHash(outDir);
+    build(again, env);
+    const served = distHash(dir);
+    const rebuilt = distHash(again);
+    if (rebuilt !== served) throw new Error(`${dir} (${served}) is not this checkout's build (${rebuilt})`);
+    build(comparable, comparableEnv(env));
+    return distHash(comparable);
   } finally {
-    rmSync(outDir, { recursive: true, force: true });
+    rmSync(again, { recursive: true, force: true });
+    rmSync(comparable, { recursive: true, force: true });
   }
 }
 

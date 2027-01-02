@@ -107,29 +107,38 @@ describe("the comparable hash of a build", () => {
     return dir;
   }
 
-  it("is the same for the same code built from two commits, whose files differ", { timeout: 120_000 }, () => {
+  it("is the same for the same code built from two commits, whose files differ", { timeout: 180_000 }, () => {
     try {
       const merge = build(sha("1"));
       const squash = build(sha("2"));
       expect(distHash(merge), "the commit is in the build").not.toBe(distHash(squash));
+      // Each folder is checked against a rebuild from its own commit, as in each run.
       expect(comparableHash(merge, viteBuild, { ...process.env, GITHUB_SHA: sha("1") })).toBe(comparableHash(squash, viteBuild, { ...process.env, GITHUB_SHA: sha("2") }));
     } finally {
       for (const dir of built) rmSync(dir, { recursive: true, force: true });
     }
   });
 
-  it("builds again into a fresh folder, with the placeholder commit in place of the real one", () => {
+  /** A stand-in for the build: writes one file naming the commit it was given. */
+  const fakeBuild = (seen: { outDir: string; commit: string | undefined }[]) => (outDir: string, env: NodeJS.ProcessEnv) => {
+    seen.push({ outDir, commit: env.GITHUB_SHA });
+    writeFileSync(join(outDir, "index.html"), `built from ${env.GITHUB_SHA ?? ""}`);
+  };
+
+  it("checks the folder is this checkout's build, then hashes a fresh one with the placeholder commit", () => {
     const seen: { outDir: string; commit: string | undefined }[] = [];
     const dir = mkdtempSync(join(tmpdir(), "dist-"));
-    writeFileSync(join(dir, "index.html"), "<!doctype html>");
-    const hash = comparableHash(dir, (outDir, env) => {
-      seen.push({ outDir, commit: env.GITHUB_SHA });
-      writeFileSync(join(outDir, "index.html"), `built from ${env.GITHUB_SHA ?? ""}`);
-    }, { GITHUB_SHA: sha("9") });
-    expect(seen).toHaveLength(1);
-    expect(seen[0]?.outDir).not.toBe(dir);
-    expect(seen[0]?.commit).toBe("0000000");
+    writeFileSync(join(dir, "index.html"), `built from ${sha("9")}`);
+    const hash = comparableHash(dir, fakeBuild(seen), { GITHUB_SHA: sha("9") });
+    expect(seen.map((s) => s.commit)).toEqual([sha("9"), "0000000"]);
+    for (const s of seen) expect(s.outDir).not.toBe(dir);
     expect(hash).not.toBe(distHash(dir));
+  });
+
+  it("refuses a folder that is not what this checkout builds", () => {
+    const dir = mkdtempSync(join(tmpdir(), "dist-"));
+    writeFileSync(join(dir, "index.html"), `built from ${sha("9")}, then changed`);
+    expect(() => comparableHash(dir, fakeBuild([]), { GITHUB_SHA: sha("9") })).toThrow(/is not this checkout's build/);
   });
 
   it("refuses a folder that holds no build", () => {
