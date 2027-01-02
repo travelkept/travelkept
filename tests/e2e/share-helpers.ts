@@ -200,6 +200,12 @@ export const stepTwo = (page: Page) => page.getByRole("dialog").filter({ has: pa
 export const logBox = (dialog: Locator, title: string) => dialog.getByRole("checkbox", { name: title, exact: true });
 export const photoBox = (dialog: Locator, n: number, title: string) => dialog.getByRole("checkbox", { name: `Photo ${String(n)} of ${title}`, exact: true });
 export const preview = (dialog: Locator) => dialog.getByRole("img", { name: "Preview" });
+/**
+ * The image the preview draws, as the canvas holds it. A screenshot of the preview also takes in
+ * its rounded corners, whose edge blends with what the page shows behind them, so two screenshots
+ * of the same image can differ there; the canvas's own pixels do not.
+ */
+export const drawnImage = (dialog: Locator) => preview(dialog).evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL("image/png"));
 
 /** Opens the share dialog from the trip header, at step 1. */
 export async function openShare(page: Page): Promise<Locator> {
