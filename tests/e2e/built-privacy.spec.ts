@@ -186,10 +186,11 @@ function kindsOf(s: Sent): string[] {
 function report(sent: Sent[]): PrivacyReport {
   const hosts = new Map<string, { requests: number; kinds: Set<string> }>();
   // Only requests the recorder answered count, so none is counted twice.
-  for (const s of sent.filter((x) => !x.own && x.answer === "stand-in" && x.method !== "OPTIONS")) {
+  // A refused host is off the list: it is in the table too, so the summary shows what failed.
+  for (const s of sent.filter((x) => !x.own && x.answer !== "app" && x.method !== "OPTIONS")) {
     const row = hosts.get(s.host) ?? { requests: 0, kinds: new Set<string>() };
     row.requests += 1;
-    for (const k of kindsOf(s)) row.kinds.add(k);
+    for (const k of s.answer === "refused" ? ["refused: not on the allowed list"] : kindsOf(s)) row.kinds.add(k);
     hosts.set(s.host, row);
   }
   return {

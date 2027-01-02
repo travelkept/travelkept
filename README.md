@@ -19,7 +19,7 @@ Open **https://travelkept.github.io/travelkept/** and install it when the app of
 iPhone: Share, then Add to Home Screen).
 
 - Your trips and photos stay on your device unless you sign in, and then they go to your own
-  Google Drive. Looking up place names sends only the coordinates, plus the words you type when
+  Google Drive. Looking up place names sends the coordinates, plus the words you type when
   you search ([where your data goes](#where-your-data-goes)). Keys for maps, when those come, are
   your own, entered in the app and kept on your device.
 - Trips belong to the address you used. If the address changes, export your trips and import them
