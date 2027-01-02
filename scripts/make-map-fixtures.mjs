@@ -82,6 +82,33 @@ const cities = [
       { layer: "park", polygon: [[121.468, 31.229], [121.476, 31.229], [121.476, 31.235], [121.468, 31.235]], properties: { class: "park" } },
     ],
   },
+  {
+    city: "nara",
+    // The demo trip's first day (tests/demo-trip.ts), so the README's pictures (docs/images, made by
+    // `npm run readme-shots`) show a map: roads, a river, ponds and the park, roughly where they are.
+    box: [135.77, 34.64, 135.90, 34.73],
+    things: [
+      // Nara Park and the wooded hills behind Kasuga-taisha.
+      { layer: "park", polygon: [[135.834, 34.6795], [135.846, 34.6785], [135.852, 34.682], [135.851, 34.6905], [135.842, 34.6925], [135.835, 34.6895]], properties: { class: "park" } },
+      { layer: "park", polygon: [[135.849, 34.675], [135.868, 34.674], [135.87, 34.694], [135.856, 34.697], [135.851, 34.689]], properties: { class: "park" } },
+      // Sarusawa pond and the pond before the Great Buddha Hall.
+      { layer: "water", polygon: [[135.8305, 34.6800], [135.8325, 34.6800], [135.8325, 34.6812], [135.8305, 34.6812]], properties: { class: "lake" } },
+      { layer: "water", polygon: [[135.8405, 34.6878], [135.8425, 34.6876], [135.8427, 34.6888], [135.8407, 34.6890]], properties: { class: "lake" } },
+      // The Saho river, north and west of the town.
+      { layer: "water", polygon: [[135.90, 34.7015], [135.84, 34.6975], [135.82, 34.693], [135.805, 34.683], [135.795, 34.64], [135.798, 34.64], [135.808, 34.6825], [135.8215, 34.6915], [135.8405, 34.6955], [135.90, 34.6993]], properties: { class: "river" } },
+      // Roads, no names: the fixture fonts draw no Latin letters, and a name would be drawn in the test colour.
+      { layer: "transportation", line: [[135.77, 34.6838], [135.90, 34.6838]], properties: { class: "primary" } },
+      { layer: "transportation", line: [[135.829, 34.64], [135.829, 34.73]], properties: { class: "primary" } },
+      { layer: "transportation", line: [[135.8195, 34.64], [135.8195, 34.73]], properties: { class: "secondary" } },
+      { layer: "transportation", line: [[135.77, 34.676], [135.90, 34.676]], properties: { class: "secondary" } },
+      { layer: "transportation", line: [[135.77, 34.6935], [135.90, 34.6935]], properties: { class: "secondary" } },
+      { layer: "transportation", line: [[135.8385, 34.676], [135.8385, 34.6935]], properties: { class: "secondary" } },
+      { layer: "transportation", line: [[135.8475, 34.64], [135.8475, 34.73]], properties: { class: "secondary" } },
+      { layer: "transportation", line: [[135.805, 34.64], [135.805, 34.73]], properties: { class: "secondary" } },
+      { layer: "transportation", line: [[135.77, 34.662], [135.90, 34.662]], properties: { class: "secondary" } },
+      { layer: "transportation", line: [[135.77, 34.712], [135.90, 34.712]], properties: { class: "primary" } },
+    ],
+  },
 ];
 
 // ---- Where a point falls: Web Mercator tiles, as MapLibre and OpenMapTiles number them.
@@ -164,13 +191,15 @@ function layer(name, features) {
 // ---- The tiles.
 
 rmSync(out, { recursive: true, force: true });
-let written = 0;
+// A tile at a low zoom can hold more than one city (Kyoto and Nara share them), so each tile's
+// features are gathered from every city before it is written.
+const tiles = new Map();
 for (const { box, things } of cities) {
   const [west, south, east, north] = box;
   for (const z of ZOOMS) {
     for (let x = Math.floor(worldX(west, z)); x <= Math.floor(worldX(east, z)); x += 1) {
       for (let y = Math.floor(worldY(north, z)); y <= Math.floor(worldY(south, z)); y += 1) {
-        const byLayer = new Map();
+        const byLayer = tiles.get(`${String(z)}/${String(x)}/${String(y)}`) ?? new Map();
         for (const thing of things) {
           const type = thing.point ? 1 : thing.line ? 2 : 3;
           const raw = (thing.point ? [thing.point] : (thing.line ?? thing.polygon)).map((p) => inTile(p, z, x, y));
@@ -185,14 +214,18 @@ for (const { box, things } of cities) {
           list.push({ type, coordinates, properties: thing.properties });
           byLayer.set(thing.layer, list);
         }
-        if (byLayer.size === 0) continue;
-        const tile = Buffer.from([...byLayer].flatMap(([name, features]) => layer(name, features)));
-        const dir = new URL(`${String(z)}/${String(x)}/`, out);
-        mkdirSync(dir, { recursive: true });
-        writeFileSync(new URL(`${String(y)}.pbf`, dir), tile);
-        written += 1;
+        if (byLayer.size > 0) tiles.set(`${String(z)}/${String(x)}/${String(y)}`, byLayer);
       }
     }
   }
+}
+let written = 0;
+for (const [at, byLayer] of tiles) {
+  const [z, x, y] = at.split("/");
+  const tile = Buffer.from([...byLayer].flatMap(([name, features]) => layer(name, features)));
+  const dir = new URL(`${z}/${x}/`, out);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(new URL(`${y}.pbf`, dir), tile);
+  written += 1;
 }
 console.log(`Wrote ${String(written)} tiles to ${out.pathname}`);
