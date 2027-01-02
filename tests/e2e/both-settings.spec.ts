@@ -106,6 +106,7 @@ test("the demo's trip menu holds Camera clocks…, then a separator and Settings
   await expect(page.locator("[data-log-id]").first()).toBeVisible();
   await openMenu(page, "trip");
   expect(await menuContents(page)).toEqual(["Camera clocks…", "—", "Settings…"]);
+  await shot(page, "settings-demo-menu-en.png");
 });
 
 // trips.md, "What the ⋯ menus hold": "The list's ⋯ menu and the new-trip form's hold 'Settings…'
@@ -262,6 +263,7 @@ test("the demo's sheet holds Language and, at phone size, Card size, with no nam
   await openSettings(page, "trip");
   await expectSheetParts(page, { lookup: false });
   if (isPhone()) for (const s of SIZES) await expect(sizeItem(page, s)).toHaveAttribute("aria-pressed", s === "Medium" ? "true" : "false");
+  await shot(page, "settings-demo-sheet-en.png");
 });
 
 // ---- Closing it
