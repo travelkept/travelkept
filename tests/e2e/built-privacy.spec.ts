@@ -12,6 +12,7 @@ import { bareMapPoint, makeCurrent, mapArea } from "./map-helpers";
 import { mapMenuItem, nameInput, rightClickAt } from "./pick-helpers";
 import { account, recordEverything, searchText, watchPage, type Sent, type Watched } from "./privacy-helpers";
 import { next, openShare, sharedFiles, stepTwo, stubShare } from "./share-helpers";
+import { closeSettings, languageRadios, lookupChoice, openSettings } from "./settings-helpers";
 import { accountButton, answerUpload, openPanel, panel as accountPanel, signInButton } from "./sign-in-shared";
 import { expectSynced } from "./sync-shared";
 
@@ -37,8 +38,9 @@ import { expectSynced } from "./sync-shared";
 // is not walked. Not walked either, though they use the same addresses: the Android app's
 // tokeninfo, "Nearby places", naming a group and "Look up again".
 //
-// The walk writes test-results/privacy-report.json, which scripts/privacy-summary.ts turns into the
-// workflow's summary.
+// After the walk, pass or fail, test-results/privacy-report.json holds what was sent up to then,
+// which scripts/privacy-summary.ts turns into the workflow's summary; a walk that never started
+// recording leaves none, which the summary reads as a walk that did not finish.
 
 test.use({ timezoneId: "Asia/Taipei", serviceWorkers: "block" });
 
@@ -122,6 +124,8 @@ const isSearch = (s: Sent) => s.host === "photon.komoot.io" && s.path.startsWith
 const isReverse = (s: Sent) => s.host === "photon.komoot.io" && s.path.startsWith("/reverse");
 const isOverpass = (s: Sent) => s.host === "overpass-api.de";
 const isUserInfo = (s: Sent) => s.host === "www.googleapis.com" && s.path.startsWith("/oauth2/");
+const isTile = (s: Sent) => s.host === "tiles.openfreemap.org" && /\/\d+\/\d+\/\d+\.pbf$/.test(s.path) && !s.path.startsWith("/fonts/");
+const isGoogle = (s: Sent) => /(^|\.)(google\.com|googleapis\.com)$/.test(s.host);
 
 const samePoint = (a: Point, b: Point) => a.lat === b.lat && a.lng === b.lng;
 /** Every decimal number with four or more decimals in `text`: what could be a coordinate. */
@@ -224,12 +228,25 @@ async function quiet(sent: Sent[], message: string) {
 
 const shareActions = (two: Locator) => two.getByRole("button", { name: /^(Share|Download)$/ });
 
+/** What the walk has recorded so far, for the report written after it, pass or fail. */
+let recorded: Sent[] | undefined;
+test.afterEach(() => {
+  if (recorded === undefined) return;
+  mkdirSync(new URL("../../test-results/", import.meta.url), { recursive: true });
+  writeFileSync(new URL("../../test-results/privacy-report.json", import.meta.url), `${JSON.stringify(report(recorded), null, 2)}\n`);
+  recorded = undefined;
+});
+
+/** The settings the walk changes, kept on the device only (spec/features/sync.md, "What is stored in Drive"). */
+const settingKeys = ["travelkept.languageChoice", "travelkept.nameLookup"];
+
 test("a whole session sends only what the spec allows, only to the allowed hosts", async ({ page, context, baseURL }) => {
   test.setTimeout(300_000);
   const app = new URL(baseURL ?? "").origin;
   const facts = await photoFacts();
   const recorder = await recordEverything(context, app);
   const { sent } = recorder;
+  recorded = sent;
   await context.addInitScript({ content: watchPage });
   await stubShare(page);
 
@@ -255,6 +272,18 @@ test("a whole session sends only what the spec allows, only to the allowed hosts
   await page.getByLabel("Name", { exact: true }).fill(tripNameText);
   await page.getByRole("button", { name: "Create trip" }).click();
   await expect(page.getByRole("heading", { name: tripNameText })).toBeVisible();
+
+  // Settings of this device: a language chosen, and "Look up names automatically" turned off and
+  // back on, so both are kept on the device and Drive can be checked to receive neither.
+  await openSettings(page, "trip");
+  await languageRadios(page).nth(1).check();
+  await lookupChoice(page, "Off").click();
+  await expect(lookupChoice(page, "Off")).toHaveAttribute("aria-pressed", "true");
+  await lookupChoice(page, "On").click();
+  await expect(lookupChoice(page, "On")).toHaveAttribute("aria-pressed", "true");
+  await closeSettings(page);
+  const settings = await page.evaluate((keys) => keys.map((key) => ({ key, value: localStorage.getItem(key) })), settingKeys);
+  for (const { key, value } of settings) expect(value, `the setting ${key} is kept on the device`).not.toBeNull();
 
   // 3. Import the photos; the summary waits for the new places' names to be looked up.
   await importFiles(page, fixturePaths(photoFiles));
@@ -308,11 +337,15 @@ test("a whole session sends only what the spec allows, only to the allowed hosts
   // Share the whole trip as an image: the cities of its places are looked up, and a trip route draws its map.
   const one = await openShare(page);
   await one.getByRole("button", { name: "Select all", exact: true }).click();
+  const tilesBeforeShare = sent.filter(isTile).length;
   const two = await next(page);
   const route = two.getByRole("radio", { name: "Trip route", exact: true });
-  if ((await route.count()) > 0 && (await route.isEnabled())) await route.check();
+  await expect(route, "a trip route is offered").toBeEnabled();
+  await route.check();
+  await expect(route).toBeChecked();
   await expect(shareActions(two).first()).toBeEnabled({ timeout: 30_000 });
   await quiet(sent, "the image's lookups and map ended");
+  expect(sent.filter(isTile).length, "the trip route asked for its map's tiles").toBeGreaterThan(tilesBeforeShare);
   const share = two.getByRole("button", { name: "Share", exact: true });
   if (await share.isVisible()) {
     await share.click();
@@ -333,6 +366,7 @@ test("a whole session sends only what the spec allows, only to the allowed hosts
 
   // 10. Sign in and sync, when this build names a sign-in client (scripts/sign-in-client.ts).
   const clientId = signInClientId(process.env);
+  const beforeSignIn = sent.length;
   const tripId = (await savedTrip(page)).tripJson.trip.id;
   await page.goto("./");
   await expect(page.getByRole("heading", { name: "Trips" })).toBeVisible();
@@ -353,12 +387,7 @@ test("a whole session sends only what the spec allows, only to the allowed hosts
   // ---- What the walk left, read after it.
   const stored = (await savedTrip(page)).tripJson as StoredWithGroups;
   const watched = await page.evaluate(() => (window as unknown as { privacyWatch: Watched }).privacyWatch);
-  const settingKeys = await page.evaluate(() => Object.keys(localStorage));
   const gisAsked = await page.evaluate(() => (window as unknown as { gisAsked?: { call: string; client_id?: string }[] }).gisAsked ?? []);
-
-  // The report goes out before any check, so a failing check still shows what was sent.
-  mkdirSync(new URL("../../test-results/", import.meta.url), { recursive: true });
-  writeFileSync(new URL("../../test-results/privacy-report.json", import.meta.url), `${JSON.stringify(report(sent), null, 2)}\n`);
 
   // ---- Nothing bypassed the recorder, and nothing broke.
   expect(recorder.unrouted(), "requests the recorder never saw").toEqual([]);
@@ -376,6 +405,9 @@ test("a whole session sends only what the spec allows, only to the allowed hosts
     expect(host, `${s.method} ${s.url}: an allowed host`).toBeDefined();
     expect(host?.paths.some((p) => s.path.startsWith(p)), `${s.method} ${s.url}: a path the list names for ${s.host}`).toBe(true);
   }
+
+  // Google is contacted only once the user signs in (spec/features/sync.md, "Signing in").
+  expect(sent.slice(0, beforeSignIn).filter(isGoogle).map((s) => s.url), "Google before sign-in").toEqual([]);
 
   // The walk reached every service it is meant to prove.
   expect(outside.some((s) => s.host === "tiles.openfreemap.org" && s.path.endsWith(".pbf")), "map tiles").toBe(true);
@@ -396,7 +428,24 @@ test("a whole session sends only what the spec allows, only to the allowed hosts
   for (const p of unusedPoints) {
     expect(stored.places.some((q) => samePoint(q, p)), `history point ${String(p.lat)}, ${String(p.lng)} is no place`).toBe(false);
   }
-  const everywhereForbidden = [tripNameText, noteText, pickedName, tripId, ...facts.exifTexts, ...settingKeys];
+  /**
+   * A setting as it could be written: its key, the key without the app's prefix, and its value where
+   * that is distinctive ("en" or "on" would be found in any text).
+   */
+  const settingTexts = settings.flatMap(({ key, value }) => [key, key.replace(/^travelkept\./, ""), ...(value !== null && value.length >= 6 ? [value] : [])]);
+  const everywhereForbidden = [tripNameText, noteText, pickedName, tripId, account, ...facts.exifTexts, ...settingTexts];
+
+  // The app's own address receives nothing of the trip either: its files are only fetched.
+  for (const s of sent.filter((x) => x.own)) {
+    const text = textOf(s);
+    const where = `${s.method} ${s.url}`;
+    for (const told of [tripNameText, noteText, pickedName, searchText, account, ...facts.exifTexts, ...settingTexts]) expect(text.includes(told), `${where} carries "${told}"`).toBe(false);
+    expect(s.body.includes(jpegStart), `${where} carries JPEG bytes`).toBe(false);
+    for (const mark of heicMarks) expect(latin1(s.body).includes(mark), `${where} carries HEIC bytes`).toBe(false);
+    for (const p of unusedPoints) for (const w of writings(p)) expect(text.includes(w), `${where} carries the history's unused point (${w})`).toBe(false);
+    expect(preciseNumbers(decodedOf(s)), `${where}: no coordinate`).toEqual([]);
+  }
+
   for (const s of outside.filter((x) => !isDrive(x))) {
     const text = textOf(s);
     const decoded = decodedOf(s);
@@ -411,9 +460,8 @@ test("a whole session sends only what the spec allows, only to the allowed hosts
       // A search: the typed text (or the text so far), the language, and the middle of the day's places.
       const q = s.query.get("q") ?? "";
       expect(q !== "" && searchText.startsWith(q), `${where}: q is the typed text`).toBe(true);
-      if (s.query.has("lat") || s.query.has("lon")) {
-        expect({ lat: Number(s.query.get("lat")), lng: Number(s.query.get("lon")) }, `${where}: biased to the middle of the day's places`).toEqual(bias);
-      }
+      expect(s.query.has("lat") && s.query.has("lon"), `${where}: biased toward the day's places`).toBe(true);
+      expect({ lat: Number(s.query.get("lat")), lng: Number(s.query.get("lon")) }, `${where}: biased to the middle of the day's places`).toEqual(bias);
       for (const n of preciseNumbers(decoded)) expect([bias.lat, bias.lng], `${where}: ${String(n)} is the bias`).toContain(n);
     } else if (isReverse(s)) {
       // One point: a place of the trip, a photo's, a group's middle or the point picked.
@@ -422,6 +470,9 @@ test("a whole session sends only what the spec allows, only to the allowed hosts
       for (const n of preciseNumbers(decoded)) expect(lookupNumbers.has(n), `${where}: ${String(n)} is a point of the trip`).toBe(true);
     } else if (isOverpass(s)) {
       // Several points to an ask, each a point of the trip.
+      // Without the language ("What is sent"): no lang parameter, no name in a language.
+      expect(s.query.has("lang"), `${where}: no language`).toBe(false);
+      expect(decoded, `${where}: no language`).not.toMatch(/\blang(uage)?\s*=|name:[a-z]{2}\b/i);
       const asked = pairs(decoded);
       expect(asked.length, `${where}: asks about points`).toBeGreaterThan(0);
       for (const at of asked) expect(lookupPoints.some((p) => samePoint(p, at)), `${where}: ${JSON.stringify(at)} is a point of the trip`).toBe(true);
@@ -452,13 +503,14 @@ test("a whole session sends only what the spec allows, only to the allowed hosts
     const text = textOf(s);
     const where = `${s.method} ${s.url}`;
     for (const p of unusedPoints) for (const w of writings(p)) expect(text.includes(w), `${where} carries the history's unused point (${w})`).toBe(false);
-    for (const key of settingKeys) expect(text.includes(key), `${where} carries the setting ${key}`).toBe(false);
+    for (const told of [account, ...settingTexts]) expect(text.includes(told), `${where} carries "${told}"`).toBe(false);
     for (const secret of [recorder.drive.token, clientId].filter((x) => x !== "")) expect(latin1(s.body).includes(secret), `${where} carries a key in its body`).toBe(false);
   }
   for (const path of recorder.drive.paths()) {
     const kept = recorder.drive.text(path) ?? "";
     for (const p of unusedPoints) for (const w of writings(p)) expect(kept.includes(w), `Drive's ${path} holds the history's unused point (${w})`).toBe(false);
-    for (const key of settingKeys) expect(kept.includes(key), `Drive's ${path} holds the setting ${key}`).toBe(false);
+    // No account data and no settings in what Drive keeps (spec/features/sync.md, "What is stored in Drive").
+    for (const told of [account, ...settingTexts]) expect(kept.includes(told), `Drive's ${path} holds "${told}"`).toBe(false);
   }
 });
 

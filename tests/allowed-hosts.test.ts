@@ -255,16 +255,7 @@ describe("the plugin that adds the CSP to the build", () => {
   // The development server gets none: its e2e mode uses fakes, and Vite's reloading needs inline
   // scripts and a WebSocket (the plan, item 2).
   it("applies to the build only, not to the development server", () => {
-    const plugin = cspPlugin();
-    const apply = plugin.apply;
-    if (typeof apply === "function") {
-      const env = (command: "build" | "serve") => ({ command, mode: command === "build" ? "production" : "development", isPreview: false, isSsrBuild: false });
-      expect(apply({}, env("build"))).toBe(true);
-      expect(apply({}, env("serve"))).toBe(false);
-      expect(apply({}, { ...env("serve"), mode: "e2e" })).toBe(false);
-    } else {
-      expect(apply).toBe("build");
-    }
+    expect(cspPlugin().apply).toBe("build");
   });
 
   it("is in the app's Vite configuration", () => {
