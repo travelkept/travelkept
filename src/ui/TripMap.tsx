@@ -309,7 +309,7 @@ function visitsLayout(space: Omit<CardRoom, "below" | "above" | "under">, card: 
   const room = Math.max(MIN_CARD_HEIGHT, below ? under : above) - chrome;
   // Whole rows and a half, at least one and a half, when the room cannot hold what is wanted.
   const list = wanted <= room ? wanted : (Math.max(1, Math.floor(room / row - 0.5)) + 0.5) * row;
-  return { below, list, shift: Math.round(left - (space.x - card.width / 2)) };
+  return { below, list: Math.ceil(list), shift: Math.round(left - (space.x - card.width / 2)) };
 }
 
 /** A small chevron, pointing along the line, drawn here so the direction needs nothing fetched. */
@@ -961,18 +961,46 @@ function PinCard({ pin, lean, space, current, onChoose, rename }: {
   const [laid, setLaid] = useState<{ below: boolean; list: number; shift: number }>();
   const { below } = space;
   const count = pin.visits.length;
+  // Bumped when a row or the name changes size after the card was laid out, so it is laid out again.
+  const [resized, setResized] = useState(0);
   useLayoutEffect(() => {
     const card = el.current, ul = list.current;
     const first = ul?.firstElementChild;
     if (!card || !ul || !(first instanceof HTMLElement)) return;
     // Measured at its natural size: the list whole, the card as wide as its longest line allows.
+    // What the list had is put back afterwards: cleared, a layout that comes out the same would
+    // leave the list with no height at all, since React then has nothing new to set.
+    const had = ul.style.maxHeight;
     ul.style.maxHeight = "none";
     card.style.maxWidth = `${String(space.width - 2 * CARD_MARGIN)}px`;
-    const chrome = card.offsetHeight - ul.offsetHeight;
-    const next = visitsLayout(space, { chrome, row: first.offsetHeight, rows: count, width: card.offsetWidth });
-    ul.style.maxHeight = "";
+    // Fractions kept: rows are rarely whole pixels on a phone, and a list rounded down cuts the last one.
+    const height = (e: Element) => e.getBoundingClientRect().height;
+    const chrome = height(card) - height(ul);
+    const next = visitsLayout(space, { chrome, row: height(first), rows: count, width: card.getBoundingClientRect().width });
+    ul.style.maxHeight = had;
     setLaid((was) => (was && was.below === next.below && was.list === next.list && was.shift === next.shift ? was : next));
-  }, [space, count, pin.name]);
+  }, [space, count, pin.name, resized]);
+  // The text can grow after the card is laid out, as on a phone: a font that arrives late, the
+  // text autosizing Android applies, the system's font size. A list kept as tall as the rows first
+  // measured then cuts the later rows whatever the room (the user's phone, January 2027), so a row
+  // or the name changing size lays the card out again.
+  useEffect(() => {
+    const first = list.current?.firstElementChild, name = el.current?.querySelector("strong");
+    if (!first || !name || typeof ResizeObserver === "undefined") return;
+    const sizes = new Map<Element, string>();
+    const observer = new ResizeObserver((entries) => {
+      let changed = false;
+      for (const entry of entries) {
+        const size = `${String(Math.round(entry.contentRect.width))}x${String(Math.round(entry.contentRect.height))}`;
+        if (sizes.has(entry.target) && sizes.get(entry.target) !== size) changed = true;
+        sizes.set(entry.target, size);
+      }
+      if (changed) setResized((n) => n + 1);
+    });
+    observer.observe(first);
+    observer.observe(name);
+    return () => { observer.disconnect(); };
+  }, [count, pin.name]);
   // MapLibre listens on the map's own element, which the native event reaches before React's root
   // does, so a drag or wheel meant for the card is stopped here, natively, or it would pan or zoom
   // the map. A click is left to bubble: React handles it at the root and the map's click handler

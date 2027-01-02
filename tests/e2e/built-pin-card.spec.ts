@@ -46,6 +46,18 @@ const shown = (page: Page, place: string) =>
     });
   });
 
+/** Whether the card overlaps anything drawn over the map: the title, the bar's buttons, the corner buttons, the row of cards. */
+const overlaps = (page: Page) =>
+  mapArea(page).locator(".pin-card").evaluate((card) => {
+    const c = card.getBoundingClientRect();
+    const over = [...(card.closest(".trip")?.querySelectorAll(".back-button, .trip-title, .trip-bar-actions > *, .todo-button, .add-fab, .strip .day, .merge-bar") ?? [])];
+    return over.flatMap((el) => {
+      const r = el.getBoundingClientRect();
+      const hit = r.width > 0 && r.height > 0 && r.left < c.right && r.right > c.left && r.top < c.bottom && r.bottom > c.top;
+      return hit ? [el.className] : [];
+    });
+  });
+
 /** Opens `place`'s card with its pin moved to `y` pixels below the map's top, zoomed in `zoom` steps first. */
 async function openPlaceCardBuilt(page: Page, place: string, visits: number, y: number, zoom = 0): Promise<void> {
   const target = pin(page, `${place}, ${String(visits)} visits`);
@@ -83,6 +95,7 @@ for (const c of cases) {
     await openPlaceCardBuilt(page, c.place, c.visits, c.y, c.zoom);
     await page.screenshot({ path: test.info().outputPath(`built-pin-card-${c.name.replace(/[^a-z0-9]+/gi, "-")}.png`), animations: "disabled" });
     for (const [i, part] of (await shown(page, c.place)).entries()) expect(part, `visit ${String(i + 1)} is shown whole`).toBeGreaterThan(0.99);
+    expect(await overlaps(page), "the card stays clear of what is drawn over the map").toEqual([]);
   });
 }
 
@@ -98,6 +111,41 @@ for (const size of ["small", "medium", "large"] as const) {
       const parts = await shown(page, hotel);
       await page.screenshot({ path: test.info().outputPath(`pin-card-${size}-${String(y)}.png`), animations: "disabled" });
       for (const [i, part] of parts.entries()) expect(part, `visit ${String(i + 1)} is shown whole`).toBeGreaterThan(0.99);
+      expect(await overlaps(page), "the card stays clear of what is drawn over the map").toEqual([]);
     });
   }
+}
+
+// An Android phone's browser or app leaves the page less than the screen's 844 px once its bars are
+// drawn, and the user's cards were Large: the four cases again there, where #137's tests, at the
+// emulated Pixel 7's full height and Medium cards, never looked.
+test.describe("at the height an Android phone leaves the page, with Large cards", () => {
+  test.use({ viewport: { width: 390, height: 760 } });
+  for (const c of cases) {
+    test(`the built app's pin card shows every visit whole: ${c.name}`, async ({ page, context }) => {
+      await stubNetwork(context);
+      await page.addInitScript(() => { localStorage.setItem("travelkept.cardSize", "large"); });
+      await openStoredTrip(page, trip, "./");
+      await openPlaceCardBuilt(page, c.place, c.visits, c.y, c.zoom);
+      await page.screenshot({ path: test.info().outputPath(`android-${c.name.replace(/[^a-z0-9]+/gi, "-")}.png`), animations: "disabled" });
+      for (const [i, part] of (await shown(page, c.place)).entries()) expect(part, `visit ${String(i + 1)} is shown whole`).toBeGreaterThan(0.99);
+      expect(await overlaps(page), "the card stays clear of what is drawn over the map").toEqual([]);
+    });
+  }
+});
+
+// On the phone the text can grow after the card is laid out: a font that arrives late, the text
+// autosizing Android applies to a page, or the system's font size. The card must follow, not keep a
+// list as tall as the rows it first measured, which cuts the later rows whatever the room (the
+// user's phone after #137; the emulated browser of the tests never changes text after layout).
+for (const c of cases) {
+  test(`the built app's pin card follows its text growing after it opened: ${c.name}`, async ({ page, context }) => {
+    await stubNetwork(context);
+    await openStoredTrip(page, trip, "./");
+    await openPlaceCardBuilt(page, c.place, c.visits, c.y, c.zoom);
+    await page.addStyleTag({ content: ".pin-card.visits button { font-size: 17px; line-height: 1.6; }" });
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: test.info().outputPath(`grown-${c.name.replace(/[^a-z0-9]+/gi, "-")}.png`), animations: "disabled" });
+    for (const [i, part] of (await shown(page, c.place)).entries()) expect(part, `visit ${String(i + 1)} is shown whole`).toBeGreaterThan(0.99);
+  });
 }
