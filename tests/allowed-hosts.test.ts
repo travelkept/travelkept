@@ -158,6 +158,15 @@ describe("the Content-Security-Policy", () => {
     for (const source of httpsSources(script)) expect(source, "the only outside script is Google's sign-in").toMatch(/^https:\/\/accounts\.google\.com\/gsi\//);
   });
 
+  // The app sets styles only through the DOM, which a policy allows; a style element or attribute
+  // in the page is refused, so nothing injected can style the page.
+  it("allows the app's own style sheets and Google's sign-in styles, and no inline style", () => {
+    const style = sourcesOf("style-src");
+    expect(style).toContain("'self'");
+    expect(style).not.toContain("'unsafe-inline'");
+    for (const source of httpsSources(style)) expect(source, "the only outside style is Google's sign-in").toMatch(/^https:\/\/accounts\.google\.com\/gsi\//);
+  });
+
   // MapLibre runs its worker from a blob; the photo worker is one of the app's own files.
   it("lets workers start from the app's own files and from blobs", () => {
     expect(sourcesOf("worker-src")).toEqual(expect.arrayContaining(["'self'", "blob:"]));

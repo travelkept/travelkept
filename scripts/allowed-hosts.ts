@@ -83,10 +83,7 @@ export function cspContent(hosts: readonly AllowedHost[] = allowedHosts): string
     "default-src": ["'self'"],
     // 'wasm-unsafe-eval' is for the HEIC decoder, which is WebAssembly.
     "script-src": ["'self'", "'wasm-unsafe-eval'", "https://accounts.google.com/gsi/client"],
-    // NOTE: 'unsafe-inline' allows inline styles, not scripts. The built app's specs need it
-    // (tests/e2e/built-pin-card.spec.ts adds a style element to grow text); the app's own screens
-    // passed without it. Styles can ask only the hosts below for anything, so it opens no new way out.
-    "style-src": ["'self'", "'unsafe-inline'", "https://accounts.google.com/gsi/style"],
+    "style-src": ["'self'", "https://accounts.google.com/gsi/style"],
     "img-src": ["'self'", "data:", "blob:"],
     "font-src": ["'self'"],
     "connect-src": ["'self'", ...hosts.map((h) => h.source ?? `https://${h.host}`)],

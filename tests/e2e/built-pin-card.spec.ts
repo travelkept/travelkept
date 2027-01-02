@@ -143,7 +143,12 @@ for (const c of cases) {
     await stubNetwork(context);
     await openStoredTrip(page, trip, "./");
     await openPlaceCardBuilt(page, c.place, c.visits, c.y, c.zoom);
-    await page.addStyleTag({ content: ".pin-card.visits button { font-size: 17px; line-height: 1.6; }" });
+    // A constructed style sheet, as the build's content security policy refuses a style element.
+    await page.evaluate(() => {
+      const grown = new CSSStyleSheet();
+      grown.replaceSync(".pin-card.visits button { font-size: 17px; line-height: 1.6; }");
+      document.adoptedStyleSheets = [...document.adoptedStyleSheets, grown];
+    });
     await page.waitForTimeout(300);
     await page.screenshot({ path: test.info().outputPath(`grown-${c.name.replace(/[^a-z0-9]+/gi, "-")}.png`), animations: "disabled" });
     for (const [i, part] of (await shown(page, c.place)).entries()) expect(part, `visit ${String(i + 1)} is shown whole`).toBeGreaterThan(0.99);
