@@ -36,8 +36,8 @@ export function DemoTrip({ trip, onError }: { trip: TripView; onError: (report: 
     [trip],
   );
   const todo = todoCount(trip.logs, trip.photos, new Set(toName.map((p) => p.id)), new Set(), toCheck);
-  // Of what a read-only trip opens, only Settings takes the kept step away.
-  const { away, setAway, memory } = useTodoAway(showTodo, settings.open);
+  // Nothing a read-only trip opens takes the kept step away.
+  const { away, setAway, memory } = useTodoAway(showTodo, false);
   const openTodoList = () => {
     setAway(false);
     setShowTodo(true);
@@ -45,6 +45,10 @@ export function DemoTrip({ trip, onError }: { trip: TripView; onError: (report: 
   const closeLayer = (layer: PageLayer) => {
     if (layer === "share" || layer === "share-layout") {
       setSharing(layer === "share" ? undefined : {});
+      return true;
+    }
+    if (layer === "settings") {
+      settings.close();
       return true;
     }
     if (closesDialogFirst()) return false;
@@ -64,7 +68,7 @@ export function DemoTrip({ trip, onError }: { trip: TripView; onError: (report: 
         <ReadOnlyCameraClocks cameras={[]} more={[{ ...settings.item, separated: true }]} />
       </>)}
       tools={todo > 0 && <button type="button" className="todo-button" onClick={openTodoList}>{words.trip.toDoCount(todo)}</button>}
-      layers={{ below: showTodo || away ? ["todo"] : [], above: sharingLayers(sharing), close: closeLayer, onBackClosed: () => undefined }}
+      layers={{ below: showTodo || away ? ["todo"] : [], above: sharingLayers(sharing), top: settings.open ? ["settings"] : [], close: closeLayer, onBackClosed: () => undefined }}
       panel={showTodo ? (controls: ScreenControls) => (
         <TodoList
           tripName={trip.name}
