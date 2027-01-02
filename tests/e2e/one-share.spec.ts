@@ -358,6 +358,25 @@ test.describe("what the image never shows", () => {
     }
   });
 
+  // Select all while the photos are still being read ticks the one that then turns out not to be
+  // here, which showed ticked though it is not counted (CI, January 2027). Reads are held back so
+  // the tap lands while they are under way.
+  test("shows a photo not on this device unticked after Select all while photos were being read", async ({ page }) => {
+    await page.addInitScript(() => {
+      const proto = FileSystemDirectoryHandle.prototype;
+      const get = Reflect.get<FileSystemDirectoryHandle, "getFileHandle">(proto, "getFileHandle");
+      proto.getFileHandle = async function (this: FileSystemDirectoryHandle, name: string, options?: FileSystemGetFileOptions) {
+        if (/\.(jpe?g|heic|webp|png)$/i.test(name)) await new Promise((r) => setTimeout(r, 3000));
+        return get.call(this, name, options);
+      };
+    });
+    await cityFromStart(page);
+    await openTaiwan(page);
+    const one = await openShare(page);
+    await one.getByRole("button", { name: "Select all", exact: true }).click();
+    await expect(photoBox(one, 3, "Night snacks")).not.toBeChecked();
+  });
+
   test("leaves out photos that are not on this device", async ({ page }) => {
     await cityFromStart(page);
     await openTaiwan(page);
