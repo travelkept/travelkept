@@ -103,9 +103,11 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 .pin-card strong { font-size: 14px; color: var(--ink); }
 .pin-card.start { left: 0; transform: none; }
 .pin-card.end { left: auto; right: 0; transform: none; }
-/* A place visited more than once lists its visits to choose from; the most height it may take is
-   set inline, and a long list scrolls under the place's name. */
-.pin-card.visits { gap: 4px; color: var(--ink); }
+/* A place visited more than once lists its visits to choose from. TripMap sets inline how tall the
+   list is (whole rows, then half a row when it scrolls), how wide the card may be, and how far it
+   moves sideways to stay on the map; a long name wraps, while each visit keeps to one line. */
+.pin-card.visits { box-sizing: border-box; width: max-content; gap: 4px; color: var(--ink); }
+.pin-card.visits strong { white-space: normal; overflow-wrap: anywhere; }
 .pin-card.visits ul { min-height: 0; margin: 0; padding: 0; overflow-y: auto; overscroll-behavior: contain; list-style: none; }
 .pin-card.visits button { display: block; width: 100%; padding: 4px 6px; border: 0; border-radius: 6px; background: none; font-size: 12px; text-align: left; cursor: pointer; }
 .pin-card.visits button[aria-current] { background: #e8eef0; font-weight: 600; }
