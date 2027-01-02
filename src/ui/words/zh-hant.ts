@@ -8,7 +8,7 @@
 //   location history 位置歷程 (not 紀錄, which is a log)      estimated 推估
 //   app 應用程式       home zone 主要時區  note 筆記          card 卡片
 //   menu 選單          language 語言       device 裝置        setting 設定
-//   ungroup 解散群組   (to) name 命名      rename 重新命名    place to find 待定位地點
+//   (to) group 建立群組   ungroup 解散群組   (to) name 命名      rename 重新命名    place to find 待定位地點
 //   assistant 助理     camera clock 相機時間   forget (kept history) 清除
 //   point (on the map) 位置  coordinates 座標  link 連結          search 搜尋
 //   merge 合併         choose 選取         draw around 框選   description 說明   move 移動
@@ -471,9 +471,9 @@ export const zhHant: Words = {
     cancel: "取消",
     save: "儲存",
     name: "名稱",
-    group: "分為群組",
+    group: "建立群組",
     removeFromGroup: "從群組移除",
-    title: (logs) => `將 ${String(logs)} 筆紀錄分為群組`,
+    title: (logs) => `以 ${String(logs)} 筆紀錄建立群組`,
     renameTitle: "重新命名群組",
     alsoTakesIn: (n) => `中間的 ${String(n)} 筆紀錄也會納入`,
     alreadyIn: (title, time, group) => `${time} 的「${title}」已在「${group}」中`,
