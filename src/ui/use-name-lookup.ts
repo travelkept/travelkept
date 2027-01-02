@@ -17,6 +17,7 @@ import type { PointsOfInterest } from "../providers";
 import type { TripStore } from "../storage";
 import { errorReport, type ErrorReport } from "./ErrorNotice";
 import { retryDelayMs, type LookupStatus } from "./lookup-schedule";
+import { useNameLookupChoice } from "./name-lookup-setting";
 import type { OpenTrip } from "./open-trip";
 import { PLACES_PER_ASK, whyStopped, type NamingOutcome } from "./run-import";
 import { lookupTrouble } from "./summary-lines";
@@ -285,6 +286,8 @@ export function useNameLookup(deps: LookupDeps, contents: TripContents): { statu
     };
   }, []);
 
+  // Read for the subscription, so turning it On or Off in Settings is acted on at once.
+  useNameLookupChoice();
   const automatic = deps.lookUpAutomatically();
   useEffect(() => { controls.current?.settingChanged(); }, [automatic]);
 

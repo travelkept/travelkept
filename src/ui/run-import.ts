@@ -79,7 +79,7 @@ export interface NamingDeps {
   /** Which names places are looked up in. */
   names: NameLanguage;
   /**
-   * The trip menu's "Look up names automatically", read before naming starts and before each ask,
+   * "Look up names automatically" in Settings, read before naming starts and before each ask,
    * so turning it Off stops an import's naming before its next ask; absent is On.
    */
   lookUpAutomatically?: () => boolean;

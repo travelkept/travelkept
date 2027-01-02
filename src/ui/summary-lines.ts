@@ -36,7 +36,7 @@ export function namingLines({ named, toName, toCheck = 0, toNamePhotos = 0, offl
     offline === true && "You were offline, so new places were left unnamed",
     // Not an error: the open trip looks again by itself ("Looking up names").
     busy !== undefined && `The place-lookup service ${busy === "busy" ? "is busy" : "didn't answer"}, so the app will look again for the places left to name`,
-    off === true && "Place names weren't looked up: turned off in the trip menu.",
+    off === true && "Place names weren't looked up: turned off in Settings.",
   ];
   return lines.filter((l): l is string => l !== false);
 }

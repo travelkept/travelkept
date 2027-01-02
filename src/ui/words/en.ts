@@ -18,10 +18,15 @@ export const en = {
   menu: {
     button: "Menu",
   },
+  settings: {
+    item: "Settings…",
+    title: "Settings",
+    subtitle: "These apply to this device, for every trip.",
+    close: "Close",
+  },
   language: {
     label: "Language",
     automatic: "Automatic (device language)",
-    close: "Close",
     keepFailed: "Couldn't keep the language on this device: it will follow the device's language next time the app opens.",
   },
   list: {
@@ -127,6 +132,9 @@ export const en = {
     label: "Look up names automatically",
     on: "On",
     off: "Off",
+    onName: "On",
+    offName: "Off",
+    explanation: "When off, the app doesn't look up place names by itself; it still does when you ask.",
     keepFailed: "Couldn't keep this setting on this device",
     keepFailedOff: "Couldn't keep this setting on this device: names will be looked up automatically again next time the app opens.",
   },

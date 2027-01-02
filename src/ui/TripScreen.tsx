@@ -1244,14 +1244,14 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
         return true;
     }
   });
-  // Escape ends choosing, unless the confirmation, the photo viewer or an open menu has it to
-  // answer. Heard before the document's listeners, so a menu that closes on this Escape is still
+  // Escape ends choosing, unless the confirmation, the photo viewer, an open menu or a dialog such
+  // as Settings has it to answer. Heard before the document's listeners, so a menu that closes on this Escape is still
   // open when asked.
   const viewerOpen = viewed !== undefined || runViewing !== undefined;
   useEffect(() => {
     if (!merging || confirming || grouping || deleteAsk !== undefined || viewerOpen) return;
     const stop = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || menuIsOpen()) return;
+      if (e.key !== "Escape" || menuIsOpen() || document.querySelector("[role='dialog'][aria-modal='true']")) return;
       if (lasso.drawing) lasso.stop();
       else stopMerging();
     };

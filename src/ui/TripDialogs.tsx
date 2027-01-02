@@ -5,20 +5,47 @@ import type { ReadArchive } from "../storage";
 import { formatTripSpan, plural } from "./format";
 
 /** A sheet from the bottom on a phone and a box in the middle on a desktop, as the import summary is. */
-export function Dialog({ title, className, children, actions, onClose }: { title: string; className?: string; children?: ReactNode; actions: ReactNode; onClose: () => void }) {
+export function Dialog({ title, description, className, children, actions, alone = false, onClose }: {
+  title: string;
+  /** A line under the title that also describes the dialog. */
+  description?: string;
+  className?: string;
+  children?: ReactNode;
+  actions: ReactNode;
+  /**
+   * For a dialog that can open over a form or a selection: a tap outside closes it, and its Escape
+   * closes it and nothing under it.
+   */
+  alone?: boolean;
+  onClose: () => void;
+}) {
   const titleId = useId();
+  const descriptionId = useId();
+  // A drag that starts inside and ends outside is no tap outside.
+  const pressedOutside = useRef(false);
 
   useEffect(() => {
-    const close = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
-    document.addEventListener("keydown", close);
-    return () => { document.removeEventListener("keydown", close); };
-  }, [onClose]);
+    const close = (e: Event) => {
+      if (!(e instanceof KeyboardEvent) || e.key !== "Escape") return;
+      // Ahead of the listeners of what is under the dialog, as an open menu's Escape is.
+      if (alone) e.stopImmediatePropagation();
+      onClose();
+    };
+    const target: EventTarget = alone ? window : document;
+    target.addEventListener("keydown", close, alone);
+    return () => { target.removeEventListener("keydown", close, alone); };
+  }, [alone, onClose]);
 
   return (
-    <div className="scrim">
-      <section className={className ? `summary ${className}` : "summary"} role="dialog" aria-modal="true" aria-labelledby={titleId}>
+    <div
+      className="scrim"
+      onPointerDown={(e) => { pressedOutside.current = e.target === e.currentTarget; }}
+      onClick={(e) => { if (alone && pressedOutside.current && e.target === e.currentTarget) onClose(); }}
+    >
+      <section className={className ? `summary ${className}` : "summary"} role="dialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={description === undefined ? undefined : descriptionId}>
         <div className="sheet-handle" aria-hidden="true" />
         <h2 id={titleId}>{title}</h2>
+        {description !== undefined && <p id={descriptionId} className="summary-aside dialog-description">{description}</p>}
         {children}
         <div className="summary-actions">{actions}</div>
       </section>

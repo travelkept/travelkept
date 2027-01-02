@@ -27,10 +27,15 @@ export const zhHant: Words = {
   menu: {
     button: "選單",
   },
+  settings: {
+    item: "設定…",
+    title: "設定",
+    subtitle: "這些設定只套用在這台裝置，適用所有行程。",
+    close: "關閉",
+  },
   language: {
     label: "語言",
     automatic: "自動（裝置語言）",
-    close: "關閉",
     keepFailed: "無法在這台裝置上保留語言設定，下次打開會跟隨裝置語言。",
   },
   list: {
@@ -136,6 +141,10 @@ export const zhHant: Words = {
     label: "自動查詢地名",
     on: "開啟",
     off: "關閉",
+    // Fuller than the buttons show, so that Off is not a second button named "關閉" beside the sheet's.
+    onName: "開啟自動查詢",
+    offName: "關閉自動查詢",
+    explanation: "關閉後，應用程式不再自行查詢地名；你要求查詢時仍會查。",
     keepFailed: "無法在這台裝置上保留這項設定",
     keepFailedOff: "無法在這台裝置上保留這項設定：下次開啟應用程式時，會再自動查詢地名。",
   },

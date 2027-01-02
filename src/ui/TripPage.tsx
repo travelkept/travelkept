@@ -3,7 +3,7 @@ import { chooseCover,
   addLogToFind, addPlaceLog, applyFoundPoints, applyNames, cameraTodos, cameras, clearNoNameNeeded, confirmEstimates, joinPlaces, keepApart, placesToCheck, correctClock, deleteLogs, importFrame, confirmTime, editLog, logsAtPlace, markGroupNoNameNeeded, markNoNameNeeded, markPickedPoints, markToLookUpAgain, mergeLogs, nameFromCandidate, placeLog, placeRow, placesToFind, placesToName, regroupUnplaced, renamePlace, renameTrip, restoreGroups, runTap, timeline,
   setPlaceCity, type Group, type GroupId, type ImportFrame, type LogEdit, type LogId, type Photo, type PhotoId, type PlaceChoice, type PlaceCity, type PlaceId, type TripContents, type Zone,
 } from "../domain";
-import { promptInstall, type PhotoLocations } from "../platform";
+import type { PhotoLocations } from "../platform";
 import type { PointsOfInterest, ReadPhoto } from "../providers";
 import type { KeptRead, TripStore } from "../storage";
 import { AddPlace, type AddedPlace, type AddedToFind } from "./AddPlace";
@@ -18,20 +18,18 @@ import { errorReport, type ErrorReport } from "./ErrorNotice";
 import { FindPoints, type AcceptedName, type AcceptedPoint } from "./FindPoints";
 import { exportFileName, plural } from "./format";
 import type { PageLayer } from "./history-layers";
-import { useLanguageChooser } from "./language-chooser";
 import { useLanguage, useWords } from "./language-context";
-import { brands } from "./words";
 import { HistorySummary } from "./HistorySummary";
 import { ImportSummary } from "./ImportSummary";
-import { InstallDialog, useInstallHint } from "./Install";
 import { KeptHistoryDialog, keptLabel, type Forget } from "./KeptHistory";
 import type { LatLng } from "./map-parts";
 import { Menu, MoreIcon } from "./Menu";
-import { looksUpNames, useNameLookupSetting } from "./name-lookup-setting";
+import { looksUpNames } from "./name-lookup-setting";
 import { downloadTrip, type OpenTrip, type SaveDownload, type TripUrls } from "./open-trip";
 import { SamePlaceDialog } from "./SamePlaceDialog";
 import { runHistoryImport, type HistoryOutcome } from "./run-history-import";
 import { runImport, type ImportOutcome } from "./run-import";
+import { useSettings } from "./SettingsSheet";
 import { ShareButton, sharingLayers, type Sharing } from "./ShareImage";
 import { PreferPhotos } from "./preferred-photos";
 import { photosByLog, type PhotoUrls } from "./shown-photos";
@@ -132,8 +130,6 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
   const [locations, setLocations] = useState<PhotoLocations | undefined>();
   const [showTodo, setShowTodo] = useState(false);
   const [renamingTrip, setRenamingTrip] = useState(false);
-  const installHint = useInstallHint();
-  const [installSteps, setInstallSteps] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   // A drop's folders are being walked: work running, so adding waits as it does for an import.
   const [reading, setReading] = useState(false);
@@ -553,14 +549,14 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
     return undefined;
   };
 
-  const languageChooser = useLanguageChooser(onError);
+  const settings = useSettings(onError, { lookup: true });
 
   // The list closed to show a row's log. Its step goes when nothing is left on it, when an import
   // starts, and when something that is not a layer opens (spec/features/timeline.md, "Layout").
   const { away, setAway, memory } = useTodoAway(
     showTodo || todoBehind,
     todo === 0 || progress !== undefined || addingPlace !== undefined || renamingTrip || renaming !== undefined
-      || confirmDelete || showKept || installSteps || languageChooser.open || outcome !== undefined || historyOutcome !== undefined,
+      || confirmDelete || showKept || settings.open || outcome !== undefined || historyOutcome !== undefined,
   );
   // Also how the list comes back from a log it showed, in the step it kept.
   const openTodoList = () => {
@@ -568,9 +564,8 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
     setShowTodo(true);
   };
 
-  const cardSize = useCardSize(onError);
-  const nameLookup = useNameLookupSetting(onError);
-  const menu = ({ arrangement }: ScreenControls) => (<>
+  const cardSize = useCardSize();
+  const menu = () => (<>
     {/* Gone while logs are chosen to merge, like To do: the map keeps only Draw (map.md, "Lasso"). */}
     {!choosing && <ShareButton trip={view} onCity={saveCity} onError={onError} sharing={shareStage} onSharing={setShareStage} />}
     <Menu
@@ -585,19 +580,12 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
         { label: words.trip.cameraClocks, disabled: choosing, onChoose: () => { setClocks({ kind: "list" }); } },
         { label: words.trip.importHistory, disabled: waiting, onChoose: () => { historyPicker.current?.click(); } },
         ...(kept ? [{ label: keptLabel(kept, language), onChoose: () => { setShowKept(true); } }] : []),
-        // Beside the card size row, which stays just before "Rename trip".
-        languageChooser.item,
-        ...cardSize.items(arrangement),
-        ...nameLookup.items,
         { label: words.trip.rename, disabled: waiting || showTodo, onChoose: () => { setRenamingTrip(true); } },
         { label: words.trip.export, onChoose: () => { void track(exportTrip()); } },
         { label: words.trip.delete, disabled: busy || choosing, onChoose: () => { setConfirmDelete(true); } },
-        ...(installHint
-          ? [{ label: installHint === "get-android-app" ? words.install.getApp(brands.android) : words.install.install, onChoose: () => { if (installHint === "prompt") void promptInstall(); else setInstallSteps(true); } }]
-          : []),
+        { ...settings.item, separated: true },
       ]}
     />
-    {languageChooser.dialog}
   </>);
 
   const tools = (
@@ -634,7 +622,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
   );
 
   // Nothing is dropped while work runs, "Add a place" is open or a dialog covers the screen.
-  const dialogOpen = sharing || outcome !== undefined || historyOutcome !== undefined || confirmDelete || renamingTrip || showKept || installSteps || languageChooser.open || clocks !== undefined;
+  const dialogOpen = sharing || outcome !== undefined || historyOutcome !== undefined || confirmDelete || renamingTrip || showKept || settings.open || clocks !== undefined;
   // Asked again once a drop's folders are read, by when the screen may have changed.
   const accepting = useRef(false);
   accepting.current = !(busy || progress !== undefined || addingPlace !== undefined || editing || finding || choosing || dialogOpen);
@@ -778,7 +766,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
     <PreferPhotos.Provider value={photos.prefer}>
       <TripScreen
         trip={view}
-        cardSize={cardSize.size}
+        cardSize={cardSize}
         tools={tools}
         menu={menu}
         panel={panel}
@@ -925,7 +913,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
         />
       )}
       {showKept && kept && <KeptHistoryDialog kept={kept} busy={working} onForget={forgetHistory} onClose={() => { setShowKept(false); }} />}
-      {installSteps && installHint && installHint !== "prompt" && <InstallDialog hint={installHint} onClose={() => { setInstallSteps(false); }} />}
+      {settings.dialog}
       {outcome && (
         <ImportSummary
           outcome={outcome}
