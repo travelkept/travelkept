@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { afterAll, beforeAll } from "vitest";
-import { artifactName, type Candidate, comparableHash, decide, differencesBeyondCommit, distHash, sameButForNames, viteBuild, workflowPath } from "../scripts/ci-reuse";
+import { artifactName, type Candidate, comparableHash, decide, differencesBeyondCommit, distHash, sameButForNames, sortedPrecache, viteBuild, workflowPath } from "../scripts/ci-reuse";
 
 // A push to main skips the checks only for code a pull request's verify run already passed on
 // (.github/workflows/verify.yml). Every doubt must fall back to the full run.
@@ -109,6 +109,7 @@ describe("the comparable hash of a build", () => {
   afterAll(() => { for (const dir of folders) rmSync(dir, { recursive: true, force: true }); });
 
   // Real builds of this checkout: GitHub's test merge, main's squash, and the comparable one.
+  const mergeCommit = "170806bf6656b6b8c152473e5cd499aec59e7bf0";
   let merge = "";
   let squash = "";
   let comparable = "";
@@ -116,7 +117,8 @@ describe("the comparable hash of a build", () => {
     merge = fresh("merge-");
     squash = fresh("squash-");
     comparable = fresh("comparable-");
-    viteBuild(merge, { ...process.env, GITHUB_SHA: sha("1") });
+    // This commit moved a file in the service worker's list when this was written, as CI's did.
+    viteBuild(merge, { ...process.env, GITHUB_SHA: mergeCommit });
     viteBuild(squash, { ...process.env, GITHUB_SHA: sha("2") });
     viteBuild(comparable, { ...process.env, GITHUB_SHA: "0000000" });
   }, 180_000);
@@ -134,12 +136,16 @@ describe("the comparable hash of a build", () => {
   it("is the same for the same code built from two commits, whose files differ", { timeout: 180_000 }, () => {
     expect(distHash(merge), "the commit is in the build").not.toBe(distHash(squash));
     // Each folder is checked against a rebuild from its own commit, as in each run.
-    expect(comparableHash(merge, viteBuild, { ...process.env, GITHUB_SHA: sha("1") })).toBe(comparableHash(squash, viteBuild, { ...process.env, GITHUB_SHA: sha("2") }));
+    expect(comparableHash(merge, viteBuild, { ...process.env, GITHUB_SHA: mergeCommit })).toBe(comparableHash(squash, viteBuild, { ...process.env, GITHUB_SHA: sha("2") }));
   });
 
   // "2222222" is also in a number in the bundle (.00222…), which must be left alone.
   it("finds nothing but the commit between main's build and the comparable one", () => {
     expect(differencesBeyondCommit(squash, comparable, "2222222")).toEqual([]);
+  });
+
+  it("finds nothing but the commit in a build whose service worker lists its files in another order", () => {
+    expect(differencesBeyondCommit(merge, comparable, mergeCommit.slice(0, 7))).toEqual([]);
   });
 
   it("finds a deployed file that differs in anything else", () => {
@@ -176,6 +182,14 @@ describe("the comparable hash of a build", () => {
     expect(sameButForNames("self.skipWaiting()", "self.clientsClaim()")).toBe(false);
     expect(sameButForNames("let a=`map-tiles`;", "let a=`all-stuff`;")).toBe(false);
     expect(sameButForNames("f({cacheName:a})", "f({other:a})")).toBe(false);
+  });
+
+  // The list is sorted by address, so a file renamed with the commit can move in it (CI, January 2027).
+  it("takes a service worker's list of files in any order, and nothing else", () => {
+    const list = (...urls: string[]) => urls.map((u) => `{url:"${u}",revision:null}`).join(",");
+    expect(sortedPrecache(`e([${list("b.js", "a.js")}]);`)).toBe(sortedPrecache(`e([${list("a.js", "b.js")}]);`));
+    expect(sortedPrecache(`e([${list("b.js", "a.js")}]);`)).not.toBe(sortedPrecache(`e([${list("a.js", "c.js")}]);`));
+    expect(sortedPrecache("f(b,a)")).toBe("f(b,a)");
   });
 
   /** A stand-in for the build: writes one file naming the short commit it was given. */

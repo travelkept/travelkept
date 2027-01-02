@@ -158,12 +158,24 @@ function commitPutBack(text: string, expected: string, commit: string): string {
 }
 
 /**
+ * A service worker with its list of files to keep in one order: the list is sorted by address, so a
+ * file whose hashed name changed with the commit can move in it. Only a run of whole entries, as
+ * `{url:"…",revision:"…"}` or `revision:null`, is sorted, so nothing else in the script moves.
+ */
+export function sortedPrecache(code: string): string {
+  return code.replace(/\{url:"[^"]*",revision:(?:null|"[0-9a-f]*")\}(?:,\{url:"[^"]*",revision:(?:null|"[0-9a-f]*")\})*/g, (run) =>
+    (run.match(/\{url:"[^"]*",revision:(?:null|"[0-9a-f]*")\}/g) ?? []).sort().join(","),
+  );
+}
+
+/**
  * How the build in `built`, which names `commit`, differs from `comparable`, the same code built
  * naming `placeholderCommit`, in anything but that: nothing when the only differences are the commit
  * itself and what follows from it, which are the content hashes in file names and the service
  * worker's revision of each file whose bytes changed. Each file of `built`, with those put back to
  * the comparable build's, must be byte for byte the comparable build's file; only the service
- * worker, which its minifier writes with fresh names, may differ in its names alone.
+ * worker, which its minifier writes with fresh names, may differ in those names and in the order
+ * of its list of files, sorted by their hashed names.
  */
 export function differencesBeyondCommit(built: string, comparable: string, commit: string): string[] {
   if (!/^[0-9a-f]{7}$/.test(commit)) return [`the build names no commit ("${commit}")`];
@@ -208,7 +220,7 @@ export function differencesBeyondCommit(built: string, comparable: string, commi
     for (const [from, to] of ordered) text = text.split(from).join(to);
     const expected = readFileSync(join(comparable, theirFile));
     text = commitPutBack(text, expected.toString("latin1"), commit);
-    const same = Buffer.from(text, "latin1").equals(expected) || (ourFile === "sw.js" && sameButForNames(text, expected.toString("latin1")));
+    const same = Buffer.from(text, "latin1").equals(expected) || (ourFile === "sw.js" && sameButForNames(sortedPrecache(text), sortedPrecache(expected.toString("latin1"))));
     if (!same) {
       problems.push(`${ourFile} differs from ${theirFile} in more than the commit`);
     }
