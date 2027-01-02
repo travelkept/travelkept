@@ -235,7 +235,7 @@ kept while it shows a log, below), and only then does back leave the trip as bef
 do, whatever its step: it closes the sheet (not stepping back within it as its own Back button
 does), applying nothing during the check, and does nothing while what was accepted is saved. Back
 on a camera clock's dialog cancels it. "Add a place" and the trip's other dialogs (renaming a
-place, renaming or deleting the trip, an import's summary) are not layers yet. Each layer adds a step to the browser's history when it
+place, renaming or deleting the trip, an import's summary, Settings) are not layers yet. Each layer adds a step to the browser's history when it
 opens and takes it away when it closes some other way (Close, Escape, a swipe, Save, a cover's
 tile chosen, the width crossing; for a pin's card, a tap outside it, its marker selected again or the map moving), so back never lands on a step where nothing closes. The address does not change, so a
 link to the trip still opens it with nothing open, and so does reloading. The trip page's own

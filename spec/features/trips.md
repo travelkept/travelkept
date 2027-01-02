@@ -84,7 +84,9 @@ so a device whose trips are all there has none.
   it when it opens. "Close", Escape or a tap outside closes it, and focus returns to the ⋯ button.
   A tap outside only closes it: the map does not pan, the current log does not change and no card
   or marker is opened. "Settings…" never waits: it is offered while logs are chosen, a form is
-  open or work runs. Nothing in the sheet is synced or exported.
+  open or work runs. Nothing in the sheet is synced or exported. Like the trip's other dialogs, it
+  is not a layer for the back button yet ([timeline.md](timeline.md), "Layout"), and opening it
+  ends the to-do list's kept step, as any dialog does.
 - **The address follows the open trip** (`?trip=<id>`, beside any other part of the address), so
   a reload stays in that trip and the browser's back returns to the list. A trip opened from a
   link goes back to the list, never out of the app. Opening, creating or importing a trip adds
