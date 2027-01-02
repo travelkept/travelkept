@@ -1,5 +1,5 @@
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { shownVersion } from "../../tests/version-line";
 import { errorReport } from "./ErrorNotice";
 
 // spec/implementation-guidelines.md, "Errors": one line saying what failed and why, the whole error
@@ -20,9 +20,8 @@ describe("errorReport", () => {
   });
 
   // spec/platform.md, "Versions": the details, which "Copy error" and "View details" give, name
-  // the app's version, from package.json.
+  // the app's version, from package.json, with the build's commit.
   it("names the app's version in the details", () => {
-    const { version } = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as { version: string };
-    expect(errorReport("Couldn't save", error).details).toContain(`Version: TravelKept ${version}`);
+    expect(errorReport("Couldn't save", error).details).toContain(`Version: TravelKept ${shownVersion}`);
   });
 });

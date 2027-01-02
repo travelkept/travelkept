@@ -88,10 +88,14 @@ describe("a variable that is not a client ID", () => {
 });
 
 describe("what the build bundles", () => {
-  // Vite inlines every `define` into the bundle, so only the client ID and the app's version, both
-  // public (spec/platform.md, "Hosting and keys", "Versions"), are defined.
-  it("defines two constants, the client ID and the app's version, and nothing else", () => {
-    expect(Object.keys(config.define ?? {}).sort()).toEqual(["__APP_VERSION__", "__SIGN_IN_CLIENT_ID__"]);
+  // Vite inlines every `define` into the bundle, so only the client ID, the app's version and the
+  // commit it is built from, all public (spec/platform.md, "Hosting and keys", "Versions"), are defined.
+  it("defines three constants, the client ID, the app's version and its commit, and nothing else", () => {
+    expect(Object.keys(config.define ?? {}).sort()).toEqual(["__APP_COMMIT__", "__APP_VERSION__", "__SIGN_IN_CLIENT_ID__"]);
+  });
+
+  it("defines the commit as a short commit or nothing, as a string", () => {
+    expect(JSON.parse(String(config.define?.__APP_COMMIT__))).toMatch(/^([0-9a-f]{7})?$/);
   });
 
   it("defines the version as package.json's, as a string", () => {

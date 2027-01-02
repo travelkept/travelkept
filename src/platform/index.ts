@@ -17,9 +17,12 @@ export function deviceLanguages(): readonly string[] {
 }
 
 /** What an error report says about where it happened. */
-/** The app's version, such as "0.1.0" (spec/platform.md, "Versions"). */
+/**
+ * The app's version and the short commit it is built from, such as "0.1.0 · a1b2c3d", or the
+ * version alone for a build that could not tell its commit (spec/platform.md, "Versions").
+ */
 export function appVersion(): string {
-  return __APP_VERSION__;
+  return __APP_COMMIT__ ? `${__APP_VERSION__} · ${__APP_COMMIT__}` : __APP_VERSION__;
 }
 
 export function environment(): string {

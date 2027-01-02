@@ -1,7 +1,5 @@
-import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
-
-const { version } = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as { version: string };
+import { shownVersion } from "../version-line";
 
 // A browser without file storage for the site, as some private windows are: the app says so
 // instead of accepting work it would lose on reload.
@@ -32,6 +30,6 @@ test("shows the real error when the browser's storage fails to open, ready to co
   const copied = await page.evaluate(() => navigator.clipboard.readText());
   expect(copied).toContain("SecurityError");
   // The copied error names the app's version (spec/platform.md, "Versions").
-  expect(copied).toContain(`Version: TravelKept ${version}`);
+  expect(copied).toContain(`Version: TravelKept ${shownVersion}`);
   await page.screenshot({ path: test.info().outputPath("storage-error.png"), animations: "disabled" });
 });

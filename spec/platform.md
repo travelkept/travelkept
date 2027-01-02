@@ -400,8 +400,14 @@ decision, January 2027).
 - **One source.** The version is the `version` field of `package.json`. The web app is built
   with it, and the Android app's version name is read from the same file. The Android app's
   version code stays the build's run number, so each release installs over the last.
-- **Where it shows.** At the foot of the trip list's menu, as "TravelKept 0.1.0", the same in
-  every interface language, and in the details an error gives ("View details", "Copy error"), so
-  a pasted error says which version it came from.
+- **The build's commit.** Beside the version is the short commit (its first 7 characters) the
+  build was made from, since the public copy is deployed on every merge while the version changes
+  only when it is raised by hand (the user's decision, January 2027). Continuous integration names
+  the commit, a build on a developer's machine asks git, and a build that can tell neither, such as
+  one from a downloaded zip, shows the version alone. The Android app's version name stays the
+  plain version.
+- **Where it shows.** At the foot of the trip list's menu, as "TravelKept 0.1.0 · a1b2c3d", the
+  same in every interface language, and in the details an error gives ("View details", "Copy
+  error"), so a pasted error says which build it came from.
 - **Releases.** A version that goes to testers is tagged `vX.Y.Z` on GitHub, with release notes
   saying what changed. The tag is made at release, not by the change that sets the number.
