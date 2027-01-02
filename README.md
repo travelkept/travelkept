@@ -31,10 +31,10 @@ zip at any time.
   up) is there if you want it.
 
 <p>
-  <img src="docs/images/group-phone.png" width="190" align="top" alt="A group's sheet: Tōdai-ji, 2 stops, 5 photos">
-  <img src="docs/images/todo-phone.png" width="190" align="top" alt="The to-do list: an estimated place, a place to find and a place to name">
-  <img src="docs/images/menu-phone.png" width="190" align="top" alt="The trip menu: Import location history, Rename trip, Export trip">
-  <img src="docs/images/settings-phone.png" width="190" align="top" alt="The Settings sheet: language, with English and 繁體中文, and card size">
+  <img src="docs/images/group-phone.png" width="160" align="top" alt="A group's sheet: Tōdai-ji, 2 stops, 5 photos">
+  <img src="docs/images/todo-phone.png" width="160" align="top" alt="The to-do list: an estimated place, a place to find and a place to name">
+  <img src="docs/images/menu-phone.png" width="160" align="top" alt="The trip menu: Import location history, Rename trip, Export trip">
+  <img src="docs/images/settings-phone.png" width="160" align="top" alt="The Settings sheet: language, with English and 繁體中文, and card size">
 </p>
 
 The pictures are of the demo trip, made by `npm run readme-shots`.
@@ -44,8 +44,8 @@ The pictures are of the demo trip, made by `npm run readme-shots`.
 Open **https://travelkept.github.io/travelkept/** and install it when the app offers (on an
 iPhone: Share, then Add to Home Screen).
 
-- Your trips and photos stay on your device unless you sign in, which copies them to your own
-  Google Drive. Google Drive sync is in internal testing (invited testers only). Keys for maps, when those come, are your own, entered in the app and kept on your
+- Your trips and photos stay on your device unless you sign in and sync them to your own Google
+  Drive. Google Drive sync is in internal testing (invited testers only). Keys for maps, when those come, are your own, entered in the app and kept on your
   device.
 - Trips belong to the address you used. If the address changes, export your trips and import them
   at the new one.
