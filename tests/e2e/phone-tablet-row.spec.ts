@@ -52,12 +52,19 @@ for (const size of SIZES) {
       await open(page, size);
       await expectDaysHoldTheirCards(page);
 
-      // Scrolled along to a later day, the row still lines up, with the day's cards beside its heading.
-      await page.locator('[data-log-id="l33"]').evaluate((el) => { el.scrollIntoView({ inline: "center", block: "nearest" }); });
+      // Scrolled along by hand to a later day, the row still lines up, with the day's cards beside
+      // its heading, and the card in the middle is the current one.
+      const row = await page.locator(".strip").boundingBox();
+      if (!row) throw new Error("the row is not drawn");
+      await page.mouse.move(row.x + row.width / 2, row.y + row.height / 2);
+      // Brought near a later day, then moved the last bit by the wheel, as a hand would: the app
+      // takes the row's position as the user's once they have scrolled it themselves.
+      await page.locator('[data-log-id="l32"]').evaluate((el) => { el.scrollIntoView({ inline: "center", block: "nearest" }); });
+      await page.waitForTimeout(300);
+      await page.mouse.wheel(60, 0);
+      await expect(page.locator(".strip .card.current")).toHaveAttribute("data-log-id", /^l3[2-4]$/, { timeout: 5000 });
       await page.waitForTimeout(600);
       await expectDaysHoldTheirCards(page);
-      const card = await page.locator('[data-log-id="l33"]').boundingBox();
-      expect(card && card.x > 0 && card.x + card.width < 820, "the card scrolled to is on screen").toBe(true);
       await page.screenshot({ path: test.info().outputPath(`tablet-row-${size.toLowerCase()}.png`), animations: "disabled" });
     });
 
