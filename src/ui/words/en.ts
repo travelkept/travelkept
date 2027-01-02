@@ -19,10 +19,15 @@ export const en = {
   menu: {
     button: "Menu",
   },
+  settings: {
+    item: "Settings…",
+    title: "Settings",
+    subtitle: "These apply to this device, for every trip.",
+    close: "Close",
+  },
   language: {
     label: "Language",
     automatic: "Automatic (device language)",
-    close: "Close",
     keepFailed: "Couldn't keep the language on this device: it will follow the device's language next time the app opens.",
   },
   errors: {
@@ -273,7 +278,7 @@ export const en = {
     offline: "You were offline, so new places were left unnamed",
     serviceBusy: "The place-lookup service is busy, so the app will look again for the places left to name",
     serviceSilent: "The place-lookup service didn't answer, so the app will look again for the places left to name",
-    lookupsOff: "Place names weren't looked up: turned off in the trip menu.",
+    lookupsOff: "Place names weren't looked up: turned off in Settings.",
     strippedOnTheWay: (n: number) => `Location was removed from ${String(n)} ${plural(n, "photo", "photos")} before ${plural(n, "it", "they")} reached this phone.`,
     strippedAllow: (n: number, android: string) => `Location was removed from ${String(n)} ${plural(n, "photo", "photos")}. Allow TravelKept to access all photos in ${android} settings, then import again.`,
     strippedByPhone: (n: number, android: string) => `Location was removed from ${String(n)} ${plural(n, "photo", "photos")} by the phone. ${android} hides photo locations from browsers. Import ${plural(n, "it", "them")} from a computer to keep ${plural(n, "its location", "theirs")}.`,
@@ -479,6 +484,9 @@ export const en = {
     label: "Look up names automatically",
     on: "On",
     off: "Off",
+    onName: "On",
+    offName: "Off",
+    explanation: "When off, the app doesn't look up place names by itself, but it still does when you ask.",
     keepFailed: "Couldn't keep this setting on this device",
     keepFailedOff: "Couldn't keep this setting on this device: names will be looked up automatically again next time the app opens.",
   },

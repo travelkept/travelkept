@@ -874,18 +874,18 @@ describe("runImport naming many new places", () => {
   });
 });
 
-// Looking up names automatically turned off in the trip menu (spec/features/timeline.md, "Card
-// size", the row "Look up names automatically  On · Off"; spec/features/photo-import.md, "Placing
+// Looking up names automatically turned off in Settings (spec/features/timeline.md, "Looking
+// up names automatically", the row "Look up names automatically  On · Off"; spec/features/photo-import.md, "Placing
 // photos", "Otherwise a new place"; "After import"; "Name places", "Looking up names", "When it
 // looks"). While it is Off an import asks nothing about its new places: it says no "Naming
 // places…", marks no place owed a lookup, and leaves them unnamed on "Name places", counted to name,
-// with the summary's line "Place names weren't looked up: turned off in the trip menu.". Off is
+// with the summary's line "Place names weren't looked up: turned off in Settings.". Off is
 // checked before the network, so an import offline with it Off says Off, not offline. It is read at
 // each ask, so turning it Off while an import names places stops before the next ask: the places
 // not yet asked about keep the owed mark they were given and are counted to name, with the Off line.
 //
 // NamingDeps (src/ui/run-import.ts) gains, from the plan:
-//   lookUpAutomatically?: () => boolean   // the trip menu's setting, read before naming starts and
+//   lookUpAutomatically?: () => boolean   // the Settings row, read before naming starts and
 //                                         // before each ask; absent is On
 // NamingOutcome gains:
 //   off?: true                            // names were not looked up, or not all, as the setting is Off
@@ -1001,7 +1001,7 @@ describe("runImport with looking up names automatically turned off", () => {
     expect(outcome.naming.busy).toBeUndefined();
     expect(outcome.naming.offline).toBeUndefined();
     expect(outcome.naming.error).toBe(reported ? failure : undefined);
-    expect(namingLines("en", outcome.naming)).toEqual(["2 places to name · 2 photos", "Place names weren't looked up: turned off in the trip menu."]);
+    expect(namingLines("en", outcome.naming)).toEqual(["2 places to name · 2 photos", "Place names weren't looked up: turned off in Settings."]);
     expect(namingFailures(outcome.naming).map((f) => f.error)).toEqual(reported ? [failure] : []);
   });
 

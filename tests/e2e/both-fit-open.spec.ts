@@ -2,7 +2,8 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { todoButton } from "./edit-helpers";
 import { addControl } from "./import-helpers";
 import { isPhone, mapArea, openStoredTrip, pin, untilStill, type StoredTrip } from "./map-helpers";
-import { shot, tripMenu } from "./merge-helpers";
+import { shot } from "./merge-helpers";
+import { chooseSize, type Size } from "./settings-helpers";
 
 // "Opening a trip fits every place in view, clear of what overlaps the map, as closely as that
 // allows: the outermost markers, whole with their visit count, just clear of the title and of the
@@ -101,8 +102,6 @@ test("opening a long trip fits it as closely as the title and the cards allow", 
   await shot(page, "fit-open.png");
 });
 
-type Size = "Small" | "Medium" | "Large";
-const sizeRow = (page: Page) => page.getByRole("group", { name: "Card size", exact: true });
 
 // On a phone the cards' top moves with their size ("Card size"), and the fit follows it.
 test("on a phone, opening the trip fits it as closely at every card size", async ({ page }) => {
@@ -110,10 +109,7 @@ test("on a phone, opening the trip fits it as closely at every card size", async
   await openStoredTrip(page, longTrip);
   const rowTops: number[] = [];
   for (const size of ["Small", "Large", "Medium"] as Size[]) {
-    await tripMenu(page).click();
-    await sizeRow(page).getByRole("button", { name: size, exact: true }).click();
-    await page.keyboard.press("Escape");
-    await expect(sizeRow(page)).toBeHidden();
+    await chooseSize(page, size);
     // Opened again, at that size.
     await page.reload();
     await expect(page.getByRole("heading", { name: longTrip.trip.name })).toBeVisible();

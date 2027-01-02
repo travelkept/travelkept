@@ -14,6 +14,9 @@ doc covers creating, choosing, renaming, deleting, exporting and importing trips
   creating it.
 - A date range is not asked for at creation; the timeline already spans the trip's logs. The
   optional range in [concepts.md](../concepts.md), "Trip", can be set later.
+- On a device with no trip, the form has the list's ⋯ menu at its top right: "Settings…" and,
+  when there is one, the install item ("Several trips", "Settings"; the user's decision,
+  January 2027).
 - Until the app is installed, the form says how to install it, below any error from importing
   a trip ([platform.md](../platform.md), "Installing"). Creating the first trip asks the browser
   to keep the app's storage.
@@ -40,8 +43,9 @@ so a device whose trips are all there has none.
   tie, as a person sorts names (letter case and accents aside). A trip that cannot be read comes last.
 - **On the list**: "New trip" and "Import a trip", the account button at the top right
   ([sync.md](sync.md), "Signing in"), and a way to "Recently deleted" when it holds a trip
-  ("Deleting a trip"). Until the app is installed, the install steps
-  show above the list ([platform.md](../platform.md), "Installing").
+  ("Deleting a trip"). Its ⋯ menu, at the top right too, holds "Settings…" and, when there is
+  one, the install item (the user's decision, January 2027). Until the app is installed, the install
+  steps show above the list ([platform.md](../platform.md), "Installing").
 - **Opening**: tapping a row opens the trip. The trip screen has a way back to the list. A trip
   opens without waiting for its photos: they fill in afterwards, those in view first
   ([timeline.md](timeline.md), "Photos at both sizes").
@@ -50,13 +54,40 @@ so a device whose trips are all there has none.
   opening it. While a trip is
   being imported, the row menus and the Delete of a trip that cannot be read wait, as "Import a
   trip" and "New trip" do.
-- **Menus** (on a row, the trip menu, the trip's add menu, and the map's "Add a place here"): one
+- **Menus** (on a row, the list's ⋯ menu and the new-trip form's, the trip menu, the trip's add
+  menu, and the map's "Add a place here"): one
   is open at a time. A menu
   closes when an item is chosen, when its button is tapped again, on a tap outside it, or on
   Escape; a tap outside only closes it, so a tap meant to dismiss never opens a trip. A dialog
   that opens over a menu, such as an import's summary, is the exception: a tap on it closes the
   menu and acts on the dialog. Escape or choosing an item returns focus to where the menu was opened from: its
-  button, or the map for the map's menu.
+  button, or the map for the map's menu. A dialog opened from a menu, as "Settings" is, returns
+  focus to that menu's ⋯ button when it closes.
+- **What the ⋯ menus hold** (the user's decision, January 2027). The trip menu has only this
+  trip's actions: "Select logs…", "Camera clocks…", "Import location history…", the kept
+  location history, "Rename trip", "Export trip" and "Delete trip", then a separator and
+  "Settings…" ("設定…"). The list's ⋯ menu and the new-trip form's hold "Settings…" and the
+  install item when there is one ([platform.md](../platform.md), "Installing"), and nothing
+  else.
+- **Settings** (the user's decision, January 2027). "Settings…" opens one sheet, the same from
+  the trip menu, the list's ⋯ menu and the new-trip form's: a bottom sheet on a phone, a dialog
+  on a desktop. It is titled "Settings" ("設定"), with the subtitle "These apply to this device,
+  for every trip." ("這些設定只套用在這台裝置，適用所有行程。"). It holds, in order:
+  - "Language" ([platform.md](../platform.md), "The interface language");
+  - "Card size", at phone size only, from a trip, the list or the new-trip form
+    ([timeline.md](timeline.md), "Card size");
+  - "Look up names automatically", not in the demo or the read-only view
+    ([timeline.md](timeline.md), "Looking up names automatically").
+
+  Each choice applies at once and the sheet stays open: there is a "Close" ("關閉") button and no
+  "Save". It is a modal dialog, named by its title and described by its subtitle. Focus goes into it
+  when it opens. "Close", Escape or a tap outside closes it, and focus returns to the ⋯ button. A
+  tap outside only closes it: the map does not pan, the current log does not change and no card or
+  marker is opened. Escape closes only the sheet, leaving chosen logs or an open form as they were,
+  as an open menu's Escape does. "Settings…" never waits: it is offered while logs are chosen, a
+  form is open or work runs. Nothing in the sheet is synced or exported. Like the trip's other
+  dialogs, it is not a layer for the back button yet ([timeline.md](timeline.md), "Layout"), and
+  opening it ends the to-do list's kept step, as any dialog does.
 - **The address follows the open trip** (`?trip=<id>`, beside any other part of the address), so
   a reload stays in that trip and the browser's back returns to the list. A trip opened from a
   link goes back to the list, never out of the app. Opening, creating or importing a trip adds

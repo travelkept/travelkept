@@ -12,7 +12,8 @@ interface Box {
   height: number;
 }
 
-export const mapArea = (page: Page) => page.getByLabel("Map", { exact: true });
+/** The map, by its name in either interface language. */
+export const mapArea = (page: Page) => page.getByLabel(/^(Map|地圖)$/);
 
 /**
  * Takes the device offline once the page has what it still had to fetch from the development

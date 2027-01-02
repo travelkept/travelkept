@@ -34,10 +34,15 @@ export const zhHant: Words = {
   menu: {
     button: "選單",
   },
+  settings: {
+    item: "設定…",
+    title: "設定",
+    subtitle: "這些設定只套用在這台裝置，適用所有行程。",
+    close: "關閉",
+  },
   language: {
     label: "語言",
     automatic: "自動（裝置語言）",
-    close: "關閉",
     keepFailed: "無法在這台裝置上保留語言設定，下次打開會跟隨裝置語言。",
   },
   errors: {
@@ -281,7 +286,7 @@ export const zhHant: Words = {
     offline: "裝置離線，新地點尚未命名",
     serviceBusy: "地名查詢服務忙碌中，應用程式會再查詢尚未命名的地點",
     serviceSilent: "地名查詢服務沒有回應，應用程式會再查詢尚未命名的地點",
-    lookupsOff: "沒有查詢地名：已在行程選單中關閉。",
+    lookupsOff: "沒有查詢地名：已在設定中關閉。",
     strippedOnTheWay: (n) => `${String(n)} 張照片在傳到這支手機前，位置資訊就已移除。`,
     strippedAllow: (n, android) => `${String(n)} 張照片的位置資訊已移除。請在 ${android} 設定中允許 TravelKept 存取所有照片，然後重新匯入。`,
     strippedByPhone: (n, android) => `手機移除了 ${String(n)} 張照片的位置資訊。${android} 不讓瀏覽器取得照片位置。從電腦匯入即可保留位置。`,
@@ -485,6 +490,10 @@ export const zhHant: Words = {
     label: "自動查詢地名",
     on: "開啟",
     off: "關閉",
+    // Fuller than the buttons show, so that Off is not a second button named "關閉" beside the sheet's.
+    onName: "開啟自動查詢",
+    offName: "關閉自動查詢",
+    explanation: "關閉後，應用程式不再自行查詢地名，但你要求查詢時仍會查。",
     keepFailed: "無法在這台裝置上保留這項設定",
     keepFailedOff: "無法在這台裝置上保留這項設定：下次開啟應用程式時，會再自動查詢地名。",
   },

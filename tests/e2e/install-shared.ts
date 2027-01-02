@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 
-// Steps shared by both-install.spec.ts and one-install.spec.ts.
+// Steps shared by both-install.spec.ts, one-install.spec.ts and both-chinese-more.spec.ts.
 
 export const iPhoneSafari = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1";
 
@@ -49,7 +49,28 @@ export const openTripMenu = async (page: Page) => {
   await expect(page.getByText("Export trip", { exact: true })).toBeVisible();
 };
 
+/**
+ * Opens the ⋯ menu of the trip list, or of the new-trip form a device with no trip opens to: it
+ * holds "Settings…" and the install item when there is one (spec/features/trips.md, "What the ⋯
+ * menus hold"; spec/platform.md, "Saying how to install").
+ */
+export const openListMenu = async (page: Page) => {
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Settings…", exact: true })).toBeVisible();
+};
+
+/** The trip list, with one trip made from the new-trip form. */
+export const listWithTrip = async (page: Page, name = "Taipei day") => {
+  await newTripForm(page);
+  await nameField(page).fill(name);
+  await page.getByRole("button", { name: "Create trip" }).click();
+  await expect(page.getByRole("heading", { name })).toBeVisible();
+  await page.getByRole("button", { name: "Back to trips" }).click();
+  await expect(page.getByRole("heading", { name: "Trips" })).toBeVisible();
+};
+
 /** The steps, in one piece of text however it is styled: "tap Share, then Add to Home Screen". */
 export const homeScreenSteps = (page: Page) => page.getByText(/Share[\s\S]*Add to Home Screen/);
 
-export const menuInstall = (page: Page) => page.getByText("Install app", { exact: true });
+/** The open menu's "Install app", apart from the button of the words above the form or list. */
+export const menuInstall = (page: Page) => page.locator(".trip-menu-items").getByText("Install app", { exact: true });

@@ -1,9 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
-import { createTrip } from "./import-helpers";
-import { iPhoneSafari, macSafari17, stubInstallPrompt, touchPoints, newTripForm, installButton, nameField, openTripMenu, homeScreenSteps, menuInstall } from "./install-shared";
+import { iPhoneSafari, macSafari17, stubInstallPrompt, touchPoints, newTripForm, installButton, nameField, openTripMenu, openListMenu, listWithTrip, homeScreenSteps, menuInstall } from "./install-shared";
 
 // Saying how to install the app: spec/platform.md, "Installing", and spec/features/trips.md,
-// "Creating a trip". Which browser gets which steps is in src/platform/install-hint.test.ts; here
+// "Creating a trip" and "What the ⋯ menus hold" (the install item is in the list's and the form's ⋯
+// menu, not the trip menu). Which browser gets which steps is in src/platform/install-hint.test.ts; here
 // is what a user sees for each kind of step.
 test.use({ timezoneId: "Asia/Taipei" });
 const iPhoneChrome = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0.6778.73 Mobile/15E148 Safari/604.1";
@@ -68,7 +68,7 @@ test.describe("in a browser that offers its own install prompt", () => {
   });
 
   // "Installed means the app runs in its own window ... whatever the browser offers."
-  test("says nothing about installing once installed, on the form or in the trip menu", async ({ page }) => {
+  test("says nothing about installing once installed, on the form, in its menu or in the list's", async ({ page }) => {
     await runInstalled(page);
     await newTripForm(page);
     await page.evaluate(() => window.offerInstall?.("accepted"));
@@ -76,11 +76,13 @@ test.describe("in a browser that offers its own install prompt", () => {
     await expect(nameField(page)).toBeVisible();
     await expect(installButton(page)).toHaveCount(0);
     await expect(page.getByText(/Add to Home Screen|Add to Dock/)).toHaveCount(0);
+    await openListMenu(page);
+    await expect(menuInstall(page)).toHaveCount(0);
+    await page.getByRole("button", { name: "Menu", exact: true }).click();
 
-    await nameField(page).fill("Taipei day");
-    await page.getByRole("button", { name: "Create trip" }).click();
-    await expect(page.getByRole("heading", { name: "Taipei day" })).toBeVisible();
-    await openTripMenu(page);
+    await listWithTrip(page);
+    await page.evaluate(() => window.offerInstall?.("accepted"));
+    await openListMenu(page);
     await expect(menuInstall(page)).toHaveCount(0);
   });
 });
@@ -88,14 +90,21 @@ test.describe("in a browser that offers its own install prompt", () => {
 test.describe("in a browser on an iPhone", () => {
   test.use({ userAgent: iPhoneSafari });
 
-  test("shows the home-screen steps from Install app in the trip menu", async ({ page }) => {
-    await createTrip(page, "Taipei day");
-    await openTripMenu(page);
+  test("shows the home-screen steps from Install app in the list's menu, and none in the trip menu", async ({ page }) => {
+    await listWithTrip(page);
+    await openListMenu(page);
     await menuInstall(page).click();
 
-    await expect(page.getByRole("heading", { name: "Install TravelKept" })).toBeVisible();
-    await expect(homeScreenSteps(page)).toBeVisible();
+    const dialog = page.getByRole("dialog", { name: "Install TravelKept" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByText(/Share[\s\S]*Add to Home Screen/)).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Trips" })).toBeVisible();
+    await dialog.getByRole("button", { name: "Close", exact: true }).click();
+
+    await page.getByRole("listitem").filter({ hasText: "Taipei day" }).getByText("Taipei day", { exact: true }).click();
     await expect(page.getByRole("heading", { name: "Taipei day" })).toBeVisible();
+    await openTripMenu(page);
+    await expect(menuInstall(page)).toHaveCount(0);
   });
 
   test("says nothing about installing once added to the home screen", async ({ page }) => {
@@ -139,17 +148,18 @@ test.describe("in Safari 17 on a Mac", () => {
   });
 });
 
-// "Anything else: nothing, and the menu has no Install app." Chromium under test offers no prompt.
-test("says nothing about installing in a browser that cannot install, on the form or in the trip menu", async ({ page }) => {
+// "Anything else: nothing, and neither menu has 'Install app'." Chromium under test offers no prompt.
+test("says nothing about installing in a browser that cannot install, on the form or in either menu", async ({ page }) => {
   await newTripForm(page);
 
   await expect(nameField(page)).toBeVisible();
   await expect(installButton(page)).toHaveCount(0);
   await expect(page.getByText(/Add to Home Screen|Add to Dock/)).toHaveCount(0);
+  await openListMenu(page);
+  await expect(menuInstall(page)).toHaveCount(0);
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
 
-  await nameField(page).fill("Taipei day");
-  await page.getByRole("button", { name: "Create trip" }).click();
-  await expect(page.getByRole("heading", { name: "Taipei day" })).toBeVisible();
-  await openTripMenu(page);
+  await listWithTrip(page);
+  await openListMenu(page);
   await expect(menuInstall(page)).toHaveCount(0);
 });

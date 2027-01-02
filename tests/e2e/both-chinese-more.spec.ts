@@ -5,6 +5,7 @@ import { logById } from "./card-helpers";
 import { coverStoredTrip, coverTrip } from "./cover-shared";
 import { palaceGroup, type SavedGroup } from "./group-helpers";
 import { stubInstallPrompt, iPhoneSafari } from "./install-shared";
+import { menuContents } from "./settings-helpers";
 import { expectFits, expectNoEnglish, inChinese } from "./language-helpers";
 import { isPhone, openStoredTrip, pierTwice } from "./map-helpers";
 import { shot } from "./pick-helpers";
@@ -71,12 +72,17 @@ async function openTripMenuZh(page: Page): Promise<Locator> {
   return tripMenuItems(page);
 }
 
-/** Fills the Chinese new-trip form and creates the trip. */
-async function createTripZh(page: Page, name: string): Promise<void> {
-  await expect(page.getByRole("heading", { name: zh.newTrip.title, exact: true })).toBeVisible();
-  await page.getByLabel(zh.newTrip.name, { exact: true }).fill(name);
-  await page.getByRole("button", { name: zh.newTrip.create, exact: true }).click();
-  await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
+/**
+ * Opens the ⋯ menu of the new-trip form by its Chinese name ("Settings…" and the install item;
+ * spec/features/trips.md, "What the ⋯ menus hold") and gives its items.
+ */
+async function openFormMenuZh(page: Page): Promise<Locator> {
+  const button = page.getByRole("button", { name: zh.menu.button, exact: true });
+  await button.click();
+  await expect(button).toHaveAttribute("aria-expanded", "true");
+  const items = page.locator(".trip-menu-items");
+  await expect(items.getByText("設定…", { exact: true })).toBeVisible();
+  return items;
 }
 
 // ---- Installing (platform.md, "Installing"), in Chinese.
@@ -86,7 +92,7 @@ test.describe("in a browser that offers its own install prompt", () => {
     await stubInstallPrompt(page);
   });
 
-  test("shows the install note above the new-trip form, and Install app in the trip menu, in Chinese", async ({ page }) => {
+  test("shows the install note above the new-trip form, and Install app in its ⋯ menu, in Chinese", async ({ page }) => {
     await askForChinese(page);
     await page.evaluate(() => window.offerInstall?.("accepted"));
     const note = page.locator(".install-note");
@@ -97,20 +103,19 @@ test.describe("in a browser that offers its own install prompt", () => {
     await expectFits(note, "the install note");
     await shot(page, "zh-install-note.png");
 
-    await createTripZh(page, "Taipei day");
-    await page.evaluate(() => window.offerInstall?.("accepted"));
-    const items = await openTripMenuZh(page);
+    const items = await openFormMenuZh(page);
     await expect(items.getByText(zh.install.install, { exact: true })).toBeVisible();
+    await expect(items.getByText("設定…", { exact: true })).toBeVisible();
     await expectNoEnglish(page, {}, items);
-    await expectFits(items, "the trip menu");
-    await shot(page, "zh-trip-menu-install.png");
+    await expectFits(items, "the form's menu");
+    await shot(page, "zh-form-menu-install.png");
   });
 });
 
 test.describe("in a browser on an iPhone", () => {
   test.use({ userAgent: iPhoneSafari });
 
-  test("shows the home-screen steps above the new-trip form, and in their dialog from the trip menu, in Chinese", async ({ page }) => {
+  test("shows the home-screen steps above the new-trip form, and in their dialog from its ⋯ menu, in Chinese", async ({ page }) => {
     await askForChinese(page);
     const note = page.locator(".install-note");
     await expect(note).toContainText(zh.install.homeScreenSteps);
@@ -118,8 +123,7 @@ test.describe("in a browser on an iPhone", () => {
     await expectFits(note, "the install steps");
     await shot(page, "zh-install-steps-note.png");
 
-    await createTripZh(page, "Taipei day");
-    const items = await openTripMenuZh(page);
+    const items = await openFormMenuZh(page);
     await items.getByText(zh.install.install, { exact: true }).click();
     const dialog = page.getByRole("dialog", { name: zh.install.title, exact: true });
     await expect(dialog).toBeVisible();
@@ -137,7 +141,7 @@ test.describe("in a browser on Android", () => {
   /** Android is a company's product, named the same in Chinese (src/ui/words/index.ts, `brands`). */
   const androidBrand = { allow: ["Android"] };
 
-  test("points to the Android app on the new-trip form and from the trip menu, in Chinese", async ({ page }) => {
+  test("points to the Android app on the new-trip form and from its ⋯ menu, in Chinese", async ({ page }) => {
     await page.goto(inChinese(androidSite));
     const note = page.locator(".install-note");
     await expect(note.getByRole("link", { name: zh.install.getApp("Android"), exact: true })).toBeVisible();
@@ -146,12 +150,11 @@ test.describe("in a browser on Android", () => {
     await expectFits(note, "the Android app's note");
     await shot(page, "zh-get-app-note.png");
 
-    await createTripZh(page, "Kyoto weekend");
-    const items = await openTripMenuZh(page);
+    const items = await openFormMenuZh(page);
     const item = items.getByText(zh.install.getApp("Android"), { exact: true });
     await expect(item).toBeVisible();
     await expectNoEnglish(page, androidBrand, items);
-    await shot(page, "zh-trip-menu-get-app.png");
+    await shot(page, "zh-form-menu-get-app.png");
     await item.click();
     const dialog = page.getByRole("dialog", { name: zh.install.title, exact: true });
     await expect(dialog).toBeVisible();
@@ -266,8 +269,10 @@ test("names the kept location history in the trip menu in Chinese, with its days
   const kept = items.getByRole("button", { name: /^位置歷程：/ });
   await expect(kept).toBeVisible();
   await expect(kept).toContainText("10月20日");
-  // A stored trip's menu also has the name lookup row, its choices in Chinese.
-  await expect(items.getByText(zh.nameLookup.label, { exact: true })).toBeVisible();
+  // The kept line is among the trip's actions, before Rename; the settings left the menu for 設定…
+  // (trips.md, "What the ⋯ menus hold").
+  expect(await menuContents(page)).toEqual(["選取紀錄…", "相機時間…", "匯入位置歷程…", await kept.innerText(), "重新命名行程", "匯出行程", "刪除行程", "—", "設定…"]);
+  await expect(items.getByText(zh.nameLookup.label, { exact: true })).toHaveCount(0);
   await expectNoEnglish(page, {}, items);
   await expectFits(items, "the trip menu");
   await shot(page, "zh-trip-menu-kept-history.png");

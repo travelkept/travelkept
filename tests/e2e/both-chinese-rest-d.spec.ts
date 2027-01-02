@@ -4,6 +4,7 @@ import { strToU8, zipSync } from "fflate";
 import { expectFits, expectNoEnglish, inChinese, pageLanguage } from "./language-helpers";
 import { importFromMenu } from "./location-history-shared";
 import { shot } from "./pick-helpers";
+import { closeSettings, languageGroup, openSettings } from "./settings-helpers";
 import { openChina, settledModel, shareModel, textsOfRole } from "./share-helpers";
 import { four, rows, seed, writeZip } from "./trip-list-shared";
 
@@ -117,14 +118,14 @@ test("a trip saved by a newer version says so in Chinese", async ({ page }) => {
 
 test("a file that is not a location history is refused in Chinese", async ({ page }) => {
   await seed(page, four);
-  // The trip menu is worked in English, by the helper the location history tests share.
+  // Settings is opened in English, then the trip menu is worked in Chinese.
   await page.goto("/");
   await rows(page).filter({ hasText: "Kyoto weekend" }).getByText("Kyoto weekend", { exact: true }).click();
   await expect(page.getByRole("heading", { name: "Kyoto weekend", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Trip menu" }).click();
-  await page.getByRole("button", { name: "Language", exact: true }).or(page.getByRole("menuitem", { name: "Language", exact: true })).click();
-  await page.getByRole("radio", { name: "繁體中文", exact: true }).click();
+  await openSettings(page, "trip");
+  await languageGroup(page).getByRole("radio", { name: "繁體中文", exact: true }).click();
   await expect(page.locator("html")).toHaveAttribute("lang", "zh-Hant-TW");
+  await closeSettings(page);
 
   const chooser = page.waitForEvent("filechooser");
   await page.getByRole("button", { name: "行程選單" }).click();

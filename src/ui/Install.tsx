@@ -1,6 +1,7 @@
 import { useEffect, useId, useSyncExternalStore } from "react";
 import { currentApkAddress, currentInstallHint, onInstallChange, promptInstall, type InstallHint } from "../platform";
 import { useWords } from "./language-context";
+import { useMenuDialog, type MenuItem } from "./Menu";
 import { brands } from "./words";
 
 /** How to install the app here, kept current as the browser offers or the user answers. */
@@ -43,8 +44,22 @@ export function InstallNote({ hint }: { hint: InstallHint }) {
   );
 }
 
-/** The steps opened from the trip menu, for a user who already has a trip. */
-export function InstallDialog({ hint, onClose }: { hint: Exclude<InstallHint, "prompt">; onClose: () => void }) {
+/**
+ * The menu's install item, if there is one, and the steps it opens, for a user who already has a
+ * trip (spec/platform.md, "Saying how to install"): `dialog` is drawn beside the menu.
+ */
+export function useInstallItem() {
+  const hint = useInstallHint();
+  const words = useWords();
+  const { open, show, close } = useMenuDialog();
+  const items: MenuItem[] = hint
+    ? [{ label: hint === "get-android-app" ? words.install.getApp(brands.android) : words.install.install, onChoose: () => { if (hint === "prompt") void promptInstall(); else show(); } }]
+    : [];
+  const dialog = open && hint && hint !== "prompt" && <InstallDialog hint={hint} onClose={close} />;
+  return { items, dialog };
+}
+
+function InstallDialog({ hint, onClose }: { hint: Exclude<InstallHint, "prompt">; onClose: () => void }) {
   const words = useWords();
   const titleId = useId();
 
