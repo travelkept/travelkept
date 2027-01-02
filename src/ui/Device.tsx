@@ -221,9 +221,9 @@ export function Device({ services, initialTrips, initialDeleted, checkForUpdate,
       const named = tripInAddress(location.search);
       const now = shown.current;
       if (named !== undefined && ((now.kind === "trip" && now.trip.file.contents.trip.id === named) || (now.kind === "opening" && now.id === named))) return;
-      // The same for Settings over the list or the new-trip form, whose address names no trip: a
-      // form keeps what was typed (spec/features/trips.md, "Settings").
-      if (named === undefined && (now.kind === "home" || now.kind === "new") && isLayerPop(event)) return;
+      // The same for Settings over the list or the new-trip form of a device with no trip (both the
+      // home screen), whose address names no trip: a form keeps what was typed (spec/features/trips.md, "Settings").
+      if (named === undefined && now.kind === "home" && isLayerPop(event)) return;
       if (named === undefined && onDeletedEntry()) {
         if (deletedRef.current.length > 0) {
           setUnopened(undefined);

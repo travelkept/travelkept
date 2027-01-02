@@ -1184,7 +1184,7 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
   if (lasso.drawing) layers.push("draw");
   // A point picked for a form is the form's to stop, as Escape does.
   if (prompt && !editing) layers.push("pick");
-  // A pin's card is the top layer while it is open, and closes as anything else opens over the trip
+  // A pin's card is the top layer while it is open, but for Settings above it, and closes as anything else opens over the trip
   // (spec/features/map.md, "Map and timeline together"): once a layer is open that was not when the
   // card opened. The layers are compared, never counted: one closing as another opens leaves the
   // count as it was. A phone's sheet is the exception: the card stays above its marker in the strip

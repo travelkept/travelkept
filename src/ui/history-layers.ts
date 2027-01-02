@@ -7,9 +7,9 @@ import { useEffect, useLayoutEffect, useRef } from "react";
  * sheet, sharing as an image and then its second step, drawing around places, a point being picked, a pin's card on the map (spec/features/map.md, "Map and timeline
  * together"), Settings, over all of them. The list of trips and the new-trip form have Settings alone.
  */
-export type Layer = PageLayer | "sheet" | "merge" | "form" | "confirm" | "cover" | "viewer" | "draw" | "pick" | "card" | "settings";
+export type Layer = PageLayer | "sheet" | "merge" | "form" | "confirm" | "cover" | "viewer" | "draw" | "pick" | "card";
 
-/** The layers the trip page holds rather than its screen: the to-do list, a camera clock's dialog, "Same place?", an assistant's sheet, sharing. */
+/** The layers the trip page holds rather than its screen: the to-do list, a camera clock's dialog, "Same place?", an assistant's sheet, sharing, Settings. */
 export type PageLayer = "todo" | "clock" | "same-place" | "assistant" | "share" | "share-layout" | "settings";
 
 /** How many layer entries sit above the trip's own entry in the history, as the current entry says. */

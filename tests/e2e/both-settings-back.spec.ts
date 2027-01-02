@@ -8,6 +8,7 @@ import { form, setZone } from "./new-trip-shared";
 import { openCard, openFromList as openStoredFromList } from "./pin-card-shared";
 import { closeSettings, listMenuButton, openSettings, settingsSheet, tripMenuButton } from "./settings-helpers";
 import { kyoto, kyotoJson, listHeading as tripsHeading, seed } from "./trip-list-shared";
+import { placeRows } from "./poi-helpers";
 import { expectShown, expectList as expectTodoList, laneName, laneRow, openFromList as openShowFromList, wordsOf, escapeRe } from "./todo-show-log-shared";
 
 // The Settings sheet and the back button (spec/features/trips.md, "Settings": "Wherever it opens (a
@@ -20,6 +21,13 @@ import { expectShown, expectList as expectTodoList, laneName, laneRow, openFromL
 // spec/platform.md, "The Android app": "an open Settings sheet closes first, on the list and the
 // new-trip form too". The phone's log sheet is in phone-settings-back.spec.ts.
 test.use({ timezoneId: "Asia/Taipei" });
+
+/** The three other ways the sheet closes: "Close", Escape and a tap outside it (a corner of the page, outside a phone's sheet and a desktop's dialog). */
+const otherWays: readonly [string, (page: Page) => Promise<void>][] = [
+  ["Close", closeSettings],
+  ["Escape", async (page) => { await page.keyboard.press("Escape"); await expect(settingsSheet(page)).toHaveCount(0); }],
+  ["a tap outside", async (page) => { await page.mouse.click(4, 4); await expect(settingsSheet(page)).toHaveCount(0); }],
+];
 
 // ---- On a trip
 
@@ -44,15 +52,17 @@ test("back with Settings over a trip closes only the sheet, focus on the trip me
 });
 
 // timeline.md, "Layout": a layer's step goes when it closes some other way, "so back never lands on a step where nothing closes".
-test("Settings closed with Close leaves no step: one back then leaves the trip", async ({ page }) => {
-  await openTripFromList(page);
-  await openSettings(page, "trip");
-  await closeSettings(page);
+for (const [way, close] of otherWays) {
+  test(`Settings closed with ${way} leaves no step: one back then leaves the trip`, async ({ page }) => {
+    await openTripFromList(page);
+    await openSettings(page, "trip");
+    await close(page);
 
-  await page.goBack();
-  await expect(tripList(page)).toBeVisible();
-  await expect(tripHeading(page)).toHaveCount(0);
-});
+    await page.goBack();
+    await expect(tripList(page)).toBeVisible();
+    await expect(tripHeading(page)).toHaveCount(0);
+  });
+}
 
 // trips.md, "Settings": "a reload opens the trip ... with nothing open".
 test("reloading with Settings open opens the trip with nothing open, and one back then leaves it", async ({ page }) => {
@@ -187,6 +197,25 @@ test("in the demo, back with Settings open closes only the sheet and stays in th
   await expect(tripMenuButton(page)).toBeFocused();
 });
 
+// timeline.md, "Layout": "The demo's list has the same step"; trips.md, "Settings": it "keeps the to-do list's step".
+test("in the demo, the to-do list's kept step lies under Settings: back closes Settings, the next back returns to the list", async ({ page }) => {
+  await page.goto("/");
+  await page.goto("/?demo");
+  await expect(page.locator("[data-log-id]").first()).toBeVisible();
+  await openTodo(page);
+  const row = placeRows(page).filter({ hasText: "15:50" });
+  await (await wordsOf(row)).click();
+  await expectShown(page, "back-street", /^\d+\.\d{3}, \d+\.\d{3}/);
+  await openSettings(page, "trip");
+
+  await page.goBack();
+  await expect(settingsSheet(page)).toHaveCount(0);
+  await expect(todoHeading(page)).toHaveCount(0);
+
+  await page.goBack();
+  await expectTodoList(page);
+});
+
 // ---- On the list and the new-trip form
 
 /** The list, reached after the demo, so back from the list itself opens the demo. */
@@ -217,15 +246,17 @@ test("back with Settings over the list closes only the sheet; the list stays, at
   await expect(tripMenuButton(page)).toBeVisible();
 });
 
-test("Settings closed with Close on the list leaves no step: one back does what it did before", async ({ page }) => {
-  await listAfterDemo(page);
-  await openSettings(page, "list");
-  await closeSettings(page);
+for (const [way, close] of otherWays) {
+  test(`Settings closed with ${way} on the list leaves no step: one back does what it did before`, async ({ page }) => {
+    await listAfterDemo(page);
+    await openSettings(page, "list");
+    await close(page);
 
-  await page.goBack();
-  await expect(page).toHaveURL(/[?&]demo\b/);
-  await expect(tripMenuButton(page)).toBeVisible();
-});
+    await page.goBack();
+    await expect(page).toHaveURL(/[?&]demo\b/);
+    await expect(tripMenuButton(page)).toBeVisible();
+  });
+}
 
 // trips.md, "Settings": "a reload opens ... the list ... with nothing open".
 test("reloading the list with Settings open opens the list with nothing open", async ({ page }) => {
@@ -275,5 +306,15 @@ test.describe("the new-trip form of a device with no trip", () => {
 
     await page.goBack();
     await expect(page).toHaveURL(/[?&]demo\b/);
+  });
+
+  // trips.md, "Settings": "a reload opens ... the form with nothing open".
+  test("reloading with Settings open opens the form with nothing open", async ({ page }) => {
+    await filledForm(page);
+    await openSettings(page, "list");
+
+    await page.reload();
+    await expect(form(page).name).toBeVisible();
+    await expect(settingsSheet(page)).toHaveCount(0);
   });
 });
