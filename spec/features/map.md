@@ -545,7 +545,8 @@ The map and the timeline are two views of the same ordered logs:
   current whose place is already at the centre moves nothing. When its place has no marker any
   more (it was removed, or its last log moved away), the card goes with it.
 - The card is a layer for the back button ([timeline.md](timeline.md), "Layout"): back closes it
-  and the trip stays. It is the top layer while it is open: anything else that opens over the
+  and the trip stays. It is the top layer while it is open, but for Settings, which opens over it
+  without closing it and closes first on back ([trips.md](trips.md), "Settings"): anything else that opens over the
   trip (choosing logs, drawing around places, a form, the photo viewer, the to-do list, a camera clock's
   dialog, an assistant's sheet, a point being picked) closes it as it opens, and so does opening
   "Add a place", which takes the map over. A log's sheet on a phone is the exception: it only

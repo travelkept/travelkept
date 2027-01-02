@@ -223,8 +223,8 @@ Photos at both sizes:
   with its details, and the trip's other photos still load.
 
 What is open over the trip page closes one layer at a time with the back button, the phone's and
-the browser's alike ([platform.md](../platform.md), "The Android app"): a pin's card on the map
-first ([map.md](map.md), "Map and timeline together"), then a point being picked (as Escape stops it), then drawing around places ("Drawing around places"), then an assistant's sheet ([map.md](map.md), "Finding points with an
+the browser's alike ([platform.md](../platform.md), "The Android app"): Settings first, whatever
+is under it ([trips.md](trips.md), "Settings"), then a pin's card on the map ([map.md](map.md), "Map and timeline together"), then a point being picked (as Escape stops it), then drawing around places ("Drawing around places"), then an assistant's sheet ([map.md](map.md), "Finding points with an
 assistant"; [photo-import.md](photo-import.md), "Naming places with an assistant") or a camera
 clock's dialog ([photo-import.md](photo-import.md), "Correcting a camera's clock") or sharing as
 an image ([sharing.md](sharing.md), where step 2 goes back to step 1 before the dialog closes),
@@ -236,9 +236,9 @@ kept while it shows a log, below), and only then does back leave the trip as bef
 do, whatever its step: it closes the sheet (not stepping back within it as its own Back button
 does), applying nothing during the check, and does nothing while what was accepted is saved. Back
 on a camera clock's dialog cancels it. "Add a place" and the trip's other dialogs (renaming a
-place, renaming or deleting the trip, an import's summary, Settings) are not layers yet. Each layer adds a step to the browser's history when it
+place, renaming or deleting the trip, an import's summary) are not layers yet. Each layer adds a step to the browser's history when it
 opens and takes it away when it closes some other way (Close, Escape, a swipe, Save, a cover's
-tile chosen, the width crossing; for a pin's card, a tap outside it, its marker selected again or the map moving), so back never lands on a step where nothing closes. The address does not change, so a
+tile chosen, the width crossing; for Settings, a tap outside it; for a pin's card, a tap outside it, its marker selected again or the map moving), so back never lands on a step where nothing closes. The address does not change, so a
 link to the trip still opens it with nothing open, and so does reloading. The trip page's own
 round back button leaves the trip in one press, whatever is open.
 
@@ -249,12 +249,12 @@ started from that form. Back from it, or Discard after back asked about changes,
 to the list in one press. Closed any other way (Save, Cancel, Close, Escape, a merge or a delete confirmed) it shows
 the trip as before, and the list's step goes with it. What opens over the list without taking its
 place, a point picked for a row, the list's "Choose a place", a camera clock's dialog or the photo
-viewer opened from a row's photos ([photo-import.md](photo-import.md), "After import"), closes
-back to the list.
+viewer opened from a row's photos ([photo-import.md](photo-import.md), "After import"), or
+Settings, closes back to the list.
 
 A row's words show its log in the trip ([photo-import.md](photo-import.md), "After import"). The
 list closes but keeps its step, under everything opened from there: a phone's sheet, the photo
-viewer, an edit form, choosing logs, a pin's card, each closing first on back as usual. Back on
+viewer, an edit form, choosing logs, a pin's card, Settings, each closing first on back as usual. Back on
 that step returns to the list as it was: the same scroll position, as near as rows that left
 allow, with focus on the row's words, or on the list's heading when the row has left. The step
 lasts however far the user goes in the trip meanwhile, scrolling, choosing or editing other logs,
@@ -262,7 +262,7 @@ so back from anywhere still returns to the list, where the user came from. The "
 position, as back would, and closes a pin's card as any opening of the list does. The step goes,
 so back never lands where nothing closes, when nothing is left on the list, when an import or a
 location history import starts, and when something that is not a layer opens ("Add a place", the
-trip's and a place's dialogs, an import's summary); the trip page's own back leaves the trip as
+trip's and a place's dialogs other than Settings, an import's summary); the trip page's own back leaves the trip as
 always. Only then, or when the list is closed with its back arrow or back on the list itself, is
 the scroll position forgotten, so the list opens next at the top. The list keeps its scroll the
 same way when back returns to it from what it opened in its place, such as an edit form. Nothing the trip offers waits
@@ -662,7 +662,8 @@ decision, December 2026, from a prototype), with choosing started from the logs 
   "Camera clocks…", "Rename trip", "Delete trip") wait; and the to-do list and the pin card's
   Rename are not offered. When the window's width crosses between the arrangements, the choice is
   kept and the bar moves with the timeline. Cancel, Escape and back end choosing with nothing
-  changed.
+  changed. Escape on a dialog open over the choosing (Settings, the kept location history)
+  closes only that dialog, and the logs stay chosen.
 
 ### Drawing around places
 
