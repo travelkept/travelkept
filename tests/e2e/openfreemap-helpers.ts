@@ -33,7 +33,7 @@ export const serverError = (route: Route) => route.fulfill({ status: 500, header
  * Answers OpenFreeMap's addresses from the fixtures; `style` may answer the style differently, and
  * paths matching `failing` get a server error.
  */
-function answerOpenFreeMap(seen: Seen, style?: (route: Route) => Promise<void>, failing?: RegExp) {
+export function answerOpenFreeMap(seen: Seen, style?: (route: Route) => Promise<void>, failing?: RegExp) {
   return async (route: Route) => {
     seen.openFreeMap.push(route.request().url());
     const { pathname } = new URL(route.request().url());
