@@ -246,6 +246,18 @@ test("Close, Escape and a tap outside close the picker without a change", async 
   await expectScene(hallPin(page), "sea");
 });
 
+// The same return of focus on a busy device, the processor slowed as a loaded machine's is: the
+// tap on "Change cover" can come while the page still owes an earlier render's effects.
+test("Close gives focus back to Change cover on a busy device too", async ({ page }) => {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 6 });
+  await openCoverTrip(page, coverTrip());
+  const where = await openLogPicker(page, "hall", hall);
+  await closePicker(page).click();
+  await expect(picker(page)).toHaveCount(0);
+  await expect(changeCover(where)).toBeFocused();
+});
+
 // "It closes, changing nothing, when the width crosses between the arrangements."
 test("the picker closes, changing nothing, when the width crosses", async ({ page }) => {
   await openCoverTrip(page, coverTrip());
