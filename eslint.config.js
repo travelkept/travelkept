@@ -70,10 +70,7 @@ const clientIdSyntax = {
   message: "Only src/main.tsx reads the sign-in client ID. Take the SignIn it builds, or pass the value in as an argument.",
 };
 
-// One line is excepted: the explanation under "Look up names automatically", whose words the user
-// chose as one sentence in two halves (spec/features/timeline.md, "Looking up names automatically").
-const chosenWording = "Property[key.name='explanation'] > Literal";
-const uiTextSyntax = ["JSXText[value=/[;；]/]", `Literal[value=/; |；/]:not(${chosenWording})`, "TemplateElement[value.raw=/; |；/]"].map((selector) => ({
+const uiTextSyntax = ["JSXText[value=/[;；]/]", "Literal[value=/; |；/]", "TemplateElement[value.raw=/; |；/]"].map((selector) => ({
   selector,
   message: "Text shown to people does not use semicolons. Split it into two sentences, or join with a comma or \"so\".",
 }));

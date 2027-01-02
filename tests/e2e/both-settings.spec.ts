@@ -33,10 +33,11 @@ async function comesBefore(a: Locator, b: Locator): Promise<boolean> {
   return a.evaluate((x, y) => (x.compareDocumentPosition(y) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0, other);
 }
 
-async function openList(page: Page): Promise<void> {
+/** The list, with the four trips seeded beside the `others` trips the device already holds. */
+async function openList(page: Page, others = 0): Promise<void> {
   await seed(page, four);
   await page.goto("/");
-  await expect(rows(page)).toHaveCount(4);
+  await expect(rows(page)).toHaveCount(4 + others);
 }
 
 const inside = (p: { x: number; y: number }, b: { x: number; y: number; width: number; height: number }) =>
@@ -198,7 +199,7 @@ test("Settings… opens the same sheet from a trip and from the list: Language, 
   await shot(page, "settings-from-trip-en.png");
   await closeSettings(page);
 
-  await openList(page);
+  await openList(page, 1);
   await openSettings(page, "list");
   await expectSheetParts(page, { lookup: true });
   await expectSheetShape(page);
@@ -225,7 +226,7 @@ test("the sheet in Chinese, from a trip and from the list, holds no English but 
 
   await seed(page, four);
   await page.goto(inChinese("/"));
-  await expect(rows(page)).toHaveCount(4);
+  await expect(rows(page)).toHaveCount(5);
   sheet = await openSettings(page, "list", zh);
   await expectNoEnglish(page, { allow: ["English"] }, sheet);
   await expectFits(sheet, "the sheet");
@@ -279,7 +280,7 @@ test("Close and Escape close the sheet, with focus back on the ⋯ button it cam
   await expect(settingsSheet(page)).toHaveCount(0);
   await expect(tripMenuButton(page)).toBeFocused();
 
-  await openList(page);
+  await openList(page, 1);
   await openSettings(page, "list");
   await page.keyboard.press("Escape");
   await expect(settingsSheet(page)).toHaveCount(0);

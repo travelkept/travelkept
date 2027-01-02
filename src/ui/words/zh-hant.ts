@@ -144,7 +144,7 @@ export const zhHant: Words = {
     // Fuller than the buttons show, so that Off is not a second button named "關閉" beside the sheet's.
     onName: "開啟自動查詢",
     offName: "關閉自動查詢",
-    explanation: "關閉後，應用程式不再自行查詢地名；你要求查詢時仍會查。",
+    explanation: "關閉後，應用程式不再自行查詢地名，但你要求查詢時仍會查。",
     keepFailed: "無法在這台裝置上保留這項設定",
     keepFailedOff: "無法在這台裝置上保留這項設定：下次開啟應用程式時，會再自動查詢地名。",
   },

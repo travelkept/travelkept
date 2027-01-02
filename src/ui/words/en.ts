@@ -134,7 +134,7 @@ export const en = {
     off: "Off",
     onName: "On",
     offName: "Off",
-    explanation: "When off, the app doesn't look up place names by itself; it still does when you ask.",
+    explanation: "When off, the app doesn't look up place names by itself, but it still does when you ask.",
     keepFailed: "Couldn't keep this setting on this device",
     keepFailedOff: "Couldn't keep this setting on this device: names will be looked up automatically again next time the app opens.",
   },

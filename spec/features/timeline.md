@@ -69,8 +69,8 @@ On a phone:
 - **Looking up names automatically** (the user's decision, January 2027). It is chosen in
   Settings ([trips.md](trips.md), "Several trips", "Settings"), in the row "Look up names
   automatically  On · Off", a segmented control like "Card size", with one line that also
-  describes it to assistive technology: "When off, the app doesn't look up place names by itself;
-  it still does when you ask." ("關閉後，應用程式不再自行查詢地名；你要求查詢時仍會查。"). It is On until the user turns
+  describes it to assistive technology: "When off, the app doesn't look up place names by itself,
+  but it still does when you ask." ("關閉後，應用程式不再自行查詢地名，但你要求查詢時仍會查。"). It is On until the user turns
   it Off. Off stops every lookup of place names the app makes on its own, after an import and for
   the to-do list; what the user asks for still looks up ([photo-import.md](photo-import.md), "Name
   places", "When it looks"). It takes effect at once, before the next ask. It is kept on this

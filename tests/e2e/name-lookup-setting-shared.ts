@@ -14,7 +14,7 @@ import { closeSettings, expectLookupIn, lookupChoice, lookupRow, setLookupIn, ty
 //   settings-helpers.ts) holds one row, a group named "Look up names automatically" with a visible
 //   label of the same words and two buttons "On" and "Off"; the one in use has aria-pressed="true",
 //   the other "false"; the group is described by "When off, the app doesn't look up place names by
-//   itself; it still does when you ask.". It comes after "Language" and, at phone size, "Card size".
+//   itself, but it still does when you ask.". It comes after "Language" and, at phone size, "Card size".
 //   A tap leaves the sheet open and never waits for work running. The demo's sheet has no such row;
 // - a choice that could not be kept shows an alert "Couldn't keep this setting on this device:
 //   names will be looked up automatically again next time the app opens." with "View details"
