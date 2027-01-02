@@ -25,6 +25,5 @@ it("keeps each picture at most 200 KB", () => {
 
 it("makes every picture the README shows with the spec that writes them", () => {
   const spec = readFileSync("tests/e2e/both-readme-shots.spec.ts", "utf8");
-  const made = (name: string) => spec.includes(`"${name}"`) || (/^trip-(phone|desktop)\.png$/.test(name) && spec.includes("`trip-${"));
-  expect(shown.filter((name) => !made(name))).toEqual([]);
+  expect(shown.filter((name) => !spec.includes(`"${name}"`))).toEqual([]);
 });

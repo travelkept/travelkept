@@ -47,17 +47,19 @@ the map draws the route from place to place.
   </tr>
 </table>
 
-The pictures are of the demo trip, made by `npm run readme-shots`.
+The pictures use made-up trips, made by `npm run readme-shots`.
 
 ## Use it
 
 Open **https://travelkept.github.io/travelkept/**.
 
-- On an iPhone or iPad, install it from Safari: Share, then Add to Home Screen.
-- On Android, get the Android app when the site offers it: photo locations are kept only in the
-  app.
-- On a computer, install it from the browser when it offers to.
-- Your trips and photos stay on your device.
+- On an iPhone or iPad, add it to the home screen (Share, then Add to Home Screen) before your
+  first trip: it keeps its own trips.
+- On Android, get the Android app when the site offers it: only the app can read where your
+  photos were taken.
+- On a computer, install it when Chrome or Edge offers, or in Safari: File, then Add to Dock.
+- Your trips and photos stay on your device unless you sign in and sync them to your own Google
+  Drive.
 - Google Drive sync is in internal testing (invited testers only).
 - Looking up place names sends the coordinates, plus the words you type when you search
   ([where your data goes](#where-your-data-goes)).
@@ -76,12 +78,14 @@ Open **https://travelkept.github.io/travelkept/**.
 | `accounts.google.com` | Google's sign-in window, and your account's email when it renews your sign-in | Only when you tap "Sign in with Google", or renew it |
 | `www.googleapis.com`, `oauth2.googleapis.com` | Your trips, to your own Google Drive | Only if you're an invited tester of Drive sync (internal testing) |
 
-- **Nothing else leaves your device:** not your trip names, notes, photos or location history.
-  The coordinates sent to look up names come from your photos and location history.
+- **Nothing else leaves your device.** Your trip names, notes and photos go only to your own
+  Drive, if you sync; your location history never leaves. The coordinates sent to look up names
+  come from your photos and location history.
 - **How it's checked:** the page is held to the table above by a
   [content security policy](scripts/allowed-hosts.ts), and the
-  [privacy check](tests/e2e/built-privacy.spec.ts) on every change records everything the app
-  tries to send, with the services faked ([spec](spec/platform.md#where-data-goes)).
+  [privacy check](tests/e2e/built-privacy.spec.ts) walks the app through a trip on every change,
+  with the services faked, and fails if anything goes elsewhere
+  ([spec](spec/platform.md#where-data-goes)).
 - **This proves the code in this repository.** The app shows the commit it runs at the foot of
   Settings, and each deploy's commit is on the
   [Deployments](https://github.com/travelkept/travelkept/deployments/github-pages) page.

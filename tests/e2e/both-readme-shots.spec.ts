@@ -7,7 +7,7 @@ import { apart, openStoredTrip, pin, untilStill, zoomInAt, type StoredTrip } fro
 import { stubNetwork } from "./openfreemap-helpers";
 import { openSettings } from "./settings-helpers";
 
-// The README's pictures (README.md, "Features"), from the demo trip on the map's fixture tiles, so
+// The README's pictures (README.md, "Features"), from made-up trips on the map's fixture tiles, so
 // anyone can make them again after the screens change: `npm run readme-shots` writes them to
 // docs/images, where the README finds them. Run as part of the suite, they go to test-results
 // instead, so a screen the README shows that can no longer be reached fails here. One picture per
