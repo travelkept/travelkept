@@ -980,23 +980,15 @@ function PinCard({ pin, lean, space, current, onChoose, rename }: {
     ul.style.maxHeight = had;
     setLaid((was) => (was && was.below === next.below && was.list === next.list && was.shift === next.shift ? was : next));
   }, [space, count, pin.name, resized]);
-  // The text can grow after the card is laid out, as on a phone: a font that arrives late, the
-  // text autosizing Android applies, the system's font size. A list kept as tall as the rows first
-  // measured then cuts the later rows whatever the room (the user's phone, January 2027), so a row
-  // or the name changing size lays the card out again.
+  // The text can grow after the card is laid out (a text size the system or the WebView changes).
+  // A list kept as tall as the rows first measured then cuts the later rows whatever the room, so
+  // every size a row or the name reports lays the card out again, the first one included: text
+  // grown between the layout and that first report would otherwise be missed. A pass that comes
+  // out the same changes nothing.
   useEffect(() => {
     const first = list.current?.firstElementChild, name = el.current?.querySelector("strong");
     if (!first || !name || typeof ResizeObserver === "undefined") return;
-    const sizes = new Map<Element, string>();
-    const observer = new ResizeObserver((entries) => {
-      let changed = false;
-      for (const entry of entries) {
-        const size = `${String(Math.round(entry.contentRect.width))}x${String(Math.round(entry.contentRect.height))}`;
-        if (sizes.has(entry.target) && sizes.get(entry.target) !== size) changed = true;
-        sizes.set(entry.target, size);
-      }
-      if (changed) setResized((n) => n + 1);
-    });
+    const observer = new ResizeObserver(() => { setResized((n) => n + 1); });
     observer.observe(first);
     observer.observe(name);
     return () => { observer.disconnect(); };
