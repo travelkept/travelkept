@@ -1,5 +1,9 @@
 # TravelKept
 
+[![privacy check](https://github.com/travelkept/travelkept/actions/workflows/privacy-check.yml/badge.svg)](https://github.com/travelkept/travelkept/actions/workflows/privacy-check.yml)
+[![release](https://img.shields.io/github/v/release/travelkept/travelkept?include_prereleases)](https://github.com/travelkept/travelkept/releases)
+[![license: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
 Your trip, built from your photos and kept on your own device.
 
 TravelKept turns the photos you took on a trip into a timeline and a map: each place you visited,
@@ -15,10 +19,30 @@ Open **https://travelkept.github.io/travelkept/** and install it when the app of
 iPhone: Share, then Add to Home Screen).
 
 - Your trips and photos stay on your device unless you sign in, and then they go to your own
-  Google Drive. Keys for maps, when those come, are your own, entered in the app and kept on your
-  device.
+  Google Drive. Looking up place names sends only the coordinates, plus the words you type when
+  you search ([where your data goes](#where-your-data-goes)). Keys for maps, when those come, are
+  your own, entered in the app and kept on your device.
 - Trips belong to the address you used. If the address changes, export your trips and import them
   at the new one.
+
+## Where your data goes
+
+| Host | What is sent | When |
+|---|---|---|
+| This site (GitHub Pages) | Nothing of yours: the app's own files are downloaded | Opening the app |
+| `tiles.openfreemap.org` | The map area in view | Viewing the map, or sharing a route as an image |
+| `photon.komoot.io` | Coordinates, plus the words you type when you search | Searching, picking a point, looking up names |
+| `overpass-api.de` | The coordinates of places to name | Looking up names when Photon is busy |
+| `accounts.google.com`, `www.googleapis.com`, `oauth2.googleapis.com` | Sign-in, and your trips to your own Google Drive | Only if you sign in to sync |
+
+Nothing else receives your trip names, notes, photos or their metadata, or your location history.
+"Open in maps" and the Android download are links you choose to open. The browser is held to this
+list by a [content security policy](scripts/allowed-hosts.ts), and the
+[privacy check](tests/e2e/built-privacy.spec.ts) runs on every change: it walks the app through a
+trip and records everything the app tries to send, with the services faked, and fails on anything
+else ([spec](spec/platform.md#where-data-goes)). This proves the code in this repository. Every
+deploy shows its commit on the [Deployments](https://github.com/travelkept/travelkept/deployments/github-pages)
+page, and the app shows the commit it runs at the foot of Settings.
 
 ## Host your own copy
 
