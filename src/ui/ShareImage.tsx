@@ -241,7 +241,8 @@ function PickLog({ log, trip, urls, selection, onSelect }: PickProps & { log: Lo
                 <input
                   type="checkbox"
                   aria-label={words.share.photoOf(i + 1, title)}
-                  checked={selection.photos.has(photo.id)}
+                  // One ticked while still being read, that turned out not to be here, shows unticked, as it is not counted.
+                  checked={selection.photos.has(photo.id) && canTickPhoto(trip, photo.id)}
                   disabled={!canTickPhoto(trip, photo.id)}
                   onChange={() => { onSelect(toggleSharePhoto(trip, selection, photo.id)); }}
                 />
