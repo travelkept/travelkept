@@ -171,6 +171,11 @@ describe("the comparable hash of a build", () => {
     expect(sameButForNames("let a=1;", "let a=2;")).toBe(false);
     expect(sameButForNames('f("a")', 'f("b")')).toBe(false);
     expect(sameButForNames("let a;", "var a;")).toBe(false);
+    // Longer words are what the program says, not names the minifier chose.
+    expect(sameButForNames("let a=/tiles\\.openfreemap\\.org/;", "let a=/tiles\\.evil\\.org/;")).toBe(false);
+    expect(sameButForNames("self.skipWaiting()", "self.clientsClaim()")).toBe(false);
+    expect(sameButForNames("let a=`map-tiles`;", "let a=`all-stuff`;")).toBe(false);
+    expect(sameButForNames("f({cacheName:a})", "f({other:a})")).toBe(false);
   });
 
   /** A stand-in for the build: writes one file naming the short commit it was given. */

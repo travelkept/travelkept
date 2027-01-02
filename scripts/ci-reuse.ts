@@ -116,9 +116,14 @@ const tokens = (code: string) => code.match(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'
 
 /**
  * Whether two minified scripts are the same program but for the names the minifier chose, which it
- * picks afresh when the list of files in the service worker changes: every token equal, except
- * names, which must map one to one. Keywords, strings and numbers must match exactly.
+ * picks afresh when the list of files in the service worker changes: every token equal, except the
+ * minifier's own names, of one or two characters, which must map one to one. Every longer word,
+ * in code, a regular expression or a template string, as well as every keyword, quoted string and
+ * number, must match exactly.
  */
+/** A name the minifier chose: one or two characters, not a keyword. */
+const minified = (token: string) => /^[A-Za-z_$][\w$]?$/.test(token) && !keywords.has(token);
+
 export function sameButForNames(ours: string, theirs: string): boolean {
   const a = tokens(ours);
   const b = tokens(theirs);
@@ -128,8 +133,8 @@ export function sameButForNames(ours: string, theirs: string): boolean {
   for (let i = 0; i < a.length; i += 1) {
     const x = a[i] ?? "";
     const y = b[i] ?? "";
-    if (x === y && (keywords.has(x) || !/^[A-Za-z_$]/.test(x))) continue;
-    if (!/^[A-Za-z_$]/.test(x) || !/^[A-Za-z_$]/.test(y) || keywords.has(x) || keywords.has(y)) return false;
+    if (x === y && !minified(x)) continue;
+    if (!minified(x) || !minified(y)) return false;
     if ((forth.get(x) ?? y) !== y || (back.get(y) ?? x) !== x) return false;
     forth.set(x, y);
     back.set(y, x);
