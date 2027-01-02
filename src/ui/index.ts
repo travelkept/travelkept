@@ -1,4 +1,5 @@
 export { App, type Start } from "./App";
+export { currentWords, speak } from "./current-words";
 export { errorReport } from "./ErrorNotice";
 export { chosenLanguage, htmlLang, previewFromAddress } from "./language";
 export { LanguageProvider } from "./LanguageProvider";

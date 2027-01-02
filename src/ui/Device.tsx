@@ -14,6 +14,7 @@ import { SameTripChoice } from "./TripDialogs";
 import { TripList } from "./TripList";
 import { TripPage, type TripServices } from "./TripPage";
 import type { Track } from "./UpdateNotice";
+import { currentWords } from "./current-words";
 
 export interface DeviceServices extends TripServices {
   newTripId: () => TripId;
@@ -119,7 +120,7 @@ export function Device({ services, initialTrips, initialDeleted, checkForUpdate,
 
   /** Removes the trips whose 30 days in Recently deleted are over, as work the update notice waits for. */
   const removeExpired = () =>
-    track(store.removeExpired()).catch((e: unknown) => { onError(errorReport("Couldn't remove a trip deleted 30 days ago", e)); });
+    track(store.removeExpired()).catch((e: unknown) => { onError(errorReport(currentWords().errors.removeExpired, e)); });
 
   const refresh = async () => {
     await removeExpired();
@@ -137,7 +138,7 @@ export function Device({ services, initialTrips, initialDeleted, checkForUpdate,
         show(home);
       }
     } catch (e) {
-      onError(errorReport("Couldn't list your trips", e));
+      onError(errorReport(currentWords().errors.listTrips, e));
     }
   };
 
@@ -185,7 +186,7 @@ export function Device({ services, initialTrips, initialDeleted, checkForUpdate,
   // Asked once a trip exists, never before: Firefox prompts for it. The answer is not shown, only a
   // failure to ask, and the trip opens either way.
   const keepData = () => {
-    services.keepData().catch((e: unknown) => { onError(errorReport("Couldn't ask the browser to keep your trips", e)); });
+    services.keepData().catch((e: unknown) => { onError(errorReport(currentWords().errors.keepData, e)); });
   };
 
   // On each start with a trip, while the browser has not agreed yet. The ref keeps it to one ask
@@ -267,14 +268,14 @@ export function Device({ services, initialTrips, initialDeleted, checkForUpdate,
           return;
         }
         urls.revokeAll();
-        if (opened) onError(refusal(`Trip "${id}"`, `Couldn't read trip "${id}"`, opened.refused, checkForUpdate));
+        if (opened) onError(refusal(currentWords().errors.tripSubject(id), currentWords().errors.readTrip(id), opened.refused, checkForUpdate));
         else setUnopened("absent");
         void goHome();
       },
       (e: unknown) => {
         urls.revokeAll();
         if (!live) return;
-        onError(errorReport(`Couldn't open trip "${id}"`, e));
+        onError(errorReport(currentWords().errors.openTrip(id), e));
         void goHome();
       },
     );
@@ -317,7 +318,7 @@ export function Device({ services, initialTrips, initialDeleted, checkForUpdate,
     try {
       await trackTrip(id, store.moveToRecentlyDeleted(id));
     } catch (e) {
-      onError(errorReport("Couldn't delete the trip", e));
+      onError(errorReport(currentWords().errors.deleteTrip, e));
       await refresh();
       return;
     }
@@ -331,7 +332,7 @@ export function Device({ services, initialTrips, initialDeleted, checkForUpdate,
     try {
       await trackTrip(id, store.restore(id));
     } catch (e) {
-      onError(errorReport("Couldn't restore the trip", e));
+      onError(errorReport(currentWords().errors.restoreTrip, e));
     }
     await refresh();
   };
@@ -341,7 +342,7 @@ export function Device({ services, initialTrips, initialDeleted, checkForUpdate,
     try {
       await trackTrip(id, store.removeForGood(id));
     } catch (e) {
-      onError(errorReport("Couldn't delete the trip", e));
+      onError(errorReport(currentWords().errors.deleteTrip, e));
     }
     await refresh();
   };
@@ -359,7 +360,7 @@ export function Device({ services, initialTrips, initialDeleted, checkForUpdate,
     try {
       await trackTrip(id, store.rename(id, name));
     } catch (e) {
-      onError(errorReport("Couldn't rename the trip", e));
+      onError(errorReport(currentWords().errors.renameTrip, e));
       return false;
     }
     await refresh();
@@ -385,7 +386,7 @@ export function Device({ services, initialTrips, initialDeleted, checkForUpdate,
         try {
           await step();
         } catch (e) {
-          setImportError(errorReport("Couldn't import the trip", e));
+          setImportError(errorReport(currentWords().errors.importTrip, e));
           await refresh();
         }
       })(),
@@ -396,14 +397,14 @@ export function Device({ services, initialTrips, initialDeleted, checkForUpdate,
     importStep(async () => {
       const read = await store.readArchive(zip);
       if (!read.ok) {
-        setImportError(refusal("The exported trip", "Couldn't import the trip", read, checkForUpdate));
+        setImportError(refusal(currentWords().errors.exportedTrip, currentWords().errors.importTrip, read, checkForUpdate));
         return;
       }
       // A trip removed for good here, not yet in Drive, comes back as a new one (spec/features/sync.md,
       // "Deleting a trip").
       if (read.existing === "none" && readSyncState().removals.some((r) => r.id === read.contents.trip.id)) {
         const newId = services.newTripId();
-        await opened(newId, () => store.importArchive(read, "copy", newId));
+        await opened(newId, () => store.importArchive(read, "copy", newId, currentWords().tripDialogs.copySuffix));
       }
       // A folder that is not a trip is replaced without asking (spec/trip-format.md).
       else if (read.existing === "none" || read.existing === "leftover") await opened(read.contents.trip.id, () => store.importArchive(read, "new"));
@@ -427,7 +428,7 @@ export function Device({ services, initialTrips, initialDeleted, checkForUpdate,
         try {
           contents = await store.create(created);
         } catch (e) {
-          onError(errorReport("Couldn't create the trip", e));
+          onError(errorReport(currentWords().errors.createTrip, e));
           return;
         }
         enter(created.id, fromList);
@@ -446,7 +447,7 @@ export function Device({ services, initialTrips, initialDeleted, checkForUpdate,
       onKeepBoth={() => {
         setChoice(undefined);
         const newId = services.newTripId();
-        void importStep(() => opened(newId, () => store.importArchive(choice, "copy", newId)));
+        void importStep(() => opened(newId, () => store.importArchive(choice, "copy", newId, currentWords().tripDialogs.copySuffix)));
       }}
       onReplace={() => {
         setChoice(undefined);

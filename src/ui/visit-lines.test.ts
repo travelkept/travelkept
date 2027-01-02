@@ -11,7 +11,7 @@ import { visitLines } from "./visit-lines";
 //
 // Signature, from src/ui/visit-lines.ts:
 //
-//   function visitLines(visits: readonly { time: LocalTime }[], photoCount: number): string[]
+//   function visitLines(language: Language, visits: readonly { time: LocalTime }[], photoCount: number): string[]
 //     // [] for one visit, else [countLine, timesLine]
 //
 // NOTE: the app writes times as "09:40" (src/ui/format.ts) and the spec's example "Mon 9:02" leaves
@@ -25,31 +25,31 @@ const visit = (day: number, hour: number, minute: number): { time: LocalTime } =
 
 describe("visitLines", () => {
   it("says nothing for a place with one visit", () => {
-    expect(visitLines([visit(3, 14, 20)], 4)).toEqual([]);
+    expect(visitLines("en", [visit(3, 14, 20)], 4)).toEqual([]);
   });
 
   it("says two visits on one day by their times alone", () => {
-    expect(visitLines([visit(3, 16, 43), visit(3, 18, 10)], 5)).toEqual(["2 visits · 5 photos", "16:43, 18:10"]);
+    expect(visitLines("en", [visit(3, 16, 43), visit(3, 18, 10)], 5)).toEqual(["2 visits · 5 photos", "16:43, 18:10"]);
   });
 
   // "each later day's led by its short weekday": Friday 4 December.
   it("leads a later day's times with its short weekday", () => {
-    expect(visitLines([visit(3, 16, 43), visit(3, 18, 10), visit(4, 10, 2)], 13)).toEqual(["3 visits · 13 photos", "16:43, 18:10 · Fri 10:02"]);
+    expect(visitLines("en", [visit(3, 16, 43), visit(3, 18, 10), visit(4, 10, 2)], 13)).toEqual(["3 visits · 13 photos", "16:43, 18:10 · Fri 10:02"]);
   });
 
   it("puts the visits in time order, whatever order they are given in", () => {
-    expect(visitLines([visit(4, 10, 2), visit(3, 18, 10), visit(3, 16, 43)], 13)).toEqual(["3 visits · 13 photos", "16:43, 18:10 · Fri 10:02"]);
+    expect(visitLines("en", [visit(4, 10, 2), visit(3, 18, 10), visit(3, 16, 43)], 13)).toEqual(["3 visits · 13 photos", "16:43, 18:10 · Fri 10:02"]);
   });
 
   it("names each later day once, before its first time", () => {
-    const [, times] = visitLines([visit(3, 10, 0), visit(4, 11, 0), visit(4, 12, 30), visit(5, 13, 15)], 4);
+    const [, times] = visitLines("en", [visit(3, 10, 0), visit(4, 11, 0), visit(4, 12, 30), visit(5, 13, 15)], 4);
     expect(times).toBe("10:00 · Fri 11:00, 12:30 · Sat 13:15");
   });
 
   // "past five times the rest are "and 2 more"".
   it("shows five times and says how many more past five", () => {
     const seven = [visit(3, 10, 0), visit(3, 11, 0), visit(3, 12, 0), visit(4, 10, 30), visit(4, 11, 30), visit(5, 10, 15), visit(5, 11, 15)];
-    const lines = visitLines(seven, 9);
+    const lines = visitLines("en", seven, 9);
     expect(lines).toHaveLength(2);
     expect(lines[0]).toBe("7 visits · 9 photos");
     const times = lines[1] ?? "";
@@ -60,11 +60,11 @@ describe("visitLines", () => {
 
   it("shows six visits as five times and one more", () => {
     const six = [10, 11, 12, 13, 14, 15].map((h) => visit(3, h, 0));
-    expect(visitLines(six, 6)[1]).toMatch(/^10:00, 11:00, 12:00, 13:00, 14:00,? and 1 more$/);
+    expect(visitLines("en", six, 6)[1]).toMatch(/^10:00, 11:00, 12:00, 13:00, 14:00,? and 1 more$/);
   });
 
   it("shows exactly five times with nothing more", () => {
     const five = [10, 11, 12, 13, 14].map((h) => visit(3, h, 0));
-    expect(visitLines(five, 5)).toEqual(["5 visits · 5 photos", "10:00, 11:00, 12:00, 13:00, 14:00"]);
+    expect(visitLines("en", five, 5)).toEqual(["5 visits · 5 photos", "10:00, 11:00, 12:00, 13:00, 14:00"]);
   });
 });

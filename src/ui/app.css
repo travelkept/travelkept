@@ -1112,3 +1112,10 @@ button.share-photo[aria-pressed="true"] { border-color: var(--current); }
 /* Chinese has no capitals, and letters spaced apart read as separate words
    (spec/platform.md, "The interface language"). */
 :lang(zh) :is(.todo-group h3, .todo-box-title, .version-label, .field-label) { letter-spacing: normal; }
+
+/* Chinese breaks between any two characters, so a squeezed button would break mid-word rather
+   than take its row. These keep their words whole, and their rows wrap or have the room. */
+:lang(zh) .pick-photo .undo-remove,
+:lang(zh) .add-place .summary-actions button { white-space: nowrap; }
+/* The checkbox takes room a Chinese mark needs, so while choosing it may take two lines. */
+:lang(zh) .card.choosing .mark { white-space: normal; }

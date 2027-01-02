@@ -38,6 +38,11 @@ export function formatDistance(language: Language, meters: number): string {
   return whole < 1000 ? `${String(whole)} ${units.m}` : `${(whole / 1000).toFixed(1)} ${units.km}`;
 }
 
+/** "18 m", always whole metres and never broken from its unit, for what is only ever near. */
+export function formatMetres(language: Language, meters: number): string {
+  return `${String(Math.round(meters))}\u00a0${distanceUnits[language].m}`;
+}
+
 /** "Thu 1 Oct" for a one-day span, "Thu 1 Oct – Sat 3 Oct" otherwise. */
 export function formatSpan(language: Language, first: LocalDate, last: LocalDate): string {
   return first === last ? formatDate(language, first) : `${formatDate(language, first)} – ${formatDate(language, last)}`;
@@ -45,7 +50,7 @@ export function formatSpan(language: Language, first: LocalDate, last: LocalDate
 
 const dayMonth = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 /** "1 Oct" for a calendar date. */
-export function formatDayMonth(date: LocalDate): string {
+function formatDayMonth(date: LocalDate): string {
   return dayMonth.format(Date.parse(date));
 }
 

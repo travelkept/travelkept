@@ -1,5 +1,6 @@
 import type { Map as MapLibre } from "maplibre-gl";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useWords } from "./language-context";
 import { longPress, SLOP_PX } from "./long-press";
 import { readFloatInsets, type LatLng } from "./map-parts";
 import { useMenuSlot } from "./Menu";
@@ -34,6 +35,7 @@ const onMarker = (target: EventTarget | null) => target instanceof Element && ta
  * Without `onAddHere` it is not offered at all.
  */
 export function MapMenu({ map, onAddHere }: { map: MapLibre | undefined; onAddHere: ((at: LatLng) => void) | undefined }) {
+  const words = useWords();
   const { isOpen, open, close } = useMenuSlot(useId());
   const menu = useRef<HTMLDivElement>(null);
   const [spot, setSpot] = useState<Spot>();
@@ -178,7 +180,7 @@ export function MapMenu({ map, onAddHere }: { map: MapLibre | undefined; onAddHe
           latest.current?.(spot.at);
         }}
       >
-        Add a place here
+        {words.pinCard.addHere}
       </button>
     </div>
   );

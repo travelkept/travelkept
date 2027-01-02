@@ -942,6 +942,8 @@ function PinCard({ pin, lean, space, current, onChoose, rename }: {
   onChoose: (id: LogId) => void;
   rename: { onRename: (id: PlaceId) => void; waiting: boolean } | undefined;
 }) {
+  const words = useWords();
+  const language = useLanguage();
   const el = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLUListElement>(null);
   // A card of visits, laid out once it is measured: which side of its pin, its list's height, its shift.
@@ -979,14 +981,14 @@ function PinCard({ pin, lean, space, current, onChoose, rename }: {
   // Beside "Rename" on a place with no name, to read where it is in a map app; a link, so never disabled.
   const renameButton = rename && (
     <span className="pin-actions">
-      <button type="button" className="pin-rename" disabled={rename.waiting} onClick={() => { rename.onRename(pin.place.id); }}>Rename</button>
+      <button type="button" className="pin-rename" disabled={rename.waiting} onClick={() => { rename.onRename(pin.place.id); }}>{words.form.rename}</button>
       {awaitsName(pin.place) && <OpenInMaps point={pin.place} className="pin-rename" />}
     </span>
   );
   if (pin.visits.length === 1) {
     return (
       <div ref={el} className={`pin-card ${lean}${below ? " below" : ""}${rename ? " acts" : ""}`}>
-        <span>{`Day ${String(pin.day)} · ${pin.date}`}</span>
+        <span>{`${words.timeline.day(pin.day)} · ${pin.date}`}</span>
         <strong>{pin.name}</strong>
         {renameButton}
       </div>
@@ -1003,7 +1005,7 @@ function PinCard({ pin, lean, space, current, onChoose, rename }: {
         {pin.visits.map((v) => (
           <li key={v.logId}>
             <button type="button" aria-current={v.logId === current ? "true" : undefined} onClick={() => { onChoose(v.logId); }}>
-              {visitText(v)}
+              {visitText(v, language)}
             </button>
           </li>
         ))}

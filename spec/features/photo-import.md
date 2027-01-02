@@ -860,7 +860,9 @@ sheet's steps and rules except where this says otherwise (the user's decision, D
   "sure"}`, with `name` the place's name, `kind` what kind of place it is in a few words, `found`
   false and `name` null when it finds nothing, `source` the page or map it came from, and `sure`
   false when it is not sure it is the right place; it is to answer "not found" rather than guess,
-  and to make nothing up.
+  and to make nothing up. The list's prose follows the interface language, with its data lines and
+  the form of the answer the same in every language ([platform.md](../platform.md), "The interface
+  language").
 - **Copying** is as for finding points.
 - **Adding the answer** is as for finding points, with "Choose a file…" for the assistant's JSON
   (`.json`); Google Takeout's saved places name points the app already has, so they are not read

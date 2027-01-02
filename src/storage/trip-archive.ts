@@ -8,11 +8,26 @@ import { findPhotoFile, findPhotoFiles } from "./photo-names";
 import { readTripIn } from "./trip-file";
 import type { Folder } from "./folder";
 
+/**
+ * What is wrong with a zip itself, for the screen to word in the interface's language. `detail`
+ * says the same in English, as the error's details.
+ */
+export type ArchiveFault =
+  | { kind: "not-zip"; why: string }
+  | { kind: "leaves"; name: string }
+  | { kind: "json-at-top" }
+  | { kind: "outside"; name: string }
+  | { kind: "no-folder" }
+  | { kind: "many-folders"; names: string[] }
+  | { kind: "no-json"; folder: string };
+
 /** Why an archive cannot be imported, decided before anything is written. */
 export interface Refusal {
   ok: false;
   reason: "invalid" | "newer-version" | "layout";
   detail: string;
+  /** Absent where what is wrong is in trip.json, which `detail` names field by field. */
+  fault?: ArchiveFault;
 }
 
 const bytesOf = async (blob: Blob) => new Uint8Array(await blob.arrayBuffer());
@@ -55,7 +70,8 @@ export async function readArchive(zip: Blob): Promise<{ ok: true; archive: Check
   try {
     raw = unzipSync(await bytesOf(zip));
   } catch (e) {
-    return { ok: false, reason: "invalid", detail: `not a zip file (${e instanceof Error ? e.message : String(e)})` };
+    const why = e instanceof Error ? e.message : String(e);
+    return { ok: false, reason: "invalid", detail: `not a zip file (${why})`, fault: { kind: "not-zip", why } };
   }
   // Some Windows tools write \ between folders. Read as / before any check, so "..\x" still leaves.
   const all = Object.fromEntries(Object.entries(raw).map(([name, data]) => [name.replaceAll("\\", "/"), data]));
@@ -63,7 +79,7 @@ export async function readArchive(zip: Blob): Promise<{ ok: true; archive: Check
   const names = Object.keys(all);
   // Checked before anything is ignored, since ".." would otherwise pass as a dot-name.
   const leaving = names.find((n) => n.startsWith("/") || n.split("/").includes(".."));
-  if (leaving !== undefined) return { ok: false, reason: "layout", detail: `"${leaving}" leaves the trip's folder` };
+  if (leaving !== undefined) return { ok: false, reason: "layout", detail: `"${leaving}" leaves the trip's folder`, fault: { kind: "leaves", name: leaving } };
 
   // Folder entries, and what zip tools add (__MACOSX/, .DS_Store and other dot-names), are not the trip's.
   const files = names.filter((n) => !n.endsWith("/") && !n.startsWith("__MACOSX/") && !n.split("/").some((part) => part.startsWith(".")));
@@ -123,15 +139,15 @@ export async function writeOverTrip(folder: Folder, archive: CheckedArchive, jso
 
 /** The one top-level folder holding trip.json, or why the zip is not laid out as a trip's folder. */
 function checkLayout(files: string[]): string | Refusal {
-  const refuse = (detail: string): Refusal => ({ ok: false, reason: "layout", detail });
-  if (files.includes("trip.json")) return refuse("trip.json is at the top of the zip, not inside the trip's folder");
+  const refuse = (fault: ArchiveFault, detail: string): Refusal => ({ ok: false, reason: "layout", detail, fault });
+  if (files.includes("trip.json")) return refuse({ kind: "json-at-top" }, "trip.json is at the top of the zip, not inside the trip's folder");
   const loose = files.find((n) => !n.includes("/"));
-  if (loose !== undefined) return refuse(`"${loose}" is outside the trip's folder`);
+  if (loose !== undefined) return refuse({ kind: "outside", name: loose }, `"${loose}" is outside the trip's folder`);
   const tops = [...new Set(files.map((n) => n.split("/")[0] ?? ""))];
   const [top] = tops;
-  if (top === undefined) return refuse("the zip holds no trip folder");
-  if (tops.length > 1) return refuse(`the zip holds ${String(tops.length)} folders (${tops.map((t) => `"${t}"`).join(", ")}), and an exported trip holds one trip's folder`);
-  if (!files.includes(`${top}/trip.json`)) return refuse(`the folder "${top}" holds no trip.json`);
+  if (top === undefined) return refuse({ kind: "no-folder" }, "the zip holds no trip folder");
+  if (tops.length > 1) return refuse({ kind: "many-folders", names: tops }, `the zip holds ${String(tops.length)} folders (${tops.map((t) => `"${t}"`).join(", ")}), and an exported trip holds one trip's folder`);
+  if (!files.includes(`${top}/trip.json`)) return refuse({ kind: "no-json", folder: top }, `the folder "${top}" holds no trip.json`);
   return top;
 }
 

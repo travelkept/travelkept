@@ -1,4 +1,5 @@
-import { plural } from "./format";
+import type { Language } from "./language";
+import { wordsFor } from "./words";
 
 /** What is left on the to-do list: its photos, and its logs without photos, each a place. */
 export interface TodoLeft {
@@ -11,10 +12,9 @@ export interface TodoLeft {
  * list"): photos and places counted apart, so it never calls a place a photo. "18 photos · 2 places
  * left", or only the one there is.
  */
-export function leftWords({ photos, places }: TodoLeft): string {
-  const photoWords = `${String(photos)} ${plural(photos, "photo", "photos")}`;
-  const placeWords = `${String(places)} ${plural(places, "place", "places")}`;
-  if (places === 0) return `${photoWords} left`;
-  if (photos === 0) return `${placeWords} left`;
-  return `${photoWords} · ${placeWords} left`;
+export function leftWords(language: Language, { photos, places }: TodoLeft): string {
+  const words = wordsFor(language).todo;
+  if (places === 0) return words.photosLeft(photos);
+  if (photos === 0) return words.placesLeft(places);
+  return words.bothLeft(photos, places);
 }

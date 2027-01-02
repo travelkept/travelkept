@@ -3,6 +3,7 @@ import { ChangeCover, type CoverState } from "./CoverPicker";
 import { LargePhoto, useShownPhoto } from "./DesktopCard";
 import { GroupTitle } from "./GroupCard";
 import { groupPosition, type GroupView } from "./group-views";
+import { useLanguage, useWords } from "./language-context";
 import { EstimateRing, EstimateTag, thumbLabel } from "./log-parts";
 import { useSheetDrag } from "./use-sheet-drag";
 
@@ -20,6 +21,8 @@ export function GroupSheet({ view, viewedIndex, onView, onClose, coverState, cov
   coverPicks: number;
   onChangeCover: (button: HTMLElement) => void;
 }) {
+  const language = useLanguage();
+  const words = useWords().groups;
   const { photos } = view;
   const [shown, setShown] = useShownPhoto(photos, viewedIndex, view.mosaic[0]?.id, coverPicks);
   const titleId = useId();
@@ -43,7 +46,7 @@ export function GroupSheet({ view, viewedIndex, onView, onClose, coverState, cov
           <div className="cover">
             <LargePhoto photos={photos} index={shown} onOpen={() => { onView(shown); }} />
             {photo.estimated !== undefined && <EstimateTag key={shown} kind={photo.estimated} />}
-            <span className="count">{groupPosition(view, shown)}</span>
+            <span className="count">{groupPosition(language, view, shown)}</span>
             <ChangeCover state={coverState} onOpen={onChangeCover} />
           </div>
         )}
@@ -53,7 +56,7 @@ export function GroupSheet({ view, viewedIndex, onView, onClose, coverState, cov
             <p className="when">{view.counts}</p>
           </div>
           <div className="sheet-actions">
-            <button type="button" className="close" onClick={onClose}>Close</button>
+            <button type="button" className="close" onClick={onClose}>{words.close}</button>
           </div>
         </div>
         {photos.length > 1 && (
@@ -64,7 +67,7 @@ export function GroupSheet({ view, viewedIndex, onView, onClose, coverState, cov
                 type="button"
                 className={i === shown ? "thumb on" : "thumb"}
                 style={{ backgroundImage: p.url ? `url("${p.url}")` : undefined }}
-                aria-label={thumbLabel(p, i, "en")}
+                aria-label={thumbLabel(p, i, language)}
                 aria-pressed={i === shown}
                 onClick={() => { setShown(i); }}
               >

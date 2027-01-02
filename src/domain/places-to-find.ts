@@ -73,19 +73,47 @@ export function placesToFind(contents: Pick<TripContents, "logs">): ToFindRow[] 
 const cell = (text: string | undefined) => (text ?? "").replace(/[\s|]+/g, " ").trim();
 
 /**
+ * The list's prose, which follows the interface language (spec/platform.md, "The interface
+ * language"). What the answer is read by (the JSON keys, true, false and null, the data lines) is
+ * passed in rather than written here, so no language can change it. The screen supplies the words,
+ * since the domain holds no catalogue.
+ */
+export interface FindListWording {
+  ask: string;
+  columns: (id: string) => string;
+  answer: (json: string) => string;
+  /** Inside the example object's angle brackets, as are the two below. */
+  theId: (id: string) => string;
+  foundName: string;
+  page: string;
+  rules: (id: string, lat: string, lng: string, found: string, sure: string, nul: string, no: string) => string;
+}
+
+export const englishFindListWording: FindListWording = {
+  ask: "Please find the location of each place below, using web search. I only want points you found on a real page, so do not guess or invent any.",
+  columns: (id) => `Each line is: ${id} | name | area | date. The area, when given, is the town or district to look in; the date is when I visited.`,
+  answer: (json) => `Answer with a ${json} array and nothing else, one object per line, one for each place, in this form:`,
+  theId: (id) => `the ${id}`,
+  foundName: "the name of the place you found",
+  page: "the page the point came from",
+  rules: (id, lat, lng, found, sure, nul, no) =>
+    `Use the ${id} from the line. If you cannot find the place, answer with "${lat}" and "${lng}" ${nul} and "${found}" ${no}. Set "${sure}" to ${no} when you are not sure it is the right place.`,
+};
+
+/**
  * The text copied to an assistant: instructions, and one line per row. It holds nothing else from
  * the trip, which the sheet says in so many words, so every field added here is a privacy change.
  */
-export function findListText(rows: readonly ToFindRow[]): string {
+export function findListText(rows: readonly ToFindRow[], wording: FindListWording = englishFindListWording): string {
   const lines = rows.map((r) => `${r.id} | ${cell(r.name)} | ${cell(r.area)} | ${r.logs[0] ? localDate(r.logs[0].time) : ""}`);
   return [
-    "Please find the location of each place below, using web search. I only want points you found on a real page, so do not guess or invent any.",
+    wording.ask,
     "",
-    "Each line is: id | name | area | date. The area, when given, is the town or district to look in; the date is when I visited.",
+    wording.columns("id"),
     "",
-    "Answer with a JSON array and nothing else, one object per line, one for each place, in this form:",
-    '{"id": "<the id>", "name": "<the name of the place you found>", "lat": 35.0, "lng": 135.0, "found": true, "source": "<the page the point came from>", "sure": true}',
-    'Use the id from the line. If you cannot find the place, answer with "lat" and "lng" null and "found" false. Set "sure" to false when you are not sure it is the right place.',
+    wording.answer("JSON"),
+    `{"id": "<${wording.theId("id")}>", "name": "<${wording.foundName}>", "lat": 35.0, "lng": 135.0, "found": true, "source": "<${wording.page}>", "sure": true}`,
+    wording.rules("id", "lat", "lng", "found", "sure", "null", "false"),
     "",
     ...lines,
   ].join("\n");
@@ -145,7 +173,8 @@ function rowOf(answer: Record<string, unknown>, rows: readonly ToFindRow[]): ToF
   return named.length === 1 ? named[0] : undefined;
 }
 
-const TAKEOUT_SOURCE = "Google Maps saved places";
+/** The source of a point read from a Takeout file, which the screen words in the interface's language. */
+export const TAKEOUT_SOURCE = "Google Maps saved places";
 
 function readTakeout(features: unknown[], rows: readonly ToFindRow[]): FoundReading {
   const points: FoundPoint[] = [];

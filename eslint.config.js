@@ -95,44 +95,6 @@ const englishSyntax = [
   message: "Words people read are not written in place. Add them to src/ui/words (en.ts and zh-hant.ts) and read them with useWords() or wordsFor().",
 }));
 
-// Screens whose words are not all in the catalogue yet. Each leaves the list as its Chinese is
-// written, until the list is empty; nothing new joins it.
-const TO_MOVE = [
-  "src/ui/Account.tsx",
-  "src/ui/AddPlace.tsx",
-  "src/ui/App.tsx",
-  "src/ui/CameraClock.tsx",
-  "src/ui/ErrorNotice.tsx",
-  "src/ui/FindPoints.tsx",
-  "src/ui/GroupCard.tsx",
-  "src/ui/GroupHeading.tsx",
-  "src/ui/GroupNameDialog.tsx",
-  "src/ui/GroupSheet.tsx",
-  "src/ui/HistorySummary.tsx",
-  "src/ui/ImportProgress.tsx",
-  "src/ui/ImportSummary.tsx",
-  "src/ui/KeptHistory.tsx",
-  "src/ui/LassoLayer.tsx",
-  "src/ui/LogEditForm.tsx",
-  "src/ui/LookupLine.tsx",
-  "src/ui/MapMenu.tsx",
-  "src/ui/MergeLogs.tsx",
-  "src/ui/NearbyPlaces.tsx",
-  "src/ui/OpenInMaps.tsx",
-  "src/ui/PlaceDialogs.tsx",
-  "src/ui/PlaceSearchField.tsx",
-  "src/ui/RecentlyDeleted.tsx",
-  "src/ui/ShareImage.tsx",
-  "src/ui/TodoBox.tsx",
-  "src/ui/TodoList.tsx",
-  "src/ui/TripDialogs.tsx",
-  "src/ui/TripMap.tsx",
-  "src/ui/TripPage.tsx",
-  "src/ui/TripScreen.tsx",
-  "src/ui/UpdateNotice.tsx",
-  "src/ui/map-parts.tsx",
-];
-
 export default tseslint.config(
   // android/ is the native app, built by Gradle and holding no code these rules apply to.
   { ignores: ["dist", "tests/fixtures", "android"] },
@@ -185,7 +147,7 @@ export default tseslint.config(
   },
   {
     files: ["src/ui/**/*.tsx", "src/ui/**/*.ts"],
-    ignores: ["src/ui/words/**", ...TO_MOVE],
+    ignores: ["src/ui/words/**"],
     rules: { "no-restricted-syntax": ["error", ...envSyntax, clientIdSyntax, ...uiTextSyntax, ...englishSyntax] },
   },
   // Where the client ID is declared and read.

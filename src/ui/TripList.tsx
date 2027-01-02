@@ -14,6 +14,7 @@ import { downloadTrip, type SaveDownload } from "./open-trip";
 import { refusalReport } from "./refusal";
 import { DeleteTripDialog, RenameTripDialog } from "./TripDialogs";
 import { useCovers } from "./use-covers";
+import { currentWords } from "./current-words";
 
 /**
  * The trips on this device (spec/features/trips.md, "Several trips"), in the domain's order, with
@@ -64,9 +65,10 @@ export function TripList({ trips, store, importError, unopened, busy, busyTrip, 
   const unread = useMemo(
     () =>
       trips
-        .flatMap((t) => ("error" in t ? [{ id: t.id, report: refusalReport(`Trip "${t.id}"`, `Trip "${t.id}"`, t.error) }] : []))
+        .flatMap((t) => ("error" in t ? [{ id: t.id, report: refusalReport(currentWords().errors.tripSubject(t.id), currentWords().errors.tripSubject(t.id), t.error) }] : []))
         .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
-    [trips],
+    // `words` so a row that cannot be read is named again when the language changes.
+    [trips, words],
   );
 
   // spec/features/trips.md, "Exporting a trip": tracked as the trip's work, as from the trip menu.
