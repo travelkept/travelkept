@@ -207,7 +207,8 @@ so a device whose trips are all there has none.
     Replacing a trip in Recently deleted, which the device holds like any other, restores it.
   - **Keep both**: the zip is imported as a new trip, with a new identifier and its name followed
     by " (copy)", or " (copy 2)" and so on when that name is taken, the names of trips in Recently
-    deleted included.
+    deleted included. The suffix is in the interface language, as in 京都（副本） and 京都（副本 2）
+    ([platform.md](../platform.md), "The interface language").
   - **Cancel**: nothing changes.
   - When the device's version was saved by a newer version of the app, Replace is not offered,
     since the app never rewrites a file it cannot read; the choice says why. When the device's

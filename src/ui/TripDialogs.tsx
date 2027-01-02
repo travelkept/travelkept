@@ -2,7 +2,9 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { tripSummary, type TripSummary } from "../domain";
 import type { ReadArchive } from "../storage";
-import { formatTripSpan, plural } from "./format";
+import { formatTripSpan } from "./format";
+import { useLanguage, useWords } from "./language-context";
+import { brands } from "./words";
 
 /** A sheet from the bottom on a phone and a box in the middle on a desktop, as the import summary is. */
 export function Dialog({ title, description, className, children, actions, alone = false, onClose }: {
@@ -69,22 +71,24 @@ export function DeleteTripDialog({ name, synced, from, busy, onExport, onDelete,
   onDelete: () => void;
   onCancel: () => void;
 }) {
-  const where = from !== undefined
-    ? `on this device, and in ${from}'s Google Drive when you next sign in with it`
-    : synced ? "on all your devices and in your Google Drive" : "on this device";
+  const words = useWords();
+  const { tripDialogs, form } = words;
+  const binned = from !== undefined
+    ? tripDialogs.binnedFrom(from, brands.google)
+    : synced ? tripDialogs.binnedEverywhere(brands.google) : tripDialogs.binnedHere;
   return (
     <Dialog
-      title={name === undefined ? "Delete this trip?" : `Delete ${name}?`}
+      title={name === undefined ? tripDialogs.deleteUnnamed : tripDialogs.deleteNamed(name)}
       onClose={onCancel}
       actions={
         <>
-          <button type="button" className="secondary" onClick={onCancel}>Cancel</button>
-          <button type="button" className="secondary" disabled={busy} onClick={onExport}>Export first</button>
-          <button type="button" className="primary danger" disabled={busy} onClick={onDelete}>Delete</button>
+          <button type="button" className="secondary" onClick={onCancel}>{form.cancel}</button>
+          <button type="button" className="secondary" disabled={busy} onClick={onExport}>{tripDialogs.exportFirst}</button>
+          <button type="button" className="primary danger" disabled={busy} onClick={onDelete}>{form.delete}</button>
         </>
       }
     >
-      <p className="summary-aside">{`It moves to Recently deleted ${where}, where you can restore it for 30 days.`}</p>
+      <p className="summary-aside">{binned}</p>
     </Dialog>
   );
 }
@@ -106,22 +110,23 @@ export function DeleteForGoodDialog({ name, synced, from, kept, busy, onDelete, 
   onDelete: () => void;
   onCancel: () => void;
 }) {
-  const reaches = from !== undefined
-    ? `, and from ${from}'s Google Drive when you next sign in with it`
-    : synced ? " and your Google Drive. Your other devices remove it at their next sync" : "";
+  const { tripDialogs, form } = useWords();
+  const removed = from !== undefined
+    ? tripDialogs.removedFrom(from, brands.google)
+    : synced ? tripDialogs.removedEverywhere(brands.google) : tripDialogs.removedHere;
   return (
     <Dialog
-      title={name === undefined ? "Delete this trip for good?" : `Delete ${name} for good?`}
+      title={name === undefined ? tripDialogs.forGoodUnnamed : tripDialogs.forGoodNamed(name)}
       onClose={onCancel}
       actions={
         <>
-          <button type="button" className="secondary" onClick={onCancel}>Cancel</button>
-          <button type="button" className="primary danger" disabled={busy} onClick={onDelete}>Delete now</button>
+          <button type="button" className="secondary" onClick={onCancel}>{form.cancel}</button>
+          <button type="button" className="primary danger" disabled={busy} onClick={onDelete}>{tripDialogs.deleteNow}</button>
         </>
       }
     >
       <p className="summary-aside">
-        {`It is removed for good from this device${reaches}. This cannot be undone.${kept ? " The location history kept for it goes too." : ""}`}
+        {`${removed}${kept ? tripDialogs.historyGoesToo : ""}`}
       </p>
     </Dialog>
   );
@@ -138,6 +143,7 @@ export function RenameTripDialog({ name, busy, onSave, onCancel }: {
   onSave: (name: string) => void;
   onCancel: () => void;
 }) {
+  const words = useWords();
   const [text, setText] = useState(name);
   const fieldId = useId();
   const field = useRef<HTMLInputElement>(null);
@@ -150,17 +156,17 @@ export function RenameTripDialog({ name, busy, onSave, onCancel }: {
 
   return createPortal(
     <Dialog
-      title="Rename trip"
+      title={words.trip.rename}
       onClose={onCancel}
       actions={
         <>
-          <button type="button" className="secondary" onClick={onCancel}>Cancel</button>
-          <button type="button" className="primary" disabled={!canSave} onClick={save}>Save</button>
+          <button type="button" className="secondary" onClick={onCancel}>{words.form.cancel}</button>
+          <button type="button" className="primary" disabled={!canSave} onClick={save}>{words.form.save}</button>
         </>
       }
     >
       <div className="add-place-row">
-        <label htmlFor={fieldId}>Name</label>
+        <label htmlFor={fieldId}>{words.form.name}</label>
         <input
           ref={field}
           id={fieldId}
@@ -177,15 +183,17 @@ export function RenameTripDialog({ name, busy, onSave, onCancel }: {
 
 /** One version of a trip, as the choice shows it side by side with the other. */
 function Version({ label, summary, problem }: { label: string; summary?: TripSummary | undefined; problem?: string | undefined }) {
+  const words = useWords();
+  const language = useLanguage();
   return (
     <div className="version">
       <span className="version-label">{label}</span>
       {summary && (
         <>
           <span className="summary-title">{summary.name}</span>
-          <span className="summary-detail">{summary.firstDay !== undefined && summary.lastDay !== undefined ? formatTripSpan("en", summary.firstDay, summary.lastDay) : "No logs yet"}</span>
-          <span className="summary-detail">{`${String(summary.photoCount)} ${plural(summary.photoCount, "photo", "photos")}`}</span>
-          <span className="summary-detail">{`${String(summary.logCount)} ${plural(summary.logCount, "log", "logs")}`}</span>
+          <span className="summary-detail">{summary.firstDay !== undefined && summary.lastDay !== undefined ? formatTripSpan(language, summary.firstDay, summary.lastDay) : words.list.noLogs}</span>
+          <span className="summary-detail">{words.counts.photos(summary.photoCount)}</span>
+          <span className="summary-detail">{words.counts.logs(summary.logCount)}</span>
         </>
       )}
       {problem !== undefined && <span className="summary-detail">{problem}</span>}
@@ -207,23 +215,24 @@ export function SameTripChoice({ read, busy, onReplace, onKeepBoth, onCancel }: 
   onKeepBoth: () => void;
   onCancel: () => void;
 }) {
+  const { tripDialogs, form } = useWords();
   const [confirming, setConfirming] = useState(false);
   const device = read.existing === "readable" ? read.existingSummary : undefined;
 
   if (confirming) {
     return (
       <Dialog
-        title="Replace the trip on this device?"
+        title={tripDialogs.replaceTitle}
         onClose={() => { setConfirming(false); }}
         actions={
           <>
-            <button type="button" className="secondary" onClick={() => { setConfirming(false); }}>Cancel</button>
-            <button type="button" className="primary danger" disabled={busy} onClick={onReplace}>Replace</button>
+            <button type="button" className="secondary" onClick={() => { setConfirming(false); }}>{form.cancel}</button>
+            <button type="button" className="primary danger" disabled={busy} onClick={onReplace}>{tripDialogs.replace}</button>
           </>
         }
       >
         <p className="summary-aside">
-          {`The version on this device${device ? `, ${device.name},` : ""} is removed with its photos, and the zip's version takes its place. This cannot be undone.`}
+          {device ? tripDialogs.replaceNamedText(device.name) : tripDialogs.replaceText}
         </p>
       </Dialog>
     );
@@ -231,30 +240,30 @@ export function SameTripChoice({ read, busy, onReplace, onKeepBoth, onCancel }: 
 
   return (
     <Dialog
-      title="This trip is already on this device"
+      title={tripDialogs.sameTitle}
       onClose={onCancel}
       actions={
         <>
-          <button type="button" className="secondary" onClick={onCancel}>Cancel</button>
-          <button type="button" className="secondary" onClick={onKeepBoth}>Keep both</button>
-          {read.existing !== "newer-version" && !busy && <button type="button" className="primary" onClick={() => { setConfirming(true); }}>Replace</button>}
+          <button type="button" className="secondary" onClick={onCancel}>{form.cancel}</button>
+          <button type="button" className="secondary" onClick={onKeepBoth}>{tripDialogs.keepBoth}</button>
+          {read.existing !== "newer-version" && !busy && <button type="button" className="primary" onClick={() => { setConfirming(true); }}>{tripDialogs.replace}</button>}
         </>
       }
     >
-      <p className="summary-aside">The zip holds a version of a trip this device has. Replace the device's version with it, or keep both as two trips.</p>
+      <p className="summary-aside">{tripDialogs.sameText}</p>
       <div className="versions">
         <Version
-          label="On this device"
+          label={tripDialogs.onDevice}
           summary={device}
-          problem={{ readable: undefined, broken: "This version can't be read", "newer-version": "Saved by a newer version of the app" }[read.existing]}
+          problem={{ readable: undefined, broken: tripDialogs.unreadableVersion, "newer-version": tripDialogs.newerVersion }[read.existing]}
         />
-        <Version label="In the zip" summary={tripSummary(read.contents)} />
+        <Version label={tripDialogs.inZip} summary={tripSummary(read.contents)} />
       </div>
       {busy && read.existing !== "newer-version" && (
-        <p className="summary-note">The trip on this device is still being worked on. Wait for that to finish to replace it, or keep both.</p>
+        <p className="summary-note">{tripDialogs.stillWorking}</p>
       )}
       {read.existing === "newer-version" && (
-        <p className="summary-note">The version on this device was saved by a newer version of the app, so this app can't replace it. Keep both, or update the app first.</p>
+        <p className="summary-note">{tripDialogs.newerNote}</p>
       )}
     </Dialog>
   );

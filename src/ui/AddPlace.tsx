@@ -5,13 +5,15 @@ import {
 } from "../domain";
 import type { PlaceResult } from "../providers";
 import { ErrorDetails, errorReport, type ErrorReport } from "./ErrorNotice";
-import { coordinatesText, formatZone, plural } from "./format";
+import { coordinatesText, formatZone } from "./format";
+import { useLanguage, useWords } from "./language-context";
 import { placeName } from "./log-parts";
 import type { LatLng, Picked } from "./map-parts";
 import { placeZone } from "./place-zone";
 import { PlaceSearchField, pointChosen, type FieldText, type PlaceServices, type ToFindStart } from "./PlaceSearchField";
 import { inputsAt, instantOf } from "./wall-clock-inputs";
 import type { ScreenControls } from "./TripScreen";
+import { currentWords } from "./current-words";
 
 /** What confirming adds: the place, whether to keep it apart from a place nearby, and the log's time. */
 export interface AddedPlace {
@@ -83,6 +85,7 @@ export function AddPlace({ contents, controls, services, at, onAdd, onAddToFind,
   onAddToFind: (added: AddedToFind) => Promise<void>;
   onClose: () => void;
 }) {
+  const words = useWords();
   const titleId = useId();
   const panel = useRef<HTMLElement>(null);
   // `key` tells one choice from the next. A move of the preview keeps it, so the confirm step
@@ -144,7 +147,7 @@ export function AddPlace({ contents, controls, services, at, onAdd, onAddToFind,
   return (
     <section ref={panel} className={`add-place${picking ? " picking" : ""}`} role="dialog" aria-labelledby={titleId}>
       <div className="sheet-handle" aria-hidden="true" />
-      <h2 id={titleId}>Add a place</h2>
+      <h2 id={titleId}>{words.add.addPlace}</h2>
       {withoutPoint
         ? (
           <WithoutPoint
@@ -184,8 +187,8 @@ export function AddPlace({ contents, controls, services, at, onAdd, onAddToFind,
           <>
             {picking && (
               <div className="add-place-picking">
-                <p>Tap the map where it is</p>
-                <button type="button" className="secondary" autoFocus onClick={stopPicking}>Cancel</button>
+                <p>{words.newPlace.tapWhere}</p>
+                <button type="button" className="secondary" autoFocus onClick={stopPicking}>{words.form.cancel}</button>
               </div>
             )}
             {/* Hidden rather than gone while picking, so Cancel finds it as it was, its search answered. */}
@@ -224,6 +227,7 @@ function Find({ contents, controls, services, input, pickLost, onInput, onChoose
   onPick: (() => void) | undefined;
   onCancel: () => void;
 }) {
+  const words = useWords();
   return (
     <PlaceSearchField
       contents={contents}
@@ -242,14 +246,14 @@ function Find({ contents, controls, services, input, pickLost, onInput, onChoose
     >
       {(toFind) => (
         <>
-          {pickLost && <p className="add-place-note">The map couldn't load, so a point can't be picked on it. A full map link or coordinates still work.</p>}
+          {pickLost && <p className="add-place-note">{words.newPlace.pickLost}</p>}
           <div className="summary-actions">
-            <button type="button" className="secondary" onClick={onCancel}>Cancel</button>
+            <button type="button" className="secondary" onClick={onCancel}>{words.form.cancel}</button>
             {toFind !== undefined && (
-              <button type="button" className="secondary" onClick={() => { onWithoutPoint(toFind); }}>Add without a point</button>
+              <button type="button" className="secondary" onClick={() => { onWithoutPoint(toFind); }}>{words.newPlace.withoutPoint}</button>
             )}
             {/* NOTE: pasting coordinates is the way to place a point without a pointer (spec/features/map.md). */}
-            {onPick && <button type="button" className="secondary" onClick={onPick}>Pick on the map</button>}
+            {onPick && <button type="button" className="secondary" onClick={onPick}>{words.newPlace.pickOnMap}</button>}
           </div>
         </>
       )}
@@ -270,6 +274,8 @@ function Confirm({ chosen, contents, controls, panel, services, onAdd, onMove, o
   onBack: () => void;
   onCancel: () => void;
 }) {
+  const words = useWords();
+  const language = useLanguage();
   const { candidate } = chosen;
   const found = useMemo(() => matchingPlace(contents.places, candidate), [contents.places, candidate]);
   // "Add as a new place" keeps the point apart from the place nearby: it is then a new place,
@@ -316,14 +322,14 @@ function Confirm({ chosen, contents, controls, panel, services, onAdd, onMove, o
     <>
       <p className="add-place-what">
         {/* An unnamed point is placed by its line, its coordinates, so they show once. */}
-        <strong>{match ? placeName(match.place) : candidate.name || "Unnamed place"}</strong>
-        <span>{match ? "Already in this trip" : chosen.line}</span>
+        <strong>{match ? placeName(match.place, language) : candidate.name || words.newPlace.unnamedPlace}</strong>
+        <span>{match ? words.newPlace.alreadyInTrip : chosen.line}</span>
       </p>
-      {nearby?.kind === "asking" && <p className="add-place-note" role="status">Looking up what is here…</p>}
+      {nearby?.kind === "asking" && <p className="add-place-note" role="status">{words.newPlace.lookingUpHere}</p>}
       {nearby?.kind === "found" && (
         <div className="add-place-near">
-          <span>{`Near ${nearby.result.name}${nearby.result.line ? `, ${nearby.result.line}` : ""}`}</span>
-          <button type="button" className="secondary" onClick={() => { setName(nearby.result.name); }}>Use this name</button>
+          <span>{nearby.result.line ? words.newPlace.nearWithLine(nearby.result.name, nearby.result.line) : words.newPlace.near(nearby.result.name)}</span>
+          <button type="button" className="secondary" onClick={() => { setName(nearby.result.name); }}>{words.newPlace.useName}</button>
         </div>
       )}
       {nearby?.kind === "failed" && (
@@ -334,17 +340,17 @@ function Confirm({ chosen, contents, controls, panel, services, onAdd, onMove, o
       )}
       {!match && (
         <div className="add-place-row">
-          <label htmlFor={nameId}>Name</label>
-          <input id={nameId} value={name} placeholder="Unnamed, shown by its coordinates" onChange={(e) => { setName(e.target.value); }} />
+          <label htmlFor={nameId}>{words.form.name}</label>
+          <input id={nameId} value={name} placeholder={words.form.unnamed} onChange={(e) => { setName(e.target.value); }} />
         </div>
       )}
       <div className="add-place-when">
         <div className="add-place-row">
-          <label htmlFor={dateId}>Date</label>
+          <label htmlFor={dateId}>{words.form.date}</label>
           <input id={dateId} type="date" value={inputs.date} onChange={(e) => { setInputs({ ...inputs, date: e.target.value }); }} />
         </div>
         <div className="add-place-row">
-          <label htmlFor={timeId}>Time</label>
+          <label htmlFor={timeId}>{words.form.time}</label>
           <input id={timeId} type="time" value={inputs.time} onChange={(e) => { setInputs({ ...inputs, time: e.target.value }); }} />
         </div>
       </div>
@@ -352,17 +358,17 @@ function Confirm({ chosen, contents, controls, panel, services, onAdd, onMove, o
       {outside && (
         <p className="add-place-note">
           {outside.side === "after"
-            ? `This is ${String(outside.days)} ${plural(outside.days, "day", "days")} after the trip's last day, so a new day is added at the end.`
-            : `This is ${String(outside.days)} ${plural(outside.days, "day", "days")} before Day 1, so the days are numbered again from it.`}
+            ? words.newPlace.daysAfter(outside.days)
+            : words.newPlace.daysBefore(outside.days)}
         </p>
       )}
       <div className="summary-actions">
-        <button type="button" className="secondary" disabled={saving} onClick={onBack}>Back</button>
-        <button type="button" className="secondary" onClick={onCancel}>Cancel</button>
+        <button type="button" className="secondary" disabled={saving} onClick={onBack}>{words.form.back}</button>
+        <button type="button" className="secondary" onClick={onCancel}>{words.form.cancel}</button>
         {match?.by === "distance" && chosen.place === undefined && (
-          <button type="button" className="secondary" disabled={saving} onClick={() => { setAsNewOf(match.place.id); }}>Add as a new place</button>
+          <button type="button" className="secondary" disabled={saving} onClick={() => { setAsNewOf(match.place.id); }}>{words.newPlace.asNewPlace}</button>
         )}
-        <button type="button" className="primary" disabled={saving || !time} onClick={add}>{outside ? "Add anyway" : "Add"}</button>
+        <button type="button" className="primary" disabled={saving || !time} onClick={add}>{outside ? words.newPlace.addAnyway : words.newPlace.add}</button>
       </div>
     </>
   );
@@ -381,6 +387,7 @@ function WithoutPoint({ start, contents, controls, onAdd, onBack, onCancel }: {
   onBack: () => void;
   onCancel: () => void;
 }) {
+  const words = useWords();
   const zone = contents.trip.homeZone;
   const [name, setName] = useState(start.name);
   const [area, setArea] = useState(start.area);
@@ -403,20 +410,20 @@ function WithoutPoint({ start, contents, controls, onAdd, onBack, onCancel }: {
   return (
     <>
       <div className="add-place-row">
-        <label htmlFor={nameId}>Name</label>
+        <label htmlFor={nameId}>{words.form.name}</label>
         <input id={nameId} autoFocus value={name} onChange={(e) => { setName(e.target.value); }} />
       </div>
       <div className="add-place-row">
-        <label htmlFor={areaId}>Area</label>
-        <input id={areaId} value={area} placeholder="Town or district, so it can be found" onChange={(e) => { setArea(e.target.value); }} />
+        <label htmlFor={areaId}>{words.newPlace.area}</label>
+        <input id={areaId} value={area} placeholder={words.newPlace.areaHint} onChange={(e) => { setArea(e.target.value); }} />
       </div>
       <div className="add-place-when">
         <div className="add-place-row">
-          <label htmlFor={dateId}>Date</label>
+          <label htmlFor={dateId}>{words.form.date}</label>
           <input id={dateId} type="date" value={inputs.date} onChange={(e) => { setInputs({ ...inputs, date: e.target.value }); }} />
         </div>
         <div className="add-place-row">
-          <label htmlFor={timeId}>Time</label>
+          <label htmlFor={timeId}>{words.form.time}</label>
           <input id={timeId} type="time" value={inputs.time} onChange={(e) => { setInputs({ ...inputs, time: e.target.value }); }} />
         </div>
       </div>
@@ -424,14 +431,14 @@ function WithoutPoint({ start, contents, controls, onAdd, onBack, onCancel }: {
       {outside && (
         <p className="add-place-note">
           {outside.side === "after"
-            ? `This is ${String(outside.days)} ${plural(outside.days, "day", "days")} after the trip's last day, so a new day is added at the end.`
-            : `This is ${String(outside.days)} ${plural(outside.days, "day", "days")} before Day 1, so the days are numbered again from it.`}
+            ? words.newPlace.daysAfter(outside.days)
+            : words.newPlace.daysBefore(outside.days)}
         </p>
       )}
       <div className="summary-actions">
-        <button type="button" className="secondary" disabled={saving} onClick={onBack}>Back</button>
-        <button type="button" className="secondary" onClick={onCancel}>Cancel</button>
-        <button type="button" className="primary" disabled={saving || !time || !named} onClick={add}>{outside ? "Add anyway" : "Add"}</button>
+        <button type="button" className="secondary" disabled={saving} onClick={onBack}>{words.form.back}</button>
+        <button type="button" className="secondary" onClick={onCancel}>{words.form.cancel}</button>
+        <button type="button" className="primary" disabled={saving || !time || !named} onClick={add}>{outside ? words.newPlace.addAnyway : words.newPlace.add}</button>
       </div>
     </>
   );
@@ -463,7 +470,7 @@ function useNearby(point: LatLng | undefined, services: PlaceServices): Nearby |
     setNearby({ for: key, kind: "asking" });
     services.reverseGeocoder.whatIsAt({ lat: point.lat, lng: point.lng }, { names: services.names }, controller.signal).then(
       (result) => { setNearby(result && { for: key, kind: "found", result }); },
-      (e: unknown) => { if (!isAbort(e)) setNearby({ for: key, kind: "failed", report: errorReport("Couldn't look up what is here", e) }); },
+      (e: unknown) => { if (!isAbort(e)) setNearby({ for: key, kind: "failed", report: errorReport(currentWords().errors.lookUpHere, e) }); },
     );
   }, [key]);
   return nearby?.for === key ? nearby : undefined;

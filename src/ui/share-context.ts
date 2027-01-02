@@ -1,7 +1,10 @@
 import { createContext } from "react";
-import type { NameLanguage, ShareImageModel } from "../domain";
+import { englishShareWording, type NameLanguage, type ShareImageModel, type ShareWording } from "../domain";
 import type { BaseMap, CityLookup } from "../providers";
+import { formatShortSpan } from "./format";
+import type { Language } from "./language";
 import type { SaveDownload } from "./open-trip";
+import { wordsFor } from "./words";
 
 /** What sharing a trip as an image needs of the app; the composition root supplies it. */
 export interface ShareSetup {
@@ -24,3 +27,11 @@ export interface ShareMapSetup {
 }
 
 export const ShareContext = createContext<ShareSetup | undefined>(undefined);
+
+/** The words and dates written on a shared image, in the interface language. */
+export function shareWording(language: Language): ShareWording {
+  const dates: Pick<ShareWording, "date" | "span"> = language === "en"
+    ? englishShareWording
+    : { date: (day) => formatShortSpan(language, day, day), span: (first, last) => formatShortSpan(language, first, last) };
+  return { date: dates.date, span: dates.span, stops: wordsFor(language).share.imageStops };
+}

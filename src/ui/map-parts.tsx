@@ -1,8 +1,10 @@
 import type { CSSProperties } from "react";
 import type { LogId, Place, PlaceId } from "../domain";
 import { dayColor, withAlpha } from "./format";
+import type { Language } from "./language";
 import { useWords } from "./language-context";
 import type { Rect } from "./map-fit";
+import { wordsFor } from "./words";
 
 /** One log at a place, as its pin's card lists it, in the timeline's own words. */
 export interface PinVisit {
@@ -77,7 +79,10 @@ function insetsNamed(el: Element, kind: "fit" | "float"): Insets {
 }
 
 /** "Day 2 · Thu 22 Oct · -1 · 19:00": a visit as a pin's card lists it. */
-export const visitText = (v: PinVisit) => `Day ${String(v.day)} · ${v.date} · ${v.time}`;
+export const visitText = (v: PinVisit, language: Language) => {
+  const words = wordsFor(language);
+  return words.pinCard.visit(words.timeline.day(v.day), v.date, v.time);
+};
 
 /**
  * A round pin with the cover of the first log at its place, ringed in that log's day color; the
@@ -225,5 +230,6 @@ export function insetsClearOf(map: Element, insets: Insets, cover: Element | nul
 
 /** The preview's marker: a point, not a place, so it is an image rather than a button. */
 export function PreviewMark({ style }: { style?: CSSProperties }) {
-  return <span className="preview-mark" role="img" aria-label="Place being added" style={style} />;
+  const words = useWords();
+  return <span className="preview-mark" role="img" aria-label={words.newPlace.beingAdded} style={style} />;
 }

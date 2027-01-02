@@ -200,9 +200,10 @@ test("shows a trip that cannot be read as a row saying so in Chinese, with its D
   const unreadable = rows(page).filter({ hasText: zh.list.unreadable });
   await expect(unreadable).toHaveCount(1);
   await expect(unreadable.getByRole("button", { name: new RegExp(`^${zh.list.deleteUnreadable}`) })).toBeVisible();
-  // Why it cannot be read is the error's details, copied as they came (platform.md); the buttons
-  // showing them are the error frame's, whose Chinese comes later (ErrorDetails).
-  await expectNoEnglish(page, { allow: [...listNames, /Trip "broken": logs\[0\]\.placeId: no place "nowhere"/g], skip: [".error-actions"] });
+  // Why it cannot be read is the error's details, copied as they came (platform.md), after the trip
+  // it is about, named in Chinese with its identifier.
+  await expect(unreadable).toContainText('行程「broken」：logs[0].placeId: no place "nowhere"');
+  await expectNoEnglish(page, { allow: [...listNames, "「broken」", 'logs[0].placeId: no place "nowhere"'] });
   await expectFits(rows(page), "the list's rows");
   await shot(page, "zh-list-unreadable.png");
 });

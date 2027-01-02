@@ -3,7 +3,7 @@
  * agreement, trip by trip. Drive is written before the device, and photos before the trip.json that
  * names them, so a run cut short anywhere leaves both readable and the next one finishes it.
  */
-import { canonicalText, changeTime, expired, inRecentlyDeleted, mergeDeleted, type ChangeTime, type Deleted, type Photo, type TripContents, type TripId } from "../domain";
+import { canonicalText, changeTime, expired, inRecentlyDeleted, mergeDeleted, type ChangeTime, type Deleted, type Photo, type TripContents, type TripId, type CopySuffix } from "../domain";
 import { mergeTripFiles } from "./merge-files";
 import { findPhotoFiles, photoBaseName } from "./photo-names";
 import { fingerprint, isBinned, type Agreed, type SyncState } from "./sync-state";
@@ -50,6 +50,8 @@ export interface SyncOptions {
   now: () => number;
   /** For a trip kept as "<name> (copy)". */
   newTripId: () => TripId;
+  /** What follows its name, in the interface language; English when not given. */
+  copySuffix?: CopySuffix;
   /** Writes a photo's time and coordinates into its copy. */
   rewriteCopy: (copy: Blob, photo: Photo) => Promise<Blob>;
   /** The trip's work lock: its release, or undefined while other work runs on the trip. */
@@ -276,7 +278,7 @@ export async function syncTrips(store: TripStore, remote: SyncRemote, initial: S
         // An import, or a trip made apart: kept under a new id, so the removal does not take it.
         const newId = options.newTripId();
         stopIfSignedOut();
-        await store.keepUnder(id, newId);
+        await store.keepUnder(id, newId, options.copySuffix);
         options.onLocalChange?.(id);
         queue.push(newId);
       } else {

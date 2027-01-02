@@ -1,6 +1,7 @@
 import { readCardSize, saveCardSize, type CardSize } from "../storage";
 import { deviceSetting } from "./device-setting";
 import { errorReport, type ErrorReport } from "./ErrorNotice";
+import { currentWords } from "./current-words";
 
 // The size of the phone's cards, for every trip (spec/features/timeline.md, "Card size").
 const cardSize = deviceSetting(readCardSize);
@@ -13,6 +14,6 @@ export function chooseCardSize(next: CardSize, onError: (report: ErrorReport) =>
   try {
     saveCardSize(next);
   } catch (e) {
-    onError(errorReport("Couldn't keep the card size on this device", e));
+    onError(errorReport(currentWords().errors.cardSize, e));
   }
 }

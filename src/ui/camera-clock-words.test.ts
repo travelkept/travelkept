@@ -35,7 +35,7 @@ describe("aboutDuration", () => {
     [-60, "1 hour"],
     [-25, "25 minutes"],
   ])("says %i minutes as %s", (minutes, text) => {
-    expect(aboutDuration(minutes)).toBe(text);
+    expect(aboutDuration("en", minutes)).toBe(text);
   });
 });
 
@@ -48,16 +48,16 @@ describe("clockRowReason", () => {
     ["from several places", { moved: 12 }, "so 12 of them are at the wrong place."],
     ["none", { moved: 0 }, "so they are out of order with the phone's photos."],
   ])("says what the suggestion would change: %s", (_, change, end) => {
-    expect(clockRowReason(60, change)).toBe(before + end);
+    expect(clockRowReason("en", 60, change)).toBe(before + end);
   });
 
   it("says 'before' for a camera behind and 'after' for one ahead, in hours and minutes", () => {
-    expect(clockRowReason(85, { moved: 0 })).toBe("Its photos sit about 1 hour 25 minutes before the phone's photos at the same places, so they are out of order with the phone's photos.");
-    expect(clockRowReason(-25, { moved: 3, from: "A", to: "B" })).toBe("Its photos sit about 25 minutes after the phone's photos at the same places, so 3 of them are in A instead of B.");
+    expect(clockRowReason("en", 85, { moved: 0 })).toBe("Its photos sit about 1 hour 25 minutes before the phone's photos at the same places, so they are out of order with the phone's photos.");
+    expect(clockRowReason("en", -25, { moved: 3, from: "A", to: "B" })).toBe("Its photos sit about 25 minutes after the phone's photos at the same places, so 3 of them are in A instead of B.");
   });
 
   it("names a place with no name by its coordinates, as given", () => {
-    expect(clockRowReason(60, { moved: 4, from: "25.017, 121.500", to: "Botanical Garden" })).toContain("so 4 of them are in 25.017, 121.500 instead of Botanical Garden.");
+    expect(clockRowReason("en", 60, { moved: 4, from: "25.017, 121.500", to: "Botanical Garden" })).toContain("so 4 of them are in 25.017, 121.500 instead of Botanical Garden.");
   });
 });
 

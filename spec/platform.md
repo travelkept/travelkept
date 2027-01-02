@@ -74,7 +74,17 @@ What does not: the names of places, which stay in the place's own language
 standard names ("Asia/Taipei"); the map data's credit, as its provider writes it; the user's own words (trip and log titles, descriptions, notes);
 the details of an error, copied as they came ("Errors" in
 [implementation-guidelines.md](implementation-guidelines.md)); and the trip file, which holds no
-words of the interface. A shared image writes its own words and dates in the interface language
+words of the interface but one: as the user decided in January 2027, a copied trip's name takes
+its suffix in the interface language at the time the copy is made, " (copy)" or "（副本）"
+([trips.md](features/trips.md), "Keep both"), and it is written into the file like any name. Names
+are compared exactly, so "Kyoto (copy)" being taken does not block "Kyoto（副本）".
+
+The text copied to an assistant ([map.md](features/map.md), "Finding points with an assistant";
+[photo-import.md](features/photo-import.md), "Naming places with an assistant") follows the
+interface language too, while its data lines and the form of the answer (the JSON keys, true,
+false and null) are the same in every language, so an answer is read the same way.
+
+A shared image writes its own words and dates in the interface language
 ([sharing.md](features/sharing.md)). The Android app's one word shown by Android itself, the
 "Saved to Downloads" notice, stays English for now; the reason Android gives when sign-in fails is
 an error's details ([open-questions.md](open-questions.md), "Android's own words").
@@ -83,13 +93,9 @@ Words and dates quoted elsewhere in this spec are the English. The Chinese for e
 app's catalogue of words, whose glossary at its top keeps a word the same everywhere (行程 for a
 trip, 紀錄 for a log, 地點 for a place), and its dates follow the examples above.
 
-Until every screen has its Chinese, Automatic gives English even on a device set to Chinese, and
-Chinese is shown only to someone who chooses "繁體中文", or opens the app with "?lang=zh-TW" in its
-address (with "?demo" too, for the demo trip, in development), which is kept for the rest of that
-visit in that tab and wins over the choice ("?lang=en" likewise gives English) until a language
-is chosen in the app, which ends it. Screens whose
-Chinese is not written yet show English meanwhile. Once every screen has it, Automatic follows
-the device's language as above.
+Opening the app with "?lang=zh-TW" or "?lang=en" in its address tries a language for one visit
+(with "?demo" too, for the demo trip, in development): it is kept for the rest of that visit in
+that tab and wins over the choice until a language is chosen in the app, which ends it.
 
 ## Device roles
 

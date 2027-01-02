@@ -2,6 +2,7 @@ import type { Map as MapLibre } from "maplibre-gl";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { createPortal } from "react-dom";
 import { insideLoop, loopIsTooSmall, type PlaceId, type ScreenPoint } from "../domain";
+import { useWords } from "./language-context";
 import type { Spot } from "./map-drawing";
 
 /** About a finger's width: a scribble smaller than this is ignored. */
@@ -26,6 +27,7 @@ const pathOf = (points: readonly ScreenPoint[]) => points.map((p, i) => `${i ===
 
 /** The "Draw" button, the surface that takes the finger while drawing, and the kept loop. */
 export function LassoLayer({ map, spots, lasso }: { map: MapLibre; spots: ReadonlyMap<PlaceId, Spot>; lasso: LassoOnMap }) {
+  const words = useWords();
   // A flight under way would move the map under the line. Pointer and wheel input cannot reach the
   // map while the surface covers it, so only its keys are left to turn off.
   useEffect(() => {
@@ -38,7 +40,7 @@ export function LassoLayer({ map, spots, lasso }: { map: MapLibre; spots: Readon
     <>
       {lasso.drawing && <DrawSurface map={map} spots={spots} begin={lasso.begin} />}
       {lasso.kept && <KeptLoop map={map} {...lasso.kept} />}
-      <button type="button" className="lasso-button" aria-label="Draw" aria-pressed={lasso.drawing} onClick={lasso.onToggle}>
+      <button type="button" className="lasso-button" aria-label={words.choosing.draw} aria-pressed={lasso.drawing} onClick={lasso.onToggle}>
         <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
           <ellipse cx="12" cy="9" rx="9" ry="6" />
           <path d="M7 14c-2 1-2 3 0 3s2 3-1 5" />

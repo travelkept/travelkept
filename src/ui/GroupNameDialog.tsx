@@ -2,6 +2,7 @@ import { useEffect, useId, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { groupNameChoices, type Log, type PoiCandidate, type TripContents } from "../domain";
 import { middleOf } from "./group-views";
+import { useWords } from "./language-context";
 import { NearbyStatus, useNearbyLookup } from "./NearbyPlaces";
 import { Dialog } from "./TripDialogs";
 
@@ -25,6 +26,7 @@ export function GroupNameDialog({ title, action, initial = "", contents, stops, 
   onCancel: () => void;
   children?: ReactNode;
 }) {
+  const words = useWords().groups;
   const [name, setName] = useState(initial);
   const fieldId = useId();
   const { lookup, look } = useNearbyLookup(nearby);
@@ -47,14 +49,14 @@ export function GroupNameDialog({ title, action, initial = "", contents, stops, 
       onClose={() => { if (!saving) onCancel(); }}
       actions={
         <>
-          <button type="button" className="secondary" disabled={saving} onClick={onCancel}>Cancel</button>
+          <button type="button" className="secondary" disabled={saving} onClick={onCancel}>{words.cancel}</button>
           <button type="button" className="primary" disabled={!canSave} onClick={save}>{action}</button>
         </>
       }
     >
       {children}
       <div className="add-place-row">
-        <label htmlFor={fieldId}>Name</label>
+        <label htmlFor={fieldId}>{words.name}</label>
         <input id={fieldId} className="group-name" value={name} autoFocus onChange={(e) => { setName(e.target.value); }} onKeyDown={(e) => { if (e.key === "Enter") save(); }} />
       </div>
       {choices.length > 0 && (

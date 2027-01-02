@@ -8,7 +8,29 @@
 import type { HistoryPoint, HistoryStay, LocationHistory } from "../domain";
 
 /** A file that is not a location history in a shape this app reads; the message is shown as it is. */
-const refusal = (why: string) => new Error(`This file is not a location history this app can read: ${why}`);
+/** What is wrong with a file, for the screen to word in the interface's language. */
+export type HistoryFault = "empty" | "neither" | "bad-gpx" | "cut-gpx" | "not-gpx" | "cut" | "not-segments" | "not-list" | "no-lists";
+
+/** The same in English, as the error's own message. */
+const FAULTS: Record<HistoryFault, string> = {
+  empty: "it is empty",
+  neither: "it is neither GPX nor JSON",
+  "bad-gpx": "it is not valid GPX",
+  "cut-gpx": "it is not valid GPX, or is cut short",
+  "not-gpx": "it is not GPX",
+  cut: "it is cut short",
+  "not-segments": "it is a list, but not of the segments of a Timeline export",
+  "not-list": "it is neither a list nor an object",
+  "no-lists": "it holds none of the lists a location history has",
+};
+
+export class HistoryRefusal extends Error {
+  constructor(readonly fault: HistoryFault) {
+    super(`This file is not a location history this app can read: ${FAULTS[fault]}`);
+  }
+}
+
+const refusal = (fault: HistoryFault) => new HistoryRefusal(fault);
 
 /**
  * The positions and stays a file holds. Throws an Error with a plain message when the file is
@@ -17,13 +39,13 @@ const refusal = (why: string) => new Error(`This file is not a location history 
 export function readLocationHistory(text: string): LocationHistory {
   // A byte order mark is the first thing some editors and loggers write.
   const body = (text.charCodeAt(0) === 0xfeff ? text.slice(1) : text).trim();
-  if (body === "") throw refusal("it is empty");
+  if (body === "") throw refusal("empty");
   if (body.startsWith("<")) return readGpx(body);
   let json: unknown;
   try {
     json = JSON.parse(body);
   } catch {
-    throw refusal("it is neither GPX nor JSON");
+    throw refusal("neither");
   }
   return readJson(json);
 }
@@ -122,7 +144,7 @@ function readGpx(xml: string): LocationHistory {
   while (at < xml.length) {
     const next = xml.indexOf("<", at);
     if (next === -1) {
-      if (xml.slice(at).trim() !== "") throw refusal("it is not valid GPX");
+      if (xml.slice(at).trim() !== "") throw refusal("bad-gpx");
       break;
     }
     const text = xml.slice(at, next);
@@ -133,13 +155,13 @@ function readGpx(xml: string): LocationHistory {
     }
     tag.lastIndex = next;
     const m = tag.exec(xml);
-    if (!m) throw refusal("it is not valid GPX, or is cut short");
+    if (!m) throw refusal("cut-gpx");
     at = tag.lastIndex;
     const [, closing, qualified, attributes, selfClosing] = m;
     const name = (qualified ?? "").replace(/^.*:/, "");
     if (closing) {
       const top = open.pop();
-      if (!top || top.name !== name) throw refusal("it is not valid GPX");
+      if (!top || top.name !== name) throw refusal("bad-gpx");
       if (name === "time") {
         const parent = open.at(-1);
         if (parent && POINTS.has(parent.name)) parent.time = text;
@@ -152,14 +174,14 @@ function readGpx(xml: string): LocationHistory {
     }
     if (root === undefined) {
       root = name;
-      if (name !== "gpx") throw refusal("it is not GPX");
+      if (name !== "gpx") throw refusal("not-gpx");
     }
     const frame = { name, ...(POINTS.has(name) && pointAttributes(attributes ?? "")) };
     if (selfClosing) continue;
     open.push(frame);
   }
-  if (root === undefined) throw refusal("it is not GPX");
-  if (open.length > 0) throw refusal("it is cut short");
+  if (root === undefined) throw refusal("not-gpx");
+  if (open.length > 0) throw refusal("cut");
   return out.result();
 }
 
@@ -182,14 +204,14 @@ function readJson(json: unknown): LocationHistory {
   if (Array.isArray(json)) {
     // The iPhone's export: a list of segments.
     const segments = json as unknown[];
-    if (segments.length > 0 && !segments.some(isSegment)) throw refusal("it is a list, but not of the segments of a Timeline export");
+    if (segments.length > 0 && !segments.some(isSegment)) throw refusal("not-segments");
     segments.forEach((s) => { readSegment(out, s); });
     return out.result();
   }
   const o = record(json);
-  if (!o) throw refusal("it is neither a list nor an object");
+  if (!o) throw refusal("not-list");
   const known = ["semanticSegments", "rawSignals", "locations", "timelineObjects"].filter((k) => Array.isArray(o[k]));
-  if (known.length === 0) throw refusal("it holds none of the lists a location history has");
+  if (known.length === 0) throw refusal("no-lists");
 
   for (const s of list(o.semanticSegments)) readSegment(out, s);
   for (const signal of list(o.rawSignals)) {

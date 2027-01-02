@@ -6,6 +6,7 @@ import { errorReport, type ErrorReport } from "./ErrorNotice";
 import type { TripUrls } from "./open-trip";
 import { gathered, PhotoLoader, type PhotoResult } from "./photo-loader";
 import { coversFirst, photosByLog, type PhotoUrls } from "./shown-photos";
+import { currentWords } from "./current-words";
 
 /** How long photos that arrived are gathered before the trip is drawn with them. */
 const ARRIVALS_MS = 100;
@@ -48,7 +49,7 @@ export function useTripPhotos(store: TripStore, contents: TripContents, held: Ph
     const onResult = (id: PhotoId, result: PhotoResult) => {
       if ("failed" in result && !told.current) {
         told.current = true;
-        const what = "Couldn't load some of this trip's photos";
+        const what = currentWords().errors.loadPhotos;
         report.current(errorReport(what, result.failed, what));
       }
       arrivals.add([id, result]);

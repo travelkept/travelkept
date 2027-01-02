@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useLayoutEffect, useState, type RefObject } from "react";
 import type { GroupId } from "../domain";
 import { GroupMenu, type GroupChanges } from "./GroupCard";
+import { useWords } from "./language-context";
 
 /** The card in a phone's row nearest its middle: a log's, or a group's. */
 export function cardInMiddle(row: HTMLElement): HTMLElement | undefined {
@@ -73,9 +74,10 @@ export function GroupHeadingControls({ name, list, onCollapse, changes }: {
   onCollapse: (() => void) | undefined;
   changes: GroupChanges | undefined;
 }) {
+  const words = useWords().groups;
   return (
     <span className="head-controls">
-      <button type="button" className="head-button" aria-label="Hide stops" disabled={!onCollapse} onClick={onCollapse}>
+      <button type="button" className="head-button" aria-label={words.hideStops} disabled={!onCollapse} onClick={onCollapse}>
         <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d={list ? "M5 15l7-7 7 7" : "M15 5l-7 7 7 7"} /></svg>
       </button>
       {changes && <GroupMenu name={name} changes={changes} className="head-menu" buttonClassName="head-button" itemsClassName="add-menu head-menu-items" />}
