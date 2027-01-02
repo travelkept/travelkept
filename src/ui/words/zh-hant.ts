@@ -473,7 +473,7 @@ export const zhHant: Words = {
     name: "名稱",
     group: "建立群組",
     removeFromGroup: "從群組移除",
-    title: (logs) => `以 ${String(logs)} 筆紀錄建立群組`,
+    title: (logs) => `將 ${String(logs)} 筆紀錄建立為群組`,
     renameTitle: "重新命名群組",
     alsoTakesIn: (n) => `中間的 ${String(n)} 筆紀錄也會納入`,
     alreadyIn: (title, time, group) => `${time} 的「${title}」已在「${group}」中`,
