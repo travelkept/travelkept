@@ -519,6 +519,19 @@ describe("trips removed for good", () => {
     expect(drive.paths().filter((p) => p.startsWith(`${t1}/`))).toEqual([]);
     expect(drive.paths()).toContain(`removed/${t1}.json`);
   });
+
+  // spec/platform.md, "The interface language": the suffix of the language the run is given.
+  it("names that trip with the suffix it is given", async () => {
+    const { drive, a } = await twoSynced();
+    await a.store.moveToRecentlyDeleted(t1 as TripId);
+    await a.store.removeForGood(t1 as TripId);
+    await a.sync(drive);
+
+    const c = device("c", clock(T0 + 2 * DAY));
+    await addTrip(c, t1, "Japan", 1);
+    expect(await c.sync(drive, { copySuffix: () => "（副本）" })).toEqual(synced);
+    expect(await contentsOf(c, "c-made-1")).toMatchObject({ trip: { name: "Japan（副本）" } });
+  });
 });
 
 // The user's decision (replacing the plan's "Recently deleted included" for uploads): a trip in

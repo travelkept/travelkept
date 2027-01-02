@@ -1,3 +1,4 @@
+import { englishCopySuffix, englishFindListWording, englishNameListWording } from "../../domain";
 import { plural } from "../format";
 
 // The app's words in English. Entries are strings, or functions for values filled in and plurals.
@@ -608,6 +609,8 @@ export const en = {
     nameTitle: "Name places with an assistant",
     nameIntro: (claude: string, chatGpt: string, gemini: string) => `An assistant with web and map search, such as ${claude}, ${chatGpt} or ${gemini}, can suggest what each place is from where and when its photos were taken. Every name it gives is checked before it is used, since an assistant can make up a plausible one.`,
     namePrivacy: (anthropic: string, openAi: string, google: string) => `Whoever runs the assistant you paste this into (${anthropic}, ${openAi} or ${google}) sees exactly this: where each place is, to about 10 metres, and when you were there. Nothing else from the trip: no photos, no names you wrote, not the trip's name.`,
+    findList: englishFindListWording,
+    nameList: englishNameListWording,
     copy: "Copy list and instructions",
     noPointList: "No list of points found in this answer.",
     noNameList: "No list of names found in this answer.",
@@ -717,6 +720,7 @@ export const en = {
     sameTitle: "This trip is already on this device",
     sameText: "The zip holds a version of a trip this device has. Replace the device's version with it, or keep both as two trips.",
     keepBoth: "Keep both",
+    copySuffix: englishCopySuffix,
     onDevice: "On this device",
     inZip: "In the zip",
     unreadableVersion: "This version can't be read",

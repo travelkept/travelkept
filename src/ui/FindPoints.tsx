@@ -135,7 +135,7 @@ export function FindPoints(props: {
         words={findWords(words)}
         total={findRows.length}
         listed={findRows.map((r) => ({ key: r.id, label: r.area ? `${r.name} · ${r.area}` : r.name, date: r.logs[0] ? formatDate(language, localDate(r.logs[0].time)) : "" }))}
-        text={findListText(findRows)}
+        text={findListText(findRows, words.assistant.findList)}
         read={(text) => readFound(text, findRows, contents, language)}
       />
     );
@@ -149,7 +149,7 @@ export function FindPoints(props: {
       words={nameWords(words)}
       total={names.length}
       listed={names.map((r) => ({ key: r.id, label: coordinates(r), date: `${formatDate(language, localDate(r.first))} ${formatTime(language, { time: r.first })}` }))}
-      text={nameListText(names)}
+      text={nameListText(names, words.assistant.nameList)}
       read={(text) => readNamed(text, names, days, language)}
     />
   );

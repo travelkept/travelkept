@@ -336,3 +336,23 @@ test("says in Chinese why a layout does not fit", async ({ page }) => {
   await expectNoEnglish(page, { allow: ["Kyoto weekend", "Taipei"] }, two);
   await shareShot(page, "zh-c-share-unfit.png");
 });
+
+test("keeps both trips in Chinese, naming the new one with the Chinese suffix", async ({ page }) => {
+  await askForChinese(page);
+  await seed(page, { kyoto });
+  await page.goto("/");
+  const zip = writeZip("kyoto.zip", {
+    "kyoto/trip.json": strToU8(JSON.stringify(kyotoJson)),
+    ...Object.fromEntries(Object.entries(kyotoPhotos).map(([name, fixture]) => [`kyoto/photos/${name}`, new Uint8Array(fixtureBytes(fixture))])),
+  });
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: zh.list.import, exact: true }).click();
+  await (await chooser).setFiles(zip);
+  await dialog(page, zh.tripDialogs.sameTitle).getByRole("button", { name: zh.tripDialogs.keepBoth, exact: true }).click();
+  // The copy is opened once written.
+  await expect(page.locator("header")).toContainText("Kyoto weekend（副本）");
+  await page.goto("/");
+  await expect(page.getByText("Kyoto weekend（副本）", { exact: true })).toBeVisible();
+  await expectChinese(page, page.locator("main"), tripNames, "the trip list");
+  await shot(page, "zh-c-kept-copy.png");
+});

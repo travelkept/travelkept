@@ -181,6 +181,8 @@ export function useAccount(signIn: SignIn | undefined, onError: (report: ErrorRe
         account: email,
         now: Date.now,
         newTripId: latest.current.newTripId,
+        // Asked when the copy is made: the language may be changed while a run goes on.
+        copySuffix: (n) => currentWords().tripDialogs.copySuffix(n),
         rewriteCopy: latest.current.rewriteCopy,
         lock: (id) => latest.current.lock(id),
         signal: controller.signal,

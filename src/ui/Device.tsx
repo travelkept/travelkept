@@ -404,7 +404,7 @@ export function Device({ services, initialTrips, initialDeleted, checkForUpdate,
       // "Deleting a trip").
       if (read.existing === "none" && readSyncState().removals.some((r) => r.id === read.contents.trip.id)) {
         const newId = services.newTripId();
-        await opened(newId, () => store.importArchive(read, "copy", newId));
+        await opened(newId, () => store.importArchive(read, "copy", newId, currentWords().tripDialogs.copySuffix));
       }
       // A folder that is not a trip is replaced without asking (spec/trip-format.md).
       else if (read.existing === "none" || read.existing === "leftover") await opened(read.contents.trip.id, () => store.importArchive(read, "new"));
@@ -447,7 +447,7 @@ export function Device({ services, initialTrips, initialDeleted, checkForUpdate,
       onKeepBoth={() => {
         setChoice(undefined);
         const newId = services.newTripId();
-        void importStep(() => opened(newId, () => store.importArchive(choice, "copy", newId)));
+        void importStep(() => opened(newId, () => store.importArchive(choice, "copy", newId, currentWords().tripDialogs.copySuffix)));
       }}
       onReplace={() => {
         setChoice(undefined);

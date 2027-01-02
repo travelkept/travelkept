@@ -340,7 +340,8 @@ that searches the web (the user's decisions on the prototype, December 2026).
   for a JSON array, one object per line: `{"id", "name", "lat", "lng", "found", "source", "sure"}`,
   with `name` the name of the place it found, `lat` and `lng` null and `found` false when the place
   is not found, `source` the page the point came from, and `sure` false when the assistant is not sure it is the right place, and nothing
-  made up.
+  made up. The list's prose follows the interface language, with its data lines and the form of
+  the answer the same in every language ([platform.md](../platform.md), "The interface language").
 - **Copying** puts the text on the clipboard and says "Copied. Paste it into your assistant, then
   come back with its answer.", leading on to adding the answer. Where the browser cannot copy, or
   copying fails, it says to select the text in the box and copy it; the box's text can always be

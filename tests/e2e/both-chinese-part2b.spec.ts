@@ -273,9 +273,23 @@ async function openSheet(page: Page, which: "first" | "last"): Promise<Locator> 
   return sheet;
 }
 
-/** The text that leaves the app is English, for the assistant: it is scanned around. */
+/** What the copied list keeps in every language: the answer's format, the ids and the places' names. */
+const listTokens = [/"(id|name|lat|lng|kind|found|source|sure)"/g, /\b(id|true|false|null|JSON)\b/g];
+
+/** The list to copy is in Chinese (spec/platform.md, "The interface language"). */
+async function checkCopiedList(sheet: Locator): Promise<void> {
+  const text = await sheet.locator("textarea.find-box").inputValue();
+  // A data line starts with its id, which is taken out; the names on it are the user's.
+  const prose = [...listTokens, ...userWords.allow].reduce<string>(
+    (rest, token) => rest.replaceAll(token, " "),
+    text.replace(/^[^\s{]+ \|/gm, ""),
+  );
+  expect(prose.match(/[A-Za-z]+/g), "English words in the list to copy").toBeNull();
+}
+
 async function checkSheet(page: Page, sheet: Locator, name: string): Promise<void> {
-  // The boxes hold the list to copy and what the test pasted; their labels are checked outside them.
+  // The boxes hold the list to copy, checked by checkCopiedList, and what the test pasted; their
+  // labels are checked outside them.
   await expectNoEnglish(page, { allow: [...userWords.allow, "Claude", "ChatGPT", "Gemini", "Anthropic", "OpenAI", "Google", "example.com"], skip: ["textarea.find-box"] }, sheet);
   await expectFits(sheet.locator(".summary-actions, h2"), name);
   await expectOneLine(sheet.locator(".summary-actions button"));
@@ -286,6 +300,7 @@ test("shows Find points with an assistant in Chinese, from its list to Done", as
   await openZh(page);
   const sheet = await openSheet(page, "first");
   await expect(sheet.getByRole("heading")).toHaveText(zh.assistant.findTitle);
+  await checkCopiedList(sheet);
   await checkSheet(page, sheet, "find-list");
 
   await sheet.getByRole("button", { name: zh.assistant.haveAnswer, exact: true }).click();
@@ -320,6 +335,7 @@ test("shows looking up names and Name places with an assistant in Chinese", asyn
   await page.locator("button.find-points").click();
   const sheet = page.locator(".find-points-sheet");
   await expect(sheet.getByRole("heading")).toHaveText(zh.assistant.nameTitle);
+  await checkCopiedList(sheet);
   await checkSheet(page, sheet, "name-list");
   await sheet.getByRole("button", { name: zh.assistant.haveAnswer, exact: true }).click();
   await sheet.getByLabel(zh.assistant.answerLabel, { exact: true }).fill('[{"id":"lane","name":"Teahouse","source":"example.com","sure":false}]');
