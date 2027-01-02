@@ -5,14 +5,14 @@ import { TripStore } from "../src/storage";
 import { fakeFolder } from "../src/storage/trip-store";
 import { runHistoryImport } from "../src/ui/run-history-import";
 
-// A location history import with looking up names automatically turned off in the trip menu
+// A location history import with looking up names automatically turned off in Settings
 // (spec/features/location-history.md, "What the app does": "New places ... are named from points of
 // interest as an import names its new places", "The result": "the naming of new places in the same
 // words as an import's summary"; spec/features/photo-import.md, "Looking up names"; spec/features/
-// timeline.md, "Card size", the row "Look up names automatically  On · Off"). While it is Off the
+// timeline.md, "Looking up names automatically"). While it is Off the
 // new places it makes, from a stay or from a point while moving, are not asked about and not owed
 // a lookup; the result counts them to name, with the line "Place names weren't looked up: turned off
-// in the trip menu.". Off is checked before the network. What a user sees of it is in
+// in Settings.". Off is checked before the network. What a user sees of it is in
 // tests/e2e/one-name-lookup-setting.spec.ts; here the outcome behind it.
 //
 // HistoryDeps takes NamingDeps, which gains, from the plan:

@@ -102,16 +102,16 @@ describe("a failed lookup in plain words", () => {
   });
 });
 
-// Looking up names automatically turned off in the trip menu (spec/features/timeline.md, "Card
-// size", the row "Look up names automatically  On · Off"; spec/features/photo-import.md, "After
+// Looking up names automatically turned off in Settings (spec/features/timeline.md, "Looking
+// up names automatically", the row "Look up names automatically  On · Off"; spec/features/photo-import.md, "After
 // import"; spec/features/location-history.md, "The result", whose naming lines are an import's):
 // the summary counts the new places left to name, as ever, and says why none was looked up in a
-// line, not an error: "Place names weren't looked up: turned off in the trip menu.". Off is checked
+// line, not an error: "Place names weren't looked up: turned off in Settings.". Off is checked
 // before the network, so the outcome says Off and not offline.
 //
 // NamingOutcome (src/ui/run-import.ts) gains, from the plan, `off?: true`.
 describe("namingLines with looking up names turned off", () => {
-  const offLine = "Place names weren't looked up: turned off in the trip menu.";
+  const offLine = "Place names weren't looked up: turned off in Settings.";
 
   it("says the names weren't looked up because it is turned off, beside how many places are left to name", () => {
     const lines = namingLines({ named: 0, toName: 2, toNamePhotos: 3, off: true });

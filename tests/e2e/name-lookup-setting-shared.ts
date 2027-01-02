@@ -1,25 +1,26 @@
 import { expect, type Page } from "@playwright/test";
 import type { StoredTripJson } from "./card-helpers";
 import { fixtureBytes } from "./import-helpers";
-import { tripMenu } from "./merge-helpers";
+import { closeSettings, expectLookupIn, lookupChoice, lookupRow, setLookupIn, type LookupChoice, type Where } from "./settings-helpers";
 
-// Steps shared by both-name-lookup-setting.spec.ts and one-name-lookup-setting.spec.ts: the trip
-// menu's row that turns off the place names the app looks up on its own (spec/features/timeline.md,
-// "Card size"; spec/features/photo-import.md, "Name places", "Looking up names", "When it looks",
-// "One status line", "Look up again"; spec/features/location-history.md, "The result"; spec/
-// features/map.md, "What is sent").
+// Steps shared by both-name-lookup-setting.spec.ts and one-name-lookup-setting.spec.ts: the row of
+// Settings that turns off the place names the app looks up on its own (spec/features/timeline.md,
+// "Looking up names automatically"; spec/features/trips.md, "Settings"; spec/features/photo-import.md,
+// "Name places", "Looking up names", "When it looks", "One status line", "Look up again";
+// spec/features/location-history.md, "The result"; spec/features/map.md, "What is sent").
 //
 // What the screens are expected to offer, by role and name, so the implementation follows them:
-// - the trip menu ("Trip menu") of a stored trip holds one row, a group named "Look up names
-//   automatically" with a visible label of the same words and two buttons "On" and "Off"; the one
-//   in use has aria-pressed="true", the other "false". On a phone it comes right after the "Card
-//   size" row; at either size nothing else of the menu sits between it and "Rename trip". A tap
-//   leaves the menu open and never waits for work running. The demo's menu has no such row;
+// - the Settings sheet ("Settings…" in the trip menu of a stored trip or in the list's ⋯ menu;
+//   settings-helpers.ts) holds one row, a group named "Look up names automatically" with a visible
+//   label of the same words and two buttons "On" and "Off"; the one in use has aria-pressed="true",
+//   the other "false"; the group is described by "When off, the app doesn't look up place names by
+//   itself; it still does when you ask.". It comes after "Language" and, at phone size, "Card size".
+//   A tap leaves the sheet open and never waits for work running. The demo's sheet has no such row;
 // - a choice that could not be kept shows an alert "Couldn't keep this setting on this device:
 //   names will be looked up automatically again next time the app opens." with "View details"
 //   revealing the error; the choice still holds until the app is opened again;
 // - while it is Off, an import's summary and a location history import's result say "Place names
-//   weren't looked up: turned off in the trip menu."; a row of "Name places" without candidates
+//   weren't looked up: turned off in Settings."; a row of "Name places" without candidates
 //   says "No suggested names", owed a lookup or not, and the group offers "Look up again" even
 //   while places are owed a lookup; no status line shows unless the user's own "Look up again" is
 //   running or has just ended: busy or not answering it says so with no countdown and no "Look
@@ -29,33 +30,27 @@ import { tripMenu } from "./merge-helpers";
 // these tests read it back only by reloading and by opening another trip.
 
 export const rowLabel = "Look up names automatically";
-export const offLine = "Place names weren't looked up: turned off in the trip menu.";
+export const offLine = "Place names weren't looked up: turned off in Settings.";
 export const notKept = "Couldn't keep this setting on this device: names will be looked up automatically again next time the app opens.";
 
-export type Choice = "On" | "Off";
+export type Choice = LookupChoice;
 
-export const lookupRow = (page: Page) => page.getByRole("group", { name: rowLabel, exact: true });
-export const lookupChoice = (page: Page, choice: Choice) => lookupRow(page).getByRole("button", { name: choice, exact: true });
+export { lookupChoice, lookupRow };
 
-/** Closes the open trip menu by tapping its button again, as a phone does (spec/features/trips.md, "Menus"). */
-export async function tapMenuShut(page: Page): Promise<void> {
-  await tripMenu(page).click();
-  await expect(lookupRow(page)).toBeHidden();
+/** Closes the open Settings sheet with its Close button. */
+export async function closeSheet(page: Page): Promise<void> {
+  await closeSettings(page);
+  await expect(lookupRow(page)).toHaveCount(0);
 }
 
-/** Opens the trip menu, chooses On or Off, checks it is marked, and closes the menu. */
-export async function setLookup(page: Page, choice: Choice): Promise<void> {
-  await tripMenu(page).click();
-  await lookupChoice(page, choice).click();
-  await expect(lookupChoice(page, choice)).toHaveAttribute("aria-pressed", "true");
-  await tapMenuShut(page);
+/** Opens Settings from the trip menu (or the list's), chooses On or Off, checks it is marked, and closes the sheet. */
+export async function setLookup(page: Page, choice: Choice, where: Where = "trip"): Promise<void> {
+  await setLookupIn(page, choice, where);
 }
 
-/** Opens the trip menu, checks which choice it marks as in use, and closes it. */
-export async function expectLookup(page: Page, choice: Choice): Promise<void> {
-  await tripMenu(page).click();
-  for (const c of ["On", "Off"] as const) await expect(lookupChoice(page, c), c).toHaveAttribute("aria-pressed", c === choice ? "true" : "false");
-  await tapMenuShut(page);
+/** Opens Settings from the trip menu (or the list's), checks which choice it marks as in use, and closes it. */
+export async function expectLookup(page: Page, choice: Choice, where: Where = "trip"): Promise<void> {
+  await expectLookupIn(page, choice, where);
 }
 
 /**
@@ -109,18 +104,18 @@ export async function reopen(page: Page, name: string): Promise<void> {
 }
 
 /**
- * Keeps `trip` on the device beside the settings trip, opens the settings trip, turns looking up
- * names automatically Off from its menu, and only then opens `trip` from the trip list: so `trip`
- * is never open while it is On.
+ * Keeps `trip` on the device beside the settings trip, turns looking up names automatically Off from
+ * the list's Settings (timeline.md: "offered from the list"), and only then opens `trip` from the
+ * trip list: so `trip` is never open while it is On.
  */
 export async function openWhileOff(page: Page, trip: StoredTripJson): Promise<void> {
   await page.goto("/");
   await keepTrip(page, settingsTrip);
   await keepTrip(page, trip);
-  await page.goto(`/?trip=${settingsTrip.trip.id}`);
-  await expect(page.getByRole("heading", { name: settingsTrip.trip.name, exact: true })).toBeVisible();
-  await setLookup(page, "Off");
-  await reopen(page, trip.trip.name);
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Trips" })).toBeVisible();
+  await setLookup(page, "Off", "list");
+  await openFromList(page, trip.trip.name);
 }
 
 /**

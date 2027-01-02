@@ -7,17 +7,20 @@ import { beijingTrip, groupCard, hideStops, moreButton, openGroupTrip, palaceGro
 import { addControl } from "./import-helpers";
 import { openLongTrip } from "./long-trip-helpers";
 import { centre, dragMap, expectInView, mapArea, pin, settledCentre } from "./map-helpers";
-import { allCheckboxes, bar, beijingTrip as beijingMerges, checkbox, choose, mergeButton, mergeTrip, menuItem, openMergeTrip, shot, startMerging, tick, tripMenu } from "./merge-helpers";
+import { allCheckboxes, bar, beijingTrip as beijingMerges, checkbox, choose, mergeButton, mergeTrip, openMergeTrip, shot, startMerging, tick, tripMenu } from "./merge-helpers";
+import { chooseSize, closeSettings, expectSizeMarked as expectMarked, languageGroup, lookupRow, openSettings, settingsSheet, sizeItem, sizeRow, SIZES, type Size } from "./settings-helpers";
+import { four, openFromList, rows, seed } from "./trip-list-shared";
 
 // The size of the phone's cards (spec/features/timeline.md, "Layout", "On a phone", "Card size";
 // "A group in the timeline", "Its card"; spec/features/map.md, "Map and timeline together").
 //
 // What the screens are expected to offer, by role and name:
-// - the trip menu ("Trip menu") holds one row, a group named "Card size" with a visible label of
-//   the same words and the buttons "Small", "Medium" and "Large" (showing S, M and L), after the
-//   location history items and before "Rename trip"; the one in use has aria-pressed="true", the
-//   others "false". A tap leaves the menu open. The demo's menu (the one with "Camera clocks…")
-//   holds the row too;
+// - the Settings sheet ("Settings…" in the trip menu or the list's ⋯ menu; spec/features/trips.md,
+//   "Settings"; settings-helpers.ts) holds, at phone size, one row, a group named "Card size" with
+//   a visible label of the same words and the buttons "Small", "Medium" and "Large" (showing S, M
+//   and L), after "Language" and before "Look up names automatically"; the one in use has
+//   aria-pressed="true", the others "false". A tap leaves the sheet open. The demo's sheet holds
+//   the row too;
 // - a log's card ([data-log-id]) measures, border included, 220 × 210 at Large, about 147 × 140 at
 //   Medium and about 110 × 105 at Small; a group's card ([data-group-id]) and an expanded group's
 //   stops measure the same;
@@ -27,42 +30,17 @@ import { allCheckboxes, bar, beijingTrip as beijingMerges, checkbox, choose, mer
 // opening another trip.
 test.use({ timezoneId: "Asia/Shanghai" });
 
-type Size = "Small" | "Medium" | "Large";
 const sizes: Record<Size, { width: number; height: number }> = {
   Large: { width: 220, height: 210 },
   Medium: { width: 147, height: 140 },
   Small: { width: 110, height: 105 },
 };
-const SIZES: Size[] = ["Small", "Medium", "Large"];
-
-const sizeRow = (page: Page) => page.getByRole("group", { name: "Card size", exact: true });
-const sizeItem = (page: Page, size: Size) => sizeRow(page).getByRole("button", { name: size, exact: true });
 const row = (page: Page) => page.getByRole("region", { name: "Logs by day" });
 
 async function box(l: Locator) {
   const b = await l.boundingBox();
   if (!b) throw new Error("not on screen");
   return b;
-}
-
-/** Closes the open trip menu. */
-async function closeMenu(page: Page): Promise<void> {
-  await page.keyboard.press("Escape");
-  await expect(sizeRow(page)).toBeHidden();
-}
-
-/** Opens the trip menu, chooses a size and closes it. */
-async function chooseSize(page: Page, size: Size): Promise<void> {
-  await tripMenu(page).click();
-  await sizeItem(page, size).click();
-  await closeMenu(page);
-}
-
-/** Opens the trip menu, checks which size it marks as in use, and closes it. */
-async function expectMarked(page: Page, size: Size): Promise<void> {
-  await tripMenu(page).click();
-  for (const s of SIZES) await expect(sizeItem(page, s), s).toHaveAttribute("aria-pressed", s === size ? "true" : "false");
-  await closeMenu(page);
 }
 
 /**
@@ -109,53 +87,58 @@ async function offMiddle(page: Page, card: Locator): Promise<number> {
 
 // ---- Which size, and what it measures
 
-test("a device that never chose shows Medium cards, marked in the trip menu", async ({ page }) => {
+test("a device that never chose shows Medium cards, marked in Settings", async ({ page }) => {
   await openLongTrip(page);
   await expectSize(logById(page, "l0"), "Medium");
-  await tripMenu(page).click();
+  await openSettings(page, "trip");
   await expect(sizeItem(page, "Medium")).toHaveAttribute("aria-pressed", "true");
   await expect(sizeItem(page, "Small")).toHaveAttribute("aria-pressed", "false");
   await expect(sizeItem(page, "Large")).toHaveAttribute("aria-pressed", "false");
-  await shot(page, "card-size-menu.png");
+  await shot(page, "card-size-settings.png");
 });
 
-// "after the location history items and before 'Rename trip'".
-test("the trip menu holds the card size row after the location history items, with only the name lookup row between it and Rename trip", async ({ page }) => {
+// trips.md, "Settings": it holds, in order, "Language", "Card size" and "Look up names automatically".
+test("the sheet holds the card size row, S M L, after Language and before the name lookup", async ({ page }) => {
   await openLongTrip(page);
-  await tripMenu(page).click();
-  const history = page.getByRole("button", { name: /^Import location history(…|\.\.\.)$/ });
-  const rename = menuItem(page, "Rename trip");
-  await expect(rename).toBeVisible();
+  await openSettings(page, "trip");
   await expect(sizeRow(page).getByText("Card size", { exact: true })).toBeVisible();
   await expect(sizeRow(page).getByRole("button")).toHaveText(["S", "M", "L"]);
-  expect(await comesBefore(history, sizeRow(page)), "after the location history items").toBe(true);
+  expect(await comesBefore(languageGroup(page), sizeRow(page)), "after Language").toBe(true);
+  expect(await comesBefore(sizeRow(page), lookupRow(page)), "before the name lookup").toBe(true);
   expect(await comesBefore(sizeItem(page, "Small"), sizeItem(page, "Medium")), "Small before Medium").toBe(true);
   expect(await comesBefore(sizeItem(page, "Medium"), sizeItem(page, "Large")), "Medium before Large").toBe(true);
-  // The row "Look up names automatically" comes after it (timeline.md, "Card size"), and nothing
-  // else of the menu sits between the row and Rename trip.
-  const between = await sizeItem(page, "Large").evaluate((large, renameEl) => {
-    let n = 0;
-    for (const b of document.querySelectorAll("button")) {
-      const after = (large.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
-      const before = (b.compareDocumentPosition(renameEl) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
-      if (after && before && b.checkVisibility() && !b.closest('[role="group"]')?.textContent.startsWith("Look up names automatically")) n += 1;
-    }
-    return n;
-  }, await rename.elementHandle());
-  expect(between, "no other item between the card size row and Rename trip").toBe(0);
 });
 
-// "A tap changes the cards at once; the menu stays open ... and closes as any menu does".
-test("the menu stays open after a size is tapped, and closes on Escape", async ({ page }) => {
+// "A tap changes the cards at once; the sheet stays open, so another size can be tried."
+test("the sheet stays open after a size is tapped, and closes with Close", async ({ page }) => {
   await openLongTrip(page);
-  await tripMenu(page).click();
+  await openSettings(page, "trip");
   await sizeItem(page, "Small").click();
   await expectSize(logById(page, "l0"), "Small");
   await expect(sizeItem(page, "Small")).toHaveAttribute("aria-pressed", "true");
-  await expect(menuItem(page, "Rename trip")).toBeVisible();
-  await shot(page, "card-size-menu-small.png");
-  await page.keyboard.press("Escape");
-  await expect(sizeRow(page)).toBeHidden();
+  await expect(settingsSheet(page)).toBeVisible();
+  await sizeItem(page, "Large").click();
+  await expectSize(logById(page, "l0"), "Large");
+  await shot(page, "card-size-settings-large.png");
+  await closeSettings(page);
+  await expect(sizeRow(page)).toHaveCount(0);
+});
+
+// "offered only at phone size, where the timeline is a row, from a trip or the list": the size
+// lives beside the app, not the trip, so a size chosen from the list is the one the next trip has.
+test("the list's Settings offer the sizes, and a size chosen there is the one the next trip opened has", async ({ page }) => {
+  await seed(page, four);
+  await page.goto("/");
+  await expect(rows(page)).toHaveCount(4);
+  await openSettings(page, "list");
+  for (const s of SIZES) await expect(sizeItem(page, s)).toHaveAttribute("aria-pressed", s === "Medium" ? "true" : "false");
+  await sizeItem(page, "Small").click();
+  await expect(sizeItem(page, "Small")).toHaveAttribute("aria-pressed", "true");
+  await closeSettings(page);
+
+  await openFromList(page, "Kyoto weekend");
+  await expectSize(page.locator("[data-log-id]").first(), "Small");
+  await expectMarked(page, "Small");
 });
 
 for (const size of SIZES) {
@@ -202,7 +185,7 @@ test("the size chosen is kept after a reload and in another trip", async ({ page
 test("the row is lower at a smaller size, and the + and the attribution stay just above it", async ({ page }) => {
   await openMergeTrip(page, beijingMerges);
   const tops: Partial<Record<Size, number>> = {};
-  await tripMenu(page).click();
+  await openSettings(page, "trip");
   for (const size of ["Large", "Medium", "Small"] as const) {
     await sizeItem(page, size).click();
     await expectSize(logById(page, "palace"), size);
@@ -228,7 +211,7 @@ test("with every place shown, the map refits to the space the cards leave", asyn
   // Quanjude is the trip's southernmost place, so the lowest pin when every place is fitted.
   await openMergeTrip(page, beijingMerges);
   const lowest = pin(page, "Quanjude");
-  await tripMenu(page).click();
+  await openSettings(page, "trip");
   await sizeItem(page, "Large").click();
   const atLarge = await settledCentre(lowest);
   const rowAtLarge = await box(row(page));
@@ -269,7 +252,7 @@ test("the current log stays current and its card stays in the middle of the row 
     }).observe(map, { attributes: true, subtree: true, attributeFilter: ["aria-current"] });
   });
 
-  await tripMenu(page).click();
+  await openSettings(page, "trip");
   for (const size of ["Small", "Large", "Medium"] as const) {
     await sizeItem(page, size).click();
     await expectSize(logById(page, "l20"), size);
@@ -345,12 +328,12 @@ test("choosing a size writes nothing in the trip's folder and nothing in an expo
   const exportBefore = await exportedFiles(page);
   expect(Object.keys(exportBefore).some((name) => name.endsWith("trip.json")), "the export holds trip.json").toBe(true);
 
-  await tripMenu(page).click();
+  await openSettings(page, "trip");
   await sizeItem(page, "Small").click();
   await expectSize(logById(page, "palace"), "Small");
   await sizeItem(page, "Large").click();
   await expectSize(logById(page, "palace"), "Large");
-  await closeMenu(page);
+  await closeSettings(page);
   await page.waitForTimeout(1000);
 
   expect(await deviceFiles(page), "the trip's folder is as it was").toEqual(folderBefore);
@@ -391,7 +374,7 @@ test("a size can be chosen while a log's edit form is open, and the form keeps w
 test("the bar while choosing stays just above the cards at every size", async ({ page }) => {
   await openMergeTrip(page, beijingMerges);
   await startMerging(page);
-  await tripMenu(page).click();
+  await openSettings(page, "trip");
   for (const size of ["Large", "Medium", "Small"] as const) {
     await sizeItem(page, size).click();
     await expectSize(logById(page, "palace"), size);
@@ -424,7 +407,7 @@ test("at Small scrolling the row to either end makes the first or last log curre
 
 // ---- When it cannot be kept
 
-// "a choice that could not be kept still applies until the trip is closed, with the error
+// "a choice that could not be kept still applies until the app is closed, with the error
 // 'Couldn't keep the card size on this device' and its details"; "where the device keeps nothing
 // it is Medium each time the app opens".
 test("a size that could not be kept is reported, still applies, and is Medium again once reopened", async ({ page }) => {
@@ -438,7 +421,7 @@ test("a size that could not be kept is reported, still applies, and is Medium ag
   await openLongTrip(page);
   await page.evaluate(() => Object.assign(window, { failKeeping: true }));
 
-  // The menu is closed first: a tap outside an open menu only closes it.
+  // The sheet is closed first: a tap outside it only closes it.
   await chooseSize(page, "Small");
   const notice = page.getByRole("alert").filter({ hasText: "Couldn't keep the card size on this device" });
   await expect(notice).toBeVisible();
@@ -453,8 +436,9 @@ test("a size that could not be kept is reported, still applies, and is Medium ag
   await expectSize(logById(page, "l0"), "Medium");
 });
 
-// "until the trip is closed": closed by its back button, with no reload.
-test("a size that could not be kept is Medium again when the trip is closed and reopened", async ({ page }) => {
+// "until the app is closed" (the user's decision, January 2027; it was "until the trip is closed"):
+// the trip closed by its back button and opened again, with no reload, still has it.
+test("a size that could not be kept still applies when the trip is closed and reopened, until the app opens again", async ({ page }) => {
   await openLongTrip(page);
   await page.goto("/");
   const openTrip = () => page.getByRole("listitem").filter({ hasText: "Long trip" }).getByText("Long trip", { exact: true }).click();
@@ -464,24 +448,32 @@ test("a size that could not be kept is Medium again when the trip is closed and 
     Storage.prototype.setItem = () => { throw new DOMException("The quota has been exceeded (test)", "QuotaExceededError"); };
   });
   await chooseSize(page, "Small");
+  await expect(page.getByRole("alert").filter({ hasText: "Couldn't keep the card size on this device" })).toBeVisible();
   await expectSize(logById(page, "l0"), "Small");
 
   await page.getByRole("button", { name: "Back to trips" }).click();
+  await expect(page.getByRole("heading", { name: "Trips" })).toBeVisible();
+  await expectMarked(page, "Small", "list");
   await openTrip();
+  await expectSize(logById(page, "l0"), "Small");
+  await expectMarked(page, "Small");
+
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Long trip" })).toBeVisible();
   await expectSize(logById(page, "l0"), "Medium");
   await expectMarked(page, "Medium");
 });
 
 // ---- The demo, and what a small card keeps
 
-test("the demo offers the sizes in its menu, beside Camera clocks", async ({ page }) => {
+// "in the demo and the read-only view too".
+test("the demo's Settings offer the sizes", async ({ page }) => {
   await page.goto("/?demo");
   const first = page.locator("[data-log-id]").first();
   await expect(first).toBeVisible();
-  await tripMenu(page).click();
-  await expect(page.getByText(/^Camera clocks(…|\.\.\.)$/)).toBeVisible();
+  await openSettings(page, "trip");
   for (const s of SIZES) await expect(sizeItem(page, s)).toHaveAttribute("aria-pressed", s === "Medium" ? "true" : "false");
-  await closeMenu(page);
+  await closeSettings(page);
   await expectSize(first, "Medium");
 
   await chooseSize(page, "Small");

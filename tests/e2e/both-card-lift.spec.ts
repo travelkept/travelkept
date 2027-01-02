@@ -3,7 +3,8 @@ import { logById } from "./card-helpers";
 import { beijingTrip, groupCard, openGroupTrip, palaceGroup, showStops } from "./group-helpers";
 import { openLongTrip } from "./long-trip-helpers";
 import { mapArea, pin, zoomOutToSee } from "./map-helpers";
-import { shot, tripMenu } from "./merge-helpers";
+import { shot } from "./merge-helpers";
+import { chooseSize as chooseSizeInSettings, type Size } from "./settings-helpers";
 import { touchDownAndMove } from "./touch-helpers";
 
 // The row's current card is lifted (spec/features/timeline.md, "Layout", "On a phone", "The
@@ -39,15 +40,9 @@ async function narrowOnDesktop(page: Page): Promise<void> {
   if (onDesktop()) await page.setViewportSize(narrowWindow);
 }
 
-type Size = "Small" | "Medium" | "Large";
-const sizeRow = (page: Page) => page.getByRole("group", { name: "Card size", exact: true });
-
-/** Opens the trip menu, chooses a size and closes it. */
+/** Opens Settings from the trip menu, chooses a size and closes the sheet. */
 async function chooseSize(page: Page, size: Size): Promise<void> {
-  await tripMenu(page).click();
-  await sizeRow(page).getByRole("button", { name: size, exact: true }).click();
-  await page.keyboard.press("Escape");
-  await expect(sizeRow(page)).toBeHidden();
+  await chooseSizeInSettings(page, size);
   // Focus left on the menu button would ring it in the screenshots.
   await page.evaluate(() => { if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); });
 }
