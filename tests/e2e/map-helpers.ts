@@ -120,6 +120,16 @@ export async function offCentre(page: Page, locator: Locator): Promise<number> {
   return distance(await settledCentre(locator), await visibleCentre(page));
 }
 
+/**
+ * Waits until the place's pin has arrived at the centre of the map's visible area, as it does when
+ * its log is made current (spec/features/map.md, "Map and timeline together"). A pan can start well
+ * after what asks for it (on a phone it waits for the card row's scroll to end), and a busy machine
+ * can hold still past any quiet time, so the arrival is waited for rather than a stillness.
+ */
+export async function expectCentred(page: Page, name: string): Promise<void> {
+  await expect.poll(() => offCentre(page, pin(page, name)), { message: `${name}'s pin is at the centre`, timeout: 10_000 }).toBeLessThan(4);
+}
+
 /** Whether what is painted on top at `point` (a user's tap lands there) is `locator`'s element or inside it. */
 export const topmostAt = (locator: Locator, point: { x: number; y: number }) =>
   locator.evaluate((el, p) => el.contains(document.elementFromPoint(p.x, p.y)), point);
