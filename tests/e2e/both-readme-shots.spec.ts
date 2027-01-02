@@ -1,6 +1,8 @@
 import { fileURLToPath } from "node:url";
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { demoTrip } from "../demo-trip";
+import { createTrip, fixturePaths, importFiles } from "./import-helpers";
+import { gpxFile, importFromMenu, importSummary, result } from "./location-history-shared";
 import { apart, openStoredTrip, pin, untilStill, zoomInAt, type StoredTrip } from "./map-helpers";
 import { stubNetwork } from "./openfreemap-helpers";
 import { openSettings } from "./settings-helpers";
@@ -8,8 +10,9 @@ import { openSettings } from "./settings-helpers";
 // The README's pictures (README.md, "Features"), from the demo trip on the map's fixture tiles, so
 // anyone can make them again after the screens change: `npm run readme-shots` writes them to
 // docs/images, where the README finds them. Run as part of the suite, they go to test-results
-// instead, so a screen the README shows that can no longer be reached fails here. The phone's are
-// taken at 390 px wide and the desktop's at 1280, at one pixel to the CSS pixel, to keep them small.
+// instead, so a screen the README shows that can no longer be reached fails here. One picture per
+// feature: the trip at desktop size, the rest at phone size. The phone's are taken at 390 px wide
+// and the desktop's at 1280, at one pixel to the CSS pixel, to keep them small.
 
 const shotsFolder = fileURLToPath(new URL("../../docs/images/", import.meta.url));
 const out = (name: string) => (process.env.README_SHOTS ? `${shotsFolder}${name}` : test.info().outputPath(name));
@@ -45,9 +48,10 @@ async function openDemo(page: Page): Promise<void> {
 }
 
 test("the trip page: its photos on a map and a timeline, day by day", async ({ page }) => {
+  test.skip(onPhone(), "the README shows the trip at desktop size");
   await openDemo(page);
   await expect(page.getByRole("heading", { name: demoTrip.name })).toBeVisible();
-  await shoot(page, `trip-${test.info().project.name}.png`);
+  await shoot(page, "trip-desktop.png");
 });
 
 test.describe("at phone size", () => {
@@ -76,14 +80,39 @@ test.describe("at phone size", () => {
     await shoot(page, "settings-phone.png");
   });
 
-  test("the trip menu: location history, rename and export", async ({ page }) => {
+  test("location history: what an import placed, and what is left", async ({ page }) => {
+    // The photo fixtures, some without a location, then a GPX track that places two of them.
+    await createTrip(page, "Taipei day");
+    await importFiles(page, fixturePaths());
+    await importSummary(page).getByRole("button", { name: "Close" }).click();
+    await importFromMenu(page, gpxFile());
+    await expect(result(page)).toContainText("placed from location history", { timeout: 30_000 });
+    await untilStill(page);
+    await shoot(page, "history-phone.png");
+  });
+
+  test("the trip menu, with Export trip under the finger", async ({ page }) => {
     // The demo changes nothing, so its trip is saved as the user's own, without its photos.
     await openStoredTrip(page, demoAsStored());
     await zoomOnNara(page, ["Kasuga-taisha", "Tōdai-ji Great Buddha Hall"], 130);
     await page.getByRole("button", { name: "Trip menu" }).click();
-    for (const item of ["Import location history…", "Rename trip", "Export trip"]) await expect(page.getByRole("button", { name: item, exact: true })).toBeVisible();
+    const exportTrip = page.getByRole("button", { name: "Export trip", exact: true });
+    await exportTrip.hover();
+    await expect(exportTrip).toBeVisible();
     // Only the top of the screen, where the menu is: the timeline below has no photos.
-    await shoot(page, "menu-phone.png", { height: 420 });
+    await shoot(page, "export-phone.png", { height: 420 });
+  });
+});
+
+// The interface in Traditional Chinese, as on a device set to it (spec/platform.md, "The interface language").
+test.describe("in Traditional Chinese", () => {
+  test.use({ locale: "zh-TW" });
+
+  test("the trip page in 繁體中文", async ({ page }) => {
+    test.skip(!onPhone(), "the README's smaller pictures are a phone's");
+    await openDemo(page);
+    await expect(page.getByRole("button", { name: /^待辦/ })).toBeVisible();
+    await shoot(page, "chinese-phone.png");
   });
 });
 

@@ -15,44 +15,35 @@ zip at any time.
 
 ## Features
 
-<p>
-  <img src="docs/images/trip-phone.png" width="166" alt="The trip on a phone: the map of Nara with the day's places and route, and the day's cards below">
-  <img src="docs/images/trip-desktop.png" width="575" alt="The same trip on a desktop: the timeline beside the map">
-</p>
+**Photos on a map and a timeline.** Each photo lands on the day and the place it was taken, and
+the map draws the route from place to place.
 
-- **Photos on a map and a timeline.** Each photo lands on the day and the place it was taken,
-  from its time and location; the map draws the route from place to place.
-- **Tap a pin or a card** to open that stop and its photos. Stops that belong together, such as a
-  temple's gate and hall, can be grouped, and a place can be renamed.
-- **A to-do list** gathers what needs you, such as photos with no place or an estimated one, and
-  places to name or find later.
-- **Location history** from your phone (Google Maps Timeline, or a GPX track) can place photos
-  that came without a location, where it covers their time.
-- **Export and import.** A trip exports as a zip, with smaller copies of its photos, and imports
-  on another device.
-- **English and 繁體中文**, works offline once opened, and installs like an app.
-- **Nothing to set up.** Settings (language, card size on a phone, whether place names are looked
-  up) is there if you want it.
+<img src="docs/images/trip-desktop.png" width="720" alt="A trip on a desktop: the day's cards and photos beside the map of Nara, with the route between its places">
 
-<p>
-  <img src="docs/images/group-phone.png" width="160" align="top" alt="A group's sheet: Tōdai-ji, 2 stops, 5 photos">
-  <img src="docs/images/todo-phone.png" width="160" align="top" alt="The to-do list: an estimated place, a place to find and a place to name">
-  <img src="docs/images/menu-phone.png" width="160" align="top" alt="The trip menu: Import location history, Rename trip, Export trip">
-  <img src="docs/images/settings-phone.png" width="160" align="top" alt="The Settings sheet: language, with English and 繁體中文, and card size">
-</p>
+| | |
+|---|---|
+| <img src="docs/images/group-phone.png" width="260" alt="A group's sheet: Tōdai-ji, 2 stops, 5 photos"> | **Tap a pin or a card** to open that stop and its photos. Stops that belong together, such as a temple's gate and hall, can be grouped. |
+| <img src="docs/images/todo-phone.png" width="260" alt="The to-do list: an estimated place, a place to find and a place to name"> | **A to-do list** gathers what needs you, such as photos with no place or an estimated one, and places to name or find later. |
+| <img src="docs/images/history-phone.png" width="260" alt="The Location history sheet: 2 placed from location history, 1 still without a place"> | **Location history** from your phone (Google Maps Timeline, or a GPX track) places photos that came without a location, where it covers their time. |
+| <img src="docs/images/export-phone.png" width="260" alt="The trip menu with Export trip highlighted"> | **Export a trip** as a zip, with smaller copies of its photos, and import it on another device. |
+| <img src="docs/images/chinese-phone.png" width="260" alt="The trip in Traditional Chinese: 待辦 · 3, 第 1 天"> | **English and 繁體中文.** The app also works offline once opened, and installs like an app. |
+| <img src="docs/images/settings-phone.png" width="260" alt="The Settings sheet: language, with English and 繁體中文, and card size"> | **Nothing to set up.** Settings (language, card size on a phone, whether place names are looked up) is there if you want it. |
 
 The pictures are of the demo trip, made by `npm run readme-shots`.
 
 ## Use it
 
-Open **https://travelkept.github.io/travelkept/** and install it when the app offers (on an
-iPhone: Share, then Add to Home Screen).
+Open **https://travelkept.github.io/travelkept/**.
 
-- Your trips and photos stay on your device unless you sign in and sync them to your own Google
-  Drive. Google Drive sync is in internal testing (invited testers only). Looking up place names
-  sends the coordinates, plus the words you type when you search
-  ([where your data goes](#where-your-data-goes)). Keys for maps, when those come, are your own,
-  entered in the app and kept on your device.
+- On an iPhone or iPad, install it from Safari: Share, then Add to Home Screen.
+- On Android, get the Android app when the site offers it: photo locations are kept only in the
+  app.
+- On a computer, install it from the browser when it offers to.
+- Your trips and photos stay on your device.
+- Google Drive sync is in internal testing (invited testers only).
+- Looking up place names sends the coordinates, plus the words you type when you search
+  ([where your data goes](#where-your-data-goes)).
+- Keys for maps, when those come, are your own, entered in the app and kept on your device.
 - Trips belong to the address you used. If the address changes, export your trips and import them
   at the new one.
 
@@ -67,18 +58,15 @@ iPhone: Share, then Add to Home Screen).
 | `accounts.google.com` | Google's sign-in window, and your account's email when it renews your sign-in | Only when you tap "Sign in with Google", or renew it |
 | `www.googleapis.com`, `oauth2.googleapis.com` | Your trips, to your own Google Drive | Only if you're an invited tester of Drive sync (internal testing) |
 
-The coordinates sent for looking up names come from your photos and location history, so Photon or
-Overpass learns where those places are. Apart from that, and your trips going to your own Drive
-when you sync, nothing of yours leaves your device: not your trip names, notes, photos or the
-rest of their metadata, nor your location history itself.
-"Open in maps" and the Android download are links you choose to open. The page is held to this list
-by a [content security policy](scripts/allowed-hosts.ts) (the app's background workers are
-checked by the test below instead), and the
-[privacy check](tests/e2e/built-privacy.spec.ts) runs on every change: it walks the app through a
-trip and records everything the app tries to send, with the services faked, and fails on anything
-else ([spec](spec/platform.md#where-data-goes)). This proves the code in this repository. Every
-deploy shows its commit on the [Deployments](https://github.com/travelkept/travelkept/deployments/github-pages)
-page, and the app shows the commit it runs at the foot of Settings.
+- **Nothing else leaves your device:** not your trip names, notes, photos or location history.
+  The coordinates sent to look up names come from your photos and location history.
+- **How it's checked:** the page is held to the table above by a
+  [content security policy](scripts/allowed-hosts.ts), and the
+  [privacy check](tests/e2e/built-privacy.spec.ts) on every change records everything the app
+  tries to send, with the services faked ([spec](spec/platform.md#where-data-goes)).
+- **This proves the code in this repository.** The app shows the commit it runs at the foot of
+  Settings, and each deploy's commit is on the
+  [Deployments](https://github.com/travelkept/travelkept/deployments/github-pages) page.
 
 ## Host your own copy
 
