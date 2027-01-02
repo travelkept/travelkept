@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
-  apart, attributionText, centre, dragMap, expectInView, inView, isPhone, kyotoDay, lineDrawnBetween, makeCurrent, mapArea, offCentre, opacity, openStoredTrip, pin, recordPath, settledCentre, tapMap, untilStill, zoomInAt,
+  apart, attributionText, centre, dragMap, expectCentred, expectInView, inView, isPhone, kyotoDay, lineDrawnBetween, makeCurrent, mapArea, offCentre, opacity, openStoredTrip, pin, recordPath, settledCentre, tapMap, untilStill, zoomInAt,
 } from "./map-helpers";
 import { demoPlaces } from "./map-shared";
 const japan = demoPlaces.slice(0, 5);
@@ -73,6 +73,8 @@ test("a log without a place leaves the map where it was", async ({ page }) => {
   await openStoredTrip(page, kyotoDay);
   await makeCurrent(page, "garden");
   await expect(pin(page, "Garden")).toHaveAttribute("aria-current", "location");
+  // Measured once the pan to the garden has arrived, never before it has started.
+  await expectCentred(page, "Garden");
   const before = await settledCentre(pin(page, "Garden"));
 
   await makeCurrent(page, "note");
@@ -208,6 +210,8 @@ test("pans a place in view to the centre when the device reduces motion, animate
   const path = await recordPath(pin(page, "River"));
   await makeCurrent(page, "river");
   await expect(pin(page, "River")).toHaveAttribute("aria-current", "location");
+  // On a phone the pan waits for the card row's scroll to end: recorded until it has arrived.
+  await expectCentred(page, "River");
   await untilStill(page);
   const seen = await path();
 

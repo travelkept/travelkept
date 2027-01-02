@@ -576,6 +576,7 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
   // The group being renamed, and the button that asked, which gets focus back.
   const [renaming, setRenaming] = useState<GroupId>();
   const renameOpener = useRef<HTMLElement>(undefined);
+  const renameShown = useRef(false);
   // A group just made, or collapsed from its day's heading, whose card gets the view and focus
   // once it is there.
   const [cardToShow, setCardToShow] = useState<GroupId>();
@@ -651,10 +652,13 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
   const [coverAsk, setCoverAsk] = useState<{ target: CoverTarget; list: boolean }>();
   // How many covers have been chosen for each log and group, which their large photos follow.
   const [coverPicks, setCoverPicks] = useState<ReadonlyMap<string, number>>(new Map());
-  // The "Change cover" button that opened the picker, which gets focus back.
+  // The "Change cover" button that opened the picker, which gets focus back, and whether the picker
+  // has been open since.
   const coverOpener = useRef<HTMLElement>(undefined);
+  const coverShown = useRef(false);
   const changeCover = useCallback((target: CoverTarget, button: HTMLElement) => {
     coverOpener.current = button;
+    coverShown.current = false;
     setCoverAsk({ target, list: arrangementOf(screen.current) === "list" });
   }, []);
   const arrangement = useArrangement(screen);
@@ -1161,10 +1165,16 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
     setCoverAsk(undefined);
   };
   // Focus goes back to "Change cover" once the picker has gone and the button no longer waits for
-  // the save, unless the user has moved on meanwhile.
+  // the save, unless the user has moved on meanwhile. Only once the picker has been open: on a busy
+  // page the click can come while an earlier render's effects are still owed, and React runs them
+  // first, with the button already set and the picker not yet open.
   useEffect(() => {
     const button = coverOpener.current;
-    if (coverAsk !== undefined || !button || button.matches(":disabled")) return;
+    if (coverAsk !== undefined) {
+      coverShown.current = true;
+      return;
+    }
+    if (!coverShown.current || !button || button.matches(":disabled")) return;
     coverOpener.current = undefined;
     if (button.isConnected && document.activeElement === document.body) button.focus();
   });
@@ -1374,10 +1384,15 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
     if (!merge || renaming === undefined) return;
     if (await saveGroups(renameGroup(merge.contents, renaming, name))) setRenaming(undefined);
   };
-  // Focus goes back to "Rename" once its dialog has gone and the button no longer waits.
+  // Focus goes back to "Rename" once its dialog has gone and the button no longer waits, and only
+  // once the dialog has been open, as for "Change cover" above.
   useEffect(() => {
     const button = renameOpener.current;
-    if (renaming !== undefined || !button || button.matches(":disabled")) return;
+    if (renaming !== undefined) {
+      renameShown.current = true;
+      return;
+    }
+    if (!renameShown.current || !button || button.matches(":disabled")) return;
     renameOpener.current = undefined;
     button.focus();
   });
@@ -1435,6 +1450,7 @@ export function TripScreen({ trip, cardSize, tools, menu, panel, back, overlay, 
     // The menu has put focus back on its "⋯" button, where the dialog returns it.
     onRename: () => {
       renameOpener.current = document.activeElement as HTMLElement;
+      renameShown.current = false;
       setRenaming(group.id);
     },
     onUngroup: () => { void ungroupNow({ group, stops: stops[0]?.entry.log.id }); },
