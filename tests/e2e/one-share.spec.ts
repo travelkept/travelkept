@@ -359,14 +359,19 @@ test.describe("what the image never shows", () => {
   });
 
   // Select all while the photos are still being read ticks the one that then turns out not to be
-  // here, which showed ticked though it is not counted (CI, January 2027). Reads are held back so
-  // the tap lands while they are under way.
+  // here, which showed ticked though it is not counted (CI, January 2027). Every photo's file is
+  // held back until the tap has landed, then let go, so the tap always comes while they are being
+  // read: a fixed delay on each read made the test take nearly its whole time limit.
   test("shows a photo not on this device unticked after Select all while photos were being read", async ({ page }) => {
     await page.addInitScript(() => {
+      const waiting: (() => void)[] = [];
+      let open = false;
+      Object.assign(window, { letPhotosGo: () => { open = true; for (const go of waiting.splice(0)) go(); } });
       const proto = FileSystemDirectoryHandle.prototype;
       const get = Reflect.get<FileSystemDirectoryHandle, "getFileHandle">(proto, "getFileHandle");
       proto.getFileHandle = async function (this: FileSystemDirectoryHandle, name: string, options?: FileSystemGetFileOptions) {
-        if (/\.(jpe?g|heic|webp|png)$/i.test(name)) await new Promise((r) => setTimeout(r, 3000));
+        // Only the app's reads wait, not the test's own writing of the photos into storage.
+        if (!open && options?.create !== true && /\.(jpe?g|heic|webp|png)$/i.test(name)) await new Promise<void>((go) => waiting.push(go));
         return get.call(this, name, options);
       };
     });
@@ -374,7 +379,11 @@ test.describe("what the image never shows", () => {
     await openTaiwan(page);
     const one = await openShare(page);
     await one.getByRole("button", { name: "Select all", exact: true }).click();
+    // Still being read, it can be ticked, and Select all ticks it.
+    await expect(photoBox(one, 3, "Night snacks")).toBeChecked();
+    await page.evaluate(() => { (window as unknown as { letPhotosGo: () => void }).letPhotosGo(); });
     await expect(photoBox(one, 3, "Night snacks")).not.toBeChecked();
+    await expect(photoBox(one, 3, "Night snacks")).toBeDisabled();
   });
 
   test("leaves out photos that are not on this device", async ({ page }) => {
