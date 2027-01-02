@@ -558,7 +558,7 @@ The map and the timeline are two views of the same ordered logs:
   timeline shows it) and its time as its timeline card shows it, the current one marked.
   Choosing a visit makes that log current and scrolls the timeline to it, as selecting the
   marker does, also when a log is open in the phone's sheet; the card stays open so the user
-  can move between visits. A long list scrolls inside the card. Selecting the marker while one
+  can move between visits. The card shows up to four visits whole; a longer list shows four and half of the next, so the cut reads as more to scroll to, and scrolls inside the card (the user's report, January 2027: a hotel's third visit was cut off with no sign of it). With less room than that on either side of its pin, it shows fewer whole rows and then half a row, never a row cut mid-text otherwise. A name too wide for the map wraps, and the card moves sideways to stay on the map. Selecting the marker while one
   of its visits is already current keeps that visit current rather than going back to the first.
   The count and the list are not statistics ([timeline.md](timeline.md), "Not in scope"): they
   help find a visit.

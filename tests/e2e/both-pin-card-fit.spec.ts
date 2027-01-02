@@ -132,3 +132,21 @@ for (const { stays, top, from } of cases) {
     expect(await name.evaluate((s) => s.scrollWidth <= s.clientWidth + 1), "the place's name is not cut").toBe(true);
   });
 }
+
+// "A name too wide for the map wraps, and the card moves sideways to stay on the map."
+test("a name too wide for the map wraps, whole, and the card stays on the map", async ({ page }) => {
+  const long = "ANDO HOTEL 奈良若草山 Nara Wakakusayama Annex by the Deer Park, East Wing";
+  const trip = nara(3);
+  await openStoredTrip(page, { ...trip, trip: { ...trip.trip, id: "nara-long" }, places: trip.places.map((p) => (p.id === "hotel" ? { ...p, name: long } : p)) });
+  await pin(page, `${long}, 3 visits`).click();
+  const name = card(page).locator("strong");
+  await expect(name).toHaveText(long);
+  const lines = await name.evaluate((s) => Math.round(s.getBoundingClientRect().height / parseFloat(getComputedStyle(s).lineHeight || "18")));
+  const [box, map] = [await card(page).boundingBox(), await mapArea(page).boundingBox()];
+  if (!box || !map) throw new Error("the card and the map are on screen");
+  expect(box.x).toBeGreaterThanOrEqual(map.x + 4);
+  expect(box.x + box.width).toBeLessThanOrEqual(map.x + map.width - 4);
+  expect(await name.evaluate((s) => s.scrollWidth <= s.clientWidth + 1), "the name is not cut").toBe(true);
+  // On a phone the name is wider than the map and wraps; a desktop map may hold it on one line.
+  if (map.width < 600) expect(lines, "the name wraps").toBeGreaterThan(1);
+});
