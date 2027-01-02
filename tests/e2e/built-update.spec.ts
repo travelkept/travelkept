@@ -201,11 +201,13 @@ test("refuses a trip from a newer version and offers the waiting new version wit
   await expect.poll(() => controllingVersion(page), { message: "the new worker controls the page" }).toBe("new");
 });
 
-// "Check for updates" runs the same check through the real worker (the user's decision, January
-// 2027): nothing published says the version is the latest; a new deploy brings the usual notice.
+// "Check for updates", in the Settings sheet, runs the same check through the real worker (the
+// user's decision, January 2027): nothing published says the version is the latest; a new deploy
+// brings the usual notice.
 async function checkFromMenu(page: Page) {
   await page.getByRole("button", { name: "Menu", exact: true }).click();
-  await page.locator(".app-menu").getByRole("button", { name: "Check for updates", exact: true }).click();
+  await page.getByRole("button", { name: "Settings…", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Check for updates", exact: true }).click();
 }
 
 test("checking for updates with nothing new says the version is the latest", async ({ page }) => {

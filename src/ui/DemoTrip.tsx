@@ -6,8 +6,8 @@ import type { ErrorReport } from "./ErrorNotice";
 import { ShareButton, sharingLayers, type Sharing } from "./ShareImage";
 import { TodoList, todoCount } from "./TodoList";
 import type { PageLayer } from "./history-layers";
-import { useLanguageChooser } from "./language-chooser";
 import { useWords } from "./language-context";
+import { useSettings } from "./SettingsSheet";
 import { TripScreen, type ScreenControls, type TripView } from "./TripScreen";
 import { closesDialogFirst, useTodoAway } from "./use-todo-away";
 
@@ -20,8 +20,8 @@ import { closesDialogFirst, useTodoAway } from "./use-todo-away";
  */
 export function DemoTrip({ trip, onError }: { trip: TripView; onError: (report: ErrorReport) => void }) {
   const words = useWords();
-  const cardSize = useCardSize(onError);
-  const languageChooser = useLanguageChooser(onError);
+  const cardSize = useCardSize();
+  const settings = useSettings(onError, { lookup: false });
   const [showTodo, setShowTodo] = useState(false);
   const [sharing, setSharing] = useState<Sharing>();
   const toFind = useMemo(() => placesToFind(trip), [trip]);
@@ -36,8 +36,8 @@ export function DemoTrip({ trip, onError }: { trip: TripView; onError: (report: 
     [trip],
   );
   const todo = todoCount(trip.logs, trip.photos, new Set(toName.map((p) => p.id)), new Set(), toCheck);
-  // Nothing in a read-only trip takes the kept step away.
-  const { away, setAway, memory } = useTodoAway(showTodo, false);
+  // Of what a read-only trip opens, only Settings takes the kept step away.
+  const { away, setAway, memory } = useTodoAway(showTodo, settings.open);
   const openTodoList = () => {
     setAway(false);
     setShowTodo(true);
@@ -55,14 +55,13 @@ export function DemoTrip({ trip, onError }: { trip: TripView; onError: (report: 
     setShowTodo(false);
     return true;
   };
-  return (
+  return (<>
     <TripScreen
       trip={trip}
-      cardSize={cardSize.size}
-      menu={({ arrangement }: ScreenControls) => (<>
+      cardSize={cardSize}
+      menu={() => (<>
         <ShareButton trip={trip} onError={onError} sharing={sharing} onSharing={setSharing} />
-        <ReadOnlyCameraClocks cameras={[]} more={[languageChooser.item, ...cardSize.items(arrangement)]} />
-        {languageChooser.dialog}
+        <ReadOnlyCameraClocks cameras={[]} more={[{ ...settings.item, separated: true }]} />
       </>)}
       tools={todo > 0 && <button type="button" className="todo-button" onClick={openTodoList}>{words.trip.toDoCount(todo)}</button>}
       layers={{ below: showTodo || away ? ["todo"] : [], above: sharingLayers(sharing), close: closeLayer, onBackClosed: () => undefined }}
@@ -88,5 +87,6 @@ export function DemoTrip({ trip, onError }: { trip: TripView; onError: (report: 
         />
       ) : undefined}
     />
-  );
+    {settings.dialog}
+  </>);
 }

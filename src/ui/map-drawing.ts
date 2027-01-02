@@ -3,6 +3,7 @@ import { routeThroughGroups, type GroupId, type GroupRouteSegment, type LogId, t
 import type { BaseMap } from "../providers";
 import { errorReport, type ErrorReport } from "./ErrorNotice";
 import { dayColor } from "./format";
+import { currentWords } from "./current-words";
 
 /** Where a place is drawn: its longitude, unwrapped with the trip's others, and its latitude. */
 export type Spot = [lng: number, lat: number];
@@ -135,11 +136,11 @@ export async function loadBaseMap(map: BaseMapHost, { base, plain, names, isOnli
     // Before the style has loaded, the style itself failed. After, it is the tile list, a tile or
     // a font, which leaves that part of the map plain.
     if (styleLoaded || fellBack) {
-      report("Couldn't load the map's data", e.error);
+      report(currentWords().errors.loadMapData, e.error);
       return;
     }
     fellBack = true;
-    report("Couldn't load the map", e.error);
+    report(currentWords().errors.loadMap, e.error);
     void plain.style().then((style) => { map.setStyle(style, { diff: false }); });
   });
   const transformStyle = (_: StyleSpecification | undefined, next: StyleSpecification) => base.withLabels(next, names);

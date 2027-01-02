@@ -1,26 +1,38 @@
 import { expect, test, type Page } from "@playwright/test";
 import { logById } from "./card-helpers";
-import { beijingTrip, menuItem, openMergeTrip, shot, tripMenu } from "./merge-helpers";
+import { beijingTrip, openMergeTrip, shot } from "./merge-helpers";
+import { closeSettings, languageGroup, openSettings, settingsSheet, sizeItem } from "./settings-helpers";
+import { four, rows, seed } from "./trip-list-shared";
 
-// spec/features/timeline.md, "Layout", "On a phone", "Card size": "It is offered only while the
-// timeline is a row ...; a desktop's list of cards has no size to choose."
+// spec/features/timeline.md, "Layout", "On a phone", "Card size": "It is offered only at phone size,
+// where the timeline is a row, from a trip or the list ...; a desktop's list of cards has no size to
+// choose." The Settings sheet (spec/features/trips.md, "Settings") holds "Card size" at phone size only.
 test.use({ timezoneId: "Asia/Shanghai" });
 
-const sizeItems = (page: Page) => page.getByRole("group", { name: "Card size" }).or(page.getByRole("button", { name: /^(Small|Medium|Large)$/ }));
+const sizeItems = (page: Page) => settingsSheet(page).getByRole("group", { name: "Card size" }).or(settingsSheet(page).getByRole("button", { name: /^(Small|Medium|Large)$/ }));
 
-test("a desktop's trip menu offers no card size", async ({ page }) => {
+test("a desktop's Settings from a trip offer no card size", async ({ page }) => {
   await openMergeTrip(page, beijingTrip);
-  await tripMenu(page).click();
-  await expect(menuItem(page, "Rename trip")).toBeVisible();
+  await openSettings(page, "trip");
+  await expect(languageGroup(page)).toBeVisible();
   await expect(sizeItems(page)).toHaveCount(0);
-  await shot(page, "desktop-trip-menu.png");
+  await shot(page, "desktop-settings-no-size.png");
 });
 
-test("the demo's menu on a desktop offers no card size either", async ({ page }) => {
+test("a desktop's Settings from the list offer no card size", async ({ page }) => {
+  await seed(page, four);
+  await page.goto("/");
+  await expect(rows(page)).toHaveCount(4);
+  await openSettings(page, "list");
+  await expect(languageGroup(page)).toBeVisible();
+  await expect(sizeItems(page)).toHaveCount(0);
+});
+
+test("the demo's Settings on a desktop offer no card size either", async ({ page }) => {
   await page.goto("/?demo");
   await expect(page.locator("[data-log-id]").first()).toBeVisible();
-  await tripMenu(page).click();
-  await expect(page.getByText(/^Camera clocks(…|\.\.\.)$/)).toBeVisible();
+  await openSettings(page, "trip");
+  await expect(languageGroup(page)).toBeVisible();
   await expect(sizeItems(page)).toHaveCount(0);
 });
 
@@ -30,10 +42,10 @@ test("a desktop's cards fill the list as before", async ({ page }) => {
   const desktop = page.viewportSize() ?? { width: 1280, height: 800 };
   await page.setViewportSize({ width: 390, height: 844 });
   await openMergeTrip(page, beijingTrip);
-  await tripMenu(page).click();
-  await page.getByRole("button", { name: "Small", exact: true }).click();
+  await openSettings(page, "trip");
+  await sizeItem(page, "Small").click();
   await expect.poll(async () => (await logById(page, "palace").boundingBox())?.width).toBeLessThan(120);
-  await page.keyboard.press("Escape");
+  await closeSettings(page);
 
   await page.setViewportSize(desktop);
   const expectFullWidth = async () => {

@@ -11,9 +11,9 @@ import { layoutGroups, MARKER_WIDTH, type GroupLayout, type MapGroup } from "./g
 import { useLanguage, useWords } from "./language-context";
 import { LassoLayer, type LassoOnMap } from "./LassoLayer";
 import { loadBaseMap, outlineData, routeData, type Spot } from "./map-drawing";
-import { clearOfCorners, hasRoom } from "./map-fit";
+import { clearOfCorners, hasRoom, type Rect } from "./map-fit";
 import { moveDuration } from "./map-motion";
-import { cornersOf, GroupPin, GroupTag, insetsClearOf, PinButton, PreviewMark, readFloatInsets, readInsets, visitText, type Insets, type LatLng, type MapPin, type Picked, type Preview } from "./map-parts";
+import { cornersOf, coversOf, GroupPin, GroupTag, insetsClearOf, PinButton, PreviewMark, readFloatInsets, readInsets, visitText, type Insets, type LatLng, type MapPin, type Picked, type Preview } from "./map-parts";
 import { MapMenu } from "./MapMenu";
 import { OpenInMaps } from "./OpenInMaps";
 import { PlainMap } from "./PlainMap";
@@ -245,10 +245,10 @@ const CARD_OFFSET = 18 + 12;
 const MIN_CARD_HEIGHT = 96;
 
 /**
- * How tall the card above the pin at `spot` may grow so its top stays on the map, clear of what
- * covers the map's top.
+ * How much room the card of the pin at `spot` has above and under it, clear of what covers the
+ * map's top and bottom, and where the pin is across the map.
  */
-function cardRoom(map: MapLibre, el: HTMLElement, spot: Spot): { room: number; below: boolean } {
+function cardRoom(map: MapLibre, el: HTMLElement, spot: Spot): CardRoom {
   const at = map.project([nearCentre(map, spot[0]), spot[1]]);
   const insets = readFloatInsets(el);
   const above = at.y - CARD_OFFSET - insets.top;
@@ -258,7 +258,58 @@ function cardRoom(map: MapLibre, el: HTMLElement, spot: Spot): { room: number; b
   const below = above < MIN_CARD_HEIGHT && under > above;
   // NOTE: with less room than MIN_CARD_HEIGHT on either side, the card is given that height anyway
   // and reaches under what covers the map, so a list of visits stays usable at all.
-  return { room: Math.max(MIN_CARD_HEIGHT, below ? under : above), below };
+  return { below, above, under, x: at.x, y: at.y, width: el.clientWidth, height: el.clientHeight, covers: coversOf(el) };
+}
+
+/**
+ * Where a card may go: the room above and under its pin, whether a card of one visit opens below
+ * it, and the pin's x on a map `width` wide, so a card of visits can widen and stay inside it
+ * (PinCard).
+ */
+interface CardRoom {
+  below: boolean;
+  above: number;
+  under: number;
+  /** The pin, on a map `width` by `height`, and what covers the map there (coversOf). */
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  covers: readonly Rect[];
+}
+
+/** How many visits a card shows before its list scrolls; past that it shows this many and a half. */
+const VISITS_SHOWN = 4;
+/** How far a card of visits keeps from the map's sides, in pixels. */
+const CARD_MARGIN = 12;
+
+/**
+ * How a card of visits is laid out (spec/features/map.md, "Map and timeline together"): whether it
+ * opens below its pin, how tall its list is, and how far it is moved sideways from centred on its
+ * pin. Every visit shows, up to VISITS_SHOWN; a longer list, or one the room cannot hold, shows
+ * whole rows and then half a row, so the cut reads as more to scroll to, never a row cut mid-text
+ * at rest. It opens above its pin when it fits there, else below when it fits there, else on the
+ * side with more room; sideways, it stays CARD_MARGIN inside the map.
+ */
+function visitsLayout(space: Omit<CardRoom, "below" | "above" | "under">, card: { chrome: number; row: number; rows: number; width: number }): { below: boolean; list: number; shift: number } {
+  const { row, rows, chrome } = card;
+  const wanted = rows <= VISITS_SHOWN ? rows * row : (VISITS_SHOWN + 0.5) * row;
+  const needed = chrome + wanted;
+  const left = Math.min(Math.max(space.x - card.width / 2, CARD_MARGIN), space.width - CARD_MARGIN - card.width);
+  // The room above and under the pin is the map the card can be seen on there: up to the nearest
+  // thing over the map within the card's width, such as the title, or the row of cards below (the
+  // user's report, January 2027: the fixed insets, clear of every corner, left a card one row and
+  // a half with empty map above it).
+  const across = space.covers.filter((c) => c.right > left && c.left < left + card.width);
+  const top = Math.max(0, ...across.filter((c) => c.bottom <= space.y).map((c) => c.bottom));
+  const bottom = Math.min(space.height, ...across.filter((c) => c.top >= space.y).map((c) => c.top));
+  const above = space.y - CARD_OFFSET - top - CARD_MARGIN;
+  const under = bottom - space.y - CARD_OFFSET - CARD_MARGIN;
+  const below = above >= needed ? false : under >= needed ? true : under > above;
+  const room = Math.max(MIN_CARD_HEIGHT, below ? under : above) - chrome;
+  // Whole rows and a half, at least one and a half, when the room cannot hold what is wanted.
+  const list = wanted <= room ? wanted : (Math.max(1, Math.floor(room / row - 0.5)) + 0.5) * row;
+  return { below, list: Math.ceil(list), shift: Math.round(left - (space.x - card.width / 2)) };
 }
 
 /** A small chevron, pointing along the line, drawn here so the direction needs nothing fetched. */
@@ -467,8 +518,9 @@ function LibreMap({ pins, space, segments, groups, onOpenGroup, current, follow,
         const { card: id, spots: all } = latest.current;
         const spot = id && all.get(id);
         if (!c || !spot) return c;
-        const { room, below } = cardRoom(m, el, spot);
-        return room === c.room && below === c.below ? c : { ...c, room, below };
+        const next = cardRoom(m, el, spot);
+        const same = (Object.keys(next) as (keyof CardRoom)[]).every((k) => (k === "covers" ? JSON.stringify(next.covers) === JSON.stringify(c.covers) : next[k] === c[k]));
+        return same ? c : { ...c, ...next };
       });
     };
     m.on("resize", remeasureCard);
@@ -661,7 +713,7 @@ function LibreMap({ pins, space, segments, groups, onOpenGroup, current, follow,
   // How the open card sits: which way it leans so a pin near a side of the map keeps its card
   // inside it, set when it opens; and how tall it may grow (cardRoom), measured when it opens and
   // again whenever the map resizes or moves. A long list of visits scrolls inside that height.
-  const [shape, setShape] = useState<{ lean: "start" | "middle" | "end"; room: number; below: boolean }>();
+  const [shape, setShape] = useState<{ lean: "start" | "middle" | "end" } & CardRoom>();
   // Selecting a pin shows its card, and selecting it again closes it.
   const select = (id: PlaceId) => {
     // While drawing the markers do not respond, to a key either (spec/features/timeline.md, "Drawing around places").
@@ -822,7 +874,7 @@ function LibreMap({ pins, space, segments, groups, onOpenGroup, current, follow,
         return outline && createPortal(<span style={{ color: outline.color }}>{outline.name}</span>, el, id);
       })}
       {cardAnchor && cardPin && shape && createPortal(
-        <PinCard pin={cardPin} lean={shape.lean} room={shape.room} below={shape.below} current={current?.id} onChoose={onChooseVisit} rename={cardRename} />,
+        <PinCard pin={cardPin} lean={shape.lean} space={shape} current={current?.id} onChoose={onChooseVisit} rename={cardRename} />,
         cardAnchor,
       )}
       {previewMarker && createPortal(<PreviewMark />, previewMarker.getElement())}
@@ -894,18 +946,57 @@ const MAP_KEYS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "+"
  * current one marked, and choosing one leaves the card open so the user can move between visits; a
  * long list scrolls inside it. Either has "Rename" where renaming is offered.
  */
-function PinCard({ pin, lean, room, below, current, onChoose, rename }: {
+function PinCard({ pin, lean, space, current, onChoose, rename }: {
   pin: MapPin;
   lean: "start" | "middle" | "end";
-  /** The card opens under its pin, where there is no room above. */
-  below: boolean;
-  /** The most height the card may take, in pixels. */
-  room: number;
+  /** The room around its pin; a card of one visit opens under its pin when `below`. */
+  space: CardRoom;
   current: LogId | undefined;
   onChoose: (id: LogId) => void;
   rename: { onRename: (id: PlaceId) => void; waiting: boolean } | undefined;
 }) {
+  const words = useWords();
+  const language = useLanguage();
   const el = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLUListElement>(null);
+  // A card of visits, laid out once it is measured: which side of its pin, its list's height, its shift.
+  const [laid, setLaid] = useState<{ below: boolean; list: number; shift: number }>();
+  const { below } = space;
+  const count = pin.visits.length;
+  // Bumped when a row or the name changes size after the card was laid out, so it is laid out again.
+  const [resized, setResized] = useState(0);
+  useLayoutEffect(() => {
+    const card = el.current, ul = list.current;
+    const first = ul?.firstElementChild;
+    if (!card || !ul || !(first instanceof HTMLElement)) return;
+    // Measured at its natural size: the list whole, the card as wide as its longest line allows.
+    // What the list had is put back afterwards: cleared, a layout that comes out the same would
+    // leave the list with no height at all, since React then has nothing new to set.
+    // Its scroll too: measured whole, the list scrolls back to its first visit.
+    const had = ul.style.maxHeight, scrolled = ul.scrollTop;
+    ul.style.maxHeight = "none";
+    card.style.maxWidth = `${String(space.width - 2 * CARD_MARGIN)}px`;
+    // Fractions kept: rows are rarely whole pixels on a phone, and a list rounded down cuts the last one.
+    const height = (e: Element) => e.getBoundingClientRect().height;
+    const chrome = height(card) - height(ul);
+    const next = visitsLayout(space, { chrome, row: height(first), rows: count, width: card.getBoundingClientRect().width });
+    ul.style.maxHeight = had;
+    ul.scrollTop = scrolled;
+    setLaid((was) => (was && was.below === next.below && was.list === next.list && was.shift === next.shift ? was : next));
+  }, [space, count, pin.name, resized]);
+  // The text can grow after the card is laid out (a text size the system or the WebView changes).
+  // A list kept as tall as the rows first measured then cuts the later rows whatever the room, so
+  // every size a row or the name reports lays the card out again, the first one included: text
+  // grown between the layout and that first report would otherwise be missed. A pass that comes
+  // out the same changes nothing.
+  useEffect(() => {
+    const first = list.current?.firstElementChild, name = el.current?.querySelector("strong");
+    if (!first || !name || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => { setResized((n) => n + 1); });
+    observer.observe(first);
+    observer.observe(name);
+    return () => { observer.disconnect(); };
+  }, [count, pin.name]);
   // MapLibre listens on the map's own element, which the native event reaches before React's root
   // does, so a drag or wheel meant for the card is stopped here, natively, or it would pan or zoom
   // the map. A click is left to bubble: React handles it at the root and the map's click handler
@@ -925,27 +1016,31 @@ function PinCard({ pin, lean, room, below, current, onChoose, rename }: {
   // Beside "Rename" on a place with no name, to read where it is in a map app; a link, so never disabled.
   const renameButton = rename && (
     <span className="pin-actions">
-      <button type="button" className="pin-rename" disabled={rename.waiting} onClick={() => { rename.onRename(pin.place.id); }}>Rename</button>
+      <button type="button" className="pin-rename" disabled={rename.waiting} onClick={() => { rename.onRename(pin.place.id); }}>{words.form.rename}</button>
       {awaitsName(pin.place) && <OpenInMaps point={pin.place} className="pin-rename" />}
     </span>
   );
   if (pin.visits.length === 1) {
     return (
       <div ref={el} className={`pin-card ${lean}${below ? " below" : ""}${rename ? " acts" : ""}`}>
-        <span>{`Day ${String(pin.day)} · ${pin.date}`}</span>
+        <span>{`${words.timeline.day(pin.day)} · ${pin.date}`}</span>
         <strong>{pin.name}</strong>
         {renameButton}
       </div>
     );
   }
   return (
-    <div ref={el} className={`pin-card visits ${lean}${below ? " below" : ""}`} style={{ maxHeight: `${String(room)}px` }}>
+    <div
+      ref={el}
+      className={`pin-card visits${laid?.below ? " below" : ""}`}
+      style={{ maxWidth: `${String(space.width - 2 * CARD_MARGIN)}px`, transform: `translateX(calc(-50% + ${String(laid?.shift ?? 0)}px))`, visibility: laid ? undefined : "hidden" }}
+    >
       <strong>{pin.name}</strong>
-      <ul aria-label={pin.name}>
+      <ul ref={list} aria-label={pin.name} style={laid ? { maxHeight: `${String(laid.list)}px` } : undefined}>
         {pin.visits.map((v) => (
           <li key={v.logId}>
             <button type="button" aria-current={v.logId === current ? "true" : undefined} onClick={() => { onChoose(v.logId); }}>
-              {visitText(v)}
+              {visitText(v, language)}
             </button>
           </li>
         ))}

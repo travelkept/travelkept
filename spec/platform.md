@@ -45,19 +45,20 @@ of preference: the first of them the app speaks decides.
 - When none of the device's languages is spoken, it is English, the default. So a device listing
   English before Chinese gets English; one listing Japanese, then Chinese for Taiwan, gets
   Chinese; one listing Chinese for mainland China, then for Taiwan, gets Chinese.
-- The user can choose instead (the user's decision, January 2027): "Language" in the trip menu,
-  next to "Card size", and in the menu at the top right of the trip list (and of the new-trip form
-  a device with no trip opens to), opens a small chooser of three: "Automatic (device language)",
-  "English" and "繁體中文". Each language is named in its own language and "Automatic" in the
-  interface language; the choice in use is ticked and told as checked. Automatic, the default,
-  follows the device's languages as above. A choice applies at once, without reloading (an open
-  trip's map is drawn again in the new language and goes back to showing the whole trip), and is
-  kept on this device for every trip, never synced or exported, as the card size is
-  ([timeline.md](features/timeline.md), "Card size"); where the device keeps nothing, it is
-  Automatic each time the app opens, and a choice that could not be kept still applies until the
-  app is closed, with the error "Couldn't keep the language on this device: it will follow the
-  device's language next time the app opens." ("無法在這台裝置上保留語言設定，下次打開會跟隨裝置語言。"),
-  the browser's own error only in its details.
+- The user can choose instead (the user's decision, January 2027): "Language" in Settings
+  ([trips.md](features/trips.md), "Several trips", "Settings") is a radio group of three:
+  "Automatic (device language)", "English" and "繁體中文". Each language is named in its own
+  language and "Automatic" in the interface language; the choice in use is ticked and told as
+  checked. The group is one Tab stop: the arrows move in it, and Enter or Space chooses.
+  Automatic, the default, follows the device's languages as above. A choice applies at once,
+  without reloading: the sheet stays open and is redrawn in the new language, with focus on the
+  option chosen (an open trip's map is drawn again in the new language and goes back to showing
+  the whole trip). It is kept on this device for every trip, never synced or exported, as the card
+  size is ([timeline.md](features/timeline.md), "Card size"); where the device keeps nothing, it is
+  Automatic each time the app opens, and a choice that could not be kept still applies until the app
+  is closed, with the error "Couldn't keep the language on this device: it will follow the device's
+  language next time the app opens." ("無法在這台裝置上保留語言設定，下次打開會跟隨裝置語言。"), the browser's own error only
+  in its details.
 
 What follows the interface language: every word the app itself shows (buttons, labels, headings,
 empty states, the words of errors and notices, confirmations, names for assistive technology,
@@ -73,7 +74,17 @@ What does not: the names of places, which stay in the place's own language
 standard names ("Asia/Taipei"); the map data's credit, as its provider writes it; the user's own words (trip and log titles, descriptions, notes);
 the details of an error, copied as they came ("Errors" in
 [implementation-guidelines.md](implementation-guidelines.md)); and the trip file, which holds no
-words of the interface. A shared image writes its own words and dates in the interface language
+words of the interface but one: as the user decided in January 2027, a copied trip's name takes
+its suffix in the interface language at the time the copy is made, " (copy)" or "（副本）"
+([trips.md](features/trips.md), "Keep both"), and it is written into the file like any name. Names
+are compared exactly, so "Kyoto (copy)" being taken does not block "Kyoto（副本）".
+
+The text copied to an assistant ([map.md](features/map.md), "Finding points with an assistant";
+[photo-import.md](features/photo-import.md), "Naming places with an assistant") follows the
+interface language too, while its data lines and the form of the answer (the JSON keys, true,
+false and null) are the same in every language, so an answer is read the same way.
+
+A shared image writes its own words and dates in the interface language
 ([sharing.md](features/sharing.md)). The Android app's one word shown by Android itself, the
 "Saved to Downloads" notice, stays English for now; the reason Android gives when sign-in fails is
 an error's details ([open-questions.md](open-questions.md), "Android's own words").
@@ -82,13 +93,9 @@ Words and dates quoted elsewhere in this spec are the English. The Chinese for e
 app's catalogue of words, whose glossary at its top keeps a word the same everywhere (行程 for a
 trip, 紀錄 for a log, 地點 for a place), and its dates follow the examples above.
 
-Until every screen has its Chinese, Automatic gives English even on a device set to Chinese, and
-Chinese is shown only to someone who chooses "繁體中文", or opens the app with "?lang=zh-TW" in its
-address (with "?demo" too, for the demo trip, in development), which is kept for the rest of that
-visit in that tab and wins over the choice ("?lang=en" likewise gives English) until a language
-is chosen in the app, which ends it. Screens whose
-Chinese is not written yet show English meanwhile. Once every screen has it, Automatic follows
-the device's language as above.
+Opening the app with "?lang=zh-TW" or "?lang=en" in its address tries a language for one visit
+(with "?demo" too, for the demo trip, in development): it is kept for the rest of that visit in
+that tab and wins over the choice until a language is chosen in the app, which ends it.
 
 ## Device roles
 
@@ -250,12 +257,14 @@ used for 7 days, but keeps an installed app's storage.
   failure to ask is an error, shown without stopping the trip from opening
   ([implementation-guidelines.md](implementation-guidelines.md), "Errors").
 - **Saying how to install.** Until the app is installed, the new-trip form and the trip list say
-  how, above the form or the list, and the trip menu has "Install app" inside a trip. What it says
+  how, above the form or the list, and the ⋯ menu of each, beside "Settings…", has "Install app"
+  (the user's decision, January 2027: it left the trip menu). The item opens the browser's prompt
+  or the steps, whichever the button or the words above offer. What it says
   depends on what the browser can do:
   - A browser on Android, outside the Android app, on a site whose address says where the app is
     downloaded: a "Get the Android app" link to the download and one line, "Photo locations are
     kept only in the app. Trips made here stay in this browser." The phone uses the app only, so
-    this replaces Chrome's own "Install app", even when Chrome offers its prompt. In the trip menu
+    this replaces Chrome's own "Install app", even when Chrome offers its prompt. In the ⋯ menu
     the item is "Get the Android app" and opens the link and line. The download address is derived
     from where the site is served: on `<owner>.github.io/<repo>/` it is
     `https://github.com/<owner>/<repo>/releases/latest/download/TravelKept.apk`, and a root site
@@ -271,7 +280,7 @@ used for 7 days, but keeps an installed app's storage.
   - Safari 17 or later on a Mac: the steps to add it to the Dock (File, then Add to Dock). An
     app added to the Dock also keeps its own storage, apart from Safari's (checked on Safari 26,
     December 2026), so these steps say the same.
-  - Anything else: nothing, and the menu has no "Install app".
+  - Anything else: nothing, and neither menu has "Install app".
 - **In the Android app** there is nothing to install: no "Install app" button, steps or menu
   item show.
 - **Installed** means the app runs in its own window (display mode standalone, or the iPhone's
@@ -307,15 +316,16 @@ the map needs none beyond the base map it was picked on ([map.md](features/map.m
   an imported trip, a trip being renamed or deleted, or a place being added are being processed (the saving,
   not the open "Add a place" panel). When another window starts the new version, this
   window shows the same notice and never reloads by itself.
-- **"Check for updates".** The menu at the top of the trip list, and of the first screen before
-  any trip, offers "Check for updates" just above the version (the user's decision, January 2027).
-  It runs the same check at once. A new version brings the notice above, with its rules
-  unchanged. Otherwise a short message says "You're on the latest version (0.1.0 · a1b2c3d)". A
+- **"Check for updates".** The Settings sheet offers "Check for updates" at its foot, just above
+  the version, and only there ([trips.md](features/trips.md), "Settings"; the user's decisions,
+  January 2027). It runs the same check at once. A new version brings the notice above, with its
+  rules unchanged. Otherwise a line in the sheet says "You're on the latest version (0.1.0 ·
+  a1b2c3d)". A
   check that fails, as offline, says "Couldn't check for updates. Check your connection.", with
   the error one tap away ([implementation-guidelines.md](implementation-guidelines.md),
-  "Errors"). While it checks, the item says so and cannot be chosen again. Where there is no
+  "Errors"). While it checks, the button says so and cannot be pressed again. Where there is no
   service worker, as in development or a browser without one, nothing can tell whether a newer
-  version exists, so the item is not offered. The Android app runs the same check on its page;
+  version exists, so the button is not offered. The Android app runs the same check on its page;
   looking for a new app from the store or a download is not part of it.
 - **"Update the app".** When a trip was saved by a newer version, the refusal also checks for a
   new version at once, so the notice and its Reload are how the user updates.
@@ -416,8 +426,10 @@ decision, January 2027).
   the commit, a build on a developer's machine asks git, and a build that can tell neither, such as
   one from a downloaded zip, shows the version alone. The Android app's version name stays the
   plain version.
-- **Where it shows.** At the foot of the trip list's menu, as "TravelKept 0.1.0 · a1b2c3d", the
-  same in every interface language, and in the details an error gives ("View details", "Copy
-  error"), so a pasted error says which build it came from.
+- **Where it shows.** At the foot of the Settings sheet, below "Check for updates", as
+  "TravelKept 0.1.0 · a1b2c3d", the same in every interface language, and in no menu
+  ([trips.md](features/trips.md), "Settings"; the user's decision, January 2027). It is also in
+  the details an error gives ("View details", "Copy error"), so a pasted error says which build it
+  came from.
 - **Releases.** A version that goes to testers is tagged `vX.Y.Z` on GitHub, with release notes
   saying what changed. The tag is made at release, not by the change that sets the number.

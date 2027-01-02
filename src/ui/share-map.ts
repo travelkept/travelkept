@@ -7,16 +7,14 @@ import { Map as MapLibre, setWorkerUrl, type StyleSpecification } from "maplibre
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { MAP_PIXEL_RATIO, type PartMapView, type ShareBox } from "../domain";
+import { currentWords } from "./current-words";
 import { errorReport, type ErrorReport } from "./ErrorNotice";
 import type { ShareMapSetup } from "./share-context";
 
 setWorkerUrl(workerUrl);
 
-const NOTES = {
-  offline: "Map not available offline: a drawn background is used",
-  noWebGL: "This browser can't draw the map: a drawn background is used",
-  failed: "Map couldn't load: a drawn background is used",
-};
+/** Why a route has no map, which the screen words in the interface language. */
+export type MapNote = "mapOffline" | "mapNoWebGL" | "mapFailed";
 
 interface PartToDraw {
   box: ShareBox;
@@ -109,7 +107,7 @@ export interface ShareMaps {
   /** The maps drawn so far, by `viewKey`. */
   drawn: ReadonlyMap<string, HTMLCanvasElement>;
   /** Why there is no map, once there is none. */
-  note: string | undefined;
+  note: MapNote | undefined;
   /** Starts drawing the parts' maps, until the returned function is called. */
   draw: (parts: readonly PartToDraw[]) => () => void;
 }
@@ -120,7 +118,7 @@ export interface ShareMaps {
  */
 export function useShareMaps(setup: ShareMapSetup, onError: (report: ErrorReport) => void): ShareMaps {
   const [drawn, setDrawn] = useState<ReadonlyMap<string, HTMLCanvasElement>>(new Map());
-  const [note, setNote] = useState(setup.canDraw ? undefined : NOTES.noWebGL);
+  const [note, setNote] = useState<MapNote | undefined>(setup.canDraw ? undefined : "mapNoWebGL");
   const report = useRef(onError);
   useLayoutEffect(() => { report.current = onError; });
   const dataReported = useRef(false);
@@ -129,7 +127,7 @@ export function useShareMaps(setup: ShareMapSetup, onError: (report: ErrorReport
     const onDataError = (error: unknown) => {
       if (stop.signal.aborted || dataReported.current) return;
       dataReported.current = true;
-      report.current(errorReport("Couldn't load the map's data", error));
+      report.current(errorReport(currentWords().errors.loadMapData, error));
     };
     // Offline nothing is asked for: what the trip's map kept rarely covers these views.
     const maps = setup.isOnline() ? drawPartMaps(parts, setup, stop.signal, onDataError) : Promise.reject(new Error("Offline"));
@@ -144,11 +142,11 @@ export function useShareMaps(setup: ShareMapSetup, onError: (report: ErrorReport
       (error: unknown) => {
         if (stop.signal.aborted) return;
         if (!setup.isOnline()) {
-          setNote(NOTES.offline);
+          setNote("mapOffline");
           return;
         }
-        setNote(NOTES.failed);
-        report.current(errorReport("Couldn't load the map", error));
+        setNote("mapFailed");
+        report.current(errorReport(currentWords().errors.loadMap, error));
       },
     );
     return () => { stop.abort(); };

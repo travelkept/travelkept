@@ -6,20 +6,20 @@ import { chooseImport, createTrip, fixturePaths, importFiles, savedTrip } from "
 import { gpxFile, importFromMenu, result, spotE } from "./location-history-shared";
 import { bund, lane, alley, market, quiet, cleared, owed, walk, walkAnswers, twelve, twelveAnswers, stops, tianzifang, tripOf, laneRow, alleyRow, quietRow, cornerRow, clearedRow, stopRow, candidateButtons, savedPlaces, savedPlace, expectNoMoreAsks, openTrip } from "./lookup-names-shared";
 import { bareMapPoint, goOffline } from "./map-helpers";
-import { tripMenu } from "./merge-helpers";
+import { openSettings } from "./settings-helpers";
 import { startPicking, tapAt, whatIsAtCalls } from "./pick-helpers";
 import { storedTripJson } from "./share-helpers";
-import { tapMenuShut, expectLookup, keepTrip, lookupChoice, namingWasSeen, notKept, offLine, openWhileOff, reopen, setLookup, settingsTrip, watchNaming } from "./name-lookup-setting-shared";
+import { closeSheet, expectLookup, keepTrip, lookupChoice, namingWasSeen, notKept, offLine, openWhileOff, reopen, setLookup, settingsTrip, watchNaming } from "./name-lookup-setting-shared";
 import { shanghaiTrip, lane as shanghaiLane, laneRow as shanghaiLaneRow, noNameNeeded, undo, removedNote, openForm, todoBox, savedPlace as shanghaiPlace } from "./no-name-needed-shared";
 import { brokenFailure, shownBackground, busyFailure, carried, expectAsks, lookAgainNow, lookUpAgain, namePlaces, placeRows, poiAsks, poiFromStart, releasePoiAnswers, statusLine } from "./poi-helpers";
 import { nearbyButton } from "./rename-helpers-shared";
 
-// What turning off "Look up names automatically" in the trip menu does, and the words it uses. The
+// What turning off "Look up names automatically" in Settings does, and the words it uses. The
 // decision (the plan, PR A and its revisions 1 and 2): every lookup of place names the app makes on
 // its own stops; the user's own actions stay.
 // - spec/features/photo-import.md, "Choosing photos" (no "Naming places…" while it is Off),
 //   "Placing photos", "Otherwise a new place" (new places saved unnamed, owed no lookup), "After
-//   import" (the summary line "Place names weren't looked up: turned off in the trip menu."),
+//   import" (the summary line "Place names weren't looked up: turned off in Settings."),
 //   "Name places": the row words ("No suggested names" for a row without candidates, owed or not),
 //   "Looking up names" (points picked on the map and Undo of "No name needed" while Off), "When it
 //   looks" (nothing on opening, on coming back online or after a busy answer while Off; places made
@@ -28,19 +28,19 @@ import { nearbyButton } from "./rename-helpers-shared";
 //   with no countdown), "Look up again" (offered while Off even while places are owed; one attempt,
 //   no retries), "Estimated place", "Naming from the row" (the same words);
 // - spec/features/location-history.md, "What the app does" and "The result" (the same as an import);
-// - spec/features/timeline.md, "Card size" (the row, kept on the device; a choice that could not be
-//   kept), "Editing a log" (the "To do" box's words and its "Look up again");
+// - spec/features/timeline.md, "Looking up names automatically" (the row, kept on the device; a
+//   choice that could not be kept; offered from the list too), "Editing a log" (the "To do" box's words and its "Look up again");
 // - spec/features/map.md, "What is sent" (while Off nothing is sent for the names of new places;
 //   a search and "Nearby places" still send what they did);
 // - spec/principles.md, "Offline first" (Off is checked before the network, and nothing waits for it).
 //
 // The surface, from the plan:
-// - the trip menu row "Look up names automatically" with "On" and "Off"
+// - the Settings row "Look up names automatically" with "On" and "Off" (settings-helpers.ts)
 //   (src/ui/name-lookup-setting.ts, useNameLookupSetting, held for the session and read before the
 //   device's storage; src/storage readNameLookup/saveNameLookup under "travelkept.nameLookup");
 // - NamingDeps gains `lookUpAutomatically?: () => boolean`, read at each ask, and NamingOutcome
 //   gains `off?: true` (src/ui/run-import.ts);
-// - the summary line "Place names weren't looked up: turned off in the trip menu.";
+// - the summary line "Place names weren't looked up: turned off in Settings.";
 // - a failed save's alert "Couldn't keep this setting on this device: names will be looked up
 //   automatically again next time the app opens.", the choice holding until the app opens again.
 // The rest of the screens is as name-lookup-setting-shared.ts, tests/e2e/both-lookup-names.spec.ts
@@ -78,7 +78,7 @@ const close = (a: { lat: number; lng: number }, b: { lat: number; lng: number })
 
 // ---- The setting kept
 
-// timeline.md, "Card size": "The choice is kept on this device, for every trip".
+// timeline.md, "Looking up names automatically": kept on this device, for every trip.
 test("Off is kept after a reload and in another trip, where places owed a lookup are then not asked about", async ({ page }) => {
   await poiFromStart(page, { byPoint: walkAnswers });
   await page.goto("/");
@@ -118,9 +118,9 @@ test("a choice that could not be kept is said with its error, holds when another
   await expect(page.getByRole("heading", { name: settingsTrip.trip.name, exact: true })).toBeVisible();
   await page.evaluate(() => Object.assign(window, { failKeeping: true }));
 
-  await tripMenu(page).click();
+  await openSettings(page, "trip");
   await lookupChoice(page, "Off").click();
-  await tapMenuShut(page);
+  await closeSheet(page);
   const notice = page.getByRole("alert").filter({ hasText: notKept });
   await expect(notice).toBeVisible();
   await notice.getByRole("button", { name: "View details" }).click();
@@ -694,12 +694,12 @@ test("the setting can be changed while an import is naming places", async ({ pag
   await chooseImport(page, fixturePaths(["gps-and-zone.jpg", "large.jpg"]));
   await expect(page.getByText("Naming places…")).toBeVisible();
 
-  await tripMenu(page).click();
+  await openSettings(page, "trip");
   await expect(lookupChoice(page, "Off")).toBeEnabled();
   await lookupChoice(page, "Off").click();
   await expect(lookupChoice(page, "Off")).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByText("Naming places…")).toBeVisible();
-  await tapMenuShut(page);
+  await closeSheet(page);
   await releasePoiAnswers(page);
   await expect(summary(page)).toBeVisible({ timeout: 30_000 });
 });

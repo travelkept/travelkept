@@ -174,14 +174,15 @@ point with an address is the fallback, not the goal.
   a temple's grounds, as nearly as the service can tell ([map.md](map.md), "Points of interest
   need no key"). Candidates are looked for within 75 m. What the app learns is saved as a
   second change, so an import cut short while names are looked up is kept, its places unnamed.
-  - **Turned off by the user** (the user's decision, January 2027). While the trip menu's "Look up
-    names automatically" is Off ([timeline.md](timeline.md), "Looking up names automatically"), an import asks nothing
-    about its new places and says no "Naming places…": they are saved unnamed, with no candidates
-    and owed no lookup, and are on "Name places". Off is checked before the network, so an import
-    offline with it Off says Off, not offline. It is read before each ask, so turning it Off while
-    an import names places stops before the next one: the answers already received are kept, and
-    the places not yet asked about stay owed a lookup and are not asked about while it is Off. The
-    same holds for the places a location history import makes, and those placed from kept history.
+  - **Turned off by the user** (the user's decision, January 2027). While "Look up names
+    automatically" in Settings is Off ([timeline.md](timeline.md), "Looking up names
+    automatically"), an import asks nothing about its new places and says no "Naming places…": they
+    are saved unnamed, with no candidates and owed no lookup, and are on "Name places". Off is
+    checked before the network, so an import offline with it Off says Off, not offline. It is read
+    before each ask, so turning it Off while an import names places stops before the next one: the
+    answers already received are kept, and the places not yet asked about stay owed a lookup and are
+    not asked about while it is Off. The same holds for the places a location history import makes,
+    and those placed from kept history.
   - **The app names no place on its own** until the rule for "clearly the likely one" is tuned (the
     user's decision, December 2026, after names landed on the wrong places of a trip to Kyoto and
     Nara: a breakfast photo named after the hotel next door, a deer photo after a monument). Every
@@ -373,20 +374,21 @@ Import ends by saying what happened, not with a silent result.
   a line, not an error: "The place-lookup service is busy, so the app will look again for the places
   left to name" ("didn't answer" in place of "is busy"), and the app looks again as on the to-do
   list ("Looking up names"); when looking names up automatically is Off, or was turned off before
-  every new place was asked about, the line "Place names weren't looked up: turned off in the trip
-  menu.", in place of the offline or busy line (the user's decision, January 2027); when the lookup failed for another reason, the error in plain words,
-  "Couldn't look up place names: something went wrong with the map service. These places are on
-  the to-do list under Name places." (the second part only when some are left to name;
-  [map.md](map.md), "A busy service"), with what went wrong a click away. When
-  the background photo reader did not start, it says so ("When something fails"). When
-  coordinates were stripped by the device, it says so, in words that depend on where the import
-  runs ("Platform limits"): in a browser on Android, with the suggestion to import from a
-  desktop; in the Android app with access to all photos, that the location was removed before the
-  photos reached the phone; in the app without that access, to allow it in Android's settings
-  and import again. When photos are left to place, it offers importing location
-  history ([location-history.md](location-history.md)). It closes, or, when this import left photos on the to-do list with no place or a time from
-  the file, or places to name, or places to check, or a camera whose clock may be wrong that was
-  not on the list before it, opens it; what earlier imports left is reached from the trip page.
+  every new place was asked about, the line "Place names weren't looked up: turned off in
+  Settings.", in place of the offline or busy line (the user's decision, January 2027); when the
+  lookup failed for another reason, the error in plain words, "Couldn't look up place names:
+  something went wrong with the map service. These places are on the to-do list under Name places."
+  (the second part only when some are left to name; [map.md](map.md), "A busy service"), with what
+  went wrong a click away. When the background photo reader did not start, it says so ("When
+  something fails"). When coordinates were stripped by the device, it says so, in words that depend
+  on where the import runs ("Platform limits"): in a browser on Android, with the suggestion to
+  import from a desktop; in the Android app with access to all photos, that the location was removed
+  before the photos reached the phone; in the app without that access, to allow it in Android's
+  settings and import again. When photos are left to place, it offers importing location history
+  ([location-history.md](location-history.md)). It closes, or, when this import left photos on the
+  to-do list with no place or a time from the file, or places to name, or places to check, or a
+  camera whose clock may be wrong that was not on the list before it, opens it; what earlier imports
+  left is reached from the trip page.
 - **The map shows the import.** When the summary opens, the map behind it frames the places this
   import placed photos at: the places of the logs holding its new photos, whether placed from
   their own coordinates, by estimate or from kept location history, and of the logs that gained
@@ -860,7 +862,9 @@ sheet's steps and rules except where this says otherwise (the user's decision, D
   "sure"}`, with `name` the place's name, `kind` what kind of place it is in a few words, `found`
   false and `name` null when it finds nothing, `source` the page or map it came from, and `sure`
   false when it is not sure it is the right place; it is to answer "not found" rather than guess,
-  and to make nothing up.
+  and to make nothing up. The list's prose follows the interface language, with its data lines and
+  the form of the answer the same in every language ([platform.md](../platform.md), "The interface
+  language").
 - **Copying** is as for finding points.
 - **Adding the answer** is as for finding points, with "Choose a file…" for the assistant's JSON
   (`.json`); Google Takeout's saved places name points the app already has, so they are not read

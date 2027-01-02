@@ -7,10 +7,12 @@ import { Device, type DeviceServices } from "./Device";
 import { ErrorNotice, errorReport, type ErrorReport } from "./ErrorNotice";
 import { ShareContext, type ShareSetup } from "./share-context";
 import { MapContext, type MapSetup } from "./TripMap";
+import { useWords } from "./language-context";
 import type { TripView } from "./TripScreen";
 import { UpdateNotice, type Track } from "./UpdateNotice";
 import { UpdateCheckContext } from "./update-check";
 import { useCancelFileDrops } from "./use-file-drop";
+import { currentWords } from "./current-words";
 
 /** What the app opens on; the composition root decides it. */
 export type Start =
@@ -24,6 +26,7 @@ export type Start =
 
 export function App({ start, updates, map, share }: { start: Start; updates: UpdateSource; map: MapSetup; share: ShareSetup }) {
   useCancelFileDrops();
+  const words = useWords();
   const [later, setLater] = useState<ErrorReport[]>([]);
   const add = useCallback((r: ErrorReport) => { setLater((rs) => [...rs, r]); }, []);
   const mapEnv = useMemo(() => ({ ...map, onError: add }), [map, add]);
@@ -36,12 +39,12 @@ export function App({ start, updates, map, share }: { start: Start; updates: Upd
   }, []);
 
   useEffect(() => updates.onUpdateReady(() => { setUpdateReady(true); }), [updates]);
-  useEffect(() => updates.onError((e) => { add(errorReport("Couldn't keep the app for offline use", e)); }), [updates]);
+  useEffect(() => updates.onError((e) => { add(errorReport(currentWords().errors.keepOffline, e)); }), [updates]);
 
   // Anything that fails after the app is up is shown as it is, never swallowed.
   useEffect(() => {
-    const onError = (e: ErrorEvent) => { setLater((rs) => [...rs, errorReport("Something went wrong", e.error ?? e.message)]); };
-    const onRejection = (e: PromiseRejectionEvent) => { setLater((rs) => [...rs, errorReport("Something went wrong", e.reason)]); };
+    const onError = (e: ErrorEvent) => { setLater((rs) => [...rs, errorReport(currentWords().errors.somethingWentWrong, e.error ?? e.message)]); };
+    const onRejection = (e: PromiseRejectionEvent) => { setLater((rs) => [...rs, errorReport(currentWords().errors.somethingWentWrong, e.reason)]); };
     window.addEventListener("error", onError);
     window.addEventListener("unhandledrejection", onRejection);
     return () => {
@@ -63,16 +66,16 @@ export function App({ start, updates, map, share }: { start: Start; updates: Upd
     case "no-storage":
       return (
         <main className="empty">
-          <h1>This browser can't keep your trips</h1>
-          <p>It has no storage for this site, as in some private windows, so anything you add would be lost on reload.</p>
-          <p>Open the app in a regular window of a current browser.</p>
+          <h1>{words.noStorage.title}</h1>
+          <p>{words.noStorage.why}</p>
+          <p>{words.noStorage.whatToDo}</p>
           {notices}
         </main>
       );
     case "error":
       return (
         <main className="empty">
-          <h1>Couldn't open your trips</h1>
+          <h1>{currentWords().errors.openTrips}</h1>
           <ErrorNotice report={start.report} />
           {notices}
         </main>
@@ -81,7 +84,9 @@ export function App({ start, updates, map, share }: { start: Start; updates: Upd
       return (
         <MapContext value={mapEnv}>
           <ShareContext value={share}>
-            <DemoTrip trip={start.trip} onError={add} />
+            <UpdateCheckContext value={updates.checkNow}>
+              <DemoTrip trip={start.trip} onError={add} />
+            </UpdateCheckContext>
           </ShareContext>
           {notices}
         </MapContext>

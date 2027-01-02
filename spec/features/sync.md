@@ -302,7 +302,7 @@ sync, and in Drive. It is not gone at once.
   device that still holds it does not bring it back through sync. Restoring records when it was restored, so a later sync brings it back everywhere. A trip
   removed for good is removed for good: its removal beats a restore made on a device that had not
   heard of it. Only the identifier stays removed: an archive of a trip removed for good imports
-  as a new trip, "<name> (copy)", and so does any trip a device holds under a removed identifier
+  as a new trip, "<name> (copy)" ("(copy)" in the interface language, as in 京都（副本）), and so does any trip a device holds under a removed identifier
   that it never synced with the account.
 - **Edits after a delete.** An edit made on another device to a trip deleted elsewhere does not
   bring it back: the delete wins. The edit is kept in the trip in Recently deleted, so restoring

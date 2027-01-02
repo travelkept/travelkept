@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { beijingTrip, groupCard, moreButton, openGroupTrip, palaceGroup } from "./group-helpers";
-import { tripMenu } from "./merge-helpers";
+import { chooseSize } from "./settings-helpers";
 
 // A group's "⋯" menu at Small and Medium floats just above the row, out of the card. A card that
 // is transformed, as the lifted one is (spec/features/timeline.md, "The current card is lifted"),
@@ -15,9 +15,7 @@ for (const size of ["Small", "Medium"] as const) {
     const card = groupCard(page, "Forbidden City");
     await card.evaluate((el) => { el.scrollIntoView({ inline: "center", block: "nearest", behavior: "instant" }); });
     await expect(card).toHaveAttribute("aria-current", "true");
-    await tripMenu(page).click();
-    await page.getByRole("group", { name: "Card size", exact: true }).getByRole("button", { name: size, exact: true }).click();
-    await page.keyboard.press("Escape");
+    await chooseSize(page, size);
     await expect(card).toHaveClass(/\blifted\b/);
 
     await moreButton(card).click();

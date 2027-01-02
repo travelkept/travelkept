@@ -1,8 +1,10 @@
 import type { CSSProperties } from "react";
 import type { LogId, Place, PlaceId } from "../domain";
 import { dayColor, withAlpha } from "./format";
+import type { Language } from "./language";
 import { useWords } from "./language-context";
 import type { Rect } from "./map-fit";
+import { wordsFor } from "./words";
 
 /** One log at a place, as its pin's card lists it, in the timeline's own words. */
 export interface PinVisit {
@@ -47,6 +49,25 @@ export function readFloatInsets(el: Element): Insets {
   return insetsNamed(el, "float");
 }
 
+/** What floats over the map and hides it: the visible parts of the trip's bar, the corner buttons, the credit, the row of cards and a bar over it. */
+const COVERS = ".back-button, .trip-title, .trip-bar-actions > *, .todo-button, .trip-tools, .share-button, .add-fab, .lasso-button, .maplibregl-ctrl-attrib, .strip, .merge-bar";
+
+/**
+ * What covers the map where it shows, as rectangles from the map's top left: where a pin's card
+ * can be seen. The map's float insets keep a card clear of every corner at once, across the map's
+ * width; these say what is really there, so a card away from a corner can use the map it sees.
+ */
+export function coversOf(map: Element): Rect[] {
+  const area = map.getBoundingClientRect();
+  const found = map.closest(".trip")?.querySelectorAll(COVERS) ?? [];
+  return [...found].flatMap((el) => {
+    const b = el.getBoundingClientRect();
+    const rect = { left: b.left - area.left, top: b.top - area.top, right: b.right - area.left, bottom: b.bottom - area.top };
+    const onMap = b.width > 0 && b.height > 0 && rect.left < area.width && rect.right > 0 && rect.top < area.height && rect.bottom > 0;
+    return onMap ? [rect] : [];
+  });
+}
+
 /** The buttons and credit in the map's corners, as rectangles from the map's top left. */
 export function cornersOf(map: Element): Rect[] {
   const area = map.getBoundingClientRect();
@@ -77,7 +98,10 @@ function insetsNamed(el: Element, kind: "fit" | "float"): Insets {
 }
 
 /** "Day 2 · Thu 22 Oct · -1 · 19:00": a visit as a pin's card lists it. */
-export const visitText = (v: PinVisit) => `Day ${String(v.day)} · ${v.date} · ${v.time}`;
+export const visitText = (v: PinVisit, language: Language) => {
+  const words = wordsFor(language);
+  return words.pinCard.visit(words.timeline.day(v.day), v.date, v.time);
+};
 
 /**
  * A round pin with the cover of the first log at its place, ringed in that log's day color; the
@@ -225,5 +249,6 @@ export function insetsClearOf(map: Element, insets: Insets, cover: Element | nul
 
 /** The preview's marker: a point, not a place, so it is an image rather than a button. */
 export function PreviewMark({ style }: { style?: CSSProperties }) {
-  return <span className="preview-mark" role="img" aria-label="Place being added" style={style} />;
+  const words = useWords();
+  return <span className="preview-mark" role="img" aria-label={words.newPlace.beingAdded} style={style} />;
 }

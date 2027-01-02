@@ -608,6 +608,31 @@ describe("fakePointsOfInterest", () => {
     expect(order).toEqual([cafe.name, station.name]);
   });
 
+  // A held answer is the test's to release: a slow machine can take longer than the fake's wait to
+  // get there, and the answer must still come (the cause of two e2e tests failing now and then on
+  // CI, January 2027). A numeric delay still gives up, so a service that never answers can be shown.
+  it("keeps a held answer past its wait, answering once released, while a numeric delay still gives up", async () => {
+    vi.useFakeTimers();
+    try {
+      const fake = fakePointsOfInterest(100, 100);
+      let release = () => {};
+      fake.answer([station], new Promise<void>((resolve) => { release = resolve; }));
+      const held = fake.nearEach([arashiyamaPoint], { names: "local" }, signal());
+      await vi.advanceTimersByTimeAsync(1000);
+      release();
+      await vi.advanceTimersByTimeAsync(0);
+      await expect(held).resolves.toEqual([[station]]);
+
+      fake.answer([station], 1000);
+      const slow = fake.nearEach([arashiyamaPoint], { names: "local" }, signal());
+      const outcome = slow.then(() => "answered", (e: unknown) => (e instanceof Error ? e.name : "other"));
+      await vi.advanceTimersByTimeAsync(200);
+      await expect(outcome).resolves.toBe("TimeoutError");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("holds an answer until the promise it was told to wait for settles", async () => {
     const fake = fakePointsOfInterest();
     let release = () => {};

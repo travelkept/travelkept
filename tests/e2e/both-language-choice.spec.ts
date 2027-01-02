@@ -3,25 +3,24 @@ import { zhHant } from "../../src/ui/words/zh-hant";
 import { expectFits, expectNoEnglish, pageLanguage } from "./language-helpers";
 import { isPhone, openStoredTrip, pierTwice } from "./map-helpers";
 import { shot } from "./pick-helpers";
+import { closeSettings, openSettings, settingsItem, settingsSheet } from "./settings-helpers";
 import { four, rows, seed } from "./trip-list-shared";
 
 // Choosing the interface language (spec/platform.md, "The interface language": "The user can
-// choose instead" and "Until every screen has its Chinese"; kept as the card size is,
+// choose instead"; kept as the card size is,
 // spec/features/timeline.md, "Card size").
 //
 // What the screens are expected to offer, by role and name:
 // - the trip list's header, and the new-trip form a device with no trip opens to, hold a menu
 //   button named "Menu" ("選單" in Chinese) beside the account button; the open trip's header has
 //   its "Trip menu" ("行程選單");
-// - each menu holds an item named "Language" ("語言"), a button or a menuitem, which opens the
-//   chooser: a radio group named "Language" ("語言") holding three radios named, in this order,
-//   "Automatic (device language)" (in Chinese, its Chinese), "English" and "繁體中文". The one in
-//   use is told as checked (aria-checked="true"), the others as not;
-// - choosing applies at once, with no reload, and Escape closes whatever is left open.
+// - each menu holds "Settings…" ("設定…"), which opens the Settings sheet (spec/features/trips.md,
+//   "Settings"; settings-helpers.ts). The sheet holds a radio group named "Language" ("語言")
+//   holding three radios named, in this order, "Automatic (device language)" (in Chinese, its
+//   Chinese), "English" and "繁體中文". The one in use is told as checked, the others as not;
+// - choosing applies at once, with no reload, and the sheet stays open until its Close.
 // Where the app keeps the choice is its own: these tests read it back only by reloading and by
 // opening a trip.
-//
-// While Chinese is not live, Automatic gives English even on a device set to Chinese.
 test.use({ timezoneId: "Asia/Taipei" });
 
 type Choice = "auto" | "en" | "zh";
@@ -37,31 +36,32 @@ const chooserGroup = (page: Page) => page.getByRole("radiogroup", { name: new Re
 const choices = (page: Page) => chooserGroup(page).getByRole("radio");
 /** Automatic by its place, first, since its name is in the interface language; the others by name. */
 const choiceItem = (page: Page, choice: Choice): Locator => (choice === "auto" ? choices(page).first() : chooserGroup(page).getByRole("radio", { name: names[choice], exact: true }));
-const menuEntry = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).or(page.getByRole("menuitem", { name, exact: true }));
 const listMenu = (page: Page, ui: Ui) => page.getByRole("button", { name: words[ui].listMenu, exact: true });
 const tripMenu = (page: Page, ui: Ui) => page.locator("header.trip-bar").getByRole("button", { name: words[ui].tripMenu, exact: true });
 
 type Where = "list" | "trip";
 
-/** Opens the list's menu or the trip menu, then its "Language" item, and waits for the chooser. */
+/** Opens the list's menu or the trip menu, then "Settings…", and waits for the language group in the sheet. */
 async function openLanguageChooser(page: Page, where: Where, ui: Ui): Promise<void> {
-  await (where === "list" ? listMenu(page, ui) : tripMenu(page, ui)).click();
-  await menuEntry(page, words[ui].language).click();
+  await openSettings(page, where, ui);
   await expect(choices(page)).toHaveCount(3);
 }
 
-/** Closes whatever of the menu and the chooser is still open. */
+/** Closes the sheet with its Close button. */
 async function closeLanguageChooser(page: Page): Promise<void> {
-  for (let i = 0; i < 3 && (await choices(page).count()) > 0; i += 1) await page.keyboard.press("Escape");
+  await closeSettings(page);
   await expect(choices(page)).toHaveCount(0);
-  // The menu itself, if it stayed open behind the chooser.
-  if (await menuEntry(page, words.en.language).or(menuEntry(page, words.zh.language)).isVisible()) await page.keyboard.press("Escape");
 }
 
-/** Opens the chooser, chooses, and closes what is left open. */
+/**
+ * Opens the sheet and chooses: the sheet stays open, redrawn in the language chosen (platform.md,
+ * "A choice applies at once ... the sheet stays open"). Then closes it.
+ */
 async function chooseLanguage(page: Page, where: Where, ui: Ui, choice: Choice): Promise<void> {
   await openLanguageChooser(page, where, ui);
   await choiceItem(page, choice).click();
+  await expect(choiceItem(page, choice)).toBeChecked();
+  await expect(settingsSheet(page)).toBeVisible();
   await closeLanguageChooser(page);
 }
 
@@ -176,58 +176,50 @@ test("choosing English from the trip menu switches the open trip to English at o
   await expectLanguageTicked(page, "trip", "en", "en");
 });
 
-// "'Language' in the trip menu, next to 'Card size'": the card size row is offered while the
-// timeline is a row, on a phone.
-test("the trip menu holds Language, next to the card size row on a phone", async ({ page }) => {
+// trips.md, "Settings": it holds, in order, "Language", "Card size" (at phone size only) and "Look up
+// names automatically".
+test("the sheet from the trip menu holds Language first, before the card size row on a phone", async ({ page }) => {
   await openList(page);
   await openKyoto(page);
-  await tripMenu(page, "en").click();
-  const language = menuEntry(page, words.en.language);
-  await expect(language).toBeVisible();
-  if (!isPhone()) return;
-  const sizes = page.getByRole("group", { name: "Card size", exact: true });
-  await expect(sizes).toBeVisible();
-  // No other item of the menu sits between the two, in either order.
-  const between = await language.evaluate((lang, row) => {
-    const [first, last] = (lang.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0 ? [lang, row] : [row, lang];
-    let n = 0;
-    for (const el of document.querySelectorAll("button, [role=menuitem]")) {
-      if (first.contains(el) || last.contains(el) || !el.checkVisibility()) continue;
-      const after = (first.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
-      const before = (el.compareDocumentPosition(last) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
-      if (after && before) n += 1;
-    }
-    return n;
-  }, await sizes.elementHandle());
-  expect(between, "no item between Language and the card size row").toBe(0);
+  await openLanguageChooser(page, "trip", "en");
+  const rest = settingsSheet(page).getByRole("group", { name: /^(Card size|Look up names automatically)$/ });
+  await expect(rest.first()).toBeVisible();
+  if (isPhone()) await expect(settingsSheet(page).getByRole("group", { name: "Card size", exact: true })).toBeVisible();
+  for (const g of await rest.all()) {
+    expect(await chooserGroup(page).evaluate((lang, other) => (lang.compareDocumentPosition(other as Node) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0, await g.elementHandle()), "after Language").toBe(true);
+  }
 });
 
-/** The open menu of the list's header (or of the first-trip form), by its Chinese name, with its items. */
+/** Opens the list's menu (or the first-trip form's) by its Chinese name, then 設定…, and gives the sheet. */
 async function openListMenuZh(page: Page): Promise<Locator> {
   await listMenu(page, "zh").click();
   await expect(listMenu(page, "zh")).toHaveAttribute("aria-expanded", "true");
-  await expect(menuEntry(page, words.zh.language)).toBeVisible();
-  return page.locator(".app-menu");
+  await expect(settingsItem(page, "zh")).toBeVisible();
+  await settingsItem(page, "zh").click();
+  const sheet = settingsSheet(page, "zh");
+  await expect(sheet).toBeVisible();
+  await expect(chooserGroup(page)).toHaveAccessibleName(words.zh.language);
+  return sheet;
 }
 
-test("the trip list's menu in Chinese offers 語言", async ({ page }) => {
+test("the trip list's menu in Chinese offers 設定…, whose sheet holds 語言", async ({ page }) => {
   await seed(page, four);
   await page.goto("/?lang=zh-TW");
   await expect(rows(page)).toHaveCount(4);
   await expectChineseList(page);
-  const menu = await openListMenuZh(page);
-  await expectNoEnglish(page, {}, menu);
-  await expectFits(menu.locator(".trip-menu-items"), "the list's menu");
-  await shot(page, "zh-list-menu.png");
+  const sheet = await openListMenuZh(page);
+  await expectNoEnglish(page, { allow: [names.en] }, sheet);
+  await expectFits(sheet, "the sheet");
+  await shot(page, "zh-list-settings.png");
 });
 
-test("the first-trip form's menu in Chinese offers 語言", async ({ page }) => {
+test("the first-trip form's menu in Chinese offers 設定…, whose sheet holds 語言", async ({ page }) => {
   await page.goto("/?lang=zh-TW");
   await expect(page.getByRole("heading", { name: words.zh.newTrip, exact: true })).toBeVisible();
-  const menu = await openListMenuZh(page);
-  await expectNoEnglish(page, {}, menu);
-  await expectFits(menu.locator(".trip-menu-items"), "the form's menu");
-  await shot(page, "zh-new-trip-menu.png");
+  const sheet = await openListMenuZh(page);
+  await expectNoEnglish(page, { allow: [names.en] }, sheet);
+  await expectFits(sheet, "the sheet");
+  await shot(page, "zh-new-trip-settings.png");
 });
 
 // trips.md, "Several trips": "With none, the app opens to the new-trip form."
@@ -248,25 +240,32 @@ test("the new-trip form a device with no trip opens to has the menu too, and cho
   await expectLanguageTicked(page, "list", "zh", "zh");
 });
 
-// "Until every screen has its Chinese, Automatic gives English even on a device set to Chinese."
-for (const locale of ["zh-TW", "en-US"]) {
+// "Automatic, the default, follows the device's languages."
+for (const [locale, chinese] of [["zh-TW", true], ["zh-CN", false], ["en-US", false]] as const) {
   test.describe(`on a device set to ${locale}`, () => {
     test.use({ locale });
 
-    test("choosing Automatic after 繁體中文 gives English, with Automatic ticked", async ({ page }) => {
+    const ui: Ui = chinese ? "zh" : "en";
+    const expectDeviceList = chinese ? expectChineseList : expectEnglishList;
+
+    test(`opens in ${chinese ? "Chinese" : "English"} on Automatic, and comes back to it from a choice`, async ({ page }) => {
       await openList(page);
       expect(await page.evaluate(() => navigator.languages[0])).toBe(locale);
-      await chooseLanguage(page, "list", "en", "zh");
-      await expectChineseList(page);
+      await expectDeviceList(page);
+      await expectLanguageTicked(page, "list", ui, "auto");
 
-      await chooseLanguage(page, "list", "zh", "auto");
-      await expectEnglishList(page);
-      await expectLanguageTicked(page, "list", "en", "auto");
+      const other = chinese ? "en" : "zh";
+      await chooseLanguage(page, "list", ui, other);
+      await (chinese ? expectEnglishList : expectChineseList)(page);
+
+      await chooseLanguage(page, "list", other, "auto");
+      await expectDeviceList(page);
+      await expectLanguageTicked(page, "list", ui, "auto");
 
       await page.reload();
       await expect(rows(page)).toHaveCount(4);
-      await expectEnglishList(page);
-      await expectLanguageTicked(page, "list", "en", "auto");
+      await expectDeviceList(page);
+      await expectLanguageTicked(page, "list", ui, "auto");
     });
   });
 }
@@ -344,8 +343,7 @@ test("choosing a language during a ?lang visit applies at once and ends the addr
 // "a choice that could not be kept still applies until the app is closed, with the error
 // 'Couldn't keep the language on this device: it will follow the device's language next time the
 // app opens.' ..., the browser's own error only in its details"; "the words of errors and notices"
-// follow the interface language, so the notice is in the language just chosen. The notice's frame
-// (its details and copy buttons, ErrorNotice) gets its Chinese later: only its message is checked.
+// follow the interface language, so the notice is in the language just chosen.
 test("where saving the choice fails, says so in the language just chosen: in Chinese, then in English", async ({ page }) => {
   await breakLanguageKeeping(page);
   await openList(page);

@@ -2,7 +2,7 @@
  * Trips kept as folders (spec/trip-format.md): `<trip id>/trip.json` and `<trip id>/photos/`.
  * The store works on any `Folder`, so the device, a test and later Drive share one layout.
  */
-import { changeTime, copyName, expired, inRecentlyDeleted, keepCovers, markDeleted, markRestored, renameTrip, stampChanges, tripSummary, type Deleted, type ChangeTime, type KeptHistory, type Photo, type PhotoId, type Trip, type TripContents, type TripId, type TripSummary } from "../domain";
+import { changeTime, copyName, expired, inRecentlyDeleted, keepCovers, markDeleted, markRestored, renameTrip, stampChanges, tripSummary, type Deleted, type ChangeTime, type CopySuffix, type KeptHistory, type Photo, type PhotoId, type Trip, type TripContents, type TripId, type TripSummary } from "../domain";
 import type { Folder } from "./folder";
 import { findPhotoFile, findPhotoFiles, photoBaseName } from "./photo-names";
 import { exportArchive, readArchive, writeNewTrip, writeOverTrip, type CheckedArchive, type Refusal } from "./trip-archive";
@@ -395,12 +395,12 @@ export class TripStore {
   /**
    * Writes a read archive (spec/features/trips.md, "Exporting a trip"): as a trip the device does
    * not hold ("new"), in place of the device's version ("replace"), or beside it under `newId`
-   * ("copy"). Gives the id of the trip written. What the device holds is checked again, since it
+   * ("copy"), named with `suffix` after its name. Gives the id of the trip written. What the device holds is checked again, since it
    * may have changed while the user chose.
    */
   async importArchive(read: ReadArchive, mode: "new" | "replace"): Promise<TripId>;
-  async importArchive(read: ReadArchive, mode: "copy", newId: TripId): Promise<TripId>;
-  async importArchive(read: ReadArchive, mode: "new" | "replace" | "copy", newId?: TripId): Promise<TripId> {
+  async importArchive(read: ReadArchive, mode: "copy", newId: TripId, suffix?: CopySuffix): Promise<TripId>;
+  async importArchive(read: ReadArchive, mode: "new" | "replace" | "copy", newId?: TripId, suffix?: CopySuffix): Promise<TripId> {
     const { archive } = read;
     const id = archive.contents.trip.id;
     const held = await this.load(id);
@@ -423,7 +423,7 @@ export class TripStore {
       }
       case "copy": {
         if (newId === undefined) throw new Error("a copy needs a new trip id");
-        await writeNewTrip(this.folder, newId, archive, renamed(archive.json, newId, copyName(archive.contents.trip.name, await this.takenNames())));
+        await writeNewTrip(this.folder, newId, archive, renamed(archive.json, newId, copyName(archive.contents.trip.name, await this.takenNames(), suffix)));
         this.changed();
         return newId;
       }
@@ -431,13 +431,13 @@ export class TripStore {
   }
 
   /**
-   * Moves a readable trip, with its photos and kept history, under `newId` as "<name> (copy)": for a
+   * Moves a readable trip, with its photos and kept history, under `newId` as "<name> (copy)", worded by `suffix`: for a
    * trip that was removed for good elsewhere while this device held it unsynced.
    */
-  async keepUnder(id: TripId, newId: TripId): Promise<void> {
+  async keepUnder(id: TripId, newId: TripId, suffix?: CopySuffix): Promise<void> {
     const result = await this.load(id);
     if (!result?.ok) throw new Error(`the trip "${id}" cannot be read`);
-    const name = copyName(result.file.contents.trip.name, await this.takenNames());
+    const name = copyName(result.file.contents.trip.name, await this.takenNames(), suffix);
     for (const photo of await this.folder.list(`${id}/photos`)) {
       const copy = await this.folder.read(`${id}/photos/${photo}`);
       if (copy) await this.folder.write(`${newId}/photos/${photo}`, copy);

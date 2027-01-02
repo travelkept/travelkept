@@ -310,20 +310,48 @@ function dateAndTime(time: LocalTime): string {
 }
 
 /**
+ * The list's prose, which follows the interface language; what the answer is read by is passed in,
+ * as for the list of places to find (`FindListWording`).
+ */
+export interface NameListWording {
+  ask: string;
+  columns: (id: string) => string;
+  answer: (json: string) => string;
+  /** Inside the example object's angle brackets, as are the three below. */
+  theId: (id: string) => string;
+  placeName: string;
+  kind: string;
+  page: string;
+  rules: (id: string, name: string, found: string, sure: string, nul: string, no: string) => string;
+}
+
+export const englishNameListWording: NameListWording = {
+  ask: "Please say what place is at each point below, searching the web and maps. I only want names you found on a real page or map, so do not guess or invent any.",
+  columns: (id) => `Each line is: ${id} | latitude, longitude | date and time. The point is rounded to about 10 metres, and the time is when I was there, so name the shop, restaurant, sight or station that would have been there then.`,
+  answer: (json) => `Answer with a ${json} array and nothing else, one object per line, one for each place, in this form:`,
+  theId: (id) => `the ${id}`,
+  placeName: "the name of the place",
+  kind: "what kind of place it is, in a few words",
+  page: "the page or map the name came from",
+  rules: (id, name, found, sure, nul, no) =>
+    `Use the ${id} from the line. If you cannot find the place, answer with "${name}" ${nul} and "${found}" ${no}: not found is a good answer, a guess is not. Set "${sure}" to ${no} when you are not sure it is the right place.`,
+};
+
+/**
  * The text copied to an assistant: instructions, and one line per row. Unlike the list for finding
  * points it holds coordinates and times, which the sheet says first; it holds nothing else from the
  * trip, so every field added here is a privacy change.
  */
-export function nameListText(rows: readonly NameRow[]): string {
+export function nameListText(rows: readonly NameRow[], wording: NameListWording = englishNameListWording): string {
   const lines = rows.map((r) => `${r.id} | ${rounded(r.lat)}, ${rounded(r.lng)} | ${dateAndTime(r.first)}`);
   return [
-    "Please say what place is at each point below, searching the web and maps. I only want names you found on a real page or map, so do not guess or invent any.",
+    wording.ask,
     "",
-    "Each line is: id | latitude, longitude | date and time. The point is rounded to about 10 metres, and the time is when I was there, so name the shop, restaurant, sight or station that would have been there then.",
+    wording.columns("id"),
     "",
-    "Answer with a JSON array and nothing else, one object per line, one for each place, in this form:",
-    '{"id": "<the id>", "name": "<the name of the place>", "kind": "<what kind of place it is, in a few words>", "found": true, "source": "<the page or map the name came from>", "sure": true}',
-    'Use the id from the line. If you cannot find the place, answer with "name" null and "found" false: not found is a good answer, a guess is not. Set "sure" to false when you are not sure it is the right place.',
+    wording.answer("JSON"),
+    `{"id": "<${wording.theId("id")}>", "name": "<${wording.placeName}>", "kind": "<${wording.kind}>", "found": true, "source": "<${wording.page}>", "sure": true}`,
+    wording.rules("id", "name", "found", "sure", "null", "false"),
     "",
     ...lines,
   ].join("\n");

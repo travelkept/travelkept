@@ -7,6 +7,8 @@ import {
 } from "../storage";
 import { errorReport, type ErrorReport } from "./ErrorNotice";
 import { syncSchedule, type SyncSchedule } from "./sync-schedule";
+import { currentWords } from "./current-words";
+import { brands } from "./words";
 
 /** What syncing needs from the rest of the app. */
 export interface SyncEnv {
@@ -96,7 +98,7 @@ export function useAccount(signIn: SignIn | undefined, onError: (report: ErrorRe
     try {
       saveSyncState(next);
     } catch (e) {
-      onError(errorReport("Couldn't remember what has synced on this device", e));
+      onError(errorReport(currentWords().errors.rememberSync, e));
     }
     setSync(next);
     return next;
@@ -113,7 +115,7 @@ export function useAccount(signIn: SignIn | undefined, onError: (report: ErrorRe
       const kept = (await store.list()).map((t) => t.id).filter((id) => isKeptHere(state, email, id));
       setCounts({ waiting, kept });
     } catch (e) {
-      onError(errorReport("Couldn't count the trips to sync", e));
+      onError(errorReport(currentWords().errors.countSync, e));
     }
   };
 
@@ -179,6 +181,8 @@ export function useAccount(signIn: SignIn | undefined, onError: (report: ErrorRe
         account: email,
         now: Date.now,
         newTripId: latest.current.newTripId,
+        // Asked when the copy is made: the language may be changed while a run goes on.
+        copySuffix: (n) => currentWords().tripDialogs.copySuffix(n),
         rewriteCopy: latest.current.rewriteCopy,
         lock: (id) => latest.current.lock(id),
         signal: controller.signal,
@@ -196,7 +200,7 @@ export function useAccount(signIn: SignIn | undefined, onError: (report: ErrorRe
       .then(
         (result) => (run.current === controller ? result : undefined),
         (e: unknown) => {
-          onError(errorReport("Couldn't sync your trips", e));
+          onError(errorReport(currentWords().errors.syncTrips, e));
           return undefined;
         },
       )
@@ -210,7 +214,7 @@ export function useAccount(signIn: SignIn | undefined, onError: (report: ErrorRe
         if (result) finish(result);
         if (again.current) start();
       })
-      .catch((e: unknown) => { onError(errorReport("Couldn't show what was synced", e)); });
+      .catch((e: unknown) => { onError(errorReport(currentWords().errors.showSynced, e)); });
   };
 
   const stop = () => {
@@ -278,7 +282,7 @@ export function useAccount(signIn: SignIn | undefined, onError: (report: ErrorRe
         return;
       case "refused":
         // A refused renewal is told by the status. A refused choice would otherwise say nothing.
-        if (hint === undefined) onError(errorReport("Couldn't sign in with Google", answer.reason, "Google didn't give access to Drive"));
+        if (hint === undefined) onError(errorReport(currentWords().errors.signIn(brands.google), answer.reason, currentWords().errors.noDriveAccess(brands.google)));
         else setAccount({ email: hint, expired: true });
         return;
       case "granted": {
@@ -298,7 +302,7 @@ export function useAccount(signIn: SignIn | undefined, onError: (report: ErrorRe
         try {
           saveAccount(answer.email);
         } catch (e) {
-          onError(errorReport("Couldn't remember your account on this device", e));
+          onError(errorReport(currentWords().errors.rememberAccount, e));
         }
         start();
       }
@@ -321,7 +325,7 @@ export function useAccount(signIn: SignIn | undefined, onError: (report: ErrorRe
       try {
         await signIn.prepare();
       } catch (e) {
-        onError(errorReport("Couldn't reach Google to sign in", e));
+        onError(errorReport(currentWords().errors.reachSignIn(brands.google), e));
         throw e;
       }
     }
@@ -329,7 +333,7 @@ export function useAccount(signIn: SignIn | undefined, onError: (report: ErrorRe
       const answer = await signIn.request(hint);
       if (signedOut.current === before) await take(answer, hint, before);
     } catch (e) {
-      onError(errorReport("Couldn't sign in with Google", e));
+      onError(errorReport(currentWords().errors.signIn(brands.google), e));
     }
   };
 
@@ -344,7 +348,7 @@ export function useAccount(signIn: SignIn | undefined, onError: (report: ErrorRe
         async (answer) => { if (signedOut.current === before) await take(answer, email, before); },
         (e: unknown) => { if (signedOut.current === before) setFailure({ kind: "sign-in", detail: e instanceof Error ? e.message : String(e) }); },
       )
-      .catch((e: unknown) => { onError(errorReport("Couldn't sign in with Google", e)); })
+      .catch((e: unknown) => { onError(errorReport(currentWords().errors.signIn(brands.google), e)); })
       .finally(() => { renewing.current = false; });
   };
 
@@ -353,7 +357,7 @@ export function useAccount(signIn: SignIn | undefined, onError: (report: ErrorRe
     try {
       forgetAccount();
     } catch (e) {
-      onError(errorReport("Couldn't sign out", e));
+      onError(errorReport(currentWords().errors.signOut, e));
       return;
     }
     stop();
@@ -365,7 +369,7 @@ export function useAccount(signIn: SignIn | undefined, onError: (report: ErrorRe
     void deviceTrips().then((trips) => {
       update((s) => answerQuestion(s, choice, trips));
       start();
-    }, (e: unknown) => { onError(errorReport("Couldn't read your trips", e)); });
+    }, (e: unknown) => { onError(errorReport(currentWords().errors.readTrips, e)); });
   };
 
   const email = account?.email;

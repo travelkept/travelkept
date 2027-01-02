@@ -3,10 +3,11 @@ import { createPortal } from "react-dom";
 import { currentApkAddress } from "../platform";
 import type { AccountSession } from "./account-session";
 import { accountWords, percent, type AccountAction } from "./account-words";
+import { currentWords } from "./current-words";
 import { ErrorDetails, errorReport } from "./ErrorNotice";
-import { plural } from "./format";
 import { Dialog } from "./TripDialogs";
-import { useWords } from "./language-context";
+import { useLanguage, useWords } from "./language-context";
+import { brands } from "./words";
 
 /**
  * The account button and the panel it opens (spec/features/sync.md, "Signing in"). The button shows
@@ -60,13 +61,13 @@ export function AccountButton({ account }: { account: AccountSession | "update-a
       {question && createPortal(
         <div ref={dialog}>
           <Dialog
-            title={`Upload the ${String(question.trips)} ${plural(question.trips, "trip", "trips")} on this device to ${question.email}?`}
+            title={words.sync.question(question.trips, question.email)}
             onClose={putOff}
             actions={
               <>
-                <button type="button" className="quiet" onClick={putOff}>Not now</button>
-                <button type="button" className="secondary" onClick={() => { session?.answer("keep"); }}>Keep on this device</button>
-                <button type="button" className="primary" onClick={() => { session?.answer("upload"); }}>Upload</button>
+                <button type="button" className="quiet" onClick={putOff}>{words.sync.notNow}</button>
+                <button type="button" className="secondary" onClick={() => { session?.answer("keep"); }}>{words.sync.keepOnDevice}</button>
+                <button type="button" className="primary" onClick={() => { session?.answer("upload"); }}>{words.sync.upload}</button>
               </>
             }
           >
@@ -89,6 +90,8 @@ function onConnection(changed: () => void) {
 }
 
 function AccountPanel({ account, onAsk }: { account: AccountSession; onAsk: () => void }) {
+  const language = useLanguage();
+  const catalogue = useWords();
   const { signIn, email, status, kept, needsTap, syncingTrip } = account;
   const [google, setGoogle] = useState<"preparing" | "ready" | "failed">("preparing");
 
@@ -104,7 +107,7 @@ function AccountPanel({ account, onAsk }: { account: AccountSession; onAsk: () =
   }, [signIn]);
 
   const online = useSyncExternalStore(onConnection, account.isOnline);
-  const { words, action } = accountWords(status);
+  const { words, action } = accountWords(status, language);
   const detail = status.kind === "failed" ? status.failure.detail : "";
 
   const connect = (renew: boolean) => {
@@ -148,22 +151,22 @@ function AccountPanel({ account, onAsk }: { account: AccountSession; onAsk: () =
 
   const photos = status.kind === "syncing" ? status.photos : undefined;
   return (
-    <div className="account-panel" role="dialog" aria-label="Account">
+    <div className="account-panel" role="dialog" aria-label={catalogue.account.button}>
       <div className="sheet-handle" aria-hidden="true" />
       {email !== undefined && <p className="account-email">{email}</p>}
       {words !== undefined && <p className="account-words">{words}</p>}
       {status.kind === "syncing" && photos && (
         <>
-          <div className="account-progress" role="progressbar" aria-label="Photos" aria-valuemin={0} aria-valuenow={photos.done} aria-valuemax={photos.total}>
+          <div className="account-progress" role="progressbar" aria-label={catalogue.edit.photos} aria-valuemin={0} aria-valuenow={photos.done} aria-valuemax={photos.total}>
             <span style={{ width: `${String(percent(photos))}%` }} />
           </div>
-          <p className="account-words">{status.total > 1 ? `${syncingTrip ?? ""} · ${String(Math.min(status.done + 1, status.total))} of ${String(status.total)} trips` : syncingTrip}</p>
+          <p className="account-words">{status.total > 1 ? catalogue.sync.tripProgress(syncingTrip ?? "", Math.min(status.done + 1, status.total), status.total) : syncingTrip}</p>
         </>
       )}
-      {detail !== "" && <div className="account-details"><ErrorDetails report={errorReport(words ?? "Couldn't sync", detail)} /></div>}
+      {detail !== "" && <div className="account-details"><ErrorDetails report={errorReport(words ?? currentWords().errors.sync, detail)} /></div>}
       {kept > 0 && (
         <>
-          <p className="account-words">{`${String(kept)} ${plural(kept, "trip", "trips")} kept on this device only`}</p>
+          <p className="account-words">{catalogue.sync.keptHereOnly(kept)}</p>
           <button
             type="button"
             className="secondary"
@@ -173,25 +176,26 @@ function AccountPanel({ account, onAsk }: { account: AccountSession; onAsk: () =
               sync();
             }}
           >
-            Upload them
+            {catalogue.sync.uploadThem}
           </button>
         </>
       )}
       {/* Offline there is nothing a sync could do. */}
       {action && !("does" in action && action.does === "sync" && !online) && button(action)}
-      {email !== undefined && <button type="button" className="secondary" onClick={account.signOut}>Sign out</button>}
+      {email !== undefined && <button type="button" className="secondary" onClick={account.signOut}>{catalogue.sync.signOut}</button>}
     </div>
   );
 }
 
 /** A missing capability is said plainly, with where to get it (spec/platform.md, "The Android app"). */
 function UpdateAppPanel() {
+  const words = useWords();
   const download = currentApkAddress();
   return (
-    <div className="account-panel" role="dialog" aria-label="Account">
-      <p className="account-words">To sign in, install the latest app</p>
+    <div className="account-panel" role="dialog" aria-label={words.account.button}>
+      <p className="account-words">{words.sync.installLatest}</p>
       {/* A site whose address does not say where the app is downloaded has no link to give. */}
-      {download !== undefined && <a href={download}>Get the Android app</a>}
+      {download !== undefined && <a href={download}>{words.install.getApp(brands.android)}</a>}
     </div>
   );
 }

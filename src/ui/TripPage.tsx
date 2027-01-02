@@ -3,7 +3,7 @@ import { chooseCover,
   addLogToFind, addPlaceLog, applyFoundPoints, applyNames, cameraTodos, cameras, clearNoNameNeeded, confirmEstimates, joinPlaces, keepApart, placesToCheck, correctClock, deleteLogs, importFrame, confirmTime, editLog, logsAtPlace, markGroupNoNameNeeded, markNoNameNeeded, markPickedPoints, markToLookUpAgain, mergeLogs, nameFromCandidate, placeLog, placeRow, placesToFind, placesToName, regroupUnplaced, renamePlace, renameTrip, restoreGroups, runTap, timeline,
   setPlaceCity, type Group, type GroupId, type ImportFrame, type LogEdit, type LogId, type Photo, type PhotoId, type PlaceChoice, type PlaceCity, type PlaceId, type TripContents, type Zone,
 } from "../domain";
-import { promptInstall, type PhotoLocations } from "../platform";
+import type { PhotoLocations } from "../platform";
 import type { PointsOfInterest, ReadPhoto } from "../providers";
 import type { KeptRead, TripStore } from "../storage";
 import { AddPlace, type AddedPlace, type AddedToFind } from "./AddPlace";
@@ -16,22 +16,20 @@ import { createDropFlow } from "./drop-flow";
 import type { DroppedFiles } from "./dropped-files";
 import { errorReport, type ErrorReport } from "./ErrorNotice";
 import { FindPoints, type AcceptedName, type AcceptedPoint } from "./FindPoints";
-import { exportFileName, plural } from "./format";
+import { exportFileName } from "./format";
 import type { PageLayer } from "./history-layers";
-import { useLanguageChooser } from "./language-chooser";
 import { useLanguage, useWords } from "./language-context";
-import { brands } from "./words";
 import { HistorySummary } from "./HistorySummary";
 import { ImportSummary } from "./ImportSummary";
-import { InstallDialog, useInstallHint } from "./Install";
 import { KeptHistoryDialog, keptLabel, type Forget } from "./KeptHistory";
 import type { LatLng } from "./map-parts";
 import { Menu, MoreIcon } from "./Menu";
-import { looksUpNames, useNameLookupSetting } from "./name-lookup-setting";
+import { looksUpNames } from "./name-lookup-setting";
 import { downloadTrip, type OpenTrip, type SaveDownload, type TripUrls } from "./open-trip";
 import { SamePlaceDialog } from "./SamePlaceDialog";
 import { runHistoryImport, type HistoryOutcome } from "./run-history-import";
 import { runImport, type ImportOutcome } from "./run-import";
+import { useSettings } from "./SettingsSheet";
 import { ShareButton, sharingLayers, type Sharing } from "./ShareImage";
 import { PreferPhotos } from "./preferred-photos";
 import { photosByLog, type PhotoUrls } from "./shown-photos";
@@ -45,6 +43,8 @@ import type { DrawnLoop, Refused } from "./use-lasso";
 import { useNameLookup } from "./use-name-lookup";
 import { closesDialogFirst, escape, useTodoAway } from "./use-todo-away";
 import { useTripPhotos } from "./use-trip-photos";
+import { currentWords } from "./current-words";
+import { historySaid } from "./history-said";
 
 /** How long the note after a delete stays, as the note after finding names does. */
 const DELETED_NOTE_MS = 5000;
@@ -132,8 +132,6 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
   const [locations, setLocations] = useState<PhotoLocations | undefined>();
   const [showTodo, setShowTodo] = useState(false);
   const [renamingTrip, setRenamingTrip] = useState(false);
-  const installHint = useInstallHint();
-  const [installSteps, setInstallSteps] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   // A drop's folders are being walked: work running, so adding waits as it does for an import.
   const [reading, setReading] = useState(false);
@@ -223,7 +221,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
   const toNameIds = useMemo(() => new Set(toName.map((p) => p.id)), [toName]);
   // Worked out once per version of the trip: finding a camera's clock error compares photos with photos.
   const clockTodos = useMemo(() => cameraTodos(contents), [contents]);
-  const clockRows = useMemo(() => cameraRows(contents, clockTodos, shown), [contents, clockTodos, shown]);
+  const clockRows = useMemo(() => cameraRows(language, contents, clockTodos, shown), [language, contents, clockTodos, shown]);
   const clockPhotoIds = useMemo(() => new Set(clockRows.flatMap((r) => r.photos.map((p) => p.id))), [clockRows]);
   const toCheck = useMemo(() => placesToCheck(contents), [contents]);
   const toCheckIds = useMemo(() => new Set(toCheck.map((r) => r.place.id)), [toCheck]);
@@ -241,7 +239,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
       await track(services.store.forgetHistory(tripId));
     } catch (e) {
       // In plain words, as a failed lookup is: the storage's own message is for the details.
-      return errorReport("Couldn't forget the location history", e, "Couldn't forget the location history: its file could not be removed from this device, so it is still kept.");
+      return errorReport(currentWords().errors.forgetHistory, e, currentWords().errors.forgetHistoryStays);
     }
     setKept(undefined);
     return undefined;
@@ -291,7 +289,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
       lookup.afterNaming(result.naming, result.contents);
     } catch (e) {
       // The trip as saved is unchanged, so the screen keeps showing it as it was.
-      onError(errorReport("Couldn't save the imported photos", e));
+      onError(errorReport(currentWords().errors.savePhotos, e));
     } finally {
       setProgress(undefined);
     }
@@ -326,7 +324,8 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
       setHistoryOutcome(result);
       lookup.afterNaming(result.naming, result.contents);
     } catch (e) {
-      onError(errorReport("Couldn't import the location history", e));
+      const what = currentWords().errors.importHistory;
+      onError(errorReport(what, e, historySaid(what, e)));
     } finally {
       setProgress(undefined);
     }
@@ -342,7 +341,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
     try {
       saved = await track(services.store.save({ contents: result.contents, unknown: trip.file.unknown }, contents));
     } catch (e) {
-      onError(errorReport("Couldn't save the place", e));
+      onError(errorReport(currentWords().errors.savePlace, e));
       return;
     }
     setTrip({ ...trip, file: { ...trip.file, contents: saved } });
@@ -358,7 +357,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
     try {
       saved = await track(services.store.save({ contents: result.contents, unknown: trip.file.unknown }, contents));
     } catch (e) {
-      onError(errorReport("Couldn't save the place", e));
+      onError(errorReport(currentWords().errors.savePlace, e));
       return;
     }
     setTrip({ ...trip, file: { ...trip.file, contents: saved } });
@@ -370,10 +369,10 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
   const applyPoints = (accepted: AcceptedPoint[]) =>
     persisted(
       (c) => applyFoundPoints(c, accepted.map((a) => ({ ...a, ...zoneField(services.zoneAt(a.lat, a.lng)) })), () => services.newIds().place),
-      "Couldn't save the places",
+      currentWords().errors.savePlaces,
     );
 
-  const applyNamed = (accepted: AcceptedName[]) => persisted((c) => applyNames(c, accepted), "Couldn't save the names");
+  const applyNamed = (accepted: AcceptedName[]) => persisted((c) => applyNames(c, accepted), currentWords().errors.saveNames);
 
   // spec/features/trips.md, "Exporting a trip": the device's way of saving downloads saves the file,
   // and the export is work until it says the file is saved.
@@ -396,7 +395,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
   // The lookup reads `latest`, which `persist` leaves stale until the next render, so it is set
   // here, and only once the marks are saved: a failed save asks nothing.
   const lookUpAgain = async (only?: ReadonlySet<PlaceId>) => {
-    const marked = await persist((c) => markToLookUpAgain(c, only), "Couldn't save the change");
+    const marked = await persist((c) => markToLookUpAgain(c, only), currentWords().errors.saveChange);
     if (!marked) return;
     latest.current = { ...trip, file: { ...trip.file, contents: marked } };
     setTrip(latest.current);
@@ -429,7 +428,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
       setTrip({ file: { ...trip.file, contents: saved }, photos });
       return true;
     } catch (e) {
-      onError(errorReport("Couldn't save the log", e));
+      onError(errorReport(currentWords().errors.saveLog, e));
       return false;
     }
   };
@@ -437,14 +436,14 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
   // Every photo of the camera with a time from the photo moves, so its file's name and copy follow.
   const moveClock = async (camera: string, offsetMinutes: number) => {
     const moved = contents.photos.filter((p) => p.camera === camera && p.timeSource === "metadata").map((p) => p.id);
-    if (await persist((c) => correctClock(c, camera, offsetMinutes, Date.now()), "Couldn't save the correction", moved)) setClocks(undefined);
+    if (await persist((c) => correctClock(c, camera, offsetMinutes, Date.now()), currentWords().errors.saveCorrection, moved)) setClocks(undefined);
   };
 
   const exportTrip = async () => {
     try {
       await downloadTrip(services.store, contents.trip.id, exportFileName(contents.trip.name, timeline(contents.logs)[0]?.date), services.saveDownload);
     } catch (e) {
-      onError(errorReport("Couldn't export the trip", e));
+      onError(errorReport(currentWords().list.exportFailed, e));
     }
   };
 
@@ -467,7 +466,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
       const written = await track(services.store.save({ contents: setPlaceCity(before, placeId, city), unknown: current.file.unknown }, before));
       latest.current = { ...current, file: { ...current.file, contents: written } };
       setTrip(latest.current);
-    }).catch((e: unknown) => { onError(errorReport("Couldn't save the city", e)); });
+    }).catch((e: unknown) => { onError(errorReport(currentWords().errors.saveCity, e)); });
   };
 
   // The note "Removed from to do", with its Undo, for the places last dismissed from the list: one,
@@ -481,7 +480,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
   }, [removed, working]);
   const dismiss = async (placeIds: PlaceId[]) => {
     const places = placeIds.map((placeId) => ({ placeId, lookUp: contents.places.find((p) => p.id === placeId)?.lookUp === true }));
-    if (!(await persist((c) => markGroupNoNameNeeded(c, placeIds), "Couldn't save the change"))) return;
+    if (!(await persist((c) => markGroupNoNameNeeded(c, placeIds), currentWords().errors.saveChange))) return;
     setGrouped(undefined);
     setRemoved(places);
   };
@@ -491,7 +490,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
     if (removed === undefined) return;
     const restored = await persist(
       (before) => removed.reduce((c, { placeId, lookUp }) => clearNoNameNeeded(c, placeId, lookUp ? { lookUp: true } : undefined), before),
-      "Couldn't save the change",
+      currentWords().errors.saveChange,
     );
     if (!restored) return;
     setRemoved(undefined);
@@ -516,7 +515,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
     if (found) setGrouped(undefined);
   }, [found]);
   const saveGroups = async (next: TripContents, undo?: { words: string; restoreView: () => void }) => {
-    if (!(await persist(() => next, "Couldn't save the group"))) return false;
+    if (!(await persist(() => next, currentWords().errors.saveGroup))) return false;
     if (undo) {
       setDeleted(undefined);
       setRemoved(undefined);
@@ -526,7 +525,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
   };
   const undoGroups = async () => {
     if (grouped === undefined) return;
-    if (!(await persist((c) => restoreGroups(c, grouped.previous), "Couldn't save the group"))) return;
+    if (!(await persist((c) => restoreGroups(c, grouped.previous), currentWords().errors.saveGroup))) return;
     grouped.restoreView();
     setGrouped(undefined);
   };
@@ -553,14 +552,14 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
     return undefined;
   };
 
-  const languageChooser = useLanguageChooser(onError);
+  const settings = useSettings(onError, { lookup: true });
 
   // The list closed to show a row's log. Its step goes when nothing is left on it, when an import
   // starts, and when something that is not a layer opens (spec/features/timeline.md, "Layout").
   const { away, setAway, memory } = useTodoAway(
     showTodo || todoBehind,
     todo === 0 || progress !== undefined || addingPlace !== undefined || renamingTrip || renaming !== undefined
-      || confirmDelete || showKept || installSteps || languageChooser.open || outcome !== undefined || historyOutcome !== undefined,
+      || confirmDelete || showKept || settings.open || outcome !== undefined || historyOutcome !== undefined,
   );
   // Also how the list comes back from a log it showed, in the step it kept.
   const openTodoList = () => {
@@ -568,9 +567,8 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
     setShowTodo(true);
   };
 
-  const cardSize = useCardSize(onError);
-  const nameLookup = useNameLookupSetting(onError);
-  const menu = ({ arrangement }: ScreenControls) => (<>
+  const cardSize = useCardSize();
+  const menu = () => (<>
     {/* Gone while logs are chosen to merge, like To do: the map keeps only Draw (map.md, "Lasso"). */}
     {!choosing && <ShareButton trip={view} onCity={saveCity} onError={onError} sharing={shareStage} onSharing={setShareStage} />}
     <Menu
@@ -585,19 +583,12 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
         { label: words.trip.cameraClocks, disabled: choosing, onChoose: () => { setClocks({ kind: "list" }); } },
         { label: words.trip.importHistory, disabled: waiting, onChoose: () => { historyPicker.current?.click(); } },
         ...(kept ? [{ label: keptLabel(kept, language), onChoose: () => { setShowKept(true); } }] : []),
-        // Beside the card size row, which stays just before "Rename trip".
-        languageChooser.item,
-        ...cardSize.items(arrangement),
-        ...nameLookup.items,
         { label: words.trip.rename, disabled: waiting || showTodo, onChoose: () => { setRenamingTrip(true); } },
         { label: words.trip.export, onChoose: () => { void track(exportTrip()); } },
         { label: words.trip.delete, disabled: busy || choosing, onChoose: () => { setConfirmDelete(true); } },
-        ...(installHint
-          ? [{ label: installHint === "get-android-app" ? words.install.getApp(brands.android) : words.install.install, onChoose: () => { if (installHint === "prompt") void promptInstall(); else setInstallSteps(true); } }]
-          : []),
+        { ...settings.item, separated: true },
       ]}
     />
-    {languageChooser.dialog}
   </>);
 
   const tools = (
@@ -634,7 +625,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
   );
 
   // Nothing is dropped while work runs, "Add a place" is open or a dialog covers the screen.
-  const dialogOpen = sharing || outcome !== undefined || historyOutcome !== undefined || confirmDelete || renamingTrip || showKept || installSteps || languageChooser.open || clocks !== undefined;
+  const dialogOpen = sharing || outcome !== undefined || historyOutcome !== undefined || confirmDelete || renamingTrip || showKept || settings.open || clocks !== undefined;
   // Asked again once a drop's folders are read, by when the screen may have changed.
   const accepting = useRef(false);
   accepting.current = !(busy || progress !== undefined || addingPlace !== undefined || editing || finding || choosing || dialogOpen);
@@ -698,11 +689,11 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
     count: todo,
     // Not `waiting`, which holds for the open form itself.
     working,
-    onName: (placeId, providerId) => { void persist((c) => nameFromCandidate(c, placeId, providerId), "Couldn't save the name"); },
+    onName: (placeId, providerId) => { void persist((c) => nameFromCandidate(c, placeId, providerId), currentWords().errors.saveName); },
     onLookUp: (placeId) => { void lookUpAgain(new Set([placeId])); },
     // Unlike the list's, the box shows its own state and no note; its Undo owes no lookup.
-    onNoNameNeeded: (placeId) => { void persist((c) => markNoNameNeeded(c, placeId), "Couldn't save the change"); },
-    onUndoNoName: (placeId) => { void persist((c) => clearNoNameNeeded(c, placeId), "Couldn't save the change"); },
+    onNoNameNeeded: (placeId) => { void persist((c) => markNoNameNeeded(c, placeId), currentWords().errors.saveChange); },
+    onUndoNoName: (placeId) => { void persist((c) => clearNoNameNeeded(c, placeId), currentWords().errors.saveChange); },
     // The form has closed. As after back from what the list opened, a list put behind comes back
     // with its step; otherwise the list opens with one of its own.
     onSeeAll: () => {
@@ -737,10 +728,10 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
         contents,
         controls,
         waiting: working,
-        onGap: (minutes) => { void persist((c) => regroupUnplaced(c, minutes, Date.now()), "Couldn't save the change"); },
-        onPlace: (logId: LogId, choice: PlaceChoice) => { void persist((c) => owePickedPoints(c, placeLog(c, logId, choice, services.newIds().place)), "Couldn't save the place"); },
+        onGap: (minutes) => { void persist((c) => regroupUnplaced(c, minutes, Date.now()), currentWords().errors.saveChange); },
+        onPlace: (logId: LogId, choice: PlaceChoice) => { void persist((c) => owePickedPoints(c, placeLog(c, logId, choice, services.newIds().place)), currentWords().errors.savePlace); },
         places: services,
-        onPlaceRow: (rowId: LogId, choice: PlaceChoice) => { void persist((c) => owePickedPoints(c, placeRow(c, rowId, choice, services.newIds().place)), "Couldn't save the place"); },
+        onPlaceRow: (rowId: LogId, choice: PlaceChoice) => { void persist((c) => owePickedPoints(c, placeRow(c, rowId, choice, services.newIds().place)), currentWords().errors.savePlace); },
         onLookAgain: () => { lookup.lookAgain(); },
         offersLookUp: lookup.offersLookUp,
         onLookUpAgain: () => { void lookUpAgain(); },
@@ -752,14 +743,14 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
           putTodoBehind();
           setSheet("find");
         },
-        onConfirmTime: (logId) => { void persist((c) => confirmTime(c, logId), "Couldn't save the change"); },
-        onConfirmEstimates: (logId) => { void persist((c) => confirmEstimates(c, logId), "Couldn't save the change"); },
-        onNameFromCandidate: (placeId, providerId) => { void persist((c) => nameFromCandidate(c, placeId, providerId), "Couldn't save the name"); },
+        onConfirmTime: (logId) => { void persist((c) => confirmTime(c, logId), currentWords().errors.saveChange); },
+        onConfirmEstimates: (logId) => { void persist((c) => confirmEstimates(c, logId), currentWords().errors.saveChange); },
+        onNameFromCandidate: (placeId, providerId) => { void persist((c) => nameFromCandidate(c, placeId, providerId), currentWords().errors.saveName); },
         onNoNameNeeded: (placeIds) => { void dismiss(placeIds); },
-        onKeepApart: (placeId) => { void persist((c) => keepApart(c, placeId), "Couldn't save the change"); },
+        onKeepApart: (placeId) => { void persist((c) => keepApart(c, placeId), currentWords().errors.saveChange); },
         onSamePlace: setJoining,
         onCorrectClock: (camera) => { setClocks({ kind: "correct", camera }); },
-        onClockIsRight: (camera) => { void persist((c) => correctClock(c, camera, 0, Date.now()), "Couldn't save the change"); },
+        onClockIsRight: (camera) => { void persist((c) => correctClock(c, camera, 0, Date.now()), currentWords().errors.saveChange); },
         onImportHistory: () => { historyPicker.current?.click(); },
         onEditLog: (logId) => {
           putTodoBehind();
@@ -778,7 +769,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
     <PreferPhotos.Provider value={photos.prefer}>
       <TripScreen
         trip={view}
-        cardSize={cardSize.size}
+        cardSize={cardSize}
         tools={tools}
         menu={menu}
         panel={panel}
@@ -790,7 +781,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
           onBackClosed: () => { closedByBack.current = true; },
         }}
         add={add}
-        edit={{ contents, waiting: working || addingPlace !== undefined || finding, onSave: saveEdit, onCover: (target, photo) => { void persisted((c) => chooseCover(c, target, photo, Date.now()), "Couldn't save the cover"); }, readPhoto: services.readPhoto, makeUrl: (blob) => urls.make(blob), onError, onEditing: setEditing, onCovering: setCovering, nearby, todo: todoInEdit, places: services }}
+        edit={{ contents, waiting: working || addingPlace !== undefined || finding, onSave: saveEdit, onCover: (target, photo) => { void persisted((c) => chooseCover(c, target, photo, Date.now()), currentWords().errors.saveCover); }, readPhoto: services.readPhoto, makeUrl: (blob) => urls.make(blob), onError, onEditing: setEditing, onCovering: setCovering, nearby, todo: todoInEdit, places: services }}
         rename={{ onRename: setRenaming, waiting: working || finding }}
         merge={{
           contents,
@@ -804,7 +795,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
           // One plain save: photo files keep their names, which follow each photo's own time.
           save: (ids, keep, time) => {
             const merged = mergeLogs(contents, ids, keep, time).contents;
-            return persisted(() => merged, "Couldn't merge the logs");
+            return persisted(() => merged, currentWords().errors.mergeLogs);
           },
           // Logs and their photos go in one save; the files go once trip.json is written.
           delete: async (ids) => {
@@ -816,7 +807,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
               setDeleted({ logs: ids.length });
               return true;
             } catch (e) {
-              onError(errorReport("Couldn't delete the logs", e));
+              onError(errorReport(currentWords().errors.deleteLogs, e));
               return false;
             }
           },
@@ -845,20 +836,20 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
         // the preview is dragged instead (spec/features/map.md, "Adding a place on the map").
         onAddAt={busy || addingPlace || editing || finding || choosing ? undefined : (at) => { setAddingPlace({ at }); }}
         notes={<>
-          {deleted !== undefined && <p className="found-note" role="status">{deletedNote(deleted.logs)}</p>}
+          {deleted !== undefined && <p className="found-note" role="status">{deletedNote(deleted.logs, language)}</p>}
           {lookup.foundNote !== undefined && (
-            <p className="found-note" role="status">{`Found names for ${String(lookup.foundNote)} ${plural(lookup.foundNote, "place", "places")}`}</p>
+            <p className="found-note" role="status">{words.lookup.foundNote(lookup.foundNote)}</p>
           )}
           {grouped !== undefined && (
             <p className={lookup.foundNote === undefined ? "found-note undo-note" : "found-note undo-note above-found"} role="status">
               <span>{grouped.words}</span>
-              <button type="button" className="link-button" disabled={working} onClick={() => { void undoGroups(); }}>Undo</button>
+              <button type="button" className="link-button" disabled={working} onClick={() => { void undoGroups(); }}>{words.groups.undo}</button>
             </p>
           )}
           {removed !== undefined && (
             <p className={lookup.foundNote === undefined ? "found-note undo-note" : "found-note undo-note above-found"} role="status">
-              <span className="undo-note-text">Removed from to do</span>
-              <button type="button" className="link-button" disabled={working} onClick={() => { void undoRemoved(); }}>Undo</button>
+              <span className="undo-note-text">{words.todo.removed}</span>
+              <button type="button" className="link-button" disabled={working} onClick={() => { void undoRemoved(); }}>{words.todo.undo}</button>
             </p>
           )}
         </>}
@@ -869,7 +860,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
           busy={working}
           onCancel={() => { setRenamingTrip(false); }}
           onSave={(name) => {
-            void persist((c) => renameTrip(c, name), "Couldn't rename the trip").then((saved) => { if (saved) setRenamingTrip(false); });
+            void persist((c) => renameTrip(c, name), currentWords().errors.renameTrip).then((saved) => { if (saved) setRenamingTrip(false); });
           }}
         />
       )}
@@ -880,7 +871,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
           onRename={(name) => {
             const id = renaming;
             setRenaming(undefined);
-            void persist((c) => renamePlace(c, id, name), "Couldn't rename the place");
+            void persist((c) => renamePlace(c, id, name), currentWords().errors.renamePlace);
           }}
           onClose={() => { setRenaming(undefined); }}
         />
@@ -909,7 +900,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
           onCancel={() => { setJoining(undefined); }}
           onConfirm={(keep) => {
             setJoining(undefined);
-            void persist((c) => joinPlaces(c, joined.place.id, keep), "Couldn't save the change");
+            void persist((c) => joinPlaces(c, joined.place.id, keep), currentWords().errors.saveChange);
           }}
         />
       )}
@@ -925,7 +916,7 @@ export function TripPage({ opened, urls, services, busy, synced, keptFrom, onHel
         />
       )}
       {showKept && kept && <KeptHistoryDialog kept={kept} busy={working} onForget={forgetHistory} onClose={() => { setShowKept(false); }} />}
-      {installSteps && installHint && installHint !== "prompt" && <InstallDialog hint={installHint} onClose={() => { setInstallSteps(false); }} />}
+      {settings.dialog}
       {outcome && (
         <ImportSummary
           outcome={outcome}

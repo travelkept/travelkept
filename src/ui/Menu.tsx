@@ -1,27 +1,12 @@
-import { useEffect, useId, useMemo, useRef, useSyncExternalStore, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 
 /** One choice in a menu. Choosing it closes the menu before `onChoose` runs. */
 export interface MenuItem {
   label: string;
   disabled?: boolean;
+  /** Set apart from the items before it by a separator. */
+  separated?: boolean;
   onChoose: () => void;
-}
-
-/**
- * A row of a menu that sets one of a few values, as a segmented control. Unlike an item, choosing
- * leaves the menu open, so another value can be tried.
- */
-export interface MenuChoices {
-  /** The row's visible label, and the control's accessible name. */
-  label: string;
-  choices: {
-    /** What the button shows. */
-    short: string;
-    /** Its accessible name. */
-    name: string;
-    pressed: boolean;
-    onChoose: () => void;
-  }[];
 }
 
 // The one open menu on the screen (spec/features/trips.md, "Menus"), shared by every menu, the
@@ -122,14 +107,12 @@ export function useMenuSlot(id: string): { isOpen: boolean; open: (root: () => E
  * choice is made, on a tap outside it (which does nothing else), on Escape, or when its button is
  * tapped again. Escape and choosing return focus to the button (spec/features/trips.md, "Menus").
  */
-export function Menu({ label, icon, items, footer, disabled = false, className, buttonClassName, itemsClassName }: {
+export function Menu({ label, icon, items, disabled = false, className, buttonClassName, itemsClassName }: {
   /** The button's accessible name. */
   label: string;
   /** What the button shows; given whether the menu is open, for a button that changes then. */
   icon: ReactNode | ((open: boolean) => ReactNode);
-  items: (MenuItem | MenuChoices)[];
-  /** A line of plain text under the items, such as the app's version. */
-  footer?: string | undefined;
+  items: MenuItem[];
   disabled?: boolean;
   className: string;
   buttonClassName: string;
@@ -167,37 +150,44 @@ export function Menu({ label, icon, items, footer, disabled = false, className, 
       </button>
       {isOpen && (
         <div className={itemsClassName}>
-          {items.map((item) => ("choices" in item ? <Choices key={item.label} row={item} /> : (
-            <button
-              key={item.label}
-              type="button"
-              disabled={item.disabled}
-              onClick={() => {
-                close();
-                button.current?.focus();
-                item.onChoose();
-              }}
-            >
-              {item.label}
-            </button>
-          )))}
-          {footer !== undefined && <p className="menu-footer">{footer}</p>}
+          {items.map((item) => (
+            <Fragment key={item.label}>
+              {item.separated && <hr />}
+              <button
+                type="button"
+                disabled={item.disabled}
+                onClick={() => {
+                  close();
+                  button.current?.focus();
+                  item.onChoose();
+                }}
+              >
+                {item.label}
+              </button>
+            </Fragment>
+          ))}
         </div>
       )}
     </div>
   );
 }
 
-function Choices({ row }: { row: MenuChoices }) {
-  const id = useId();
-  return (
-    <div className="menu-choices" role="group" aria-labelledby={id}>
-      <span id={id}>{row.label}</span>
-      {row.choices.map((c) => (
-        <button key={c.name} type="button" aria-label={c.name} aria-pressed={c.pressed} onClick={c.onChoose}>{c.short}</button>
-      ))}
-    </div>
-  );
+/**
+ * A dialog a menu's item opens, which gives focus back to that menu's button when it closes
+ * (spec/features/trips.md, "Menus"). `show` is the item's choosing, by when the button has focus.
+ */
+export function useMenuDialog(): { open: boolean; show: () => void; close: () => void } {
+  const [open, setOpen] = useState(false);
+  const opener = useRef<Element>(null);
+  const show = useCallback(() => {
+    opener.current = document.activeElement;
+    setOpen(true);
+  }, []);
+  const close = useCallback(() => {
+    setOpen(false);
+    if (opener.current instanceof HTMLElement) opener.current.focus();
+  }, []);
+  return { open, show, close };
 }
 
 /** The three dots of a menu of actions on a trip. */

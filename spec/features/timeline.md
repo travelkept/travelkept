@@ -40,43 +40,49 @@ On a phone:
 - Each log is a card: its cover photo fills the card, with the title, time (from the log's time to
   its last photo, or a time the user set alone, as "Logs in the timeline" says; an end on a later date is marked
   "+1", "+2", and the log stays in the day of its own time), date shift and photo count over it. A log without photos is a plain card with the same text.
-- **Card size** (the user's decision, December 2026: the cards covered too much of the map). The
-  trip menu holds the row "Card size  S · M · L", after the location history items and before
-  "Rename trip" (followed by the row "Look up names automatically", below): a segmented control of three buttons, named Small, Medium and Large for assistive
-  technology, the size in use shown selected and told as pressed. A tap changes the cards at once;
-  the menu stays open, so another size can be tried, and closes as any menu does. There is no
-  settings page yet; the choice may move to one once the account and sync page exists. Large is the size cards had before, 220 × 210 px;
-  Medium, the default, is a third smaller, about 147 × 140 px; Small is half, about 110 × 105 px.
-  The size applies at once to every card in the row: a log's card, a group's card and an expanded
-  group's stops. A card keeps all it shows at every size: its title (on one line at Small, up to two
-  at Medium), time, date shift, photo count, marks and, while logs are chosen, its checkbox; a
-  group's card keeps its chevron and its "⋯", each with a 44 px touch target, its name on its own
-  line above them at Small. The row becomes lower and the map gets the space the cards give up:
-  what floats just above the cards (the "+", the map's attribution, the bar while choosing, notes)
-  follows them, and the map's space changes as when the window is resized
-  ([map.md](map.md), "Map and timeline together"). The current log stays current and its card stays
-  in the middle of the row; at Small and Medium the row leaves blank space before its first card and
-  after its last, so either end card can reach the middle and become current by scrolling. The
-  choice is kept on this device, for every trip, and is never
-  synced or exported ([sync.md](sync.md), "What is stored in Drive": settings are per device);
-  where the device keeps nothing it is Medium each time the app opens, and a choice that could not
-  be kept still applies until the trip is closed, with the error "Couldn't keep the card size on
-  this device" and its details. It changes nothing in the trip, so it never waits: not while logs
-  are chosen, a form is open or work runs. It is offered only while the timeline is a row, in the
-  demo and the read-only view too; a desktop's list of cards has no size to choose.
-- **Looking up names automatically** (the user's decision, January 2027). The trip menu holds the
-  row "Look up names automatically  On · Off", a segmented control like "Card size", right after
-  it (on a desktop, which has no card size, before "Rename trip"). It is On until the user turns
-  it Off. Off stops every lookup of place names the app makes on its own, after an import and for
-  the to-do list; what the user asks for still looks up ([photo-import.md](photo-import.md), "Name
-  places", "When it looks"). It takes effect at once, before the next ask. It is kept on this
-  device, for every trip, and never synced or exported; where the device cannot be read it is On.
-  A choice that could not be kept still holds until the app is closed, on purpose, so that nothing
-  the user turned off is sent meanwhile, with the error "Couldn't keep this setting on this
-  device: names will be looked up automatically again next time the app opens." and its details
-  ("Couldn't keep this setting on this device" when it was On that could not be kept). It changes
-  nothing in the trip, so it never waits. It is offered on the device's own trips only: the demo
-  and the read-only view look nothing up.
+- **Card size** (the user's decision, December 2026: the cards covered too much of the map). It is
+  chosen in Settings ([trips.md](trips.md), "Several trips", "Settings"; the user's decision,
+  January 2027), in the row "Card size  S · M · L": a segmented control of three buttons, named
+  Small, Medium and Large for assistive technology, the size in use shown selected and told as
+  pressed. A tap changes the cards at once; the sheet stays open, so another size can be tried.
+  Large is the size cards had before, 220 × 210 px; Medium, the default, is a third smaller, about
+  147 × 140 px; Small is half, about 110 × 105 px. The size applies at once to every card in the
+  row: a log's card, a group's card and an expanded group's stops. A card keeps all it shows at
+  every size: its title (on one line at Small, up to two at Medium), time, date shift, photo count,
+  marks and, while logs are chosen, its checkbox; a group's card keeps its chevron and its "⋯", each
+  with a 44 px touch target, its name on its own line above them at Small. The row becomes lower and
+  the map gets the space the cards give up: what floats just above the cards (the "+", the map's
+  attribution, the bar while choosing, notes) follows them, and the map's space changes as when the
+  window is resized ([map.md](map.md), "Map and timeline together"). The current log stays current
+  and its card stays in the middle of the row; at Small and Medium the row leaves blank space before
+  its first card and after its last, so either end card can reach the middle and become current by
+  scrolling. The choice is kept on this device, for every trip, and is never synced or exported
+  ([sync.md](sync.md), "What is stored in Drive": settings are per device); where the device keeps
+  nothing it is Medium each time the app opens, and a choice that could not be kept still applies
+  until the app is closed (the user's decision, January 2027), with the error "Couldn't keep the
+  card size on this device" and its details. It changes nothing in the trip, so it never waits: not
+  while logs are chosen, a form is open or work runs. It is offered only at phone size, where the
+  timeline is a row, from a trip, the list or the new-trip form (the user's decision, January 2027),
+  in the demo and the read-only view too; a desktop's list of cards has no size to choose. The row
+  comes and goes as the window crosses widths with the sheet open, and a size chosen from the list
+  is the one the next trip opened has.
+- **Looking up names automatically** (the user's decision, January 2027). It is chosen in Settings
+  ([trips.md](trips.md), "Several trips", "Settings"), in the row "Look up names automatically  On ·
+  Off", a segmented control like "Card size", with one line that also describes it to assistive
+  technology: "When off, the app doesn't look up place names by itself, but it still does when you
+  ask." ("關閉後，應用程式不再自行查詢地名，但你要求查詢時仍會查。"). In Chinese its buttons show 開啟 and 關閉 and are named 開啟自動查詢
+  and 關閉自動查詢 for assistive technology, so that Off is not heard like the sheet's Close (關閉). It is
+  On until the user turns it Off. Off stops every lookup of place names the app makes on its own,
+  after an import and for the to-do list; what the user asks for still looks up
+  ([photo-import.md](photo-import.md), "Name places", "When it looks"). It takes effect at once,
+  before the next ask. It is kept on this device, for every trip, and never synced or exported;
+  where the device cannot be read it is On. A choice that could not be kept still holds until the
+  app is closed, on purpose, so that nothing the user turned off is sent meanwhile, with the error
+  "Couldn't keep this setting on this device: names will be looked up automatically again next time
+  the app opens." and its details ("Couldn't keep this setting on this device" when it was On that
+  could not be kept). It changes nothing in the trip, so it never waits. It is offered from a trip,
+  the list or the new-trip form (the user's decision, January 2027), not in the demo or the
+  read-only view, which look nothing up.
 - **The current card is lifted** (the user's decision, December 2026, from a prototype: while
   swiping, which card the map would show was not clear). In the row, the current log's card (its
   group's card while the group is collapsed; an expanded group's card stays marked current, as
@@ -230,7 +236,7 @@ kept while it shows a log, below), and only then does back leave the trip as bef
 do, whatever its step: it closes the sheet (not stepping back within it as its own Back button
 does), applying nothing during the check, and does nothing while what was accepted is saved. Back
 on a camera clock's dialog cancels it. "Add a place" and the trip's other dialogs (renaming a
-place, renaming or deleting the trip, an import's summary) are not layers yet. Each layer adds a step to the browser's history when it
+place, renaming or deleting the trip, an import's summary, Settings) are not layers yet. Each layer adds a step to the browser's history when it
 opens and takes it away when it closes some other way (Close, Escape, a swipe, Save, a cover's
 tile chosen, the width crossing; for a pin's card, a tap outside it, its marker selected again or the map moving), so back never lands on a step where nothing closes. The address does not change, so a
 link to the trip still opens it with nothing open, and so does reloading. The trip page's own
@@ -256,7 +262,7 @@ so back from anywhere still returns to the list, where the user came from. The "
 position, as back would, and closes a pin's card as any opening of the list does. The step goes,
 so back never lands where nothing closes, when nothing is left on the list, when an import or a
 location history import starts, and when something that is not a layer opens ("Add a place", the
-trip's and a place's dialogs, the steps for installing the app, an import's summary); the trip page's own back leaves the trip as
+trip's and a place's dialogs, an import's summary); the trip page's own back leaves the trip as
 always. Only then, or when the list is closed with its back arrow or back on the list itself, is
 the scroll position forgotten, so the list opens next at the top. The list keeps its scroll the
 same way when back returns to it from what it opened in its place, such as an edit form. Nothing the trip offers waits
@@ -1155,6 +1161,9 @@ a phone, and on a desktop the cards and the photo viewer work as usual. Groups s
 trip, and expanding and opening them work as usual.
 The Share button stays, since sharing a trip as an image saves nothing
 ([sharing.md](sharing.md)).
+Its Settings sheet is the demo's: "Language" and, at phone size, "Card size", with no "Look up
+names automatically" (the user's decision, January 2027; [trips.md](trips.md), "Several trips",
+"Settings").
 Everything else, including the map following the current log, the back button on the to-do list
 and a log shown from one of its rows ("Layout"), behaves the same.
 

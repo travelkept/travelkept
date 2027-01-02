@@ -59,11 +59,20 @@ export function orderTrips<T extends Pick<TripSummary, "id" | "name" | "firstDay
   });
 }
 
-/** "Kyoto (copy)", or "Kyoto (copy 2)" and so on: the first of these not in `taken`. */
-export function copyName(name: string, taken: readonly string[]): string {
+/**
+ * What follows a copied trip's name, for the nth copy of it. It follows the interface language at
+ * the time the copy is made (spec/platform.md, "The interface language"), so the caller that knows
+ * the language supplies it.
+ */
+export type CopySuffix = (n: number) => string;
+
+export const englishCopySuffix: CopySuffix = (n) => (n === 1 ? " (copy)" : ` (copy ${String(n)})`);
+
+/** "Kyoto (copy)", or "Kyoto (copy 2)" and so on: the first of these not in `taken`, compared exactly. */
+export function copyName(name: string, taken: readonly string[], suffix: CopySuffix = englishCopySuffix): string {
   const names = new Set(taken);
   for (let n = 1; ; n++) {
-    const candidate = n === 1 ? `${name} (copy)` : `${name} (copy ${String(n)})`;
+    const candidate = `${name}${suffix(n)}`;
     if (!names.has(candidate)) return candidate;
   }
 }

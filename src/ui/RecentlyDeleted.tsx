@@ -1,8 +1,10 @@
 import { useState } from "react";
 import { daysLeft, type TripId } from "../domain";
 import type { DeletedTrip, TripStore } from "../storage";
+import { currentWords } from "./current-words";
 import { ErrorDetails, errorReport, type ErrorReport } from "./ErrorNotice";
-import { formatTripSpan, plural } from "./format";
+import { formatTripSpan } from "./format";
+import { useLanguage, useWords } from "./language-context";
 import { refusalReport } from "./refusal";
 import { DeleteForGoodDialog } from "./TripDialogs";
 import { useCovers } from "./use-covers";
@@ -28,6 +30,7 @@ export function RecentlyDeleted({ trips, store, synced, keptFrom, busyTrip, onRe
   onBack: () => void;
   onError: (report: ErrorReport) => void;
 }) {
+  const words = useWords();
   // The trip the confirm is for, its name absent for a trip that cannot be read.
   const [asking, setAsking] = useState<{ id: TripId; name: string | undefined; kept: boolean } | undefined>();
   const covers = useCovers(trips, store, onError);
@@ -40,8 +43,8 @@ export function RecentlyDeleted({ trips, store, synced, keptFrom, busyTrip, onRe
 
   return (
     <main className="trip-list">
-      <button type="button" className="back-to-list" onClick={onBack}>Back to trips</button>
-      <h1 className="bin-heading">Recently deleted</h1>
+      <button type="button" className="back-to-list" onClick={onBack}>{words.trip.back}</button>
+      <h1 className="bin-heading">{words.newTrip.recentlyDeleted}</h1>
       <ul className="trip-rows">
         {ordered.map((t) => (
           <Entry
@@ -76,7 +79,9 @@ function Entry({ trip, cover, busy, onRestore, onDeleteNow }: {
   onRestore: () => void;
   onDeleteNow: () => void;
 }) {
-  const unread = "error" in trip ? refusalReport(`Trip "${trip.id}"`, `Trip "${trip.id}"`, trip.error) : undefined;
+  const words = useWords();
+  const language = useLanguage();
+  const unread = "error" in trip ? refusalReport(currentWords().errors.tripSubject(trip.id), currentWords().errors.tripSubject(trip.id), trip.error) : undefined;
   const summary = "summary" in trip ? trip.summary : undefined;
   const { deleted } = trip;
   // A file from a newer version is never rewritten, so there is no restoring from it.
@@ -89,10 +94,10 @@ function Entry({ trip, cover, busy, onRestore, onDeleteNow }: {
         {summary ? (
           <>
             <span className="trip-row-name">{summary.name}</span>
-            <span className="trip-row-meta">{summary.firstDay !== undefined && summary.lastDay !== undefined ? formatTripSpan("en", summary.firstDay, summary.lastDay) : "No logs yet"}</span>
+            <span className="trip-row-meta">{summary.firstDay !== undefined && summary.lastDay !== undefined ? formatTripSpan(language, summary.firstDay, summary.lastDay) : words.list.noLogs}</span>
           </>
         ) : (
-          <span className="trip-row-name">Couldn't read this trip</span>
+          <span className="trip-row-name">{words.list.unreadable}</span>
         )}
         {unread && (
           <>
@@ -103,8 +108,8 @@ function Entry({ trip, cover, busy, onRestore, onDeleteNow }: {
         <When deleted={deleted} id={trip.id} />
       </div>
       <div className="bin-actions">
-        {!newer && <button type="button" className="secondary" disabled={busy} onClick={onRestore}>Restore</button>}
-        <button type="button" className="secondary" disabled={busy} onClick={onDeleteNow}>Delete now</button>
+        {!newer && <button type="button" className="secondary" disabled={busy} onClick={onRestore}>{words.bin.restore}</button>}
+        <button type="button" className="secondary" disabled={busy} onClick={onDeleteNow}>{words.tripDialogs.deleteNow}</button>
       </div>
     </li>
   );
@@ -112,16 +117,17 @@ function Entry({ trip, cover, busy, onRestore, onDeleteNow }: {
 
 /** How long the trip has left, or why that cannot be said. */
 function When({ deleted, id }: { deleted: DeletedTrip["deleted"]; id: TripId }) {
+  const words = useWords();
   if (!("error" in deleted)) {
     const left = daysLeft(deleted, Date.now());
-    return <span className="trip-row-meta">{`${String(left)} ${plural(left, "day", "days")} left`}</span>;
+    return <span className="trip-row-meta">{words.bin.daysLeft(left)}</span>;
   }
-  const failed = `Couldn't read when trip "${id}" was deleted`;
+  const failed = currentWords().errors.readDeletedWhen(id);
   const newer = deleted.error.reason === "newer-version";
-  const report = newer ? refusalReport(`Trip "${id}"`, failed, deleted.error, "restore") : errorReport(failed, deleted.error.detail);
+  const report = newer ? refusalReport(currentWords().errors.tripSubject(id), failed, deleted.error, "restore") : errorReport(failed, deleted.error.detail);
   return (
     <>
-      <span className="trip-row-meta">{newer ? report.summary : "Can't tell when it was deleted"}</span>
+      <span className="trip-row-meta">{newer ? report.summary : words.bin.deletedAtUnknown}</span>
       <ErrorDetails report={report} />
     </>
   );

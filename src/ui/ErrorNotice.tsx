@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { appVersion, copyText, environment } from "../platform";
+import { currentWords } from "./current-words";
+import { useWords } from "./language-context";
 
 /**
  * An error as the user sees it (spec/implementation-guidelines.md, "Errors"): one line saying what
@@ -19,7 +21,7 @@ export function errorReport(what: string, error: unknown, said?: string): ErrorR
   const reason = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
   const stack = error instanceof Error ? error.stack ?? "" : "";
   return {
-    summary: said ?? `${what}: ${reason}`,
+    summary: said ?? currentWords().errors.withReason(what, reason),
     details: [what, reason, stack, `Version: TravelKept ${appVersion()}`, `Time: ${new Date().toISOString()}`, `Browser: ${environment()}`].filter(Boolean).join("\n\n"),
   };
 }
@@ -37,11 +39,12 @@ export function ErrorNotice({ report, onDismiss }: { report: ErrorReport; onDism
 export function ErrorDetails({ report, onDismiss }: { report: ErrorReport; onDismiss?: () => void }) {
   const [open, setOpen] = useState(false);
   const [copy, setCopy] = useState<"idle" | "copied" | "failed">("idle");
+  const { errors: words } = useWords();
   return (
     <>
       <div className="error-actions">
         <button type="button" aria-expanded={open} onClick={() => { setOpen(!open); }}>
-          {open ? "Hide details" : "View details"}
+          {open ? words.hideDetails : words.viewDetails}
         </button>
         <button
           type="button"
@@ -49,9 +52,9 @@ export function ErrorDetails({ report, onDismiss }: { report: ErrorReport; onDis
             copyText(report.details).then(() => { setCopy("copied"); }, () => { setCopy("failed"); });
           }}
         >
-          {{ idle: "Copy error", copied: "Copied", failed: "Couldn't copy" }[copy]}
+          {{ idle: words.copyError, copied: words.copied, failed: words.copyFailed }[copy]}
         </button>
-        {onDismiss && <button type="button" onClick={onDismiss}>Dismiss</button>}
+        {onDismiss && <button type="button" onClick={onDismiss}>{words.dismiss}</button>}
       </div>
       {open && <pre className="error-details">{report.details}</pre>}
     </>

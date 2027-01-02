@@ -13,6 +13,9 @@ export default defineConfig({
   outputDir: "test-results",
   forbidOnly: !!process.env.CI,
   reporter: process.env.CI ? "github" : "list",
+  // Automatic follows the device's language (spec/platform.md, "The interface language"), so the
+  // English tests say they are on an English device, whatever this machine is set to.
+  use: { locale: "en-US" },
   projects: [
     // both-*.spec.ts runs at either size: screens that are the same idea on a phone and a desktop.
     // one-*.spec.ts holds behaviour the same at either size, so it runs once, at phone size

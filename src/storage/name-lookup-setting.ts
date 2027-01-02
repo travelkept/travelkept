@@ -1,4 +1,4 @@
-/** Whether the app looks up place names on its own (spec/features/timeline.md, "Card size", the trip menu's second row). */
+/** Whether the app looks up place names on its own (spec/features/timeline.md, "Looking up names automatically"). */
 export type NameLookup = "on" | "off";
 
 // A setting of this device, for every trip, kept apart from the trips' folders like the card size,

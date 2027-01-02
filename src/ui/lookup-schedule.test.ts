@@ -21,9 +21,9 @@ import { countdown, retryDelayMs, rowWords, statusText, type LookupStatus } from
 //                                                         // `at`: when it looks again, in ms since the epoch
 //     | { kind: "offline" }
 //   // The status line's words at `now`, undefined when there is no line.
-//   function statusText(status: LookupStatus, now: number): string | undefined
+//   function statusText(language: Language, status: LookupStatus, now: number): string | undefined
 //   // What a row owed a lookup says in that status, undefined when it says nothing of looking up.
-//   function rowWords(status: LookupStatus): string | undefined
+//   function rowWords(language: Language, status: LookupStatus): string | undefined
 
 const MINUTE = 60_000;
 const now = Date.UTC(2026, 11, 15, 9, 0, 0);
@@ -83,52 +83,52 @@ describe("countdown", () => {
 
 describe("statusText", () => {
   it("has no line when there is nothing to say", () => {
-    expect(statusText({ kind: "idle" }, now)).toBeUndefined();
+    expect(statusText("en", { kind: "idle" }, now)).toBeUndefined();
   });
 
   // "looking: ... "Looking up names for 3 places…"".
   it("says how many places it is looking up names for", () => {
-    expect(statusText({ kind: "looking", places: 3 }, now)).toBe("Looking up names for 3 places…");
-    expect(statusText({ kind: "looking", places: 1 }, now)).toBe("Looking up names for 1 place…");
+    expect(statusText("en", { kind: "looking", places: 3 }, now)).toBe("Looking up names for 3 places…");
+    expect(statusText("en", { kind: "looking", places: 1 }, now)).toBe("Looking up names for 1 place…");
   });
 
   // "busy, before anything was found: ... "The place-lookup service is busy, looking again in 0:59"".
   it("says the service is busy and counts down to the next look, before anything was found", () => {
-    expect(statusText(waiting("busy", 0, 3, 59_000), now)).toBe("The place-lookup service is busy, looking again in 0:59");
-    expect(statusText(waiting("busy", 0, 3, MINUTE), now)).toBe("The place-lookup service is busy, looking again in 1:00");
-    expect(statusText(waiting("busy", 0, 3, 10 * MINUTE), now)).toBe("The place-lookup service is busy, looking again in 10:00");
+    expect(statusText("en", waiting("busy", 0, 3, 59_000), now)).toBe("The place-lookup service is busy, looking again in 0:59");
+    expect(statusText("en", waiting("busy", 0, 3, MINUTE), now)).toBe("The place-lookup service is busy, looking again in 1:00");
+    expect(statusText("en", waiting("busy", 0, 3, 10 * MINUTE), now)).toBe("The place-lookup service is busy, looking again in 10:00");
   });
 
   it("counts down as time passes, by the clock it is given", () => {
     const status = waiting("busy", 0, 3, MINUTE);
-    expect(statusText(status, now + 1000)).toBe("The place-lookup service is busy, looking again in 0:59");
-    expect(statusText(status, now + 50_000)).toBe("The place-lookup service is busy, looking again in 0:10");
-    expect(statusText(status, now + MINUTE)).toBe("The place-lookup service is busy, looking again in 0:00");
+    expect(statusText("en", status, now + 1000)).toBe("The place-lookup service is busy, looking again in 0:59");
+    expect(statusText("en", status, now + 50_000)).toBe("The place-lookup service is busy, looking again in 0:10");
+    expect(statusText("en", status, now + MINUTE)).toBe("The place-lookup service is busy, looking again in 0:00");
   });
 
   // "not answering, before anything was found: the same bar, "The place-lookup service didn't answer, looking again in 0:59"".
   it("says the service didn't answer", () => {
-    expect(statusText(waiting("timeout", 0, 2, 59_000), now)).toBe("The place-lookup service didn't answer, looking again in 0:59");
+    expect(statusText("en", waiting("timeout", 0, 2, 59_000), now)).toBe("The place-lookup service didn't answer, looking again in 0:59");
   });
 
   // "failed for another reason, before anything was found: the same bar, "Couldn't look up names, looking again in 0:59"".
   it("says it couldn't look up names after another failure", () => {
-    expect(statusText(waiting("failed", 0, 2, 59_000), now)).toBe("Couldn't look up names, looking again in 0:59");
+    expect(statusText("en", waiting("failed", 0, 2, 59_000), now)).toBe("Couldn't look up names, looking again in 0:59");
   });
 
   // "after some places were named and others are left, whatever stopped the rest: "Found 2 names,
   // 3 left · looking again in 2:59"".
   it.each(["busy", "timeout", "failed"] as const)("says how many were found and are left once some were named, whatever stopped the rest (%s)", (why) => {
-    expect(statusText(waiting(why, 2, 3, 179_000), now)).toBe("Found 2 names, 3 left · looking again in 2:59");
+    expect(statusText("en", waiting(why, 2, 3, 179_000), now)).toBe("Found 2 names, 3 left · looking again in 2:59");
   });
 
   it("says one name in the singular", () => {
-    expect(statusText(waiting("busy", 1, 1, 59_000), now)).toBe("Found 1 name, 1 left · looking again in 0:59");
+    expect(statusText("en", waiting("busy", 1, 1, 59_000), now)).toBe("Found 1 name, 1 left · looking again in 0:59");
   });
 
   // "offline: "No network, will look again when connected"".
   it("says it will look again when connected, offline", () => {
-    expect(statusText({ kind: "offline" }, now)).toBe("No network, will look again when connected");
+    expect(statusText("en", { kind: "offline" }, now)).toBe("No network, will look again when connected");
   });
 
   // "A busy service, or one that does not answer, is never shown as an error": the line is all,
@@ -137,7 +137,7 @@ describe("statusText", () => {
     const why = { busy: "The place-lookup service is busy", timeout: "The place-lookup service didn't answer", failed: "Couldn't look up names" };
     fc.assert(
       fc.property(fc.constantFrom("busy" as const, "timeout" as const, "failed" as const), fc.nat(20), fc.integer({ min: 1, max: 20 }), fc.integer({ min: 0, max: 10 * MINUTE }), (kind, found, left, inMs) => {
-        const text = statusText(waiting(kind, found, left, inMs), now);
+        const text = statusText("en", waiting(kind, found, left, inMs), now);
         const wait = `looking again in ${countdown(inMs)}`;
         expect(text).toBe(found > 0 ? `Found ${String(found)} ${found === 1 ? "name" : "names"}, ${String(left)} left · ${wait}` : `${why[kind]}, ${wait}`);
       }),
@@ -148,15 +148,15 @@ describe("statusText", () => {
 describe("rowWords", () => {
   // "those rows say "Looking up""; "the rows say "Waiting""; "the rows say "Waiting for network"".
   it("says what looking up is doing about a row owed a lookup", () => {
-    expect(rowWords({ kind: "looking", places: 3 })).toBe("Looking up");
-    expect(rowWords(waiting("busy", 0, 3, MINUTE))).toBe("Waiting");
-    expect(rowWords(waiting("timeout", 0, 3, MINUTE))).toBe("Waiting");
-    expect(rowWords(waiting("failed", 2, 3, MINUTE))).toBe("Waiting");
-    expect(rowWords({ kind: "offline" })).toBe("Waiting for network");
+    expect(rowWords("en", { kind: "looking", places: 3 })).toBe("Looking up");
+    expect(rowWords("en", waiting("busy", 0, 3, MINUTE))).toBe("Waiting");
+    expect(rowWords("en", waiting("timeout", 0, 3, MINUTE))).toBe("Waiting");
+    expect(rowWords("en", waiting("failed", 2, 3, MINUTE))).toBe("Waiting");
+    expect(rowWords("en", { kind: "offline" })).toBe("Waiting for network");
   });
 
   it("says nothing of looking up when nothing is going on", () => {
-    expect(rowWords({ kind: "idle" })).toBeUndefined();
+    expect(rowWords("en", { kind: "idle" })).toBeUndefined();
   });
 });
 
@@ -168,10 +168,10 @@ describe("statusText for a lookup that will not be tried again by itself", () =>
     ["timeout", "The place-lookup service didn't answer"],
     ["failed", "Couldn't look up names"],
   ] as const)("says only what happened when %s", (why, words) => {
-    expect(statusText({ kind: "stopped", why }, 0)).toBe(words);
+    expect(statusText("en", { kind: "stopped", why }, 0)).toBe(words);
   });
 
   it("says only that there is no network", () => {
-    expect(statusText({ kind: "no-network" }, 0)).toBe("No network");
+    expect(statusText("en", { kind: "no-network" }, 0)).toBe("No network");
   });
 });

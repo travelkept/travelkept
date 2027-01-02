@@ -103,9 +103,11 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 .pin-card strong { font-size: 14px; color: var(--ink); }
 .pin-card.start { left: 0; transform: none; }
 .pin-card.end { left: auto; right: 0; transform: none; }
-/* A place visited more than once lists its visits to choose from; the most height it may take is
-   set inline, and a long list scrolls under the place's name. */
-.pin-card.visits { gap: 4px; color: var(--ink); }
+/* A place visited more than once lists its visits to choose from. TripMap sets inline how tall the
+   list is (whole rows, then half a row when it scrolls), how wide the card may be, and how far it
+   moves sideways to stay on the map; a long name wraps, while each visit keeps to one line. */
+.pin-card.visits { box-sizing: border-box; width: max-content; gap: 4px; color: var(--ink); }
+.pin-card.visits strong { white-space: normal; overflow-wrap: anywhere; }
 .pin-card.visits ul { min-height: 0; margin: 0; padding: 0; overflow-y: auto; overscroll-behavior: contain; list-style: none; }
 .pin-card.visits button { display: block; width: 100%; padding: 4px 6px; border: 0; border-radius: 6px; background: none; font-size: 12px; text-align: left; cursor: pointer; }
 .pin-card.visits button[aria-current] { background: #e8eef0; font-weight: 600; }
@@ -314,11 +316,10 @@ h1, h2 { margin: 0; font-family: "Space Grotesk", Inter, system-ui, sans-serif; 
 .trip-tools { position: absolute; z-index: 2; top: 76px; right: 12px; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
 .todo-button { min-height: 40px; padding: 0 14px; border: 1px solid var(--todo-border); border-radius: 20px; background: var(--todo-bg); color: var(--shift-ink); font-size: 13px; font-weight: 600; cursor: pointer; }
 .todo-button:disabled { cursor: default; opacity: 0.6; }
-/* The app's version under a menu's items: quiet, not a choice. */
-.menu-footer { margin: 4px 0 0; padding: 8px 10px 4px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
 .add-menu { display: flex; flex-direction: column; width: 220px; padding: 6px; border-radius: 12px; background: var(--surface); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18); }
 .add-menu button { min-height: 44px; padding: 0 12px; border: 0; border-radius: 8px; background: var(--surface); text-align: left; font-size: 14px; font-weight: 500; cursor: pointer; }
 .add-menu button:hover { background: #f4f4f1; }
+.add-menu hr { width: calc(100% - 20px); margin: 6px auto; border: 0; border-top: 1px solid var(--line); }
 .language-choices { display: flex; flex-direction: column; gap: 4px; }
 .language-choices button { display: flex; justify-content: space-between; align-items: center; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); font: inherit; cursor: pointer; }
 .language-choices button[aria-checked="true"] { border-color: var(--current); font-weight: 600; }
@@ -460,6 +461,29 @@ button.todo-photos { padding: 0; border: 0; background: none; cursor: pointer; }
 .field-note { margin: 0; font-size: 12px; color: var(--muted); }
 .new-trip-actions { display: flex; gap: 8px; margin-top: 16px; }
 .new-trip .error-notice { max-width: 380px; }
+/* Settings (spec/features/trips.md, "Settings"). */
+.settings .dialog-description { margin-top: -12px; }
+/* The sheet's foot, above Close: "Check for updates", what it found, and the app's version, quiet. */
+.settings-foot { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--line); }
+.settings-check:disabled { cursor: default; opacity: 0.6; }
+.settings-latest { margin: 0; color: var(--ink); font-size: 14px; }
+.settings-version { margin: 0; color: var(--muted); font-size: 12px; }
+.setting-language { display: flex; flex-direction: column; gap: 8px; }
+.setting-label { font-size: 15px; font-weight: 600; }
+.setting { display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; }
+/* A long label wraps rather than push the buttons off a phone's screen. */
+.setting .setting-label { flex: 1; }
+.setting-segments { display: flex; }
+.setting-segments button { min-width: 52px; min-height: 44px; padding: 0 10px; border: 1px solid var(--line); background: var(--surface); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.setting-segments button + button { border-left: 0; }
+.setting-segments button:first-child { border-radius: 10px 0 0 10px; }
+.setting-segments button:last-child { border-radius: 0 10px 10px 0; }
+.setting-segments button[aria-pressed="true"] { border-color: var(--current); background: var(--current); color: #fff; }
+.setting-description { flex-basis: 100%; margin: 6px 0 0; font-size: 13px; line-height: 1.5; color: var(--muted); }
+/* A desktop's list of cards has no size to choose. */
+@media (min-width: 900px) {
+  .setting-card-size { display: none; }
+}
 /* How to install the app, above the form until it is installed (spec/platform.md, "Installing"). */
 .install-note { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; width: 100%; max-width: 380px; box-sizing: border-box; padding: 12px 14px; border: 1px solid #99f6e4; border-radius: 12px; background: #f0fdfa; }
 .install-steps { margin: 0; font-size: 14px; line-height: 1.5; color: #134e4a; }
@@ -611,9 +635,6 @@ button.todo-photos { padding: 0; border: 0; background: none; cursor: pointer; }
 .update-text { margin: 0; font-size: 14px; font-weight: 600; }
 .update-wait { margin: 2px 0 0; font-size: 13px; }
 .update-notice .secondary { min-height: 40px; flex: none; }
-/* "You're on the latest version", after "Check for updates": where the notices are. */
-.check-note-stack { position: fixed; z-index: 10; left: 12px; right: 12px; bottom: 12px; display: flex; flex-direction: column; }
-@media (min-width: 900px) { .check-note-stack { left: auto; right: 16px; bottom: 16px; width: 420px; } }
 .update-notice .secondary:disabled { cursor: default; opacity: 0.55; }
 
 /* "Add a place" (spec/features/map.md, "Adding a place"): a sheet over the bottom of the screen on a
@@ -913,18 +934,6 @@ textarea.find-box[readonly] { font-family: ui-monospace, monospace; background: 
 /* Under the box, as quiet as its "See all to do": moving the log is not the to-do item. */
 .link-button.place-move-quiet { align-self: flex-start; margin-top: 6px; font-size: 13px; font-weight: 400; color: var(--muted); }
 
-/* A menu's segmented control, "Card size  S · M · L": its label, then its buttons side by side. */
-.trip-menu-items:has(.menu-choices) { width: 232px; }
-.menu-choices { display: flex; align-items: center; padding-left: 12px; font-size: 14px; font-weight: 500; }
-/* A long label wraps rather than push the buttons off a phone's screen. */
-.add-menu .menu-choices span { flex: 1; font-size: 14px; color: var(--ink); white-space: normal; }
-.add-menu .menu-choices + .menu-choices { margin-top: 6px; }
-.add-menu .menu-choices button { flex: none; width: 44px; padding: 0; border: 1px solid var(--line); border-radius: 0; text-align: center; }
-.add-menu .menu-choices button + button { border-left: 0; }
-.add-menu .menu-choices button:first-of-type { border-radius: 8px 0 0 8px; }
-.add-menu .menu-choices button:last-of-type { border-radius: 0 8px 8px 0; }
-.add-menu .menu-choices button[aria-pressed="true"] { border-color: var(--current); background: var(--current); color: #fff; font-weight: 600; }
-
 /* The phone's card sizes (spec/features/timeline.md, "Layout", "On a phone", "Card size"). Only the
    row has them: a desktop's list is left as it is. */
 @media (max-width: 899px) {
@@ -1115,3 +1124,10 @@ button.share-photo[aria-pressed="true"] { border-color: var(--current); }
 /* Chinese has no capitals, and letters spaced apart read as separate words
    (spec/platform.md, "The interface language"). */
 :lang(zh) :is(.todo-group h3, .todo-box-title, .version-label, .field-label) { letter-spacing: normal; }
+
+/* Chinese breaks between any two characters, so a squeezed button would break mid-word rather
+   than take its row. These keep their words whole, and their rows wrap or have the room. */
+:lang(zh) .pick-photo .undo-remove,
+:lang(zh) .add-place .summary-actions button { white-space: nowrap; }
+/* The checkbox takes room a Chinese mark needs, so while choosing it may take two lines. */
+:lang(zh) .card.choosing .mark { white-space: normal; }
