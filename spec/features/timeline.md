@@ -62,26 +62,27 @@ On a phone:
   until the app is closed (the user's decision, January 2027), with the error "Couldn't keep the
   card size on this device" and its details. It changes nothing in the trip, so it never waits: not
   while logs are chosen, a form is open or work runs. It is offered only at phone size, where the
-  timeline is a row, from a trip or the list (the user's decision, January 2027), in the demo and
-  the read-only view too; a desktop's list of cards has no size to choose. The row comes and goes as
-  the window crosses widths with the sheet open, and a size chosen from the list is the one the next
-  trip opened has.
-- **Looking up names automatically** (the user's decision, January 2027). It is chosen in
-  Settings ([trips.md](trips.md), "Several trips", "Settings"), in the row "Look up names
-  automatically  On · Off", a segmented control like "Card size", with one line that also
-  describes it to assistive technology: "When off, the app doesn't look up place names by itself,
-  but it still does when you ask." ("關閉後，應用程式不再自行查詢地名，但你要求查詢時仍會查。"). It is On until the user turns
-  it Off. Off stops every lookup of place names the app makes on its own, after an import and for
-  the to-do list; what the user asks for still looks up ([photo-import.md](photo-import.md), "Name
-  places", "When it looks"). It takes effect at once, before the next ask. It is kept on this
-  device, for every trip, and never synced or exported; where the device cannot be read it is On.
-  A choice that could not be kept still holds until the app is closed, on purpose, so that nothing
-  the user turned off is sent meanwhile, with the error "Couldn't keep this setting on this
-  device: names will be looked up automatically again next time the app opens." and its details
-  ("Couldn't keep this setting on this device" when it was On that could not be kept). It changes
-  nothing in the trip, so it never waits. It is offered from the list and on the device's own
-  trips (the user's decision, January 2027), not in the demo or the read-only view, which look
-  nothing up.
+  timeline is a row, from a trip, the list or the new-trip form (the user's decision, January 2027),
+  in the demo and the read-only view too; a desktop's list of cards has no size to choose. The row
+  comes and goes as the window crosses widths with the sheet open, and a size chosen from the list
+  is the one the next trip opened has.
+- **Looking up names automatically** (the user's decision, January 2027). It is chosen in Settings
+  ([trips.md](trips.md), "Several trips", "Settings"), in the row "Look up names automatically  On ·
+  Off", a segmented control like "Card size", with one line that also describes it to assistive
+  technology: "When off, the app doesn't look up place names by itself, but it still does when you
+  ask." ("關閉後，應用程式不再自行查詢地名，但你要求查詢時仍會查。"). In Chinese its buttons show 開啟 and 關閉 and are named 開啟自動查詢
+  and 關閉自動查詢 for assistive technology, so that Off is not heard like the sheet's Close (關閉). It is
+  On until the user turns it Off. Off stops every lookup of place names the app makes on its own,
+  after an import and for the to-do list; what the user asks for still looks up
+  ([photo-import.md](photo-import.md), "Name places", "When it looks"). It takes effect at once,
+  before the next ask. It is kept on this device, for every trip, and never synced or exported;
+  where the device cannot be read it is On. A choice that could not be kept still holds until the
+  app is closed, on purpose, so that nothing the user turned off is sent meanwhile, with the error
+  "Couldn't keep this setting on this device: names will be looked up automatically again next time
+  the app opens." and its details ("Couldn't keep this setting on this device" when it was On that
+  could not be kept). It changes nothing in the trip, so it never waits. It is offered from a trip,
+  the list or the new-trip form (the user's decision, January 2027), not in the demo or the
+  read-only view, which look nothing up.
 - **The current card is lifted** (the user's decision, December 2026, from a prototype: while
   swiping, which card the map would show was not clear). In the row, the current log's card (its
   group's card while the group is collapsed; an expanded group's card stays marked current, as

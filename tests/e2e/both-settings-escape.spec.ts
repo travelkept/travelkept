@@ -5,8 +5,8 @@ import { bar, beijingTrip, openMergeTrip, startMerging, tick } from "./merge-hel
 import { openSettings, settingsSheet } from "./settings-helpers";
 
 // The Settings sheet opens over a selection or a form, since "Settings…" never waits, and its
-// Escape closes it alone (spec/features/trips.md, "Settings": "'Close', Escape or a tap outside
-// closes it"; "Nothing in the sheet" changes what lies under it).
+// Escape closes it alone (spec/features/trips.md, "Settings": "Escape closes only the sheet,
+// leaving chosen logs or an open form as they were, as an open menu's Escape does").
 test.use({ timezoneId: "Asia/Shanghai" });
 
 test("Escape closes Settings and leaves the chosen logs chosen", async ({ page }) => {

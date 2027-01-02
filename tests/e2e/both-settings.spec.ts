@@ -139,6 +139,8 @@ test("the new-trip form's menu holds only Settings…, which opens the same shee
   await expect(settingsSheet(page, "en")).toBeVisible();
   await expect(languageGroup(page, "en")).toBeVisible();
   await expect(lookupRow(page)).toBeVisible();
+  // "from a trip, the list or the new-trip form": Card size, at phone size.
+  if (isPhone()) await expect(sizeRow(page)).toBeVisible();
   await closeSettings(page);
   await expect(listMenuButton(page)).toBeFocused();
 });
@@ -466,4 +468,19 @@ test("the name lookup chosen from the list is the one a trip shows", async ({ pa
   await openSettings(page, "trip");
   await expect(lookupChoice(page, "Off")).toHaveAttribute("aria-pressed", "true");
   await expect(lookupChoice(page, "On")).toHaveAttribute("aria-pressed", "false");
+});
+
+// timeline.md, "Looking up names automatically": in Chinese the buttons "show 開啟 and 關閉 and are
+// named 開啟自動查詢 and 關閉自動查詢 for assistive technology".
+test("in Chinese the name lookup's buttons are named in full, so Off is not a second 關閉", async ({ page }) => {
+  await seed(page, four);
+  await page.goto(inChinese("/"));
+  await expect(rows(page)).toHaveCount(4);
+  const sheet = await openSettings(page, "list", "zh");
+  const off = sheet.getByRole("button", { name: "關閉自動查詢", exact: true });
+  await expect(off).toHaveText("關閉");
+  await expect(sheet.getByRole("button", { name: "開啟自動查詢", exact: true })).toHaveText("開啟");
+  await off.click();
+  await expect(off).toHaveAttribute("aria-pressed", "true");
+  await expect(closeButton(page, "zh")).toHaveCount(1);
 });
