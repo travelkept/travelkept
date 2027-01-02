@@ -1,8 +1,9 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { artifactName, type Candidate, comparableHash, decide, distHash, viteBuild, workflowPath } from "../scripts/ci-reuse";
+import { afterAll, beforeAll } from "vitest";
+import { artifactName, type Candidate, comparableHash, decide, differencesBeyondCommit, distHash, sameButForNames, viteBuild, workflowPath } from "../scripts/ci-reuse";
 
 // A push to main skips the checks only for code a pull request's verify run already passed on
 // (.github/workflows/verify.yml). Every doubt must fall back to the full run.
@@ -99,36 +100,89 @@ describe("the hash of a build", () => {
 // deploy #143 for that alone (January 2027), so the hash compared must not depend on the commit.
 describe("the comparable hash of a build", () => {
   const sha = (digit: string) => digit.repeat(40);
-  const built: string[] = [];
-  function build(commit: string): string {
-    const dir = mkdtempSync(join(tmpdir(), "built-"));
-    built.push(dir);
-    viteBuild(dir, { ...process.env, GITHUB_SHA: commit });
+  const folders: string[] = [];
+  const fresh = (prefix: string) => {
+    const dir = mkdtempSync(join(tmpdir(), prefix));
+    folders.push(dir);
     return dir;
+  };
+  afterAll(() => { for (const dir of folders) rmSync(dir, { recursive: true, force: true }); });
+
+  // Real builds of this checkout: GitHub's test merge, main's squash, and the comparable one.
+  let merge = "";
+  let squash = "";
+  let comparable = "";
+  beforeAll(() => {
+    merge = fresh("merge-");
+    squash = fresh("squash-");
+    comparable = fresh("comparable-");
+    viteBuild(merge, { ...process.env, GITHUB_SHA: sha("1") });
+    viteBuild(squash, { ...process.env, GITHUB_SHA: sha("2") });
+    viteBuild(comparable, { ...process.env, GITHUB_SHA: "0000000" });
+  }, 180_000);
+
+  /** A copy of main's build with `change` made to the file whose name matches `name`. */
+  function tampered(name: RegExp, change: (text: string) => string): string {
+    const copy = fresh("tampered-");
+    cpSync(squash, copy, { recursive: true });
+    const file = readdirSync(copy, { recursive: true }).map(String).find((f) => name.test(f));
+    if (file === undefined) throw new Error(`no file matches ${String(name)}`);
+    writeFileSync(join(copy, file), change(readFileSync(join(copy, file), "latin1")), "latin1");
+    return copy;
   }
 
   it("is the same for the same code built from two commits, whose files differ", { timeout: 180_000 }, () => {
-    try {
-      const merge = build(sha("1"));
-      const squash = build(sha("2"));
-      expect(distHash(merge), "the commit is in the build").not.toBe(distHash(squash));
-      // Each folder is checked against a rebuild from its own commit, as in each run.
-      expect(comparableHash(merge, viteBuild, { ...process.env, GITHUB_SHA: sha("1") })).toBe(comparableHash(squash, viteBuild, { ...process.env, GITHUB_SHA: sha("2") }));
-    } finally {
-      for (const dir of built) rmSync(dir, { recursive: true, force: true });
-    }
+    expect(distHash(merge), "the commit is in the build").not.toBe(distHash(squash));
+    // Each folder is checked against a rebuild from its own commit, as in each run.
+    expect(comparableHash(merge, viteBuild, { ...process.env, GITHUB_SHA: sha("1") })).toBe(comparableHash(squash, viteBuild, { ...process.env, GITHUB_SHA: sha("2") }));
   });
 
-  /** A stand-in for the build: writes one file naming the commit it was given. */
+  // "2222222" is also in a number in the bundle (.00222…), which must be left alone.
+  it("finds nothing but the commit between main's build and the comparable one", () => {
+    expect(differencesBeyondCommit(squash, comparable, "2222222")).toEqual([]);
+  });
+
+  it("finds a deployed file that differs in anything else", () => {
+    expect(differencesBeyondCommit(tampered(/manifest\.webmanifest$/, (t) => t.replace("TravelKept", "TravelKepx")), comparable, "2222222")).toEqual([
+      "manifest.webmanifest differs from manifest.webmanifest in more than the commit",
+    ]);
+    const code = tampered(/^assets[\\/]index-.*\.js$/, (t) => t.replace("2222222", "2222222x"));
+    expect(differencesBeyondCommit(code, comparable, "2222222").join()).toMatch(/assets\/index-.*differs/);
+  });
+
+  it("finds a service worker that keeps another file, though its names may differ", () => {
+    const worker = tampered(/^sw\.js$/, (t) => t.replace("manifest.webmanifest", "manifest.webmanifesx"));
+    expect(differencesBeyondCommit(worker, comparable, "2222222")).toEqual(["sw.js differs from sw.js in more than the commit"]);
+  });
+
+  it("finds the build naming another commit than the one it was made from", () => {
+    expect(differencesBeyondCommit(squash, comparable, "3333333")).not.toEqual([]);
+  });
+
+  it("finds a file only one build has", () => {
+    const extra = tampered(/^index\.html$/, (t) => t);
+    writeFileSync(join(extra, "extra.js"), "");
+    expect(differencesBeyondCommit(extra, comparable, "2222222")).toEqual(["extra.js: 1 in the deployed build and 0 in the comparable one"]);
+  });
+
+  it("takes scripts as the same whose names alone differ, one to one", () => {
+    expect(sameButForNames("let a=b(c);", "let x=y(z);")).toBe(true);
+    expect(sameButForNames("let a=b(a);", "let x=y(z);")).toBe(false);
+    expect(sameButForNames("let a=1;", "let a=2;")).toBe(false);
+    expect(sameButForNames('f("a")', 'f("b")')).toBe(false);
+    expect(sameButForNames("let a;", "var a;")).toBe(false);
+  });
+
+  /** A stand-in for the build: writes one file naming the short commit it was given. */
   const fakeBuild = (seen: { outDir: string; commit: string | undefined }[]) => (outDir: string, env: NodeJS.ProcessEnv) => {
     seen.push({ outDir, commit: env.GITHUB_SHA });
-    writeFileSync(join(outDir, "index.html"), `built from ${env.GITHUB_SHA ?? ""}`);
+    writeFileSync(join(outDir, "index.html"), `built from ${(env.GITHUB_SHA ?? "").slice(0, 7)}`);
   };
 
   it("checks the folder is this checkout's build, then hashes a fresh one with the placeholder commit", () => {
     const seen: { outDir: string; commit: string | undefined }[] = [];
-    const dir = mkdtempSync(join(tmpdir(), "dist-"));
-    writeFileSync(join(dir, "index.html"), `built from ${sha("9")}`);
+    const dir = fresh("dist-");
+    writeFileSync(join(dir, "index.html"), "built from 9999999");
     const hash = comparableHash(dir, fakeBuild(seen), { GITHUB_SHA: sha("9") });
     expect(seen.map((s) => s.commit)).toEqual([sha("9"), "0000000"]);
     for (const s of seen) expect(s.outDir).not.toBe(dir);
@@ -136,12 +190,12 @@ describe("the comparable hash of a build", () => {
   });
 
   it("refuses a folder that is not what this checkout builds", () => {
-    const dir = mkdtempSync(join(tmpdir(), "dist-"));
-    writeFileSync(join(dir, "index.html"), `built from ${sha("9")}, then changed`);
+    const dir = fresh("dist-");
+    writeFileSync(join(dir, "index.html"), "built from 9999999, then changed");
     expect(() => comparableHash(dir, fakeBuild([]), { GITHUB_SHA: sha("9") })).toThrow(/is not this checkout's build/);
   });
 
   it("refuses a folder that holds no build", () => {
-    expect(() => comparableHash(mkdtempSync(join(tmpdir(), "empty-")), () => undefined)).toThrow(/holds no build/);
+    expect(() => comparableHash(fresh("empty-"), () => undefined)).toThrow(/holds no build/);
   });
 });
