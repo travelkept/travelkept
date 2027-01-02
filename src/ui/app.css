@@ -940,7 +940,11 @@ textarea.find-box[readonly] { font-family: ui-monospace, monospace; background: 
   .trip { --card-w: 220px; --card-h: 210px; }
   .trip.cards-medium { --card-w: 147px; --card-h: 140px; }
   .trip.cards-small { --card-w: 110px; --card-h: 105px; }
-  .card { flex-basis: var(--card-w); height: var(--card-h); }
+  /* The width as well as the flex basis: a day's box is as wide as its cards, and WebKit (Safari
+     on an iPhone or an iPad) works that out from each card's own width, not its flex basis. A card
+     draws its photo as a background and lays its text over it, so without a width of its own it
+     is 6px wide there, each day shrinks to its heading and its cards run over the next day's. */
+  .card { flex-basis: var(--card-w); width: var(--card-w); height: var(--card-h); }
 
   /* The current card is lifted (spec/features/timeline.md, "Layout", "On a phone"). The row clips
      what leaves it, so it has room below the cards for the larger card and its shadow, taken from
@@ -964,7 +968,7 @@ textarea.find-box[readonly] { font-family: ui-monospace, monospace; background: 
   .trip:is(.cards-medium, .cards-small) .strip .day-head { left: calc(16px - var(--row-pad)); }
   /* A group's card measures as a log's, border included. The space under it is the line under an
      open group's stops, so the row, held at the bottom, does not lift its headings when one opens. */
-  .group-card { box-sizing: border-box; flex-basis: var(--card-w); height: var(--card-h); margin-bottom: 6px; }
+  .group-card { box-sizing: border-box; flex-basis: var(--card-w); width: var(--card-w); height: var(--card-h); margin-bottom: 6px; }
   /* A card and the map's menu follow the cards' top too. */
   .trip.cards-medium .map:not(.compact) { --float-bottom: 260px; }
   .trip.cards-small .map:not(.compact) { --float-bottom: 225px; }
