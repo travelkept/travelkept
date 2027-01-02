@@ -45,19 +45,20 @@ of preference: the first of them the app speaks decides.
 - When none of the device's languages is spoken, it is English, the default. So a device listing
   English before Chinese gets English; one listing Japanese, then Chinese for Taiwan, gets
   Chinese; one listing Chinese for mainland China, then for Taiwan, gets Chinese.
-- The user can choose instead (the user's decision, January 2027): "Language" in the trip menu,
-  next to "Card size", and in the menu at the top right of the trip list (and of the new-trip form
-  a device with no trip opens to), opens a small chooser of three: "Automatic (device language)",
-  "English" and "繁體中文". Each language is named in its own language and "Automatic" in the
-  interface language; the choice in use is ticked and told as checked. Automatic, the default,
-  follows the device's languages as above. A choice applies at once, without reloading (an open
-  trip's map is drawn again in the new language and goes back to showing the whole trip), and is
-  kept on this device for every trip, never synced or exported, as the card size is
-  ([timeline.md](features/timeline.md), "Card size"); where the device keeps nothing, it is
-  Automatic each time the app opens, and a choice that could not be kept still applies until the
-  app is closed, with the error "Couldn't keep the language on this device: it will follow the
-  device's language next time the app opens." ("無法在這台裝置上保留語言設定，下次打開會跟隨裝置語言。"),
-  the browser's own error only in its details.
+- The user can choose instead (the user's decision, January 2027): "Language" in Settings
+  ([trips.md](features/trips.md), "Several trips", "Settings") is a radio group of three:
+  "Automatic (device language)", "English" and "繁體中文". Each language is named in its own
+  language and "Automatic" in the interface language; the choice in use is ticked and told as
+  checked. The group is one Tab stop: the arrows move in it, and Enter or Space chooses.
+  Automatic, the default, follows the device's languages as above. A choice applies at once,
+  without reloading: the sheet stays open and is redrawn in the new language, with focus on the
+  option chosen (an open trip's map is drawn again in the new language and goes back to showing
+  the whole trip). It is kept on this device for every trip, never synced or exported, as the card
+  size is ([timeline.md](features/timeline.md), "Card size"); where the device keeps nothing, it is
+  Automatic each time the app opens, and a choice that could not be kept still applies until the app
+  is closed, with the error "Couldn't keep the language on this device: it will follow the device's
+  language next time the app opens." ("無法在這台裝置上保留語言設定，下次打開會跟隨裝置語言。"), the browser's own error only
+  in its details.
 
 What follows the interface language: every word the app itself shows (buttons, labels, headings,
 empty states, the words of errors and notices, confirmations, names for assistive technology,
@@ -250,12 +251,14 @@ used for 7 days, but keeps an installed app's storage.
   failure to ask is an error, shown without stopping the trip from opening
   ([implementation-guidelines.md](implementation-guidelines.md), "Errors").
 - **Saying how to install.** Until the app is installed, the new-trip form and the trip list say
-  how, above the form or the list, and the trip menu has "Install app" inside a trip. What it says
+  how, above the form or the list, and the ⋯ menu of each, beside "Settings…", has "Install app"
+  (the user's decision, January 2027: it left the trip menu). The item opens the browser's prompt
+  or the steps, whichever the button or the words above offer. What it says
   depends on what the browser can do:
   - A browser on Android, outside the Android app, on a site whose address says where the app is
     downloaded: a "Get the Android app" link to the download and one line, "Photo locations are
     kept only in the app. Trips made here stay in this browser." The phone uses the app only, so
-    this replaces Chrome's own "Install app", even when Chrome offers its prompt. In the trip menu
+    this replaces Chrome's own "Install app", even when Chrome offers its prompt. In the ⋯ menu
     the item is "Get the Android app" and opens the link and line. The download address is derived
     from where the site is served: on `<owner>.github.io/<repo>/` it is
     `https://github.com/<owner>/<repo>/releases/latest/download/TravelKept.apk`, and a root site
@@ -271,7 +274,7 @@ used for 7 days, but keeps an installed app's storage.
   - Safari 17 or later on a Mac: the steps to add it to the Dock (File, then Add to Dock). An
     app added to the Dock also keeps its own storage, apart from Safari's (checked on Safari 26,
     December 2026), so these steps say the same.
-  - Anything else: nothing, and the menu has no "Install app".
+  - Anything else: nothing, and neither menu has "Install app".
 - **In the Android app** there is nothing to install: no "Install app" button, steps or menu
   item show.
 - **Installed** means the app runs in its own window (display mode standalone, or the iPhone's
