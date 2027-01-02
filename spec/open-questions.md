@@ -337,6 +337,16 @@ When an item is settled, remove it from here and record the outcome in that spec
   free and promise nothing; Photon and Overpass count use per app, not per user. What to move to:
   a self-hosted Protomaps or OpenFreeMap, a keyed provider the project pays for, or the user's own
   key ([map.md](features/map.md), "Map provider").
+- [ ] **OpenFreeMap's style naming a new host.** The content security policy allows only
+  `tiles.openfreemap.org` for the map ([platform.md](platform.md), "Where data goes"). If
+  OpenFreeMap's live style starts to name fonts or icons elsewhere, the map stops drawing them on
+  the hosted copy, and no check sees it, since the privacy check answers the map from fixtures.
+  Whether to watch the live style, and how without loading the free service on every change.
+- [ ] **A policy for the workers.** The content security policy is a tag in the page, which a
+  worker loaded from its own file does not inherit, and GitHub Pages cannot send the header that
+  would reach it ([platform.md](platform.md), "Where data goes"). The privacy check records the
+  photo worker's requests and the build's service worker is read instead. Whether to move to a host
+  that sends headers, so the policy covers the workers too.
 - [ ] **Moving testers' trips to a new address.** If the copy's address changes after alpha (to a
   custom domain), trips stay at the old one. Export and import move them today. Whether to
   offer a page that moves them ([platform.md](platform.md), "Hosting and keys").

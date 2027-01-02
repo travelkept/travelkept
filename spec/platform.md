@@ -411,6 +411,52 @@ way, at its own address; it is a first-class way to run the app.
   ([sync.md](features/sync.md), "Read-only sharing").
 - **The demo trip is not in the build.** It is for development only.
 
+## Where data goes
+
+The app says, and proves on every change, which services it talks to and what it sends them (the
+user's decision, January 2027).
+
+- **The allowed hosts.** The app's own address, and only these, each for what it is used for:
+  - `tiles.openfreemap.org`: the map's style, tiles, fonts and icons ([map.md](features/map.md),
+    "Map provider");
+  - `photon.komoot.io`: search by name, what is at a point picked, names of places, cities for a
+    shared image;
+  - `overpass-api.de`: names of places when Photon fails or is busy;
+  - `accounts.google.com`, `www.googleapis.com` and `oauth2.googleapis.com`: sign-in and Drive,
+    only for someone who signs in to sync ([sync.md](features/sync.md)).
+
+  What each request may carry is in map.md, "What is sent", and in sync.md, "What is stored in
+  Drive". Lookups send points taken from the photos and the location history, as map.md says.
+  Beyond that, no service but the user's own Drive receives trip names, notes, photos, their
+  metadata or the location history. Links the user opens, such as "Open in maps" or the Android download, are the user's
+  own visits, not requests of the app. The list is one file, `scripts/allowed-hosts.ts`.
+- **A content security policy.** The build carries a policy, in a tag of its page since GitHub
+  Pages cannot send headers, that lets the page connect only to the allowed hosts. It also allows
+  the HEIC decoder's WebAssembly, the map's workers and photos shown from the device. A tag cannot
+  reach a worker loaded from its own file, so the photo worker and the service worker are not
+  under it. The privacy check below records the photo worker's requests. The service worker's
+  requests are checked by reading the built service worker, which keeps the app's own files and
+  forwards only the map's addresses.
+- **A check that fails on anything else.** A test fails when the source names a host that is not
+  on the list and is not only a link. A privacy check runs on every pull request and every push to
+  `main` (`.github/workflows/privacy-check.yml`). It walks the built app through:
+  - a trip: photos with a HEIC among them, the map, names looked up, a search, a point picked, a
+    note;
+  - a location history, a shared image and an export;
+  - sign-in and sync.
+
+  Every service is faked, so nothing reaches them. It records every request the page and its
+  workers try to make, and fails on a host off the list, on a request that carries what the rules
+  above forbid, or on anything the policy refuses. Its summary lists each host contacted, how many
+  requests and what kind of data went there. The walk leaves out:
+  - the demo, which is not in the build;
+  - the Android app's sign-in check, which needs the Android app;
+  - "Nearby places", a group's name and "Look up again", which send the same kind of request as
+    the names it does look up.
+
+  Google's own sign-in window is replaced by a stand-in, so the check proves the app's own calls,
+  not Google's.
+
 ## Versions
 
 The app carries one version number, which testers quote when they report a problem (the user's

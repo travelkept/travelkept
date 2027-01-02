@@ -3,6 +3,7 @@ import { VitePWA } from "vite-plugin-pwa";
 import { defineConfig } from "vitest/config";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { cspPlugin } from "./scripts/allowed-hosts.ts";
 import { buildCommit } from "./scripts/build-commit.ts";
 import { signInClientId } from "./scripts/sign-in-client.ts";
 
@@ -40,6 +41,8 @@ export default defineConfig({
   worker: { format: "es" },
   plugins: [
     react(),
+    // The built page refuses any host not listed (spec/platform.md, "Where data goes").
+    cspPlugin(),
     // The service worker that keeps every file of the build for offline use (spec/platform.md,
     // "Working offline"). The app registers it itself (src/platform/update.ts), so nothing is
     // injected, and keeps its own manifest in public/. A new version waits ("prompt") until the

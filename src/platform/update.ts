@@ -103,9 +103,15 @@ export function workerUpdates(env: WorkerEnv): UpdateSource {
     });
   };
 
-  const registered = container.register(workerScript);
+  // A browser that blocks service workers answers with no registration, though its type says otherwise.
+  const registered: Promise<ServiceWorkerRegistration | undefined> = container.register(workerScript);
   registered.then(
     (r) => {
+      // Then there is no service worker, so nothing can tell whether a newer version exists.
+      if (!r) {
+        delete source.checkNow;
+        return;
+      }
       registration = r;
       if (r.waiting && container.controller) told.ready();
       r.addEventListener("updatefound", () => { watchInstall(r.installing); });
@@ -115,7 +121,7 @@ export function workerUpdates(env: WorkerEnv): UpdateSource {
     (e: unknown) => { told.error(e); },
   );
 
-  return {
+  const source: UpdateSource = {
     onUpdateReady: told.onUpdateReady,
     onError: told.onError,
     applyUpdate: () => {
@@ -132,6 +138,7 @@ export function workerUpdates(env: WorkerEnv): UpdateSource {
     checkForUpdate,
     checkNow: async () => {
       const r = await registered;
+      if (!r) throw new Error("There is no service worker to check for a new version with.");
       await r.update();
       // A new worker is downloading or waiting behind the one in control: the notice follows, or
       // is already there. The first install has no worker in control, so it is no new version.
@@ -139,6 +146,7 @@ export function workerUpdates(env: WorkerEnv): UpdateSource {
       return found ? "found" : "latest";
     },
   };
+  return source;
 }
 
 /** The browser's service worker, checked every hour while the app is open. */
