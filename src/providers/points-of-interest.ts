@@ -341,8 +341,11 @@ export function fakePointsOfInterest(timeoutMs = SERVICE_TIMEOUT_MS, manyTimeout
   function askEach(points: Point[], options: PoiOptions, outer: AbortSignal, waitMs = manyTimeoutMs): Promise<PoiCandidate[][]> {
     calls.push({ points: points.map((p) => ({ lat: p.lat, lng: p.lng })), options });
     const given = answer, failing = failure;
-    // Given up on as the real one is, so a test can make the service seem not to answer.
-    return giveUpAfter("The lookup", waitMs, outer, (signal) => new Promise<PoiCandidate[][]>((resolve, reject) => {
+    // Given up on as the real one is, so a test can make the service seem not to answer with a delay
+    // longer than the wait. An answer held until a promise settles is the test's to release, however
+    // long its steps take on a slow machine, so it is never given up on: it waits as long as held.
+    const held = typeof given.after !== "number";
+    const work = (signal: AbortSignal) => new Promise<PoiCandidate[][]>((resolve, reject) => {
       const aborted = () => { reject(new DOMException("The lookup was aborted.", "AbortError")); };
       if (signal.aborted) {
         aborted();
@@ -365,7 +368,8 @@ export function fakePointsOfInterest(timeoutMs = SERVICE_TIMEOUT_MS, manyTimeout
           reject(error instanceof Error ? error : new Error(String(error)));
         }
       });
-    }));
+    });
+    return held ? work(outer) : giveUpAfter("The lookup", waitMs, outer, work);
   }
   return {
     calls,
