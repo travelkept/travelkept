@@ -24,6 +24,7 @@ export const en = {
     title: "Settings",
     subtitle: "These apply to this device, for every trip.",
     close: "Close",
+    version: (v: string) => `TravelKept ${v}`,
   },
   language: {
     label: "Language",
@@ -808,6 +809,10 @@ export const en = {
     ready: "A new version is ready",
     wait: "Finish the import, export, delete or new place first",
     reload: "Reload",
+    check: "Check for updates",
+    checking: "Checking for updates…",
+    latest: (v: string) => `You're on the latest version (${v})`,
+    failed: "Couldn't check for updates. Check your connection.",
   },
   noStorage: {
     title: "This browser can't keep your trips",

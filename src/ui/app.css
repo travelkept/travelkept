@@ -463,6 +463,11 @@ button.todo-photos { padding: 0; border: 0; background: none; cursor: pointer; }
 .new-trip .error-notice { max-width: 380px; }
 /* Settings (spec/features/trips.md, "Settings"). */
 .settings .dialog-description { margin-top: -12px; }
+/* The sheet's foot, above Close: "Check for updates", what it found, and the app's version, quiet. */
+.settings-foot { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--line); }
+.settings-check:disabled { cursor: default; opacity: 0.6; }
+.settings-latest { margin: 0; color: var(--ink); font-size: 14px; }
+.settings-version { margin: 0; color: var(--muted); font-size: 12px; }
 .setting-language { display: flex; flex-direction: column; gap: 8px; }
 .setting-label { font-size: 15px; font-weight: 600; }
 .setting { display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; }

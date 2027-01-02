@@ -317,6 +317,17 @@ the map needs none beyond the base map it was picked on ([map.md](features/map.m
   an imported trip, a trip being renamed or deleted, or a place being added are being processed (the saving,
   not the open "Add a place" panel). When another window starts the new version, this
   window shows the same notice and never reloads by itself.
+- **"Check for updates".** The Settings sheet offers "Check for updates" at its foot, just above
+  the version, and only there ([trips.md](features/trips.md), "Settings"; the user's decisions,
+  January 2027). It runs the same check at once. A new version brings the notice above, with its
+  rules unchanged. Otherwise a line in the sheet says "You're on the latest version (0.1.0 ·
+  a1b2c3d)". A
+  check that fails, as offline, says "Couldn't check for updates. Check your connection.", with
+  the error one tap away ([implementation-guidelines.md](implementation-guidelines.md),
+  "Errors"). While it checks, the button says so and cannot be pressed again. Where there is no
+  service worker, as in development or a browser without one, nothing can tell whether a newer
+  version exists, so the button is not offered. The Android app runs the same check on its page;
+  looking for a new app from the store or a download is not part of it.
 - **"Update the app".** When a trip was saved by a newer version, the refusal also checks for a
   new version at once, so the notice and its Reload are how the user updates.
 - **Without a service worker** (a browser that has none), the app works as before, online only,
@@ -399,3 +410,27 @@ way, at its own address; it is a first-class way to run the app.
   The Drive key for opening shared trips, when it is built, is bundled the same way
   ([sync.md](features/sync.md), "Read-only sharing").
 - **The demo trip is not in the build.** It is for development only.
+
+## Versions
+
+The app carries one version number, which testers quote when they report a problem (the user's
+decision, January 2027).
+
+- **The numbers.** 0.1.0 is alpha 1, and 0.1.1, 0.1.2 and so on are its fixes; 0.2.0 is alpha 2.
+  Versions stay at 0.x through beta, and 1.0.0 is the launch.
+- **One source.** The version is the `version` field of `package.json`. The web app is built
+  with it, and the Android app's version name is read from the same file. The Android app's
+  version code stays the build's run number, so each release installs over the last.
+- **The build's commit.** Beside the version is the short commit (its first 7 characters) the
+  build was made from, since the public copy is deployed on every merge while the version changes
+  only when it is raised by hand (the user's decision, January 2027). Continuous integration names
+  the commit, a build on a developer's machine asks git, and a build that can tell neither, such as
+  one from a downloaded zip, shows the version alone. The Android app's version name stays the
+  plain version.
+- **Where it shows.** At the foot of the Settings sheet, below "Check for updates", as
+  "TravelKept 0.1.0 · a1b2c3d", the same in every interface language, and in no menu
+  ([trips.md](features/trips.md), "Settings"; the user's decision, January 2027). It is also in
+  the details an error gives ("View details", "Copy error"), so a pasted error says which build it
+  came from.
+- **Releases.** A version that goes to testers is tagged `vX.Y.Z` on GitHub, with release notes
+  saying what changed. The tag is made at release, not by the change that sets the number.

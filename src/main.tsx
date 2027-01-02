@@ -4,7 +4,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import type { GroupId, LogId, NameLanguage, PlaceId, TripId } from "./domain";
 import {
-  appAuthorize, appSignOut, browserUpdates, canDrawMap, canWorkInBackground, deviceLanguages, deviceStorageTop, deviceZone, howToSignIn, isOnline, keepStorage, noUpdates, onOnline, photoLocations, readyUpdates, saveDownload, watchInstallOffers,
+  appAuthorize, appSignOut, browserUpdates, canDrawMap, canWorkInBackground, deviceLanguages, deviceStorageTop, deviceZone, howToSignIn, isOnline, keepStorage, noUpdates, onOnline, photoLocations, readyUpdates, saveDownload, scriptedUpdates, watchInstallOffers,
 } from "./platform";
 import { appSignIn, fakeCityLookup, photonCity, photonPacer, fakePlaceSearch, fakePointsOfInterest, fakeRemoteTrips, fakeReverseGeocoder, fakeSignIn, firstThenFallback, googleDrive, googleSignIn, openFreeMap, overpass, photon, photonPointsOfInterest, photonReverse, photoWorkers, plainMap, rankedSearch, zoneAt, type RemoteTrips, type SignIn } from "./providers";
 import { addRemoval, isUploaded, readSyncState, saveSyncState, TripStore, deviceFolder, readLanguageChoice, visitLanguage, endVisitLanguage } from "./storage";
@@ -41,9 +41,10 @@ watchInstallOffers(servedAt);
 
 // The service worker keeps the app for offline use, in the build only, so nothing is served stale
 // in development (spec/platform.md, "Working offline"). There, "/?update-ready" shows the update
-// notice as if a new version had arrived, so it can be tried.
+// notice as if a new version had arrived, so it can be tried, and the end-to-end tests say what
+// "Check for updates" finds; elsewhere in development it is not offered.
 const updates = import.meta.env.DEV
-  ? new URLSearchParams(location.search).has("update-ready") ? readyUpdates() : noUpdates()
+  ? new URLSearchParams(location.search).has("update-ready") ? readyUpdates() : import.meta.env.MODE === "e2e" ? scriptedUpdates() : noUpdates()
   : browserUpdates();
 // Development keeps no copy to update, so the end-to-end tests count the checks asked for.
 if (import.meta.env.DEV && import.meta.env.MODE === "e2e") {

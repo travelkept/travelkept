@@ -17,6 +17,14 @@ export function deviceLanguages(): readonly string[] {
 }
 
 /** What an error report says about where it happened. */
+/**
+ * The app's version and the short commit it is built from, such as "0.1.0 · a1b2c3d", or the
+ * version alone for a build that could not tell its commit (spec/platform.md, "Versions").
+ */
+export function appVersion(): string {
+  return __APP_COMMIT__ ? `${__APP_VERSION__} · ${__APP_COMMIT__}` : __APP_VERSION__;
+}
+
 export function environment(): string {
   return navigator.userAgent;
 }
@@ -46,7 +54,7 @@ export function deviceZone(): { kind: "iana"; name: string } {
 }
 
 export { apkAddress, currentApkAddress, currentInstallHint, installHint, keepStorage, onInstallChange, promptInstall, watchInstallOffers, type InstallHint } from "./install";
-export { browserUpdates, noUpdates, readyUpdates, type UpdateSource } from "./update";
+export { browserUpdates, noUpdates, readyUpdates, scriptedUpdates, type UpdateCheck, type UpdateSource } from "./update";
 export { canDrawMap, isOnline, onOnline } from "./map";
 export { appAuthorize, appSignOut, photoLocations, saveDownload, type PhotoLocations } from "./android-app";
 export { currentMapLink } from "./map-link";

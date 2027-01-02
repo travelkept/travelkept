@@ -39,6 +39,7 @@ export const zhHant: Words = {
     title: "設定",
     subtitle: "這些設定只套用在這台裝置，適用所有行程。",
     close: "關閉",
+    version: (v: string) => `TravelKept ${v}`,
   },
   language: {
     label: "語言",
@@ -830,6 +831,10 @@ export const zhHant: Words = {
     ready: "有新版本可用",
     wait: "請先完成匯入、匯出、刪除或新增地點",
     reload: "重新載入",
+    check: "檢查更新",
+    checking: "正在檢查更新…",
+    latest: (v: string) => `已是最新版本（${v}）`,
+    failed: "目前無法檢查更新，請確認網路連線。",
   },
   noStorage: {
     title: "這個瀏覽器無法保存你的行程",

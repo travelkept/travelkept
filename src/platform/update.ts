@@ -13,7 +13,17 @@ export interface UpdateSource {
   applyUpdate: () => void;
   /** Asks the browser to look for a new version now. */
   checkForUpdate: () => void;
+  /**
+   * Looks for a new version now and says what it found, for "Check for updates"
+   * (spec/platform.md, "Working offline"): "found" when one is downloading or ready, whose notice
+   * follows, "latest" when there is none. Rejects when the check fails, such as offline. Absent
+   * where there is no service worker, since then nothing can tell.
+   */
+  checkNow?: (() => Promise<UpdateCheck>) | undefined;
 }
+
+/** What a check asked for by the user found. */
+export type UpdateCheck = "found" | "latest";
 
 /** The parts of the browser the worker source uses, so tests can stand in for them. */
 export interface WorkerEnv {
@@ -34,6 +44,7 @@ function listeners() {
   const onError = new Set<(error: unknown) => void>();
   const unheard: unknown[] = [];
   return {
+    isReady: () => ready,
     ready: () => {
       if (ready) return;
       ready = true;
@@ -92,7 +103,8 @@ export function workerUpdates(env: WorkerEnv): UpdateSource {
     });
   };
 
-  container.register(workerScript).then(
+  const registered = container.register(workerScript);
+  registered.then(
     (r) => {
       registration = r;
       if (r.waiting && container.controller) told.ready();
@@ -118,6 +130,14 @@ export function workerUpdates(env: WorkerEnv): UpdateSource {
       waiting.postMessage({ type: "SKIP_WAITING" });
     },
     checkForUpdate,
+    checkNow: async () => {
+      const r = await registered;
+      await r.update();
+      // A new worker is downloading or waiting behind the one in control: the notice follows, or
+      // is already there. The first install has no worker in control, so it is no new version.
+      const found = told.isReady() || ((r.installing !== null || r.waiting !== null) && container.controller !== null);
+      return found ? "found" : "latest";
+    },
   };
 }
 
@@ -140,6 +160,32 @@ function quiet(told: ReturnType<typeof listeners>, reload: () => void): UpdateSo
 /** No service worker and no new version: development, where nothing is kept. */
 export function noUpdates(): UpdateSource {
   return quiet(listeners(), () => { location.reload(); });
+}
+
+/** What the end-to-end tests set on the window for the next "Check for updates". */
+interface ScriptedCheck {
+  updateAnswer?: "latest" | "found" | "fail";
+  /** How long the check takes, so the tests can see it working. */
+  updateCheckMs?: number;
+}
+
+/**
+ * A stand-in for the end-to-end tests, where the development server keeps no copy to update: a
+ * check answers what the window's `updateAnswer` says, "latest" unless set, and "found" shows the
+ * new version's notice as a real one would.
+ */
+export function scriptedUpdates(): UpdateSource {
+  const told = listeners();
+  return {
+    ...quiet(told, () => { location.reload(); }),
+    checkNow: async () => {
+      const { updateAnswer = "latest", updateCheckMs = 0 } = window as ScriptedCheck;
+      await new Promise((resolve) => setTimeout(resolve, updateCheckMs));
+      if (updateAnswer === "fail") throw new TypeError("Failed to update a ServiceWorker for scope ('/') with script ('/sw.js'): An unknown error occurred when fetching the script.");
+      if (updateAnswer === "found") told.ready();
+      return updateAnswer;
+    },
+  };
 }
 
 /** A stand-in that reports a new version right after the page loads, for trying the notice in development. */

@@ -6,6 +6,9 @@ plugins {
 // -PsiteUrl, so a fork's app never opens the main project's copy.
 def siteUrl = (findProperty('siteUrl') ?: 'https://travelkept.github.io/travelkept/').toString()
 
+// The app's version has one source, the web app's package.json (spec/platform.md, "Versions").
+def appVersion = new groovy.json.JsonSlurper().parse(rootProject.file('../package.json')).version
+
 android {
     namespace 'io.github.travelkept'
     compileSdk 36
@@ -16,7 +19,7 @@ android {
         targetSdk 36
         // CI passes the run number, so each release installs over the last.
         versionCode((findProperty('versionCode') ?: '1').toString().toInteger())
-        versionName '1.0'
+        versionName appVersion
         buildConfigField 'String', 'SITE_URL', "\"${siteUrl}\""
     }
 

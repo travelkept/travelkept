@@ -200,3 +200,32 @@ test("refuses a trip from a newer version and offers the waiting new version wit
   await navigated;
   await expect.poll(() => controllingVersion(page), { message: "the new worker controls the page" }).toBe("new");
 });
+
+// "Check for updates", in the Settings sheet, runs the same check through the real worker (the
+// user's decision, January 2027): nothing published says the version is the latest; a new deploy
+// brings the usual notice.
+async function checkFromMenu(page: Page) {
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
+  await page.getByRole("button", { name: "Settings…", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Check for updates", exact: true }).click();
+}
+
+test("checking for updates with nothing new says the version is the latest", async ({ page }) => {
+  await openUntilControlled(page, host.url);
+
+  await checkFromMenu(page);
+
+  await expect(page.getByRole("status").filter({ hasText: /^You're on the latest version \(\d+\.\d+\.\d+( · [0-9a-f]{7})?\)/ })).toBeVisible();
+  await expect(page.getByText(readyText)).toHaveCount(0);
+});
+
+test("checking for updates after a new deploy brings the notice with Reload", async ({ page }) => {
+  await openUntilControlled(page, host.url);
+  host.publish();
+
+  await checkFromMenu(page);
+
+  await expect(page.getByText(readyText)).toBeVisible({ timeout: 20_000 });
+  await expect(reloadButton(page)).toBeEnabled();
+  await expect(page.getByText(/^You're on the latest version/)).toHaveCount(0);
+});

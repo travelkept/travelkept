@@ -10,6 +10,7 @@ import { MapContext, type MapSetup } from "./TripMap";
 import { useWords } from "./language-context";
 import type { TripView } from "./TripScreen";
 import { UpdateNotice, type Track } from "./UpdateNotice";
+import { UpdateCheckContext } from "./update-check";
 import { useCancelFileDrops } from "./use-file-drop";
 import { currentWords } from "./current-words";
 
@@ -83,7 +84,9 @@ export function App({ start, updates, map, share }: { start: Start; updates: Upd
       return (
         <MapContext value={mapEnv}>
           <ShareContext value={share}>
-            <DemoTrip trip={start.trip} onError={add} />
+            <UpdateCheckContext value={updates.checkNow}>
+              <DemoTrip trip={start.trip} onError={add} />
+            </UpdateCheckContext>
           </ShareContext>
           {notices}
         </MapContext>
@@ -92,7 +95,9 @@ export function App({ start, updates, map, share }: { start: Start; updates: Upd
       return (
         <MapContext value={mapEnv}>
           <ShareContext value={share}>
-            <Device services={start.services} initialTrips={start.trips} initialDeleted={start.recentlyDeleted} checkForUpdate={updates.checkForUpdate} onError={add} track={track} />
+            <UpdateCheckContext value={updates.checkNow}>
+              <Device services={start.services} initialTrips={start.trips} initialDeleted={start.recentlyDeleted} checkForUpdate={updates.checkForUpdate} onError={add} track={track} />
+            </UpdateCheckContext>
           </ShareContext>
           {notices}
         </MapContext>

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { copyText, environment } from "../platform";
+import { appVersion, copyText, environment } from "../platform";
 import { currentWords } from "./current-words";
 import { useWords } from "./language-context";
 
@@ -22,7 +22,7 @@ export function errorReport(what: string, error: unknown, said?: string): ErrorR
   const stack = error instanceof Error ? error.stack ?? "" : "";
   return {
     summary: said ?? currentWords().errors.withReason(what, reason),
-    details: [what, reason, stack, `Time: ${new Date().toISOString()}`, `Browser: ${environment()}`].filter(Boolean).join("\n\n"),
+    details: [what, reason, stack, `Version: TravelKept ${appVersion()}`, `Time: ${new Date().toISOString()}`, `Browser: ${environment()}`].filter(Boolean).join("\n\n"),
   };
 }
 

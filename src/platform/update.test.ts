@@ -137,6 +137,62 @@ describe("workerUpdates", () => {
     expect(late).toHaveBeenCalledTimes(1);
   });
 
+  // "Check for updates" (the user's decision, January 2027): the same check, at once.
+  test("a check asked for now finds no new version when none starts downloading", async () => {
+    const container = new FakeContainer(true);
+    const { source } = setup(container);
+    await settle();
+
+    await expect(source.checkNow?.()).resolves.toBe("latest");
+    expect(container.registration.update).toHaveBeenCalledTimes(2);
+  });
+
+  test("a check asked for now finds a new version that starts downloading", async () => {
+    const container = new FakeContainer(true);
+    const { source } = setup(container);
+    await settle();
+    container.registration.update.mockImplementationOnce(() => {
+      container.registration.find(new FakeWorker());
+      return Promise.resolve();
+    });
+
+    await expect(source.checkNow?.()).resolves.toBe("found");
+  });
+
+  test("a check asked for now finds the new version already waiting", async () => {
+    const container = new FakeContainer(true);
+    container.registration.waiting = new FakeWorker();
+    const { source } = setup(container);
+    await settle();
+
+    await expect(source.checkNow?.()).resolves.toBe("found");
+  });
+
+  test("a check asked for now fails when the browser cannot check, as offline", async () => {
+    const container = new FakeContainer(true);
+    const { source } = setup(container);
+    await settle();
+    container.registration.update.mockImplementationOnce(() => Promise.reject(new TypeError("Failed to fetch")));
+
+    await expect(source.checkNow?.()).rejects.toThrow("Failed to fetch");
+  });
+
+  test("a check asked for before the worker has registered waits for it", async () => {
+    const container = new FakeContainer(true);
+    const { source } = setup(container);
+
+    const answer = source.checkNow?.();
+    await settle();
+
+    await expect(answer).resolves.toBe("latest");
+  });
+
+  test("offers no check without service workers, since nothing can tell", () => {
+    const { source } = setup(undefined);
+
+    expect(source.checkNow).toBeUndefined();
+  });
+
   test("applying asks the waiting worker to take over, then reloads once it has", async () => {
     const container = new FakeContainer(true);
     const waiting = new FakeWorker();

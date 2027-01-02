@@ -7,6 +7,7 @@ import { LanguageChoices } from "./LanguageChoices";
 import { useWords } from "./language-context";
 import { useMenuDialog, type MenuItem } from "./Menu";
 import { chooseNameLookup, useNameLookupChoice } from "./name-lookup-setting";
+import { SettingsFoot } from "./SettingsFoot";
 import { Dialog } from "./TripDialogs";
 
 /**
@@ -20,7 +21,7 @@ export function useSettings(onError: (report: ErrorReport) => void, { lookup }: 
   const { open, show, close } = useMenuDialog();
   const item: MenuItem = { label: words.settings.item, onChoose: show };
   // On the page itself, so no click or key in it reaches the screen whose menu opened it.
-  const dialog = open && createPortal(<SettingsSheet lookup={lookup} onClose={close} onError={onError} />, document.body);
+  const dialog = open && createPortal(<SettingsSheet lookup={lookup} foot={<SettingsFoot onError={onError} />} onClose={close} onError={onError} />, document.body);
   return { item, dialog, open, close };
 }
 

@@ -77,7 +77,10 @@ so a device whose trips are all there has none.
   - "Card size", at phone size only, from a trip, the list or the new-trip form
     ([timeline.md](timeline.md), "Card size");
   - "Look up names automatically", not in the demo or the read-only view
-    ([timeline.md](timeline.md), "Looking up names automatically").
+    ([timeline.md](timeline.md), "Looking up names automatically");
+  - at its foot, above "Close", "Check for updates" and then the app's version, as "TravelKept
+    0.1.0 · a1b2c3d", in no menu ([platform.md](../platform.md), "Working offline",
+    "Versions"; the user's decision, January 2027).
 
   Each choice applies at once and the sheet stays open: there is a "Close" ("關閉") button and no
   "Save". It is a modal dialog, named by its title and described by its subtitle. Focus goes into it
