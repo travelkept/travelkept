@@ -20,13 +20,15 @@ zip at any time.
   from its time and location; the map draws the route from place to place.
 - **Tap a pin or a card** to open that stop and its photos. Stops that belong together, such as a
   temple's gate and hall, can be grouped, and a place can be renamed.
-- **A to-do list** gathers what needs you: places to name, places to find later, and photos whose
-  place was estimated.
-- **Location history** from your phone (Google Maps Timeline, or a GPX track) places the photos
-  that came without a location.
-- **Export and import.** A trip exports as a zip, photos included, and imports on another device.
+- **A to-do list** gathers what needs you, such as photos with no place or an estimated one, and
+  places to name or find later.
+- **Location history** from your phone (Google Maps Timeline, or a GPX track) can place photos
+  that came without a location, where it covers their time.
+- **Export and import.** A trip exports as a zip, with smaller copies of its photos, and imports
+  on another device.
 - **English and 繁體中文**, works offline once opened, and installs like an app.
-- **Nothing to set up.** The Settings sheet, for language and card size, is there if you want it.
+- **Nothing to set up.** Settings (language, card size on a phone, whether place names are looked
+  up) is there if you want it.
 
 <p>
   <img src="docs/images/group-phone.png" width="190" align="top" alt="A group's sheet: Tōdai-ji, 2 stops, 5 photos">
@@ -42,8 +44,8 @@ The pictures are of the demo trip, made by `npm run readme-shots`.
 Open **https://travelkept.github.io/travelkept/** and install it when the app offers (on an
 iPhone: Share, then Add to Home Screen).
 
-- Your trips and photos stay on your device. Google Drive sync is in internal testing (invited
-  testers only). Keys for maps, when those come, are your own, entered in the app and kept on your
+- Your trips and photos stay on your device unless you sign in, which copies them to your own
+  Google Drive. Google Drive sync is in internal testing (invited testers only). Keys for maps, when those come, are your own, entered in the app and kept on your
   device.
 - Trips belong to the address you used. If the address changes, export your trips and import them
   at the new one.
