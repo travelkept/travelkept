@@ -16,7 +16,7 @@ export function summaryMarkdown(report: PrivacyReport | undefined): string {
   const title = "## Where the data went\n\n";
   if (report === undefined) return `${title}The privacy walk did not finish, so there is no report.\n`;
   if (report.hosts.length === 0) return `${title}No outside host was contacted.\n`;
-  const rows = report.hosts.map((h) => `| ${h.host} | ${String(h.requests)} | ${h.kinds.join(", ") || "none"} |`);
+  const rows = report.hosts.map((h) => `| ${h.host} | ${String(h.requests)} | ${h.kinds.join(", ") || "nothing of yours"} |`);
   return `${title}${["| Host | Requests | What was sent |", "|---|---|---|", ...rows].join("\n")}\n`;
 }
 

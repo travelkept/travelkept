@@ -175,12 +175,12 @@ function expectedBias(trip: TripJson, currentLogId: string): Point {
 // ---- What the report says each host received.
 
 function kindsOf(s: Sent): string[] {
-  if (s.host === "tiles.openfreemap.org") return /\/\d+\/\d+\/\d+\.pbf$/.test(s.path) && !s.path.startsWith("/fonts/") ? ["the map area in view"] : ["none"];
+  if (s.host === "tiles.openfreemap.org") return /\/\d+\/\d+\/\d+\.pbf$/.test(s.path) && !s.path.startsWith("/fonts/") ? ["the map area in view"] : ["nothing of yours"];
   if (isSearch(s)) return s.query.has("lat") ? ["typed search text", "a point near your places"] : ["typed search text"];
   if (isReverse(s) || isOverpass(s)) return ["a place's coordinates"];
   if (isUserInfo(s)) return ["sign-in token"];
   if (isDrive(s)) return ["sign-in token", "your trip, to your own Drive"];
-  return ["none"];
+  return ["nothing of yours"];
 }
 
 function report(sent: Sent[]): PrivacyReport {
@@ -193,7 +193,7 @@ function report(sent: Sent[]): PrivacyReport {
     hosts.set(s.host, row);
   }
   return {
-    hosts: [...hosts].map(([host, row]) => ({ host, requests: row.requests, kinds: [...row.kinds].filter((k) => k !== "none" || row.kinds.size === 1) })),
+    hosts: [...hosts].map(([host, row]) => ({ host, requests: row.requests, kinds: [...row.kinds].filter((k) => k !== "nothing of yours" || row.kinds.size === 1) })),
   };
 }
 

@@ -70,7 +70,7 @@ describe("the privacy summary", () => {
     const host = fc
       .array(fc.stringMatching(/^[a-z][a-z0-9-]{0,10}$/), { minLength: 2, maxLength: 4 })
       .map((labels) => labels.join("."));
-    const kinds = fc.array(fc.constantFrom("none", "the map area in view", "a place's coordinates", "typed search text", "sign-in token", "your trip, to your own Drive"), { maxLength: 3 });
+    const kinds = fc.array(fc.constantFrom("nothing of yours", "the map area in view", "a place's coordinates", "typed search text", "sign-in token", "your trip, to your own Drive"), { maxLength: 3 });
     const reports = fc.uniqueArray(fc.record({ host, requests: fc.nat({ max: 100_000 }), kinds }), { selector: (h) => h.host, maxLength: 8 });
     fc.assert(
       fc.property(reports, (hosts) => {
