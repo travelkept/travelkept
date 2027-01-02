@@ -398,7 +398,9 @@ way, at its own address; it is a first-class way to run the app.
     (`<digits>-<letters and digits>.apps.googleusercontent.com`), so the variable cannot carry a
     secret, and the built files are checked for a client secret as for keys. A changed variable
     reaches the hosted copy with the next change to `main`: a push of code a pull request already
-    verified refuses to deploy a build that differs from the tested one.
+    verified refuses to deploy a build that differs from the tested one in anything but the
+    commit it names ("Versions": the pull request's run builds GitHub's test merge, main the
+    squashed commit of the same code).
   - **The project's client** is a web application client in the project's Google Cloud project,
     whose one authorized JavaScript origin is the hosted copy's, `https://travelkept.github.io`.
     No redirect address, since the token comes back in a popup. Google refuses the client from

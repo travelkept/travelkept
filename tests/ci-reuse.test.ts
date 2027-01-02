@@ -1,8 +1,8 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { artifactName, type Candidate, decide, distHash, workflowPath } from "../scripts/ci-reuse";
+import { artifactName, type Candidate, comparableHash, decide, distHash, viteBuild, workflowPath } from "../scripts/ci-reuse";
 
 // A push to main skips the checks only for code a pull request's verify run already passed on
 // (.github/workflows/verify.yml). Every doubt must fall back to the full run.
@@ -91,5 +91,48 @@ describe("the hash of a build", () => {
 
   it("tells a file in a folder from one with the folder in its name", () => {
     expect(distHash(folder({ "assets/a.js": "x" }))).not.toBe(distHash(folder({ "assets-a.js": "x" })));
+  });
+});
+
+// A pull request's run builds GitHub's test merge and main builds the squashed commit: the same
+// tree under another commit, which the build names (spec/platform.md, "Versions"). Main refused to
+// deploy #143 for that alone (January 2027), so the hash compared must not depend on the commit.
+describe("the comparable hash of a build", () => {
+  const sha = (digit: string) => digit.repeat(40);
+  const built: string[] = [];
+  function build(commit: string): string {
+    const dir = mkdtempSync(join(tmpdir(), "built-"));
+    built.push(dir);
+    viteBuild(dir, { ...process.env, GITHUB_SHA: commit });
+    return dir;
+  }
+
+  it("is the same for the same code built from two commits, whose files differ", { timeout: 120_000 }, () => {
+    try {
+      const merge = build(sha("1"));
+      const squash = build(sha("2"));
+      expect(distHash(merge), "the commit is in the build").not.toBe(distHash(squash));
+      expect(comparableHash(merge, viteBuild, { ...process.env, GITHUB_SHA: sha("1") })).toBe(comparableHash(squash, viteBuild, { ...process.env, GITHUB_SHA: sha("2") }));
+    } finally {
+      for (const dir of built) rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("builds again into a fresh folder, with the placeholder commit in place of the real one", () => {
+    const seen: { outDir: string; commit: string | undefined }[] = [];
+    const dir = mkdtempSync(join(tmpdir(), "dist-"));
+    writeFileSync(join(dir, "index.html"), "<!doctype html>");
+    const hash = comparableHash(dir, (outDir, env) => {
+      seen.push({ outDir, commit: env.GITHUB_SHA });
+      writeFileSync(join(outDir, "index.html"), `built from ${env.GITHUB_SHA ?? ""}`);
+    }, { GITHUB_SHA: sha("9") });
+    expect(seen).toHaveLength(1);
+    expect(seen[0]?.outDir).not.toBe(dir);
+    expect(seen[0]?.commit).toBe("0000000");
+    expect(hash).not.toBe(distHash(dir));
+  });
+
+  it("refuses a folder that holds no build", () => {
+    expect(() => comparableHash(mkdtempSync(join(tmpdir(), "empty-")), () => undefined)).toThrow(/holds no build/);
   });
 });

@@ -3,13 +3,19 @@
 // builds and deploys (.github/workflows/verify.yml). Any doubt means the full run: untested code is
 // never deployed.
 //
-// node scripts/ci-reuse.ts dist-hash <dir>        prints one hash of every file in a built folder
+// node scripts/ci-reuse.ts dist-hash <dir>        prints the comparable hash of the build in <dir>
 // node scripts/ci-reuse.ts decide                 on a push: may this run reuse a pull request's?
 // node scripts/ci-reuse.ts check-dist <dir> <id>  fails unless <dir> is the build artifact <id> saw
+//
+// A build names the commit it is made from (spec/platform.md, "Versions"), and a pull request's run
+// builds GitHub's test merge while main builds the squashed commit: the same tree, another commit.
+// So the hash compared is of the same checkout built again with a placeholder commit, which differs
+// from <dir> only in the commit it names.
 
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendFileSync, readdirSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, relative, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -84,6 +90,38 @@ export function distHash(dir: string): string {
   return all.digest("hex");
 }
 
+/** The commit a comparable build names, in place of the one it is made from. */
+export const placeholderCommit = "0000000";
+
+/** The environment of a comparable build: this one, with the placeholder as continuous integration's commit. */
+export function comparableEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  return { ...env, GITHUB_SHA: placeholderCommit };
+}
+
+/**
+ * The hash of the build in `dir` that a pull request's run and main's can share: `build` makes the
+ * same checkout again into a fresh folder, with `comparableEnv`, and that folder is hashed. `dir`
+ * must hold a build, so a step that built nothing fails rather than compare a fresh one.
+ */
+export function comparableHash(dir: string, build: (outDir: string, env: NodeJS.ProcessEnv) => void, env: NodeJS.ProcessEnv = process.env): string {
+  if (!existsSync(join(dir, "index.html"))) throw new Error(`${dir} holds no build`);
+  const outDir = mkdtempSync(join(tmpdir(), "comparable-dist-"));
+  try {
+    build(outDir, comparableEnv(env));
+    return distHash(outDir);
+  } finally {
+    rmSync(outDir, { recursive: true, force: true });
+  }
+}
+
+/**
+ * Builds this checkout into `outDir` as `npm run build` does, with `env`; a failed build's messages
+ * are in the error. A production build whatever `NODE_ENV` the caller runs under, as a test's is "test".
+ */
+export function viteBuild(outDir: string, env: NodeJS.ProcessEnv): void {
+  execFileSync("npx", ["vite", "build", "--outDir", outDir, "--emptyOutDir", "--logLevel", "error"], { env: { ...env, NODE_ENV: "production" }, stdio: ["ignore", "ignore", "pipe"] });
+}
+
 /** The file the pull request's run wrote into its artifact. */
 export const hashFile = "dist-sha256";
 
@@ -141,6 +179,7 @@ async function candidatesFor(tree: string): Promise<Candidate[]> {
   return candidates;
 }
 
+
 function report(output: Record<string, string>, summary: string): void {
   console.log(summary);
   const outputFile = process.env["GITHUB_OUTPUT"];
@@ -175,7 +214,7 @@ async function checkDistCommand(dir: string, artifactId: string): Promise<void> 
   const saved = unzipSync(zip)[hashFile];
   if (saved === undefined) throw new Error(`artifact ${artifactId} holds no ${hashFile}`);
   const expected = strFromU8(saved).trim();
-  const actual = distHash(dir);
+  const actual = comparableHash(dir, viteBuild);
   if (actual !== expected) {
     throw new Error(`this build (${actual}) differs from the one the pull request's tests served (${expected}); not deploying`);
   }
@@ -184,7 +223,7 @@ async function checkDistCommand(dir: string, artifactId: string): Promise<void> 
 
 async function main(args: readonly string[]): Promise<void> {
   const [command, ...rest] = args;
-  if (command === "dist-hash" && rest[0] !== undefined) console.log(distHash(rest[0]));
+  if (command === "dist-hash" && rest[0] !== undefined) console.log(comparableHash(rest[0], viteBuild));
   else if (command === "decide") await decideCommand();
   else if (command === "check-dist" && rest[0] !== undefined && rest[1] !== undefined) await checkDistCommand(rest[0], rest[1]);
   else throw new Error("usage: ci-reuse.ts dist-hash <dir> | decide | check-dist <dir> <artifact id>");
