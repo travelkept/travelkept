@@ -256,6 +256,23 @@ describe("workerUpdates", () => {
     expect(again).not.toHaveBeenCalled();
   });
 
+  // A browser that blocks service workers, as Playwright's "block" does: register() resolves with
+  // nothing, which once threw on reading `waiting`.
+  test("treats no registration as no service worker", async () => {
+    const container = new FakeContainer(false);
+    container.register.mockImplementation(() => Promise.resolve(undefined as unknown as FakeRegistration));
+    const { source, ready, failed, reload } = setup(container);
+    await settle();
+
+    source.checkForUpdate();
+    await vi.advanceTimersByTimeAsync(2 * 60 * 60 * 1000);
+
+    expect(source.checkNow).toBeUndefined();
+    expect(ready).not.toHaveBeenCalled();
+    expect(failed).not.toHaveBeenCalled();
+    expect(reload).not.toHaveBeenCalled();
+  });
+
   test("does nothing in a browser without service workers", async () => {
     const { source, ready, failed, reload } = setup(undefined);
     await settle();
