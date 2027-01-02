@@ -5,7 +5,7 @@ import { readSyncState, type DeletedTrip, type ListedTrip, type ReadArchive, typ
 import { useAccount } from "./account-session";
 import { tripInAddress, withTrip, type Unopened } from "./address";
 import { errorReport, type ErrorReport } from "./ErrorNotice";
-import { unwindLayers } from "./history-layers";
+import { isLayerPop, unwindLayers } from "./history-layers";
 import { NewTrip } from "./NewTrip";
 import { openTrip, TripUrls, type OpenTrip } from "./open-trip";
 import { RecentlyDeleted } from "./RecentlyDeleted";
@@ -214,13 +214,16 @@ export function Device({ services, initialTrips, initialDeleted, checkForUpdate,
   }, [trips, deleted, checkForUpdate]);
 
   useEffect(() => {
-    const onPop = () => {
+    const onPop = (event: Event) => {
       // A pop between a trip's own entry and the entries its open layers added keeps the address
       // as it is: the trip stays as it is, with the layers closing themselves
       // (spec/features/timeline.md, "Layout"). Reopening it would close them all.
       const named = tripInAddress(location.search);
       const now = shown.current;
       if (named !== undefined && ((now.kind === "trip" && now.trip.file.contents.trip.id === named) || (now.kind === "opening" && now.id === named))) return;
+      // The same for Settings over the list or the new-trip form, whose address names no trip: a
+      // form keeps what was typed (spec/features/trips.md, "Settings").
+      if (named === undefined && (now.kind === "home" || now.kind === "new") && isLayerPop(event)) return;
       if (named === undefined && onDeletedEntry()) {
         if (deletedRef.current.length > 0) {
           setUnopened(undefined);
