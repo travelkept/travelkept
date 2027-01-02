@@ -29,10 +29,10 @@ zip at any time.
 - **Nothing to set up.** The Settings sheet, for language and card size, is there if you want it.
 
 <p>
-  <img src="docs/images/group-phone.png" width="190" alt="A group's sheet: Tōdai-ji, 2 stops, 5 photos">
-  <img src="docs/images/todo-phone.png" width="190" alt="The to-do list: an estimated place, a place to find and a place to name">
-  <img src="docs/images/menu-phone.png" width="190" alt="The trip menu: Import location history, Rename trip, Export trip">
-  <img src="docs/images/settings-phone.png" width="190" alt="The Settings sheet: language, with English and 繁體中文, and card size">
+  <img src="docs/images/group-phone.png" width="190" align="top" alt="A group's sheet: Tōdai-ji, 2 stops, 5 photos">
+  <img src="docs/images/todo-phone.png" width="190" align="top" alt="The to-do list: an estimated place, a place to find and a place to name">
+  <img src="docs/images/menu-phone.png" width="190" align="top" alt="The trip menu: Import location history, Rename trip, Export trip">
+  <img src="docs/images/settings-phone.png" width="190" align="top" alt="The Settings sheet: language, with English and 繁體中文, and card size">
 </p>
 
 The pictures are of the demo trip, made by `npm run readme-shots`.
