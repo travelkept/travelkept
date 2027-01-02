@@ -31,13 +31,18 @@ iPhone: Share, then Add to Home Screen).
 |---|---|---|
 | This site (GitHub Pages) | Nothing of yours: the app's own files are downloaded | Opening the app |
 | `tiles.openfreemap.org` | The map area in view | Viewing the map, or sharing a route as an image |
-| `photon.komoot.io` | Coordinates, plus the words you type when you search | Searching, picking a point, looking up names |
+| `photon.komoot.io` | Coordinates, plus the words you type when you search | Searching, picking a point, looking up names, cities for a shared image |
 | `overpass-api.de` | The coordinates of places to name | Looking up names when Photon is busy |
-| `accounts.google.com`, `www.googleapis.com`, `oauth2.googleapis.com` | Sign-in, and your trips to your own Google Drive | Only if you're an invited tester of Drive sync (internal testing) |
+| `accounts.google.com` | Google's sign-in window, and your account's email when it renews your sign-in | Only when you tap "Sign in with Google", or renew it |
+| `www.googleapis.com`, `oauth2.googleapis.com` | Your trips, to your own Google Drive | Only if you're an invited tester of Drive sync (internal testing) |
 
-Nothing else receives your trip names, notes, photos or their metadata, or your location history.
-"Open in maps" and the Android download are links you choose to open. The browser is held to this
-list by a [content security policy](scripts/allowed-hosts.ts), and the
+The coordinates sent for looking up names come from your photos and location history, so Photon or
+Overpass learns where those places are. Apart from that, and your trips going to your own Drive
+when you sync, nothing of yours leaves your device: not your trip names, notes, photos or the
+rest of their metadata, nor your location history itself.
+"Open in maps" and the Android download are links you choose to open. The page is held to this list
+by a [content security policy](scripts/allowed-hosts.ts) (the app's background workers are
+checked by the test below instead), and the
 [privacy check](tests/e2e/built-privacy.spec.ts) runs on every change: it walks the app through a
 trip and records everything the app tries to send, with the services faked, and fails on anything
 else ([spec](spec/platform.md#where-data-goes)). This proves the code in this repository. Every

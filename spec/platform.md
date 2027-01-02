@@ -426,8 +426,9 @@ user's decision, January 2027).
     only for someone who signs in to sync ([sync.md](features/sync.md)).
 
   What each request may carry is in map.md, "What is sent", and in sync.md, "What is stored in
-  Drive". No other service receives trip names, notes, photos, their metadata or the location
-  history. Links the user opens, such as "Open in maps" or the Android download, are the user's
+  Drive". Lookups send points taken from the photos and the location history, as map.md says.
+  Beyond that, no service but the user's own Drive receives trip names, notes, photos, their
+  metadata or the location history. Links the user opens, such as "Open in maps" or the Android download, are the user's
   own visits, not requests of the app. The list is one file, `scripts/allowed-hosts.ts`.
 - **A content security policy.** The build carries a policy, in a tag of its page since GitHub
   Pages cannot send headers, that lets the page connect only to the allowed hosts. It also allows
