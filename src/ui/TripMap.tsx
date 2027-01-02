@@ -970,7 +970,8 @@ function PinCard({ pin, lean, space, current, onChoose, rename }: {
     // Measured at its natural size: the list whole, the card as wide as its longest line allows.
     // What the list had is put back afterwards: cleared, a layout that comes out the same would
     // leave the list with no height at all, since React then has nothing new to set.
-    const had = ul.style.maxHeight;
+    // Its scroll too: measured whole, the list scrolls back to its first visit.
+    const had = ul.style.maxHeight, scrolled = ul.scrollTop;
     ul.style.maxHeight = "none";
     card.style.maxWidth = `${String(space.width - 2 * CARD_MARGIN)}px`;
     // Fractions kept: rows are rarely whole pixels on a phone, and a list rounded down cuts the last one.
@@ -978,6 +979,7 @@ function PinCard({ pin, lean, space, current, onChoose, rename }: {
     const chrome = height(card) - height(ul);
     const next = visitsLayout(space, { chrome, row: height(first), rows: count, width: card.getBoundingClientRect().width });
     ul.style.maxHeight = had;
+    ul.scrollTop = scrolled;
     setLaid((was) => (was && was.below === next.below && was.list === next.list && was.shift === next.shift ? was : next));
   }, [space, count, pin.name, resized]);
   // The text can grow after the card is laid out (a text size the system or the WebView changes).
