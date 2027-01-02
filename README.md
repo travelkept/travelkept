@@ -20,14 +20,32 @@ the map draws the route from place to place.
 
 <img src="docs/images/trip-desktop.png" width="720" alt="A trip on a desktop: the day's cards and photos beside the map of Nara, with the route between its places">
 
-| | |
-|---|---|
-| <img src="docs/images/group-phone.png" width="260" alt="A group's sheet: Tōdai-ji, 2 stops, 5 photos"> | **Tap a pin or a card** to open that stop and its photos. Stops that belong together, such as a temple's gate and hall, can be grouped. |
-| <img src="docs/images/todo-phone.png" width="260" alt="The to-do list: an estimated place, a place to find and a place to name"> | **A to-do list** gathers what needs you, such as photos with no place or an estimated one, and places to name or find later. |
-| <img src="docs/images/history-phone.png" width="260" alt="The Location history sheet: 2 placed from location history, 1 still without a place"> | **Location history** from your phone (Google Maps Timeline, or a GPX track) places photos that came without a location, where it covers their time. |
-| <img src="docs/images/export-phone.png" width="260" alt="The trip menu with Export trip highlighted"> | **Export a trip** as a zip, with smaller copies of its photos, and import it on another device. |
-| <img src="docs/images/chinese-phone.png" width="260" alt="The trip in Traditional Chinese: 待辦 · 3, 第 1 天"> | **English and 繁體中文.** The app also works offline once opened, and installs like an app. |
-| <img src="docs/images/settings-phone.png" width="260" alt="The Settings sheet: language, with English and 繁體中文, and card size"> | **Nothing to set up.** Settings (language, card size on a phone, whether place names are looked up) is there if you want it. |
+<table>
+  <tr>
+    <td width="270"><img src="docs/images/group-phone.png" width="260" alt="A group's sheet: Tōdai-ji, 2 stops, 5 photos"></td>
+    <td><strong>Tap a pin or a card</strong> to open that stop and its photos. Stops that belong together, such as a temple's gate and hall, can be grouped.</td>
+  </tr>
+  <tr>
+    <td width="270"><img src="docs/images/todo-phone.png" width="260" alt="The to-do list: an estimated place, a place to find and a place to name"></td>
+    <td><strong>A to-do list</strong> gathers what needs you, such as photos with no place or an estimated one, and places to name or find later.</td>
+  </tr>
+  <tr>
+    <td width="270"><img src="docs/images/history-phone.png" width="260" alt="The Location history sheet: 2 placed from location history, 1 still without a place"></td>
+    <td><strong>Location history</strong> from your phone (Google Maps Timeline, or a GPX track) places photos that came without a location, where it covers their time.</td>
+  </tr>
+  <tr>
+    <td width="270"><img src="docs/images/export-phone.png" width="260" alt="The trip menu with Export trip highlighted"></td>
+    <td><strong>Export a trip</strong> as a zip, with smaller copies of its photos, and import it on another device.</td>
+  </tr>
+  <tr>
+    <td width="270"><img src="docs/images/chinese-phone.png" width="260" alt="The trip in Traditional Chinese: 待辦 · 3, 第 1 天"></td>
+    <td><strong>English and 繁體中文.</strong> The app also works offline once opened, and installs like an app.</td>
+  </tr>
+  <tr>
+    <td width="270"><img src="docs/images/settings-phone.png" width="260" alt="The Settings sheet: language, with English and 繁體中文, and card size"></td>
+    <td><strong>Nothing to set up.</strong> Settings (language, card size on a phone, whether place names are looked up) is there if you want it.</td>
+  </tr>
+</table>
 
 The pictures are of the demo trip, made by `npm run readme-shots`.
 
