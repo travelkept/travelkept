@@ -11,9 +11,9 @@ import { layoutGroups, MARKER_WIDTH, type GroupLayout, type MapGroup } from "./g
 import { useLanguage, useWords } from "./language-context";
 import { LassoLayer, type LassoOnMap } from "./LassoLayer";
 import { loadBaseMap, outlineData, routeData, type Spot } from "./map-drawing";
-import { clearOfCorners, hasRoom } from "./map-fit";
+import { clearOfCorners, hasRoom, type Rect } from "./map-fit";
 import { moveDuration } from "./map-motion";
-import { cornersOf, GroupPin, GroupTag, insetsClearOf, PinButton, PreviewMark, readFloatInsets, readInsets, visitText, type Insets, type LatLng, type MapPin, type Picked, type Preview } from "./map-parts";
+import { cornersOf, coversOf, GroupPin, GroupTag, insetsClearOf, PinButton, PreviewMark, readFloatInsets, readInsets, visitText, type Insets, type LatLng, type MapPin, type Picked, type Preview } from "./map-parts";
 import { MapMenu } from "./MapMenu";
 import { OpenInMaps } from "./OpenInMaps";
 import { PlainMap } from "./PlainMap";
@@ -258,7 +258,7 @@ function cardRoom(map: MapLibre, el: HTMLElement, spot: Spot): CardRoom {
   const below = above < MIN_CARD_HEIGHT && under > above;
   // NOTE: with less room than MIN_CARD_HEIGHT on either side, the card is given that height anyway
   // and reaches under what covers the map, so a list of visits stays usable at all.
-  return { below, above, under, x: at.x, width: el.clientWidth };
+  return { below, above, under, x: at.x, y: at.y, width: el.clientWidth, height: el.clientHeight, covers: coversOf(el) };
 }
 
 /**
@@ -270,8 +270,12 @@ interface CardRoom {
   below: boolean;
   above: number;
   under: number;
+  /** The pin, on a map `width` by `height`, and what covers the map there (coversOf). */
   x: number;
+  y: number;
   width: number;
+  height: number;
+  covers: readonly Rect[];
 }
 
 /** How many visits a card shows before its list scrolls; past that it shows this many and a half. */
@@ -287,15 +291,24 @@ const CARD_MARGIN = 12;
  * at rest. It opens above its pin when it fits there, else below when it fits there, else on the
  * side with more room; sideways, it stays CARD_MARGIN inside the map.
  */
-function visitsLayout(space: Omit<CardRoom, "below">, card: { chrome: number; row: number; rows: number; width: number }): { below: boolean; list: number; shift: number } {
+function visitsLayout(space: Omit<CardRoom, "below" | "above" | "under">, card: { chrome: number; row: number; rows: number; width: number }): { below: boolean; list: number; shift: number } {
   const { row, rows, chrome } = card;
   const wanted = rows <= VISITS_SHOWN ? rows * row : (VISITS_SHOWN + 0.5) * row;
   const needed = chrome + wanted;
-  const below = space.above >= needed ? false : space.under >= needed ? true : space.under > space.above;
-  const room = Math.max(MIN_CARD_HEIGHT, below ? space.under : space.above) - chrome;
+  const left = Math.min(Math.max(space.x - card.width / 2, CARD_MARGIN), space.width - CARD_MARGIN - card.width);
+  // The room above and under the pin is the map the card can be seen on there: up to the nearest
+  // thing over the map within the card's width, such as the title, or the row of cards below (the
+  // user's report, January 2027: the fixed insets, clear of every corner, left a card one row and
+  // a half with empty map above it).
+  const across = space.covers.filter((c) => c.right > left && c.left < left + card.width);
+  const top = Math.max(0, ...across.filter((c) => c.bottom <= space.y).map((c) => c.bottom));
+  const bottom = Math.min(space.height, ...across.filter((c) => c.top >= space.y).map((c) => c.top));
+  const above = space.y - CARD_OFFSET - top - CARD_MARGIN;
+  const under = bottom - space.y - CARD_OFFSET - CARD_MARGIN;
+  const below = above >= needed ? false : under >= needed ? true : under > above;
+  const room = Math.max(MIN_CARD_HEIGHT, below ? under : above) - chrome;
   // Whole rows and a half, at least one and a half, when the room cannot hold what is wanted.
   const list = wanted <= room ? wanted : (Math.max(1, Math.floor(room / row - 0.5)) + 0.5) * row;
-  const left = Math.min(Math.max(space.x - card.width / 2, CARD_MARGIN), space.width - CARD_MARGIN - card.width);
   return { below, list, shift: Math.round(left - (space.x - card.width / 2)) };
 }
 
@@ -506,7 +519,7 @@ function LibreMap({ pins, space, segments, groups, onOpenGroup, current, follow,
         const spot = id && all.get(id);
         if (!c || !spot) return c;
         const next = cardRoom(m, el, spot);
-        const same = (Object.keys(next) as (keyof CardRoom)[]).every((k) => next[k] === c[k]);
+        const same = (Object.keys(next) as (keyof CardRoom)[]).every((k) => (k === "covers" ? JSON.stringify(next.covers) === JSON.stringify(c.covers) : next[k] === c[k]));
         return same ? c : { ...c, ...next };
       });
     };

@@ -47,6 +47,25 @@ export function readFloatInsets(el: Element): Insets {
   return insetsNamed(el, "float");
 }
 
+/** What floats over the map and hides it: the visible parts of the trip's bar, the corner buttons, the credit, the row of cards and a bar over it. */
+const COVERS = ".back-button, .trip-title, .trip-bar-actions > *, .todo-button, .trip-tools, .share-button, .add-fab, .lasso-button, .maplibregl-ctrl-attrib, .strip, .merge-bar";
+
+/**
+ * What covers the map where it shows, as rectangles from the map's top left: where a pin's card
+ * can be seen. The map's float insets keep a card clear of every corner at once, across the map's
+ * width; these say what is really there, so a card away from a corner can use the map it sees.
+ */
+export function coversOf(map: Element): Rect[] {
+  const area = map.getBoundingClientRect();
+  const found = map.closest(".trip")?.querySelectorAll(COVERS) ?? [];
+  return [...found].flatMap((el) => {
+    const b = el.getBoundingClientRect();
+    const rect = { left: b.left - area.left, top: b.top - area.top, right: b.right - area.left, bottom: b.bottom - area.top };
+    const onMap = b.width > 0 && b.height > 0 && rect.left < area.width && rect.right > 0 && rect.top < area.height && rect.bottom > 0;
+    return onMap ? [rect] : [];
+  });
+}
+
 /** The buttons and credit in the map's corners, as rectangles from the map's top left. */
 export function cornersOf(map: Element): Rect[] {
   const area = map.getBoundingClientRect();
